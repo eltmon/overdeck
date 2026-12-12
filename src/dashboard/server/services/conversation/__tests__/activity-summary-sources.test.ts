@@ -17,7 +17,9 @@ const parsers = vi.hoisted(() => {
     pendingToolUse: new Map(), unresolvedResults: new Map(), lastSequence: 0, mtimeMs: 0,
   }) as unknown as ParseResult;
   return {
-    codex: vi.fn(async () => result()),
+    codex: vi.fn(async () => ({
+      mtimeMs: 0, size: 0, messageCount: 0, lastMessageId: null, lastMessageRole: null, currentTool: null, inconclusive: false,
+    })),
     ohmypi: vi.fn(async () => result()),
     pi: vi.fn(async () => result()),
     muse: vi.fn(async () => result()),
@@ -28,7 +30,10 @@ const parsers = vi.hoisted(() => {
   };
 });
 
-vi.mock('../../codex-conversation-parser.js', () => ({ parseCodexConversationMessages: parsers.codex }));
+vi.mock('../../codex-conversation-parser.js', () => ({
+  parseCodexConversationActivity: parsers.codex,
+  parseCodexConversationMessages: vi.fn(),
+}));
 vi.mock('../../ohmypi-conversation-parser.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../ohmypi-conversation-parser.js')>()),
   parseOhmypiConversationMessages: parsers.ohmypi,

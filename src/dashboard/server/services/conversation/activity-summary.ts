@@ -3,7 +3,11 @@ import { parsePrimeAgentConversationMessages } from '../prime-agent-conversation
 import { stat } from 'node:fs/promises';
 import { getHarnessBehavior } from '../../../../lib/runtimes/behavior.js';
 import { projectAcpConversationActivity } from '../acp-conversation-parser.js';
-import { parseCodexConversationMessages } from '../codex-conversation-parser.js';
+import {
+  parseCodexConversationActivity,
+  parseCodexConversationMessages,
+  type CodexActivitySnapshot,
+} from '../codex-conversation-parser.js';
 import { isOhmypiSessionFile, parseOhmypiConversationMessages } from '../ohmypi-conversation-parser.js';
 import { isPiSessionFile, parsePiConversationMessages } from '../pi-conversation-parser.js';
 import { parseKimiConversationMessages } from '../kimi-conversation-parser.js';
@@ -23,7 +27,12 @@ export const ACP_STALLED_TURN_MS = 300_000;
 
 type ActivitySource =
   | { readonly kind: 'projected' } // ACP: projectAcpConversationActivity + stall window
-  | { readonly kind: 'parsed'; readonly parse: (sessionFile: string) => Promise<ParseResult>; readonly toolsInWorkLog: boolean };
+  | { // PAN-6479: bounded tail; the full parser only for an inconclusive tail (D13)
+      readonly kind: 'codex-tail';
+      readonly parse: (sessionFile: string) => Promise<CodexActivitySnapshot>;
+      readonly fallback: (sessionFile: string) => Promise<ParseResult>;
+    }
+  | { readonly kind: 'parsed'; readonly parse: (sessionFile: string) => Promise<ParseResult> };
 
 /** Rows without a harness read as claude-code, so sniff legacy Pi transcripts before the Claude parser. */
 function parseClaudeOrLegacyPiActivity(sessionFile: string): Promise<ParseResult> {
@@ -36,15 +45,15 @@ function parseClaudeOrLegacyPiActivity(sessionFile: string): Promise<ParseResult
   return parseFromLastCompactBoundary(sessionFile, { pendingToolUse: new Map(), unresolvedResults: new Map(), lastSequence: 0 });
 }
 
-/** Where each transcript kind's activity comes from (PAN-4562). toolsInWorkLog = pending tools surface only in the workLog. */
+/** Where each transcript kind's activity comes from (PAN-4562). */
 const ACTIVITY_SOURCES: Record<HarnessTranscriptKind, ActivitySource> = {
   'acp-jsonl': { kind: 'projected' },
-  'codex-rollout-jsonl': { kind: 'parsed', parse: parseCodexConversationMessages, toolsInWorkLog: true },
-  'ohmypi-jsonl': { kind: 'parsed', parse: parseOhmypiConversationMessages, toolsInWorkLog: false },
-  'muse-jsonl': { kind: 'parsed', parse: parseMuseConversationMessages, toolsInWorkLog: false },
-  'prime-agent-jsonl': { kind: 'parsed', parse: parsePrimeAgentConversationMessages, toolsInWorkLog: false },
-  'kimi-wire-jsonl': { kind: 'parsed', parse: parseKimiConversationMessages, toolsInWorkLog: false },
-  'claude-jsonl': { kind: 'parsed', parse: parseClaudeOrLegacyPiActivity, toolsInWorkLog: false },
+  'codex-rollout-jsonl': { kind: 'codex-tail', parse: parseCodexConversationActivity, fallback: parseCodexConversationMessages },
+  'ohmypi-jsonl': { kind: 'parsed', parse: parseOhmypiConversationMessages },
+  'muse-jsonl': { kind: 'parsed', parse: parseMuseConversationMessages },
+  'prime-agent-jsonl': { kind: 'parsed', parse: parsePrimeAgentConversationMessages },
+  'kimi-wire-jsonl': { kind: 'parsed', parse: parseKimiConversationMessages },
+  'claude-jsonl': { kind: 'parsed', parse: parseClaudeOrLegacyPiActivity },
 };
 
 /** PAN-6479: true LRU of scalar activity facts, keyed `${harness}:${sessionFile}`. */
@@ -238,5 +247,36 @@ export async function summarizeConversationActivity(
     }, nowMs);
   }
 
-  return rememberActivity(cacheKey, activityEntryFromParse(await source.parse(sessionFile), fileStats, source.toolsInWorkLog), nowMs);
+  if (source.kind === 'codex-tail') {
+    const tail = await source.parse(sessionFile);
+    if (tail.inconclusive) {
+      // D13: the 4 MiB tail cannot tell an open turn from a finished one; use the full parser for this file.
+      return rememberActivity(cacheKey, activityEntryFromParse(await source.fallback(sessionFile), fileStats, true), nowMs);
+    }
+    const lastWorkTs = tail.lastWorkCreatedAt ? Date.parse(tail.lastWorkCreatedAt) : NaN;
+    const lastMsgTs = tail.lastMessageCreatedAt ? Date.parse(tail.lastMessageCreatedAt) : NaN;
+    // D8: Codex never streams and never fills pendingToolUse, so these are its only open-turn signals.
+    const openTurn = tail.messageCount === 0 || tail.lastMessageRole === 'user';
+    const workAfterLastMessage = tail.lastWorkSequence !== undefined && tail.lastMessageSequence !== undefined
+      ? tail.lastWorkSequence > tail.lastMessageSequence
+      : !Number.isNaN(lastWorkTs) && (Number.isNaN(lastMsgTs) || lastWorkTs >= lastMsgTs);
+    return rememberActivity(cacheKey, {
+      keyMtimeMs: fileStats.mtimeMs,
+      keySize: fileStats.size,
+      sourceMtimeMs: tail.mtimeMs,
+      projected: false,
+      lastMessageId: tail.lastMessageId,
+      messageCount: tail.messageCount,
+      streaming: false,
+      turnEnded: Boolean(tail.lastTurnCompletedAt) || !(openTurn || workAfterLastMessage),
+      rawIsWorking: !tail.lastTurnCompletedAt && openTurn,
+      trailingWorkTsMs: !tail.lastTurnCompletedAt && !Number.isNaN(lastWorkTs) && (Number.isNaN(lastMsgTs) || lastWorkTs >= lastMsgTs)
+        ? lastWorkTs
+        : null,
+      rawCurrentTool: tail.currentTool,
+    }, nowMs);
+  }
+
+  // D9: only the Codex inconclusive fallback scans the work log for pending tools.
+  return rememberActivity(cacheKey, activityEntryFromParse(await source.parse(sessionFile), fileStats, false), nowMs);
 }
