@@ -4,17 +4,17 @@
     "created": "2026-12-12T06:51:37Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6185: Conversation Changes path spawns ~580 git processes a minute; cache by commit sha across worktrees and batch",
-    "updated": "2026-12-12T07:01:32.100Z"
+    "updated": "2026-12-12T07:03:14.955Z"
   },
   "plan": {
     "id": "pan-6185",
     "title": "Conversation Changes path spawns ~580 git processes a minute; cache by commit sha across worktrees and batch",
-    "status": "proposed",
+    "status": "running",
     "uid": "7224e2cc-d922-4d40-a1d2-bed524e6fd66",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T06:51:37Z",
-    "updated": "2026-12-12T07:01:32.100Z",
+    "updated": "2026-12-12T07:03:14.955Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6185",
@@ -963,5 +963,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
