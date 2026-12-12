@@ -103,7 +103,7 @@ export const getAgentsRoute = HttpRouter.add(
           return derivedBatch.then((states) => states.get(issueId) ?? null);
         };
 
-        const allAgents = (yield* Effect.promise(() => Promise.all(
+        const results = (yield* Effect.promise(() => Promise.all(
           registeredStates.map(async (state) => {
             const name = state.id;
             const isPlanning = name.startsWith('planning-');
@@ -143,10 +143,6 @@ export const getAgentsRoute = HttpRouter.add(
                 && derived.state !== 'closed'
                 && derived.pr !== undefined;
               if (stoppedAt && (now - stoppedAt.getTime()) > 60 * 60 * 1000 && !keepStoppedAgentVisible) return null;
-              const figures = resolveAgentLiveFigures(state, {
-                runCost: readAgentRunCosts([state]).get(name),
-                runtimeLastActivity: runtimeData?.lastActivity,
-              });
               const lifecycle = buildStoppedAgentLifecycle(name, state, runtimeData ?? {});
               const needsInput = runtimeData?.resolution === 'needs_input';
               const pendingQuestionPrompt = needsInput
@@ -158,7 +154,7 @@ export const getAgentsRoute = HttpRouter.add(
               const pendingQuestionReason = needsInput
                 ? runtimeData?.waitingReason || 'other'
                 : undefined;
-              return {
+              return { state, runtimeLastActivity: runtimeData?.lastActivity, row: {
                 id: name,
                 issueId,
                 runtime,
@@ -187,8 +183,7 @@ export const getAgentsRoute = HttpRouter.add(
                 resolutionCount: runtimeData?.resolutionCount || 0,
                 hasSession: lifecycle.canResumeSession,
                 lifecycle,
-                ...figures,
-              };
+              } };
             }
 
             const hasActiveSpecialist = specialistIssues.has(issueId);
@@ -210,12 +205,8 @@ export const getAgentsRoute = HttpRouter.add(
             } catch {}
 
             const blockedOnPendingInput = isBlockedOnPendingInput(enrichment);
-            const figures = resolveAgentLiveFigures(state, {
-              runCost: readAgentRunCosts([state]).get(name),
-              runtimeLastActivity: runtimeData?.lastActivity,
-            });
 
-            return {
+            return { state, runtimeLastActivity: runtimeData?.lastActivity, row: {
               id: name,
               issueId,
               runtime,
@@ -251,11 +242,18 @@ export const getAgentsRoute = HttpRouter.add(
               resolutionCount: runtimeData?.resolutionCount || enrichment.resolutionCount || 0,
               contextPercent,
               initialContextPercent,
-              ...figures,
               ...(isRemote ? { remote: true, vmName: remoteState.vmName } : {}),
-            };
+            } };
           }),
-        ))).filter(Boolean);
+        )));
+        // PAN-6440: one ledger read for every visible row instead of one SQL statement per agent.
+        // Hidden stopped agents were dropped above, so they cost nothing here.
+        const built = results.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+        const runCosts = readAgentRunCosts(built.map((entry) => entry.state));
+        const allAgents = built.map(({ state, runtimeLastActivity, row }) => ({
+          ...row,
+          ...resolveAgentLiveFigures(state, { runCost: runCosts.get(state.id), runtimeLastActivity }),
+        }));
         agentsCache.data = allAgents;
         agentsCache.timestamp = now;
         return jsonResponse(allAgents);

@@ -138,4 +138,33 @@ describe('GET /api/agents live figures (PAN-832)', () => {
 
     expect(rows.get('agent-pan-832')).toMatchObject({ costSoFar: 1 });
   });
+
+  it('reads run costs once for the visible rows only (PAN-6440)', async () => {
+    const fresh = new Date().toISOString();
+    const hiddenStoppedAt = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    mocks.listAgentStatesAsync.mockResolvedValue([
+      agent('agent-pan-1'),
+      agent('agent-pan-2'),
+      { ...agent('agent-pan-3'), lastActivity: fresh },
+      { ...agent('agent-pan-4'), lastActivity: hiddenStoppedAt },
+    ]);
+    mocks.getBackendPanes.mockResolvedValue([
+      { id: 'w1:p1', terminalId: 'agent-pan-1', issue: 'PAN-1', role: 'work', state: 'working', harness: 'claude-code', model: 'unknown' },
+      { id: 'w1:p2', terminalId: 'agent-pan-2', issue: 'PAN-2', role: 'work', state: 'working', harness: 'claude-code', model: 'unknown' },
+    ]);
+    mocks.readAgentRunCosts.mockReturnValue(new Map([
+      ['agent-pan-1', { costUsd: 1, lastEventAt: STORED_LAST_ACTIVITY }],
+      ['agent-pan-2', { costUsd: 2, lastEventAt: STORED_LAST_ACTIVITY }],
+      ['agent-pan-3', { costUsd: 3, lastEventAt: fresh }],
+    ]));
+
+    const rows = await getAgents();
+
+    expect(mocks.readAgentRunCosts).toHaveBeenCalledTimes(1);
+    const costedIds = (mocks.readAgentRunCosts.mock.calls[0]![0] as Array<{ id: string }>).map((state) => state.id);
+    expect(costedIds.sort()).toEqual(['agent-pan-1', 'agent-pan-2', 'agent-pan-3']);
+    expect(new Map(rows.map((row) => [row.id, row.costSoFar]))).toEqual(new Map([
+      ['agent-pan-1', 1], ['agent-pan-2', 2], ['agent-pan-3', 3],
+    ]));
+  });
 });
