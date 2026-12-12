@@ -19,7 +19,7 @@ import { encodeClaudeProjectDir } from '../runtimes/storage/claude-code.js';
 import { homedir } from 'os';
 
 import {
-  getDiscoveredSessionByJsonlPath,
+  getDiscoveredSessionsByJsonlPaths,
   upsertDiscoveredSession,
 } from '../overdeck/discovered-sessions.js';
 import { getAgentState } from '../agents/agent-state.js';
@@ -124,6 +124,8 @@ export async function scan(opts: ScanOptions): Promise<ScanResult> {
 
   // 2. Filter by mode
   const filteredFiles = filterByMode(allFiles, opts);
+  // PAN-6442: one chunked preload instead of one SELECT per file.
+  const existingByPath = getDiscoveredSessionsByJsonlPaths(filteredFiles.map((f) => f.jsonlPath));
 
   if (opts.dryRun) {
     for (const file of filteredFiles) {
@@ -139,7 +141,7 @@ export async function scan(opts: ScanOptions): Promise<ScanResult> {
           continue;
         }
       }
-      const existing = getDiscoveredSessionByJsonlPath(jsonlPath);
+      const existing = existingByPath.get(jsonlPath) ?? null;
       try {
         const stat = await fs.stat(jsonlPath);
         const fileMtime = new Date(stat.mtimeMs).toISOString();
@@ -187,7 +189,7 @@ export async function scan(opts: ScanOptions): Promise<ScanResult> {
   const tasks = filteredFiles.map((file) => async () => {
     const { jsonlPath, harness } = file;
     // Change detection: skip if file unchanged
-    const existing = getDiscoveredSessionByJsonlPath(jsonlPath);
+    const existing = existingByPath.get(jsonlPath) ?? null;
     let stat: { size: number; mtimeMs: number } | null = null;
     try {
       const s = await fs.stat(jsonlPath);

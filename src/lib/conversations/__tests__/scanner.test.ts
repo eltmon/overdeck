@@ -1,12 +1,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Effect } from 'effect';
-import { mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { parseSessionJsonl } from '../jsonl-async.js';
 import { scan, validateEstimatedCost } from '../scanner.js';
 import { discoverJsonlFiles, type DiscoveredFile } from '../harness-discovery.js';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
-import { findDiscoveredSessions } from '../../overdeck/discovered-sessions.js';
+import {
+  findDiscoveredSessions,
+  getDiscoveredSessionByJsonlPath,
+  getDiscoveredSessionsByJsonlPaths,
+  upsertDiscoveredSession,
+} from '../../overdeck/discovered-sessions.js';
+import { getOverdeckDatabase } from '../../overdeck/infra.js';
 import { insertCostEvent } from '../../overdeck/cost-sync.js';
 
 // Allow individual tests to inject a parse failure for a specific file path
@@ -22,6 +28,16 @@ vi.mock('../jsonl-async.js', async (importOriginal) => {
       }
       return actual.parseSessionJsonl(filePath);
     }),
+  };
+});
+
+// PAN-6442: passthrough spies, so a test can prove the scanner preloads instead of querying per file.
+vi.mock('../../overdeck/discovered-sessions.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../overdeck/discovered-sessions.js')>();
+  return {
+    ...actual,
+    getDiscoveredSessionByJsonlPath: vi.fn(actual.getDiscoveredSessionByJsonlPath),
+    getDiscoveredSessionsByJsonlPaths: vi.fn(actual.getDiscoveredSessionsByJsonlPaths),
   };
 });
 
@@ -687,3 +703,50 @@ function seedAgent(
     startedAt: '2026-07-02T00:00:00.000Z',
   }), 'utf8');
 }
+
+describe('scanner preload (PAN-6442)', () => {
+  it('scan reads existing sessions with one query per 500 paths', () => {
+    const paths = Array.from({ length: 1200 }, (_, i) => `/sessions/file-${i}.jsonl`);
+    for (const i of [0, 600, 1199]) upsertDiscoveredSession({ jsonlPath: paths[i]!, harness: 'claude-code' });
+    const db = getOverdeckDatabase();
+    const prepareSpy = vi.spyOn(db, 'prepare');
+
+    const sessions = getDiscoveredSessionsByJsonlPaths(paths);
+
+    const selects = prepareSpy.mock.calls.filter(([sql]) => String(sql).includes('WHERE jsonl_path IN'));
+    expect(selects).toHaveLength(3);
+    expect([...sessions.keys()].sort()).toEqual([paths[0], paths[1199], paths[600]].sort());
+    expect(sessions.get(paths[600]!)?.harness).toBe('claude-code');
+    prepareSpy.mockRestore();
+  });
+
+  it('an unchanged file is still skipped', async () => {
+    const p = join(fakeClaudeDir, '-home-user-Projects-myapp', 'preload-unchanged.jsonl');
+    writeFileSync(p, SESSION_JSONL, 'utf8');
+    await scan({ mode: 'system', watchDirs: [] });
+    vi.mocked(getDiscoveredSessionByJsonlPath).mockClear();
+
+    const result = await scan({ mode: 'system', watchDirs: [] });
+
+    expect(result.skipped).toBeGreaterThan(0);
+    expect(result.inserted + result.updated).toBe(0);
+    expect(getDiscoveredSessionByJsonlPath).not.toHaveBeenCalled();
+  });
+
+  it('a dry run counts inserted, updated and skipped files from the preloaded rows', async () => {
+    const dir = join(fakeClaudeDir, '-home-user-Projects-myapp');
+    const unchanged = join(dir, 'dry-unchanged.jsonl');
+    const changed = join(dir, 'dry-changed.jsonl');
+    writeFileSync(unchanged, SESSION_JSONL, 'utf8');
+    writeFileSync(changed, SESSION_JSONL, 'utf8');
+    await scan({ mode: 'system', watchDirs: [] });
+    appendFileSync(changed, SESSION_JSONL, 'utf8');
+    writeFileSync(join(dir, 'dry-new.jsonl'), SESSION_JSONL, 'utf8');
+    vi.mocked(getDiscoveredSessionByJsonlPath).mockClear();
+
+    const result = await scan({ mode: 'system', watchDirs: [], dryRun: true });
+
+    expect(result).toMatchObject({ inserted: 1, updated: 1, skipped: 1 });
+    expect(getDiscoveredSessionByJsonlPath).not.toHaveBeenCalled();
+  });
+});
