@@ -238,7 +238,7 @@ describe('setupWorkspaceWakeHost dispatch (PAN-5649)', () => {
     expect(reply.headers['cache-control']).toBe('no-store');
     expect(reply.body).toContain('PAN-1');
     expect(reply.body).toContain('is starting');
-    expect(wake).toHaveBeenCalledExactlyOnceWith({ issueId: 'PAN-1', trigger: 'browser' });
+    expect(wake).toHaveBeenCalledExactlyOnceWith({ issueId: 'PAN-1', trigger: 'browser', ui: true });
     expect(harness.requestListener).not.toHaveBeenCalled();
   });
 
@@ -287,8 +287,8 @@ describe('requestWorkspaceWake (PAN-5649)', () => {
     let finish: (result: StackWakeResult) => void = () => {};
     const wake = vi.fn(() => new Promise<StackWakeResult>((resolve) => { finish = resolve; }));
     const { deps } = makeDeps({ wake });
-    const first = requestWorkspaceWake('PAN-1', 'browser', deps);
-    const second = requestWorkspaceWake('pan-1', 'dashboard', deps);
+    const first = requestWorkspaceWake('PAN-1', 'browser', {}, deps);
+    const second = requestWorkspaceWake('pan-1', 'dashboard', {}, deps);
     finish(WOKEN);
     const [a, b] = await Promise.all([first, second]);
     expect(wake).toHaveBeenCalledOnce();
@@ -298,20 +298,20 @@ describe('requestWorkspaceWake (PAN-5649)', () => {
 
   it('reuses a finished result for 15 s, then wakes again', async () => {
     const { deps, wake } = makeDeps();
-    await requestWorkspaceWake('PAN-1', 'browser', deps);
+    await requestWorkspaceWake('PAN-1', 'browser', {}, deps);
     await vi.advanceTimersByTimeAsync(10_000);
-    await requestWorkspaceWake('PAN-1', 'browser', deps);
+    await requestWorkspaceWake('PAN-1', 'browser', {}, deps);
     expect(wake).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(WAKE_RESULT_TTL_MS + 1_000 - 10_000);
-    await requestWorkspaceWake('PAN-1', 'browser', deps);
+    await requestWorkspaceWake('PAN-1', 'browser', {}, deps);
     expect(wake).toHaveBeenCalledTimes(2);
   });
 
   it('does not reuse a failed result', async () => {
     const wake = vi.fn(async (): Promise<StackWakeResult> => ({ kind: 'failed', error: 'boom', failed: ['x'] }));
     const { deps } = makeDeps({ wake });
-    expect(await requestWorkspaceWake('PAN-1', 'browser', deps)).toMatchObject({ state: 'failed', error: 'boom' });
-    await requestWorkspaceWake('PAN-1', 'browser', deps);
+    expect(await requestWorkspaceWake('PAN-1', 'browser', {}, deps)).toMatchObject({ state: 'failed', error: 'boom' });
+    await requestWorkspaceWake('PAN-1', 'browser', {}, deps);
     expect(wake).toHaveBeenCalledTimes(2);
   });
 
@@ -323,7 +323,7 @@ describe('requestWorkspaceWake (PAN-5649)', () => {
       alreadyRunning: ['pan-1-frontend-1', 'pan-1-server-1'],
     }));
     const { deps } = makeDeps({ wake });
-    expect(await requestWorkspaceWake('PAN-1', 'dashboard', deps)).toMatchObject({
+    expect(await requestWorkspaceWake('PAN-1', 'dashboard', {}, deps)).toMatchObject({
       state: 'started',
       started: ['pan-1-frontend-1'],
       alreadyRunning: ['pan-1-server-1'],
@@ -333,26 +333,67 @@ describe('requestWorkspaceWake (PAN-5649)', () => {
   it('reports no-stack when the compose project has no wakeable container (CodeRabbit 4675400929)', async () => {
     const wake = vi.fn(async (): Promise<StackWakeResult> => ({ kind: 'woken', restored: { kind: 'none' }, started: [], alreadyRunning: [] }));
     const { deps } = makeDeps({ wake });
-    expect(await requestWorkspaceWake('PAN-1', 'dashboard', deps)).toMatchObject({ state: 'no-stack', reason: 'no-compose-project' });
+    expect(await requestWorkspaceWake('PAN-1', 'dashboard', {}, deps)).toMatchObject({ state: 'no-stack', reason: 'no-compose-project' });
   });
 
   it('turns a thrown wake into failed and maps no-stack', async () => {
     const thrown = makeDeps({ wake: vi.fn(async () => { throw new Error('kaboom'); }) });
-    expect(await requestWorkspaceWake('PAN-1', 'browser', thrown.deps)).toMatchObject({ state: 'failed', error: 'kaboom' });
+    expect(await requestWorkspaceWake('PAN-1', 'browser', {}, thrown.deps)).toMatchObject({ state: 'failed', error: 'kaboom' });
     resetWorkspaceWakeStateForTests();
     const none = makeDeps({ wake: vi.fn(async (): Promise<StackWakeResult> => ({ kind: 'no-stack', reason: 'no-compose-project' })) });
-    expect(await requestWorkspaceWake('PAN-1', 'dashboard', none.deps)).toMatchObject({ state: 'no-stack', reason: 'no-compose-project' });
+    expect(await requestWorkspaceWake('PAN-1', 'dashboard', {}, none.deps)).toMatchObject({ state: 'no-stack', reason: 'no-compose-project' });
   });
 
   it('caches the label host for 60 s', async () => {
     const readLabelHost = vi.fn(async () => 'feature-pan-1.overdeck.localhost');
     const { deps } = makeDeps({ readLabelHost, wake: vi.fn(async (): Promise<StackWakeResult> => ({ kind: 'failed', error: 'x', failed: [] })) });
-    expect(await requestWorkspaceWake('PAN-1', 'browser', deps)).toMatchObject({ appUrl: 'https://feature-pan-1.overdeck.localhost' });
-    await requestWorkspaceWake('PAN-1', 'browser', deps);
+    expect(await requestWorkspaceWake('PAN-1', 'browser', {}, deps)).toMatchObject({ appUrl: 'https://feature-pan-1.overdeck.localhost' });
+    await requestWorkspaceWake('PAN-1', 'browser', {}, deps);
     expect(readLabelHost).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(APP_HOST_TTL_MS + 1);
-    await requestWorkspaceWake('PAN-1', 'browser', deps);
+    await requestWorkspaceWake('PAN-1', 'browser', {}, deps);
     expect(readLabelHost).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops a cached null label host when a wake starts containers, within the 60 s host TTL (PAN-6449 ac2)', async () => {
+    let host: string | null = null;
+    const readLabelHost = vi.fn(async () => host);
+    const wake = vi.fn(async (): Promise<StackWakeResult> => ({ kind: 'woken', restored: { kind: 'none' }, started: ['pan-1-frontend-1'], alreadyRunning: [] }));
+    const { deps } = makeDeps({ readLabelHost, wake });
+
+    const first = await requestWorkspaceWake('PAN-1', 'browser', {}, deps);
+    expect(first.appUrl).toBeNull();
+
+    host = 'feature-pan-1.overdeck.localhost';
+    // Less than APP_HOST_TTL_MS (60s): without the PAN-6449 fix the cached null would stay.
+    await vi.advanceTimersByTimeAsync(WAKE_RESULT_TTL_MS + 1_000);
+    const second = await requestWorkspaceWake('PAN-1', 'browser', {}, deps);
+    expect(second.appUrl).toBe('https://feature-pan-1.overdeck.localhost');
+    expect(readLabelHost).toHaveBeenCalledTimes(2);
+  });
+
+  it('fresh:true re-wakes within the 15 s reuse window; without it the record is reused (PAN-6449 ac4)', async () => {
+    const wake = vi.fn(async (): Promise<StackWakeResult> => WOKEN);
+    const { deps } = makeDeps({ wake });
+
+    const first = await requestWorkspaceWake('PAN-1', 'dashboard', {}, deps);
+    expect(first.state).toBe('started');
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    const reused = await requestWorkspaceWake('PAN-1', 'dashboard', {}, deps);
+    expect(wake).toHaveBeenCalledOnce();
+    expect(reused).toBe(first);
+
+    const fresh = await requestWorkspaceWake('PAN-1', 'dashboard', { fresh: true }, deps);
+    expect(wake).toHaveBeenCalledTimes(2);
+    expect(fresh).not.toBe(first);
+  });
+
+  it('every recovery string names --ui (PAN-6449 ac3)', async () => {
+    const wake = vi.fn(async (): Promise<StackWakeResult> => ({ kind: 'failed', error: 'boom', failed: ['x'] }));
+    const { deps } = makeDeps({ wake });
+    const status = await requestWorkspaceWake('PAN-1', 'browser', {}, deps);
+    expect(status.message).toContain('pan workspace up PAN-1 --ui in a terminal');
   });
 });
 
@@ -380,6 +421,15 @@ describe('renderWakePage (PAN-5649)', () => {
     expect(html).toContain('/__overdeck_wake/status');
     expect(html).toContain("redirect: 'manual'");
     expect(html).toContain("Nothing is starting");
+  });
+
+  it('guards a location.replace on an appUrl host mismatch, and every script recovery string names --ui (PAN-6449 ac3)', () => {
+    const html = renderWakePage({ issueId: 'PAN-1', host: 'feature-pan-1.overdeck.localhost' });
+    expect(html).toContain('location.replace(body.appUrl');
+    expect(html).toContain('new URL(body.appUrl).host !== location.host');
+    const recoveryStrings = html.match(/pan workspace up ' \+ ISSUE_ID \+ '[^;]*? in a terminal/g) ?? [];
+    expect(recoveryStrings.length).toBeGreaterThan(0);
+    for (const text of recoveryStrings) expect(text).toContain('--ui');
   });
 });
 
@@ -432,7 +482,7 @@ describe('POST /api/workspaces/:issueId/wake (PAN-5649)', () => {
     const reply = await postWake('PAN-1');
     expect(reply.status).toBe(200);
     expect(reply.body).toMatchObject({ state: 'started', started: ['pan-1-frontend-1'], alreadyRunning: [], appUrl: null });
-    expect(routeMocks.wakeWorkspaceStack).toHaveBeenCalledExactlyOnceWith({ issueId: 'PAN-1', trigger: 'dashboard' });
+    expect(routeMocks.wakeWorkspaceStack).toHaveBeenCalledExactlyOnceWith({ issueId: 'PAN-1', trigger: 'dashboard', ui: true });
   });
 
   it('answers 404 for no workspace and 409 for no compose project', async () => {
