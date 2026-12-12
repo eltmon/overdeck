@@ -1,0 +1,47 @@
+/**
+ * Broadcast filter + DomainEvent validation for the dashboard RPC streams,
+ * run once per emitted StoredEvent for all subscribers (PAN-6439). An event
+ * missing from the contracts union must never reach RPC encode: one bad
+ * event fails the encode and kills the subscription for every client
+ * (PAN-2225 failure class). Drop it loudly instead — once, not per client.
+ */
+import { Schema } from 'effect';
+import { DomainEvent as DomainEventSchema, type DomainEvent } from '@overdeck/contracts';
+
+import type { StoredEvent } from './event-store.js';
+import { shouldBroadcastDashboardEvent } from './services/agent-output-stream.js';
+
+const isKnownDomainEvent = Schema.is(DomainEventSchema);
+const sharedCache = new WeakMap<StoredEvent, DomainEvent | null>();
+
+export function storedToDomainEvent(stored: StoredEvent): DomainEvent {
+  return { type: stored.type, sequence: stored.sequence, timestamp: stored.timestamp, payload: stored.payload } as DomainEvent;
+}
+
+export interface ValidateBroadcastOptions {
+  readonly validate?: (event: unknown) => event is DomainEvent;
+  readonly cache?: WeakMap<StoredEvent, DomainEvent | null>;
+}
+
+/**
+ * The DomainEvent to broadcast for `stored`, or null when it is not broadcast
+ * or fails validation. The EventStore emits one StoredEvent object to every
+ * subscriber, so the answer is cached per object.
+ */
+export function validateBroadcastDomainEvent(stored: StoredEvent, options: ValidateBroadcastOptions = {}): DomainEvent | null {
+  const cache = options.cache ?? sharedCache;
+  if (cache.has(stored)) return cache.get(stored) ?? null;
+  let result: DomainEvent | null = null;
+  if (shouldBroadcastDashboardEvent(stored)) {
+    const candidate = storedToDomainEvent(stored);
+    if ((options.validate ?? isKnownDomainEvent)(candidate)) {
+      result = candidate;
+    } else {
+      console.error(
+        `[ws-rpc] dropping domain event that fails DomainEvent schema validation — add it to the contracts union: type=${String(stored.type)} seq=${String(stored.sequence)}`,
+      );
+    }
+  }
+  cache.set(stored, result);
+  return result;
+}
