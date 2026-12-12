@@ -1241,8 +1241,10 @@ and heavy libraries now loading only when something actually needs them.
 
 **The eager rule.** `App/AppRoutes.tsx` statically imports only Home, the
 four skeletons, `BootstrapGate` and `BackendConnectionBoundary`; every other
-route is `lazy()`. `App.tsx` statically imports nothing route- or
-dialog-shaped at all — `App/LazyHosts.tsx` is the one file that declares
+route is `lazy()`. Of the remaining shell dialogs, only `ResumableSessionDialog`,
+`ShutdownDialog` and `EmergencyStopOverlay` stay static — each is cheap and
+always mountable, never gated behind an open flag. `App/LazyHosts.tsx` is
+the one file that declares
 `lazy()` wrappers for the standalone popout routes (`SharedConversationRoute`,
 the four `Standalone*Route`s, `StandalonePaneRoute`), the shell overlays
 (`SearchModal`, `CommandPalette`, `UpdateDialog`, `ShortcutsSheet`,
@@ -1317,6 +1319,8 @@ crash) polls the origin and reloads once — one unavoidable reload on first
 lazy navigation after a deploy, not a broken tab. `public/sw.js` has no
 fetch handler and caches nothing, and `index.html` is served `no-store`, so
 neither can mask or delay that reload.
+
+## Diff compare and ignore-whitespace (PAN-4503)
 
 The diff panel can compare any two refs of a local repository, with no remote
 and no PR. Two routes in `src/dashboard/server/routes/diff-compare.ts` serve it,
