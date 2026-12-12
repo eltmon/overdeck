@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6447",
   "created": "2026-12-12T04:30:30.166Z",
-  "updated": "2026-12-12T04:33:33.012Z",
+  "updated": "2026-12-12T04:33:39.214Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "guard-prefilter.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T04:33:33.012Z"
+    },
+    "lint-changed-script": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6447",
+      "claimedAt": "2026-12-12T04:33:39.214Z"
     }
   }
 }
