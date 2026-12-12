@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6465",
   "created": "2026-12-12T14:57:09.130Z",
-  "updated": "2026-12-12T15:01:11.697Z",
+  "updated": "2026-12-12T15:01:24.971Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "stop-intent-module.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T15:01:11.697Z"
+    },
+    "stop-door-writes-intent": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6465",
+      "claimedAt": "2026-12-12T15:01:24.971Z"
     }
   }
 }
