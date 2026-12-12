@@ -4,17 +4,17 @@
     "created": "2026-12-12T05:04:02Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6448: Gate admission: a 17-file Vitest run is sized as the full suite (11.7 GB), can never be admitted, and blocks the queue for 30 min",
-    "updated": "2026-12-12T05:18:59.938Z"
+    "updated": "2026-12-12T05:20:19.222Z"
   },
   "plan": {
     "id": "pan-6448",
     "title": "Gate admission: a 17-file Vitest run is sized as the full suite (11.7 GB), can never be admitted, and blocks the queue for 30 min",
-    "status": "proposed",
+    "status": "running",
     "uid": "cf1af40a-c7ad-4d59-a0a5-d315ef6cdd9e",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T05:04:02Z",
-    "updated": "2026-12-12T05:18:59.938Z",
+    "updated": "2026-12-12T05:20:19.222Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6448",
@@ -551,5 +551,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
