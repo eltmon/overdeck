@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6439",
   "created": "2026-12-12T13:13:25.695Z",
-  "updated": "2026-12-12T13:54:10.717Z",
+  "updated": "2026-12-12T13:54:11.964Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -264,6 +264,11 @@
     "activity-detailed-route.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T13:54:10.717Z"
+    },
+    "activity-detailed-purge": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:54:11.964Z"
     }
   }
 }
