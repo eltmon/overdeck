@@ -1,0 +1,115 @@
+/**
+ * PAN-6440: concurrent cold-cache GET /api/agents requests share one build, and a build that
+ * invalidateAgentsCache() superseded never overwrites the cache written by the newer build.
+ */
+import { Effect } from 'effect';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  listAgentStatesAsync: vi.fn(),
+  getBackendPanes: vi.fn(),
+  getAgentRuntimeState: vi.fn(),
+}));
+
+vi.mock('../../../../lib/agents.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../lib/agents.js')>();
+  return {
+    ...actual,
+    listAgentStatesAsync: mocks.listAgentStatesAsync,
+    getAgentRuntimeState: mocks.getAgentRuntimeState,
+  };
+});
+
+vi.mock('../../../../lib/agents/agent-live-figures.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/agents/agent-live-figures.js')>()),
+  readAgentRunCosts: vi.fn(() => new Map()),
+}));
+
+vi.mock('../../services/backend-inventory.js', () => ({
+  getBackendPanes: mocks.getBackendPanes,
+}));
+
+vi.mock('../../services/derived-issue-state.js', () => ({
+  loadIssueStatesForIssues: vi.fn(async () => new Map()),
+}));
+
+vi.mock('../../../../lib/agent-enrichment.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/agent-enrichment.js')>()),
+  computeAgentEnrichment: vi.fn(async () => ({ hasPendingQuestion: false, pendingQuestionCount: 0 })),
+}));
+
+vi.mock('../agents/shared.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../agents/shared.js')>();
+  return {
+    ...actual,
+    readRemoteAgentState: vi.fn(async () => ({})),
+    getWorkspaceLocation: vi.fn(async () => 'local'),
+    getGitStatusAsync: vi.fn(async () => null),
+  };
+});
+
+const { getAgentsRoute } = await import('../agents/listing.js');
+const { agentsCache, invalidateAgentsCache } = await import('../agents/shared.js');
+
+type Row = { id: string };
+
+async function getAgents(): Promise<Row[]> {
+  const request = HttpServerRequest.fromWeb(new Request('http://localhost/api/agents'));
+  const response = await Effect.runPromise(
+    Effect.scoped(
+      Effect.flatMap(HttpRouter.toHttpEffect(getAgentsRoute), (app) =>
+        Effect.provideService(app, HttpServerRequest.HttpServerRequest, request)),
+    ),
+  );
+  const body = (response as unknown as { body: { body: Uint8Array } }).body.body;
+  return JSON.parse(new TextDecoder().decode(body)) as Row[];
+}
+
+function agent(id: string) {
+  return { id, issueId: 'PAN-6440', workspace: `/tmp/pan-6440/${id}`, role: 'work', status: 'running', harness: 'claude-code', startedAt: '2026-12-12T00:00:00.000Z' };
+}
+
+function pane(id: string) {
+  return { id: `w1:${id}`, terminalId: id, issue: 'PAN-6440', role: 'work', state: 'working', harness: 'claude-code', model: 'unknown' };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => { resolve = r; });
+  return { promise, resolve };
+}
+
+describe('GET /api/agents coalescing (PAN-6440)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    invalidateAgentsCache();
+    mocks.getAgentRuntimeState.mockReturnValue(Effect.succeed(null));
+    mocks.getBackendPanes.mockResolvedValue([pane('agent-pan-1'), pane('agent-pan-2')]);
+  });
+
+  it('shares one build between concurrent cold-cache requests', async () => {
+    mocks.listAgentStatesAsync.mockResolvedValue([agent('agent-pan-1')]);
+    const [a, b] = await Promise.all([getAgents(), getAgents()]);
+    expect(mocks.listAgentStatesAsync).toHaveBeenCalledTimes(1);
+    expect(a.map((row) => row.id)).toEqual(['agent-pan-1']);
+    expect(b).toEqual(a);
+  });
+
+  it('keeps the newer build when an invalidated build finishes last', async () => {
+    const slow = deferred<unknown[]>();
+    mocks.listAgentStatesAsync.mockReturnValueOnce(slow.promise);
+    mocks.listAgentStatesAsync.mockResolvedValueOnce([agent('agent-pan-2')]);
+
+    const first = getAgents();
+    await vi.waitFor(() => expect(mocks.listAgentStatesAsync).toHaveBeenCalledTimes(1));
+    invalidateAgentsCache();
+    const second = await getAgents();
+    expect(mocks.listAgentStatesAsync).toHaveBeenCalledTimes(2);
+    expect(second.map((row) => row.id)).toEqual(['agent-pan-2']);
+
+    slow.resolve([agent('agent-pan-1')]);
+    expect((await first).map((row) => row.id)).toEqual(['agent-pan-1']);
+    expect((agentsCache.data as Row[]).map((row) => row.id)).toEqual(['agent-pan-2']);
+  });
+});

@@ -21,6 +21,7 @@ import { normalizeAwaitingInputPrompt } from '../../../../lib/agent-input-detect
 import { getWorkAgentLifecycleState } from '../../../../lib/work-agent-lifecycle.js';
 import { resolveAgentGitInfo } from '../../services/git-info.js';
 import { loadIssueStatesForIssues } from '../../services/derived-issue-state.js';
+import { withConcurrencyLimit } from '../../../../lib/concurrency.js';
 import {
   AGENTS_CACHE_TTL_MS,
   agentsCache,
@@ -61,202 +62,224 @@ function issueIdOf(state: AgentState): string {
 
 // ─── Route: GET /api/agents ───────────────────────────────────────────────────
 
+const AGENT_LISTING_CONCURRENCY = 8;
+
+/** The cache-miss body of GET /api/agents: one row per registered agent/planning/strike state. */
+async function computeAgentsList(now: number): Promise<unknown[]> {
+  // PAN-3917 (FR-12): the terminal backend is the inventory. `listAgentStatesAsync`
+  // still supplies the PERMANENT facts stamped at spawn (issue, workspace,
+  // role, harness, model, branch); every liveness and state answer below
+  // comes from the pane.
+  const panes = await getBackendPanes();
+  const paneById = indexPanesByAgentKey(panes);
+  const specialistIssues = new Set(
+    panes
+      .filter((pane) => pane.state !== 'exited' && (pane.role === 'review' || pane.role === 'test' || pane.role === 'uat'))
+      .map((pane) => pane.issue)
+      .filter((issue): issue is string => Boolean(issue)),
+  );
+
+  // PAN-6440: the cached async read skips non-agent dirs (conv-*, …) before reading them; the
+  // second filter keeps the old check for a dir whose state.id differs from its name.
+  const isListedAgent = (name: string) => name.startsWith('agent-') || name.startsWith('planning-') || name.startsWith('strike-');
+  const registeredStates = (await listAgentStatesAsync({ skip: (name) => !isListedAgent(name) }))
+    .filter((state) => isListedAgent(state.id));
+
+  // PAN-3925: every stopped agent's issue derives in one batch per
+  // project, started by the first stopped agent that needs it, instead
+  // of a single-issue derivation (three spawns) per agent.
+  let derivedBatch: Promise<Map<string, DerivedIssueState>> | null = null;
+  const derivedFor = (issueId: string): Promise<DerivedIssueState | null> => {
+    derivedBatch ??= loadIssueStatesForIssues(
+      registeredStates
+        .filter((state) => { const pane = paneById.get(state.id); return pane === undefined || pane.state === 'exited'; })
+        .map(issueIdOf),
+    ).catch(() => new Map<string, DerivedIssueState>());
+    return derivedBatch.then((states) => states.get(issueId) ?? null);
+  };
+
+  // PAN-6440: at most AGENT_LISTING_CONCURRENCY rows build at once. No per-row catch: a throwing
+  // row rejects the request, as the unbounded Promise.all did.
+  const results = await withConcurrencyLimit(
+    registeredStates.map((state) => async () => {
+      const name = state.id;
+      const isPlanning = name.startsWith('planning-');
+      const isStrike = name.startsWith('strike-');
+      const issueId = issueIdOf(state);
+      const pane = paneById.get(name);
+      const live = pane !== undefined && pane.state !== 'exited';
+      const remoteState = await readRemoteAgentState(name);
+      const isRemote = remoteState.location === 'remote';
+      const runtimeData = await Effect.runPromise(getAgentRuntimeState(name));
+      const startedAt = state.startedAt
+        || (pane?.stateSince ? new Date(pane.stateSince).toISOString() : new Date().toISOString());
+      const healthFile = join(homedir(), '.overdeck', 'agents', name, 'health.json');
+      let health: any = { killCount: 0 };
+      const healthRaw = await readFile(healthFile, 'utf-8').catch(() => null);
+      if (healthRaw) {
+        try { health = { ...health, ...JSON.parse(healthRaw) }; } catch {}
+      }
+      const role = pane?.role ?? state.role ?? (isStrike ? 'strike' : isPlanning ? 'plan' : 'work');
+      const runtime = (pane?.harness && pane.harness !== 'unknown' ? pane.harness : state.harness) ?? 'claude-code';
+      const model = (pane?.model && pane.model !== 'unknown' ? pane.model : state.model)
+        || (isPlanning ? 'opus' : 'sonnet');
+
+      // No live pane and not remote: the agent is stopped. There is no
+      // persisted `starting`/`error` status any more — a pane either
+      // exists in the backend or it does not.
+      if (!live && !isRemote) {
+        const stoppedTimestamp = pane?.stateSince
+          ? new Date(pane.stateSince).toISOString()
+          : runtimeData?.lastActivity ?? state.lastActivity;
+        const stoppedAt = stoppedTimestamp ? new Date(stoppedTimestamp) : null;
+        // Keep a recently-stopped agent visible while its PR is still in
+        // play: that is the forge's answer, not a stored status row.
+        const derived = await derivedFor(issueId);
+        const keepStoppedAgentVisible = derived !== null
+          && derived.state !== 'merged'
+          && derived.state !== 'closed'
+          && derived.pr !== undefined;
+        if (stoppedAt && (now - stoppedAt.getTime()) > 60 * 60 * 1000 && !keepStoppedAgentVisible) return null;
+        const lifecycle = buildStoppedAgentLifecycle(name, state, runtimeData ?? {});
+        const needsInput = runtimeData?.resolution === 'needs_input';
+        const pendingQuestionPrompt = needsInput
+          ? normalizeAwaitingInputPrompt(
+              runtimeData?.waitingNotification ||
+                'Agent stopped because it needs human input or hit a blocker',
+            )
+          : undefined;
+        const pendingQuestionReason = needsInput
+          ? runtimeData?.waitingReason || 'other'
+          : undefined;
+        return { state, runtimeLastActivity: runtimeData?.lastActivity, row: {
+          id: name,
+          issueId,
+          runtime,
+          model,
+          status: 'stopped' as const,
+          paneState: pane?.state ?? 'exited',
+          startedAt,
+          killCount: health.killCount || 0,
+          workspace: pane?.workspace ?? state.workspace ?? null,
+          workspaceLocation: 'local' as const,
+          // A stopped agent never shells `git` against its workspace (no
+          // process cost for a row nobody is actively watching), so this
+          // can only report the persisted branch, not live uncommitted/
+          // commit detail.
+          git: state.branch ? { branch: state.branch, uncommittedFiles: 0, latestCommit: '' } : null,
+          type: 'agent',
+          role,
+          hasLivePane: false,
+          // Deprecated alias of `hasLivePane`: true for a pane on either backend, not only tmux (#4105).
+          hasLiveTmuxSession: false,
+          hasPendingQuestion: needsInput,
+          pendingQuestionCount: 0,
+          pendingQuestionPrompt,
+          pendingQuestionReason,
+          resolution: runtimeData?.resolution || 'working',
+          resolutionCount: runtimeData?.resolutionCount || 0,
+          hasSession: lifecycle.canResumeSession,
+          lifecycle,
+        } };
+      }
+
+      const hasActiveSpecialist = specialistIssues.has(issueId);
+      const enrichment = await computeAgentEnrichment(name, startedAt, hasActiveSpecialist);
+      const workspaceLocation = isRemote ? 'remote' : await getWorkspaceLocation(issueId);
+      const workspace = isRemote && remoteState.vmName
+        ? `/workspace (${String(remoteState.vmName)})`
+        : pane?.workspace ?? state.workspace ?? null;
+      const gitStatus = workspace && !isRemote ? await getGitStatusAsync(issueId, workspace) : null;
+
+      let contextPercent: number | null = null;
+      let initialContextPercent: number | null = null;
+      const agentCtxDir = join(homedir(), '.overdeck', 'agents', name);
+      try {
+        const ctxFile = join(agentCtxDir, 'context-pct');
+        contextPercent = parseInt((await readFile(ctxFile, 'utf-8').catch(() => '')).trim(), 10) || null;
+        const initCtxFile = join(agentCtxDir, 'initial-context-pct');
+        initialContextPercent = parseInt((await readFile(initCtxFile, 'utf-8').catch(() => '')).trim(), 10) || null;
+      } catch {}
+
+      const blockedOnPendingInput = isBlockedOnPendingInput(enrichment);
+
+      return { state, runtimeLastActivity: runtimeData?.lastActivity, row: {
+        id: name,
+        issueId,
+        runtime,
+        model,
+        // A pane the backend reports `blocked` is waiting on the operator,
+        // which is the same thing the enrichment calls a pending input.
+        status: pane?.state === 'blocked' ? 'warning' as const : liveAgentHealthStatus(enrichment),
+        paneState: pane?.state ?? 'unknown',
+        startedAt,
+        killCount: health.killCount || 0,
+        workspace,
+        workspaceLocation,
+        git: gitStatus,
+        type: 'agent',
+        role,
+        hasLivePane: true,
+        // Deprecated alias of `hasLivePane`: true for a pane on either backend, not only tmux (#4105).
+        hasLiveTmuxSession: true,
+        hasPendingQuestion: enrichment.hasPendingQuestion || pane?.state === 'blocked',
+        pendingQuestionCount: enrichment.pendingQuestionCount,
+        pendingQuestionPrompt: enrichment.pendingQuestionPrompt,
+        pendingQuestionReason: enrichment.pendingQuestionReason,
+        pendingInputCount: enrichment.pendingInputCount,
+        pendingInputKinds: enrichment.pendingInputKinds,
+        pendingAskUserQuestion: enrichment.pendingAskUserQuestion,
+        // PAN-3070 — the detection wins over the runtime resolution here
+        // too: `runtimeData.resolution` is written by the stop hook and
+        // stays at whatever it last was, so a frozen agent reported
+        // `working` even once the enrichment knew better.
+        resolution: blockedOnPendingInput || pane?.state === 'blocked'
+          ? 'needs_input'
+          : (runtimeData?.resolution || enrichment.resolution || 'working'),
+        resolutionCount: runtimeData?.resolutionCount || enrichment.resolutionCount || 0,
+        contextPercent,
+        initialContextPercent,
+        ...(isRemote ? { remote: true, vmName: remoteState.vmName } : {}),
+      } };
+    }),
+    AGENT_LISTING_CONCURRENCY,
+  );
+  // PAN-6440: one ledger read for every visible row instead of one SQL statement per agent.
+  // Hidden stopped agents were dropped above, so they cost nothing here.
+  const built = results.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+  const runCosts = readAgentRunCosts(built.map((entry) => entry.state));
+  const allAgents = built.map(({ state, runtimeLastActivity, row }) => ({
+    ...row,
+    ...resolveAgentLiveFigures(state, { runCost: runCosts.get(state.id), runtimeLastActivity }),
+  }));
+  return allAgents;
+}
+
 export const getAgentsRoute = HttpRouter.add(
   'GET',
   '/api/agents',
   httpHandler(Effect.gen(function* () {
-        const now = Date.now();
-
-        if (agentsCache.data && (now - agentsCache.timestamp) < AGENTS_CACHE_TTL_MS) {
-          return jsonResponse(agentsCache.data);
-        }
-
-        // PAN-3917 (FR-12): the terminal backend is the inventory. `listAgentStatesAsync`
-        // still supplies the PERMANENT facts stamped at spawn (issue, workspace,
-        // role, harness, model, branch); every liveness and state answer below
-        // comes from the pane.
-        const panes = yield* Effect.promise(() => getBackendPanes());
-        const paneById = indexPanesByAgentKey(panes);
-        const specialistIssues = new Set(
-          panes
-            .filter((pane) => pane.state !== 'exited' && (pane.role === 'review' || pane.role === 'test' || pane.role === 'uat'))
-            .map((pane) => pane.issue)
-            .filter((issue): issue is string => Boolean(issue)),
-        );
-
-        // PAN-6440: the cached async read skips non-agent dirs (conv-*, …) before reading them; the
-        // second filter keeps the old check for a dir whose state.id differs from its name.
-        const isListedAgent = (name: string) => name.startsWith('agent-') || name.startsWith('planning-') || name.startsWith('strike-');
-        const registeredStates = (yield* Effect.promise(() => listAgentStatesAsync({ skip: (name) => !isListedAgent(name) })))
-          .filter((state) => isListedAgent(state.id));
-
-        // PAN-3925: every stopped agent's issue derives in one batch per
-        // project, started by the first stopped agent that needs it, instead
-        // of a single-issue derivation (three spawns) per agent.
-        let derivedBatch: Promise<Map<string, DerivedIssueState>> | null = null;
-        const derivedFor = (issueId: string): Promise<DerivedIssueState | null> => {
-          derivedBatch ??= loadIssueStatesForIssues(
-            registeredStates
-              .filter((state) => { const pane = paneById.get(state.id); return pane === undefined || pane.state === 'exited'; })
-              .map(issueIdOf),
-          ).catch(() => new Map<string, DerivedIssueState>());
-          return derivedBatch.then((states) => states.get(issueId) ?? null);
-        };
-
-        const results = (yield* Effect.promise(() => Promise.all(
-          registeredStates.map(async (state) => {
-            const name = state.id;
-            const isPlanning = name.startsWith('planning-');
-            const isStrike = name.startsWith('strike-');
-            const issueId = issueIdOf(state);
-            const pane = paneById.get(name);
-            const live = pane !== undefined && pane.state !== 'exited';
-            const remoteState = await readRemoteAgentState(name);
-            const isRemote = remoteState.location === 'remote';
-            const runtimeData = await Effect.runPromise(getAgentRuntimeState(name));
-            const startedAt = state.startedAt
-              || (pane?.stateSince ? new Date(pane.stateSince).toISOString() : new Date().toISOString());
-            const healthFile = join(homedir(), '.overdeck', 'agents', name, 'health.json');
-            let health: any = { killCount: 0 };
-            const healthRaw = await readFile(healthFile, 'utf-8').catch(() => null);
-            if (healthRaw) {
-              try { health = { ...health, ...JSON.parse(healthRaw) }; } catch {}
-            }
-            const role = pane?.role ?? state.role ?? (isStrike ? 'strike' : isPlanning ? 'plan' : 'work');
-            const runtime = (pane?.harness && pane.harness !== 'unknown' ? pane.harness : state.harness) ?? 'claude-code';
-            const model = (pane?.model && pane.model !== 'unknown' ? pane.model : state.model)
-              || (isPlanning ? 'opus' : 'sonnet');
-
-            // No live pane and not remote: the agent is stopped. There is no
-            // persisted `starting`/`error` status any more — a pane either
-            // exists in the backend or it does not.
-            if (!live && !isRemote) {
-              const stoppedTimestamp = pane?.stateSince
-                ? new Date(pane.stateSince).toISOString()
-                : runtimeData?.lastActivity ?? state.lastActivity;
-              const stoppedAt = stoppedTimestamp ? new Date(stoppedTimestamp) : null;
-              // Keep a recently-stopped agent visible while its PR is still in
-              // play: that is the forge's answer, not a stored status row.
-              const derived = await derivedFor(issueId);
-              const keepStoppedAgentVisible = derived !== null
-                && derived.state !== 'merged'
-                && derived.state !== 'closed'
-                && derived.pr !== undefined;
-              if (stoppedAt && (now - stoppedAt.getTime()) > 60 * 60 * 1000 && !keepStoppedAgentVisible) return null;
-              const lifecycle = buildStoppedAgentLifecycle(name, state, runtimeData ?? {});
-              const needsInput = runtimeData?.resolution === 'needs_input';
-              const pendingQuestionPrompt = needsInput
-                ? normalizeAwaitingInputPrompt(
-                    runtimeData?.waitingNotification ||
-                      'Agent stopped because it needs human input or hit a blocker',
-                  )
-                : undefined;
-              const pendingQuestionReason = needsInput
-                ? runtimeData?.waitingReason || 'other'
-                : undefined;
-              return { state, runtimeLastActivity: runtimeData?.lastActivity, row: {
-                id: name,
-                issueId,
-                runtime,
-                model,
-                status: 'stopped' as const,
-                paneState: pane?.state ?? 'exited',
-                startedAt,
-                killCount: health.killCount || 0,
-                workspace: pane?.workspace ?? state.workspace ?? null,
-                workspaceLocation: 'local' as const,
-                // A stopped agent never shells `git` against its workspace (no
-                // process cost for a row nobody is actively watching), so this
-                // can only report the persisted branch, not live uncommitted/
-                // commit detail.
-                git: state.branch ? { branch: state.branch, uncommittedFiles: 0, latestCommit: '' } : null,
-                type: 'agent',
-                role,
-                hasLivePane: false,
-                // Deprecated alias of `hasLivePane`: true for a pane on either backend, not only tmux (#4105).
-                hasLiveTmuxSession: false,
-                hasPendingQuestion: needsInput,
-                pendingQuestionCount: 0,
-                pendingQuestionPrompt,
-                pendingQuestionReason,
-                resolution: runtimeData?.resolution || 'working',
-                resolutionCount: runtimeData?.resolutionCount || 0,
-                hasSession: lifecycle.canResumeSession,
-                lifecycle,
-              } };
-            }
-
-            const hasActiveSpecialist = specialistIssues.has(issueId);
-            const enrichment = await computeAgentEnrichment(name, startedAt, hasActiveSpecialist);
-            const workspaceLocation = isRemote ? 'remote' : await getWorkspaceLocation(issueId);
-            const workspace = isRemote && remoteState.vmName
-              ? `/workspace (${String(remoteState.vmName)})`
-              : pane?.workspace ?? state.workspace ?? null;
-            const gitStatus = workspace && !isRemote ? await getGitStatusAsync(issueId, workspace) : null;
-
-            let contextPercent: number | null = null;
-            let initialContextPercent: number | null = null;
-            const agentCtxDir = join(homedir(), '.overdeck', 'agents', name);
-            try {
-              const ctxFile = join(agentCtxDir, 'context-pct');
-              contextPercent = parseInt((await readFile(ctxFile, 'utf-8').catch(() => '')).trim(), 10) || null;
-              const initCtxFile = join(agentCtxDir, 'initial-context-pct');
-              initialContextPercent = parseInt((await readFile(initCtxFile, 'utf-8').catch(() => '')).trim(), 10) || null;
-            } catch {}
-
-            const blockedOnPendingInput = isBlockedOnPendingInput(enrichment);
-
-            return { state, runtimeLastActivity: runtimeData?.lastActivity, row: {
-              id: name,
-              issueId,
-              runtime,
-              model,
-              // A pane the backend reports `blocked` is waiting on the operator,
-              // which is the same thing the enrichment calls a pending input.
-              status: pane?.state === 'blocked' ? 'warning' as const : liveAgentHealthStatus(enrichment),
-              paneState: pane?.state ?? 'unknown',
-              startedAt,
-              killCount: health.killCount || 0,
-              workspace,
-              workspaceLocation,
-              git: gitStatus,
-              type: 'agent',
-              role,
-              hasLivePane: true,
-              // Deprecated alias of `hasLivePane`: true for a pane on either backend, not only tmux (#4105).
-              hasLiveTmuxSession: true,
-              hasPendingQuestion: enrichment.hasPendingQuestion || pane?.state === 'blocked',
-              pendingQuestionCount: enrichment.pendingQuestionCount,
-              pendingQuestionPrompt: enrichment.pendingQuestionPrompt,
-              pendingQuestionReason: enrichment.pendingQuestionReason,
-              pendingInputCount: enrichment.pendingInputCount,
-              pendingInputKinds: enrichment.pendingInputKinds,
-              pendingAskUserQuestion: enrichment.pendingAskUserQuestion,
-              // PAN-3070 — the detection wins over the runtime resolution here
-              // too: `runtimeData.resolution` is written by the stop hook and
-              // stays at whatever it last was, so a frozen agent reported
-              // `working` even once the enrichment knew better.
-              resolution: blockedOnPendingInput || pane?.state === 'blocked'
-                ? 'needs_input'
-                : (runtimeData?.resolution || enrichment.resolution || 'working'),
-              resolutionCount: runtimeData?.resolutionCount || enrichment.resolutionCount || 0,
-              contextPercent,
-              initialContextPercent,
-              ...(isRemote ? { remote: true, vmName: remoteState.vmName } : {}),
-            } };
-          }),
-        )));
-        // PAN-6440: one ledger read for every visible row instead of one SQL statement per agent.
-        // Hidden stopped agents were dropped above, so they cost nothing here.
-        const built = results.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
-        const runCosts = readAgentRunCosts(built.map((entry) => entry.state));
-        const allAgents = built.map(({ state, runtimeLastActivity, row }) => ({
-          ...row,
-          ...resolveAgentLiveFigures(state, { runCost: runCosts.get(state.id), runtimeLastActivity }),
-        }));
-        agentsCache.data = allAgents;
+    const now = Date.now();
+    if (agentsCache.data && (now - agentsCache.timestamp) < AGENTS_CACHE_TTL_MS) {
+      return jsonResponse(agentsCache.data);
+    }
+    // PAN-6440: concurrent cold-cache requests share one build. A run superseded by
+    // invalidateAgentsCache() never writes the cache.
+    let run = agentsCache.inFlight;
+    if (!run) {
+      const started = computeAgentsList(now);
+      run = started;
+      agentsCache.inFlight = started;
+      started.then((data) => {
+        if (agentsCache.inFlight !== started) return;
+        agentsCache.data = data;
         agentsCache.timestamp = now;
-        return jsonResponse(allAgents);
+      }, () => {}).finally(() => {
+        if (agentsCache.inFlight === started) agentsCache.inFlight = null;
+      });
+    }
+    const pending = run;
+    return jsonResponse(yield* Effect.promise(() => pending));
   })),
 );
 
