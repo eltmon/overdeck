@@ -70,6 +70,29 @@ export function readPageParams(params: URLSearchParams): { before: TimelineKey; 
   return { before, limit };
 }
 
+/**
+ * PAN-6469: the read mode a `GET .../messages` query asks for, shared by the
+ * route and by callers that already hold `URLSearchParams`. `before` (a
+ * cursor page) takes priority, then `window=all`, then an integer `limit`
+ * (the newest N rows with no `before` — a bounded first read); anything else
+ * is the default windowed read.
+ */
+export type ConversationMessagesReadOptions =
+  | { mode: 'window' }
+  | { mode: 'all' }
+  | { mode: 'page'; before: TimelineKey; limit: number }
+  | { mode: 'latest'; limit: number };
+
+export function readMessagesQuery(params: URLSearchParams): ConversationMessagesReadOptions | 'invalid-cursor' {
+  const page = readPageParams(params);
+  if (page === 'invalid-cursor') return 'invalid-cursor';
+  if (page) return { mode: 'page', ...page };
+  if (params.get('window') === 'all') return { mode: 'all' };
+  const rawLimit = Number.parseInt(params.get('limit') ?? '', 10);
+  if (!Number.isNaN(rawLimit)) return { mode: 'latest', limit: Math.min(CONVERSATION_PAGE_MAX_LIMIT, Math.max(1, rawLimit)) };
+  return { mode: 'window' };
+}
+
 function timelineItems(input: WindowInput): TimelineItem[] {
   const items: TimelineItem[] = [];
   for (const entry of input.messages) items.push({ key: timelineKeyOfMessage(entry), kind: 'message', entry });
@@ -152,6 +175,15 @@ export function selectInitialWindow(
   }
 
   return { ...splitSorted([...taken, ...pinned]), window };
+}
+
+/** PAN-6469: the newest `limit` rows, with no pinned open tools — a bounded first read for `?limit=N` without `before`. */
+export function selectNewest(input: WindowInput, limit: number, transcript?: string): WindowedRows {
+  const items = timelineItems(input);
+  const { taken, oldestIndex } = takeNewest(items, { maxRows: limit, maxBytes: CONVERSATION_WINDOW_MAX_BYTES });
+  const inMemory = windowOf(items, taken, oldestIndex, transcript);
+  const window = (input.historyStartOffset ?? 0) > 0 ? { ...inMemory, hasOlder: true, bounded: true } : inMemory;
+  return { ...splitSorted(taken), window };
 }
 
 /** FR-4: the page of entries strictly older than `before`. */

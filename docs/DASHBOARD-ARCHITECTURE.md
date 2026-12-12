@@ -893,17 +893,21 @@ door that does not exist; a real record read door would be a separate change.
   idle-settled groups with a live member whose transcript activity is newer
   than `settled_at`.
 - `GET /api/conversations/:name/messages` and `/message-locator` resolve registered
-  rows first. A name that is a bare Claude session UUID with no row (a Cmd-K hit on an
-  indexed transcript Overdeck never registered) falls back to an exact `<uuid>.jsonl`
-  lookup under `~/.claude/projects/` and is served read-only (no composer). `agent-*`
-  names never trigger a scan: work agents use `/api/agents/:id/conversation`, and
-  subagent hits open their parent conversation with `?agentId=<bare id>` (PAN-3982).
+  rows first: a stored name, then (PAN-6469) a numeric id — the `rowid` shown in a
+  `/conv/<id>` dashboard link — when no row has that string as its name. A name that is
+  a bare Claude session UUID with no row (a Cmd-K hit on an indexed transcript Overdeck
+  never registered) falls back to an exact `<uuid>.jsonl` lookup under
+  `~/.claude/projects/` and is served read-only (no composer). `agent-*` names never
+  trigger a scan: work agents use `/api/agents/:id/conversation`, and subagent hits open
+  their parent conversation with `?agentId=<bare id>` (PAN-3982).
   - Windowing and paging (PAN-4558): with no paging params the messages read returns the
     newest window and a `window` field. `?before=<cursor>&limit=<n>` returns the rows
     strictly older than the cursor (`limit` defaults to 75 and clamps to [1, 200]; a
     malformed cursor is HTTP 400 `{ "error": "Invalid cursor" }`) and combines with
-    `agentId`. `?window=all` returns the full, unprojected body with no `window`
-    (transcript export). `GET /api/conversations/:name/tool-body/:toolUseId`
+    `agentId`. `?limit=<n>` with no `before` (PAN-6469) returns the newest `n` rows
+    (clamped to [1, 200]) with no pinned open tools instead of the default window.
+    `?window=all` returns the full, unprojected body with no `window` (transcript
+    export), and ignores `limit`. `GET /api/conversations/:name/tool-body/:toolUseId`
     (`?agentId=` for a subagent) returns `{ entry }`, the full work entry, or 404
     `{ "error": "Tool entry not found" }`.
   - `GET /api/agents/:id/conversation` stays full without params (TerminalPanel,
