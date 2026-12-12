@@ -243,16 +243,23 @@ restart of Overdeck itself (step 5):
    running Resume all before its next item and keeps the offer (200, or 409 `not-running`). `POST
    /api/backend-restart-recovery/dismiss` drops the offer and stops a running Resume all before its
    next item; the one in flight finishes.
-5. **Unclean restart (PAN-5803).** The primary dashboard keeps a run marker,
+5. **Unclean restart (PAN-5803, PAN-6465).** The primary dashboard keeps a run marker,
    `<OVERDECK_HOME>/dashboard-run.json` (`services/restart-recovery/run-marker.ts`): its pid, start
-   time, the host boot time, `aliveAt` (refreshed by a 60 s heartbeat) and `cleanExitAt`, stamped as
+   time, the host boot time, `aliveAt` (refreshed by a 60 s heartbeat), `cleanExitAt`, stamped as
    the first step of the SIGTERM/SIGINT/SIGHUP handler, before anything that could outlast the 5 s
-   grace `pan down` allows. At the next boot the marker the last run left gives one of four verdicts:
+   grace `pan down` allows, and `cleanExitCause` (`operator` when a stop door — `pan down`, `pan
+   shutdown`, `pan reload`, `pan restart`, the supervisor's restart route — wrote
+   `<OVERDECK_HOME>/dashboard-stop-intent.json` for this run in the 60 s before the stamp; `signal`
+   otherwise, such as an OS shutdown). At the next boot the marker the last run left gives one of
+   four verdicts:
    - `no-marker`: no file (also the first boot after upgrading). No offer.
    - `clean-exit`: the same host boot and a clean stamp (`pan reload`, `pan restart`, `pan down`), or
-     a host reboot more than 10 minutes after a clean stamp. No offer.
-   - `host-rebooted`: the host booted again since the marker, with no clean stamp or a clean stamp at
-     most 10 minutes before the new boot (an OS shutdown stops the dashboard moments before it reboots).
+     a host reboot more than 10 minutes after a clean stamp whose cause is `operator` or missing (a
+     marker from before PAN-6465). No offer.
+   - `host-rebooted`: the host booted again since the marker, with no clean stamp, or a clean stamp
+     at most 10 minutes before the new boot (an OS shutdown stops the dashboard moments before it
+     reboots), or a clean stamp with cause `signal` at any gap: an OS shutdown, then a machine that
+     stayed frozen or off. Its activity window ends 90 s after the stamp.
    - `no-clean-exit`: the same host boot and no clean stamp (the dashboard was SIGKILLed, OOM-killed or
      crashed).
 

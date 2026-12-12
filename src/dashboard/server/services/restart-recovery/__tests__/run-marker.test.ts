@@ -89,6 +89,46 @@ describe('classifyPreviousRun', () => {
   it('treats host boot times within 5 min as the same boot', () => {
     expect(classifyPreviousRun(marker(), BOOT + 4 * MIN).reason).toBe('no-clean-exit');
   });
+
+  describe('a clean stamp with cleanExitCause (PAN-6465)', () => {
+    const cleanMs = BOOT + 2 * HOUR;
+
+    it('answers host-rebooted for a signal stamp 27 min before the new boot', () => {
+      const previous = marker({ cleanExitAt: iso(cleanMs), cleanExitCause: 'signal' });
+      expect(classifyPreviousRun(previous, cleanMs + 27 * MIN)).toEqual({
+        unclean: true,
+        reason: 'host-rebooted',
+        endedAtMs: cleanMs,
+        windowEndMs: cleanMs + ACTIVITY_SLACK_MS,
+      });
+    });
+
+    it('answers clean-exit for an operator stamp 27 min before the new boot', () => {
+      const previous = marker({ cleanExitAt: iso(cleanMs), cleanExitCause: 'operator' });
+      expect(classifyPreviousRun(previous, cleanMs + 27 * MIN)).toEqual({ unclean: false, reason: 'clean-exit' });
+    });
+
+    it('answers clean-exit for a legacy stamp without the cause 27 min before the new boot', () => {
+      const previous = marker({ cleanExitAt: iso(cleanMs) });
+      expect(classifyPreviousRun(previous, cleanMs + 27 * MIN)).toEqual({ unclean: false, reason: 'clean-exit' });
+    });
+
+    it('keeps a signal stamp 2 min before the new boot on the unchanged branch, window ending at the new boot', () => {
+      const previous = marker({ cleanExitAt: iso(cleanMs), cleanExitCause: 'signal' });
+      const newBoot = cleanMs + 2 * MIN;
+      expect(classifyPreviousRun(previous, newBoot)).toEqual({
+        unclean: true,
+        reason: 'host-rebooted',
+        endedAtMs: cleanMs,
+        windowEndMs: newBoot,
+      });
+    });
+
+    it('answers clean-exit for a signal stamp on the same host boot', () => {
+      const previous = marker({ cleanExitAt: iso(cleanMs), cleanExitCause: 'signal' });
+      expect(classifyPreviousRun(previous, BOOT + 30_000)).toEqual({ unclean: false, reason: 'clean-exit' });
+    });
+  });
 });
 
 describe('parseRunMarker', () => {
@@ -98,10 +138,23 @@ describe('parseRunMarker', () => {
     expect(parseRunMarker(JSON.stringify({ ...marker(), aliveAt: 'later' }))).toBeNull();
     expect(parseRunMarker(JSON.stringify(marker()))).toEqual(marker());
   });
+
+  it('handles cleanExitCause (PAN-6465): a legacy marker without it equals itself, a stamped cause round-trips, and a bogus cause is dropped', () => {
+    expect(parseRunMarker(JSON.stringify(marker()))).toEqual(marker());
+
+    const withCause = marker({ cleanExitAt: iso(BOOT + 2 * HOUR), cleanExitCause: 'signal' });
+    expect(parseRunMarker(JSON.stringify(withCause))).toEqual(withCause);
+
+    const bogus = { ...marker({ cleanExitAt: iso(BOOT + 2 * HOUR) }), cleanExitCause: 'bogus' };
+    const parsed = parseRunMarker(JSON.stringify(bogus));
+    expect(parsed).not.toBeNull();
+    expect(parsed).toEqual(marker({ cleanExitAt: iso(BOOT + 2 * HOUR) }));
+  });
 });
 
 describe('startDashboardRunMarker and the heartbeat', () => {
   const PATH = '/fake-home/dashboard-run.json';
+  const STOP_INTENT_PATH = '/fake-home/dashboard-stop-intent.json';
   let files: Map<string, string>;
   let now: number;
   let writes: number;
@@ -137,8 +190,16 @@ describe('startDashboardRunMarker and the heartbeat', () => {
         signals.set(signal, listener);
         return () => signals.delete(signal);
       },
+      stopIntentPath: () => STOP_INTENT_PATH,
       ...overrides,
     };
+  }
+
+  function setStopIntent(requestedAtMs: number): void {
+    files.set(
+      STOP_INTENT_PATH,
+      JSON.stringify({ version: 1, requestedAt: iso(requestedAtMs), requesterPid: 1, targetPids: [1] }),
+    );
   }
 
   const onDisk = (): DashboardRunMarker => parseRunMarker(files.get(PATH) ?? '') as DashboardRunMarker;
@@ -174,6 +235,22 @@ describe('startDashboardRunMarker and the heartbeat', () => {
 
   it('answers no-marker on a first boot', async () => {
     expect(await startDashboardRunMarker(deps())).toEqual({ unclean: false, reason: 'no-marker' });
+  });
+
+  it('answers host-rebooted end to end for an on-disk signal stamp 27 min before the new boot (PAN-6465)', async () => {
+    const oldBootMs = BOOT - HOUR;
+    const cleanMs = BOOT - 27 * MIN;
+    files.set(
+      PATH,
+      JSON.stringify(marker({ hostBootAt: iso(oldBootMs), cleanExitAt: iso(cleanMs), cleanExitCause: 'signal' })),
+    );
+    const verdict = await startDashboardRunMarker(deps({ hostBootMs: () => BOOT }));
+    expect(verdict).toEqual({
+      unclean: true,
+      reason: 'host-rebooted',
+      endedAtMs: cleanMs,
+      windowEndMs: cleanMs + ACTIVITY_SLACK_MS,
+    });
   });
 
   it('advances aliveAt every heartbeat', async () => {
@@ -264,6 +341,51 @@ describe('startDashboardRunMarker and the heartbeat', () => {
     });
     failing = true;
     expect(() => stampDashboardRunCleanExit()).not.toThrow();
+  });
+
+  describe('stampDashboardRunCleanExit records cleanExitCause (PAN-6465)', () => {
+    it('is signal with no intent file', async () => {
+      await startDashboardRunMarker(deps());
+      now += 30_000;
+      stampDashboardRunCleanExit();
+      expect(onDisk().cleanExitCause).toBe('signal');
+    });
+
+    it('is operator for an intent written 2 s before the stamp, after the run started', async () => {
+      await startDashboardRunMarker(deps());
+      const startedMs = Date.parse(onDisk().startedAt);
+      now += 10_000;
+      setStopIntent(now - 2_000);
+      stampDashboardRunCleanExit();
+      expect(Date.parse(onDisk().startedAt)).toBe(startedMs);
+      expect(onDisk().cleanExitCause).toBe('operator');
+    });
+
+    it('is signal for an intent written before the run started', async () => {
+      await startDashboardRunMarker(deps());
+      const startedMs = Date.parse(onDisk().startedAt);
+      setStopIntent(startedMs - 1_000);
+      now += 2_000;
+      stampDashboardRunCleanExit();
+      expect(onDisk().cleanExitCause).toBe('signal');
+    });
+
+    it('is signal for a 61 s old intent and for a malformed intent', async () => {
+      await startDashboardRunMarker(deps());
+      now += 10_000;
+      setStopIntent(now - 61_000);
+      stampDashboardRunCleanExit();
+      expect(onDisk().cleanExitCause).toBe('signal');
+
+      _resetRunMarkerForTests();
+      files.delete(PATH);
+      now += 1_000;
+      await startDashboardRunMarker(deps());
+      files.set(STOP_INTENT_PATH, 'not json');
+      now += 1_000;
+      stampDashboardRunCleanExit();
+      expect(onDisk().cleanExitCause).toBe('signal');
+    });
   });
 });
 
