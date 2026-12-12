@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6185",
   "created": "2026-12-12T07:03:37.222Z",
-  "updated": "2026-12-12T07:30:25.867Z",
+  "updated": "2026-12-12T07:30:27.535Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -184,6 +184,11 @@
     "zero-spawn-git-info.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T07:30:25.867Z"
+    },
+    "feature-branch-deterministic-short-circuit": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:30:27.535Z"
     }
   }
 }
