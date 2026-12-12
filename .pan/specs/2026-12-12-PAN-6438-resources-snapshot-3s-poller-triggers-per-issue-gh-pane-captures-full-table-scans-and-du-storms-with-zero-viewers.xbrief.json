@@ -4,17 +4,17 @@
     "created": "2026-12-12T12:13:01Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6438: Resources snapshot 3s poller triggers per-issue gh/pane captures, full table scans, and du storms with zero viewers",
-    "updated": "2026-12-12T12:26:15.219Z"
+    "updated": "2026-12-12T12:26:43.218Z"
   },
   "plan": {
     "id": "pan-6438",
     "title": "Resources snapshot 3s poller triggers per-issue gh/pane captures, full table scans, and du storms with zero viewers",
-    "status": "proposed",
+    "status": "running",
     "uid": "d8653fc8-6ff5-4837-b35b-202ab796d498",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T12:13:01Z",
-    "updated": "2026-12-12T12:26:15.219Z",
+    "updated": "2026-12-12T12:26:43.218Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6438",
@@ -994,5 +994,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
