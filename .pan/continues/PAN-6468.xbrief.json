@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6468",
   "created": "2026-12-12T21:13:23.174Z",
-  "updated": "2026-12-12T21:29:39.755Z",
+  "updated": "2026-12-12T21:29:48.881Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,6 +68,11 @@
     "static-claude-ids.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T21:29:39.754Z"
+    },
+    "catalog-served-rows": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6468",
+      "claimedAt": "2026-12-12T21:29:48.880Z"
     }
   }
 }
