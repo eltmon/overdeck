@@ -1,0 +1,144 @@
+/**
+ * Antigravity sign-in routes for Settings → Google (PAN-6434 D12).
+ *
+ * - `GET /api/settings/antigravity-auth` → `{ installed, signedIn, setting, method, ready, error }`:
+ *   whether agy is installed, whether `agy login --status` exits 0 now (never cached), the
+ *   `antigravity_auth` setting (`auto` when unset), the method a launch would use, and the
+ *   resolver's message when none is ready. No account name or email is returned.
+ * - `POST /api/settings/antigravity-auth/sign-in` → a sign-in terminal (`startAuthTerminal`)
+ *   running agy's own `agy login` (`--no-browser` on a headless host); `{ sessionName }` plus
+ *   the terminal cookie. 409 when agy is not installed.
+ * - `POST /api/settings/antigravity-auth/sign-out` → `agy logout`, then the status body.
+ *   Sign-out is machine-wide: it signs out the operator's own agy too (D15).
+ * - `PUT /api/settings/antigravity-auth/mode { mode }` → saves the setting, then the status body.
+ *
+ * Rule R1: agy writes and keeps its own sign-in; Overdeck only runs `agy login`, `agy logout`
+ * and `agy login --status`. The command is built from the resolved binary path and a fixed
+ * flag; no request text reaches it. Every route validates the origin. None is in
+ * route-scopes.ts, so a remote credential needs `admin`.
+ */
+import { execFile } from 'node:child_process';
+
+import { Effect, Layer } from 'effect';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+
+import {
+  AntigravityCredentialError,
+  checkAgySignIn,
+  invalidateAgySignInCache,
+  resolveAntigravityCredential,
+  type AntigravityAuthMethod,
+} from '../../../lib/antigravity-auth.js';
+import { isAntigravityAuthMode, saveAntigravityAuthSetting, type AntigravityAuthMode } from '../../../lib/antigravity-auth-setting.js';
+import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
+import { resolveHarnessBinary } from '../../../lib/harness-binary.js';
+import { jsonResponse } from '../http-helpers.js';
+import { isHeadlessAuthHost, startAuthTerminal } from './codex-auth.js';
+import { httpHandler } from './http-handler.js';
+import { validateOrigin } from './origin-validation.js';
+
+export interface AntigravityAuthStatusBody {
+  installed: boolean;
+  signedIn: boolean;
+  setting: AntigravityAuthMode;
+  method: AntigravityAuthMethod | null;
+  ready: boolean;
+  error: string | null;
+}
+
+const AGY_LOGOUT_TIMEOUT_MS = 10_000;
+const NOT_INSTALLED = 'agy is not installed';
+
+function rejectInvalidOrigin(request: HttpServerRequest.HttpServerRequest): HttpServerResponse.HttpServerResponse | null {
+  const check = validateOrigin(request);
+  return check.ok ? null : jsonResponse({ error: check.error }, { status: 403 });
+}
+
+/** The status body; the sign-in check always runs fresh. */
+export async function readAntigravityAuthStatusBody(): Promise<AntigravityAuthStatusBody> {
+  const bin = await resolveHarnessBinary('antigravity');
+  const signedIn = bin ? await checkAgySignIn({ binaryPath: bin, fresh: true }) : false;
+  const setting = (await loadConfigNoMigration()).config.antigravityAuth ?? 'auto';
+  if (!bin) return { installed: false, signedIn, setting, method: null, ready: false, error: NOT_INSTALLED };
+  try {
+    const credential = await resolveAntigravityCredential({ binaryPath: bin, checkSignIn: async () => signedIn });
+    return { installed: true, signedIn, setting, method: credential.method, ready: true, error: null };
+  } catch (error) {
+    if (!(error instanceof AntigravityCredentialError)) throw error;
+    return { installed: true, signedIn, setting, method: null, ready: false, error: error.message };
+  }
+}
+
+function runAgyLogout(bin: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile(bin, ['logout'], { timeout: AGY_LOGOUT_TIMEOUT_MS }, (error) => resolve(error === null));
+  });
+}
+
+const readJsonBody = Effect.gen(function* () {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const text = yield* request.text;
+  try {
+    return text ? (JSON.parse(text) as unknown) : undefined;
+  } catch {
+    return undefined;
+  }
+});
+
+const getStatusRoute = HttpRouter.add(
+  'GET',
+  '/api/settings/antigravity-auth',
+  httpHandler(Effect.gen(function* () {
+    const refused = rejectInvalidOrigin(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
+    return jsonResponse(yield* Effect.promise(() => readAntigravityAuthStatusBody()));
+  })),
+);
+
+const postSignInRoute = HttpRouter.add(
+  'POST',
+  '/api/settings/antigravity-auth/sign-in',
+  httpHandler(Effect.gen(function* () {
+    const refused = rejectInvalidOrigin(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
+    const bin = yield* Effect.promise(() => resolveHarnessBinary('antigravity'));
+    if (!bin) return jsonResponse({ error: NOT_INSTALLED }, { status: 409 });
+    if (bin.includes("'")) return jsonResponse({ error: 'agy path cannot be quoted' }, { status: 500 });
+    const command = `'${bin}' login${isHeadlessAuthHost() ? ' --no-browser' : ''}`;
+    const { sessionName, cookie } = yield* Effect.promise(() => startAuthTerminal(command));
+    return jsonResponse({ sessionName }, { headers: { 'Set-Cookie': cookie } });
+  })),
+);
+
+const postSignOutRoute = HttpRouter.add(
+  'POST',
+  '/api/settings/antigravity-auth/sign-out',
+  httpHandler(Effect.gen(function* () {
+    const refused = rejectInvalidOrigin(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
+    const bin = yield* Effect.promise(() => resolveHarnessBinary('antigravity'));
+    if (!bin) return jsonResponse({ error: NOT_INSTALLED }, { status: 409 });
+    const signedOut = yield* Effect.promise(() => runAgyLogout(bin));
+    invalidateAgySignInCache();
+    if (!signedOut) return jsonResponse({ error: 'agy logout failed' }, { status: 500 });
+    return jsonResponse(yield* Effect.promise(() => readAntigravityAuthStatusBody()));
+  })),
+);
+
+const putModeRoute = HttpRouter.add(
+  'PUT',
+  '/api/settings/antigravity-auth/mode',
+  httpHandler(Effect.gen(function* () {
+    const refused = rejectInvalidOrigin(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
+    const body = yield* readJsonBody;
+    const mode = body && typeof body === 'object' ? (body as { mode?: unknown }).mode : undefined;
+    if (!isAntigravityAuthMode(mode)) {
+      return jsonResponse({ error: 'mode must be auto, google-sign-in, api-key or agent-platform' }, { status: 400 });
+    }
+    yield* Effect.promise(() => saveAntigravityAuthSetting(mode));
+    return jsonResponse(yield* Effect.promise(() => readAntigravityAuthStatusBody()));
+  })),
+);
+
+export const antigravityAuthRouteLayer = Layer.mergeAll(getStatusRoute, postSignInRoute, postSignOutRoute, putModeRoute);
