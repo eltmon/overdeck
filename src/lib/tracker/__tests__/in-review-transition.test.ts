@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Effect } from 'effect';
-import { GitHubTracker } from '../github.js';
+import { GitHubTracker, _resetConfirmedGitHubLabelsForTests } from '../github.js';
 import { LinearTracker } from '../linear.js';
 
 // Real UUID to satisfy the UUID check in LinearTracker.transitionIssue
@@ -37,6 +37,7 @@ describe('GitHubTracker.transitionIssue(in_review)', () => {
   });
 
   beforeEach(() => {
+    _resetConfirmedGitHubLabelsForTests();
     addLabelsMock = vi.fn().mockResolvedValue({});
     removeLabelMock = vi.fn().mockResolvedValue({});
     getLabelMock = vi.fn().mockResolvedValue({}); // label exists
@@ -97,6 +98,7 @@ describe('GitHubTracker.transitionIssue(in_progress)', () => {
   let getIssueMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    _resetConfirmedGitHubLabelsForTests();
     addLabelsMock = vi.fn().mockResolvedValue({});
     removeLabelMock = vi.fn().mockResolvedValue({});
     getLabelMock = vi.fn().mockResolvedValue({});
