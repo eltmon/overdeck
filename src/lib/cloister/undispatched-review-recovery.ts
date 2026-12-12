@@ -22,6 +22,7 @@ import { emitActivityEntry } from '../activity-logger.js';
 import { getIssuePause } from '../agents/agent-state.js';
 import { liveAgentInventory } from '../terminal-backends/inventory.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
+import type { DeaconTickContext } from './deacon-tick-context.js';
 import { lastPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 import { isVerificationWorkerActive } from './verification-worker-supervisor.js';
 import { readPrimaryHead8 } from './verified-head.js';
@@ -73,17 +74,17 @@ function deaconLiteRequestAttempts(workspacePath: string): number {
  * stamped. `requestReviewThroughRoute` re-verifies against current main and
  * journals `review.requested` itself, so this routine does not.
  */
-export async function recoverUndispatchedReviews(now = Date.now()): Promise<string[]> {
+export async function recoverUndispatchedReviews(now = Date.now(), tick?: DeaconTickContext): Promise<string[]> {
   const actions: string[] = [];
   // An unreadable inventory is indeterminate: recover nobody rather than risk
   // re-requesting a review whose reviewer is actually alive.
-  const inventory = await liveAgentInventory();
+  const inventory = await (tick?.getInventory() ?? liveAgentInventory());
   if (inventory === null) return actions;
   const livePaneIds = inventory.panes.map((pane) => pane.agentId);
 
   let workspaces: ReturnType<typeof listWorkspaces>;
   try {
-    workspaces = listWorkspaces();
+    workspaces = tick?.getWorkspaces() ?? listWorkspaces();
   } catch (err) {
     console.error('[deacon-lite] Could not list workspaces for undispatched-review recovery:', err);
     return actions;

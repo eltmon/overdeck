@@ -65,3 +65,8 @@ export function readThroughInventoryCache<T>(read: () => Promise<T | null>): Pro
   inFlight = run;
   return run;
 }
+
+/** Bumped on every invalidation; a holder of an older inventory knows to re-read. */
+export function inventoryCacheGeneration(): number {
+  return generation;
+}

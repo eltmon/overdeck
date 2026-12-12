@@ -52,6 +52,7 @@ import { replayDeferredReviewVerdict } from './deferred-verdict-replay.js';
 import { recoverUndispatchedReviews } from './undispatched-review-recovery.js';
 import { recoverSilentReviewers } from './silent-reviewer-recovery.js';
 import { reapFinishedRemoteAgents } from './remote-reap-routine.js';
+import { createDeaconTickContext, type DeaconTickContext } from './deacon-tick-context.js';
 import { recoverAdvisoryFollowups } from './advisory-followup-patrol.js';
 import { resumeCrashedWorkAgents } from './crashed-work-resume.js';
 import { settleDeadAgentStates } from './dead-agent-settle.js';
@@ -81,12 +82,13 @@ function stuckNudgeMessage(idleMinutes: number, unpushedCommits: number): string
     'Continue your work, or push and open a PR if it is ready.';
 }
 
-export async function checkStuckWorkAgents(now = Date.now()): Promise<string[]> {
+export async function checkStuckWorkAgents(now = Date.now(), tick?: DeaconTickContext): Promise<string[]> {
   const actions: string[] = [];
-  const workAgents = listAgentStates({ role: 'work', status: 'running' });
+  const workAgents = tick?.getAgentStatesFiltered({ role: 'work', status: 'running' })
+    ?? listAgentStates({ role: 'work', status: 'running' });
   // A nudge can only reach an agent the backend still hosts. An unreadable
   // inventory is indeterminate: nudge nobody rather than message the dead.
-  const inventory = await liveAgentInventory();
+  const inventory = await (tick?.getInventory() ?? liveAgentInventory());
   if (inventory === null) return actions;
   const liveIds = new Set(inventory.panes.map((pane) => pane.agentId));
 
@@ -204,13 +206,13 @@ export function __resetReportedDeadAgentsForTests(): void {
   lastSeenAliveAt.clear();
 }
 
-export async function reconcileAgentLiveness(): Promise<string[]> {
+export async function reconcileAgentLiveness(tick?: DeaconTickContext): Promise<string[]> {
   const actions: string[] = [];
-  const runningAgents = listAgentStates({ status: 'running' });
+  const runningAgents = tick?.getAgentStatesFiltered({ status: 'running' }) ?? listAgentStates({ status: 'running' });
   // PAN-3917: the evidence is the SELECTED backend's inventory. Under Herdr no
   // agent has a tmux session, so the tmux liveness oracle would declare every
   // one of them dead and this routine would blank the dashboard's cache.
-  const inventory = await liveAgentInventory();
+  const inventory = await (tick?.getInventory() ?? liveAgentInventory());
   if (inventory === null) return actions;
   const liveIds = new Set(inventory.panes.map((pane) => pane.agentId));
 
@@ -540,17 +542,17 @@ function refusedDeferralRetry(
   return `recoverStalledReviews: ${issueId}'s deferred-verification retry was refused ${refusals} times (${refused.reason}) — escalated to the operator`;
 }
 
-export async function recoverStalledReviews(now = Date.now()): Promise<string[]> {
+export async function recoverStalledReviews(now = Date.now(), tick?: DeaconTickContext): Promise<string[]> {
   const actions: string[] = [];
   // An unreadable inventory is indeterminate: re-dispatch nobody rather than
   // relaunch a convoy that is alive.
-  const inventory = await liveAgentInventory();
+  const inventory = await (tick?.getInventory() ?? liveAgentInventory());
   if (inventory === null) return actions;
   const livePaneIds = inventory.panes.map((pane) => pane.agentId);
 
   let workspaces: ReturnType<typeof listWorkspaces>;
   try {
-    workspaces = listWorkspaces();
+    workspaces = tick?.getWorkspaces() ?? listWorkspaces();
   } catch (err) {
     console.error('[deacon-lite] Could not list workspaces for stalled-review recovery:', err);
     return actions;
@@ -772,35 +774,55 @@ export async function runDeaconLite(): Promise<void> {
   // a manual "run patrol now" and the interval both respect it. Host hygiene
   // is unaffected (FR-11 runs it outside deacon-lite).
   if (isDeaconGloballyPaused()) return;
+  // PAN-6441: shared reads of agent states, inventory and workspaces, with
+  // states and inventory refreshed after each routine that writes agent state
+  // or starts agents (deacon-tick-context.ts).
+  const tick = createDeaconTickContext();
+  const inventory = () => tick.getInventory();
+  const workspaces = () => tick.getWorkspaces();
   // PAN-5667: first, so slow routines below never delay the Flywheel's wake-up.
   await runRoutine('watchFlywheelLoop', watchFlywheelLoop);
-  await runRoutine('checkStuckWorkAgents', checkStuckWorkAgents);
-  await runRoutine('checkApiErrorAgents', checkApiErrorAgents);
-  await runRoutine('reconcileAgentLiveness', reconcileAgentLiveness);
+  await runRoutine('checkStuckWorkAgents', () => checkStuckWorkAgents(Date.now(), tick));
+  await runRoutine('checkApiErrorAgents', () => checkApiErrorAgents(tick));
+  await runRoutine('reconcileAgentLiveness', () => reconcileAgentLiveness(tick));
   // PAN-5354: resume a work agent the liveness pass above confirmed dead.
-  await runRoutine('resumeCrashedWorkAgents', resumeCrashedWorkAgents);
+  await runRoutine('resumeCrashedWorkAgents', () => resumeCrashedWorkAgents(Date.now(), {
+    liveAgentInventory: inventory,
+    listRunningAgents: () => tick.getAgentStatesFiltered({ status: 'running' }),
+  }));
+  tick.refreshAgents();
   // PAN-6068: after both, so a dead `running` work agent stays the resume routine's.
   await runRoutine('settleDeadAgentStates', () => settleDeadAgentStates(Date.now(), {
+    liveAgentInventory: inventory,
+    listAgents: () => [...tick.getAgentStates()],
     notifyStatusChanged: (state, previousStatus) => agentStatusChangedNotifier?.(state, previousStatus, false),
   }));
+  tick.refreshAgents();
   // PAN-6066: the reaper runs beside the patrol, never in it. A first pass
   // after a deacon restart revisits every closed issue and took ~40 minutes,
   // holding every routine below (deferred hand-off retries among them).
   void runClosedIssueReapPass();
-  await runRoutine('recoverStalledReviews', recoverStalledReviews);
+  await runRoutine('recoverStalledReviews', () => recoverStalledReviews(Date.now(), tick));
+  tick.refreshAgents();
   // PAN-5762: after the retry pass, so a refusal escalated there is announced this tick.
-  await runRoutine('surfaceVerificationDeferrals', surfaceVerificationDeferrals);
+  await runRoutine('surfaceVerificationDeferrals', () => surfaceVerificationDeferrals(Date.now(), tick));
   // PAN-5766: the verification worker journals failures it cannot announce.
-  await runRoutine('surfaceVerificationFailures', surfaceVerificationFailures);
-  await runRoutine('recoverUndispatchedReviews', recoverUndispatchedReviews);
+  await runRoutine('surfaceVerificationFailures', () => surfaceVerificationFailures(Date.now(), tick));
+  await runRoutine('recoverUndispatchedReviews', () => recoverUndispatchedReviews(Date.now(), tick));
+  tick.refreshAgents();
   // PAN-4433: re-dispatch a reviewer that was dispatched but never produced output.
-  await runRoutine('recoverSilentReviewers', recoverSilentReviewers);
+  await runRoutine('recoverSilentReviewers', () => recoverSilentReviewers(Date.now(), {
+    listReviewStates: () => tick.getAgentStatesFiltered({ role: 'review' }),
+  }));
   // PAN-4155: re-send a planning hand-off a spawn guardrail refused.
-  await runRoutine('retryDeferredHandoffs', retryDeferredHandoffs);
+  await runRoutine('retryDeferredHandoffs', () => retryDeferredHandoffs(Date.now(), {
+    liveAgentInventory: inventory,
+    listWorkspaces: workspaces,
+  }));
   // PAN-4295: hand finished Fly remote agents to review (the PAN-1676 patrol call the Cut dropped).
   await runRoutine('reapFinishedRemoteAgents', reapFinishedRemoteAgents);
   // PAN-5218: file advisory follow-ups the post-merge kick missed (restart, or a relay that finished after the merge).
-  await runRoutine('recoverAdvisoryFollowups', recoverAdvisoryFollowups);
+  await runRoutine('recoverAdvisoryFollowups', () => recoverAdvisoryFollowups(Date.now(), { listWorkspaces: workspaces }));
 }
 
 // ============================================================================
