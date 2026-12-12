@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6437",
   "created": "2026-12-12T10:51:45.070Z",
-  "updated": "2026-12-12T11:16:13.207Z",
+  "updated": "2026-12-12T11:18:42.111Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -181,6 +181,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6437",
       "claimedAt": "2026-12-12T11:16:13.207Z"
+    },
+    "worker-idle-reap": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6437",
+      "claimedAt": "2026-12-12T11:18:42.111Z"
     }
   }
 }
