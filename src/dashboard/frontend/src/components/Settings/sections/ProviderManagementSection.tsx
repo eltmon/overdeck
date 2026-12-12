@@ -17,6 +17,7 @@ import { HarnessLogo, ProviderLogo } from '../../shared/branding';
 import { Modal } from '../../shared/Modal';
 import formStyles from '../../shared/ModalForm.module.css';
 import { SensitiveText } from '../../SensitiveText';
+import { AntigravityAuthPanel } from './AntigravityAuthPanel';
 import { CliproxyAccountsPanel } from './CliproxyAccountsPanel';
 import { OpenRouterPage } from '../OpenRouterPage';
 import { MODELS_BY_PROVIDER } from '../modelCatalog';
@@ -525,6 +526,7 @@ export function ProviderManagementSection({
                         )}
                       </div>
                     )}
+                    {provider.id === 'google' && <AntigravityAuthPanel googleEnabled={isEnabled === true} />}
                     <label className="block space-y-1.5">
                       <span className="text-xs font-medium text-foreground">Default harness</span>
                       <div className="flex items-center gap-2">
