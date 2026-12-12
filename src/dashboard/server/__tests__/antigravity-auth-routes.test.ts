@@ -13,6 +13,8 @@ const fakes = vi.hoisted(() => ({
   apiKeys: {} as Record<string, string>,
   checkAgySignIn: vi.fn(),
   invalidateAgySignInCache: vi.fn(),
+  readAgyKeyringMarker: vi.fn(async () => null as { path: string; recordedAt: string; retryAt: string } | null),
+  invalidateAntigravityServedModels: vi.fn(),
   execFile: vi.fn(),
   startAuthTerminal: vi.fn(async (_command: string) => ({ sessionName: 'reauth-agy', cookie: 'pan_codex_reauth=reauth-agy%3Atok; HttpOnly' })),
   isHeadlessAuthHost: vi.fn(() => false),
@@ -28,6 +30,8 @@ vi.mock('../../../lib/antigravity-auth.js', async (importOriginal) => {
     ...real,
     checkAgySignIn: fakes.checkAgySignIn,
     invalidateAgySignInCache: fakes.invalidateAgySignInCache,
+    // Never touch a real marker on the host (PAN-6468 WI-7).
+    readAgyKeyringMarker: fakes.readAgyKeyringMarker,
     // The real resolver, with the config reads replaced.
     resolveAntigravityCredential: (deps: Parameters<typeof real.resolveAntigravityCredential>[0] = {}) => real.resolveAntigravityCredential({
       ...deps,
@@ -39,6 +43,11 @@ vi.mock('../../../lib/antigravity-auth.js', async (importOriginal) => {
     }),
   };
 });
+
+vi.mock('../../../lib/antigravity-served-models.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/antigravity-served-models.js')>()),
+  invalidateAntigravityServedModels: fakes.invalidateAntigravityServedModels,
+}));
 
 vi.mock('../../../lib/config-yaml.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/config-yaml.js')>()),
@@ -92,6 +101,9 @@ beforeEach(() => {
   fakes.checkAgySignIn.mockReset();
   fakes.checkAgySignIn.mockImplementation(async () => fakes.signedIn);
   fakes.invalidateAgySignInCache.mockReset();
+  fakes.readAgyKeyringMarker.mockReset();
+  fakes.readAgyKeyringMarker.mockResolvedValue(null);
+  fakes.invalidateAntigravityServedModels.mockReset();
   fakes.execFile.mockReset();
   fakes.execFile.mockImplementation((_bin: string, _args: string[], _opts: unknown, callback: ExecCallback) => {
     fakes.signedIn = false;
@@ -119,8 +131,43 @@ describe('Antigravity auth routes (PAN-6434 D12)', () => {
 
   it('GET reports Google sign-in with a fresh status check', async () => {
     const response = await call('GET', '/api/settings/antigravity-auth');
-    expect(response).toMatchObject({ status: 200, body: { installed: true, signedIn: true, setting: 'auto', method: 'google-sign-in', ready: true, error: null } });
+    expect(response).toMatchObject({
+      status: 200,
+      body: { installed: true, signedIn: true, setting: 'auto', method: 'google-sign-in', ready: true, error: null, keyringUnavailable: null, autoFallback: null },
+    });
     expect(fakes.checkAgySignIn).toHaveBeenCalledWith({ binaryPath: '/home/u/.local/bin/agy', fresh: true });
+  });
+
+  it('GET returns keyringUnavailable with ISO strings and no path when not signed in and a marker is active (ac1)', async () => {
+    fakes.signedIn = false;
+    fakes.readAgyKeyringMarker.mockResolvedValue({
+      path: '/home/u/.gemini/antigravity-cli/cache/antigravity-keyring-unavailable',
+      recordedAt: '2026-01-01T09:00:00.000Z',
+      retryAt: '2026-01-01T10:00:00.000Z',
+    });
+    const response = await call('GET', '/api/settings/antigravity-auth');
+    expect(response.body.keyringUnavailable).toEqual({ recordedAt: '2026-01-01T09:00:00.000Z', retryAt: '2026-01-01T10:00:00.000Z' });
+    expect(response.body.keyringUnavailable).not.toHaveProperty('path');
+  });
+
+  it('GET returns keyringUnavailable null and autoFallback null when signed in (ac2)', async () => {
+    const response = await call('GET', '/api/settings/antigravity-auth');
+    expect(response.body).toMatchObject({ keyringUnavailable: null, autoFallback: null });
+  });
+
+  it('GET returns autoFallback not-signed-in for automatic mode with an API key and no marker (ac3)', async () => {
+    fakes.signedIn = false;
+    fakes.apiKeys = { google: 'test-gemini-key' };
+    const response = await call('GET', '/api/settings/antigravity-auth');
+    expect(response.body).toMatchObject({ method: 'gemini-api-key', autoFallback: { reason: 'not-signed-in' } });
+  });
+
+  it('GET returns autoFallback keyring-unavailable for automatic mode with an API key and an active marker', async () => {
+    fakes.signedIn = false;
+    fakes.apiKeys = { google: 'test-gemini-key' };
+    fakes.readAgyKeyringMarker.mockResolvedValue({ path: '/x', recordedAt: '2026-01-01T09:00:00.000Z', retryAt: '2026-01-01T10:00:00.000Z' });
+    const response = await call('GET', '/api/settings/antigravity-auth');
+    expect(response.body).toMatchObject({ method: 'gemini-api-key', autoFallback: { reason: 'keyring-unavailable' } });
   });
 
   it('GET reports the resolver message when the explicit sign-in setting has no sign-in', async () => {
@@ -142,6 +189,7 @@ describe('Antigravity auth routes (PAN-6434 D12)', () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ sessionName: 'reauth-agy' });
     expect(response.headers['set-cookie']).toContain('reauth-agy');
+    expect(fakes.invalidateAntigravityServedModels).toHaveBeenCalledTimes(1);
   });
 
   it('sign-in adds --no-browser on a headless host', async () => {
@@ -163,6 +211,11 @@ describe('Antigravity auth routes (PAN-6434 D12)', () => {
     expect(fakes.execFile).toHaveBeenCalledWith('/home/u/.local/bin/agy', ['logout'], { timeout: 10_000 }, expect.any(Function));
     expect(fakes.invalidateAgySignInCache).toHaveBeenCalledTimes(1);
     expect(response).toMatchObject({ status: 200, body: { installed: true, signedIn: false, ready: false } });
+  });
+
+  it('sign-out calls invalidateAntigravityServedModels once on success (ac4)', async () => {
+    await call('POST', '/api/settings/antigravity-auth/sign-out', {});
+    expect(fakes.invalidateAntigravityServedModels).toHaveBeenCalledTimes(1);
   });
 
   it('sign-out answers 500 when agy logout fails', async () => {
