@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6442",
   "created": "2026-12-12T16:03:41.096Z",
-  "updated": "2026-12-12T17:18:49.430Z",
+  "updated": "2026-12-12T17:44:37.395Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T17:44Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-12T17:44:37.394Z"
+    }
+  ],
   "items": {
     "skip-cache-cursor-api": {
       "status": "completed",
@@ -501,5 +507,14 @@
       "status": "completed",
       "doneAt": "2026-12-12T17:18:49.430Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-12T17:44:37Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6442 (PR #6473)\n\nCodeRabbit posted 13 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4899754745 · .pan/specs/2026-12-12-PAN-6442-incremental-byte-offset-cost-reconciliation-and-direct-bounded-gitlab-github-and-linear-api-reads.xbrief.json:697 [Major]: Include sessions from agents that start and stop between ticks.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754745\n- Thread 4899754748 · .pan/specs/2026-12-12-PAN-6442-incremental-byte-offset-cost-reconciliation-and-direct-bounded-gitlab-github-and-linear-api-reads.xbrief.json:726 [Minor]: Keep a failed initial sweep pending when the last agent stops.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754748\n- Thread 4899754751 · src/lib/cloister/pi-cost-reconciler.ts:31 [Major]: Treat returned collection errors as a failed sweep.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754751\n- Thread 4899754755 · src/lib/cloister/pi-cost-reconciler.ts:59 [Major]: Serialize scope updates for each source.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754755\n- Thread 4899754761 · src/lib/costs/acp-turn-usage-collector.ts:153 [Minor]: Inode identity can collide on Windows and skip the start of a replaced transcript.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754761\n- Thread 4899754765 · src/lib/costs/claude-transcript-file.ts:118 [Major]: Do not treat every same-inode growth as an append.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754765\n- Thread 4899754769 · src/lib/overdeck/gitlab-http-client.ts:74 [Minor]: Use glab's config-file precedence.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754769\n- Thread 4899754774 · src/lib/overdeck/gitlab-http-client.ts:142 [Major]: Match glab's environment-token precedence.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754774\n- Thread 4899754778 · src/lib/overdeck/gitlab-http-client.ts:145 [Major]: Decline direct reads when `GITLAB_API_HOST` overrides the endpoint.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754778\n- Thread 4899754780 · src/lib/overdeck/gitlab-http-client.ts:180 [Major]: Preserve glab's repository selection.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754780\n- Thread 4899754783 · src/lib/overdeck/gitlab-http-client.ts:187 [Minor]: Invalidate successful targets when the remote changes.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754783\n- Thread 4899754784 · src/lib/overdeck/gitlab-http-client.ts:228 [Minor]: Include body transport failures in the fallback path.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754784\n- Thread 4899754788 · src/lib/overdeck/gitlab-http-client.ts:246 [Major]: Preserve the checkout host for slug reads.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754788\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6473/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6442 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6473 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
 }
