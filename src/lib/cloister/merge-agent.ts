@@ -8,6 +8,7 @@ import { fileURLToPath } from 'url';
 import { spawn, exec } from 'child_process';
 import { promisify } from 'util';
 import { Effect } from 'effect';
+import { sandboxMountPointPaths } from '../agent-isolation/mount-point-shape.js';
 import { killSession, listSessionNames } from '../tmux.js';
 import { emitActivityEntry, emitActivityTts } from '../activity-logger.js';
 import { loadConfigSync } from '../config-yaml.js';
@@ -140,12 +141,15 @@ export async function autoCommitWorkspaceChangesBeforeSync(
 
     const { stdout: statusOut } = await run('git status --porcelain');
     if (!statusOut.trim()) return { success: true, committed: false, reason: 'no uncommitted changes' };
+    // PAN-6162: an isolated agent's open sandbox command leaves empty read-only mount points; never commit them.
+    const mountPoints = await sandboxMountPointPaths(statusOut, projectPath);
 
     stagedForReview = reviewed;
     await run('git add -A');
     const resetPaths = AUTO_COMMIT_EXCLUDED_PATHS.map((p) => p.endsWith('/') ? p.slice(0, -1) : p).join(' ');
     // PAN-3957 D17: un-stage machine-local .overdeck/ files but keep curated facts staged.
     await run(`git reset HEAD -- ${resetPaths} ':(exclude)${PROJECT_MEMORY_PATH}'`);
+    if (mountPoints.length > 0) await run(`git reset -q HEAD -- ${mountPoints.map(shellQuote).join(' ')}`);
 
     if (reviewed) {
       // Pointers are read from the index and HEAD directly: diff output hides some of them, depending on the git version.

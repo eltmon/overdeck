@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { setExcludeBlock } from '../../git/worktree-exclude.js';
 import { autoCommitWorkspaceChangesBeforeSync } from '../merge-agent.js';
 
 function git(root: string, ...args: string[]): string {
@@ -72,6 +73,21 @@ describe('sync-main pre-commit safety', () => {
     expect(committed).toContain('code.ts');
     expect(committed).not.toContain('.overdeck/config.yaml');
     expect(git(root, 'status', '--porcelain')).toContain('.overdeck/config.yaml');
+  });
+
+  it('commits a tracked change but leaves a sandbox mount-point placeholder untracked (PAN-6162)', async () => {
+    await setExcludeBlock(root, 'isolation', []);
+    writeFileSync(join(root, '.newname'), '');
+    chmodSync(join(root, '.newname'), 0o444);
+    writeFileSync(join(root, 'tracked.txt'), 'changed\n');
+
+    const result = await autoCommitWorkspaceChangesBeforeSync(root);
+
+    expect(result).toMatchObject({ success: true, committed: true });
+    const committed = git(root, 'show', '--name-only', '--pretty=format:', 'HEAD').split('\n').filter(Boolean);
+    expect(committed).toContain('tracked.txt');
+    expect(committed).not.toContain('.newname');
+    expect(git(root, 'status', '--porcelain')).toContain('?? .newname');
   });
 
   describe('in a reviewed workspace (PAN-5814)', () => {
