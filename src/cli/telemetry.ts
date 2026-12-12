@@ -3,23 +3,22 @@ import {
   type TelemetryCliVerb,
   type TelemetryDurationBucket,
 } from '@overdeck/contracts/telemetry-cli-verbs';
+/**
+ * CLI telemetry (`cli_command_run`, the daily instance heartbeat and buffered
+ * `github_rate_limited` events). PAN-6443: `cli-run.ts` loads this module only
+ * after the command has finished, so nothing here runs at import time.
+ */
 import {
   AnalyticsService,
   getAnalyticsService,
-  setAnalyticsClientTypeForProcess,
   shutdownAnalyticsServices,
   trackAnalyticsTask,
 } from '../lib/telemetry/service.js';
 import { maybeSendInstanceHeartbeat } from '../lib/telemetry/instance-heartbeat.js';
-import { registerCliExitFinalizer } from './exit.js';
-import { registerGitHubRateLimitedTelemetry } from '../lib/telemetry/github-quota-telemetry.js';
+import type { GitHubRefusalEvent } from '../lib/github-quota/refusal-listeners.js';
 import { flushLedgerWrites } from '../lib/github-quota/ledger.js';
 
 export { exitCli } from './exit.js';
-
-setAnalyticsClientTypeForProcess('cli');
-// PAN-4264: a CLI process that records a GitHub rate-limit refusal reports it too.
-registerGitHubRateLimitedTelemetry();
 
 const TELEMETRY_CLI_VERB_SET = new Set<string>(TELEMETRY_CLI_VERBS);
 
@@ -87,54 +86,25 @@ export class CliTelemetryLifecycle {
   }
 }
 
-export class CliProcessLifecycle {
-  private finishPromise: Promise<void> | undefined;
-
-  constructor(
-    private readonly telemetry: Pick<CliTelemetryLifecycle, 'finish'>,
-    private readonly drain: () => Promise<void>,
-  ) {}
-
-  finish(ok: boolean): Promise<void> {
-    this.finishPromise ??= this.finishOnce(ok);
-    return this.finishPromise;
-  }
-
-  private async finishOnce(ok: boolean): Promise<void> {
-    try {
-      await this.drain();
-    } finally {
-      await this.telemetry.finish(ok);
-    }
-  }
-}
-
-/**
- * PAN-2609 P-12: `pan vault` sends no telemetry. When the first positional
- * argv (after node and the script) is `vault`, the CLI runs without an
- * analytics lifecycle and without the instance heartbeat, so no PostHog client
- * is created and no event is captured. Every other verb is unaffected.
- */
-export function isVaultInvocation(argv: readonly string[] = process.argv): boolean {
-  return argv[2] === 'vault';
-}
-
-/** Exit path for a telemetry-free invocation: land queued ledger lines, nothing else. */
-async function finishWithoutTelemetry(): Promise<void> {
-  await flushLedgerWrites();
+export interface FinishCliTelemetryInput {
+  readonly ok: boolean;
+  readonly argv: readonly string[];
+  readonly startedAt: number;
+  /** GitHub refusals recorded while the command ran (PAN-4264), reported now. */
+  readonly refusals: readonly GitHubRefusalEvent[];
 }
 
 let cliTelemetry: CliTelemetryLifecycle | undefined;
 
-/** The process-wide telemetry lifecycle, created on first use (never for `pan vault`). */
-function getCliTelemetry(): CliTelemetryLifecycle {
-  cliTelemetry ??= new CliTelemetryLifecycle();
-  return cliTelemetry;
+/** Reports the finished command: buffered refusals, then `cli_command_run` and shutdown. */
+export async function finishCliTelemetry(input: FinishCliTelemetryInput): Promise<void> {
+  if (input.refusals.length > 0) {
+    const { captureGitHubRateLimited } = await import('../lib/telemetry/github-quota-telemetry.js');
+    for (const event of input.refusals) void trackAnalyticsTask(captureGitHubRateLimited(event));
+  }
+  cliTelemetry ??= new CliTelemetryLifecycle(undefined, input.startedAt);
+  await cliTelemetry.finish(input.ok, input.argv);
 }
-
-registerCliExitFinalizer((code) => (
-  isVaultInvocation() ? finishWithoutTelemetry() : getCliTelemetry().finish(code === 0)
-));
 
 export async function exitAfterTelemetry(
   code: number,
@@ -143,23 +113,4 @@ export async function exitAfterTelemetry(
 ): Promise<never> {
   await telemetry.finish(code === 0);
   return exit(code);
-}
-
-export async function runCliWithTelemetry(
-  run: () => Promise<unknown>,
-  drain: () => Promise<void>,
-  argv: readonly string[] = process.argv,
-): Promise<void> {
-  const telemetry: Pick<CliTelemetryLifecycle, 'finish'> = isVaultInvocation(argv)
-    ? { finish: finishWithoutTelemetry }
-    : getCliTelemetry();
-  const lifecycle = new CliProcessLifecycle(telemetry, drain);
-  registerCliExitFinalizer((code) => lifecycle.finish(code === 0));
-  try {
-    await run();
-    await lifecycle.finish(Number(process.exitCode ?? 0) === 0);
-  } catch (error) {
-    await lifecycle.finish(false);
-    throw error;
-  }
 }

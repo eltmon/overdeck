@@ -47,7 +47,8 @@ import { defineUpCommand, registerReloadAndRestartCommands } from './commands/da
 import { registerTellCommand } from './commands/tell-register.js';
 import { CommandGroupLoader, resolveGroupDemand } from './command-group-loader.js';
 import { COMMAND_GROUPS } from './command-groups.js';
-import { exitCli, runCliWithTelemetry } from './telemetry.js';
+import { exitCli } from './exit.js';
+import { runCli } from './cli-run.js';
 
 preparseYoloFlag();
 
@@ -1054,10 +1055,5 @@ program
 
 await groups.finish();
 
-// Short-lived commands must drain durable state writes before exit (PAN-2692).
-// PAN-3917: durable-write-drain.ts (journal writes plus the state worktree's
-// commit flush) is gone with the state layer — there is nothing left to drain
-// before exit, so runCliWithTelemetry's drain hook is a no-op.
-// PAN-5151: decide the Claude permission default once per home before any verb can launch Claude Code.
-await import('../lib/claude-permission-mode-pin.js').then(async (m) => { const r = await m.pinClaudePermissionModeOnce(); if (r.notice) process.stderr.write(`${r.notice}\n`); }).catch(() => undefined);
-await runCliWithTelemetry(() => program.parseAsync(process.argv, { from: 'node' }), async () => {});
+// PAN-6443: telemetry loads only after the command finishes (see cli-run.ts).
+await runCli({ parse: () => program.parseAsync(process.argv, { from: 'node' }) });

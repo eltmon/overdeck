@@ -138,10 +138,17 @@ describe('AnalyticsService', () => {
   });
 
   it('flushes CLI-owned pipeline events through the shared CLI client', async () => {
-    capturePipelineStage('work_done', {
-      harness: 'claude-code',
-      model: 'claude',
-    });
+    // PAN-6443: runCli marks the process as a CLI before the command runs.
+    const processMode = await import('../../../../src/lib/telemetry/process-mode.js');
+    processMode.setAnalyticsClientTypeForProcess('cli');
+    try {
+      capturePipelineStage('work_done', {
+        harness: 'claude-code',
+        model: 'claude',
+      });
+    } finally {
+      processMode.setAnalyticsClientTypeForProcess('server');
+    }
     const telemetry = new CliTelemetryLifecycle(undefined, 0);
 
     await telemetry.finish(true, ['node', 'pan', 'done'], 50);
