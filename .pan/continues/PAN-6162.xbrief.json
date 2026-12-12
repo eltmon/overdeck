@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6162",
   "created": "2026-12-12T21:39:59.949Z",
-  "updated": "2026-12-12T21:59:33.393Z",
+  "updated": "2026-12-12T21:59:51.481Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "launch-wiring.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T21:59:33.392Z"
+    },
+    "done-shape-backstop": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6162",
+      "claimedAt": "2026-12-12T21:59:51.481Z"
     }
   }
 }
