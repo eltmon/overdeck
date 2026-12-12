@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6468",
   "created": "2026-12-12T21:13:23.174Z",
-  "updated": "2026-12-12T22:00:11.825Z",
+  "updated": "2026-12-12T22:00:29.989Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -156,6 +156,11 @@
     "status-route-fields.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T22:00:11.824Z"
+    },
+    "settings-panel-text": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6468",
+      "claimedAt": "2026-12-12T22:00:29.988Z"
     }
   }
 }
