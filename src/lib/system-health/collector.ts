@@ -47,36 +47,41 @@ export function collectDescendantPids(rootPid: number, index: ProcessTreeIndex):
   return descendants;
 }
 
+/** Every signal unavailable for `reason`: an unsupported platform, or a host phase that timed out (PAN-6177). */
+export function unavailableHostSample(platform: HostPlatform, sampledAtMs: number, reason: string): HostMetricSample {
+  const signal = () => unavailable(reason);
+  return {
+    platform,
+    sampledAtMs,
+    cpuPercent: signal(),
+    loadAverage1m: signal(),
+    loadPerCore1m: signal(),
+    totalMemoryBytes: signal(),
+    usedMemoryBytes: signal(),
+    availableMemoryBytes: signal(),
+    memoryUsedPercent: signal(),
+    memoryPressureSomeAvg10: signal(),
+    memoryPressureFullAvg10: signal(),
+    memoryPressureFreePercent: signal(),
+    swapTotalBytes: signal(),
+    swapUsedBytes: signal(),
+    swapUsedPercent: signal(),
+    swapActivityBytesPerMinute: signal(),
+    committedMemoryBytes: signal(),
+    commitLimitBytes: signal(),
+    virtualCommitmentPercent: signal(),
+    inotifyWatchesUsed: signal(),
+    inotifyWatchesMax: signal(),
+    inotifyWatchesUsedPercent: signal(),
+    counters: { cpu: null, swap: null },
+  };
+}
+
 function createUnsupportedCollector(platform: HostPlatform = 'unsupported'): HostHealthCollector {
-  const signal = () => unavailable('Host health collection is unsupported on this platform.');
   return {
     platform,
     async sample(): Promise<HostMetricSample> {
-      return {
-        platform,
-        sampledAtMs: Date.now(),
-        cpuPercent: signal(),
-        loadAverage1m: signal(),
-        loadPerCore1m: signal(),
-        totalMemoryBytes: signal(),
-        usedMemoryBytes: signal(),
-        availableMemoryBytes: signal(),
-        memoryUsedPercent: signal(),
-        memoryPressureSomeAvg10: signal(),
-        memoryPressureFullAvg10: signal(),
-        memoryPressureFreePercent: signal(),
-        swapTotalBytes: signal(),
-        swapUsedBytes: signal(),
-        swapUsedPercent: signal(),
-        swapActivityBytesPerMinute: signal(),
-        committedMemoryBytes: signal(),
-        commitLimitBytes: signal(),
-        virtualCommitmentPercent: signal(),
-        inotifyWatchesUsed: signal(),
-        inotifyWatchesMax: signal(),
-        inotifyWatchesUsedPercent: signal(),
-        counters: { cpu: null, swap: null },
-      };
+      return unavailableHostSample(platform, Date.now(), 'Host health collection is unsupported on this platform.');
     },
   };
 }

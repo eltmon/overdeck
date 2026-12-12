@@ -3,8 +3,7 @@
  *
  * `specialistLifecycles` answers synchronously from the last completed
  * background read, starts at most one refresh at a time, and reads through
- * the git-free batch door for live specialist panes only. A collection that
- * runs 5 s or longer logs each phase's duration, or `pending`.
+ * the git-free batch door for live specialist panes only.
  */
 import type { BackendPane, DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,11 +21,9 @@ vi.mock('../derived-issue-state.js', async (importOriginal) => {
 
 import {
   _resetSpecialistLifecycleCacheForTests,
-  type CollectionPhases,
+  SPECIALIST_REFRESH_TIMEOUT_MS,
   specialistLifecycles,
-  trackCollectionPhase,
-  watchSlowCollection,
-} from '../system-health-service.js';
+} from '../system-health-specialists.js';
 
 type Loader = NonNullable<Parameters<typeof specialistLifecycles>[1]>;
 
@@ -80,13 +77,15 @@ describe('specialistLifecycles', () => {
 
   it('reads through the batch door with git disabled, never the per-issue door (ac3)', async () => {
     const load = vi.fn<Loader>(async () => new Map());
+    const panes = [pane('test-1', { role: 'test', issue: 'pan-2' })];
 
-    specialistLifecycles([pane('test-1', { role: 'test', issue: 'pan-2' })], load);
+    specialistLifecycles(panes, load);
     await flush();
 
     expect(load).toHaveBeenCalledTimes(1);
     const [ids, deps] = load.mock.calls[0] as Parameters<Loader>;
     expect([...ids]).toEqual(['PAN-2']);
+    expect(deps?.panes).toBe(panes); // PAN-6177: never re-reads the inventory
     await expect(deps?.readBranch?.('/p', 'feature/pan-2')).resolves.toBeNull();
     await expect(deps?.readPrOutsidePipeline?.({} as never)).resolves.toBeUndefined();
     expect(mocks.getDerivedIssueState).not.toHaveBeenCalled();
@@ -119,84 +118,73 @@ describe('specialistLifecycles', () => {
   });
 });
 
-describe('watchSlowCollection', () => {
-  let clock: number;
-  let warn: ReturnType<typeof vi.fn<(message: string) => void>>;
-  const now = () => clock;
+describe('a hung specialist read (PAN-6177)', () => {
+  const panes = [pane('review-1', { role: 'review', issue: 'PAN-1' })];
 
-  function deferred() {
-    let resolve!: () => void;
-    const promise = new Promise<void>((r) => { resolve = r; });
+  function controlled() {
+    let resolve!: (states: Map<string, DerivedIssueState>) => void;
+    const promise = new Promise<Map<string, DerivedIssueState>>((r) => { resolve = r; });
     return { promise, resolve };
   }
 
   beforeEach(() => {
     vi.useFakeTimers();
-    clock = 0;
-    warn = vi.fn<(message: string) => void>();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
   afterEach(() => {
+    _resetSpecialistLifecycleCacheForTests();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  it('names the pending phase once while a collection is still running (ac1)', async () => {
-    const phases: CollectionPhases = new Map();
-    const host = deferred();
-    watchSlowCollection(phases, 0, { now, warn });
-    const tracked = trackCollectionPhase(phases, 'host', host.promise, 0, now);
-    trackCollectionPhase(phases, 'agents', new Promise<void>(() => {}), 0, now);
+  it('replaces a hung read after SPECIALIST_REFRESH_TIMEOUT_MS (ac1)', async () => {
+    const load = vi.fn<Loader>(() => new Promise(() => {}));
 
-    clock = 12;
-    host.resolve();
-    await tracked;
-    clock = 5_000;
-    await vi.advanceTimersByTimeAsync(5_000);
-    clock = 20_000;
-    await vi.advanceTimersByTimeAsync(15_000);
+    specialistLifecycles(panes, load);
+    await vi.advanceTimersByTimeAsync(SPECIALIST_REFRESH_TIMEOUT_MS - 1);
+    specialistLifecycles(panes, load);
+    expect(load).toHaveBeenCalledTimes(1);
 
-    expect(warn.mock.calls).toEqual([
-      ['[system-health] collection still running after 5000ms: host=12ms agents=pending'],
-    ]);
+    await vi.advanceTimersByTimeAsync(1);
+    specialistLifecycles(panes, load);
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
-  it('logs every phase duration when a collection finishes slow (ac2)', async () => {
-    const phases: CollectionPhases = new Map();
-    const host = deferred();
-    const agents = deferred();
-    const finish = watchSlowCollection(phases, 0, { now, warn });
-    trackCollectionPhase(phases, 'host', host.promise, 0, now);
-    trackCollectionPhase(phases, 'agents', agents.promise, 0, now);
+  it('never lets a late result from an abandoned read overwrite the newer read (ac2)', async () => {
+    const read1 = controlled();
+    const read2 = controlled();
+    const load = vi.fn<Loader>()
+      .mockImplementationOnce(() => read1.promise)
+      .mockImplementationOnce(() => read2.promise)
+      .mockImplementation(() => new Promise(() => {}));
 
-    clock = 12;
-    host.resolve();
+    specialistLifecycles(panes, load);
+    await vi.advanceTimersByTimeAsync(SPECIALIST_REFRESH_TIMEOUT_MS);
+    specialistLifecycles(panes, load);
+    read2.resolve(new Map([['PAN-1', derived('PAN-1', 'working')]]));
     await flush();
-    clock = 5_000;
-    await vi.advanceTimersByTimeAsync(5_000);
-    clock = 7_100;
-    agents.resolve();
-    await flush();
-    clock = 7_250.4;
-    finish();
+    expect(specialistLifecycles(panes, load).get('review-1')).toBe('warm');
 
-    expect(warn.mock.calls).toEqual([
-      ['[system-health] collection still running after 5000ms: host=12ms agents=pending'],
-      ['[system-health] slow collection 7250ms: host=12ms agents=7100ms'],
-    ]);
+    read1.resolve(new Map([['PAN-1', derived('PAN-1', 'merged')]]));
+    await flush();
+    expect(specialistLifecycles(panes, load).get('review-1')).toBe('warm');
   });
 
-  it('stays silent for a collection under 5 s and clears its timer (ac3)', async () => {
-    const phases: CollectionPhases = new Map();
-    const finish = watchSlowCollection(phases, 0, { now, warn });
-    trackCollectionPhase(phases, 'host', Promise.resolve(), 0, now);
+  it('never lets an abandoned read settling late clear the newer in-flight read (ac3)', async () => {
+    const read1 = controlled();
+    const load = vi.fn<Loader>()
+      .mockImplementationOnce(() => read1.promise)
+      .mockImplementation(() => new Promise(() => {}));
 
-    clock = 4_999;
-    await vi.advanceTimersByTimeAsync(4_999);
-    finish();
-    expect(vi.getTimerCount()).toBe(0);
-    clock = 60_000;
-    await vi.advanceTimersByTimeAsync(60_000);
+    specialistLifecycles(panes, load);
+    await vi.advanceTimersByTimeAsync(SPECIALIST_REFRESH_TIMEOUT_MS);
+    specialistLifecycles(panes, load);
+    expect(load).toHaveBeenCalledTimes(2);
 
-    expect(warn).not.toHaveBeenCalled();
+    read1.resolve(new Map());
+    await flush();
+    specialistLifecycles(panes, load);
+    expect(load).toHaveBeenCalledTimes(2);
   });
 });

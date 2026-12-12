@@ -674,10 +674,7 @@ export function evaluateSpawnGuardrails(
   cpu: CpuPressureVerdict | null = null,
 ): SpawnGuardrailDecision {
   const warnings: SpawnGuardrailAdvisory[] = [];
-  if (health.freshness.status !== 'fresh') {
-    const message = health.freshness.status === 'stale'
-      ? `System health evidence is stale: ${health.freshness.reason.message}`
-      : 'System health is still measuring; fresh admission evidence is not available yet.';
+  const unavailableDecision = (message: string): SpawnGuardrailDecision => {
     warnings.push({
       severity: 'critical',
       code: 'health_snapshot_unavailable',
@@ -698,10 +695,24 @@ export function evaluateSpawnGuardrails(
         freshness: health.freshness,
       },
     };
+  };
+  if (health.freshness.status !== 'fresh') {
+    return unavailableDecision(health.freshness.status === 'stale'
+      ? `System health evidence is stale: ${health.freshness.reason.message}`
+      : 'System health is still measuring; fresh admission evidence is not available yet.');
+  }
+
+  // PAN-6177: a signal the last sample could not measure refuses like a stale snapshot.
+  const workAgentCount = health.admission.admittedWorkAgentCount;
+  if (health.admission.availableMemoryBytes === null || workAgentCount === null) {
+    const unmeasured = [
+      ...(health.admission.availableMemoryBytes === null ? ['available memory'] : []),
+      ...(workAgentCount === null ? ['the work-agent count'] : []),
+    ];
+    return unavailableDecision(`System health could not measure ${unmeasured.join(' or ')} in the last sample.`);
   }
 
   const availableGb = Math.round((health.summary.availableMemoryBytes / (1024 ** 3)) * 10) / 10;
-  const workAgentCount = health.admission.admittedWorkAgentCount;
   const leakedSpecialists = health.leakedSpecialists;
   const resourceConfig = getResourceConfig();
   const hardWorkAgentLimit = resolveAgentCountEnv('PAN_AGENT_BLOCK_COUNT', resourceConfig.agentBlockCount);

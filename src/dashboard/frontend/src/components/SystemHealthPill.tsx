@@ -507,6 +507,10 @@ function HealthDetails({
   maxConsumerMemory: number;
   openAttentionIssue: (issueId: string) => void;
 }) {
+  // PAN-6177: an unmeasured count is a placeholder 0 in the contract; show it as unknown.
+  const workAgentCountLabel = data.admission.reasons.some((reason) => reason.code === 'admission.work_agents.unavailable')
+    ? 'Unknown'
+    : String(data.admission.admittedWorkAgentCount);
   return (
     <>
           <div className="mb-3 rounded-lg border border-border bg-muted/30 p-2 text-sm">
@@ -593,9 +597,9 @@ function HealthDetails({
           </div>
 
           <div className="mb-3 flex flex-wrap gap-2">
-            <div role="group" className="flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-1 text-xs text-foreground" aria-label={`Admitted work agents: ${data.admission.admittedWorkAgentCount}`}>
+            <div role="group" className="flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-1 text-xs text-foreground" aria-label={`Admitted work agents: ${workAgentCountLabel}`}>
               <span className="text-muted-foreground">Admitted work agents</span>
-              <span>{data.admission.admittedWorkAgentCount}</span>
+              <span>{workAgentCountLabel}</span>
             </div>
             <div role="group" className="flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-1 text-xs text-foreground" aria-label={`Containers: ${data.summary.containerCount}`}>
               <span className="text-muted-foreground">Containers</span>

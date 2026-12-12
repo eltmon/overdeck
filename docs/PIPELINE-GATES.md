@@ -2406,7 +2406,7 @@ Auto-resume is intentionally suppressible:
   retried, until the freeze thaws — the warn activity line, `pan plan
   finalize`/`pan plan done`'s output, and `pan show` all say so (PAN-4210).
   See "Deacon-lite" below for the schedule and stop conditions.
-- **Health snapshot after a restart (PAN-6151):** the health sampler takes
+- **Health snapshot after a restart (PAN-6151, PAN-6177):** the health sampler takes
   three collections 1 s apart before the spawn gate reads `fresh`; until then
   every agent start is refused as "System health is still measuring". A
   collection never waits for issue-state, git or forge reads: specialist
@@ -2415,6 +2415,25 @@ Auto-resume is intentionally suppressible:
   `[system-health] collection still running after 5000ms: …` with each phase's
   duration or `pending`, and one that finished slowly logs
   `[system-health] slow collection …`.
+  Each collection phase (`host`, `agents`, `census`, `docker`, `deploy`) waits
+  at most 10 s. A phase that does not finish reports what it could not
+  measure, and the sampler still accepts the sample: the host signals read as
+  unavailable, the agent inventory falls back to the last one that completed
+  in the last 2 minutes, and without one the work-agent count is unknown. So
+  the gate reads `fresh` within about 35 s of a restart even when one phase
+  hangs. While available memory or the work-agent count is unknown, every
+  start is refused with 503 "System health could not measure … in the last
+  sample.". The refusal starts with the first collection that could not
+  measure the signal; it does not wait for three samples. A Herdr inventory
+  that is down or degraded counts as unmeasured, never as zero agents. A whole
+  collection is cut off at 20 s and reads stale, and a background specialist
+  leak read still running after 60 s is replaced by a new one. The health
+  pill and `/resources` show an unknown work-agent count as unknown. A phase
+  that falls back logs `[system-health] <phase> phase did not finish within
+  10000ms; reporting it as unknown`, and an abandoned specialist read logs
+  `[system-health] specialist lifecycle read did not finish within 60000ms; …`.
+  The leaf reads themselves (tmux, `ps`, inotify) get their own timeouts in
+  [#6476](https://github.com/eltmon/overdeck/issues/6476).
 - **Stack-unhealthy deferral (PAN-4399):** a 422 answer that carries a
   `stackHealth` verdict is deferred exactly like a guardrail refusal, with
   `reason: 'stack-unhealthy'` on the `handoff.deferred`/`.retried` journal

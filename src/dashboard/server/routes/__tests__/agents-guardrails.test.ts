@@ -37,6 +37,7 @@ function createHealthSnapshot(overrides: DeepPartial<SystemHealthSnapshot> = {})
     updatedAt: '2026-04-27T00:00:00.000Z',
     admission: {
       admittedWorkAgentCount: 2,
+      availableMemoryBytes: 16 * GIB,
     },
     summary: {
       cpuPercent: 12.5,
@@ -242,6 +243,32 @@ describe('evaluateSpawnGuardrails', () => {
   afterEach(async () => {
     vi.unstubAllEnvs();
     await readGlobalResourceConfig();
+  });
+
+  it('refuses with 503 health_snapshot_unavailable when available memory is unmeasured', () => {
+    const decision = evaluateSpawnGuardrails(createHealthSnapshot({
+      admission: { availableMemoryBytes: null },
+    }));
+
+    expect(decision).toMatchObject({
+      blocked: true,
+      requiresAcknowledgement: false,
+      status: 503,
+      hint: 'Wait for a fresh system health assessment before starting this agent.',
+    });
+    expect(decision.warnings[0]?.code).toBe('health_snapshot_unavailable');
+    expect(decision.error).toContain('available memory');
+  });
+
+  it('refuses with 503 when the work-agent count is unmeasured', () => {
+    const decision = evaluateSpawnGuardrails(createHealthSnapshot({
+      admission: { admittedWorkAgentCount: null },
+    }));
+
+    expect(decision).toMatchObject({ blocked: true, status: 503 });
+    expect(decision.warnings[0]?.code).toBe('health_snapshot_unavailable');
+    expect(decision.error).toContain('the work-agent count');
+    expect(decision.error).not.toContain('available memory');
   });
 
   it('fails closed when the retained health assessment is stale', () => {

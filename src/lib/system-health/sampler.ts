@@ -3,6 +3,11 @@
  * The public snapshot remains measuring until evidence is collected, and later
  * state changes require three matching samples so state, metrics, and reasons
  * always advance together.
+ *
+ * PAN-6177: with `collectTimeoutMs`, a collection that has not settled in time
+ * counts as an invalid sample (`host.sampler.collection_timeout`), sampling
+ * continues, and the late result is dropped. A transition publish never
+ * delays the next collection.
  */
 import type { HealthReason, HealthState } from '@overdeck/contracts';
 
@@ -155,6 +160,8 @@ export interface SystemHealthSamplerOptions<TMetrics> {
   collect(): Promise<RawHealthAssessment<TMetrics>>;
   measuringMetrics: TMetrics | (() => TMetrics);
   pollIntervalMs: number;
+  /** PAN-6177: a collection still pending this long counts as invalid. Absent: unbounded. */
+  collectTimeoutMs?: number;
   warmupIntervalMs?: number;
   warmupSamples?: number;
   now?: () => string;
@@ -200,7 +207,7 @@ export function createSystemHealthSampler<TMetrics>(
     if (stopped) return;
     let raw: RawHealthAssessment<TMetrics>;
     try {
-      raw = await options.collect();
+      raw = await collectWithBackstop();
     } catch (error) {
       const sampledAt = now();
       raw = {
@@ -218,14 +225,38 @@ export function createSystemHealthSampler<TMetrics>(
     samplesAttempted++;
     const result = transitionAcceptedAssessment(state, raw);
     state = result.state;
-    if (result.transition && options.onTransition) {
-      try {
-        await options.onTransition(result.transition);
-      } catch (error) {
-        console.error('[system-health] Failed to publish accepted transition:', error);
-      }
-    }
     schedule();
+    const transition = result.transition;
+    const onTransition = options.onTransition;
+    if (transition && onTransition) {
+      void Promise.resolve()
+        .then(() => onTransition(transition))
+        .catch((error: unknown) => {
+          console.error('[system-health] Failed to publish accepted transition:', error);
+        });
+    }
+  };
+
+  /** Races `collect()` against `collectTimeoutMs`; a late value or rejection is ignored. */
+  const collectWithBackstop = (): Promise<RawHealthAssessment<TMetrics>> => {
+    const collectTimeoutMs = options.collectTimeoutMs;
+    const collecting = options.collect();
+    if (collectTimeoutMs === undefined) return collecting;
+    collecting.catch(() => {});
+    let backstop: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<RawHealthAssessment<TMetrics>>((resolve) => {
+      backstop = setTimeout(() => resolve({
+        status: 'invalid',
+        sampledAt: now(),
+        reason: {
+          code: 'host.sampler.collection_timeout',
+          domain: 'host',
+          severity: 'info',
+          message: `System health collection did not finish within ${collectTimeoutMs}ms.`,
+        },
+      }), collectTimeoutMs);
+    });
+    return Promise.race([collecting, timedOut]).finally(() => clearTimeout(backstop));
   };
 
   const start = (): void => {
