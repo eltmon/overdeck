@@ -96,8 +96,8 @@ The file goes at `.overdeck/spec.vbrief.json` in the workspace root and MUST con
           "issueLabel": "<issue-id-lowercase>",
           "files_scope": ["src/path/to/file.ts"],
           "files_scope_confidence": "high",
-          "verify_commands": ["npm run typecheck"],
-          "expected_outputs": ["typecheck completes without errors"],
+          "verify_commands": ["npx vitest run tests/unit/path/to/file.test.ts"],
+          "expected_outputs": ["file.test.ts passes"],
           "readiness": "ready",
           "traces": ["FR-1", "NFR-2"],
           "requiresInspection": false,
@@ -134,7 +134,7 @@ The file goes at `.overdeck/spec.vbrief.json` in the workspace root and MUST con
 | `plan.narratives.NonGoals` | Required narrative. List everything discovery established as out of scope (`"none"` if genuinely nothing); review enforces these as must-not constraints. |
 | `items[].metadata.files_scope` | Required `string[]` of files/globs this item is expected to touch. Use concrete paths or narrow globs, not broad repo-wide patterns. |
 | `items[].metadata.files_scope_confidence` | Required confidence in `files_scope`: `"high"`, `"medium"`, or `"low"`. |
-| `items[].metadata.verify_commands` | Required for slot-eligible items. List commands that verify this item before slot merge, e.g. `["npm run typecheck", "npx vitest run tests/unit/foo.test.ts"]`. |
+| `items[].metadata.verify_commands` | Required for slot-eligible items. List commands that verify this item before slot merge, e.g. `["npx vitest run tests/unit/foo.test.ts", "npm run lint:changed"]`. Never list the full lint (`npm run lint`), and list the full type-check only on an item that changes exported types or signatures that later items consume; the full gates run once before `pan done`. |
 | `items[].metadata.expected_outputs` | Required for slot-eligible items. List the observable evidence expected from `verify_commands`, e.g. `["foo.test.ts passes"]`. |
 | `items[].metadata.readiness` | Required static parallel-safety classification: `"ready"` when the item can run in its own slot after DAG blockers complete, `"sequential"` only when it must remain serialized after prerequisites, and `"needs_refinement"` when it must be split or clarified. Incoming `blocks` edges do not imply `"sequential"`; edges control dispatch order. |
 | `items[].metadata.traces` | Optional `string[]` of PRD requirement IDs (`FR-1`, `NFR-2`) this item satisfies. |

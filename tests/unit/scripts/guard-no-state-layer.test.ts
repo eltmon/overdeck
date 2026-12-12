@@ -206,6 +206,38 @@ describe('guard-no-state-layer.sh', () => {
       expect(result.output).toContain('guard-no-state-layer passed');
     });
 
+    // PAN-6447 WI-1: the grep -l prefilter must not change which files or
+    // lines are reported across a mix of code and Markdown offenders.
+    it('prints exactly three file:line: label lines across code and Markdown offenders with no scan-root argument', () => {
+      const fixture = makeFixture();
+      mkdirSync(join(fixture.scanRoot, 'lib'), { recursive: true });
+      writeFileSync(join(fixture.scanRoot, 'lib', 'offender-a.ts'), 'const x = status.readyForMerge;\n');
+      writeFileSync(join(fixture.scanRoot, 'lib', 'offender-b.ts'), 'export const x = { statusOverrides: {} };\n');
+      writeFileSync(
+        join(fixture.scanRoot, 'lib', 'clean.ts'),
+        ['export function ratio(a: number, b: number): number {', '  return a / b;', '}', ''].join('\n'),
+      );
+      writeFixtureFile(fixture.root, 'sync-sources/skills/x/SKILL.md', 'Check readyForMerge=true first.\n');
+
+      const result = runGuardWithMarkdownPass(fixture.root, fixture.script);
+
+      expect(result.ok).toBe(false);
+      // Exclude the trailing "✗ … reference(s) found" summary line (stderr)
+      // from the count — only the per-hit `file:line: label` lines matter here.
+      const lines = result.output
+        .trim()
+        .split('\n')
+        .filter((line) => /^[^\n]+:\d+: /.test(line));
+      expect(lines).toHaveLength(3);
+      expect(lines).toEqual(
+        expect.arrayContaining([
+          'src/lib/offender-a.ts:1: readyForMerge',
+          'src/lib/offender-b.ts:1: statusOverrides',
+          'sync-sources/skills/x/SKILL.md:1: readyForMerge',
+        ]),
+      );
+    });
+
     it('passes a skill that describes the derived model', () => {
       const fixture = makeFixture();
       writeFixtureFile(

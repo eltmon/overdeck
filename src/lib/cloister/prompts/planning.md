@@ -164,7 +164,7 @@ Every item MUST declare these metadata fields:
 - `readiness: "ready" | "sequential" | "needs_refinement"` — this is a static parallel-safety classification, not whether the item can dispatch before its blockers finish. `ready` means the item may run in its own slot once DAG predecessors complete; incoming `blocks` edges do not make it `sequential`. `sequential` means it must remain intentionally serialized even after prerequisites complete, and `needs_refinement` means the item must be split or clarified before work starts.
 
 For every slot-eligible item, also declare:
-- `verify_commands: string[]` — commands a slot can run before merging, scoped as tightly as the item allows.
+- `verify_commands: string[]` — commands a slot can run before merging, scoped as tightly as the item allows: the item's own test files and narrow checks. Never list the full lint (`npm run lint`); where the project has a changed-file lint (Overdeck: `npm run lint:changed`), list that. List the full type-check (`npm run typecheck`) only on an item that changes exported types or signatures that later items consume. The work agent runs the full gates once before `pan done`, and the verification gate and CI run them again.
 - `expected_outputs: string[]` — observable evidence those commands must produce, such as a named test file passing or typecheck completing without errors.
 
 **The file-size ratchet is derived, not stored.** `scripts/lint-file-size.sh` compares each working-tree file against its line count on `origin/main` at lint time, so there is no baseline file to reconcile and items never add file-size metadata to `metadata.files_scope`. An item must not grow a god file past its allowed count (its `origin/main` line count, or its `scripts/file-size-allowlist.txt` cap). When a change would push a file past it, plan an extraction item that moves code out so the file stays at or under the count. Never plan an allowlist raise: raising a ceiling is an operator decision, and the pre-push guard refuses it from agents. Shrinking a god file requires no metadata change.
@@ -283,8 +283,8 @@ It MUST have exactly two top-level keys: `xBRIEFInfo` and `plan`.
           "inspectionDepth": "fast",
           "files_scope": ["src/path/to/file.ts"],
           "files_scope_confidence": "high",
-          "verify_commands": ["npm run typecheck"],
-          "expected_outputs": ["typecheck completes without errors"],
+          "verify_commands": ["npx vitest run tests/unit/path/to/file.test.ts"],
+          "expected_outputs": ["file.test.ts passes"],
           "readiness": "ready",
           "traces": ["FR-1", "NFR-2"]
         },

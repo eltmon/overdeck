@@ -16,6 +16,7 @@ How Overdeck's TypeScript source is built into distributable artifacts.
 | `npm run dev` | Development mode via tsx watch (runs from source, no build needed) |
 | `npm run lint:dist-externals` | Verify every bare import left external in `dist/` is a declared runtime dependency |
 | `npm run lint:hook-bundles` | Rebuild the hook bundles into a temp dir and fail if a committed bundle differs or imports a package |
+| `npm run lint:changed` | ESLint on the `src/` files changed against `origin/main` (whole tree if an ESLint config changed), plus every `lint:*` step except `lint:effect-diagnostics`, `lint:skills` and `lint:slash-commands` |
 
 ## Running the CLI from a checkout
 

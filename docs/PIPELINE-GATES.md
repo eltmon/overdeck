@@ -302,12 +302,37 @@ budget. The merge gate still requires that check to go green before the PR
 can merge, so nothing merges broken; it only changes when in the pipeline the
 failure surfaces.
 
+### Which lint runs where (PAN-6447)
+
+| When | Command | What it covers |
+| --- | --- | --- |
+| Per item (work agent) | `npm run lint:changed` | ESLint on changed `src/` files (the whole tree if an ESLint config changed) plus every `lint:*` step except the three excluded ones below. |
+| Before `pan done` (optional) | `npm run lint` | Every step. |
+| `pan done` | the contract gates whose paths match | This includes `slash-command-manifest` and `hook-bundles`. |
+| Verification gate | the project's `quality_gates` | The Overdeck maintainers' configuration has no lint gate; `DEFAULT_GATES` does. |
+| CI | `lint-group` (`core`, `effect`, `skills`, `state`) | Runs every step of `scripts.lint` on the PR head; the required `lint` check needs all four groups. |
+
+`lint:changed` excludes exactly three steps — `lint:effect-diagnostics`, `lint:skills`
+and `lint:slash-commands` — because each one dominates a per-item wall clock on its
+own: a full tsc pass, and per-file grep spawns over every skill and every
+slash-command. A failure in one of them still reaches the agent, but through the CI-failure
+relay (`ci-failure-feedback.ts`, PAN-1801) as a red CI check, not as a
+verification failure; unlike a red test job, it is not counted against the
+verification attempt budget. `npm run lint:changed -- --list` prints the plan (which steps
+run, which it skips and why) without running anything.
+
+The verification pass status (the `overdeck/test` commit status) names the quality
+gates that actually ran, instead of always naming the same two fixed gates — see
+[verification-status-text.ts](../src/lib/cloister/verification-status-text.ts) and
+the passages below.
+
 ### One full-suite run per push, on CI (PAN-3965)
 
-For a project with CI, the verification gate runs **typecheck and lint only**
-on the host (plus any other non-`test` gate the project declares, and the
-local test-skip diff check below). The quality gate named `test` is not run;
-the **CI test job on the PR head is the test gate**:
+For a project with CI, the verification gate runs **the project's non-test
+quality gates only** (`DEFAULT_GATES`: typecheck and lint) on the host (plus
+any other non-`test` gate the project declares, and the local test-skip diff
+check below). The quality gate named `test` is not run; the **CI test job on
+the PR head is the test gate**:
 
 - Merge readiness requires the CI test job to have **passed on the PR head**,
   not just every present check to be green (#4021, see
@@ -447,7 +472,7 @@ the **CI test job on the PR head is the test gate**:
   needs-you. CI results are per-run
   records only; `verification-latest.json` stays the local gate run's record.
   Re-requesting review on a head whose CI test job is already red fails the
-  `test` gate again instead of passing on typecheck+lint alone. The runner
+  `test` gate again instead of passing on the non-test gates alone. The runner
   looks the CI verdict up under the eight-character PR head the relay
   recorded it for. In a polyrepo workspace that is the primary member repo's
   head (the first required repo in `workspace.repos`), never the wrapper
@@ -457,8 +482,8 @@ the **CI test job on the PR head is the test gate**:
   verdict for its own HEAD, as before.
 - The verification artifact lists only the gates that ran on the host and
   names the handed-off gate in `deferredToCi: ["test"]`. The `overdeck/test`
-  status still posts (branch protection requires the context) with the
-  description "typecheck+lint; tests run on CI".
+  status still posts (branch protection requires the context) with a
+  description that lists the gates that ran, followed by "; tests run on CI".
 
 `projects.yaml` chooses per project:
 
@@ -1122,8 +1147,8 @@ Two escapes exist for a genuine net removal:
 
 The test-skip gate stays local in both modes: it is a diff check, not a test
 run. CI runs vitest on every push; the `overdeck/test` commit status records
-only that the verification gate passed for the tested sha (changed-file scope
-in `local` mode, typecheck+lint in `ci` mode).
+only that the verification gate passed for the tested sha (the description
+lists the quality gates that ran; in `ci` mode it adds "tests run on CI").
 
 ## Plan-integrity gate (PAN-1728)
 
