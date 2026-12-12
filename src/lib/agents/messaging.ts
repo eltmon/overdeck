@@ -448,7 +448,7 @@ export async function messageAgent(
       issueId: agentState.issueId || normalizedId.replace(/^(agent|planning)-/, '').toUpperCase(),
       workspace: agentState.workspace,
     });
-    const providerEnv = await getProviderEnvForModel(resumeModel);
+    const providerEnv = await getProviderEnvForModel(resumeModel, agentState.harness ?? undefined);
     const provider = getProviderForModel(resumeModel as ModelId);
     if (provider.authType === 'credential-file') {
       setupCredentialFileAuth(provider, agentState.workspace);
