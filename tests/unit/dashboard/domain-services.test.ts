@@ -17,6 +17,7 @@ import {
   EventStoreService,
   EventStoreServiceShape,
   mapDomainEventToDetailed,
+  shouldRefreshSessionContext,
 } from '../../../src/dashboard/server/services/domain-services.js';
 import { captureCheckpoint } from '../../../src/lib/checkpoint/checkpoint-manager.js';
 import { mkdtemp, rm } from 'fs/promises';
@@ -318,6 +319,36 @@ describe('checkpointCaptureTarget', () => {
     } finally {
       warnSpy.mockRestore();
       await rm(workspace, { recursive: true, force: true });
+    }
+  });
+});
+
+// ─── shouldRefreshSessionContext (PAN-6439) ───────────────────────────────────
+
+describe('shouldRefreshSessionContext', () => {
+  it('ignores high-frequency events that change nothing the briefing renders', () => {
+    for (const type of [
+      'agent.activity_changed',
+      'agent.output_received',
+      'agent.thinking_started',
+      'agent.live_figures_changed',
+      'agent.enrichment_changed',
+      'issues.delta',
+      'cost.event_recorded',
+    ]) {
+      expect(shouldRefreshSessionContext(type), type).toBe(false);
+    }
+  });
+
+  it('refreshes on agent status, pane liveness and workspace status changes', () => {
+    for (const type of [
+      'agent.status_changed',
+      'agent.heartbeat_dead',
+      'planning.started',
+      'backend_pane.changed',
+      'memory.status_updated',
+    ]) {
+      expect(shouldRefreshSessionContext(type), type).toBe(true);
     }
   });
 });
