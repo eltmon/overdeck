@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { openDatabase } from '../driver.js';
+import { applyConnectionPragmas, createStatementCache, openDatabase } from '../driver.js';
 
 function drainWarnings(): Promise<void> {
   return new Promise((resolve) => process.nextTick(resolve));
@@ -199,6 +199,39 @@ describe('PAN-3674: busy_timeout', () => {
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('applyConnectionPragmas sets auto_vacuum before WAL on a fresh file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pan-6436-driver-pragmas-'));
+    const db = openDatabase(join(dir, 'fresh.db'));
+    try {
+      applyConnectionPragmas(db, { foreignKeys: true, cacheSizeKiB: 1_000, mmapSizeBytes: 0, incrementalAutoVacuum: true });
+      expect(db.pragma('auto_vacuum', { simple: true })).toBe(2);
+      expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
+      expect(db.pragma('synchronous', { simple: true })).toBe(1);
+      expect(db.pragma('journal_size_limit', { simple: true })).toBe(67_108_864);
+      expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
+      expect(db.pragma('cache_size', { simple: true })).toBe(-1_000);
+      expect(db.pragma('temp_store', { simple: true })).toBe(2);
+    } finally {
+      db.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('createStatementCache returns the same statement object for the same SQL and evicts the oldest entry at max', () => {
+    const db = openDatabase(':memory:');
+    try {
+      const prepare = createStatementCache(db, 2);
+      const a = prepare('SELECT 1');
+      expect(prepare('SELECT 1')).toBe(a);
+      const b = prepare('SELECT 2');
+      prepare('SELECT 3');
+      expect(prepare('SELECT 2')).toBe(b);
+      expect(prepare('SELECT 1')).not.toBe(a);
+    } finally {
+      db.close();
     }
   });
 });

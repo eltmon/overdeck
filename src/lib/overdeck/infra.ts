@@ -7,6 +7,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { readFile } from 'node:fs/promises';
+import { isMainThread } from 'node:worker_threads';
 import { isAbsolute, join } from 'node:path';
 
 import { Context, Effect, Layer, Queue, Stream } from 'effect';
@@ -15,6 +16,8 @@ import { drizzle, type RemoteCallback, type SqliteRemoteDatabase } from 'drizzle
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 import {
+  applyConnectionPragmas,
+  createStatementCache,
   openDatabase,
   type SqliteDatabase,
   type SqliteRow,
@@ -55,6 +58,8 @@ export interface DbServiceShape {
 export class Db extends Context.Service<Db, DbServiceShape>()('overdeck/Db') {}
 
 let overdeckDbSync: { path: string; db: SqliteDatabase } | null = null;
+// PAN-6436: shared writable-connection PRAGMAs (auto_vacuum is set before WAL by applyConnectionPragmas).
+const OVERDECK_WRITE_PRAGMAS = { foreignKeys: true, mmapSizeBytes: 268_435_456, incrementalAutoVacuum: true } as const;
 let overdeckReadOnlyDbSync: { path: string; db: SqliteDatabase } | null = null;
 
 function runOverdeckMigrationSync(db: SqliteDatabase): void {
@@ -642,9 +647,7 @@ export function getOverdeckDatabase(
   }
 
   const db = openDatabase(dbPath);
-  db.pragma('journal_mode = WAL');
-  db.pragma('foreign_keys = ON');
-  db.pragma('synchronous = NORMAL');
+  applyConnectionPragmas(db, { ...OVERDECK_WRITE_PRAGMAS, cacheSizeKiB: isMainThread ? 64_000 : 16_000 });
   runOverdeckMigrationSync(db);
   ensureRuntimeIndexesSync(db);
   overdeckDbSync = { path: dbPath, db };
@@ -656,7 +659,7 @@ function getOverdeckDatabaseReadOnlySync(dbPath: string): SqliteDatabase {
 
   overdeckReadOnlyDbSync?.db.close();
   const db = openDatabase(dbPath, { readOnly: true });
-  db.pragma('foreign_keys = ON');
+  applyConnectionPragmas(db, { readOnly: true, foreignKeys: true, cacheSizeKiB: 32_000, mmapSizeBytes: 268_435_456 });
   overdeckReadOnlyDbSync = { path: dbPath, db };
   return db;
 }
@@ -674,8 +677,9 @@ function rowValues(row: SqliteRow | undefined): SqliteScalar[] {
 }
 
 function createDrizzleNodeSqliteDatabase(raw: SqliteDatabase): OverdeckDrizzleDatabase {
+  const prepare = createStatementCache(raw, 256);
   const callback: RemoteCallback = async (sql, params, method) => {
-    const statement = raw.prepare(sql);
+    const statement = prepare(sql);
 
     if (method === 'run') {
       statement.run(params);
@@ -698,7 +702,7 @@ export function makeDbLive(dbPath = getOverdeckDatabasePath()): Layer.Layer<Db> 
     Effect.acquireRelease(
       Effect.sync(() => {
         const raw = openDatabase(dbPath);
-        raw.exec('PRAGMA foreign_keys = ON');
+        applyConnectionPragmas(raw, { ...OVERDECK_WRITE_PRAGMAS, cacheSizeKiB: 64_000 });
         return raw;
       }),
       (raw) => Effect.sync(() => raw.close()),

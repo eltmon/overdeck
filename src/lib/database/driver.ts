@@ -307,3 +307,49 @@ export function openDatabase(path: string, options: OpenDatabaseOptions = {}): S
   const { DatabaseSync } = loadNodeSqlite();
   return wrapDatabase(withBusyTimeout(new DatabaseSync(path, options)));
 }
+
+export interface ConnectionPragmaOptions {
+  readonly readOnly?: boolean;
+  /** Page cache size in KiB, passed as a negative PRAGMA cache_size. */
+  readonly cacheSizeKiB: number;
+  /** Memory-mapped I/O cap in bytes; 0 disables mmap. */
+  readonly mmapSizeBytes: number;
+  readonly foreignKeys: boolean;
+  /**
+   * Set auto_vacuum = INCREMENTAL before journal_mode = WAL. It takes effect only on a
+   * database with no tables yet and is a silent no-op on a populated one (PAN-6436).
+   */
+  readonly incrementalAutoVacuum?: boolean;
+}
+
+/** Standard PRAGMAs for a long-lived SQLite connection (PAN-6436). Order matters: auto_vacuum before WAL. */
+export function applyConnectionPragmas(db: SqliteDatabase, options: ConnectionPragmaOptions): void {
+  if (options.readOnly) {
+    db.pragma('query_only = ON');
+  } else {
+    if (options.incrementalAutoVacuum) db.pragma('auto_vacuum = INCREMENTAL');
+    db.pragma('journal_mode = WAL');
+    db.pragma('synchronous = NORMAL');
+    db.pragma('journal_size_limit = 67108864');
+  }
+  if (options.foreignKeys) db.pragma('foreign_keys = ON');
+  db.pragma(`cache_size = -${options.cacheSizeKiB}`);
+  db.pragma(`mmap_size = ${options.mmapSizeBytes}`);
+  db.pragma('temp_store = MEMORY');
+}
+
+/** A per-connection prepared-statement cache with FIFO eviction at `max` entries (PAN-6436). */
+export function createStatementCache(db: SqliteDatabase, max: number): (sql: string) => SqliteStatement {
+  const cache = new Map<string, SqliteStatement>();
+  return (sql: string) => {
+    const cached = cache.get(sql);
+    if (cached) return cached;
+    if (cache.size >= max) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    const statement = db.prepare(sql);
+    cache.set(sql, statement);
+    return statement;
+  };
+}
