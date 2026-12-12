@@ -156,6 +156,13 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
   // PAN-6014: a live terminal takes focus as soon as a Needs-you row asks for it.
   useEffect(() => onTerminalFocusRequest(() => focusKeyRef.current, () => readyForLiveData.current, () => terminalInstance.current?.focus()), []);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connected');
+  // PAN-6445: skip the state set when the status is unchanged (live data sets 'connected' per frame).
+  const connectionStatusRef = useRef<ConnectionStatus>('connected');
+  const setStatusIfChanged = (next: ConnectionStatus) => {
+    if (connectionStatusRef.current === next) return;
+    connectionStatusRef.current = next;
+    setConnectionStatus(next);
+  };
 
   // Auto-copy state from localStorage or prop
   const [autoCopyOnSelect, setAutoCopyOnSelect] = useState(() => {
@@ -163,6 +170,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
     const stored = localStorage.getItem(AUTOCOPY_STORAGE_KEY);
     return stored === null ? true : stored === 'true';
   });
+  const autoCopyOnSelectRef = useRef(autoCopyOnSelect); // PAN-6445: connect reads this, so toggling never reconnects.
 
   // Ctrl+V-pastes state from localStorage (non-Mac only; Mac pastes with Cmd+V).
   // Default ON: plain Ctrl+V triggers the browser's native paste. Turned off,
@@ -194,6 +202,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
 
   // Persist auto-copy setting to localStorage
   useEffect(() => {
+    autoCopyOnSelectRef.current = autoCopyOnSelect;
     try {
       localStorage.setItem(AUTOCOPY_STORAGE_KEY, String(autoCopyOnSelect));
     } catch (err) {
@@ -494,12 +503,12 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
       // Add selection change handler for auto-copy
       let selectionTimeout: ReturnType<typeof setTimeout> | null = null;
       term.onSelectionChange(() => {
-        if (!autoCopyOnSelect || !term) return;
+        if (!autoCopyOnSelectRef.current || !term) return;
 
         // Debounce to avoid copying during drag
         if (selectionTimeout) clearTimeout(selectionTimeout);
         selectionTimeout = setTimeout(() => {
-          if (term && term.hasSelection()) {
+          if (autoCopyOnSelectRef.current && term && term.hasSelection()) {
             const selection = term.getSelection();
             if (selection) {
               navigator.clipboard.writeText(selection).catch(err => {
@@ -576,7 +585,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
       } catch (err) {
         if (!mountedRef.current || generation !== connectGeneration.current) return;
         if (err instanceof DashboardSessionUnauthorizedError) {
-          setConnectionStatus('failed');
+          setStatusIfChanged('failed');
           return;
         }
         // Any other mint error falls through to the existing reconnect policy.
@@ -586,10 +595,10 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
         const delay = nextReconnectDelay(policy, now, reconnectJitterMs);
         if (delay !== null) {
           policy.attempt += 1;
-          setConnectionStatus('reconnecting');
+          setStatusIfChanged('reconnecting');
           reconnectTimer.current = setTimeout(() => connect(), delay);
         } else {
-          setConnectionStatus('failed');
+          setStatusIfChanged('failed');
         }
         return;
       }
@@ -600,6 +609,8 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
     // IMPORTANT: Use arraybuffer for synchronous binary processing
     // Default 'blob' requires async handling which can cause out-of-order writes
     ws.binaryType = 'arraybuffer';
+    // PAN-6445: one streaming decoder per socket keeps a UTF-8 character split across frames intact.
+    const decoder = new TextDecoder('utf-8');
     wsRef.current = ws;
 
     ws.onopen = () => {
@@ -648,7 +659,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
     // that blocked the main thread and caused multi-second typing lag.
     const queueLiveData = (data: string) => {
       reconnectPolicy.current = null;
-      setConnectionStatus('connected');
+      setStatusIfChanged('connected');
       if (!term) return;
       if (DEBUG_TERMINAL) {
         console.log(`XTerminal-debug: WRITE len=${data.length}`);
@@ -667,7 +678,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
 
       // Normalize data to string
       if (event.data instanceof ArrayBuffer) {
-        dataStr = new TextDecoder().decode(new Uint8Array(event.data));
+        dataStr = decoder.decode(new Uint8Array(event.data), { stream: true });
       } else if (typeof event.data === 'string') {
         dataStr = event.data;
       }
@@ -710,7 +721,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
             sendResizeIfNeeded();
           });
           reconnectPolicy.current = null;
-          setConnectionStatus('connected');
+          setStatusIfChanged('connected');
           ws.send(JSON.stringify({ type: 'ready' }));
           profMark(sessionName, tProf, 'ready sent');
           return;
@@ -750,7 +761,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
       // a second 4404 in a row means the session is gone — retrying further just hammers the server.
       if (event.code === 4404 && !sessionNotFoundRetried.current) {
         sessionNotFoundRetried.current = true;
-        setConnectionStatus('reconnecting');
+        setStatusIfChanged('reconnecting');
         reconnectTimer.current = setTimeout(() => connect(), SESSION_NOT_FOUND_RETRY_MS);
         return;
       }
@@ -776,13 +787,13 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
 
       if (delay !== null) {
         policy.attempt += 1;
-        setConnectionStatus(retryStatus);
+        setStatusIfChanged(retryStatus);
 
         reconnectTimer.current = setTimeout(() => {
           connect();
         }, delay);
       } else {
-        setConnectionStatus('failed');
+        setStatusIfChanged('failed');
       }
     };
 
@@ -823,7 +834,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
     };
     connectionCleanupRef.current = cleanupConnection;
     })();
-  }, [sessionName, token, wsPath, autoCopyOnSelect, reconnectJitterMs, handleKeyEvent, handleContextMenu, handleTerminalWheel, handleForcedSelectionMouseDown, handleSelectionContextMouseDown, getMeasuredSize, sendResizeIfNeeded]);
+  }, [sessionName, token, wsPath, reconnectJitterMs, handleKeyEvent, handleContextMenu, handleTerminalWheel, handleForcedSelectionMouseDown, handleSelectionContextMouseDown, getMeasuredSize, sendResizeIfNeeded]);
   connectRef.current = connect;
 
   useEffect(() => {
@@ -908,7 +919,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
 
   const handleReconnect = () => {
     reconnectPolicy.current = null;
-    setConnectionStatus('reconnecting');
+    setStatusIfChanged('reconnecting');
     connectRef.current?.();
   };
 

@@ -6,6 +6,7 @@
 # Long-term fix: PAN-3532 runs the whole frontend suite.
 src/App.test.tsx
 src/App/AppChrome.test.tsx
+src/App/AppHealthHosts.render-count.test.tsx
 src/App/AppLiveStoreHost.render-count.test.tsx
 src/App/BackendConnectionBoundary.test.tsx
 src/App/__tests__/StandaloneConversationPopoutRoute.test.tsx
@@ -87,6 +88,7 @@ src/components/CommandDeck/__tests__/useConversationMutations.triage.test.tsx
 src/components/CommandDeck/__tests__/useDefaultDeckSelection.test.ts
 src/components/CommandPalette.test.tsx
 src/components/DeaconPauseToggle.test.tsx
+src/components/DialogProvider.test.tsx
 src/components/Pipeline/PipelineView.test.tsx
 src/components/PlanDialog.test.tsx
 src/components/PrdViewer.test.tsx
@@ -322,6 +324,7 @@ src/components/Stage/__tests__/explorer-migration.test.tsx
 src/components/Stage/__tests__/PaneLayoutView.only.test.tsx
 src/components/Stage/__tests__/PaneLayoutView.popout.test.tsx
 src/components/Stage/__tests__/revealPane.test.tsx
+src/components/Stage/__tests__/stageDeckActions.render-count.test.tsx
 src/components/Stage/__tests__/Stage.allProjects.test.tsx
 src/components/Stage/__tests__/Stage.paneWindows.test.tsx
 src/components/Stage/__tests__/stageDockMenu.test.tsx
@@ -425,6 +428,7 @@ src/components/chat/TranscriptPullRequestLink.test.tsx
 src/components/chat/__tests__/backgroundTasksEvent.test.ts
 src/components/chat/__tests__/ChatMarkdown.conversation-links.test.tsx
 src/components/chat/__tests__/ChatMarkdown.doc-html.test.tsx
+src/components/chat/__tests__/ChatMarkdown.highlight-cache.test.tsx
 src/components/chat/__tests__/ChatMarkdown.issue-links.test.tsx
 src/components/chat/__tests__/ChatMarkdown.large-text.test.tsx
 src/components/chat/__tests__/ChatMarkdown.pull-request-links.test.tsx
@@ -459,6 +463,7 @@ src/components/chat/__tests__/MarkdownDocAssets.test.tsx
 src/components/chat/__tests__/MarkdownDocLink.test.tsx
 src/components/chat/__tests__/MarkdownFileLink.test.tsx
 src/components/chat/__tests__/MermaidBlock.test.tsx
+src/components/chat/__tests__/MessagesTimeline.logic.test.ts
 src/components/chat/__tests__/ModelPicker.test.tsx
 src/components/chat/__tests__/OpenPreviewPopover.test.tsx
 src/components/chat/__tests__/PendingAgentRequestCard.test.tsx

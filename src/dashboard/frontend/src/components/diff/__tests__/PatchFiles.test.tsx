@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
 vi.mock('../../../hooks/useTheme', () => ({ useTheme: () => ({ resolvedTheme: 'dark' }) }))
@@ -22,9 +22,14 @@ vi.mock('../../../hooks/useDiffPreferences', () => ({
   }),
 }))
 // The shadow-DOM renderer is out of scope here; the list structure is what PatchFiles owns.
+// PAN-6445: the FileDiff mock records the options each file receives on each render.
+const fileDiffCalls = vi.hoisted(() => new Map<string, Array<Record<string, unknown>>>())
 vi.mock('@pierre/diffs/react', () => ({
   Virtualizer: ({ children }: { children: ReactNode }) => <div data-testid="virtualizer">{children}</div>,
-  FileDiff: ({ fileDiff }: { fileDiff: { name: string } }) => <div data-testid="file-diff">{fileDiff.name}</div>,
+  FileDiff: ({ fileDiff, options }: { fileDiff: { name: string }; options: Record<string, unknown> }) => {
+    fileDiffCalls.set(fileDiff.name, [...(fileDiffCalls.get(fileDiff.name) ?? []), options])
+    return <div data-testid="file-diff">{fileDiff.name}</div>
+  },
 }))
 
 import { PatchFiles, sectionLabel } from '../PatchFiles'
@@ -104,6 +109,22 @@ describe('PatchFiles', () => {
   it('renders no label for a plain patch', () => {
     render(<PatchFiles patch={TWO_FILES} cacheScope="test" />)
     expect(screen.queryAllByTestId('diff-section-label')).toHaveLength(0)
+  })
+})
+
+describe('PatchFiles per-file items (PAN-6445)', () => {
+  it('leaves another file\'s FileDiff options untouched when a review draft opens on one file', () => {
+    fileDiffCalls.clear()
+    render(<PatchFiles patch={TWO_FILES} cacheScope="per-file" review={{ scopeKey: 'pan-6445-per-file' }} />)
+    const optionsA = fileDiffCalls.get('src/a.ts')!.at(-1)!
+    const optionsB = fileDiffCalls.get('src/b.ts')!.at(-1)!
+    const callsB = fileDiffCalls.get('src/b.ts')!.length
+
+    act(() => (optionsA.onGutterUtilityClick as (range: unknown) => void)({ start: 1, end: 1, side: 'additions' }))
+
+    expect(fileDiffCalls.get('src/a.ts')!.length).toBeGreaterThan(1)
+    expect(fileDiffCalls.get('src/b.ts')!.length).toBe(callsB)
+    expect(fileDiffCalls.get('src/b.ts')!.at(-1)).toBe(optionsB)
   })
 })
 

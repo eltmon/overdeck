@@ -150,16 +150,17 @@ async function highlightCode(
   isStreaming: boolean,
   themeName: string,
 ): Promise<string> {
+  // PAN-6445: the cache holds sanitized HTML and is read even while streaming;
+  // only writes are skipped while streaming, since a partial block's code
+  // changes on every delta and would flood the LRU.
   const key = cacheKey(code, lang, themeName);
-  if (!isStreaming) {
-    const cached = highlightCache.get(key);
-    if (cached !== null) return cached;
-  }
+  const cached = highlightCache.get(key);
+  if (cached !== null) return cached;
 
   try {
-    const html = await highlight(code, lang, themeName);
-    if (!isStreaming) highlightCache.set(key, html, estimateHighlightedSize(html, code));
-    return html;
+    const sanitized = sanitizeShikiHtml(await highlight(code, lang, themeName));
+    if (!isStreaming) highlightCache.set(key, sanitized, estimateHighlightedSize(sanitized, code));
+    return sanitized;
   } catch {
     // Unknown language — return escaped plaintext
     return `<pre><code>${code.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>`;
@@ -210,11 +211,6 @@ function CodeBlock({ code, lang, isStreaming }: CodeBlockProps) {
     return () => { cancelled = true; };
   }, [code, lang, isStreaming, activeTheme, themeName]);
 
-  const sanitizedHtml = useMemo(
-    () => (highlighted ? sanitizeShikiHtml(highlighted) : null),
-    [highlighted],
-  );
-
   const handleCopy = useCallback(() => {
     void navigator.clipboard.writeText(code).then(() => {
       setCopied(true);
@@ -231,11 +227,11 @@ function CodeBlock({ code, lang, isStreaming }: CodeBlockProps) {
       >
         {copied ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
       </button>
-      {sanitizedHtml ? (
+      {highlighted ? (
         <div
           className={styles.shikiOutput}
           // eslint-disable-next-line react/no-danger
-          dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
+          dangerouslySetInnerHTML={{ __html: highlighted }}
         />
       ) : (
         <pre className={styles.codePlain}>
@@ -598,9 +594,13 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
   ownerConversation,
   variant = 'chat',
 }: ChatMarkdownBodyProps) {
+  // PAN-6445: primitive deps keep `components` (and every custom renderer) stable
+  // when a caller passes a fresh docLocation object with the same fields.
+  const docRootId = docLocation?.rootId;
+  const docPath = docLocation?.path;
   const components = useMemo(
-    () => makeComponents(isStreaming, cwd, issueId, conversationRefs, docLocation, ownerConversation),
-    [isStreaming, cwd, issueId, conversationRefs, docLocation?.rootId, docLocation?.path, ownerConversation],
+    () => makeComponents(isStreaming, cwd, issueId, conversationRefs, docRootId !== undefined && docPath !== undefined ? { rootId: docRootId, path: docPath } : undefined, ownerConversation),
+    [isStreaming, cwd, issueId, conversationRefs, docRootId, docPath, ownerConversation],
   );
   // Streamdown's internal processor cache keys a plugin's options via
   // JSON.stringify, and JSON.stringify(Map) always serializes to "{}" — so
