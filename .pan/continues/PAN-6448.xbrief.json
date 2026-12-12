@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6448",
+  "created": "2026-12-12T05:20:33.203Z",
+  "updated": "2026-12-12T05:20:33.203Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "vitest-files-shape": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6448",
+      "claimedAt": "2026-12-12T05:20:33.203Z"
+    }
+  }
+}
