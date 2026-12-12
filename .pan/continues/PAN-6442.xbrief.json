@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6442",
   "created": "2026-12-12T16:03:41.096Z",
-  "updated": "2026-12-12T16:49:51.772Z",
+  "updated": "2026-12-12T16:51:40.712Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -284,9 +284,18 @@
       "doneAt": "2026-12-12T16:49:47.614Z"
     },
     "gitlab-mr-readers-direct": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6442",
-      "claimedAt": "2026-12-12T16:49:51.772Z"
+      "claimedAt": "2026-12-12T16:49:51.772Z",
+      "doneAt": "2026-12-12T16:51:40.712Z"
+    },
+    "gitlab-mr-readers-direct.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:51:40.712Z"
+    },
+    "gitlab-mr-readers-direct.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:51:40.712Z"
     }
   }
 }
