@@ -1,11 +1,15 @@
 /**
  * PAN-6151: a health collection that runs 5 s or longer logs each phase's
- * duration, or `pending`.
+ * duration, or `pending`. PAN-6177: a phase still pending after
+ * HEALTH_PHASE_TIMEOUT_MS settles with its fallback.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  boundCollectionPhase,
   type CollectionPhases,
+  formatCollectionPhases,
+  HEALTH_PHASE_TIMEOUT_MS,
   trackCollectionPhase,
   watchSlowCollection,
 } from '../system-health-phases.js';
@@ -94,5 +98,86 @@ describe('watchSlowCollection', () => {
     await vi.advanceTimersByTimeAsync(60_000);
 
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('boundCollectionPhase', () => {
+  let clock: number;
+  let warn: ReturnType<typeof vi.fn<(message: string) => void>>;
+  const now = () => clock;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    clock = 0;
+    warn = vi.fn<(message: string) => void>();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('settles with the fallback after HEALTH_PHASE_TIMEOUT_MS and records timed-out (ac1)', async () => {
+    const phases: CollectionPhases = new Map();
+    let result: string | undefined;
+    void boundCollectionPhase(phases, 'agents', new Promise<string>(() => {}), 0, { onTimeout: () => 'fb', now, warn })
+      .then((value) => { result = value; });
+
+    await vi.advanceTimersByTimeAsync(HEALTH_PHASE_TIMEOUT_MS - 1);
+    expect(result).toBeUndefined();
+    expect(phases.get('agents')).toBe('pending');
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(result).toBe('fb');
+    expect(phases.get('agents')).toBe('timed-out');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('did not finish within 10000ms');
+  });
+
+  it('resolves with the value and records the duration when work settles in time (ac2)', async () => {
+    const phases: CollectionPhases = new Map();
+    clock = 42;
+    const bounded = boundCollectionPhase(phases, 'host', Promise.resolve('real'), 0, { onTimeout: () => 'fb', now, warn });
+
+    await expect(bounded).resolves.toBe('real');
+    expect(phases.get('host')).toBe(42);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('propagates a rejection that arrives before the deadline (ac2)', async () => {
+    const phases: CollectionPhases = new Map();
+    const error = new Error('proc unreadable');
+    clock = 7;
+    const bounded = boundCollectionPhase(phases, 'host', Promise.reject(error), 0, { onTimeout: () => 'fb', now, warn });
+
+    await expect(bounded).rejects.toBe(error);
+    expect(phases.get('host')).toBe(7);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('ignores a late value and swallows a late rejection (ac3)', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const phases: CollectionPhases = new Map();
+      let rejectWork!: (error: Error) => void;
+      const work = new Promise<string>((_, reject) => { rejectWork = reject; });
+      const bounded = boundCollectionPhase(phases, 'docker', work, 0, { onTimeout: () => 'fb', now, warn });
+
+      await vi.advanceTimersByTimeAsync(HEALTH_PHASE_TIMEOUT_MS);
+      await expect(bounded).resolves.toBe('fb');
+      rejectWork(new Error('late'));
+      await vi.advanceTimersByTimeAsync(0);
+      await flush();
+
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(phases.get('docker')).toBe('timed-out');
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
+  it('formatCollectionPhases prints timed-out phases (ac4)', () => {
+    expect(formatCollectionPhases(new Map([['agents', 'timed-out'], ['host', 12.4]]))).toBe('agents=timed-out host=12ms');
   });
 });
