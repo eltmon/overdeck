@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6445",
   "created": "2026-12-12T15:01:33.707Z",
-  "updated": "2026-12-12T15:43:38.277Z",
+  "updated": "2026-12-12T15:55:49.452Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T15:55Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-12T15:55:49.451Z"
+    }
+  ],
   "items": {
     "app-route-split": {
       "status": "completed",
@@ -293,5 +299,14 @@
       "status": "completed",
       "doneAt": "2026-12-12T15:43:38.276Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-12T15:55:49Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6445 (PR #6472)\n\nCodeRabbit posted 2 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4899301551 · src/dashboard/frontend/src/components/chat/MessagesTimeline.logic.ts:200 [Minor]: Do not treat an unsent scheduled message as a new turn.\n  https://github.com/eltmon/overdeck/pull/6472#discussion_r4899301551\n- Thread 4899301559 · src/dashboard/frontend/src/components/XTerminal.tsx:506 [Minor]: Check auto-copy again when the delayed copy runs.\n  https://github.com/eltmon/overdeck/pull/6472#discussion_r4899301559\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6472/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6445 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6472 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
 }
