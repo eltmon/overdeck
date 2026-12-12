@@ -189,6 +189,13 @@ describe('tmux adapter — states', () => {
     expect(counts.readProcessTreeSnapshot).toBe(0);
   });
 
+  it('PAN-6441: a running server with zero sessions (list-panes -a: "no current target") is an empty inventory', async () => {
+    paneListError = Object.assign(new Error('list-all-pane-records failed'), {
+      cause: Object.assign(new Error('Command failed: tmux list-panes -a'), { code: 1, stderr: 'no current target\n' }),
+    });
+    expect(await Effect.runPromise(new TmuxBackend().list())).toEqual([]);
+  });
+
   it('PAN-6441: any other list-panes failure fails list(), so the inventory is unreadable, not empty', async () => {
     paneListError = Object.assign(new Error('list-all-pane-records failed'), {
       cause: Object.assign(new Error('Command failed'), { stderr: 'tmux: timed out\n' }),

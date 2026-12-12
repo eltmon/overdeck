@@ -106,6 +106,7 @@ export async function closeBackendPane(pane: AgentPaneRef | null): Promise<void>
   if (!pane || pane.backend === 'tmux') return;
   const { resolveTerminalBackend: resolve } = await import('./registry.js');
   await Effect.runPromise(resolve(pane.backend).close(pane)).catch(() => {});
+  invalidateLiveAgentInventoryCache(); // PAN-6441
 }
 
 export interface LaunchPaneRequest {
@@ -242,7 +243,6 @@ export async function launchAgentPane(
       const taken = nameTakenDetail(error); // PAN-5243: the name belongs to another live pane
       throw taken === null ? error : new AgentNameTakenError(request.agentId, taken);
     });
-    invalidateLiveAgentInventoryCache(); // PAN-6441: the new pane shows in the next inventory read
     if (isUnsupported(pane)) {
       throw new Error(`${resolved.name} could not start ${request.agentId}: ${pane.reason}`);
     }
@@ -261,6 +261,10 @@ export async function launchAgentPane(
     if (!isWorkspaceGone(error)) throw error;
     console.warn(`[launch] workspace closed under ${request.agentId}; placing again`);
     return await place();
+  } finally {
+    // PAN-6441: the next inventory read sees the new pane, or the absence of
+    // one a failed start opened and closed again.
+    invalidateLiveAgentInventoryCache();
   }
 }
 

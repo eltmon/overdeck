@@ -83,30 +83,35 @@ function attempt<T>(operation: string, run: () => Promise<T>): Effect.Effect<T, 
   return Effect.tryPromise({ try: run, catch: (cause) => fail(operation, cause) });
 }
 
-/** tmux's answer when no server runs on the socket: no sessions, not a failure. */
-const NO_TMUX_SERVER = /no server running|error connecting to/;
+/**
+ * tmux's answers that mean "no sessions", not a failure: no server on the
+ * socket, or a running server with zero sessions (`exit-empty off` keeps one
+ * up), where `list-panes -a` exits 1 with "no current target" (PAN-3553).
+ */
+const NO_TMUX_SESSIONS = /no server running|error connecting to|no current target/i;
 
-function isNoTmuxServer(error: unknown): boolean {
+function isNoTmuxSessions(error: unknown): boolean {
   let current: unknown = error;
   // TmuxError wraps the execFile error as `cause`.
   for (let depth = 0; depth < 4 && current && typeof current === 'object'; depth += 1) {
     const record = current as { code?: unknown; stderr?: unknown; cause?: unknown };
     if (record.code === 'ENOENT') return true; // tmux is not installed: no sessions
     const stderr = Buffer.isBuffer(record.stderr) ? record.stderr.toString('utf8') : record.stderr;
-    if (typeof stderr === 'string' && NO_TMUX_SERVER.test(stderr)) return true;
+    if (typeof stderr === 'string' && NO_TMUX_SESSIONS.test(stderr)) return true;
     current = record.cause;
   }
   return false;
 }
 
 /**
- * Every pane on the socket from one `list-panes -a`. No server (or no tmux
- * binary) is an empty list, as `listSessions` reads it; any other failure
- * throws, so the inventory is unreadable rather than empty (PAN-6441 NFR-1).
+ * Every pane on the socket from one `list-panes -a`. No server, a server with
+ * no sessions, or no tmux binary is an empty list, as `listSessions` reads it;
+ * any other failure throws, so the inventory is unreadable rather than empty
+ * (PAN-6441 NFR-1).
  */
 async function readAllPaneRecords(): Promise<readonly TmuxPaneRecord[]> {
   return Effect.runPromise(listAllPaneRecords().pipe(
-    Effect.catch((error) => (isNoTmuxServer(error) ? Effect.succeed([]) : Effect.fail(error))),
+    Effect.catch((error) => (isNoTmuxSessions(error) ? Effect.succeed([]) : Effect.fail(error))),
   ));
 }
 

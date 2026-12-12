@@ -5,6 +5,8 @@ import { join } from 'path';
 import { homedir } from 'os';
 import {
   createSession,
+  killSession,
+  killSessionSync,
   ensureOverdeckTmuxServerSync,
   ensureOverdeckTmuxServerAsync,
   findManagedServerPid,
@@ -13,11 +15,13 @@ import {
   sanitizeManagedServerGlobalEnv,
 } from '../tmux.js';
 import { Effect } from 'effect';
+import { inventoryCacheGeneration } from '../terminal-backends/inventory-cache.js';
 
 const execFileSyncMock = vi.hoisted(() => vi.fn());
 const execSyncMock = vi.hoisted(() => vi.fn());
 const execFileMock = vi.hoisted(() => vi.fn());
 const readFileSyncMock = vi.hoisted(() => vi.fn());
+const readFileAsyncMock = vi.hoisted(() => vi.fn());
 
 vi.mock('child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('child_process')>();
@@ -26,6 +30,19 @@ vi.mock('child_process', async (importOriginal) => {
     execFileSync: execFileSyncMock,
     execSync: execSyncMock,
     execFile: execFileMock,
+  };
+});
+
+vi.mock('fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs/promises')>();
+  return {
+    ...actual,
+    // Only /proc reads are faked; every other path keeps the real readFile.
+    readFile: (path: unknown, ...rest: unknown[]) => (
+      typeof path === 'string' && path.startsWith('/proc/')
+        ? readFileAsyncMock(path)
+        : (actual.readFile as (...args: unknown[]) => unknown)(path, ...rest)
+    ),
   };
 });
 
@@ -320,10 +337,11 @@ describe('ensureOverdeckTmuxServerAsync', () => {
   // PAN-6441: the async preflight runs every step through execFile, so the mock
   // is the callback-style execFile. A bare vi.fn() has no custom promisify hook:
   // the promisified mock resolves with the single callback value.
+  let systemctlMainPid = '0';
   function respond(command: string, argv: string[]): { stdout: string } | Error {
     const missing = (what: string) => Object.assign(new Error(`${what} not found`), { code: 'ENOENT' });
     if (isListSessionsCall(command, argv)) return serverAlive ? { stdout: '' } : missing('no server running');
-    if (isSystemctlShowCall(command)) return { stdout: '0\n' };
+    if (isSystemctlShowCall(command)) return { stdout: `${systemctlMainPid}\n` };
     if (command === 'pgrep') return Object.assign(new Error('no match'), { code: 1 });
     if (command === 'systemd-run') {
       if (!systemdAvailable) return missing('systemd-run');
@@ -349,6 +367,9 @@ describe('ensureOverdeckTmuxServerAsync', () => {
     serverAlive = false;
     systemdAvailable = true;
     setsidAvailable = true;
+    systemctlMainPid = '0';
+    readFileAsyncMock.mockReset();
+    readFileAsyncMock.mockResolvedValue('');
 
     mockedExecFileSync.mockImplementation(() => {
       throw new Error('the async preflight must never call execFileSync');
@@ -410,6 +431,26 @@ describe('ensureOverdeckTmuxServerAsync', () => {
     expect(mockedExecFile.mock.calls.filter((c) => c[0] === 'systemd-run')).toHaveLength(0);
   });
 
+  it('PAN-6441: the async preflight warns once about a dirty server, reading /proc asynchronously', async () => {
+    // Not restored: later describes hold their own console.warn spy on the same method.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    warn.mockClear();
+    serverAlive = true;
+    systemctlMainPid = '4242';
+    readFileAsyncMock.mockImplementation(async (path: string) => (
+      path.endsWith('/cmdline') ? 'tmux\0-L\0overdeck\0new-session\0-d\0-s\0conv-1\0' : '0::/user.slice/tmux-spawn-1.scope\n'
+    ));
+
+    await ensureOverdeckTmuxServerAsync({});
+    await ensureOverdeckTmuxServerAsync({});
+
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('dirty cmdline'))).toHaveLength(1);
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('per-spawn scope'))).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('PID 4242'));
+    expect(readFileAsyncMock).toHaveBeenCalledWith('/proc/4242/cmdline');
+    expect(mockedExecFileSync).not.toHaveBeenCalled();
+  });
+
   it('PAN-6441: concurrent async spawns share one founding', async () => {
     await Promise.all([ensureOverdeckTmuxServerAsync({}), ensureOverdeckTmuxServerAsync({}), ensureOverdeckTmuxServerAsync({})]);
 
@@ -454,6 +495,20 @@ describe('createSession', () => {
     expect(newSessionCall).toBeDefined();
     const argv = newSessionCall![1] as string[];
     expect(argv).toEqual(expect.arrayContaining(['new-session', '-x', '200', '-y', '50']));
+  });
+
+  it('PAN-6441: createSession, killSession and killSessionSync invalidate the live-agent inventory cache', async () => {
+    let before = inventoryCacheGeneration();
+    await Effect.runPromise(createSession('agent-pan-6441', '/tmp/workspace', 'bash launcher.sh'));
+    expect(inventoryCacheGeneration()).toBeGreaterThan(before);
+
+    before = inventoryCacheGeneration();
+    await Effect.runPromise(killSession('agent-pan-6441'));
+    expect(inventoryCacheGeneration()).toBeGreaterThan(before);
+
+    before = inventoryCacheGeneration();
+    killSessionSync('agent-pan-6441');
+    expect(inventoryCacheGeneration()).toBeGreaterThan(before);
   });
 
   it('preserves explicit pane size overrides', async () => {
