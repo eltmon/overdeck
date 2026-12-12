@@ -11,6 +11,11 @@ const SOURCE_LABEL: Record<'native' | 'cliproxy', string> = {
   cliproxy: 'CLIProxy copy',
 };
 
+// Module-level, not inside the component: a dynamic import() in a component
+// body or closure is itself a React Compiler skip (NFR-2). A plain function
+// the compiler never analyzes keeps the component compiled.
+const loadTerminalPanel = () => import('./TerminalPanel');
+
 export function CodexAuthBanner() {
   const { data: authStatus } = useCodexAuthStatus();
   const [spawning, setSpawning] = useState(false);
@@ -34,7 +39,7 @@ export function CodexAuthBanner() {
       // PAN-2973: open the re-auth terminal in a popup instead of navigating
       // this tab away — a full-document navigation tears down the dashboard
       // SPA and unmounts useCodexAutoRetry, which polls re-auth completion.
-      const { popoutTerminal } = await import('./TerminalPanel');
+      const { popoutTerminal } = await loadTerminalPanel();
       popoutTerminal(sessionName, 'Codex re-authentication');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to start re-authentication');

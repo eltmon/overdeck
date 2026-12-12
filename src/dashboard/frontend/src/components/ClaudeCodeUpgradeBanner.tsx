@@ -28,6 +28,11 @@ export interface ClaudeCodeUpgradePlan {
   reason?: 'not-writable' | 'unknown-install' | 'unsupported-platform' | 'brew-missing';
 }
 
+// Module-level, not inside the component: a dynamic import() in a component
+// body or closure is itself a React Compiler skip (NFR-2). A plain function
+// the compiler never analyzes keeps the component compiled.
+const loadTerminalPanel = () => import('./TerminalPanel');
+
 export interface ClaudeCodeStatus {
   found: boolean;
   binaryPath: string | null;
@@ -115,7 +120,7 @@ export function ClaudeCodeUpgradeBanner() {
       const res = await fetch('/api/claude-code/upgrade', { method: 'POST' });
       if (res.status === 200 || res.status === 409) {
         const body = await res.json() as { sessionName: string };
-        const { popoutTerminal } = await import('./TerminalPanel');
+        const { popoutTerminal } = await loadTerminalPanel();
         popoutTerminal(body.sessionName, 'Upgrade Claude Code');
         upgradeStartedAt.current = Date.now();
         setUpgrading(true);

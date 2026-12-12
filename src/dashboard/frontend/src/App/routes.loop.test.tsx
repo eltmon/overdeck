@@ -38,9 +38,9 @@ describe('the /loop route', () => {
     expect(TAB_PATHS.loop).toBe('/loop');
   });
 
-  it('renders LoopPage for the loop tab and passes keyboardShortcutsDisabled', () => {
+  it('renders LoopPage for the loop tab and passes keyboardShortcutsDisabled', async () => {
     renderRoutes(true);
-    expect(screen.getByTestId('loop-page-stub').dataset.disabled).toBe('true');
+    expect((await screen.findByTestId('loop-page-stub')).dataset.disabled).toBe('true');
   });
 
   it('shows the pipeline skeleton until the first snapshot arrives', () => {

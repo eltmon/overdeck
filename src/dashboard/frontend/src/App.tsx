@@ -288,10 +288,6 @@ export default function App() {
   const drawerOpen = drawerIssueId !== null;
   const openIssue = useDashboardStore((state) => state.openIssue);
   const openIssueFromRoute = useDashboardStore((state) => state.openIssueFromRoute);
-  const syncDrawerFromUrl = useDashboardStore((state) => state.syncDrawerFromUrl);
-  // PAN-6444: the drawer mounts only while open, too late to sync itself —
-  // App owns the sync, and it must run before the applyIssueRoute effect below.
-  useEffect(() => { syncDrawerFromUrl(); }, [syncDrawerFromUrl]);
 
   // Dashboard lifecycle state from event store (restart events)
   const dashboardLifecycle = useDashboardStore(selectDashboardLifecycle);
@@ -674,14 +670,14 @@ export default function App() {
       } else if (window.location.pathname === '/command-deck') {
         setSelectedProjectKey(null);
       }
-      syncDrawerFromUrl();
+      useDashboardStore.getState().syncDrawerFromUrl();
       // PAN-1234: /issues/:id must open the drawer even though the URL carries no
       // ?issue= query param. This runs after syncDrawerFromUrl so it wins.
       applyIssueRoute();
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [syncDrawerFromUrl, applyIssueRoute]);
+  }, [applyIssueRoute]);
 
   // PAN-4560: App subscribes to no agent, issue or activity slice — those
   // consumers live in AppLiveStoreHost. The running count is a number, and it
@@ -823,7 +819,7 @@ export default function App() {
     <div className="h-[var(--app-height,100dvh)] flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)]">
       {/* Event-sourced state: connects WsTransport → DashboardStore (PAN-428 B4) */}
       <EventRouter />
-
+      <DrawerUrlSync />
       {/* Mounts @keyframes for the pulsing extreme-tier cost warning badge */}
       <CostWarningStyles />
 
@@ -967,6 +963,10 @@ export default function App() {
     </div>
     </IssueDrawerAvailableContext.Provider>
   );
+}
+
+function DrawerUrlSync() {
+  useEffect(() => useDashboardStore.getState().syncDrawerFromUrl(), []); return null;
 }
 
 /** PAN-6050 D-17: links macOS opens with the desktop app become host tabs. */

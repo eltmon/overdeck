@@ -25,8 +25,8 @@ describe('the /bots route', () => {
     expect(TAB_PATHS.bots).toBe('/bots');
   });
 
-  it('renders BotsPage for the bots tab', () => {
+  it('renders BotsPage for the bots tab', async () => {
     render(<AppRoutes {...({ activeTab: 'bots' } as unknown as Parameters<typeof AppRoutes>[0])} />);
-    expect(screen.getByTestId('bots-page-stub')).toBeTruthy();
+    expect(await screen.findByTestId('bots-page-stub')).toBeTruthy();
   });
 });
