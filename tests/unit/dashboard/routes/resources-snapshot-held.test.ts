@@ -74,7 +74,7 @@ const {
   startResourcesSnapshotService,
   stopResourcesSnapshotService,
 } = await import('../../../../src/dashboard/server/routes/resources/snapshot.js');
-const { resetReclaimForTests, setReclaimIssueClosedReaderForTests } = await import('../../../../src/dashboard/server/routes/resources/reclaim.js');
+const { resetReclaimForTests, setReclaimIssueClosedReaderForTests, setReclaimVenvCandidatesForTests } = await import('../../../../src/dashboard/server/routes/resources/reclaim.js');
 
 describe('Resources snapshot serves held and paid (PAN-5840)', () => {
   // PAN-5845 D20: the snapshot reads which held issues are closed; never read a real issue state.
@@ -105,6 +105,36 @@ describe('Resources snapshot serves held and paid (PAN-5840)', () => {
 
     expect(reader).toHaveBeenCalledWith('PAN-1');
     expect(payload.held.finished).toEqual([]);
+  });
+
+  it('one build reads each closed-issue id once, even when a pane issue is also a venv candidate (PAN-6438)', async () => {
+    const reader = vi.fn(async () => false);
+    setReclaimIssueClosedReaderForTests(reader);
+    setReclaimVenvCandidatesForTests([{ issueId: 'PAN-1', path: '/x/.venv', diskBytes: 2 * 1024 ** 3 }]);
+
+    await Effect.runPromise(buildResourcesPayloadEffect());
+
+    expect(reader).toHaveBeenCalledTimes(1);
+    expect(reader).toHaveBeenCalledWith('PAN-1');
+  });
+
+  it('one closed read feeds both Finished and the venv reclaim candidate (PAN-6438)', async () => {
+    const workPane = panes[0]!;
+    const state = workPane.state;
+    workPane.state = 'idle';
+    try {
+      setReclaimIssueClosedReaderForTests(async (issueId) => issueId === 'PAN-1');
+      setReclaimVenvCandidatesForTests([{ issueId: 'PAN-1', path: '/x/.venv', diskBytes: 2 * 1024 ** 3 }]);
+
+      const payload = await Effect.runPromise(buildResourcesPayloadEffect());
+
+      expect(payload.held.finished.map((agent) => agent.paneId)).toEqual(['w1:p1']);
+      expect(payload.reclaimCandidates).toEqual(expect.arrayContaining([
+        expect.objectContaining({ kind: 'venv', issueId: 'PAN-1', diskBytes: 2 * 1024 ** 3 }),
+      ]));
+    } finally {
+      workPane.state = state;
+    }
   });
 
   it('serves paid as null when the paid collector has no snapshot', async () => {
