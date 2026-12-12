@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6435",
+  "created": "2026-12-12T01:20:22.963Z",
+  "updated": "2026-12-12T01:20:22.963Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "remove-launch-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6435",
+      "claimedAt": "2026-12-12T01:20:22.963Z"
+    }
+  }
+}
