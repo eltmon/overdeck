@@ -60,8 +60,41 @@
       "reVerify": false,
       "addedAt": "2026-12-12T02:48:43.289Z",
       "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6437",
+      "lane": "A",
+      "order": 7,
+      "prereqs": [
+        "PAN-6436"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:49:16.102Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6438",
+      "lane": "A",
+      "order": 8,
+      "prereqs": [
+        "PAN-6436"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:49:16.102Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6439",
+      "lane": "A",
+      "order": 9,
+      "prereqs": [
+        "PAN-6436"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:49:16.102Z",
+      "addedBy": "operator"
     }
   ],
   "createdAt": "2026-12-12T02:46:38.349Z",
-  "updatedAt": "2026-12-12T02:48:43.290Z"
+  "updatedAt": "2026-12-12T02:49:16.103Z"
 }
