@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6440",
   "created": "2026-12-12T11:03:48.058Z",
-  "updated": "2026-12-12T11:03:48.059Z",
+  "updated": "2026-12-12T11:03:55.521Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,6 +28,11 @@
     "projects-prefix-index.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T11:03:48.058Z"
+    },
+    "projects-stat-ttl": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6440",
+      "claimedAt": "2026-12-12T11:03:55.521Z"
     }
   }
 }
