@@ -792,6 +792,17 @@ export async function initEventStore(): Promise<EventStore> {
       console.error('[event-store] review-status purge failed (non-fatal):', err);
     }
 
+    // PAN-6439: activity.detailed is emitOnly now; drop rows written before (and by the deacon child, which cannot emitOnly).
+    try {
+      const purgedDetailed = store.purgeType('activity.detailed');
+      if (purgedDetailed > 0) {
+        console.log(`[event-store] Purged ${purgedDetailed} activity.detailed events (in-memory only since PAN-6439)`);
+        db.exec('PRAGMA incremental_vacuum(500)');
+      }
+    } catch (err) {
+      console.error('[event-store] activity.detailed purge failed (non-fatal):', err);
+    }
+
     _store = store;
     setActivityEventStoreProvider(() => store);
     return store;
