@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6445",
   "created": "2026-12-12T15:01:33.707Z",
-  "updated": "2026-12-12T15:32:32.876Z",
+  "updated": "2026-12-12T15:32:33.703Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -216,6 +216,11 @@
     "dialog-provider-render-guard.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T15:32:32.875Z"
+    },
+    "xterminal-streaming-decoder": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:32:33.703Z"
     }
   }
 }
