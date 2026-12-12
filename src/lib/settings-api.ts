@@ -834,8 +834,10 @@ function providerConfigForSave(
   const plan = currentConfig.providerPlan?.[provider];
   const harnessValue = settings.models.provider_harnesses?.[provider];
   const harness = harnessValue === '' ? undefined : harnessValue;
-  if (!auth && !plan && harness === undefined) return enabled;
-  return pruneUndefined({ enabled, auth, plan, harness });
+  // PAN-6434 D14: the save replaces the whole google entry, so it must carry antigravity_auth.
+  const antigravity_auth = provider === 'google' ? currentConfig.antigravityAuth : undefined;
+  if (!auth && !plan && harness === undefined && antigravity_auth === undefined) return enabled;
+  return pruneUndefined({ enabled, auth, plan, harness, antigravity_auth });
 }
 
 /**
