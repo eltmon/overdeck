@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6185",
   "created": "2026-12-12T07:03:37.222Z",
-  "updated": "2026-12-12T07:14:43.737Z",
+  "updated": "2026-12-12T07:14:45.997Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "attributed-log-explicit-head.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T07:14:43.736Z"
+    },
+    "single-call-repo-state": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:14:45.997Z"
     }
   }
 }
