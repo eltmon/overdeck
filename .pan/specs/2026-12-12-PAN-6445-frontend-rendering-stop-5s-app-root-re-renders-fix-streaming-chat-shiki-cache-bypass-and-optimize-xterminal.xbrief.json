@@ -4,17 +4,17 @@
     "created": "2026-12-12T14:49:36Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6445: Frontend rendering: stop 5s <App /> root re-renders, fix streaming chat Shiki cache bypass, and optimize XTerminal",
-    "updated": "2026-12-12T15:00:55.615Z"
+    "updated": "2026-12-12T15:01:22.444Z"
   },
   "plan": {
     "id": "pan-6445",
     "title": "Frontend rendering: stop 5s <App /> root re-renders, fix streaming chat Shiki cache bypass, and optimize XTerminal",
-    "status": "proposed",
+    "status": "running",
     "uid": "6a6e967e-9ddb-442d-b974-cf9c15c22379",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T14:49:36Z",
-    "updated": "2026-12-12T15:00:55.615Z",
+    "updated": "2026-12-12T15:01:22.444Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6445",
@@ -1128,5 +1128,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
