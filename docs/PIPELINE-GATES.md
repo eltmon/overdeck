@@ -1666,6 +1666,11 @@ because GitLab keeps an approval across a push unless the project resets it.
 PAN-6442: the MR view, its approvals and the MR listings are read over GitLab
 REST v4 (`src/lib/overdeck/gitlab-http-client.ts`) with the glab login's token.
 The request sends `Authorization: Bearer` only over https to the host the token belongs to, and falls back to `glab` when there is no token or host, when the API is not https (a non-https `api_protocol`, a different `api_host`, a proxy or custom TLS settings), and on a 401, where `glab` refreshes the token.
+It mirrors glab's own choices and otherwise leaves the call to `glab`: the
+config file glab reads, the env tokens glab reads (`GITLAB_TOKEN`,
+`GITLAB_ACCESS_TOKEN`, `OAUTH_TOKEN`), the checkout's only remote (a checkout
+with several remotes, or a `GITLAB_API_HOST` override, goes to `glab`), and for
+the MR view and approvals the host of the MR's own web URL.
 The Merge endpoint
 itself always asks the gate. Conditions 3 and
 4 still surface as the refusal when the button is clicked. The UAT train's

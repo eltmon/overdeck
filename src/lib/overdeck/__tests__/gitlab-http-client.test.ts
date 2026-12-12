@@ -5,6 +5,7 @@
  * the env that selects hosts or tokens, and stubs fetch, so no real request runs
  * and the machine's real glab token is never read.
  */
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,12 +16,13 @@ import {
   parseGitLabRemoteUrl,
   readGlabHostConfig,
   resolveGitLabAuth,
+  resolveGitLabRepoTarget,
   tryGitLabSlugApi,
 } from '../gitlab-http-client.js';
 
 const ENV_KEYS = [
-  'GLAB_CONFIG_DIR', 'XDG_CONFIG_HOME', 'GITLAB_TOKEN', 'GL_TOKEN', 'GITLAB_HOST', 'GL_HOST', 'GITLAB_URI',
-  'HTTPS_PROXY', 'https_proxy',
+  'GLAB_CONFIG_DIR', 'XDG_CONFIG_HOME', 'GITLAB_TOKEN', 'GL_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TOKEN',
+  'GITLAB_HOST', 'GL_HOST', 'GITLAB_URI', 'GITLAB_API_HOST', 'HTTPS_PROXY', 'https_proxy',
 ] as const;
 
 let configDir: string;
@@ -28,6 +30,7 @@ let savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string | undefined>>;
 const fetchMock = vi.fn();
 
 const mrPath = (project: string) => `projects/${project}/merge_requests/7`;
+const HOST = 'gitlab.example.com';
 
 function writeGlabConfig(text: string): string {
   const file = join(configDir, 'config.yml');
@@ -89,7 +92,7 @@ describe('glab config', () => {
 
     expect(readGlabHostConfig().hosts['gitlab.com']?.token).toBe('test-oauth-token-a');
 
-    const result = await tryGitLabSlugApi('group/repo', mrPath);
+    const result = await tryGitLabSlugApi('group/repo', mrPath, 'gitlab.com');
 
     expect(result).toEqual({ used: true, data: { iid: 7 } });
     expect(lastRequest()).toEqual({
@@ -103,7 +106,7 @@ describe('tryGitLabSlugApi', () => {
   it('sends Authorization Bearer to the configured host over https', async () => {
     writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
 
-    await expect(tryGitLabSlugApi('group/sub/repo', mrPath)).resolves.toEqual({ used: true, data: { iid: 7 } });
+    await expect(tryGitLabSlugApi('group/sub/repo', mrPath, HOST)).resolves.toEqual({ used: true, data: { iid: 7 } });
     expect(lastRequest()).toEqual({
       url: 'https://gitlab.example.com/api/v4/projects/group%2Fsub%2Frepo/merge_requests/7',
       auth: 'Bearer test-token-a',
@@ -120,54 +123,88 @@ describe('tryGitLabSlugApi', () => {
     expect(resolveGitLabAuth('gitlab.example.com')).toEqual({ baseUrl: 'https://gitlab.example.com/api/v4/', token: 'test-env-token' });
   });
 
-  it('uses the glab-config token, not the env token, for a configured host that is not the env host', () => {
+  it('leaves another host to glab while an env token is set (glab would send the env token there)', () => {
     process.env.GITLAB_TOKEN = 'test-env-token';
     process.env.GITLAB_HOST = 'gitlab.example.com';
     writeGlabConfig(hostConfig('gitlab.other.example', 'test-token-other'));
 
-    expect(resolveGitLabAuth('gitlab.other.example')).toEqual({
-      baseUrl: 'https://gitlab.other.example/api/v4/', token: 'test-token-other',
-    });
+    expect(resolveGitLabAuth('gitlab.other.example')).toBeNull();
+  });
+
+  it("reads glab's env token aliases and ignores GL_TOKEN (CodeRabbit 4899754774)", () => {
+    writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-stored'));
+    for (const variable of ['GITLAB_ACCESS_TOKEN', 'OAUTH_TOKEN'] as const) {
+      process.env[variable] = `test-${variable}`;
+      expect(resolveGitLabAuth('gitlab.example.com')?.token).toBe(`test-${variable}`);
+      delete process.env[variable];
+    }
+    process.env.GL_TOKEN = 'test-gl-token';
+    expect(resolveGitLabAuth('gitlab.example.com')?.token).toBe('test-token-stored');
+  });
+
+  it('leaves every call to glab while GITLAB_API_HOST overrides the endpoint (CodeRabbit 4899754778)', () => {
+    writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
+    process.env.GITLAB_API_HOST = 'gitlab.example.com/gitlab';
+
+    expect(resolveGitLabAuth('gitlab.example.com')).toBeNull();
+  });
+
+  it('uses no direct read for a slug without the MR host (CodeRabbit 4899754788)', async () => {
+    writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
+
+    await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: false });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('falls back and backs off when the body read fails after the headers (CodeRabbit 4899754784)', async () => {
+    writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
+    const broken = new Response('{"iid":', { status: 200 });
+    vi.spyOn(broken, 'json').mockRejectedValue(new TypeError('terminated'));
+    fetchMock.mockResolvedValueOnce(broken);
+
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to glab when api_host differs from the host (env token and glab-config token)', async () => {
     writeGlabConfig('host: gitlab.example.com\nhosts:\n  gitlab.example.com:\n    token: test-token-a\n    api_host: api.gitlab.example.com\n    api_protocol: https\n');
 
-    await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: false });
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
 
     process.env.GITLAB_TOKEN = 'test-env-token';
-    await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: false });
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('returns used:false when no token or when api_protocol is http', async () => {
-    await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: false });
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
 
     writeGlabConfig('host: gitlab.example.com\nhosts:\n  gitlab.example.com:\n    token: test-token-a\n    api_protocol: http\n');
-    await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: false });
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('returns used:false when a proxy, custom headers, TLS material or an unmirrored host variable is set', async () => {
     writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
     process.env.HTTPS_PROXY = 'http://proxy.invalid:3128';
-    await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: false });
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
     delete process.env.HTTPS_PROXY;
 
     for (const variable of ['GL_HOST', 'GITLAB_URI'] as const) {
       process.env[variable] = 'gitlab.example.com';
-      await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: false });
+      await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
       delete process.env[variable];
     }
     process.env.GITLAB_HOST = 'https://gitlab.example.com';
-    await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: false });
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
     delete process.env.GITLAB_HOST;
 
     writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a', '    custom_headers:\n      - name: X-Test\n        value: one\n'));
-    await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: false });
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
 
     writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a', '    ca_cert: /etc/ssl/test-ca.pem\n'));
-    await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: false });
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
 
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -176,14 +213,14 @@ describe('tryGitLabSlugApi', () => {
     const file = writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
     fetchMock.mockResolvedValueOnce(new Response('unauthorized', { status: 401, statusText: 'Unauthorized' }));
 
-    await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: false });
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
 
     // Same mtime, new token: only a dropped cache can pick it up.
     const { atime, mtime } = statSync(file);
     writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-b'));
     utimesSync(file, atime, mtime);
 
-    await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: true, data: { iid: 7 } });
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: true, data: { iid: 7 } });
     expect(lastRequest().auth).toBe('Bearer test-token-b');
   });
 
@@ -192,13 +229,13 @@ describe('tryGitLabSlugApi', () => {
     writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
     fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
 
-    await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: false });
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
     vi.advanceTimersByTime(59_000);
-    await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: false });
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(1_001);
-    await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: true, data: { iid: 7 } });
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: true, data: { iid: 7 } });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -207,7 +244,7 @@ describe('tryGitLabSlugApi', () => {
     for (const [status, statusText] of [[429, 'Too Many Requests'], [500, 'Internal Server Error']] as const) {
       fetchMock.mockResolvedValueOnce(new Response('secret body text', { status, statusText }));
 
-      const error = await tryGitLabSlugApi('group/repo', mrPath).then(() => null, (cause: unknown) => cause as Error);
+      const error = await tryGitLabSlugApi('group/repo', mrPath, HOST).then(() => null, (cause: unknown) => cause as Error);
 
       expect(error?.message).toBe(`GitLab API ${status} ${statusText}`);
       expect(error?.message).not.toContain('secret body text');
@@ -219,7 +256,7 @@ describe('tryGitLabSlugApi', () => {
     writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: 'https://elsewhere.invalid/' } }));
 
-    await expect(tryGitLabSlugApi('group/repo', mrPath)).resolves.toEqual({ used: false });
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
   });
 });
 
@@ -231,5 +268,58 @@ describe('glab config location', () => {
     writeFileSync(join(configDir, 'glab-cli', 'config.yml'), hostConfig('gitlab.example.com', 'test-token-xdg'));
 
     expect(readGlabHostConfig().hosts['gitlab.example.com']?.token).toBe('test-token-xdg');
+  });
+});
+
+describe("glab config precedence (CodeRabbit 4899754769)", () => {
+  it('prefers the legacy ~/.config/glab-cli file over the XDG one when both exist', () => {
+    const savedHome = process.env.HOME;
+    try {
+      delete process.env.GLAB_CONFIG_DIR;
+      process.env.HOME = join(configDir, 'home');
+      process.env.XDG_CONFIG_HOME = join(configDir, 'xdg');
+      mkdirSync(join(configDir, 'home', '.config', 'glab-cli'), { recursive: true });
+      mkdirSync(join(configDir, 'xdg', 'glab-cli'), { recursive: true });
+      writeFileSync(join(configDir, 'home', '.config', 'glab-cli', 'config.yml'), hostConfig('legacy.example.com', 'test-token-legacy'));
+      writeFileSync(join(configDir, 'xdg', 'glab-cli', 'config.yml'), hostConfig('xdg.example.com', 'test-token-xdg'));
+
+      expect(readGlabHostConfig().defaultHost).toBe('legacy.example.com');
+    } finally {
+      process.env.HOME = savedHome;
+    }
+  });
+});
+
+describe('resolveGitLabRepoTarget', () => {
+  function gitRepo(name: string, remotes: Record<string, string>): string {
+    const dir = join(configDir, name);
+    mkdirSync(dir);
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    for (const [remote, url] of Object.entries(remotes)) execFileSync('git', ['remote', 'add', remote, url], { cwd: dir });
+    return dir;
+  }
+
+  it("targets the checkout's only remote", async () => {
+    const dir = gitRepo('single', { origin: 'git@gitlab.example.com:group/repo.git' });
+
+    await expect(resolveGitLabRepoTarget(dir)).resolves.toEqual({ host: 'gitlab.example.com', projectPath: 'group/repo' });
+  });
+
+  it('leaves a checkout with several remotes to glab (CodeRabbit 4899754780)', async () => {
+    const dir = gitRepo('multi', { origin: 'git@gitlab.example.com:g/fork.git', upstream: 'git@gitlab.example.com:g/base.git' });
+
+    await expect(resolveGitLabRepoTarget(dir)).resolves.toBeNull();
+  });
+
+  it('re-reads the remote after 5 minutes (CodeRabbit 4899754783)', async () => {
+    const dir = gitRepo('changing', { origin: 'git@gitlab.example.com:group/old.git' });
+    vi.useFakeTimers({ toFake: ['Date'] });
+
+    await expect(resolveGitLabRepoTarget(dir)).resolves.toMatchObject({ projectPath: 'group/old' });
+    execFileSync('git', ['remote', 'set-url', 'origin', 'git@gitlab.example.com:group/new.git'], { cwd: dir });
+    await expect(resolveGitLabRepoTarget(dir)).resolves.toMatchObject({ projectPath: 'group/old' });
+
+    vi.advanceTimersByTime(5 * 60_000 + 1);
+    await expect(resolveGitLabRepoTarget(dir)).resolves.toMatchObject({ projectPath: 'group/new' });
   });
 });

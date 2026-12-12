@@ -32,10 +32,12 @@ describe('GitLab MR readers (PAN-6442)', () => {
       data: path('group%2Frepo').endsWith('/approvals') ? approvals : view,
     }));
 
-    await expect(viewGitLabMr('group/repo', 7)).resolves.toEqual(view);
-    await expect(readGitLabMrApprovals('group/repo', 7)).resolves.toEqual(approvals);
+    await expect(viewGitLabMr('group/repo', 7, 'gitlab.example.com')).resolves.toEqual(view);
+    await expect(readGitLabMrApprovals('group/repo', 7, 'gitlab.example.com')).resolves.toEqual(approvals);
 
     expect(mocks.execFile).not.toHaveBeenCalled();
+    // The MR URL's host goes to the client (CodeRabbit 4899754788).
+    expect(mocks.tryGitLabSlugApi.mock.calls.map((call) => call[2])).toEqual(['gitlab.example.com', 'gitlab.example.com']);
     expect(mocks.tryGitLabSlugApi.mock.calls.map(([slug, path]) => [slug, (path as (p: string) => string)('group%2Frepo')])).toEqual([
       ['group/repo', 'projects/group%2Frepo/merge_requests/7'],
       ['group/repo', 'projects/group%2Frepo/merge_requests/7/approvals'],

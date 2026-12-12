@@ -44,7 +44,7 @@ import {
 } from './forge-identity.js';
 import { listFailedChecks, listFailedTestChecks, type FailedCheck } from './check-failures.js';
 import type { GitLabMrApprovals, GitLabMrView } from './gitlab-mr-types.js';
-import { parseGitLabProjectPath, readGitLabMrApprovals, viewGitLabMr } from './gitlab-mr-readers.js';
+import { parseGitLabHost, parseGitLabProjectPath, readGitLabMrApprovals, viewGitLabMr } from './gitlab-mr-readers.js';
 import { readReviewDatabaseIds, verdictOutranks } from './review-order.js';
 import { parseUatVerdict } from './uat-verdict-marker.js';
 import { isCiTestRollupCheck } from './verification-tests-mode.js';
@@ -672,9 +672,11 @@ export async function readGitLabMrFacts(
 ): Promise<PrFacts> {
   const projectPath = parseGitLabProjectPath(row.web_url);
   if (!projectPath || !row.iid) return gitLabFacts(issueId, row, null);
+  // PAN-6442 review: direct reads go to the MR URL's own host.
+  const host = parseGitLabHost(row.web_url);
   let view: GitLabMrView;
   try {
-    view = await (deps.viewGitLabMr ?? viewGitLabMr)(projectPath, row.iid);
+    view = await (deps.viewGitLabMr ?? ((path, iid) => viewGitLabMr(path, iid, host)))(projectPath, row.iid);
   } catch (cause) {
     // Without the MR view there is no approval, pipeline or mergeability to
     // judge. Keep the row's identity but say why, so a refusal names the
@@ -685,7 +687,7 @@ export async function readGitLabMrFacts(
     };
   }
   try {
-    return gitLabFacts(issueId, row, view, await (deps.readGitLabApprovals ?? readGitLabMrApprovals)(projectPath, row.iid));
+    return gitLabFacts(issueId, row, view, await (deps.readGitLabApprovals ?? ((path, iid) => readGitLabMrApprovals(path, iid, host)))(projectPath, row.iid));
   } catch (cause) {
     // No approvals read is no approval: the refusal names the failed read.
     return {

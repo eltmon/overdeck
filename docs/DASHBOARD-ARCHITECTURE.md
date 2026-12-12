@@ -516,7 +516,8 @@ door that does not exist; a real record read door would be a separate change.
   transfer memory without repeated parsing while preserving EventBus publication and
   durable skip-cache updates. Each file's state row stores `(mtime, size, verdict, inode,
   byte_offset)` (PAN-6442). Claude, pi and ACP transcripts are read from `byte_offset`
-  when the same inode grew, and from byte 0 when the inode changed or the file shrank.
+  when the same inode grew and the stored hash of the 4 KiB before the cursor still
+  matches, and from byte 0 otherwise (a new inode, a shrink, or a rewrite in place).
   Codex, Prime Agent and oh-my-pi files are re-parsed in full when changed, because their
   cost is computed from the whole file.
 - Cost polling, conversation-list ledger totals, and search counters use shared worker

@@ -6,22 +6,30 @@
  * exact host the request targets, and otherwise returns `{ used: false }` so the
  * caller runs its existing `glab` path:
  *
- * - Token precedence: `GITLAB_TOKEN`, then `GL_TOKEN`, sent only to the env host
- *   (`GITLAB_HOST`, else the glab default `host`, else `gitlab.com`); then the glab
- *   config `hosts[host].token`.
+ * - Token precedence, as glab reads it (verified on glab 1.85.2): `GITLAB_TOKEN`,
+ *   `GITLAB_ACCESS_TOKEN`, then `OAUTH_TOKEN` (glab ignores `GL_TOKEN`), sent only
+ *   to the env host (`GITLAB_HOST`, else the glab default `host`, else
+ *   `gitlab.com`); glab would send an env token to any host, so with one set any
+ *   other host is left to glab. Without one, the glab config `hosts[host].token`.
+ * - The glab config file is glab's: `$GLAB_CONFIG_DIR/config.yml`, else
+ *   `~/.config/glab-cli/config.yml` when it exists, else the XDG location.
+ * - `GITLAB_API_HOST` (an API endpoint override glab honors) leaves every call to glab.
  * - Only `https://<host>/api/v4/`. A host entry whose `api_host` differs from the
  *   host, whose `api_protocol` is not https, or that sets custom headers or TLS
  *   material is left to `glab`, as is any process with an HTTPS proxy configured,
  *   and any process with `GL_HOST`, `GITLAB_URI` or a URL-form `GITLAB_HOST` (glab
  *   honors those, so the host we would pick might not be the one glab uses).
  * - The built URL must be https on the bound host; redirects are not followed.
+ * - A repo read targets the checkout's only remote; a checkout with several
+ *   remotes is left to glab, which may pick another one. A slug read needs the
+ *   host from the MR's own URL. Repo targets are re-read every 5 minutes.
  * - 401 drops the cached config (glab refreshes an expired OAuth token when it
- *   runs) and falls back. A transport failure falls back and skips direct reads
- *   to that host for 60 s. Any other non-2xx throws `GitLab API <status> <text>`
+ *   runs) and falls back. A transport failure (connecting, or reading the body)
+ *   falls back and skips direct reads to that host for 60 s. Any other non-2xx throws `GitLab API <status> <text>`
  *   without the response body, so a token or body never reaches a log.
  */
 import { execFile } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -33,6 +41,8 @@ const execFileAsync = promisify(execFile);
 const REQUEST_TIMEOUT_MS = 20_000;
 const TRANSPORT_BACKOFF_MS = 60_000;
 const REPO_TARGET_FAILURE_TTL_MS = 60_000;
+const REPO_TARGET_TTL_MS = 5 * 60_000;
+const ENV_TOKEN_KEYS = ['GITLAB_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TOKEN'] as const;
 const DEFAULT_HOST = 'gitlab.com';
 const TLS_OR_HEADER_KEYS = ['ca_cert', 'client_cert', 'client_key', 'skip_tls_verify'] as const;
 
@@ -67,11 +77,14 @@ function envValue(name: string): string | null {
   return nonEmptyString(process.env[name]);
 }
 
+/** glab's own choice: GLAB_CONFIG_DIR, else the legacy ~/.config file when it exists, else XDG. */
 function glabConfigPath(): string {
   const dir = envValue('GLAB_CONFIG_DIR');
   if (dir) return join(dir, 'config.yml');
+  const legacy = join(homedir(), '.config', 'glab-cli', 'config.yml');
   const xdg = envValue('XDG_CONFIG_HOME');
-  return join(xdg ?? join(homedir(), '.config'), 'glab-cli', 'config.yml');
+  if (!xdg || existsSync(legacy)) return legacy;
+  return join(xdg, 'glab-cli', 'config.yml');
 }
 
 function hasEntries(value: unknown): boolean {
@@ -132,15 +145,17 @@ function envSelectedHost(config: GlabHostConfig): string | null {
 /** The https API base and token bound to `host`, or null when this client must not go direct. */
 export function resolveGitLabAuth(host: string): { baseUrl: string; token: string } | null {
   const target = host.toLowerCase();
-  if (envValue('HTTPS_PROXY') || envValue('https_proxy')) return null;
+  if (envValue('HTTPS_PROXY') || envValue('https_proxy') || envValue('GITLAB_API_HOST')) return null;
   const config = readGlabHostConfig();
   const envHost = envSelectedHost(config);
   if (envHost === null) return null;
   const entry = config.hosts[target];
   if (entry && (entry.apiHost !== target || entry.apiProtocol !== 'https' || entry.requiresGlab)) return null;
 
-  const envToken = envValue('GITLAB_TOKEN') ?? envValue('GL_TOKEN');
-  const token = envToken && target === envHost ? envToken : entry?.token ?? null;
+  const envToken = ENV_TOKEN_KEYS.map(envValue).find((value) => value !== null) ?? null;
+  // glab sends an env token to every host; this client sends it only to the env host, so leave the rest to glab.
+  if (envToken && target !== envHost) return null;
+  const token = envToken ?? entry?.token ?? null;
   if (!token) return null;
   return { baseUrl: `https://${target}/api/v4/`, token };
 }
@@ -171,20 +186,25 @@ export function parseGitLabRemoteUrl(url: string): GitLabTarget | null {
   return { host: host.toLowerCase(), projectPath };
 }
 
-/** The GitLab host and project of `repoDir`'s origin remote; positives cached per process, failures for 60 s. */
+/**
+ * The GitLab host and project of `repoDir`'s only remote. A checkout with several
+ * remotes returns null: glab may resolve another one (upstream before origin).
+ * Results are cached for 5 minutes (failures for 60 s), so a changed remote is seen.
+ */
 export async function resolveGitLabRepoTarget(repoDir: string): Promise<GitLabTarget | null> {
   const cached = repoTargets.get(repoDir);
   if (cached && cached.expiresAt > Date.now()) return cached.target;
   let target: GitLabTarget | null = null;
   try {
-    const { stdout } = await execFileAsync('git', ['remote', 'get-url', 'origin'], {
+    const { stdout } = await execFileAsync('git', ['config', '--get-regexp', '^remote\\..*\\.url$'], {
       cwd: repoDir, encoding: 'utf-8', timeout: 5_000,
     });
-    target = parseGitLabRemoteUrl(stdout);
+    const urls = stdout.split('\n').map((line) => line.trim().split(/\s+/)[1]).filter((url): url is string => Boolean(url));
+    target = urls.length === 1 ? parseGitLabRemoteUrl(urls[0]!) : null;
   } catch {
     target = null;
   }
-  repoTargets.set(repoDir, { target, expiresAt: target ? Number.POSITIVE_INFINITY : Date.now() + REPO_TARGET_FAILURE_TTL_MS });
+  repoTargets.set(repoDir, { target, expiresAt: Date.now() + (target ? REPO_TARGET_TTL_MS : REPO_TARGET_FAILURE_TTL_MS) });
   return target;
 }
 
@@ -225,10 +245,16 @@ async function requestDirect<T>(
   // A redirect (a moved project) is left to glab rather than followed with the token.
   if (res.status >= 300 && res.status < 400) return { used: false };
   if (!res.ok) throw new Error(`GitLab API ${res.status} ${res.statusText}`);
-  return { used: true, data: await res.json() as T };
+  try {
+    return { used: true, data: await res.json() as T };
+  } catch {
+    // The connection failed (or the body was cut short) after the headers: same as a transport failure.
+    transportBackoffUntil.set(boundHost, Date.now() + TRANSPORT_BACKOFF_MS);
+    return { used: false };
+  }
 }
 
-/** A read on `repoDir`'s origin project (MR listings). */
+/** A read on `repoDir`'s project (MR listings). */
 export async function tryGitLabRepoApi<T>(
   repoDir: string,
   path: (encodedProject: string) => string,
@@ -238,12 +264,16 @@ export async function tryGitLabRepoApi<T>(
   return requestDirect<T>(target.host, target.projectPath, path);
 }
 
-/** A read on a `group/repo` slug, on the host `glab -R <slug>` would use. */
+/**
+ * A read on a `group/repo` slug on `host`, the host of the MR's own web URL.
+ * Without a host the call is left to glab: which host `glab -R <slug>` picks
+ * depends on its working directory, so guessing could read another host's MR.
+ */
 export async function tryGitLabSlugApi<T>(
   slug: string,
   path: (encodedProject: string) => string,
+  host?: string | null,
 ): Promise<DirectResult<T>> {
-  const host = envSelectedHost(readGlabHostConfig());
   if (!host) return { used: false };
   return requestDirect<T>(host, slug, path);
 }

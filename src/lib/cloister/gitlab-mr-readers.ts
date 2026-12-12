@@ -12,8 +12,9 @@ import type { GitLabMrApprovals, GitLabMrView } from './gitlab-mr-types.js';
 
 const execFileAsync = promisify(execFile);
 
-export async function readGitLabMrApprovals(projectPath: string, iid: number): Promise<GitLabMrApprovals> {
-  const direct = await tryGitLabSlugApi<GitLabMrApprovals>(projectPath, (p) => `projects/${p}/merge_requests/${iid}/approvals`);
+/** `host` is the MR web URL's host; without it the direct client is not used. */
+export async function readGitLabMrApprovals(projectPath: string, iid: number, host?: string | null): Promise<GitLabMrApprovals> {
+  const direct = await tryGitLabSlugApi<GitLabMrApprovals>(projectPath, (p) => `projects/${p}/merge_requests/${iid}/approvals`, host);
   if (direct.used) return direct.data;
   const { stdout } = await execFileAsync(
     'glab',
@@ -23,9 +24,12 @@ export async function readGitLabMrApprovals(projectPath: string, iid: number): P
   return JSON.parse(stdout) as GitLabMrApprovals;
 }
 
-/** The REST single-MR response carries every GitLabMrView field that `glab mr view -F json` does. */
-export async function viewGitLabMr(projectPath: string, iid: number): Promise<GitLabMrView> {
-  const direct = await tryGitLabSlugApi<GitLabMrView>(projectPath, (p) => `projects/${p}/merge_requests/${iid}`);
+/**
+ * The REST single-MR response carries every GitLabMrView field that `glab mr view -F json` does.
+ * `host` is the MR web URL's host; without it the direct client is not used.
+ */
+export async function viewGitLabMr(projectPath: string, iid: number, host?: string | null): Promise<GitLabMrView> {
+  const direct = await tryGitLabSlugApi<GitLabMrView>(projectPath, (p) => `projects/${p}/merge_requests/${iid}`, host);
   if (direct.used) return direct.data;
   const { stdout } = await execFileAsync(
     'glab',
@@ -33,6 +37,16 @@ export async function viewGitLabMr(projectPath: string, iid: number): Promise<Gi
     { encoding: 'utf-8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
   );
   return JSON.parse(stdout) as GitLabMrView;
+}
+
+/** The host (with any port) of a GitLab MR web URL, or null. */
+export function parseGitLabHost(url: string | undefined | null): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).host.toLowerCase() || null;
+  } catch {
+    return null;
+  }
 }
 
 /** Derive `projectPath` (group/subgroup/repo) from a GitLab MR web URL. */
