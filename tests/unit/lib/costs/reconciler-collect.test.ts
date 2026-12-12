@@ -37,7 +37,7 @@ describe('collectPiCostEvents', () => {
       JSON.stringify({ type: 'message', id: 'm1', timestamp: '2026-08-16T10:00:00Z',
         message: { role: 'assistant', provider: 'zai', model: 'glm-5.2', responseId: 'r1',
           usage: { input: 10, output: 2, cacheRead: 0, cacheWrite: 0 } } }),
-    ].join('\n'));
+    ].join('\n') + '\n'); // pi ends every entry with a newline; a final partial line is left unread (PAN-6442)
 
     const result = await collectPiCostEvents();
 
@@ -59,7 +59,7 @@ describe('collectPiCostEvents', () => {
         message: { role: 'assistant', provider: 'zai', model: 'glm-5.2', responseId: `r${index}`,
           usage: { input: 10, output: 2, cacheRead: 0, cacheWrite: 0 } },
       })),
-    ].join('\n'));
+    ].join('\n') + '\n'); // pi ends every entry with a newline; a final partial line is left unread (PAN-6442)
 
     const batches: Array<{ events: unknown[]; verdicts: unknown[] }> = [];
     const result = await collectPiCostEvents({

@@ -1,6 +1,18 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import * as fs from 'fs';
+import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { getPricing, calculateCost, type TokenUsage } from '../../cost.js';
-import { extractPiCostEvents } from '../reconciler.js';
+import { closeOverdeckDatabase } from '../../overdeck/infra.js';
+import { collectPiCostEvents, extractPiCostEvents, type PiCollectResult } from '../reconciler.js';
+import { recordFileReconcileState } from '../skip-cache.js';
+
+// PAN-6442: passthrough fs mock so a test can see whether the header read opened a file.
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  return { ...actual, openSync: vi.fn(actual.openSync) };
+});
 
 // PAN-1935: pi/kimi work agents recorded $0 cost because (a) the reconciler
 // only scanned ~/.claude/projects/ (Claude Code) transcripts and only knew the
@@ -164,5 +176,116 @@ describe('PAN-1935: pi-harness cost capture', () => {
       ].join('\n');
       expect(extractPiCostEvents(content, 'a', 'PAN-1', 'work', sessionId)).toHaveLength(0);
     });
+  });
+});
+
+describe('PAN-6442: collectPiCostEvents tails pi transcripts from the stored cursor', () => {
+  const FIXED_TIME = new Date(Date.UTC(2026, 11, 1, 12, 0, 0));
+  let root: string;
+  let agentDir: string;
+  let previousHome: string | undefined;
+
+  function messageLine(id: string): string {
+    return JSON.stringify({
+      type: 'message', id, timestamp: '2026-12-01T12:00:00.000Z',
+      message: { role: 'assistant', provider: 'zai', model: 'glm-5.2', responseId: `resp-${id}`,
+        usage: { input: 10, output: 2, cacheRead: 0, cacheWrite: 0 } },
+    });
+  }
+
+  function transcriptContent(ids: string[]): string {
+    return ['{"type":"session","version":3}', ...ids.map(messageLine)].join('\n') + '\n';
+  }
+
+  async function sweep(): Promise<PiCollectResult> {
+    const result = await collectPiCostEvents();
+    for (const verdict of result.verdicts) recordFileReconcileState(verdict);
+    return result;
+  }
+
+  function responseIds(result: PiCollectResult): Array<string | undefined> {
+    return result.events.map(({ event }) => event.requestId);
+  }
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'pan-6442-pi-tail-'));
+    previousHome = process.env.HOME;
+    process.env.HOME = root;
+    process.env.OVERDECK_HOME = join(root, '.overdeck');
+    agentDir = join(root, '.overdeck', 'agents', 'agent-pan-6442');
+    mkdirSync(agentDir, { recursive: true });
+    writeFileSync(join(agentDir, 'state.json'), JSON.stringify({ issueId: 'PAN-6442', role: 'work' }));
+  });
+
+  afterEach(() => {
+    closeOverdeckDatabase();
+    if (previousHome === undefined) delete process.env.HOME;
+    else process.env.HOME = previousHome;
+    delete process.env.OVERDECK_HOME;
+    vi.mocked(fs.openSync).mockClear();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('tails only appended bytes on a growing pi transcript', async () => {
+    const path = join(agentDir, 'session.jsonl');
+    writeFileSync(path, transcriptContent(['m1']));
+
+    expect(responseIds(await sweep())).toEqual(['resp-m1']);
+
+    appendFileSync(path, `${messageLine('m2')}\n`);
+    const second = await sweep();
+
+    expect(responseIds(second)).toEqual(['resp-m2']);
+    expect(second.verdicts).toEqual([{
+      path, mtimeMs: statSync(path).mtimeMs, size: statSync(path).size, verdict: 'imported',
+      inode: statSync(path).ino, byteOffset: statSync(path).size,
+    }]);
+  });
+
+  it('re-reads a replaced (same mtime and size, new inode) pi transcript from byte 0', async () => {
+    const path = join(agentDir, 'session.jsonl');
+    writeFileSync(path, transcriptContent(['m1', 'm2']));
+    utimesSync(path, FIXED_TIME, FIXED_TIME);
+    await sweep();
+
+    const before = statSync(path);
+    const replacement = join(agentDir, 'session.jsonl.new');
+    writeFileSync(replacement, transcriptContent(['x1', 'x2']));
+    utimesSync(replacement, FIXED_TIME, FIXED_TIME);
+    renameSync(replacement, path);
+    const after = statSync(path);
+    expect(after.ino).not.toBe(before.ino);
+    expect([after.mtimeMs, after.size]).toEqual([before.mtimeMs, before.size]);
+
+    expect(responseIds(await sweep())).toEqual(['resp-x1', 'resp-x2']);
+  });
+
+  it('re-reads a same-size-rewritten pi transcript from byte 0', async () => {
+    const path = join(agentDir, 'session.jsonl');
+    writeFileSync(path, transcriptContent(['m1', 'm2']));
+    utimesSync(path, FIXED_TIME, FIXED_TIME);
+    await sweep();
+
+    const before = statSync(path);
+    writeFileSync(path, transcriptContent(['x1', 'x2']));
+    utimesSync(path, FIXED_TIME, new Date(FIXED_TIME.getTime() + 5000));
+    const after = statSync(path);
+    expect(after.ino).toBe(before.ino);
+    expect(after.size).toBe(before.size);
+
+    expect(responseIds(await sweep())).toEqual(['resp-x1', 'resp-x2']);
+  });
+
+  it('skips the header read for a known unchanged transcript', async () => {
+    const path = join(agentDir, 'session.jsonl');
+    writeFileSync(path, transcriptContent(['m1']));
+    await sweep();
+    vi.mocked(fs.openSync).mockClear();
+
+    const second = await sweep();
+
+    expect(second.stats).toMatchObject({ scanned: 1, cacheSkipped: 1 });
+    expect(second.events).toEqual([]);
+    expect(vi.mocked(fs.openSync).mock.calls.filter(([target]) => target === path)).toEqual([]);
   });
 });
