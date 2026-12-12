@@ -21,7 +21,23 @@ Derived tables whose creation must be atomic with a backfill are the exception.
 from `ensureRuntimeIndexesSync`, in one transaction with the backfill, and not
 by the init SQL, so they stay outside `OVERDECK_TABLE_COUNT`. Changing the grain
 or the aggregated columns means new `_v2` object names whose install drops the
-`_v1` objects and rebuilds the table.
+`_v1` objects and rebuilds the table. `cost_session_rollup` and its three `_v1`
+triggers (`src/lib/overdeck/cost-session-rollup.ts`, PAN-6436) follow the same
+rules: one row per non-null `cost_events.session_id` (calls, cost, tokens),
+installed atomically with its backfill from `ensureRuntimeIndexesSync`, outside
+`OVERDECK_TABLE_COUNT`, versioned `_v1`/`_v2`. Unlike `cost_issue_rollup` it
+has an `AFTER DELETE` trigger (`cost_session_rollup_ad_v1`) next to its insert
+and update triggers. `getConversationLedgerCosts` reads it instead of scanning
+`cost_events`.
+
+The five PAN-6436 hot-query indexes (`conversations_tmux_session_idx`,
+`idx_workspace_issue_active`, `events_timestamp_idx`, `events_type_seq_idx`,
+`event_idempotency_created_at_idx`) live in both `0000_overdeck_init.sql` and
+`OVERDECK_PERFORMANCE_INDEX_DDL` (`src/lib/overdeck/performance-indexes.ts`),
+which `ensureRuntimeIndexesSync` applies to existing databases. Fresh databases
+are created with `auto_vacuum = INCREMENTAL`, set before the first table and
+before WAL. Existing databases stay `NONE`: nothing runs a boot-time `VACUUM`,
+so this does not reclaim space in them.
 
 `overdeck.db` uses this init-plus-top-up model and does not use
 `PRAGMA user_version`. The legacy `panopticon.db` migration ladder in

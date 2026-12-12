@@ -549,7 +549,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   the `cost_issue_rollup_*_v1` triggers (`overdeck/cost-issue-rollup.ts`,
   PAN-4724), so a new writer needs nothing there. A new *aggregated* column, a
   changed grain, or any code that DELETEs `cost_events` rows needs a `_v2`
-  install: there is no delete trigger.
+  install: there is no delete trigger. The same writes are also rolled up into
+  `cost_session_rollup` by the `cost_session_rollup_*_v1` triggers
+  (`overdeck/cost-session-rollup.ts`, PAN-6436), which do include a delete
+  trigger.
 - **Every `cost_events` dedup lookup must hit an index** — `cost_request_id_idx`
   for `request_id`, `cost_source_file_idx` for `source_file`. An unindexed
   lookup scans about 1M rows inside `BEGIN IMMEDIATE` and starves the
