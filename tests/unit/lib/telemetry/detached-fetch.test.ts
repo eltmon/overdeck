@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -9,6 +10,7 @@ import { PostHog } from 'posthog-node';
 import {
   createDetachedPostHogFetch,
   DETACHED_SEND_SCRIPT,
+  OUTBOX_MAX_AGE_MS,
 } from '../../../../src/lib/telemetry/detached-fetch.js';
 
 type FetchArgs = Parameters<ReturnType<typeof createDetachedPostHogFetch>>;
@@ -136,20 +138,43 @@ describe('createDetachedPostHogFetch (PAN-6443)', () => {
   describe('with a real child process', () => {
     let server: Server;
     const received: string[] = [];
+    // Status for the nth request (0-based); 200 when unset.
+    let statusFor: (index: number) => number;
 
     beforeEach(async () => {
+      vi.stubEnv('OVERDECK_TELEMETRY_RETRY_DELAY_MS', '20');
       received.length = 0;
+      statusFor = () => 200;
       server = createServer((req, res) => {
         const chunks: Buffer[] = [];
         req.on('data', (chunk: Buffer) => chunks.push(chunk));
         req.on('end', () => {
+          const index = received.length;
           received.push(Buffer.concat(chunks).toString('utf8'));
-          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.writeHead(statusFor(index), { 'Content-Type': 'application/json' });
           res.end('{"status":1}');
         });
       });
       await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     });
+
+    function batchUrl(): string {
+      return `http://127.0.0.1:${(server.address() as AddressInfo).port}/batch/`;
+    }
+
+    function realSender() {
+      return createDetachedPostHogFetch({ isExiting: () => true, outboxDir: () => outbox, realFetch: realFetchSpy() });
+    }
+
+    function placeOutboxFile(body: string, ageMs: number): string {
+      mkdirSync(outbox, { recursive: true, mode: 0o700 });
+      const name = `${randomUUID()}.json`;
+      const file = join(outbox, name);
+      writeFileSync(file, JSON.stringify({ url: batchUrl(), headers: { 'Content-Type': 'application/json' }, body }), { mode: 0o600 });
+      const when = new Date(Date.now() - ageMs);
+      utimesSync(file, when, when);
+      return name;
+    }
 
     afterEach(async () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -167,6 +192,56 @@ describe('createDetachedPostHogFetch (PAN-6443)', () => {
         expect(received).toContain(body);
         expect(outboxFiles(outbox)).toEqual([]);
       }, WAIT);
+    }, REAL_CHILD_TIMEOUT_MS);
+
+    it('retries a failed send and empties the outbox once it succeeds', async () => {
+      statusFor = (index) => (index === 0 ? 500 : 200);
+
+      await realSender()(batchUrl(), batchOptions('{"batch":[{"event":"pan6443_retry"}]}'));
+
+      await vi.waitFor(() => {
+        expect(received).toHaveLength(2);
+        expect(outboxFiles(outbox)).toEqual([]);
+      }, WAIT);
+    }, REAL_CHILD_TIMEOUT_MS);
+
+    it('restores the outbox file after three failed attempts', async () => {
+      statusFor = () => 500;
+
+      await realSender()(batchUrl(), batchOptions('{"batch":[{"event":"pan6443_fail"}]}'));
+      const [name] = outboxFiles(outbox);
+
+      await vi.waitFor(() => {
+        expect(received).toHaveLength(3);
+        expect(outboxFiles(outbox)).toEqual([name]);
+      }, WAIT);
+    }, REAL_CHILD_TIMEOUT_MS);
+
+    it('replays an older unclaimed batch after delivering its own', async () => {
+      const oldBody = '{"batch":[{"event":"pan6443_old"}]}';
+      const newBody = '{"batch":[{"event":"pan6443_new"}]}';
+      placeOutboxFile(oldBody, 2 * 60_000);
+
+      await realSender()(batchUrl(), batchOptions(newBody));
+
+      await vi.waitFor(() => {
+        expect(received).toEqual(expect.arrayContaining([oldBody, newBody]));
+        expect(outboxFiles(outbox)).toEqual([]);
+      }, WAIT);
+    }, REAL_CHILD_TIMEOUT_MS);
+
+    it('deletes an unclaimed batch older than seven days without sending it', async () => {
+      const expiredBody = '{"batch":[{"event":"pan6443_expired"}]}';
+      const newBody = '{"batch":[{"event":"pan6443_fresh"}]}';
+      placeOutboxFile(expiredBody, OUTBOX_MAX_AGE_MS + 24 * 60 * 60_000);
+
+      await realSender()(batchUrl(), batchOptions(newBody));
+
+      await vi.waitFor(() => {
+        expect(received).toContain(newBody);
+        expect(outboxFiles(outbox)).toEqual([]);
+      }, WAIT);
+      expect(received).not.toContain(expiredBody);
     }, REAL_CHILD_TIMEOUT_MS);
   });
 
