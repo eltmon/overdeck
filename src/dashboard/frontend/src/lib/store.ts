@@ -344,6 +344,58 @@ export const selectAgents = memoizeArraySelector<DashboardState, 'agentsById', A
   (agents) => Object.values(agents),
 )
 
+const selectIssuesByIdentifierMap = memoizeArraySelector<DashboardState, 'issuesRaw', Map<string, Record<string, unknown>>>(
+  'issuesRaw',
+  (issues) => {
+    const map = new Map<string, Record<string, unknown>>()
+    for (const issue of issues as Array<Record<string, unknown>>) {
+      const identifier = issue['identifier']
+      if (typeof identifier === 'string') map.set(identifier.toLowerCase(), issue)
+    }
+    return map
+  },
+)
+
+const selectAgentsByIssueIdMap = memoizeArraySelector<DashboardState, 'agentsById', Map<string, AgentSnapshot[]>>(
+  'agentsById',
+  (agents) => {
+    const map = new Map<string, AgentSnapshot[]>()
+    for (const agent of Object.values(agents)) {
+      const key = agent.issueId?.toLowerCase()
+      if (!key) continue
+      const list = map.get(key)
+      if (list) list.push(agent)
+      else map.set(key, [agent])
+    }
+    return map
+  },
+)
+
+const STOPPED_AGENT_STATUSES = new Set(['stopped', 'failed', 'dead', 'error', 'stuck'])
+
+/** O(1) issue lookup by case-insensitive identifier (PAN-6446). */
+export const selectIssueByIdentifier =
+  (issueId: string) =>
+  (s: DashboardState): Record<string, unknown> | undefined =>
+    selectIssuesByIdentifierMap(s).get(issueId.toLowerCase())
+
+/**
+ * O(1) active-agent lookup (PAN-6446). Priority: a live agent, then the
+ * canonical work agent `agent-<issue>` (MIN-865: the first stopped agent was
+ * routinely the planning agent, which never has a resumable session), then
+ * the first agent for the issue.
+ */
+export const selectActiveAgentForIssue =
+  (issueId: string) =>
+  (s: DashboardState): AgentSnapshot | undefined => {
+    const key = issueId.toLowerCase()
+    const agents = selectAgentsByIssueIdMap(s).get(key)
+    if (!agents || agents.length === 0) return undefined
+    const live = agents.find((agent) => !STOPPED_AGENT_STATUSES.has(agent.status))
+    if (live) return live
+    return agents.find((agent) => agent.id?.toLowerCase() === `agent-${key}`) ?? agents[0]
+  }
+
 export const selectAgentById =
   (id: string) =>
   (s: DashboardState): AgentSnapshot | undefined =>
@@ -793,21 +845,22 @@ export const selectResources = (s: DashboardState): ResourceStats | null => s.re
 
 export const selectIssues = (s: DashboardState): unknown[] => s.issuesRaw
 
+const selectIssuesIncludingCompleted = (s: DashboardState): unknown[] => s.issuesRaw
+
+// Only filter out canceled issues here. Done issues flow through to
+// groupByStatus() which handles closed-out label filtering separately.
+// "Include closed-out" controls the closed-out label, not the Done column.
+const selectIssuesExcludingCanceled = memoizeArraySelector<DashboardState, 'issuesRaw', unknown[]>(
+  'issuesRaw',
+  (issues) =>
+    (issues as Array<Record<string, unknown>>).filter(
+      (i) => i['state'] !== 'canceled' && i['canonicalStatus'] !== 'canceled',
+    ),
+)
+
+/** PAN-6446: returns module-level selectors, so the derived array survives re-renders. */
 export const selectIssuesByCycle = (_cycle: string, includeCompleted: boolean) =>
-  memoizeArraySelector<DashboardState, 'issuesRaw', unknown[]>(
-    'issuesRaw',
-    (issues) => {
-      const typed = issues as Array<Record<string, unknown>>
-      if (includeCompleted) return typed
-      // Only filter out canceled issues here. Done issues flow through to
-      // groupByStatus() which handles closed-out label filtering separately.
-      // "Include closed-out" controls the closed-out label, not the Done column.
-      return typed.filter(
-        (i) =>
-          i['state'] !== 'canceled' && i['canonicalStatus'] !== 'canceled',
-      )
-    },
-  )
+  includeCompleted ? selectIssuesIncludingCompleted : selectIssuesExcludingCanceled
 
 // ─── Debug / test hook ────────────────────────────────────────────────────────
 
