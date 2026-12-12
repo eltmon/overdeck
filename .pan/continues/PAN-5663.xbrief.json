@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5663",
   "created": "2026-12-12T21:28:06.974Z",
-  "updated": "2026-12-12T21:34:19.508Z",
+  "updated": "2026-12-12T21:34:33.241Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "main-verify-checks-module.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T21:34:19.507Z"
+    },
+    "later-green-rule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5663",
+      "claimedAt": "2026-12-12T21:34:33.241Z"
     }
   }
 }
