@@ -198,6 +198,8 @@ async function resolveIssuePullRequestRef(issueId: string, preferBranch?: string
   // supersede a closed feature PR during close-out (PAN-2883).
   // #4016: a caller landing a specific branch (a strike) probes that branch
   // first, so an open feature PR cannot stand in for the strike PR.
+  // PAN-6442: an OPEN first candidate ends the probe (nothing outranks it);
+  // otherwise the remaining candidates are probed in parallel and ranked.
   const defaultCandidates = [
     `feature/${issueId.toLowerCase()}`,
     `strike/${issueId.toLowerCase()}`,
@@ -208,11 +210,10 @@ async function resolveIssuePullRequestRef(issueId: string, preferBranch?: string
   const repoArg = `${githubCheck.owner}/${githubCheck.repo}`;
 
   try {
-    const candidates = [];
-    for (const branchName of branchCandidates) {
-      const pr = await lookupPullRequestForBranch(githubCheck.owner, githubCheck.repo, branchName);
-      if (pr) candidates.push(pr);
-    }
+    const first = await lookupPullRequestForBranch(githubCheck.owner, githubCheck.repo, branchCandidates[0]!);
+    if (first?.state === 'OPEN') return { issueId: upper, repoArg, prNumber: String(first.number) };
+    const rest = await Promise.all(branchCandidates.slice(1).map((branch) => lookupPullRequestForBranch(githubCheck.owner, githubCheck.repo, branch)));
+    const candidates = [first, ...rest].filter((pr): pr is NonNullable<typeof pr> => pr !== null);
     if (candidates.length === 0) {
       return { issueId: upper, repoArg: null, prNumber: null };
     }
