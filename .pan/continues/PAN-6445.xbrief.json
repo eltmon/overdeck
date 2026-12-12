@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6445",
   "created": "2026-12-12T15:01:33.707Z",
-  "updated": "2026-12-12T15:04:03.577Z",
+  "updated": "2026-12-12T15:04:15.955Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "app-route-split.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T15:04:03.576Z"
+    },
+    "app-health-hosts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:04:15.955Z"
     }
   }
 }
