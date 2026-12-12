@@ -1,0 +1,160 @@
+{
+  "version": "1",
+  "issueId": "PAN-6447",
+  "created": "2026-12-12T04:30:30.166Z",
+  "updated": "2026-12-12T06:04:33.964Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T06:04Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-12T06:04:33.964Z"
+    }
+  ],
+  "items": {
+    "guard-prefilter": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6447",
+      "claimedAt": "2026-12-12T04:30:30.166Z",
+      "doneAt": "2026-12-12T04:33:33.012Z"
+    },
+    "guard-prefilter.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:33:33.012Z"
+    },
+    "guard-prefilter.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:33:33.012Z"
+    },
+    "guard-prefilter.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:33:33.012Z"
+    },
+    "lint-changed-script": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6447",
+      "claimedAt": "2026-12-12T04:33:39.214Z",
+      "doneAt": "2026-12-12T04:42:18.005Z"
+    },
+    "lint-changed-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:42:18.005Z"
+    },
+    "lint-changed-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:42:18.005Z"
+    },
+    "lint-changed-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:42:18.005Z"
+    },
+    "lint-changed-script.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:42:18.005Z"
+    },
+    "lint-changed-script.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:42:18.005Z"
+    },
+    "status-text": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:44:46.266Z"
+    },
+    "status-text.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:44:46.266Z"
+    },
+    "status-text.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:44:46.266Z"
+    },
+    "status-text.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:44:46.266Z"
+    },
+    "project-guidance-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6447",
+      "claimedAt": "2026-12-12T04:44:52.544Z",
+      "doneAt": "2026-12-12T04:46:35.563Z"
+    },
+    "project-guidance-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:46:35.563Z"
+    },
+    "project-guidance-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:46:35.563Z"
+    },
+    "project-guidance-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:46:35.563Z"
+    },
+    "work-guidance": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6447",
+      "claimedAt": "2026-12-12T04:46:43.034Z",
+      "doneAt": "2026-12-12T04:48:16.132Z"
+    },
+    "work-guidance.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:48:16.132Z"
+    },
+    "work-guidance.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:48:16.132Z"
+    },
+    "work-guidance.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:48:16.132Z"
+    },
+    "planner-guidance": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6447",
+      "claimedAt": "2026-12-12T04:48:24.827Z",
+      "doneAt": "2026-12-12T04:50:06.015Z"
+    },
+    "planner-guidance.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:50:06.015Z"
+    },
+    "planner-guidance.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:50:06.015Z"
+    },
+    "pipeline-gates-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6447",
+      "claimedAt": "2026-12-12T04:50:13.028Z",
+      "doneAt": "2026-12-12T04:52:23.332Z"
+    },
+    "pipeline-gates-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:52:23.332Z"
+    },
+    "pipeline-gates-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:52:23.332Z"
+    },
+    "pipeline-gates-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:52:23.332Z"
+    },
+    "pipeline-gates-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:52:23.332Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-12T06:04:33Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6447\n\n# Review — PAN-6447\n## Verdict: CHANGES REQUESTED — lint-changed.test.ts ac4 pins a one-time `git diff origin/main -- package.json` result, so it fails on every local run (including `pan release stable`'s `npm test`) once merged\n\n## Context\n- Run ID: agent-pan-6447-review-c4e58520\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6447/.pan/review/agent-pan-6447-review-c4e58520/context.json\n- Branch / workspace: feature/pan-6447 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6447\n- PR: https://github.com/eltmon/overdeck/pull/6451\n- HEAD reviewed: c4e58520fe4c5f474a5c7dc79f2b9ecd1baf5bdf\n- Base: origin/main merge base 37b0ffe372f0c3936cae675b19da8a6ff3f06dfa; no prior review cycle\n\n## Blocking Findings\n\n### [correctness] The `ac4` \"real repo\" test asserts a branch-only package.json diff — `tests/unit/scripts/lint-changed.test.ts:183`\n- Severity: ! MUST\n- Classification / scope: implementation defect, in_pr_scope. The PRD's \"real repo\" case (`.pan/drafts/PAN-6447.md`, the line beginning `- Case \"real repo\"`) asks only for `run: npm run lint:no-state-layer` and `skip npm run lint:effect-diagnostics`. The `git diff origin/main -- package.json` condition in AC7 / PRD AC-2 is a one-time check of this PR, not a permanent test.\n- Trigger and changed-code connection: the test runs `git diff origin/main -- package.json` (two-dot, against the tip) and expects exactly `['+    \"lint:changed\": \"node scripts/lint-changed.mjs\",']`. Once this PR merges, `origin/main` contains that line. On main, and on any branch that does not edit package.json, the diff is empty and the assertion fails. On any later branch that does edit package.json (a new script, a dependency bump), the diff contains other lines and the assertion fails too.\n- Expected / observed / impact: CI stays green only because `actions/checkout@v4` in the `test-shard` job uses the default depth 1, so `origin/main` does not resolve and the case returns early. Every local run where `origin/main` exists fails. That includes `pan release stable`, which runs `npm test` from the repo root (`src/cli/commands/release.ts`, line 507), so the first release after this merge fails its test step. It also includes any agent that runs this test file because it touched `lint-changed.mjs`.\n- Evidence: simulated the post-merge state (`git diff HEAD -- package.json` stands in for `origin/main` == merged tip): changedLines = `[]`, so the `toEqual([one line])` assertion fails. CI checkout depth read from `.github/workflows/ci.yml` (test-shard job, no `fetch-depth`). Limitation: I did not run the full vitest file against a rewritten `origin/main` ref, because that would mean editing refs in a shared repo.\n- Fix: delete the three package.json-diff lines (the `diff`, `changedLines` and `expect(changedLines)` statements) from the `ac4` case. Keep the `run:` / `skip` assertions the PRD asks for. AC7's package.json condition is already proven for this PR by the diff itself.\n\n## Non-blocking Findings\n\n### [requirements] lint:changed skips every changed file under src/lib/caveman/, not only its .js files — `scripts/lint-changed.mjs:97`\n- Severity: ~ SHOULD\n- Classification / scope: implementation defect (deviation from PRD D4 and step 5), in_pr_scope\n- Trigger and changed-code connection: the filter is `!/^src\\/lib\\/caveman\\//.test(file)`. The PRD (D4, line 66; step 5, line 159) says to drop only `^src/lib/caveman/[^/]*\\.js$`, which mirrors `.eslintrc.cjs` `ignorePatterns: 'src/lib/caveman/*.js'`.\n- Expected / observed / impact: an edit to `src/lib/caveman/setup.ts` or `src/lib/caveman/workspace.ts` (both tracked, both linted by the full `eslint src/`) is silently left out of the per-item ESLint run. The full lint on CI still catches it, so nothing merges unlinted; the agent learns about it later than the tool promises.\n- Evidence: static read; `git ls-files src/lib/caveman` lists `setup.ts`, `workspace.ts` and two `__tests__/*.test.ts` files.\n- Fix: use `!/^src\\/lib\\/caveman\\/[^/]*\\.js$/.test(file)`.\n\n### [correctness] Per-item ESLint runs as a shell string, not an argument array — `scripts/lint-changed.mjs:105`\n- Severity: ~ SHOULD\n- Classification / scope: implementation defect (deviation from PRD step 5: \"run `eslint --ext .js,.ts,.tsx --no-inline-config -- <files…>` with `spawnSync` and an argument array\"), in_pr_scope\n- Trigger: changed file paths are joined with spaces and passed to `spawnSync(cmd, { shell: true })`. A path with a space or shell metacharacter (including an untracked file) would be split or interpreted by the shell. Git also quotes non-ASCII paths in `--name-only` output by default, so such paths would not exist on disk and be dropped by `existsSync`.\n- Impact: none today: `git ls-files src` has 0 paths with space or `$()&;`. This is local-trust tooling, so not a security finding under the deployment's threat model.\n- Fix: build `['--ext', '.js,.ts,.tsx', '--no-inline-config', '--', ...eslintFiles]` and call `spawnSync(join(binDir, 'eslint'), args, { stdio: 'inherit', env })`; optionally pass `-z` / `core.quotepath=off` to git.\n\n### [correctness] Status description can name a gate that did not run or did not pass — `src/lib/cloister/verification-runner.ts:913`\n- Severity: ? MAY\n- Classification: unconfirmed hypothesis / edge case; code follows the spec text (\"passes rawGateResults names\").\n- Trigger: `rawGateResults` from `runQualityGates` includes an optional gate that failed or was skipped as `infraUnavailable` (`passed: false, required: false`, validation.ts ~line 404). The run still passes, and the description lists that gate as if it passed.\n- What would establish impact: a project with an optional container gate whose container is down. A filter `rawGateResults.filter((r) => r.passed && !r.skipped)` would make the text exact.\n\n### [requirements] PIPELINE-GATES wording on the CI-failure path is a little loose — `docs/PIPELINE-GATES.md:319`\n- Severity: ? MAY\n- The doc says a failure in a skipped step reaches the agent \"through the same CI-failure feedback path as a red test job\". The relay (`ci-failure-feedback.ts`, PAN-1801) does message the agent for any failed check, but only the test job is counted against the verification attempt budget. Accurate enough for operators; could say \"the CI-failure relay\".\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| scripts/guard-no-state-layer.sh | Reviewed. Prefilter is a PCRE alternation of the same patterns, each in `(?:…)`; a line matches the union iff some pattern matches it, so the candidate set is a superset of files with hits, and per-pattern reporting is unchanged. `grep -l` keeps `find` order. `--null` used, not `-Z`, per PRD. |\n| scripts/lint-changed.mjs | Reviewed. Base-ref resolution, merge base, changed-file union, trigger files, FULL_ONLY_STEPS self-check, PATH setup. Two advisories above. |\n| src/lib/cloister/verification-runner.ts | Reviewed. `rawGateResults` is in scope at the pass path; `testsOnCi` already computed. File is 956 lines (AC ≤ 961). |\n| src/lib/cloister/verification-status-text.ts | Reviewed. 140-char cap, empty-list text. |\n| package.json | Reviewed. Only the `lint:changed` line added; `scripts.lint` unchanged (non-goal respected). |\n| src/lib/cloister/prompts/planning.md | Reviewed. |\n| roles/work.md | Reviewed; Prompt-Change trailer present. |\n| sync-sources/skills/work-complete/SKILL.md | Reviewed; wording is project-neutral, suitable for a universal skill. |\n| sync-sources/skills/write-xbrief/SKILL.md | Reviewed. |\n| CLAUDE.md, CONTRIBUTING.md, docs/BUILD.md, .overdeck/context/codebase/conventions.md | Reviewed. CONTRIBUTING keeps `npm run lint` in the PR checklist (non-goal respected). |\n| docs/PIPELINE-GATES.md | Reviewed. |\n| changelog.d/pan-6447.md | Reviewed. |\n| tests/unit/scripts/lint-changed.test.ts | Reviewed. Behavioural git fixtures, no source reads, no skipIf. The ac4 early return is a plain `return`, not a skip. Under `tests/**/*.test.ts`, so in the normal suite. |\n| tests/unit/scripts/guard-no-state-layer.test.ts | Reviewed. One added case; existing cases untouched. |\n| tests/unit/lib/cloister/verification-status-text.test.ts | Reviewed. |\n| .pan/drafts/*, .pan/specs/*, .pan/continues/* | Not applicable: planning artifacts. The PRD was read for D4 and step-5 detail. |\n\n### Dimensions\n- Correctness: guard equivalence and lint-changed plan logic traced; advisories above.\n- Security: no trust boundary crossed. Local developer tooling and a commit-status string. The shell-string ESLint call has no attacker-controlled input under the documented local-agent threat model.\n- Performance: guard 2.6 s on the full repo (was 476.9 s). lint:changed measured 1m15.7s by the author (commit e9d3e640274 body).\n- Requirements / UX: AC matrix below.\n\n### Acceptance criteria\n| # | AC | Status / evidence |\n| --- | --- | --- |\n| 1 | Existing guard tests pass unedited | Met: diff adds one case only; guard test file passes. |\n| 2 | Three file:line lines, exit 1 | Met: new test passes. |\n| 3 | Guard < 60 s on repo | Met: `time bash scripts/guard-no-state-layer.sh` → passed, 2.593 s real. |\n| 4 | --list includes a/b/c, excludes d and scripts/x | Met: lint-changed test ac1 passes. |\n| 5 | Config change → exact whole-tree line; scripts-only → skip text | Met: tests pass. |\n| 6 | Bad base → exit 2; missing lint:skills → exit 1 | Met: tests pass. |\n| 7 | Repo --list prints run no-state-layer, skip effect-diagnostics; package.json one line | Met for this PR: ran `npm run lint:changed -- --list`; `git diff origin/main -- package.json` shows the one line. But the permanent test that encodes it is the blocker above. |\n| 8 | lint:changed < 3 min, time in commit body | Met: commit e9d3e640274 records 1m15.689s (not re-timed here). |\n| 9–10 | verificationPassDescription strings and cap | Met: unit tests pass. |\n| 11 | Old string gone from src; rawGateResults names passed; ≤ 961 lines | Met: `git grep -n \"typecheck+lint; tests run on CI\" src` finds nothing; 956 lines. |\n| 12–14 | CLAUDE.md / four docs mention lint:changed; skip lists match | Met: grep counts 1 in each of the four files; skip names match --list output. |\n| 15 | roles/work.md step 3 and line 95 | Met. |\n| 16 | work-complete no longer says \"run the full test suite\" | Met: grep finds nothing. |\n| 17 | Prompt-Change trailer | Met: `bash scripts/check-prompt-change-trailer.sh` → \"Prompt-Change trailer found; ok\"; CI \"Prompt change trailer gate\" pass. |\n| 18–19 | verify_commands examples, \"Never list the full lint\" sentence | Met: AC18 grep finds nothing; sentence present in both files. |\n| 20–21, 23 | PIPELINE-GATES heading, rows, stale text removed | Met: heading and five rows present; greps for `typecheck and lint only` and `typecheck+lint` find nothing. |\n| 22 | lint:docs exits 0 | Met via CI: lint-group (core) and the required `lint` check pass on this HEAD. |\n\n### Non-goals\n| # | Non-goal | Respected? |\n| --- | --- | --- |\n| 1 | scripts.lint, run-lint-group.mjs, ci.yml, CI lint groups unchanged | Yes: none of those files is in the diff except the added `lint:changed` key. |\n| 2 | No lint gate re-added to projects.yaml | Yes: no change outside the repo. |\n| 3 | No changed-file typecheck / effect-diagnostics | Yes. |\n| 4 | Admission queue untouched | Yes. |\n| 5 | Historical PRDs/specs not rewritten | Yes: only new PAN-6447 .pan files. |\n| 6 | CONTRIBUTING keeps `npm run lint` | Yes. |\n| 7 | No allowlist raise | Yes: `scripts/file-size-allowlist.txt` not in diff. |\n| 8 | roles/strike.md step 5 unchanged | Yes: not in diff. |\n| 9 | roles/work.md line 106 unchanged | Yes: identical to origin/main. |\n\n## Verification\n- `npx vitest run tests/unit/scripts/lint-changed.test.ts tests/unit/scripts/guard-no-state-layer.test.ts tests/unit/lib/cloister/verification-status-text.test.ts` → 3 files, 33 tests passed.\n- `time bash scripts/guard-no-state-layer.sh` → passed, 2.593 s.\n- `npm run lint:changed -- --list` → expected plan.\n- `bash scripts/check-prompt-change-trailer.sh` → ok.\n- CI on c4e58520 (`gh pr checks`): build (22), lint, lint-group core/effect/skills/state, Clean install + smoke, integrations, test-shard 3/4, Prompt change trailer gate all pass. `lint-group (effect)` covers `lint:effect-diagnostics` for this HEAD, so no NEW diagnostics. `overdeck/test` posted pass (verification gate ran typecheck).\n- Re-checked later: test-shard 1/4–4/4, bare-host-linux and bare-host-macos pass. test-e2e was still pending (unverified).\n- Old-string search in tests: only `tests/unit/lib/github-app.test.ts:634` passes `'Verification gate passed (changed-file scope)'` as a literal argument to `postOverdeckTestsStatus`. It does not assert runner output, so the change does not affect it.\n- Not run: full `npm test` (CI owns it), full `npm run lint` (CI lint passed).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6447/.pan/review/agent-pan-6447-review-c4e58520/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6447 -m \"Fixed review issues\"`"
+    }
+  ]
+}
