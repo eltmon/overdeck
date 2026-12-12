@@ -34,7 +34,7 @@ import {
 import { AGENT_ACTION_HANDLERS } from './agent-actions.js';
 import { DISK_ACTION_HANDLERS } from './disk-actions.js';
 import type { HeldResources } from './held-by-issue.js';
-import { getLatestHeldResources } from './snapshot.js';
+import { ensureFreshResourcesSnapshot, getLatestHeldResources } from './snapshot.js';
 
 /** D4 step 3: the issue row's workspace, else the project's; throws when the project cannot be resolved. */
 function defaultWorkspaceFor(issueId: string, held: HeldResources): string | undefined {
@@ -83,6 +83,8 @@ export const postResourceActionPreviewRoute = HttpRouter.add(
   '/api/resources/actions/preview',
   httpHandler(Effect.gen(function* () {
     const body = yield* readJsonBody;
+    // PAN-6438 FR-4: `pan resources …` never acts on a held list built while idle.
+    yield* Effect.promise(() => ensureFreshResourcesSnapshot());
     const result = previewResourceActions(body, RESOURCE_ACTION_HANDLERS, deps);
     return jsonResponse(result.body, { status: result.status });
   })),
