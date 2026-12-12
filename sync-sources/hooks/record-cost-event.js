@@ -9,6 +9,7 @@ import { basename as basename$1, dirname as dirname$1, isAbsolute, join as join$
 import { fileURLToPath } from "url";
 import { readFile } from "node:fs/promises";
 import { mkdir, writeFile } from "fs/promises";
+import { isMainThread } from "node:worker_threads";
 import { promisify } from "util";
 import { createHash } from "node:crypto";
 import { homedir as homedir$1 } from "node:os";
@@ -31515,49 +31516,73 @@ function isBindRecord(value) {
 	return !!value && typeof value === "object" && !Array.isArray(value) && !(value instanceof Uint8Array);
 }
 const DOLLAR_PARAM_PREFIX = "$";
-function normalizeNamedBindRecord(sql, record) {
+const NAMED_PARAM_RE = /([:@$])([A-Za-z0-9_]+)/g;
+/**
+* Every named placeholder in `sql`, extracted once per prepared statement (PAN-6436).
+* Maps each full placeholder (`@id`) to itself and each bare name (`id`) to its
+* placeholder, preferring `@` over `:` over `$` when one name has several prefixes.
+*/
+function extractNamedParamMap(sql) {
+	let map = null;
+	for (const match of sql.matchAll(NAMED_PARAM_RE)) {
+		const full = match[0];
+		const prefix = match[1];
+		const bare = match[2];
+		map ??= /* @__PURE__ */ new Map();
+		map.set(full, full);
+		const existing = map.get(bare);
+		if (!existing || prefix === "@" && existing[0] !== "@" || prefix === ":" && existing[0] === DOLLAR_PARAM_PREFIX) map.set(bare, full);
+	}
+	return map;
+}
+/**
+* Rewrite a named-bind record to the statement's placeholders. Keys with no
+* placeholder are dropped (a null map drops every key), because node:sqlite
+* rejects unknown named parameters. Returns the record itself when unchanged.
+*/
+function normalizeNamedBindRecord(paramMap, record) {
 	const normalized = {};
 	let changed = false;
-	for (const [key, value] of Object.entries(record)) {
-		if (/^[:@$]/.test(key)) {
-			if (sql.includes(key)) normalized[key] = value;
-			else changed = true;
-			continue;
-		}
-		const prefixedKey = [
-			`@${key}`,
-			`:${key}`,
-			`${DOLLAR_PARAM_PREFIX}${key}`
-		].find((candidate) => sql.includes(candidate));
-		if (!prefixedKey) {
+	for (const key in record) {
+		if (!Object.prototype.hasOwnProperty.call(record, key)) continue;
+		const mapped = paramMap?.get(key);
+		if (!mapped) {
 			changed = true;
 			continue;
 		}
-		normalized[prefixedKey] = value;
-		changed = true;
+		normalized[mapped] = record[key];
+		if (mapped !== key) changed = true;
 	}
 	return changed ? normalized : record;
 }
-function normalizeBindParams(sql, params) {
-	return (params.length === 1 && Array.isArray(params[0]) ? params[0] : params).map((param) => isBindRecord(param) ? normalizeNamedBindRecord(sql, param) : param);
+function normalizeBindParams(paramMap, params) {
+	const positional = params.length === 1 && Array.isArray(params[0]) ? params[0] : params;
+	let hasRecord = false;
+	for (const param of positional) if (isBindRecord(param)) {
+		hasRecord = true;
+		break;
+	}
+	if (!hasRecord) return positional;
+	return positional.map((param) => isBindRecord(param) ? normalizeNamedBindRecord(paramMap, param) : param);
 }
 function wrapStatement(sql, statement) {
+	const paramMap = extractNamedParamMap(sql);
 	return {
 		run: (...params) => {
 			validateBindParams(params);
-			return statement.run(...normalizeBindParams(sql, params));
+			return statement.run(...normalizeBindParams(paramMap, params));
 		},
 		get: (...params) => {
 			validateBindParams(params);
-			return statement.get(...normalizeBindParams(sql, params));
+			return statement.get(...normalizeBindParams(paramMap, params));
 		},
 		all: (...params) => {
 			validateBindParams(params);
-			return statement.all(...normalizeBindParams(sql, params));
+			return statement.all(...normalizeBindParams(paramMap, params));
 		},
 		iterate: (...params) => {
 			validateBindParams(params);
-			return statement.iterate(...normalizeBindParams(sql, params));
+			return statement.iterate(...normalizeBindParams(paramMap, params));
 		}
 	};
 }
@@ -31661,6 +31686,35 @@ function openDatabase(path, options = {}) {
 	}
 	const { DatabaseSync } = loadNodeSqlite();
 	return wrapDatabase(withBusyTimeout(new DatabaseSync(path, options)));
+}
+/** Standard PRAGMAs for a long-lived SQLite connection (PAN-6436). Order matters: auto_vacuum before WAL. */
+function applyConnectionPragmas(db, options) {
+	if (options.readOnly) db.pragma("query_only = ON");
+	else {
+		if (options.incrementalAutoVacuum) db.pragma("auto_vacuum = INCREMENTAL");
+		db.pragma("journal_mode = WAL");
+		db.pragma("synchronous = NORMAL");
+		db.pragma("journal_size_limit = 67108864");
+	}
+	if (options.foreignKeys) db.pragma("foreign_keys = ON");
+	db.pragma(`cache_size = -${options.cacheSizeKiB}`);
+	db.pragma(`mmap_size = ${options.mmapSizeBytes}`);
+	db.pragma("temp_store = MEMORY");
+}
+/** A per-connection prepared-statement cache with FIFO eviction at `max` entries (PAN-6436). */
+function createStatementCache(db, max) {
+	const cache = /* @__PURE__ */ new Map();
+	return (sql) => {
+		const cached = cache.get(sql);
+		if (cached) return cached;
+		if (cache.size >= max) {
+			const oldest = cache.keys().next().value;
+			if (oldest !== void 0) cache.delete(oldest);
+		}
+		const statement = db.prepare(sql);
+		cache.set(sql, statement);
+		return statement;
+	};
 }
 //#endregion
 //#region ../../src/lib/instance-name.ts
@@ -45472,7 +45526,7 @@ const COST_ISSUE_ROLLUP_GRAIN_SELECT_SQL = `SELECT UPPER(issue_id) AS issue_key,
        COALESCE(SUM(input + output + cache_read + cache_write), 0) AS tokens, MAX(ts) AS last_ts
 FROM cost_events
 GROUP BY UPPER(issue_id), model, session_type, provider`;
-const CREATE_TABLE_SQL = `CREATE TABLE \`cost_issue_rollup\` (
+const CREATE_TABLE_SQL$1 = `CREATE TABLE \`cost_issue_rollup\` (
   \`issue_key\` text, \`model\` text, \`session_type\` text, \`provider\` text,
   \`calls\` integer NOT NULL DEFAULT 0, \`cost\` real NOT NULL DEFAULT 0,
   \`input\` integer NOT NULL DEFAULT 0, \`output\` integer NOT NULL DEFAULT 0,
@@ -45480,11 +45534,11 @@ const CREATE_TABLE_SQL = `CREATE TABLE \`cost_issue_rollup\` (
   \`tokens\` integer NOT NULL DEFAULT 0, \`last_ts\` integer NOT NULL
 )`;
 const CREATE_INDEX_SQL = "CREATE INDEX `cost_issue_rollup_key_idx_v1` ON `cost_issue_rollup` (`issue_key`, `model`, `session_type`, `provider`)";
-const BACKFILL_SQL = `INSERT INTO cost_issue_rollup (issue_key, model, session_type, provider, calls, cost,
+const BACKFILL_SQL$1 = `INSERT INTO cost_issue_rollup (issue_key, model, session_type, provider, calls, cost,
   input, output, cache_read, cache_write, tokens, last_ts)
 ${COST_ISSUE_ROLLUP_GRAIN_SELECT_SQL}`;
 /** Trigger names and DDL, in install order. */
-const ROLLUP_TRIGGERS_SQL = [{
+const ROLLUP_TRIGGERS_SQL$1 = [{
 	name: "cost_issue_rollup_ai_v1",
 	sql: `CREATE TRIGGER \`cost_issue_rollup_ai_v1\` AFTER INSERT ON \`cost_events\` BEGIN
   INSERT INTO cost_issue_rollup (issue_key, model, session_type, provider, last_ts)
@@ -45547,20 +45601,20 @@ ON \`cost_events\` BEGIN
 END`
 }];
 /** One `sqlite_master` read: is `cost_events` there, and does every v1 object exist? */
-function installState(db) {
+function installState$1(db) {
 	const names = ["cost_events", ...COST_ISSUE_ROLLUP_V1_OBJECTS];
 	const found = new Set(db.prepare(`SELECT name FROM sqlite_master WHERE name IN (${names.map(() => "?").join(", ")})`).all(...names).map((row) => row.name));
 	if (!found.has("cost_events")) return "no-cost-events";
 	return COST_ISSUE_ROLLUP_V1_OBJECTS.every((name) => found.has(name)) ? "installed" : "missing";
 }
 /** Drop any partial v1 objects, then create, backfill, and arm the triggers. */
-function installInTransaction(db) {
-	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(`DROP TRIGGER IF EXISTS \`${trigger.name}\``);
+function installInTransaction$1(db) {
+	for (const trigger of ROLLUP_TRIGGERS_SQL$1) db.exec(`DROP TRIGGER IF EXISTS \`${trigger.name}\``);
 	db.exec(`DROP TABLE IF EXISTS \`${COST_ISSUE_ROLLUP_TABLE}\``);
-	db.exec(CREATE_TABLE_SQL);
+	db.exec(CREATE_TABLE_SQL$1);
 	db.exec(CREATE_INDEX_SQL);
-	db.exec(BACKFILL_SQL);
-	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(trigger.sql);
+	db.exec(BACKFILL_SQL$1);
+	for (const trigger of ROLLUP_TRIGGERS_SQL$1) db.exec(trigger.sql);
 }
 /**
 * Install the rollup once. Returns true when it is installed, false when
@@ -45568,6 +45622,130 @@ function installInTransaction(db) {
 * An already-installed rollup costs one `sqlite_master` read and no write lock.
 */
 function ensureCostIssueRollup(db) {
+	const state = installState$1(db);
+	if (state === "no-cost-events") return false;
+	if (state === "installed") return true;
+	try {
+		db.exec("BEGIN IMMEDIATE");
+		try {
+			if (installState$1(db) === "missing") installInTransaction$1(db);
+			db.exec("COMMIT");
+		} catch (error) {
+			db.exec("ROLLBACK");
+			throw error;
+		}
+		return true;
+	} catch (error) {
+		console.error(`[cost-issue-rollup] install failed: ${error instanceof Error ? error.message : String(error)}`);
+		return false;
+	}
+}
+//#endregion
+//#region ../../src/lib/overdeck/cost-session-rollup.ts
+const COST_SESSION_ROLLUP_TABLE = "cost_session_rollup";
+/** Every object the v1 install creates; the install is complete only when all exist. */
+const COST_SESSION_ROLLUP_V1_OBJECTS = [
+	"cost_session_rollup",
+	"cost_session_rollup_ai_v1",
+	"cost_session_rollup_au_v1",
+	"cost_session_rollup_ad_v1"
+];
+/** The per-session aggregate over `cost_events`; backfill source and test oracle. */
+const COST_SESSION_ROLLUP_GRAIN_SELECT_SQL = `SELECT session_id,
+       COUNT(*) AS calls,
+       COALESCE(SUM(cost), 0) AS cost,
+       COALESCE(SUM(input + output + cache_read + cache_write), 0) AS tokens
+FROM cost_events
+WHERE session_id IS NOT NULL
+GROUP BY session_id`;
+const CREATE_TABLE_SQL = `CREATE TABLE \`cost_session_rollup\` (
+  \`session_id\` text PRIMARY KEY NOT NULL,
+  \`calls\` integer NOT NULL DEFAULT 0,
+  \`cost\` real NOT NULL DEFAULT 0,
+  \`tokens\` integer NOT NULL DEFAULT 0
+)`;
+const BACKFILL_SQL = `INSERT INTO cost_session_rollup (session_id, calls, cost, tokens)
+${COST_SESSION_ROLLUP_GRAIN_SELECT_SQL}`;
+/** Trigger names and DDL, in install order. */
+const ROLLUP_TRIGGERS_SQL = [
+	{
+		name: "cost_session_rollup_ai_v1",
+		sql: `CREATE TRIGGER \`cost_session_rollup_ai_v1\` AFTER INSERT ON \`cost_events\`
+WHEN NEW.session_id IS NOT NULL BEGIN
+  INSERT INTO cost_session_rollup (session_id, calls, cost, tokens)
+  VALUES (
+    NEW.session_id,
+    1,
+    COALESCE(NEW.cost, 0),
+    COALESCE(NEW.input + NEW.output + NEW.cache_read + NEW.cache_write, 0)
+  )
+  ON CONFLICT(session_id) DO UPDATE SET
+    calls = calls + 1,
+    cost = cost + excluded.cost,
+    tokens = tokens + excluded.tokens;
+END`
+	},
+	{
+		name: "cost_session_rollup_au_v1",
+		sql: `CREATE TRIGGER \`cost_session_rollup_au_v1\`
+AFTER UPDATE OF session_id, cost, input, output, cache_read, cache_write
+ON \`cost_events\` BEGIN
+  UPDATE cost_session_rollup SET
+    calls = calls - 1,
+    cost = cost - COALESCE(OLD.cost, 0),
+    tokens = tokens - COALESCE(OLD.input + OLD.output + OLD.cache_read + OLD.cache_write, 0)
+  WHERE OLD.session_id IS NOT NULL AND session_id = OLD.session_id;
+  DELETE FROM cost_session_rollup
+  WHERE OLD.session_id IS NOT NULL AND session_id = OLD.session_id AND calls <= 0;
+  INSERT INTO cost_session_rollup (session_id, calls, cost, tokens)
+  SELECT
+    NEW.session_id,
+    1,
+    COALESCE(NEW.cost, 0),
+    COALESCE(NEW.input + NEW.output + NEW.cache_read + NEW.cache_write, 0)
+  WHERE NEW.session_id IS NOT NULL
+  ON CONFLICT(session_id) DO UPDATE SET
+    calls = calls + 1,
+    cost = cost + excluded.cost,
+    tokens = tokens + excluded.tokens;
+END`
+	},
+	{
+		name: "cost_session_rollup_ad_v1",
+		sql: `CREATE TRIGGER \`cost_session_rollup_ad_v1\` AFTER DELETE ON \`cost_events\`
+WHEN OLD.session_id IS NOT NULL BEGIN
+  UPDATE cost_session_rollup SET
+    calls = calls - 1,
+    cost = cost - COALESCE(OLD.cost, 0),
+    tokens = tokens - COALESCE(OLD.input + OLD.output + OLD.cache_read + OLD.cache_write, 0)
+  WHERE session_id = OLD.session_id;
+  DELETE FROM cost_session_rollup
+  WHERE session_id = OLD.session_id AND calls <= 0;
+END`
+	}
+];
+/** One `sqlite_master` read: is `cost_events` there, and does every v1 object exist? */
+function installState(db) {
+	const names = ["cost_events", ...COST_SESSION_ROLLUP_V1_OBJECTS];
+	const found = new Set(db.prepare(`SELECT name FROM sqlite_master WHERE name IN (${names.map(() => "?").join(", ")})`).all(...names).map((row) => row.name));
+	if (!found.has("cost_events")) return "no-cost-events";
+	return COST_SESSION_ROLLUP_V1_OBJECTS.every((name) => found.has(name)) ? "installed" : "missing";
+}
+/** Drop any partial v1 objects, then create, backfill, and arm the triggers. */
+function installInTransaction(db) {
+	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(`DROP TRIGGER IF EXISTS \`${trigger.name}\``);
+	db.exec(`DROP TABLE IF EXISTS \`${COST_SESSION_ROLLUP_TABLE}\``);
+	db.exec(CREATE_TABLE_SQL);
+	db.exec(BACKFILL_SQL);
+	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(trigger.sql);
+}
+/**
+* Install the per-session rollup once. Returns true when it is installed, false
+* when `cost_events` is absent (silently) or the install failed (logged, e.g. a
+* read-only database). An already-installed rollup costs one `sqlite_master`
+* read and no write lock.
+*/
+function ensureCostSessionRollup(db) {
 	const state = installState(db);
 	if (state === "no-cost-events") return false;
 	if (state === "installed") return true;
@@ -45582,10 +45760,27 @@ function ensureCostIssueRollup(db) {
 		}
 		return true;
 	} catch (error) {
-		console.error(`[cost-issue-rollup] install failed: ${error instanceof Error ? error.message : String(error)}`);
+		console.error(`[cost-session-rollup] install failed: ${error instanceof Error ? error.message : String(error)}`);
 		return false;
 	}
 }
+//#endregion
+//#region ../../src/lib/overdeck/performance-indexes.ts
+/**
+* Indexes for hot `overdeck.db` queries (PAN-6436). The same DDL is in
+* `drizzle/overdeck/0000_overdeck_init.sql` for fresh databases; this list is
+* the runtime top-up for existing ones, applied by `ensureRuntimeIndexesSync`
+* after `ensureWorkspaceTablesSync` (which creates `workspaces`).
+*
+* Imports nothing from `infra.ts`, which imports this module.
+*/
+const OVERDECK_PERFORMANCE_INDEX_DDL = [
+	"CREATE INDEX IF NOT EXISTS `conversations_tmux_session_idx` ON `conversations` (`tmux_session`) WHERE `tmux_session` IS NOT NULL",
+	"CREATE INDEX IF NOT EXISTS `idx_workspace_issue_active` ON `workspaces` (`issue_id`) WHERE `kind` = 'issue' AND `is_archived` = 0",
+	"CREATE INDEX IF NOT EXISTS `events_timestamp_idx` ON `events` (`timestamp`)",
+	"CREATE INDEX IF NOT EXISTS `events_type_seq_idx` ON `events` (`type`, `sequence`)",
+	"CREATE INDEX IF NOT EXISTS `event_idempotency_created_at_idx` ON `event_idempotency` (`created_at`)"
+];
 function scanJsonlLinesSync(path, options = {}) {
 	const startOffset = Math.max(0, options.startOffset ?? 0);
 	const startLine = Math.max(0, options.startLine ?? 0);
@@ -45703,6 +45898,11 @@ const overdeckEvents = sqliteTable("events", {
 const overdeckSchema = { events: overdeckEvents };
 var Db = class extends Service()("overdeck/Db") {};
 let overdeckDbSync = null;
+const OVERDECK_WRITE_PRAGMAS = {
+	foreignKeys: true,
+	mmapSizeBytes: 268435456,
+	incrementalAutoVacuum: true
+};
 let overdeckReadOnlyDbSync = null;
 function runOverdeckMigrationSync(db) {
 	if (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'events'`).get()) return;
@@ -45745,10 +45945,12 @@ function ensureRuntimeIndexesSync(db) {
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `cost_source_file_idx` ON `cost_events` (`source_file`)");
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `conv_files_locator_idx` ON `conversation_files` (`locator`)");
 	ensureCostIssueRollup(db);
+	ensureCostSessionRollup(db);
 	runSchemaTopUp(db, "CREATE TABLE IF NOT EXISTS `cost_reconcile_file_state` (`path` text PRIMARY KEY NOT NULL, `mtime_ms` integer NOT NULL, `size` integer NOT NULL, `verdict` text NOT NULL)");
 	runSchemaTopUp(db, "CREATE TABLE IF NOT EXISTS `review_run_records` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `issue_id` text NOT NULL, `run_id` text NOT NULL, `kind` text NOT NULL, `mode` text, `anchor` text, `verdict` text, `unproven` text, `source` text NOT NULL, `recorded_at` integer NOT NULL)");
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `review_run_records_issue_idx` ON `review_run_records` (`issue_id`, `id`)");
 	ensureWorkspaceTablesSync(db);
+	for (const ddl of OVERDECK_PERFORMANCE_INDEX_DDL) runSchemaTopUp(db, ddl);
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `project_key` text");
 	runSchemaTopUp(db, "ALTER TABLE `pending_auto_merges` ADD COLUMN `head_sha` text");
 	runSchemaTopUp(db, "ALTER TABLE `uat_generations` ADD COLUMN `status_reason` text");
@@ -45978,9 +46180,10 @@ function getOverdeckDatabase(dbPath = getOverdeckDatabasePath(), options = {}) {
 	const dir = dirname$1(dbPath);
 	if (!existsSync$1(dir)) mkdirSync$1(dir, { recursive: true });
 	const db = openDatabase(dbPath);
-	db.pragma("journal_mode = WAL");
-	db.pragma("foreign_keys = ON");
-	db.pragma("synchronous = NORMAL");
+	applyConnectionPragmas(db, {
+		...OVERDECK_WRITE_PRAGMAS,
+		cacheSizeKiB: isMainThread ? 64e3 : 16e3
+	});
 	runOverdeckMigrationSync(db);
 	ensureRuntimeIndexesSync(db);
 	overdeckDbSync = {
@@ -45993,7 +46196,12 @@ function getOverdeckDatabaseReadOnlySync(dbPath) {
 	if (overdeckReadOnlyDbSync?.path === dbPath) return overdeckReadOnlyDbSync.db;
 	overdeckReadOnlyDbSync?.db.close();
 	const db = openDatabase(dbPath, { readOnly: true });
-	db.pragma("foreign_keys = ON");
+	applyConnectionPragmas(db, {
+		readOnly: true,
+		foreignKeys: true,
+		cacheSizeKiB: 32e3,
+		mmapSizeBytes: 268435456
+	});
 	overdeckReadOnlyDbSync = {
 		path: dbPath,
 		db
@@ -46004,8 +46212,9 @@ function rowValues(row) {
 	return row ? Object.values(row) : [];
 }
 function createDrizzleNodeSqliteDatabase(raw) {
+	const prepare = createStatementCache(raw, 256);
 	const callback = async (sql, params, method) => {
-		const statement = raw.prepare(sql);
+		const statement = prepare(sql);
 		if (method === "run") {
 			statement.run(params);
 			return { rows: [] };
@@ -46018,7 +46227,10 @@ function createDrizzleNodeSqliteDatabase(raw) {
 function makeDbLive(dbPath = getOverdeckDatabasePath()) {
 	return effect(Db, acquireRelease(sync(() => {
 		const raw = openDatabase(dbPath);
-		raw.exec("PRAGMA foreign_keys = ON");
+		applyConnectionPragmas(raw, {
+			...OVERDECK_WRITE_PRAGMAS,
+			cacheSizeKiB: 64e3
+		});
 		return raw;
 	}), (raw) => sync(() => raw.close())).pipe(map$1((raw) => Db.of({
 		q: createDrizzleNodeSqliteDatabase(raw),
