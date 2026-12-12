@@ -33,6 +33,7 @@ import { ChatMarkdown, ChatMarkdownSettingsProvider } from '../ChatMarkdown';
 import {
   deriveTimelineEntries,
   deriveMessagesTimelineRows,
+  findStreamingAssistantRowId,
   estimateMessagesTimelineRowHeight,
   type MessagesTimelineRow,
 } from '../MessagesTimeline.logic';
@@ -224,6 +225,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
 
     return result;
   }, [baseRows, proposedPlan, compacting, paneChoice, usageLimitEntry, answeredPaneChoices]);
+  // PAN-6445: only the trailing in-progress assistant row renders as streaming.
+  const streamingRowId = findStreamingAssistantRowId(rows, streaming);
 
   // Index round markers by the row they should follow. A single row can have
   // multiple markers (e.g. two consecutive rounds without any new messages
@@ -630,7 +633,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                   >
                     <TimelineRowRenderer
                       row={row}
-                      isStreaming={streaming}
+                      isStreaming={streamingRowId !== null && row.id === streamingRowId}
+                      editFromHereDisabled={streaming}
                       conversationName={conversationName}
                       cwd={cwd}
                       issueId={issueId}
@@ -640,7 +644,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                       onOpenSubagent={onOpenSubagent}
                       turnChanges={row.kind === 'message' && row.message.role === 'assistant' ? turnChangesByAssistantMessageId?.get(row.message.id) : undefined}
                       hideToolCalls={hideToolCalls}
-                      workingPhase={workingPhase}
+                      workingPhase={row.kind === 'working' ? workingPhase : undefined}
                       onConfirmCommand={onConfirmCommand}
                       onOpenTerminal={onOpenTerminal}
                       onPaneChoiceAnswered={onPaneChoiceAnswered}
@@ -679,7 +683,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
             >
               <TimelineRowRenderer
                 row={row}
-                isStreaming={streaming}
+                isStreaming={streamingRowId !== null && row.id === streamingRowId}
+                editFromHereDisabled={streaming}
                 conversationName={conversationName}
                 cwd={cwd}
                 issueId={issueId}
@@ -689,7 +694,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                 onOpenSubagent={onOpenSubagent}
                 turnChanges={row.kind === 'message' && row.message.role === 'assistant' ? turnChangesByAssistantMessageId?.get(row.message.id) : undefined}
                 hideToolCalls={hideToolCalls}
-                workingPhase={workingPhase}
+                workingPhase={row.kind === 'working' ? workingPhase : undefined}
                 onConfirmCommand={onConfirmCommand}
                 onOpenTerminal={onOpenTerminal}
                 onPaneChoiceAnswered={onPaneChoiceAnswered}

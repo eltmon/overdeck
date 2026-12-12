@@ -186,6 +186,23 @@ function stableCompactBoundaryRow(boundary: CompactBoundary): CompactBoundaryRow
   return row;
 }
 
+/**
+ * The trailing in-progress assistant row while streaming, or null (PAN-6445).
+ * The Claude parser leaves completedAt unset on every assistant message that
+ * stopped for a tool call, so only the newest assistant row after the last
+ * user message can still be streaming.
+ */
+export function findStreamingAssistantRowId(rows: ReadonlyArray<MessagesTimelineRow>, streaming: boolean): string | null {
+  if (!streaming) return null;
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const row = rows[i]!;
+    if (row.kind !== 'message' || row.message.role === 'system') continue;
+    if (row.message.role === 'user') return null;
+    return row.message.completedAt ? null : row.id;
+  }
+  return null;
+}
+
 // ─── deriveMessagesTimelineRows ───────────────────────────────────────────────
 
 /**

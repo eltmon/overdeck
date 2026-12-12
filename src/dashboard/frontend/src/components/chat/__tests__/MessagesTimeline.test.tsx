@@ -25,12 +25,31 @@ vi.mock('../../../lib/needsYouPassage', async () => {
   return { ...actual, revealNeedsYouPassage: needsYouPassageMocks.revealNeedsYouPassage };
 });
 
+// PAN-6445: the mock exposes the streaming flag.
+
 vi.mock('../ChatMarkdown', () => ({
   ChatMarkdownSettingsProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
-  ChatMarkdown: ({ text, cwd, issueId }: { text: string; cwd?: string; issueId?: string | null }) => (
-    <div data-testid="chat-markdown" data-cwd={cwd ?? ''} data-issue-id={issueId ?? ''}>{text}</div>
+  ChatMarkdown: ({ text, cwd, issueId, isStreaming }: { text: string; cwd?: string; issueId?: string | null; isStreaming?: boolean }) => (
+    <div data-testid="chat-markdown" data-cwd={cwd ?? ''} data-issue-id={issueId ?? ''} data-streaming={isStreaming ? 'true' : undefined}>{text}</div>
   ),
 }));
+
+// PAN-6445: a transparent memo wrapper (the real row is memo with the default
+// shallow compare too) counts how often each timeline row re-renders.
+const rowRenders = vi.hoisted(() => new Map<string, number>());
+
+vi.mock('../messagesTimeline/TimelineRowRenderer', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../messagesTimeline/TimelineRowRenderer')>();
+  const { memo } = await import('react');
+  type RowProps = Parameters<typeof actual.TimelineRowRenderer>[0];
+  return {
+    ...actual,
+    TimelineRowRenderer: memo(function CountedRow(props: RowProps) {
+      rowRenders.set(props.row.id, (rowRenders.get(props.row.id) ?? 0) + 1);
+      return <actual.TimelineRowRenderer {...props} />;
+    }),
+  };
+});
 
 const { measureSpy, resizeItemSpy, indexFromElementSpy, elementsCache } = vi.hoisted(() => ({
   measureSpy: vi.fn(),
@@ -1104,3 +1123,48 @@ describe('MessagesTimeline — bounded conversation notice (PAN-5211)', () => {
   });
 });
 
+
+describe('MessagesTimeline — streaming scope (PAN-6445)', () => {
+  const user = makeMessage('u1', 'user', 0, 'go');
+  const toolStop = { ...makeMessage('a1', 'assistant', 1_000, 'calling a tool'), completedAt: undefined };
+
+  it('renders only the trailing incomplete assistant row as streaming and keeps Edit from here disabled', () => {
+    const trailing = { ...makeMessage('a2', 'assistant', 2_000, 'still writing'), completedAt: undefined };
+    render(
+      <MessagesTimeline
+        messages={[user, toolStop, trailing]}
+        workLog={[]}
+        streaming
+        conversationName="conv-a"
+        editFromHereEnabled
+      />,
+    );
+
+    expect(screen.getByText('calling a tool')).not.toHaveAttribute('data-streaming');
+    expect(screen.getByText('still writing')).toHaveAttribute('data-streaming', 'true');
+    expect(screen.getByRole('button', { name: 'Edit from here' })).toBeDisabled();
+  });
+
+  it('does not re-render an earlier assistant row when only the trailing message and the working phase change', () => {
+    const finished = makeMessage('a1', 'assistant', 1_000, 'finished answer');
+    const trailing = { ...makeMessage('a2', 'assistant', 2_000, 'partial'), completedAt: undefined };
+    rowRenders.clear();
+    const { rerender } = render(
+      <MessagesTimeline messages={[user, finished, trailing]} workLog={[]} streaming workingPhase="thinking" />,
+    );
+    const before = rowRenders.get('a1') ?? 0;
+    expect(before).toBeGreaterThan(0);
+
+    rerender(
+      <MessagesTimeline
+        messages={[user, finished, { ...trailing, text: 'partial, then more' }]}
+        workLog={[]}
+        streaming
+        workingPhase="bash"
+      />,
+    );
+
+    expect(screen.getByText('partial, then more')).toBeInTheDocument();
+    expect(rowRenders.get('a1')).toBe(before);
+  });
+});

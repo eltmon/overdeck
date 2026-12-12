@@ -4,6 +4,7 @@ import {
   deriveMessagesTimelineRows,
   estimateMessagesTimelineRowHeight,
   computeMessageDurationStart,
+  findStreamingAssistantRowId,
 } from '../MessagesTimeline.logic';
 import type { ChatMessage, WorkLogEntry } from '../chat-types';
 
@@ -314,6 +315,40 @@ describe('deriveMessagesTimelineRows', () => {
       expect(after[1]).not.toBe(before[1]);
       expect((after[1] as { groupedEntries: WorkLogEntry[] }).groupedEntries).toEqual([w1, w2]);
     });
+  });
+});
+
+// ─── findStreamingAssistantRowId (PAN-6445) ───────────────────────────────────
+
+describe('findStreamingAssistantRowId', () => {
+  const u1 = msg({ id: 'u1', role: 'user', createdAt: '2024-01-01T00:00:00Z' });
+  const open = msg({ id: 'a1', role: 'assistant', createdAt: '2024-01-01T00:00:01Z' });
+  const done = msg({ id: 'a1', role: 'assistant', createdAt: '2024-01-01T00:00:01Z', completedAt: '2024-01-01T00:00:02Z' });
+  const rowsOf = (messages: ChatMessage[], workLog: WorkLogEntry[] = []) =>
+    deriveMessagesTimelineRows(deriveTimelineEntries(messages, workLog), true);
+
+  it('returns null when the conversation is not streaming', () => {
+    expect(findStreamingAssistantRowId(rowsOf([u1, open]), false)).toBeNull();
+  });
+
+  it('returns the trailing incomplete assistant row id', () => {
+    expect(findStreamingAssistantRowId(rowsOf([u1, open]), true)).toBe('a1');
+  });
+
+  it('returns null when the trailing assistant row has completedAt', () => {
+    expect(findStreamingAssistantRowId(rowsOf([u1, done]), true)).toBeNull();
+  });
+
+  it('returns null when a user message follows an incomplete assistant row', () => {
+    const u2 = msg({ id: 'u2', role: 'user', createdAt: '2024-01-01T00:00:05Z' });
+    expect(findStreamingAssistantRowId(rowsOf([u1, open, u2]), true)).toBeNull();
+  });
+
+  it('skips trailing work and system rows to find the incomplete assistant row', () => {
+    const system = msg({ id: 's1', role: 'system', createdAt: '2024-01-01T00:00:04Z' });
+    const rows = rowsOf([u1, open, system], [work({ id: 'w1', createdAt: '2024-01-01T00:00:03Z' })]);
+    expect(rows.map((r) => r.kind)).toEqual(['message', 'message', 'work', 'message', 'working']);
+    expect(findStreamingAssistantRowId(rows, true)).toBe('a1');
   });
 });
 
