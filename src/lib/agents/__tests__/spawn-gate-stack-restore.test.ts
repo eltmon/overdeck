@@ -12,18 +12,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   restoreReclaimedStackForSpawn: vi.fn(),
+  ensureUiContainersRunning: vi.fn(),
   getWorkspaceStackHealth: vi.fn(),
+  collectDockerContainerLifecycleSnapshot: vi.fn(),
+  recordDockerContainerLifecycleSnapshot: vi.fn(),
   resolveIssueStackDiskHold: vi.fn(),
   rebuildWorkspaceStack: vi.fn(),
+  emitActivityEntry: vi.fn(),
 }));
 
 vi.mock('../../workspace/stack-restore.js', () => ({
   restoreReclaimedStackForSpawn: mocks.restoreReclaimedStackForSpawn,
+  ensureUiContainersRunning: mocks.ensureUiContainersRunning,
 }));
 
 vi.mock('../../workspace/stack-health.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../workspace/stack-health.js')>()),
   getWorkspaceStackHealth: mocks.getWorkspaceStackHealth,
+  collectDockerContainerLifecycleSnapshot: mocks.collectDockerContainerLifecycleSnapshot,
+}));
+
+vi.mock('../../docker-stats.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../docker-stats.js')>()),
+  recordDockerContainerLifecycleSnapshot: mocks.recordDockerContainerLifecycleSnapshot,
 }));
 
 vi.mock('../../workspace/disk-cost.js', async (importOriginal) => ({
@@ -42,7 +53,7 @@ vi.mock('../../cloister/pr-facts.js', async (importOriginal) => ({
 
 vi.mock('../../activity-logger.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../activity-logger.js')>()),
-  emitActivityEntry: vi.fn(),
+  emitActivityEntry: mocks.emitActivityEntry,
 }));
 
 import { assertWorkspaceStackHealthyForSpawn } from '../spawn-prep.js';
@@ -61,6 +72,7 @@ beforeEach(() => {
   mocks.getWorkspaceStackHealth.mockReturnValue(Effect.succeed(HEALTHY));
   mocks.resolveIssueStackDiskHold.mockResolvedValue(null);
   mocks.rebuildWorkspaceStack.mockReturnValue(Effect.succeed({ success: true }));
+  mocks.ensureUiContainersRunning.mockResolvedValue({ kind: 'none' });
 });
 
 afterEach(() => {
@@ -102,6 +114,57 @@ describe('spawn gate restores a reclaimed stack first (PAN-5623)', () => {
     await assertWorkspaceStackHealthyForSpawn('MIN-1147', 'work', false, workspace);
 
     expect(mocks.rebuildWorkspaceStack).toHaveBeenCalledOnce();
+  });
+});
+
+describe('spawn gate starts the ui profile for test spawns (PAN-6449)', () => {
+  it('ac1: calls restoreReclaimedStackForSpawn then ensureUiContainersRunning before the health read, for role test', async () => {
+    mocks.restoreReclaimedStackForSpawn.mockResolvedValue(undefined);
+    mocks.ensureUiContainersRunning.mockResolvedValue({ kind: 'none' });
+
+    await assertWorkspaceStackHealthyForSpawn('MIN-1148', 'test', false, workspace);
+
+    expect(mocks.restoreReclaimedStackForSpawn).toHaveBeenCalledExactlyOnceWith('MIN-1148', workspace);
+    expect(mocks.ensureUiContainersRunning).toHaveBeenCalledExactlyOnceWith({ issueId: 'MIN-1148', workspacePath: workspace });
+    expect(mocks.restoreReclaimedStackForSpawn.mock.invocationCallOrder[0])
+      .toBeLessThan(mocks.ensureUiContainersRunning.mock.invocationCallOrder[0]!);
+    expect(mocks.ensureUiContainersRunning.mock.invocationCallOrder[0])
+      .toBeLessThan(mocks.getWorkspaceStackHealth.mock.invocationCallOrder[0]!);
+  });
+
+  it('ac2: never calls ensureUiContainersRunning for role work, but still restores', async () => {
+    mocks.restoreReclaimedStackForSpawn.mockResolvedValue(undefined);
+
+    await assertWorkspaceStackHealthyForSpawn('MIN-1149', 'work', false, workspace);
+
+    expect(mocks.restoreReclaimedStackForSpawn).toHaveBeenCalledOnce();
+    expect(mocks.ensureUiContainersRunning).not.toHaveBeenCalled();
+  });
+
+  it('ac3: a failed ui start still resolves for a healthy stack and emits exactly one warn entry', async () => {
+    mocks.restoreReclaimedStackForSpawn.mockResolvedValue(undefined);
+    mocks.ensureUiContainersRunning.mockResolvedValue({ kind: 'failed', error: 'compose up failed' });
+
+    await expect(assertWorkspaceStackHealthyForSpawn('MIN-1150', 'test', false, workspace)).resolves.toBeUndefined();
+
+    const warnCalls = mocks.emitActivityEntry.mock.calls.filter(([entry]) => (entry as { level: string }).level === 'warn');
+    expect(warnCalls).toHaveLength(1);
+    expect((warnCalls[0]![0] as { message: string }).message).toMatch(/^workspace-ui-start-failed:/);
+  });
+
+  it('ac4: calls ensureUiContainersRunning again after a successful rebuild, before resolving', async () => {
+    mocks.restoreReclaimedStackForSpawn.mockResolvedValue(undefined);
+    mocks.getWorkspaceStackHealth
+      .mockReturnValueOnce(Effect.succeed(UNHEALTHY))
+      .mockReturnValue(Effect.succeed(HEALTHY));
+    mocks.rebuildWorkspaceStack.mockReturnValue(Effect.succeed({ success: true }));
+
+    await assertWorkspaceStackHealthyForSpawn('MIN-1151', 'test', false, workspace);
+
+    expect(mocks.rebuildWorkspaceStack).toHaveBeenCalledOnce();
+    expect(mocks.ensureUiContainersRunning).toHaveBeenCalledTimes(2);
+    expect(mocks.rebuildWorkspaceStack.mock.invocationCallOrder[0])
+      .toBeLessThan(mocks.ensureUiContainersRunning.mock.invocationCallOrder[1]!);
   });
 });
 
