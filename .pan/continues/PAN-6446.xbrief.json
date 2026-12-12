@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T18:07:01.947Z",
+  "updated": "2026-12-12T18:07:08.438Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -250,6 +250,11 @@
     "agents-menu-lazy-popover.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T18:07:01.946Z"
+    },
+    "kanban-list-views-virtualized": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T18:07:08.437Z"
     }
   }
 }
