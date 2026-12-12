@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6177",
   "created": "2026-12-12T21:47:39.351Z",
-  "updated": "2026-12-12T22:11:14.222Z",
+  "updated": "2026-12-12T22:18:43.940Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -116,9 +116,22 @@
       "doneAt": "2026-12-12T22:11:02.523Z"
     },
     "guardrail-unmeasured": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6177",
-      "claimedAt": "2026-12-12T22:11:14.221Z"
+      "claimedAt": "2026-12-12T22:11:14.221Z",
+      "doneAt": "2026-12-12T22:18:43.939Z"
+    },
+    "guardrail-unmeasured.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:18:43.939Z"
+    },
+    "guardrail-unmeasured.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:18:43.939Z"
+    },
+    "guardrail-unmeasured.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:18:43.939Z"
     }
   }
 }
