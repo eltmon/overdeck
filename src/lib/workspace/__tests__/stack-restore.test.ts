@@ -11,6 +11,7 @@ import type { ComposeContainer } from '../stack-reclaim-docker.js';
 import type { DockerContainerLifecycle } from '../stack-health.js';
 import {
   STACK_LOCK_RENEW_MS,
+  ensureUiContainersRunning,
   restoreReclaimedStack,
   restoreReclaimedStackForSpawn,
   stackLockPath,
@@ -79,6 +80,14 @@ function world(listed: ComposeContainer[] | null, overrides: Partial<StackRestor
   // global lifecycle cache; a test that cares about the refresh overrides these.
   const collect = vi.fn(async (): Promise<DockerContainerLifecycle[]> => []);
   const record = vi.fn();
+  // PAN-6449: stubbed so no door test runs a real compose/docker ui-profile
+  // call; a test exercising ensureUiContainersRunning overrides these.
+  const findComposeFile = vi.fn((_workspacePath: string): string | null => null);
+  const readUiServices = vi.fn(async (_composeFile: string, _projectName: string | null): Promise<string[] | null> => null);
+  const startUiProfile = vi.fn(async (_composeFile: string, _projectName: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+    assertInLock('startUiProfile');
+    return { ok: true };
+  });
   const deps: Partial<StackRestoreDeps> = {
     composeProjectFor: () => PROJECT,
     readJournal,
@@ -89,9 +98,12 @@ function world(listed: ComposeContainer[] | null, overrides: Partial<StackRestor
     withLock,
     collect,
     record,
+    findComposeFile,
+    readUiServices,
+    startUiProfile,
     ...overrides,
   };
-  return { deps, listContainers, startContainer, appendEntry, emitActivity, withLock, journalReadsInLock, collect, record };
+  return { deps, listContainers, startContainer, appendEntry, emitActivity, withLock, journalReadsInLock, collect, record, findComposeFile, readUiServices, startUiProfile };
 }
 
 function restored() {
@@ -343,6 +355,128 @@ describe('restore of recorded services and the wake door (PAN-5250)', () => {
     const none = world([], { wakeableServices: () => WAKEABLE, composeProjectFor: () => null });
     await expect(wakeWorkspaceStack({ issueId: ISSUE, workspacePath: workspace, trigger: 'operator' }, none.deps))
       .resolves.toEqual({ kind: 'no-stack', reason: 'no-compose-project' });
+  });
+});
+
+describe('ensureUiContainersRunning (PAN-6449)', () => {
+  const COMPOSE_FILE = '/ws/.devcontainer/docker-compose.yml';
+  const FRONTEND = 'myn-feature-min-1144-frontend-1';
+  const SERVER = 'myn-feature-min-1144-server-1';
+  const INIT = 'myn-feature-min-1144-init-1';
+  const UI_WAKEABLE: ReadonlySet<string> = new Set(['api', 'fe', 'frontend', 'server', 'dev']);
+
+  it('ac1: creates the ui profile when no ui service has a container, and reports only the newly running ones', async () => {
+    let call = 0;
+    const listContainers = vi.fn(async () => {
+      call += 1;
+      if (call === 1) return [];
+      return [container(INIT, 'exited'), container(FRONTEND, 'running'), container(SERVER, 'running')];
+    });
+    const w = world(null, {
+      listContainers,
+      wakeableServices: () => UI_WAKEABLE,
+      findComposeFile: () => COMPOSE_FILE,
+      readUiServices: async () => ['init', 'frontend', 'server'],
+    });
+
+    const result = await ensureUiContainersRunning({ issueId: ISSUE, workspacePath: workspace }, w.deps);
+
+    expect(result).toEqual({ kind: 'started', started: [FRONTEND, SERVER] });
+    expect(w.startUiProfile).toHaveBeenCalledOnce();
+    expect(w.startContainer).not.toHaveBeenCalled();
+  });
+
+  it('ac2: starts only the idle-stopped frontend, never init, and does not create the profile', async () => {
+    const listed = [container(FRONTEND, 'exited'), container(INIT, 'exited'), container(SERVER, 'running')];
+    const w = world(listed, {
+      wakeableServices: () => UI_WAKEABLE,
+      findComposeFile: () => COMPOSE_FILE,
+      readUiServices: async () => ['init', 'frontend', 'server'],
+    });
+
+    const result = await ensureUiContainersRunning({ issueId: ISSUE, workspacePath: workspace }, w.deps);
+
+    expect(result).toEqual({ kind: 'started', started: [FRONTEND] });
+    expect(w.startContainer).toHaveBeenCalledExactlyOnceWith(FRONTEND);
+    expect(w.startUiProfile).not.toHaveBeenCalled();
+  });
+
+  it('ac3: skips without any docker mutation when readUiServices returns null or an empty list', async () => {
+    const nullCase = world(null, { findComposeFile: () => COMPOSE_FILE, readUiServices: async () => null });
+    await expect(ensureUiContainersRunning({ issueId: ISSUE, workspacePath: workspace }, nullCase.deps))
+      .resolves.toEqual({ kind: 'none' });
+    expect(nullCase.listContainers).not.toHaveBeenCalled();
+    expect(nullCase.withLock).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalled();
+
+    const emptyCase = world(null, { findComposeFile: () => COMPOSE_FILE, readUiServices: async () => [] });
+    await expect(ensureUiContainersRunning({ issueId: ISSUE, workspacePath: workspace }, emptyCase.deps))
+      .resolves.toEqual({ kind: 'none' });
+    expect(emptyCase.listContainers).not.toHaveBeenCalled();
+  });
+
+  it('ac3: returns running when every ui service already has a running or exited container', async () => {
+    const listed = [container(FRONTEND, 'running'), container(SERVER, 'running'), container(INIT, 'exited')];
+    const w = world(listed, {
+      wakeableServices: () => UI_WAKEABLE,
+      findComposeFile: () => COMPOSE_FILE,
+      readUiServices: async () => ['init', 'frontend', 'server'],
+    });
+
+    const result = await ensureUiContainersRunning({ issueId: ISSUE, workspacePath: workspace }, w.deps);
+
+    expect(result).toEqual({ kind: 'running' });
+    expect(w.startContainer).not.toHaveBeenCalled();
+    expect(w.startUiProfile).not.toHaveBeenCalled();
+  });
+
+  it('ac4: returns failed without throwing when startUiProfile fails', async () => {
+    const w = world([], {
+      wakeableServices: () => UI_WAKEABLE,
+      findComposeFile: () => COMPOSE_FILE,
+      readUiServices: async () => ['frontend', 'server'],
+      startUiProfile: async () => ({ ok: false, error: 'x' }),
+    });
+
+    await expect(ensureUiContainersRunning({ issueId: ISSUE, workspacePath: workspace }, w.deps))
+      .resolves.toEqual({ kind: 'failed', error: 'x' });
+  });
+});
+
+describe('wakeWorkspaceStack ui option (PAN-6449)', () => {
+  const COMPOSE_FILE = '/ws/.devcontainer/docker-compose.yml';
+  const FRONTEND = 'myn-feature-min-1144-frontend-1';
+  const SERVER = 'myn-feature-min-1144-server-1';
+  const UI_WAKEABLE: ReadonlySet<string> = new Set(['api', 'fe', 'frontend', 'server', 'dev']);
+
+  it('ac5: never calls readUiServices when ui is false (default)', async () => {
+    const w = world([container(FRONTEND, 'running')], { wakeableServices: () => UI_WAKEABLE });
+
+    await wakeWorkspaceStack({ issueId: ISSUE, workspacePath: workspace, trigger: 'operator' }, w.deps);
+
+    expect(w.readUiServices).not.toHaveBeenCalled();
+  });
+
+  it('ac5: with ui true and a started ensure result, woken reports those names too', async () => {
+    let call = 0;
+    const listContainers = vi.fn(async () => {
+      call += 1;
+      if (call <= 2) return [];
+      return [container(FRONTEND, 'running'), container(SERVER, 'running')];
+    });
+    const w = world(null, {
+      listContainers,
+      wakeableServices: () => UI_WAKEABLE,
+      findComposeFile: () => COMPOSE_FILE,
+      readUiServices: async () => ['frontend', 'server'],
+    });
+
+    const result = await wakeWorkspaceStack(
+      { issueId: ISSUE, workspacePath: workspace, trigger: 'operator', ui: true },
+      w.deps,
+    );
+
+    expect(result).toMatchObject({ kind: 'woken', started: expect.arrayContaining([FRONTEND, SERVER]) });
   });
 });
 
