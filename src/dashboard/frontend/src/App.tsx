@@ -15,7 +15,6 @@ import { DesktopWebviewHost } from './components/Stage/panes/browser/native/Desk
 import { useDesktopWebLinks } from './lib/desktopWebLinks';
 import { NO_PROJECT_KEY } from './components/CommandDeck/projectsData';
 import { clearLastProjectKey, initialProjectKey, isKnownProjectKey, readAllProjectsDeck, readLastProjectKey, rememberDeckSelection } from './lib/lastProject';
-import { IssueDrawer } from './components/drawer/IssueDrawer';
 import { IssueDrawerAvailableContext } from './components/drawer/issueDrawerAvailableContext';
 import { ResumableSessionDialog } from './components/ResumableSessionDialog';
 import type { CreatedProject } from './components/project/new/useProjectCreateIntent';
@@ -60,6 +59,7 @@ import {
 } from './App/routes';
 import {
   CommandPalette,
+  IssueDrawer,
   PrdViewerHost,
   SearchModal,
   SharedConversationRoute,
@@ -289,6 +289,9 @@ export default function App() {
   const openIssue = useDashboardStore((state) => state.openIssue);
   const openIssueFromRoute = useDashboardStore((state) => state.openIssueFromRoute);
   const syncDrawerFromUrl = useDashboardStore((state) => state.syncDrawerFromUrl);
+  // PAN-6444: the drawer mounts only while open, too late to sync itself —
+  // App owns the sync, and it must run before the applyIssueRoute effect below.
+  useEffect(() => { syncDrawerFromUrl(); }, [syncDrawerFromUrl]);
 
   // Dashboard lifecycle state from event store (restart events)
   const dashboardLifecycle = useDashboardStore(selectDashboardLifecycle);
@@ -897,7 +900,7 @@ export default function App() {
         </DeckNavigationProvider>
       </div>
 
-      <IssueDrawer />
+      {drawerOpen && <Suspense fallback={null}><IssueDrawer /></Suspense>}
       <XBriefViewerHost />
       <TasksViewerHost />
       <PrdViewerHost />

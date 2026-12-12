@@ -46,6 +46,10 @@ export const ShortcutsSheet = lazy(() =>
   import('../lib/shortcuts/ShortcutsSheet').then((m) => ({ default: m.ShortcutsSheet })),
 );
 
+export const IssueDrawer = lazy(() =>
+  import('../components/drawer/IssueDrawer').then((m) => ({ default: m.IssueDrawer })),
+);
+
 const TasksDialog = lazy(() =>
   import('../components/TasksDialog').then((m) => ({ default: m.TasksDialog })),
 );

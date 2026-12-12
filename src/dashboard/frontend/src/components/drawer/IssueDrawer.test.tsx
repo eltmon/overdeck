@@ -186,8 +186,9 @@ describe('IssueDrawer', () => {
     vi.unstubAllGlobals();
   });
 
-  it('opens from issue URL params on mount', async () => {
+  it('opens from issue URL params once the URL is synced', async () => {
     window.history.replaceState(null, '', '/?issue=PAN-1&tab=activity');
+    useDashboardStore.getState().syncDrawerFromUrl();
 
     renderDrawer();
 
@@ -514,6 +515,7 @@ describe('IssueDrawer', () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
     window.history.replaceState(null, '', '/?issue=PAN-1&tab=conversation#active-agent');
+    useDashboardStore.getState().syncDrawerFromUrl();
 
     try {
       renderDrawer();
@@ -1099,6 +1101,7 @@ describe('IssueDrawer', () => {
 
   it('resolves a legacy Conversation URL to the consolidated Session surface', () => {
     window.history.replaceState(null, '', '/?issue=PAN-1&tab=conversation');
+    useDashboardStore.getState().syncDrawerFromUrl();
 
     renderDrawer();
 
@@ -1112,6 +1115,7 @@ describe('IssueDrawer', () => {
 
   it('resolves a legacy Terminal URL to the consolidated Session surface', () => {
     window.history.replaceState(null, '', '/?issue=PAN-1&tab=terminal');
+    useDashboardStore.getState().syncDrawerFromUrl();
 
     renderDrawer();
 
@@ -1297,6 +1301,7 @@ describe('opening tab (PAN-6326)', () => {
   it('ignores an unknown tab in the URL', () => {
     useDashboardStore.setState({ bootstrapComplete: true } as Parameters<typeof useDashboardStore.setState>[0]);
     window.history.replaceState(null, '', '/?issue=PAN-1&tab=nonsense');
+    useDashboardStore.getState().syncDrawerFromUrl();
 
     renderDrawer();
 

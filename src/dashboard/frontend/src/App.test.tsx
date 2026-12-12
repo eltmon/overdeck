@@ -523,6 +523,13 @@ describe('App primary routing', () => {
     await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-1234', '/pipeline', '/issues/PAN-1234'));
   });
 
+  it('PAN-6444: syncs the drawer from ?issue= on initial load', () => {
+    window.history.replaceState(null, '', '/?issue=PAN-1');
+    renderApp();
+
+    expect(mockDashboardState.syncDrawerFromUrl).toHaveBeenCalled();
+  });
+
   it('defaults /issues/:id to Pipeline when no last tab is stored', async () => {
     window.history.replaceState(null, '', '/issues/PAN-1234');
     renderApp();
