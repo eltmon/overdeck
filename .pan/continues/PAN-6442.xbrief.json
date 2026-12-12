@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6442",
   "created": "2026-12-12T16:03:41.096Z",
-  "updated": "2026-12-12T16:38:45.324Z",
+  "updated": "2026-12-12T16:38:52.146Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -224,6 +224,11 @@
     "scanner-bulk-preload.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T16:38:45.324Z"
+    },
+    "pr-facts-gitlab-readers-extract": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:38:52.146Z"
     }
   }
 }
