@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6197",
   "created": "2026-12-12T21:13:26.099Z",
-  "updated": "2026-12-12T21:24:33.187Z",
+  "updated": "2026-12-12T21:24:38.724Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "forward-skip-help.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T21:24:33.187Z"
+    },
+    "docs-help-rule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6197",
+      "claimedAt": "2026-12-12T21:24:38.723Z"
     }
   }
 }
