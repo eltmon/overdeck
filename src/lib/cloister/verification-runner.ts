@@ -910,7 +910,10 @@ export async function runVerificationForIssueInProcess(
         if (!repo || !repo.includes('/')) return;
         const [owner, name] = repo.split('/');
         const { postOverdeckTestsStatus } = await import('../github-app.js');
-        const description = verificationPassDescription(rawGateResults.map((r) => r.name), testsOnCi);
+        const description = verificationPassDescription(
+          rawGateResults.filter((r) => r.passed && !r.skipped).map((r) => r.name),
+          testsOnCi,
+        );
         await postOverdeckTestsStatus(workspacePath, owner!, name!, 'success', description, verifiedSha);
       } catch (err: any) {
         console.warn(`[${logPrefix}] Failed to post overdeck/tests status: ${err.message}`);

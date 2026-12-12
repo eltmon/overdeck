@@ -93,19 +93,26 @@ const eslintFiles = changed.filter(
     /^src\/.*\.(js|ts|tsx)$/.test(file) &&
     !file.includes('node_modules/') &&
     !file.includes('/dist/') &&
-    !/^src\/lib\/caveman\//.test(file) &&
+    !/^src\/lib\/caveman\/[^/]*\.js$/.test(file) &&
     existsSync(file),
 );
 
-let eslintCommand = null;
+// `eslintArgs` is what actually runs (an argument array, never a shell
+// string, so a changed path can never be split or reinterpreted by a shell).
+// `eslintDisplay` is only the human-readable line for `--list` and the `$ …`
+// echo before running it.
+let eslintDisplay = null;
+let eslintArgs = null;
 if (forceFullEslint) {
-  eslintCommand = eslintStepTemplate;
+  eslintDisplay = eslintStepTemplate;
+  eslintArgs = eslintStepTemplate.split(/\s+/).slice(1);
 } else if (eslintFiles.length > 0) {
-  const [, , ...flags] = eslintStepTemplate.split(/\s+/);
-  eslintCommand = ['eslint', ...eslintFiles, ...flags].join(' ');
+  const flags = eslintStepTemplate.split(/\s+/).slice(2);
+  eslintDisplay = ['eslint', ...eslintFiles, ...flags].join(' ');
+  eslintArgs = [...flags, '--', ...eslintFiles];
 }
 
-const planLines = [eslintCommand ?? 'eslint: no changed src/ files; skipped'];
+const planLines = [eslintDisplay ?? 'eslint: no changed src/ files; skipped'];
 for (const step of restSteps) {
   planLines.push(step in FULL_ONLY_STEPS ? `skip ${step}: ${FULL_ONLY_STEPS[step]}` : `run: ${step}`);
 }
@@ -119,9 +126,9 @@ if (listOnly) {
 const binDir = join(repoRoot, 'node_modules', '.bin');
 const env = { ...process.env, PATH: `${binDir}${delimiter}${process.env.PATH ?? ''}` };
 
-if (eslintCommand) {
-  console.log(`\n$ ${eslintCommand}`);
-  const result = spawnSync(eslintCommand, { shell: true, stdio: 'inherit', env });
+if (eslintArgs) {
+  console.log(`\n$ ${eslintDisplay}`);
+  const result = spawnSync('eslint', eslintArgs, { stdio: 'inherit', env });
   if (result.status !== 0) process.exit(result.status ?? 1);
 } else {
   console.log('eslint: no changed src/ files; skipped');

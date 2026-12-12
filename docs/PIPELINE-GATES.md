@@ -315,9 +315,10 @@ failure surfaces.
 `lint:changed` excludes exactly three steps — `lint:effect-diagnostics`, `lint:skills`
 and `lint:slash-commands` — because each one dominates a per-item wall clock on its
 own: a full tsc pass, and per-file grep spawns over every skill and every
-slash-command. A failure in one of them still reaches the agent, but as a red CI
-check through the same CI-failure feedback path as a red test job, not as a
-verification failure. `npm run lint:changed -- --list` prints the plan (which steps
+slash-command. A failure in one of them still reaches the agent, but through the CI-failure
+relay (`ci-failure-feedback.ts`, PAN-1801) as a red CI check, not as a
+verification failure; unlike a red test job, it is not counted against the
+verification attempt budget. `npm run lint:changed -- --list` prints the plan (which steps
 run, which it skips and why) without running anything.
 
 The verification pass status (the `overdeck/test` commit status) names the quality

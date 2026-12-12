@@ -156,7 +156,12 @@ describe('lint-changed.mjs', () => {
   // PAN-6447 WI-2 AC4: run against the real repository. Returns early (no
   // assertions) when origin/main isn't resolvable locally or shares no
   // merge base with HEAD — both expected in a shallow or remote-less clone.
-  it('ac4: against the real repo, skips the three full-only steps and adds exactly one package.json line', () => {
+  // The package.json-diff half of AC7 (exactly one added line) is a one-time
+  // check of this PR's own diff against its base, not a permanent assertion:
+  // once this PR merges, origin/main already contains that line, so an empty
+  // (or unrelated) `git diff origin/main -- package.json` on any later branch
+  // would fail here for reasons that have nothing to do with lint-changed.mjs.
+  it('ac4: against the real repo, skips the three full-only steps', () => {
     const repoRoot = process.cwd();
     const realScript = join(repoRoot, 'scripts', 'lint-changed.mjs');
 
@@ -179,9 +184,5 @@ describe('lint-changed.mjs', () => {
     const stdout = execFileSync('node', [realScript, '--list'], { cwd: repoRoot, encoding: 'utf-8' });
     expect(stdout).toContain('run: npm run lint:no-state-layer');
     expect(stdout).toContain('skip npm run lint:effect-diagnostics');
-
-    const diff = execFileSync('git', ['diff', 'origin/main', '--', 'package.json'], { cwd: repoRoot, encoding: 'utf-8' });
-    const changedLines = diff.split('\n').filter((line) => /^[+-]/.test(line) && !/^(\+\+\+|---)/.test(line));
-    expect(changedLines).toEqual(['+    "lint:changed": "node scripts/lint-changed.mjs",']);
   });
 });
