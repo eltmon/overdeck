@@ -5,8 +5,13 @@
  * CostWriter `record()` door, which deduplicates by requestId. Each caller selects
  * its own entries with `matches` and prices them with `price`; the walk, the
  * parsing and the event shape are the same for every ACP vendor.
+ *
+ * PAN-6442: each vendor keeps its own byte-offset cursor for the shared file,
+ * keyed `${sessionType}:${file}`, so an unchanged file is skipped and a grown
+ * one is read from where that vendor's last sweep stopped. The caller persists
+ * the returned verdicts. `agentIds` limits the walk to those agent directories.
  */
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { EffortLevel } from '@overdeck/contracts';
@@ -15,6 +20,12 @@ import type { AcpTurnUsage } from '../acp/transcript.js';
 import type { IssueId } from '../overdeck/issues.js';
 import { acpTranscriptPath } from '../runtimes/storage/acp.js';
 import { readLaunchEfforts } from '../session-history.js';
+import {
+  lookupFileReconcileState,
+  resolveIncrementalOffset,
+  type FileReconcileStateInput,
+} from './skip-cache.js';
+import { streamCompleteLines } from './transcript-line-stream.js';
 
 export interface AcpCollectedCostEvent<SessionType extends string, Provider extends string> {
   ts: Date;
@@ -40,6 +51,9 @@ export interface AcpTurnUsageCollection<SessionType extends string, Provider ext
   skipped: Array<{ file: string; reason: string }>;
   errors: string[];
   scanned: number;
+  cacheSkipped: number;
+  /** One state per read file, keyed `${sessionType}:${file}`; the caller persists them. */
+  verdicts: FileReconcileStateInput[];
 }
 
 export interface AcpTurnUsageCollectorOptions<SessionType extends string, Provider extends string> {
@@ -51,6 +65,8 @@ export interface AcpTurnUsageCollectorOptions<SessionType extends string, Provid
   readonly requestIdPrefix: string;
   readonly provider: Provider;
   readonly price: (usage: AcpTurnUsage) => number;
+  /** When set, only these directories under `agents/` are read (the `agents/` listing is skipped). */
+  readonly agentIds?: readonly string[];
 }
 
 interface TurnCompletedEntry {
@@ -66,15 +82,6 @@ function issueIdFromAgentName(name: string): IssueId | null {
   return match?.[1] ? match[1].toUpperCase() as IssueId : null;
 }
 
-async function readTranscriptLines(file: string): Promise<string[] | null> {
-  try {
-    return (await readFile(file, 'utf8')).split('\n');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw error;
-  }
-}
-
 export async function collectAcpTurnUsageCostEvents<SessionType extends string, Provider extends string>(
   options: AcpTurnUsageCollectorOptions<SessionType, Provider>,
 ): Promise<AcpTurnUsageCollection<SessionType, Provider>> {
@@ -82,46 +89,45 @@ export async function collectAcpTurnUsageCostEvents<SessionType extends string, 
   const events: AcpCollectedCostEvent<SessionType, Provider>[] = [];
   const skipped: Array<{ file: string; reason: string }> = [];
   const errors: string[] = [];
+  const verdicts: FileReconcileStateInput[] = [];
   let scanned = 0;
+  let cacheSkipped = 0;
+  const collection = () => ({ events, skipped, errors, scanned, cacheSkipped, verdicts });
 
   let agentIds: string[];
-  try {
-    agentIds = (await readdir(agentsRoot, { withFileTypes: true }))
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { events, skipped, errors, scanned };
-    throw error;
+  if (options.agentIds) {
+    agentIds = [...options.agentIds];
+  } else {
+    try {
+      agentIds = (await readdir(agentsRoot, { withFileTypes: true }))
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return collection();
+      throw error;
+    }
   }
 
   for (const agentId of agentIds) {
     const file = acpTranscriptPath(agentId, agentsRoot);
-    let lines: string[] | null;
-    try {
-      lines = await readTranscriptLines(file);
-    } catch (error) {
-      errors.push(`${file}: ${error instanceof Error ? error.message : String(error)}`);
-      continue;
-    }
-    if (!lines) continue;
-    scanned++;
-
     let effortFor: ReturnType<typeof readLaunchEfforts> | undefined;
-    for (const line of lines) {
-      if (!line.trim()) continue;
+    let matched = 0;
+    const onLine = (line: string): void => {
+      if (!line.trim()) return;
       let entry: TurnCompletedEntry;
       try {
         entry = JSON.parse(line) as TurnCompletedEntry;
       } catch {
-        continue;
+        return;
       }
       const usage = entry.usage;
-      if (entry.event !== 'turn_completed' || !usage || typeof usage.model !== 'string' || !options.matches(usage)) continue;
+      if (entry.event !== 'turn_completed' || !usage || typeof usage.model !== 'string' || !options.matches(usage)) return;
       if (typeof entry.sessionId !== 'string' || !entry.sessionId || typeof entry.promptId !== 'string' || !entry.promptId) {
         skipped.push({ file, reason: 'no-request-id' });
-        continue;
+        return;
       }
       effortFor ??= readLaunchEfforts(agentId);
+      matched++;
       events.push({
         ts: new Date(typeof entry.timestamp === 'string' ? entry.timestamp : 0),
         issueId: issueIdFromAgentName(agentId),
@@ -141,7 +147,31 @@ export async function collectAcpTurnUsageCostEvents<SessionType extends string, 
         // Stamped by the ACP host from the launch credential (PAN-6434 D10); older entries have none.
         accountKey: isAccountKey(usage.accountKey) ? usage.accountKey : 'unknown',
       });
+    };
+
+    try {
+      const st = await stat(file);
+      scanned++;
+      const key = `${options.sessionType}:${file}`;
+      const prev = lookupFileReconcileState(key);
+      const plan = resolveIncrementalOffset(prev, st);
+      if (plan.unchanged) {
+        cacheSkipped++;
+        continue;
+      }
+      const read = await streamCompleteLines(file, onLine, { startOffset: plan.startOffset, endExclusive: st.size });
+      verdicts.push({
+        path: key,
+        mtimeMs: st.mtimeMs,
+        size: st.size,
+        verdict: matched > 0 || prev?.verdict === 'imported' ? 'imported' : 'no-usage',
+        inode: st.ino,
+        byteOffset: read.endOffset,
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      errors.push(`${file}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  return { events, skipped, errors, scanned };
+  return collection();
 }

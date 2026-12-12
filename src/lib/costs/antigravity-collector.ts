@@ -29,9 +29,13 @@ function turnCost(usage: AcpTurnUsage): number {
   }, pricing);
 }
 
-export async function collectAntigravityCostEvents(home = getOverdeckHome()): Promise<AcpTurnUsageCollection<'antigravity', 'google'>> {
+export async function collectAntigravityCostEvents(
+  home = getOverdeckHome(),
+  opts: { agentIds?: readonly string[] } = {},
+): Promise<AcpTurnUsageCollection<'antigravity', 'google'>> {
   return collectAcpTurnUsageCostEvents({
     home,
+    agentIds: opts.agentIds,
     matches: (usage) => usage.source === 'antigravity',
     sessionType: 'antigravity',
     requestIdPrefix: 'antigravity',
