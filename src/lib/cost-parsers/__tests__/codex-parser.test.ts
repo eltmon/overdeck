@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { parseCodexSessionCostEvents, parseCodexSession } from '../codex-parser.js';
+import { parseCodexSessionCostEvents, parseCodexSessionCostEventsWithMeta, parseCodexSession } from '../codex-parser.js';
 
 const FIXTURE_DIR = join(__dirname, 'fixtures', 'codex');
 const NONEXISTENT = join(__dirname, 'fixtures', 'codex', 'no-such-file.jsonl');
@@ -297,5 +297,22 @@ describe('parseCodexSessionCostEvents (PAN-2388)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('parseCodexSessionCostEventsWithMeta (PAN-6442)', () => {
+  it('parseCodexSessionCostEventsWithMeta returns cwd from session_meta', () => {
+    const file = join(FIXTURE_DIR, 'rollout-nested-multi-turn.jsonl');
+
+    const result = parseCodexSessionCostEventsWithMeta(file);
+
+    expect(result.cwd).toBe('[redacted cwd]');
+    expect(result.cwd).toBe(parseCodexSession(file)?.cwd);
+    expect(result.events).toEqual(parseCodexSessionCostEvents(file));
+    expect(result.events).toHaveLength(2);
+  });
+
+  it('returns no events and no cwd for a nonexistent file', () => {
+    expect(parseCodexSessionCostEventsWithMeta(NONEXISTENT)).toEqual({ events: [] });
   });
 });

@@ -1,16 +1,16 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { parseCodexSessionCostEvents, parseCodexSession } from '../cost-parsers/codex-parser.js';
+import { parseCodexSessionCostEventsWithMeta } from '../cost-parsers/codex-parser.js';
 import { getOverdeckHome } from '../paths.js';
 import type { IssueId } from '../overdeck/issues.js';
-import { lookupSkipVerdict, type SkipVerdict } from './skip-cache.js';
+import { loadAllFileReconcileStates, resolveIncrementalOffset, type FileReconcileStateInput } from './skip-cache.js';
 import { codexAgentSessionsDir } from '../runtimes/storage/codex.js';
 import { readLaunchEfforts } from '../session-history.js';
 import type { EffortLevel } from '@overdeck/contracts';
 import type { AccountKey } from './account-key.js';
 
-export type SkipVerdictEntry = { path: string; mtimeMs: number; size: number; verdict: SkipVerdict };
+export type SkipVerdictEntry = FileReconcileStateInput;
 
 type CollectedCostEvent = {
   ts: Date;
@@ -62,16 +62,21 @@ export async function collectCodexCostEvents(opts: {
   extraRootSpecs?: CostReconcileExtraRoot[];
   maxEvents?: number;
   onBatch?: (batch: CodexCollectBatch) => Promise<void>;
+  /** Only these agents' codex sessions; agents/ is not listed and global roots are skipped (PAN-6442). */
+  agentIds?: readonly string[];
 } = {}) {
   const agentsDir = join(getOverdeckHome(), 'agents');
-  const names = existsSync(agentsDir)
+  const names = opts.agentIds ? [...opts.agentIds] : existsSync(agentsDir)
     ? readdirSync(agentsDir, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name) : [];
   const roots = names.map(agentName => ({ root: codexAgentSessionsDir(join(agentsDir, agentName)),
     agentName, issueId: issueIdFromAgentName(agentName), inferIssueFromCwd: false }));
-  for (const root of opts.extraRoots ?? []) roots.push({ root, agentName: 'codex-global', issueId: null, inferIssueFromCwd: true });
-  for (const extra of opts.extraRootSpecs ?? []) if (extra.kind === 'codex-global') {
-    roots.push({ root: extra.root, agentName: 'codex-global', issueId: null, inferIssueFromCwd: true });
+  if (!opts.agentIds) {
+    for (const root of opts.extraRoots ?? []) roots.push({ root, agentName: 'codex-global', issueId: null, inferIssueFromCwd: true });
+    for (const extra of opts.extraRootSpecs ?? []) if (extra.kind === 'codex-global') {
+      roots.push({ root: extra.root, agentName: 'codex-global', issueId: null, inferIssueFromCwd: true });
+    }
   }
+  const known = loadAllFileReconcileStates();
 
   let events: CollectedCostEvent[] = [];
   let verdicts: SkipVerdictEntry[] = [];
@@ -101,20 +106,21 @@ export async function collectCodexCostEvents(opts: {
   for (const { file, root } of candidates) {
     scanned++;
     const stat = statSync(file);
-    if (lookupSkipVerdict(file, stat.mtimeMs, stat.size)) { cacheSkipped++; continue; }
+    if (resolveIncrementalOffset(known.get(file) ?? null, stat).unchanged) { cacheSkipped++; continue; }
     let parsed;
-    try { parsed = parseCodexSessionCostEvents(file); }
+    let cwd: string | undefined;
+    try { ({ events: parsed, cwd } = parseCodexSessionCostEventsWithMeta(file)); }
     catch (cause) { errors.push(`${file}: ${cause instanceof Error ? cause.message : String(cause)}`); continue; }
+    const cursor = { inode: stat.ino, byteOffset: stat.size };
     if (parsed.length === 0) {
       skipped.push({ file, reason: 'no-usage' });
-      verdicts.push({ path: file, mtimeMs: stat.mtimeMs, size: stat.size, verdict: 'no-usage' });
+      verdicts.push({ path: file, mtimeMs: stat.mtimeMs, size: stat.size, verdict: 'no-usage', ...cursor });
       await flush();
       continue;
     }
     const unknown = parsed.some(event => event.model === 'unknown');
     if (unknown) skipped.push({ file, reason: 'unknown-model' });
-    const session = root.inferIssueFromCwd ? parseCodexSession(file) : null;
-    const issueId = root.inferIssueFromCwd ? inferIssueFromPath(session?.cwd) ?? 'UNKNOWN' as IssueId : root.issueId;
+    const issueId = root.inferIssueFromCwd ? inferIssueFromPath(cwd) ?? 'UNKNOWN' as IssueId : root.issueId;
     const effortFor = effortForRoot(root.agentName);
     for (const usage of parsed) {
       events.push({ ts: new Date(usage.timestamp), issueId, agentId: root.agentName,
@@ -126,7 +132,7 @@ export async function collectCodexCostEvents(opts: {
         accountKey: 'codex:native' });
       if (events.length >= maxEvents) await flush();
     }
-    verdicts.push({ path: file, mtimeMs: stat.mtimeMs, size: stat.size, verdict: unknown ? 'unknown-model' : 'imported' });
+    verdicts.push({ path: file, mtimeMs: stat.mtimeMs, size: stat.size, verdict: unknown ? 'unknown-model' : 'imported', ...cursor });
     await flush();
   }
   await flush();
