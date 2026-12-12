@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6445",
+  "created": "2026-12-12T15:01:33.707Z",
+  "updated": "2026-12-12T15:01:33.707Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "app-route-split": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:01:33.707Z"
+    }
+  }
+}
