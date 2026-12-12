@@ -1,16 +1,14 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T15:11:37Z · model: claude-opus-5-5 · open: 816_
+_Last sequenced: 2026-12-12T16:03:14Z · model: claude-opus-5-5 · open: 810_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
 | 1 | PAN-6465 | S | high | ok |  |  | OS-shutdown SIGTERM stamped as clean exit, so a reboot after >10 min down offers no session resume; stamp exit cause. |
 | 1 | PAN-6468 | M | medium | ok |  |  | Antigravity sign-in: picker lists models agy won't serve; a keyring-timeout marker makes agy look signed out and auto falls back silently. |
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
-| 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 8 | PAN-6162 | S | critical | ok |  |  | Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch. |
@@ -80,14 +78,10 @@ _Last sequenced: 2026-12-12T15:11:37Z · model: claude-opus-5-5 · open: 816_
 | 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
 | 16 | PAN-6441 | L | high | ok |  |  | Deacon reap patrol takes 141 s against a 60 s interval; batch liveAgentInventory, share tick snapshots, fix the tmux guard. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
-| 17 | PAN-6439 | XL | high | ok |  |  | Read-model snapshots re-merge on hot paths and issue deltas reach ~1.5 MB; key deltas by identifier, validate once, add backpressure. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
 | 18 | PAN-5913 | S | high | needs-refinement |  |  | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
 | 18 | PAN-6009 | S | high | ok |  |  | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
-| 18 | PAN-6242 | M | high | ok |  |  | S-A of shared MCP address: overdeck.ai sign-in for mcp.overdeck.ai without a device, verified email, single-use code. |
-| 18 | PAN-6243 | L | high | ok |  |  | S-B of shared MCP address: gateway in the MCP relay (TLS, OAuth server, forwarding over the machine tunnel, no body logs). |
-| 18 | PAN-6244 | M | high | ok |  | PAN-6237 | S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool. |
 | 18 | PAN-6423 | S | high | ok |  |  | pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
@@ -824,10 +818,6 @@ _Last sequenced: 2026-12-12T15:11:37Z · model: claude-opus-5-5 · open: 816_
 
 ## Rationale detail
 
-### PAN-6385 (rank 1)
-
-New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.
-
 ### PAN-6465 (rank 1)
 
 New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; it fixes boot-time restart recovery missing 23 conversations after a reboot, with a concrete marker change and tests.
@@ -843,10 +833,6 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
-
-### PAN-6237 (rank 7)
-
-New in-pipeline catalog work; Phase 1 is mostly submission material and benefits from the live connector checks in PAN-5602, so it is pinned beside PAN-6235.
 
 ### PAN-6131 (rank 8)
 
@@ -1124,10 +1110,6 @@ New substrate-improvement issue ranked at the top of the performance band: an ov
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
 
-### PAN-6439 (rank 17)
-
-New substrate-improvement issue on the central event bus: positional issue deltas and repeated getSnapshot() merges load every WebSocket client, and 690 dropped pipeline.journal events per 20k log lines hide real events. Large scope, but each acceptance item is mechanical. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.
-
 ### PAN-5381 (rank 18)
 
 New follow-up to in-pipeline PAN-5369 from the same main-thread CPU profile: about 40 call sites, several on poll paths, each pay (projects+1) synchronous realpath calls, so it is the next-largest cause of a frozen dashboard after the orphan scan. Small, verified in code, with a mechanical acceptance test, so it ranks directly after PAN-5369.
@@ -1144,6 +1126,18 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
 
 New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
 
+### PAN-6423 (rank 18)
+
+New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
+
+### PAN-4544 (rank 19)
+
+Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
+
+### PAN-5969 (rank 19)
+
+New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1151,24 +1145,11 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T15:11:37Z",
+  "generatedAt": "2026-12-12T16:03:14Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 816,
+  "openCount": 810,
   "nodes": [
-    {
-      "issue": "PAN-6385",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names.",
-      "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-6465",
       "rank": 1,
@@ -1218,19 +1199,6 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
       "dependsOn": [],
       "why": "UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode.",
       "rationale": "New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6237",
-      "rank": 7,
-      "size": "M",
-      "importance": "medium",
-      "score": 54,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design.",
-      "rationale": "New in-pipeline catalog work; Phase 1 is mostly submission material and benefits from the live connector checks in PAN-5602, so it is pinned beside PAN-6235.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2132,19 +2100,6 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
       "planning": "auto"
     },
     {
-      "issue": "PAN-6439",
-      "rank": 17,
-      "size": "XL",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Read-model snapshots re-merge on hot paths and issue deltas reach ~1.5 MB; key deltas by identifier, validate once, add backpressure.",
-      "rationale": "New substrate-improvement issue on the central event bus: positional issue deltas and repeated getSnapshot() merges load every WebSocket client, and 690 dropped pipeline.journal events per 20k log lines hide real events. Large scope, but each acceptance item is mechanical. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5381",
       "rank": 18,
       "size": "S",
@@ -2193,47 +2148,6 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
       "dependsOn": [],
       "why": "UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches.",
       "rationale": "New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6242",
-      "rank": 18,
-      "size": "M",
-      "importance": "high",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "S-A of shared MCP address: overdeck.ai sign-in for mcp.overdeck.ai without a device, verified email, single-use code.",
-      "rationale": "PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice is unblocked; rank held at 18 behind the critical substrate bugs.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6243",
-      "rank": 18,
-      "size": "L",
-      "importance": "high",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "S-B of shared MCP address: gateway in the MCP relay (TLS, OAuth server, forwarding over the machine tunnel, no body logs).",
-      "rationale": "PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside PAN-6242; rank held at 18 behind the critical substrate bugs.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6244",
-      "rank": 18,
-      "size": "M",
-      "importance": "high",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6237"
-      ],
-      "why": "S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool.",
-      "rationale": "PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PAN-6237 (tool titles and hints), so rank stays at 18.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12750,27 +12664,6 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
       "confidence": 0.75
     },
     {
-      "from": "PAN-6237",
-      "to": "PAN-6244",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6242",
-      "to": "PAN-6243",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-6243",
-      "to": "PAN-6244",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
       "from": "PAN-6302",
       "to": "PAN-6303",
       "type": "informs",
@@ -12783,13 +12676,6 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6385",
-      "to": "PAN-6408",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6393",
@@ -12871,20 +12757,6 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
     {
       "from": "PAN-6423",
       "to": "PAN-5079",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
-      "from": "PAN-6439",
-      "to": "PAN-1711",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6439",
-      "to": "PAN-6467",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
