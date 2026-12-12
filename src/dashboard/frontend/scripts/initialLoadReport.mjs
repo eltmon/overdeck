@@ -7,14 +7,24 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** The operand after `argv[i]` (`argv[i]`'s own flag), or exit 2 — missing at the end, or the next token is itself a flag, both count as no operand. */
+function requireOperand(argv, i, flag) {
+  const value = argv[i + 1];
+  if (value === undefined || value.startsWith('--')) {
+    console.error(`initialLoadReport: ${flag} requires a value`);
+    process.exit(2);
+  }
+  return value;
+}
+
 function parseArgs(argv) {
   const args = { dist: null, forbid: [], forbidCss: [], maxBytes: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--dist') args.dist = argv[++i];
-    else if (arg === '--forbid') args.forbid = (argv[++i] ?? '').split(',').filter(Boolean);
-    else if (arg === '--forbid-css') args.forbidCss = (argv[++i] ?? '').split(',').filter(Boolean);
-    else if (arg === '--max-bytes') args.maxBytes = Number(argv[++i]);
+    if (arg === '--dist') args.dist = requireOperand(argv, i++, arg);
+    else if (arg === '--forbid') args.forbid = requireOperand(argv, i++, arg).split(',').filter(Boolean);
+    else if (arg === '--forbid-css') args.forbidCss = requireOperand(argv, i++, arg).split(',').filter(Boolean);
+    else if (arg === '--max-bytes') args.maxBytes = Number(requireOperand(argv, i++, arg));
     else {
       console.error(`initialLoadReport: unknown argument ${arg}`);
       process.exit(2);
@@ -40,11 +50,15 @@ function checkForbiddenPackages(assets, forbid, distDir) {
   for (const asset of assets) {
     if (!asset.rel.endsWith('.js')) continue;
     const mapFile = path.join(distDir, `${asset.rel.replace(/^\//, '')}.map`);
-    if (!existsSync(mapFile)) continue;
+    if (!existsSync(mapFile)) {
+      console.error(`initialLoadReport: no sourcemap for ${asset.rel}, --forbid cannot check it`);
+      continue;
+    }
     let sources;
     try {
       sources = JSON.parse(readFileSync(mapFile, 'utf8')).sources ?? [];
     } catch {
+      console.error(`initialLoadReport: unreadable sourcemap for ${asset.rel}, --forbid cannot check it`);
       continue;
     }
     for (const pkg of forbid) {
