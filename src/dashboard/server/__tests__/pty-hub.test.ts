@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import {
+  PTY_WS_HIGH_WATER_BYTES,
   addClientToHub,
   addHubListener,
   broadcastToHub,
@@ -338,5 +339,119 @@ describe('hub teardown with listeners', () => {
     expect(oldHub.pty?.kill).toHaveBeenCalledTimes(1);
     expect(newHub.pty?.kill).not.toHaveBeenCalled();
     expect(hubs.get('sess')).toBe(newHub);
+  });
+});
+
+// ── backpressure (PAN-6439) ───────────────────────────────────────────────────
+
+describe('terminal client backpressure (PAN-6439)', () => {
+  const MiB = 1024 * 1024;
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function backloggedWs(bufferedAmount: number): WebSocket & { terminate: ReturnType<typeof vi.fn> } {
+    return {
+      readyState: WebSocket.OPEN,
+      bufferedAmount,
+      send: vi.fn(),
+      terminate: vi.fn(),
+    } as unknown as WebSocket & { terminate: ReturnType<typeof vi.fn> };
+  }
+
+  it('closes a ready client past the limit while its sibling and listeners still get the frame', () => {
+    expect(PTY_WS_HIGH_WATER_BYTES).toBe(8 * MiB);
+    const slow = backloggedWs(9 * MiB);
+    const healthy = backloggedWs(0);
+    const hub = makeHub(slow, healthy);
+    addClientToHub(hub, slow, true);
+    addClientToHub(hub, healthy, true);
+    const listener: PtyHubListener = { onData: vi.fn(), onSize: vi.fn(), onExit: vi.fn() };
+    addHubListener(hub, listener);
+
+    broadcastToHub(hub, 'frame');
+    vi.advanceTimersByTime(4);
+
+    expect(slow.terminate).toHaveBeenCalledTimes(1);
+    expect(slow.send).not.toHaveBeenCalled();
+    expect(healthy.send).toHaveBeenCalledWith('frame');
+    expect(healthy.terminate).not.toHaveBeenCalled();
+    expect(listener.onData).toHaveBeenCalledWith('frame');
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes a loading client once its queued output passes the limit', () => {
+    const loading = backloggedWs(0);
+    const hub = makeHub(loading);
+    addClientToHub(hub, loading, false);
+    const chunk = 'x'.repeat(3 * MiB);
+
+    broadcastToHub(hub, chunk);
+    vi.advanceTimersByTime(4);
+    broadcastToHub(hub, chunk);
+    vi.advanceTimersByTime(4);
+    expect(loading.terminate).not.toHaveBeenCalled();
+
+    broadcastToHub(hub, chunk);
+    vi.advanceTimersByTime(4);
+    expect(loading.terminate).toHaveBeenCalledTimes(1);
+    expect(loading.send).not.toHaveBeenCalled();
+  });
+
+  it('closes instead of sending when socket buffer plus queue passes the limit at ready', () => {
+    const loading = backloggedWs(4 * MiB);
+    const hub = makeHub(loading);
+    addClientToHub(hub, loading, false);
+
+    broadcastToHub(hub, 'y'.repeat(5 * MiB));
+    vi.advanceTimersByTime(4);
+    setClientReady(hub, loading);
+
+    expect(loading.terminate).toHaveBeenCalledTimes(1);
+    expect(loading.send).not.toHaveBeenCalled();
+    expect(hub.clientStates.get(loading)?.pending).toEqual([]);
+  });
+
+  it('sends the queued output once at ready when it is within the limit', () => {
+    const loading = backloggedWs(0);
+    const hub = makeHub(loading);
+    addClientToHub(hub, loading, false);
+    const half = 'z'.repeat(MiB / 2);
+
+    broadcastToHub(hub, half);
+    vi.advanceTimersByTime(4);
+    broadcastToHub(hub, half);
+    vi.advanceTimersByTime(4);
+    setClientReady(hub, loading);
+
+    expect(loading.terminate).not.toHaveBeenCalled();
+    expect(loading.send).toHaveBeenCalledTimes(1);
+    expect(loading.send).toHaveBeenCalledWith(half + half);
+    expect(hub.clientStates.get(loading)?.pendingSize).toBe(0);
+  });
+
+  it('merges the queue at the chunk cap instead of dropping output', () => {
+    const loading = backloggedWs(0);
+    const hub = makeHub(loading);
+    addClientToHub(hub, loading, false);
+
+    for (let i = 0; i < 5_001; i++) {
+      broadcastToHub(hub, `${i},`);
+      vi.advanceTimersByTime(4);
+    }
+    setClientReady(hub, loading);
+
+    const sent = String(loading.send.mock.calls[0]?.[0]);
+    expect(sent.startsWith('0,1,2,')).toBe(true);
+    expect(sent.endsWith('4999,5000,')).toBe(true);
+    expect(sent.split(',').length - 1).toBe(5_001);
   });
 });
