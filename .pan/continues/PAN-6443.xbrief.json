@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6443",
   "created": "2026-12-12T08:53:28.016Z",
-  "updated": "2026-12-12T09:20:45.101Z",
+  "updated": "2026-12-12T09:24:15.673Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -160,9 +160,26 @@
       "doneAt": "2026-12-12T09:20:32.576Z"
     },
     "cli-preflight-version-and-forward": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6443",
-      "claimedAt": "2026-12-12T09:20:45.101Z"
+      "claimedAt": "2026-12-12T09:20:45.101Z",
+      "doneAt": "2026-12-12T09:24:15.673Z"
+    },
+    "cli-preflight-version-and-forward.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:24:15.673Z"
+    },
+    "cli-preflight-version-and-forward.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:24:15.673Z"
+    },
+    "cli-preflight-version-and-forward.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:24:15.673Z"
+    },
+    "cli-preflight-version-and-forward.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:24:15.673Z"
     }
   }
 }
