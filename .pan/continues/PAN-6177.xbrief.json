@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6177",
   "created": "2026-12-12T21:47:39.351Z",
-  "updated": "2026-12-12T22:29:58.410Z",
+  "updated": "2026-12-12T22:30:06.999Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,6 +150,11 @@
     "sampler-backstop.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T22:29:58.409Z"
+    },
+    "specialist-refresh-timeout": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6177",
+      "claimedAt": "2026-12-12T22:30:06.999Z"
     }
   }
 }
