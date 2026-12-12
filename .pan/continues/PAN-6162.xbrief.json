@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6162",
   "created": "2026-12-12T21:39:59.949Z",
-  "updated": "2026-12-12T22:35:18.469Z",
+  "updated": "2026-12-12T22:35:24.151Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "clear-on-plain-launch.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T22:35:18.468Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6162",
+      "claimedAt": "2026-12-12T22:35:24.151Z"
     }
   }
 }
