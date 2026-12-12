@@ -36,7 +36,7 @@ import { listAgentStates } from '../agents.js';
 import { isAlive, isConfirmedDead, isIdle } from '../agents/liveness.js';
 import { liveAgentInventory } from '../terminal-backends/inventory.js';
 import { deliverAgentMessage } from '../agents/delivery.js';
-import { getWorkspaceGitState } from '../workspaces/git-state.js';
+import { countUnpushedCommits } from '../workspaces/git-state.js';
 import { isDeaconGloballyPaused } from '../overdeck/control-settings.js';
 import { readRecordedAgentStopAt } from '../overdeck/event-reads.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
@@ -102,8 +102,7 @@ export async function checkStuckWorkAgents(now = Date.now(), tick?: DeaconTickCo
 
     let ahead: number | null;
     try {
-      const gitState = await getWorkspaceGitState(agent.workspace);
-      ahead = gitState.ahead;
+      ahead = await countUnpushedCommits(agent.workspace); // PAN-6441: rev-list only, no status or log
     } catch {
       continue;
     }

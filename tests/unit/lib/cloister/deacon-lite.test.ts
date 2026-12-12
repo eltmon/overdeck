@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   isIdle: vi.fn(),
   isAlive: vi.fn(),
   deliverAgentMessage: vi.fn(async () => ({ ok: true })),
-  getWorkspaceGitState: vi.fn(),
+  countUnpushedCommits: vi.fn(),
   liveAgentInventory: vi.fn(),
   capturePaneText: vi.fn(() => ''),
   reconcileClosedIssueAgents: vi.fn(async () => [] as string[]),
@@ -66,7 +66,7 @@ vi.mock('../../../../src/lib/workspaces/resolver.js', async (importOriginal) => 
 });
 
 vi.mock('../../../../src/lib/workspaces/git-state.js', () => ({
-  getWorkspaceGitState: mocks.getWorkspaceGitState,
+  countUnpushedCommits: mocks.countUnpushedCommits,
 }));
 
 // PAN-3917 FR-3/FR-11: liveness and pane text come from the SELECTED terminal
@@ -214,7 +214,7 @@ describe('deacon-lite', () => {
     it('nudges exactly once when idle 20+ minutes with unpushed commits', async () => {
       mocks.listAgentStates.mockReturnValue([workAgent()]);
       mocks.isIdle.mockReturnValue(true);
-      mocks.getWorkspaceGitState.mockResolvedValue({ ahead: 3, behind: 0, dirtyFiles: 0, branch: 'feature/pan-1', detached: false, hasUpstream: true });
+      mocks.countUnpushedCommits.mockResolvedValue(3);
 
       const actions = await checkStuckWorkAgents();
 
@@ -230,7 +230,7 @@ describe('deacon-lite', () => {
     it('does not nudge an idle agent with nothing unpushed', async () => {
       mocks.listAgentStates.mockReturnValue([workAgent()]);
       mocks.isIdle.mockReturnValue(true);
-      mocks.getWorkspaceGitState.mockResolvedValue({ ahead: 0, behind: 0, dirtyFiles: 0, branch: 'feature/pan-1', detached: false, hasUpstream: true });
+      mocks.countUnpushedCommits.mockResolvedValue(0);
 
       const actions = await checkStuckWorkAgents();
 
@@ -241,7 +241,7 @@ describe('deacon-lite', () => {
     it('does not re-nudge the same agent within the hour cooldown', async () => {
       mocks.listAgentStates.mockReturnValue([workAgent()]);
       mocks.isIdle.mockReturnValue(true);
-      mocks.getWorkspaceGitState.mockResolvedValue({ ahead: 1, behind: 0, dirtyFiles: 0, branch: 'feature/pan-1', detached: false, hasUpstream: true });
+      mocks.countUnpushedCommits.mockResolvedValue(1);
 
       await checkStuckWorkAgents();
       const second = await checkStuckWorkAgents();
