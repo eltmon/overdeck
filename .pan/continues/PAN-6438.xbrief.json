@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6438",
   "created": "2026-12-12T12:26:53.294Z",
-  "updated": "2026-12-12T12:48:24.253Z",
+  "updated": "2026-12-12T12:48:29.773Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,6 +150,11 @@
     "snapshot-single-closed-read.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T12:48:24.253Z"
+    },
+    "disk-du-throttle": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:48:29.773Z"
     }
   }
 }
