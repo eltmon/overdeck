@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6445",
   "created": "2026-12-12T15:01:33.707Z",
-  "updated": "2026-12-12T15:04:15.955Z",
+  "updated": "2026-12-12T15:10:51.413Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,30 @@
       "doneAt": "2026-12-12T15:04:03.576Z"
     },
     "app-health-hosts": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6445",
-      "claimedAt": "2026-12-12T15:04:15.955Z"
+      "claimedAt": "2026-12-12T15:04:15.955Z",
+      "doneAt": "2026-12-12T15:10:51.412Z"
+    },
+    "app-health-hosts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:10:51.412Z"
+    },
+    "app-health-hosts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:10:51.412Z"
+    },
+    "app-health-hosts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:10:51.412Z"
+    },
+    "app-health-hosts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:10:51.412Z"
+    },
+    "app-health-hosts.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:10:51.412Z"
     }
   }
 }
