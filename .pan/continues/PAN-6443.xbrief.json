@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6443",
   "created": "2026-12-12T08:53:28.016Z",
-  "updated": "2026-12-12T08:53:28.016Z",
+  "updated": "2026-12-12T08:53:59.029Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "contracts-cli-verbs-subpath": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6443",
-      "claimedAt": "2026-12-12T08:53:28.015Z"
+      "claimedAt": "2026-12-12T08:53:28.015Z",
+      "doneAt": "2026-12-12T08:53:59.028Z"
+    },
+    "contracts-cli-verbs-subpath.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:53:59.028Z"
+    },
+    "contracts-cli-verbs-subpath.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:53:59.028Z"
+    },
+    "contracts-cli-verbs-subpath.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:53:59.028Z"
+    },
+    "contracts-cli-verbs-subpath.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:53:59.028Z"
+    },
+    "contracts-cli-verbs-subpath.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:53:59.028Z"
     }
   }
 }
