@@ -46,6 +46,7 @@ export {
 export { spawnAgent, spawnRun } from './agents/spawn.js';
 
 export { listRunningAgentsSync, listAgentStates, listRunningAgents, warnOnBareNumericIssueIds, dropLegacyAgentStatesMissingRoleAsync } from './agents/queries.js';
+export { listAgentStatesAsync } from './agents/agent-state-read.js';
 export {
   GOVERNOR_SLOT_PAUSE_REASON_PREFIX,
   SESSION_EXITED_BEFORE_KICKOFF,
