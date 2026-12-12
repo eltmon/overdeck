@@ -204,6 +204,20 @@ export function toSpecialistLifecycleState(v: unknown): SpecialistLifecycleState
 }
 // ─── ReadModelService ────────────────────────────────────────────────────────
 
+/**
+ * PAN-6439 review: pane trust can flip with no pane event (an inventory that
+ * recovers with zero panes), so readers that cache served statuses — the live
+ * briefing writer — subscribe here to re-read. Returns the unsubscribe.
+ */
+const paneTrustListeners = new Set<() => void>();
+export function onPaneInventoryTrusted(listener: () => void): () => void {
+  paneTrustListeners.add(listener);
+  return () => paneTrustListeners.delete(listener);
+}
+
+/** PAN-6439: the snapshot fields the live session-context briefing renders. */
+export type BriefingSnapshot = Pick<DashboardSnapshot, 'agents' | 'memory'>;
+
 export interface ReadModelServiceShape {
   /** Return the current read model state as a DashboardSnapshot. */
   readonly getSnapshot: Effect.Effect<DashboardSnapshotWithActivity>;
@@ -219,6 +233,16 @@ export interface ReadModelServiceShape {
   readonly getTurnDiffSummaries: (agentId: string) => Effect.Effect<TurnDiffSummary[]>;
   /** Return the agentId for a given sessionId (from agent snapshot or runtime claudeSessionId). */
   readonly getAgentIdBySessionId: (sessionId: string) => Effect.Effect<string | null>;
+  /** PAN-6439: served agent rows from memory; never refreshes issues or panes. */
+  readonly getAgentSnapshots: Effect.Effect<AgentSnapshot[]>;
+  /** PAN-6439: one served agent row from memory, or null. */
+  readonly getAgentById: (agentId: string) => Effect.Effect<AgentSnapshot | null>;
+  /** PAN-6439: lowercase agent id → lowercase issue id; same Map until agentsById changes. */
+  readonly getAgentIssueLookup: Effect.Effect<ReadonlyMap<string, string>>;
+  /** PAN-6439: the two fields the live briefing renders. */
+  readonly getBriefingSnapshot: Effect.Effect<BriefingSnapshot>;
+  /** PAN-6439: detailed activity, newest-first, at most 200. */
+  readonly getDetailedActivity: Effect.Effect<unknown[]>;
   /** Apply a domain event to the read model (called by event store on append). */
   readonly applyEvent: (event: DomainEvent) => void;
   /** Bootstrap the read model from existing lib module state. */
@@ -341,6 +365,31 @@ export const ReadModelServiceLive = Layer.effect(
     // #4098: becomes `trusted` after the first non-degraded inventory read and
     // stays so — a later failed read serves the last-good panes, never `[]`.
     let paneInventory: PaneInventoryTrust = 'unavailable';
+    // PAN-6439: set only after the first inventory read finished; before that `degraded` means nothing.
+    let answeredInventory: {
+      isBackendInventoryDegraded(): boolean;
+      getBackendPanes(): Promise<readonly BackendPane[]>;
+    } | null = null;
+    function markInventoryTrusted(): void {
+      if (paneInventory === 'trusted') return;
+      paneInventory = 'trusted';
+      for (const listener of [...paneTrustListeners]) {
+        try { listener(); } catch { /* a listener failure must not break the read */ }
+      }
+    }
+    function refreshInventoryTrust(): void {
+      if (paneInventory !== 'unavailable' || !answeredInventory) return;
+      const inventory = answeredInventory;
+      if (!inventory.isBackendInventoryDegraded()) {
+        markInventoryTrusted();
+        return;
+      }
+      // Degraded: the enrichment poller skips its cycle, so nudge a TTL-gated, coalesced re-read.
+      // Never awaited; when it recovers, trust flips and trust listeners re-read.
+      void inventory.getBackendPanes()
+        .then(() => { if (!inventory.isBackendInventoryDegraded()) markInventoryTrusted(); })
+        .catch(() => undefined);
+    }
 
     function cloneTurnDiffSummaries(summaries: TurnDiffSummary[] | undefined): TurnDiffSummary[] {
       if (!summaries || summaries.length === 0) return [];
@@ -412,6 +461,48 @@ export const ReadModelServiceLive = Layer.effect(
     const applyEvent = (event: DomainEvent): void => {
       state = applyEventReducer(state, event);
     };
+
+    // ── PAN-6439: lightweight accessors over the in-memory state ─────────────
+    // They never refresh tracker issues, never import modules and never rebuild
+    // derived maps — internal pollers and per-event hooks use these, while
+    // getSnapshot stays for the WebSocket getSnapshot RPC.
+    function readServedAgents(): AgentSnapshot[] {
+      refreshInventoryTrust();
+      return deriveServedAgentStatuses(Object.values(state.agentsById), state.backendPanesById, paneInventory);
+    }
+    const getAgentSnapshots: Effect.Effect<AgentSnapshot[]> = Effect.sync(readServedAgents);
+    const getAgentById = (agentId: string): Effect.Effect<AgentSnapshot | null> =>
+      Effect.sync(() => {
+        refreshInventoryTrust();
+        const stored = state.agentsById[agentId];
+        return stored ? (deriveServedAgentStatuses([stored], state.backendPanesById, paneInventory)[0] ?? null) : null;
+      });
+    let lookupSource: ReadModelState['agentsById'] | null = null;
+    let lookup: ReadonlyMap<string, string> = new Map();
+    const getAgentIssueLookup: Effect.Effect<ReadonlyMap<string, string>> = Effect.sync(() => {
+      if (lookupSource !== state.agentsById) {
+        const next = new Map<string, string>();
+        for (const agent of Object.values(state.agentsById)) {
+          if (typeof agent.id === 'string' && typeof agent.issueId === 'string') {
+            next.set(agent.id.toLowerCase(), agent.issueId.toLowerCase());
+          }
+        }
+        lookup = next;
+        lookupSource = state.agentsById;
+      }
+      return lookup;
+    });
+    const getBriefingSnapshot: Effect.Effect<BriefingSnapshot> = Effect.sync(() => ({
+      agents: readServedAgents(),
+      memory: {
+        observationsByIssueId: state.observationsByIssueId,
+        statusByIssueId: state.statusByIssueId,
+        rollupsByIssueId: state.rollupsByIssueId,
+        resetMarkersByScopeId: state.resetMarkersByScopeId,
+        healthByIssueId: state.healthByIssueId,
+      },
+    }));
+    const getDetailedActivity: Effect.Effect<unknown[]> = Effect.sync(() => [...state.detailedActivity]);
 
     const getSnapshot: Effect.Effect<DashboardSnapshotWithActivity> = Effect.gen(function* () {
       // Refresh issues from the shared issue service before building snapshot.
@@ -688,6 +779,8 @@ export const ReadModelServiceLive = Layer.effect(
       try {
         const inventory = await import('./services/backend-inventory.js');
         inventory.onBackendPanesChanged(({ changed, removed }) => {
+          // PAN-6439: this fires during a real inventory read, so its answer counts.
+          if (!inventory.isBackendInventoryDegraded()) markInventoryTrusted();
           const next = { ...state.backendPanesById };
           for (const pane of changed) next[pane.id] = pane;
           for (const paneId of removed) delete next[paneId];
@@ -700,18 +793,32 @@ export const ReadModelServiceLive = Layer.effect(
           }
         });
         await inventory.startBackendInventory();
+        // PAN-6439 review: the listener only carries changes, and a read made
+        // before it registered (e.g. the usage-limit hold's boot tick) filled
+        // the inventory cache without publishing. Seed the whole map once, as
+        // getSnapshot does, so a steady live pane is never served as stopped.
+        const seeded: Record<string, BackendPane> = {};
+        for (const pane of await inventory.getBackendPanes()) seeded[pane.id] = pane;
+        state = { ...state, backendPanesById: seeded };
+        answeredInventory = inventory;
+        refreshInventoryTrust();
       } catch (err) {
         console.error('[ReadModel] Backend pane inventory unavailable:', err);
       }
     });
 
-    setAgentSnapshotsSource(() => Effect.runPromise(getSnapshot).then((snapshot) => snapshot.agents)); // PAN-4651 fleet Needs-You
+    setAgentSnapshotsSource(() => Effect.runPromise(getAgentSnapshots)); // PAN-4651 fleet Needs-You; PAN-6439 in-memory
     return {
       getSnapshot,
       getChannelPermissionRequest,
       getResolvedChannelPermissionDecision,
       getTurnDiffSummaries,
       getAgentIdBySessionId,
+      getAgentSnapshots,
+      getAgentById,
+      getAgentIssueLookup,
+      getBriefingSnapshot,
+      getDetailedActivity,
       applyEvent,
       bootstrap: Effect.void,
     };

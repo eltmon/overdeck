@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Effect, Layer } from 'effect'
 import { openDatabase, type SqliteDatabase } from '../../src/lib/database/driver.js'
-import { createEventStore, DbAdapter } from '../../src/dashboard/server/event-store.js'
+import { ASYNC_FLUSH_MAX_BATCH, createEventStore, DbAdapter } from '../../src/dashboard/server/event-store.js'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -316,6 +316,29 @@ describe('EventStore payload normalization (PAN-2225)', () => {
     expect(received).toHaveLength(1)
     expect('details' in received[0].payload).toBe(false)
     expect(received[0].payload).toEqual({ id: 'e3', message: 'in-memory only' })
+  })
+
+  it('emitOnly normalizes without a JSON round trip (PAN-6439)', () => {
+    const quiet = createEventStore(makeDb(), { resolveWorkspaceId: () => undefined, resolveIssueTitle: () => undefined })
+    const received: any[] = []
+    quiet.subscribe((e) => received.push(e))
+    const stringify = vi.spyOn(JSON, 'stringify')
+    const parse = vi.spyOn(JSON, 'parse')
+    try {
+      quiet.emitOnly({
+        type: 'review.status_changed',
+        timestamp: ts(),
+        payload: { issueId: 'PAN-1', status: { issueId: 'PAN-1', note: undefined } },
+      } as any)
+      expect(stringify).not.toHaveBeenCalled()
+      expect(parse).not.toHaveBeenCalled()
+    } finally {
+      stringify.mockRestore()
+      parse.mockRestore()
+    }
+    expect(received).toHaveLength(1)
+    expect(received[0].payload).toEqual({ issueId: 'PAN-1', status: { issueId: 'PAN-1' } })
+    expect('note' in received[0].payload.status).toBe(false)
   })
 })
 
@@ -827,6 +850,41 @@ describe('initEventStore starts no compaction timer (PAN-6436)', () => {
     vi.resetModules()
   })
 
+  async function seedEvents(types: string[], trigger?: string): Promise<void> {
+    const { getOverdeckDatabase } = await import('../../src/lib/overdeck/infra.js')
+    const { getOverdeckDatabasePath } = await import('../../src/lib/overdeck/paths.js')
+    const db = getOverdeckDatabase(getOverdeckDatabasePath())
+    for (const type of types) {
+      db.prepare('INSERT INTO events (type, timestamp, payload) VALUES (?, ?, ?)').run(type, Date.now(), '{"id":"x"}')
+    }
+    if (trigger) db.exec(trigger)
+  }
+
+  it('purges persisted activity.detailed rows at boot and keeps other types (PAN-6439)', async () => {
+    await seedEvents(['activity.detailed', 'activity.entry', 'activity.detailed'])
+    const { initEventStore } = await import('../../src/dashboard/server/event-store.js')
+    const store = await initEventStore()
+
+    expect(store.queryByType('activity.detailed', 10)).toHaveLength(0)
+    expect(store.queryByType('activity.entry', 10)).toHaveLength(1)
+  })
+
+  it('logs a failed activity.detailed purge and still boots (PAN-6439)', async () => {
+    await seedEvents(
+      ['activity.detailed'],
+      `CREATE TRIGGER pan6439_block_detailed BEFORE DELETE ON events WHEN old.type = 'activity.detailed'
+       BEGIN SELECT RAISE(ABORT, 'blocked for test'); END`,
+    )
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { initEventStore } = await import('../../src/dashboard/server/event-store.js')
+
+    const store = await initEventStore()
+
+    expect(store).toBeDefined()
+    expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('[event-store] activity.detailed purge failed (non-fatal)'))).toBe(true)
+    errorSpy.mockRestore()
+  })
+
   it('advancing EVENT_COMPACT_INTERVAL_MS after initEventStore() triggers no periodic compaction', async () => {
     const { EVENT_COMPACT_INTERVAL_MS, initEventStore } = await import('../../src/dashboard/server/event-store.js')
     const store = await initEventStore()
@@ -835,5 +893,166 @@ describe('initEventStore starts no compaction timer (PAN-6436)', () => {
     await vi.advanceTimersByTimeAsync(EVENT_COMPACT_INTERVAL_MS * 2)
 
     expect(compactSpy).not.toHaveBeenCalled()
+  })
+})
+
+// ─── issueId → workspaceId cache (PAN-6439) ──────────────────────────────────
+
+describe('EventStore workspace-id cache (PAN-6439)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function emitFor(store: ReturnType<typeof createEventStore>, issueId: string, type = 'review.status_changed') {
+    store.emitOnly({ type, timestamp: ts(), payload: { issueId } } as any)
+  }
+
+  it('resolves an issue once per 30 s and stamps every event with the cached id', () => {
+    const resolveWorkspaceId = vi.fn(() => 'ws-pan-1')
+    const store = createEventStore(makeDb(), { resolveWorkspaceId, resolveIssueTitle: () => undefined })
+    const received: any[] = []
+    store.subscribe((e) => received.push(e))
+
+    emitFor(store, 'PAN-1')
+    vi.advanceTimersByTime(29_000)
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(1)
+    expect(received.map((e) => e.payload.workspaceId)).toEqual(['ws-pan-1', 'ws-pan-1'])
+
+    vi.advanceTimersByTime(1_001)
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(2)
+  })
+
+  it('re-resolves an issue after its workspace.created event', () => {
+    const resolveWorkspaceId = vi.fn(() => 'ws-pan-1')
+    const store = createEventStore(makeDb(), { resolveWorkspaceId, resolveIssueTitle: () => undefined })
+
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(1)
+    emitFor(store, 'PAN-1', 'workspace.created')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(2)
+    // The answer read for the lifecycle event itself is not kept: the row may change right after it.
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(3)
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(3)
+  })
+
+  it('re-queries a "no workspace" answer after 1 s', () => {
+    const resolveWorkspaceId = vi.fn(() => undefined)
+    const store = createEventStore(makeDb(), { resolveWorkspaceId, resolveIssueTitle: () => undefined })
+
+    emitFor(store, 'PAN-1')
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(1_001)
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(2)
+  })
+
+  it('emits unstamped and caches nothing when the resolver throws', () => {
+    const resolveWorkspaceId = vi.fn((): string | undefined => {
+      throw new Error('db not ready')
+    })
+    const store = createEventStore(makeDb(), { resolveWorkspaceId, resolveIssueTitle: () => undefined })
+    const received: any[] = []
+    store.subscribe((e) => received.push(e))
+
+    emitFor(store, 'PAN-1')
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(2)
+    expect(received.map((e) => 'workspaceId' in e.payload)).toEqual([false, false])
+  })
+})
+
+// ─── appendAsync batch window (PAN-6439) ─────────────────────────────────────
+
+describe('EventStore appendAsync batch window (PAN-6439)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** A DbAdapter that counts BEGIN IMMEDIATE transactions. */
+  function countingDb(): { db: DbAdapter; begins: () => number } {
+    const db = makeDb()
+    let count = 0
+    const exec = db.exec.bind(db)
+    ;(db as { exec: (sql: string) => void }).exec = (sql: string) => {
+      if (sql === 'BEGIN IMMEDIATE') count++
+      exec(sql)
+    }
+    return { db, begins: () => count }
+  }
+
+  function quietStore(db: DbAdapter) {
+    return createEventStore(db, { resolveWorkspaceId: () => undefined, resolveIssueTitle: () => undefined })
+  }
+
+  function event(n: number) {
+    return { type: 'review.status_changed', timestamp: ts(), payload: { n } } as any
+  }
+
+  it('commits appends made inside 25 ms in one transaction with consecutive sequences', async () => {
+    const { db, begins } = countingDb()
+    const store = quietStore(db)
+    const received: number[] = []
+    store.subscribe((e) => received.push((e.payload as { n: number }).n))
+
+    const first = store.appendAsync(event(1))
+    vi.advanceTimersByTime(5)
+    const second = store.appendAsync(event(2))
+    vi.advanceTimersByTime(5)
+    const third = store.appendAsync(event(3))
+    expect(begins()).toBe(0)
+
+    await vi.advanceTimersByTimeAsync(25)
+    expect(begins()).toBe(1)
+    const sequences = await Promise.all([first, second, third])
+    expect(sequences[1]).toBe(sequences[0] + 1)
+    expect(sequences[2]).toBe(sequences[0] + 2)
+    expect(received).toEqual([1, 2, 3])
+  })
+
+  it('flushes a full batch on a microtask without a timer advance', async () => {
+    const { db, begins } = countingDb()
+    const store = quietStore(db)
+    const received: number[] = []
+    store.subscribe((e) => received.push((e.payload as { n: number }).n))
+
+    const pending = Array.from({ length: ASYNC_FLUSH_MAX_BATCH }, (_, i) => store.appendAsync(event(i)))
+    expect(begins()).toBe(0)
+    await Promise.resolve()
+    expect(begins()).toBe(1)
+    const sequences = await Promise.all(pending)
+    expect(sequences.every((seq, i) => i === 0 || seq === sequences[i - 1]! + 1)).toBe(true)
+    expect(received).toEqual(Array.from({ length: ASYNC_FLUSH_MAX_BATCH }, (_, i) => i))
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('reports the row id SQLite assigned after the highest row was purged', async () => {
+    const store = quietStore(makeDb())
+    store.append(event(1))
+    store.append({ type: 'activity.detailed', timestamp: ts(), payload: { id: 'gone' } } as any)
+    expect(store.purgeType('activity.detailed')).toBe(1)
+    const received: number[] = []
+    store.subscribe((e) => received.push(e.sequence))
+
+    const pending = store.appendAsync(event(3))
+    await vi.advanceTimersByTimeAsync(25)
+    const sequence = await pending
+
+    // AUTOINCREMENT never reuses 2, so MAX(sequence) + 1 would have said 2.
+    expect(sequence).toBe(3)
+    expect(received).toEqual([3])
+    expect(store.readFrom(2).map((e) => e.sequence)).toEqual([3])
   })
 })

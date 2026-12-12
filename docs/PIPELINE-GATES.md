@@ -2671,7 +2671,9 @@ One piece of stored pipeline state came back, and it is not a status.
 - **Event-based, never polled.** Appending fires `pipeline.entry` on the
   existing pipeline-notifier. The dashboard projects it as a `pipeline.journal`
   domain event; a CLI-process append forwards over
-  `POST /api/internal/pipeline/notify`.
+  `POST /api/internal/pipeline/notify`. The event is server-only: the
+  dashboard WebSocket streams never broadcast or replay it (PAN-6439); the
+  Needs-you push service reads it from the event store directly.
 - **Disposable.** It lives at `<workspace>/.overdeck/pipeline.jsonl`, beside
   `verification-latest.json`, and dies with the workspace. It is never written
   into a workspace that no longer exists.

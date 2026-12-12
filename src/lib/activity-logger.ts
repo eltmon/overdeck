@@ -84,6 +84,8 @@ interface ActivityEventStore {
     event: Omit<DomainEvent, 'sequence'>,
     idempotencyKey: string,
   ): { outcome: 'appended' | 'duplicate' } | Promise<'appended' | 'duplicate' | 'failed'>;
+  /** In-memory fan-out only (no SQLite row). The in-process store has it; the deacon-child client does not. */
+  emitOnly?(event: Omit<DomainEvent, 'sequence'>): void;
 }
 
 let activityEventStoreProvider: (() => ActivityEventStore) | null = null;
@@ -251,7 +253,7 @@ export function emitActivityEntry(options: EmitActivityOptions): void {
  * Use for fine-grained visibility into agent lifecycle, plan changes, pipeline transitions.
  */
 export function emitActivityDetailed(options: EmitDetailedOptions): void {
-  appendActivityEventAsync({
+  const event = {
     type: 'activity.detailed' as const,
     timestamp: new Date().toISOString(),
     payload: {
@@ -263,7 +265,23 @@ export function emitActivityDetailed(options: EmitDetailedOptions): void {
       issueId: options.issueId,
       triggeringEvent: options.triggeringEvent,
     },
-  });
+  } as Omit<DomainEvent, 'sequence'>;
+  const store = getActivityEventStore();
+  if (store?.emitOnly) {
+    const emitOnly = store.emitOnly.bind(store);
+    // PAN-6439: derived telemetry, never a second SQLite row. Deferred one microtask because the
+    // caller is an event-store subscriber: an inline emit would reach later subscribers (WS, SSE)
+    // before the event that triggered it.
+    queueMicrotask(() => {
+      try {
+        emitOnly(event);
+      } catch {
+        // Non-fatal — early boot.
+      }
+    });
+    return;
+  }
+  appendActivityEventAsync(event);
 }
 
 function normalizeForSpeech(utterance: string): string {

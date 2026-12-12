@@ -360,3 +360,46 @@ describe('backend inventory connection edges (PAN-5091)', () => {
     expect(edges).toEqual(['lost', 'restored']);
   });
 });
+
+describe('backend inventory event stream — publishes only changed panes (PAN-6439)', () => {
+  async function startWithStream() {
+    const s = controlledStream();
+    const b = backendWith(() => Effect.succeed(s.stream) as unknown as EventsResult);
+    const deltas: BackendPaneDelta[] = [];
+    onBackendPanesChanged((delta) => deltas.push(delta));
+    await startBackendInventory({ backend: b.backend });
+    await vi.advanceTimersByTimeAsync(0);
+    deltas.length = 0;
+    return { s, deltas };
+  }
+
+  it('publishes the one pane a state change touched', async () => {
+    const { s, deltas } = await startWithStream();
+
+    s.push({ kind: 'agent-state', paneId: 'w1:p1', state: 'idle' });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(deltas).toEqual([{ changed: [expect.objectContaining({ id: 'w1:p1', state: 'idle' })], removed: [] }]);
+  });
+
+  it('publishes nothing for a repeated state or unchanged metadata', async () => {
+    const { s, deltas } = await startWithStream();
+
+    s.push({ kind: 'agent-state', paneId: 'w1:p1', state: 'working' });
+    s.push({ kind: 'metadata', paneId: 'w1:p1', tokens: { ...SNAPSHOT[0]!.tokens } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(deltas).toEqual([]);
+  });
+
+  it('never serializes panes to process a stream event', async () => {
+    const { s, deltas } = await startWithStream();
+    const stringify = vi.spyOn(JSON, 'stringify');
+
+    s.push({ kind: 'agent-state', paneId: 'w1:p1', state: 'blocked' });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(deltas).toHaveLength(1);
+    expect(stringify).not.toHaveBeenCalled();
+  });
+});

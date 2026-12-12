@@ -1,0 +1,432 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T15:06:17Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6469: Agents can read another conversation using the number in its dashboard link",
+    "updated": "2026-12-12T15:12:42.505Z"
+  },
+  "plan": {
+    "id": "pan-6469",
+    "title": "Agents can read another conversation using the number in its dashboard link",
+    "status": "running",
+    "uid": "522b9b0d-5ff9-4381-9bce-396b679b7b47",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-12T15:06:17Z",
+    "updated": "2026-12-12T15:12:42.505Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6469",
+        "label": "PAN-6469",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6469.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "mcp",
+      "conversations",
+      "dashboard-server",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "read_conversation returns 404 for the numeric id shown in a /conv/<id> dashboard link because GET /api/conversations/:name/messages resolves by stored name only (resolveConversationTranscript in src/lib/overdeck/conversation-reads.ts calls getConversationByName). Separately, the messages route reads `limit` only together with `before`, so an agent's first read returns the whole recent window (one read returned 1,021,378 characters).",
+      "Proposal": "Resolve the messages and tool-body reads by stored name, then numeric id, then the existing Claude session UUID fallback (the same order as lookupConversation in conversation-diffs.ts), and write cost under the resolved name. Add a latest mode: `?limit=<n>` without `before` returns the newest n rows (clamped to [1, 200]) with no pinned open tools and a window.cursor for older pages, via a new pure readMessagesQuery (query → read mode, with the ConversationMessagesReadOptions type moved into window.ts and re-exported from conversation-reads.ts) and a new selectNewest in window.ts; the route makes one readMessagesQuery call. Update the read_conversation tool's description and schema (limit 1-200, accepted forms) and rewrite a 404 into an error naming the accepted forms. Update configuration/mcp.mdx, docs/DASHBOARD-ARCHITECTURE.md and add changelog.d/pan-6469.md.",
+      "NonGoals": "- Numeric-id support on message-locator, about, diffs, or any write route under /api/conversations/:name\n- Any change to the isolated-agent fence (isolated tokens keep name-only conversation reads; numeric ids stay refused)\n- A default limit in read_conversation when the caller passes none\n- Any change to readPageParams() or to GET /api/agents/:id/conversation\n- Any change to the route's 404 body ({ error: 'Conversation not found', lookedUp }) or to frontend code\n- Any change to window-mode output for reads without limit and without before"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Lookup order is stored name, then numeric id, then the unregistered Claude session UUID fallback; this departs on purpose from the issue note's suggestion to reuse the id-first lookup of GET /api/conversations/:id.",
+        "rationale": "Name-first matches lookupConversation() in conversation-diffs.ts and keeps every name that resolves today resolving to the same row. Id-first would also let the isolated-agent fence (which judges the path segment by name only) approve the conversation named '4792' while the handler reads rowid 4792; name-first keeps them agreeing."
+      },
+      {
+        "summary": "Fix the lookup inside resolveConversationTranscript(), so the tool-body read also accepts an id; message-locator and other :name routes stay name-only.",
+        "rationale": "The issue asks only for read_conversation and the messages route; tool bodies of a conversation opened by id should open too, and the shared helper gives that for free with a one-line change."
+      },
+      {
+        "summary": "The accepted-forms hint lives in the MCP tool's 404 handling; the route's 404 body does not change.",
+        "rationale": "Keeps the HTTP contract stable for every other caller and also covers a 404 returned through a linked machine."
+      },
+      {
+        "summary": "Latest mode (limit without before) returns no pinned open tool calls.",
+        "rationale": "The issue's acceptance asks for at most 5 rows with limit 5; pinned entries exist for the dashboard's live tool cards, which keep window mode."
+      },
+      {
+        "summary": "The tool's limit maximum drops from 500 to 200.",
+        "rationale": "The route already clamps to CONVERSATION_PAGE_MAX_LIMIT (200), so the schema and docs now state the real bound instead of a silent clamp."
+      },
+      {
+        "summary": "No default limit when read_conversation is called without one.",
+        "rationale": "The issue asks that limit work on the first read, not for a new default; changing the default would change every existing caller. The description tells agents to pass limit."
+      }
+    ],
+    "items": [
+      {
+        "id": "messages-read-by-id",
+        "title": "Messages read resolves a conversation by numeric id after its stored name",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T15:06:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6469",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-reads.ts",
+            "src/lib/overdeck/__tests__/conversation-messages-read-by-id.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-messages-read-by-id.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-messages-read-by-id.test.ts passes its three PAN-6469 by-id cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In resolveConversationTranscript() in src/lib/overdeck/conversation-reads.ts replace `const conv = getConversationByName(name);` with `const conv = getConversationByName(name) ?? (/^\\d+$/.test(name) ? getConversationById(Number(name)) : null);` (getConversationById is already imported). In getConversationMessagesRead() change `updateConversationCost(name, parsed.totalCost, parsed.totalTokens)` to `updateConversationCost(conv.name, ...)`. Create src/lib/overdeck/__tests__/conversation-messages-read-by-id.test.ts following the setup of conversation-read-input-target.test.ts (OVERDECK_HOME temp dir set before dynamic imports, event-store vi.mock, closeOverdeckDatabase in afterAll) with Claude-format JSONL transcripts and a resolveSessionFile that maps conv.name to its file. Tests: id body equals name body; an all-digits stored name wins over another row's rowid; an unknown numeric id returns 404 { error: 'Conversation not found', lookedUp: '999999' }. A successful result has status undefined, never 200."
+        },
+        "items": [
+          {
+            "id": "messages-read-by-id.ac1",
+            "title": "Given a registered conversation, when getConversationMessagesRead is called with String(conv.id), then it returns a body equal (toEqual) to the call with conv.name and status undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messages-read-by-id.ac2",
+            "title": "Given conversation A and conversation B named String(A.id), when the read is called with String(A.id), then it returns B's transcript messages",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messages-read-by-id.ac3",
+            "title": "Given no row with rowid 999999, when the read is called with '999999', then it returns status 404 with body { error: 'Conversation not found', lookedUp: '999999' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messages-read-by-id.ac4",
+            "title": "getConversationMessagesRead records cost under the resolved name: conversation-reads.ts contains updateConversationCost(conv.name, and no updateConversationCost(name, call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "window-latest-selector",
+        "title": "window.ts gains readMessagesQuery (query to read mode) and selectNewest",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T15:06:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6469",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation/window.ts",
+            "src/dashboard/server/services/conversation/__tests__/window.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/conversation/__tests__/window.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "window.test.ts passes including the readMessagesQuery (PAN-6469) and selectNewest (PAN-6469) describes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/dashboard/server/services/conversation/window.ts add, after readPageParams: the exported type ConversationMessagesReadOptions (window | all | page {before, limit} | latest {limit}) and exported readMessagesQuery(params): ConversationMessagesReadOptions | 'invalid-cursor' — readPageParams first ('invalid-cursor' passes through, a page result gives { mode: 'page', ...page }), then window=all → { mode: 'all' }, then an integer limit → { mode: 'latest', limit } clamped to [1, CONVERSATION_PAGE_MAX_LIMIT], else { mode: 'window' }. Add exported selectNewest(input, limit, transcript?) after selectInitialWindow (takeNewest with { maxRows: limit, maxBytes: CONVERSATION_WINDOW_MAX_BYTES }, windowOf, the historyStartOffset > 0 → hasOlder/bounded rule, splitSorted(taken), no pinned open tools). Do not change readPageParams or selectInitialWindow. Add the PRD's readMessagesQuery and selectNewest tests to window.test.ts."
+        },
+        "items": [
+          {
+            "id": "window-latest-selector.ac1",
+            "title": "readMessagesQuery returns page mode for before=<valid>&limit=5&window=all, 'invalid-cursor' for before=garbage, and { mode: 'all' } for window=all&limit=5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-latest-selector.ac2",
+            "title": "readMessagesQuery returns { mode: 'latest', limit: 5 } for limit=5, clamps limit=0 to 1 and limit=999 to 200, and defaults to { mode: 'window' } for limit=abc and for empty params",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-latest-selector.ac3",
+            "title": "Given 20 messages, selectNewest(input, 5) returns m15–m19 in chronological order with an empty workLog, window.hasOlder true, and window.cursor equal to the encoded key of m15; selectPageBefore with that cursor and limit 5 returns m10–m14",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-latest-selector.ac4",
+            "title": "Given an open tool call older than the newest 5 rows, selectNewest excludes it while selectInitialWindow with a 5-row budget includes it; historyStartOffset > 0 produces hasOlder true and bounded true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "messages-route-latest-mode",
+        "title": "The messages route returns the newest N rows for ?limit=N without before",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T15:06:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6469",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/conversations.ts",
+            "src/lib/overdeck/conversation-reads.ts",
+            "src/lib/overdeck/__tests__/conversation-messages-read-by-id.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-messages-read-by-id.test.ts src/dashboard/server/services/conversation/__tests__/window.test.ts",
+            "npm run lint:changed",
+            "wc -l src/lib/overdeck/conversation-reads.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass including the latest-mode case",
+            "lint:changed exits 0",
+            "conversation-reads.ts is at most 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In conversation-reads.ts delete the local ConversationMessagesReadOptions type and add `export type { ConversationMessagesReadOptions } from '../../dashboard/server/services/conversation/window.js';`, importing the type and selectNewest in the existing window.js import; make the rows assignment use selectNewest(parsed, options.limit, transcriptIdOf(await stat(sessionFile))) for mode 'latest' (other response fields as in window mode). In routes/conversations.ts getConversationMessagesRoute replace the readPageParams/options lines with `const options = readMessagesQuery(searchParams); if (options === 'invalid-cursor') return jsonResponse({ error: 'Invalid cursor' }, { status: 400 });`, switch the line-67 import to readMessagesQuery, and drop now-unused imports. Add the latest-mode test to conversation-messages-read-by-id.test.ts as the PRD gives it."
+        },
+        "items": [
+          {
+            "id": "messages-route-latest-mode.ac1",
+            "title": "Given a conversation with 20 messages, when read by numeric id with { mode: 'latest', limit: 5 }, then it returns exactly the newest 5 messages in chronological order, a non-empty window.cursor, and window.hasOlder true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messages-route-latest-mode.ac2",
+            "title": "A follow-up { mode: 'page', before: <decoded cursor>, limit: 5 } read returns the next 5 older messages with no overlap",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messages-route-latest-mode.ac3",
+            "title": "A { mode: 'window' } read of the same conversation still returns all 20 messages, so a read without limit preserves today's output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messages-route-latest-mode.ac4",
+            "title": "getConversationMessagesRoute routes its query through one readMessagesQuery call and returns HTTP 400 { error: 'Invalid cursor' } for an undecodable before; conversation-reads.ts stays at or under 1000 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "read-conversation-tool",
+        "title": "read_conversation states its accepted forms, caps limit at 200, and explains a 404",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T15:06:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6469",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-read.ts",
+            "tests/unit/lib/mcp/tools-read.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-read.test.ts tests/unit/lib/mcp/tool-annotations.test.ts tests/unit/lib/mcp/visibility.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tools-read.test.ts passes its four PAN-6469 cases and the existing read_conversation case",
+            "tool-annotations.test.ts and visibility.test.ts still pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In src/lib/mcp/tools-read.ts add errorResult to the ./tool.js import and a READ_CONVERSATION_FORMS constant naming the three forms (conversation name as list_conversations returns it, the numeric id from a /conv/<id> dashboard link, @<machine>/<name>). Set the description (chronological order, limit = newest N rows on the first read, a row is one message or one run of tool calls), the conversation and limit schema descriptions, and limit maximum 200 exactly as the PRD gives them; validate limit with optionalInteger(args, 'limit', 1, 200, undefined). When the route answers 404, return errorResult(`HTTP 404: <route error> (looked up \"<value>\"). <READ_CONVERSATION_FORMS>`); every other status goes through routeResult unchanged. Add the four PAN-6469 tests to tests/unit/lib/mcp/tools-read.test.ts."
+        },
+        "items": [
+          {
+            "id": "read-conversation-tool.ac1",
+            "title": "Given { conversation: '4792', limit: 5 }, the tool requests GET /api/conversations/4792/messages?limit=5 and returns that route body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-conversation-tool.ac2",
+            "title": "Given a 404 route answer, the tool returns isError true with text containing 'numeric id', '/conv/<id>' and '@<machine>/<name>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-conversation-tool.ac3",
+            "title": "Given limit 201, the tool rejects the call with an argument error and makes no dashboard request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-conversation-tool.ac4",
+            "title": "A tools-read.test.ts case reads read_conversation from READ_TOOLS and passes when inputSchema.properties.limit.maximum is 200, the conversation property description contains '/conv/<id>', and the description contains 'first read'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-read-conversation",
+        "title": "Document id lookup and first-page limit in the MCP and dashboard docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:06:17Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6469",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/mcp.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6469.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'read_conversation' configuration/mcp.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "the read_conversation row names the /conv/<id> numeric id and limit 1 to 200 on the first read"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Replace the read_conversation row in configuration/mcp.mdx (line 36) with the PRD's text (chronological order; a row is one message or one run of tool calls); add the numeric-id sentence to the linked-machines bullet near line 1131; update the docs/DASHBOARD-ARCHITECTURE.md messages-route bullet (around lines 891-902) for the name → numeric id → UUID lookup order and the ?limit=<n>-without-before latest mode (clamped [1, 200], no pinned open tools, window=all ignores limit); add changelog.d/pan-6469.md with the PRD's #### Fixed entry."
+        },
+        "items": [
+          {
+            "id": "docs-read-conversation.ac1",
+            "title": "The read_conversation row in configuration/mcp.mdx contains the /conv/<id> numeric id form, @<machine>/<name>, 'chronological order', and limit 1 to 200 returning the newest rows on the first read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-read-conversation.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the lookup order (stored name, then numeric id, then Claude session UUID) and the rule that ?limit=<n> without before returns the newest n rows clamped to [1, 200]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-read-conversation.ac3",
+            "title": "changelog.d/pan-6469.md contains one #### Fixed bullet linking issue 6469, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "messages-read-by-id",
+        "to": "messages-route-latest-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "window-latest-selector",
+        "to": "messages-route-latest-mode",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-12-PAN-6469-agents-can-read-another-conversation-using-the-number-in-its-dashboard-link.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

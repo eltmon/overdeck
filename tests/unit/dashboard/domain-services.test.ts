@@ -17,6 +17,8 @@ import {
   EventStoreService,
   EventStoreServiceShape,
   mapDomainEventToDetailed,
+  shouldRefreshSessionContext,
+  startCheckpointCaptureOnActivity,
 } from '../../../src/dashboard/server/services/domain-services.js';
 import { captureCheckpoint } from '../../../src/lib/checkpoint/checkpoint-manager.js';
 import { mkdtemp, rm } from 'fs/promises';
@@ -319,5 +321,89 @@ describe('checkpointCaptureTarget', () => {
       warnSpy.mockRestore();
       await rm(workspace, { recursive: true, force: true });
     }
+  });
+});
+
+// ─── shouldRefreshSessionContext (PAN-6439) ───────────────────────────────────
+
+describe('shouldRefreshSessionContext', () => {
+  it('ignores high-frequency events that change nothing the briefing renders', () => {
+    for (const type of [
+      'agent.activity_changed',
+      'agent.output_received',
+      'agent.thinking_started',
+      'agent.live_figures_changed',
+      'agent.enrichment_changed',
+      'issues.delta',
+      'cost.event_recorded',
+    ]) {
+      expect(shouldRefreshSessionContext(type), type).toBe(false);
+    }
+  });
+
+  it('refreshes on agent status, pane liveness and workspace status changes', () => {
+    for (const type of [
+      'agent.status_changed',
+      'agent.heartbeat_dead',
+      'planning.started',
+      'backend_pane.changed',
+      'memory.status_updated',
+      'workspace.deleted',
+      'workspace.destroyed',
+      'workspace.aborted',
+    ]) {
+      expect(shouldRefreshSessionContext(type), type).toBe(true);
+    }
+  });
+});
+
+// ─── startCheckpointCaptureOnActivity (PAN-6439) ──────────────────────────────
+
+describe('startCheckpointCaptureOnActivity', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('looks the agent up in memory once per agent per 10 s', async () => {
+    type Listener = (event: import('../../../src/dashboard/server/event-store.js').StoredEvent) => void;
+    let listener: Listener | null = null;
+    const unsubscribe = vi.fn();
+    const store = {
+      subscribe: (next: Listener) => {
+        listener = next;
+        return unsubscribe;
+      },
+      appendAsync: vi.fn(async () => 0),
+    };
+    const getAgentById = vi.fn(async (_agentId: string) => null);
+    const fire = () => listener?.({
+      type: 'agent.activity_changed',
+      sequence: 1,
+      timestamp: new Date().toISOString(),
+      payload: { agentId: 'agent-pan-1' },
+    } as never);
+
+    const stop = startCheckpointCaptureOnActivity(store as never, getAgentById);
+    fire();
+    await Promise.resolve();
+    expect(getAgentById).toHaveBeenCalledTimes(1);
+    expect(getAgentById).toHaveBeenCalledWith('agent-pan-1');
+
+    fire();
+    await Promise.resolve();
+    expect(getAgentById).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(10_001);
+    fire();
+    await Promise.resolve();
+    expect(getAgentById).toHaveBeenCalledTimes(2);
+    expect(store.appendAsync).not.toHaveBeenCalled();
+
+    stop();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 });

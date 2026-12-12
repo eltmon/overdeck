@@ -712,11 +712,15 @@ door that does not exist; a real record read door would be a separate change.
     edit records. It returns `files`
     and honors `?file=`. The conversation diff routes live in
     `routes/conversation-diffs.ts`.
-- Global issue updates use `issues.delta`: complete changed rows at their original
-  array positions plus the resulting length. Initial/reconnect snapshots retain all
-  rows and descriptions. Shared reducers preserve order, removal, and arbitrary tracker
-  fields without repeatedly transmitting unchanged descriptions. These projections use
-  in-memory publication and never enter the durable event log.
+- Global issue updates use `issues.delta`, keyed by issue identifier (`identifier`,
+  else `id`; PAN-6439): `upserts` carries complete changed or new rows, `removed`
+  carries the keys of rows that left, `order` carries the full key order only when
+  the order changed, and `unkeyed` carries rows with no usable key (or a duplicate
+  key) at their index. One updated issue moving to the top sends one row plus the
+  key list, not the whole list. Initial/reconnect snapshots retain all rows and
+  descriptions. The shared reducer (`applyIssueDelta`) keeps unchanged rows' object
+  identity, and rows compare with a structural `deepEqual`, never `JSON.stringify`.
+  These projections use in-memory publication and never enter the durable event log.
 
 **Conversation loading and delivery:**
 - A `/conv/<id>` deep link loads that conversation directly, independently of the
@@ -889,17 +893,21 @@ door that does not exist; a real record read door would be a separate change.
   idle-settled groups with a live member whose transcript activity is newer
   than `settled_at`.
 - `GET /api/conversations/:name/messages` and `/message-locator` resolve registered
-  rows first. A name that is a bare Claude session UUID with no row (a Cmd-K hit on an
-  indexed transcript Overdeck never registered) falls back to an exact `<uuid>.jsonl`
-  lookup under `~/.claude/projects/` and is served read-only (no composer). `agent-*`
-  names never trigger a scan: work agents use `/api/agents/:id/conversation`, and
-  subagent hits open their parent conversation with `?agentId=<bare id>` (PAN-3982).
+  rows first: a stored name, then (PAN-6469) a numeric id — the `rowid` shown in a
+  `/conv/<id>` dashboard link — when no row has that string as its name. A name that is
+  a bare Claude session UUID with no row (a Cmd-K hit on an indexed transcript Overdeck
+  never registered) falls back to an exact `<uuid>.jsonl` lookup under
+  `~/.claude/projects/` and is served read-only (no composer). `agent-*` names never
+  trigger a scan: work agents use `/api/agents/:id/conversation`, and subagent hits open
+  their parent conversation with `?agentId=<bare id>` (PAN-3982).
   - Windowing and paging (PAN-4558): with no paging params the messages read returns the
     newest window and a `window` field. `?before=<cursor>&limit=<n>` returns the rows
     strictly older than the cursor (`limit` defaults to 75 and clamps to [1, 200]; a
     malformed cursor is HTTP 400 `{ "error": "Invalid cursor" }`) and combines with
-    `agentId`. `?window=all` returns the full, unprojected body with no `window`
-    (transcript export). `GET /api/conversations/:name/tool-body/:toolUseId`
+    `agentId`. `?limit=<n>` with no `before` (PAN-6469) returns the newest `n` rows
+    (clamped to [1, 200]) with no pinned open tools instead of the default window.
+    `?window=all` returns the full, unprojected body with no `window` (transcript
+    export), and ignores `limit`. `GET /api/conversations/:name/tool-body/:toolUseId`
     (`?agentId=` for a subagent) returns `{ entry }`, the full work entry, or 404
     `{ "error": "Tool entry not found" }`.
   - `GET /api/agents/:id/conversation` stays full without params (TerminalPanel,
@@ -4170,6 +4178,61 @@ per agent. PRD: `.pan/drafts/pan-6440.md`.
   an async `systemctl` MainPID on Linux, else the lowest PID in the process
   table whose args contain `tmux -L <socket>`. The sync
   `findManagedServerPid()` stays for CLI callers.
+
+## Main-thread load, part 5 (PAN-6439)
+
+The server rebuilt a full read-model snapshot on hot internal paths, resent
+the whole issue list when one issue moved, validated each event once per
+WebSocket subscriber, and wrote derived activity to SQLite twice. PRD:
+`.pan/drafts/pan-6439.md`.
+
+- **Read-model accessors** (`read-model.ts`): internal callers read
+  `getAgentSnapshots`, `getAgentById`, `getAgentIssueLookup` (the same `Map`
+  until `agentsById` changes), `getBriefingSnapshot` and
+  `getDetailedActivity`. They read the in-memory state only. Only the
+  `getSnapshot` RPC (initial connect, reconnect) builds a full snapshot.
+  `readAgentSnapshots()` (Needs-you, Live Activity), the checkpoint handler
+  and `subscribeIssueEvents` use the accessors. Pane trust no longer needs a
+  snapshot: the inventory listener, the first finished inventory read and
+  every accessor read mark it, and while the inventory is degraded an
+  accessor read starts a non-awaited, TTL-gated `getBackendPanes()` so a
+  dashboard with no browser attached still recovers.
+- **Live briefing**: the session-context writer refreshes only on
+  `agent.created`, `agent.started`, `agent.stopped`, `agent.status_changed`,
+  `agent.heartbeat_dead`, `planning.started`, `backend_pane.changed`,
+  `backend_pane.removed` and `memory.status_updated`. It debounces 2 s and
+  writes at most 10 s after the first trigger of a burst (`maxWaitMs`).
+- **WebSocket validation**: `ws-rpc-event-filter.ts` broadcast-filters and
+  schema-validates each emitted `StoredEvent` once for all subscribers (a
+  `WeakMap` per event object); a rejected event logs once. `replayEvents`
+  applies the same filter. `pipeline.journal` is a `DomainEvent` union member
+  but server-only: the dashboard streams never broadcast or replay it.
+- **Event store**: `withWorkspaceId` caches `issueId → workspaceId` per store
+  (a found id 30 s, "no workspace" 1 s, at most 2,048 entries; `workspace.*`
+  lifecycle events drop the entry). `emitOnly` copies payloads with
+  `toJsonSafe` (`json-safe.ts`, JSON semantics without a string round trip).
+  `appendAsync` batches writes over 25 ms (`ASYNC_FLUSH_WINDOW_MS`); a queue
+  of 100 flushes on the next microtask. Inside the window a synchronous
+  `append()` is written before an earlier `appendAsync()`.
+- **Detailed activity**: `activity.detailed` is in memory only
+  (`emitActivityDetailed` uses `emitOnly`, deferred one microtask). The
+  Detailed tab is empty after a restart and fills as events arrive; SSE
+  replay does not return it, though live SSE subscribers still get it.
+  `GET /api/activity/detailed` reads the read model, oldest-first. Boot
+  purges older persisted rows (and rows the deacon child, which cannot
+  `emitOnly`, wrote).
+- **Backend panes**: `BackendPaneCache.apply()` returns the panes it changed,
+  and the Herdr stream publishes exactly those, with no map copies and no
+  JSON diff. TTL refreshes compare panes with `panesEqual`.
+- **Terminal backpressure** (`pty-hub.ts`): a client more than
+  `PTY_WS_HIGH_WATER_BYTES` (8 MiB) behind — socket buffer plus the next
+  frame, output queued while it loads its snapshot, or both at the ready
+  handoff — is closed, and `XTerminal` reconnects with a fresh snapshot. The
+  queued output merges at its chunk cap instead of dropping chunks.
+  `OVERDECK_PTY_DIAG=1` turns on per-PTY throughput logging.
+- **Stale tabs**: a tab running the previous bundle cannot decode the new
+  `issues.delta` shape; its live updates stall until the operator clicks
+  Reload on the new-build banner.
 
 ## Work dock (PAN-5289)
 

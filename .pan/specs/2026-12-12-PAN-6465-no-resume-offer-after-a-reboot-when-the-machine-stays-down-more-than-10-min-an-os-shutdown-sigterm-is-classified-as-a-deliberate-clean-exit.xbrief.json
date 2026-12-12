@@ -1,0 +1,431 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T14:49:36Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6465: No resume offer after a reboot when the machine stays down more than 10 min: an OS-shutdown SIGTERM is classified as a deliberate clean exit",
+    "updated": "2026-12-12T14:56:47.857Z"
+  },
+  "plan": {
+    "id": "pan-6465",
+    "title": "No resume offer after a reboot when the machine stays down more than 10 min: an OS-shutdown SIGTERM is classified as a deliberate clean exit",
+    "status": "running",
+    "uid": "f6cf4233-301e-49bd-9fe1-c5608ec686f8",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-12T14:49:36Z",
+    "updated": "2026-12-12T14:56:47.857Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6465",
+        "label": "PAN-6465",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6465.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "restart-recovery",
+      "dashboard",
+      "run-marker",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "classifyPreviousRun (src/dashboard/server/services/restart-recovery/run-marker.ts) treats a clean stamp more than 10 minutes before a host reboot as a deliberate stop and offers nothing. An OS shutdown also stamps cleanExitAt (SIGTERM from systemd), so when the machine stays frozen or off for more than 10 minutes before the next boot, the sessions the shutdown stopped are never offered. On 2026-12-12 this lost the offer for 23 conversations.",
+      "Proposal": "Record why the run ended. Every Overdeck stop door reaches stopDashboardBody (src/lib/platform-lifecycle.ts), which now writes <OVERDECK_HOME>/dashboard-stop-intent.json just before its first SIGTERM. The dashboard's synchronous clean stamp reads that intent and writes cleanExitCause 'operator' when a fresh intent covers this run (requestedAt >= run startedAt and at most 60 s old), else 'signal'. classifyPreviousRun returns host-rebooted (endedAtMs = stamp, windowEndMs = stamp + ACTIVITY_SLACK_MS) for a 'signal' stamp more than 10 minutes before a reboot; operator and legacy markers keep today's verdicts. Full detail, before/after code and tests: .pan/drafts/PAN-6465.md.",
+      "NonGoals": "- No systemctl is-system-running probe or any child process in the signal handler\n- No change to the <=10-minute reboot branch or its window (ends at the new boot) for any cause\n- No change to candidates.ts, offer-store.ts, the Restart recovery dialog, HTTP routes or @overdeck/contracts\n- No change to main.ts's signal handler (it still calls stampDashboardRunCleanExit() with no arguments)\n- No run-marker version bump; markers stay version 1\n- No stop intent for pan restart --full's failed-health stop() of a just-spawned dashboard, supervisor port eviction, pan dev Ctrl-C, or manual kill/systemctl stop; those stay 'signal'\n- No change to how pan shutdown seeds its own offer from shutdown.json"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Stop doors write a separate intent file (dashboard-stop-intent.json) instead of writing cleanExitCause into dashboard-run.json directly.",
+        "rationale": "The dashboard heartbeat rewrites dashboard-run.json from its in-memory copy and would erase a field another process wrote; folding the cause in at stamp time keeps the marker the only thing the next boot reads."
+      },
+      {
+        "summary": "The intent is matched by time, not pid: requestedAt >= the run's startedAt and at most 60 s before the stamp (1 s skew allowance).",
+        "rationale": "Under pan dev the door SIGTERMs the dev supervisor pid, not the dashboard; the startedAt check rejects an intent from a pan restart that stopped the previous run."
+      },
+      {
+        "summary": "Any missing, unreadable or malformed intent gives cause 'signal'.",
+        "rationale": "A spurious offer costs one Dismiss; a missed offer loses the operator's sessions, which is this bug."
+      },
+      {
+        "summary": "The existing <=10-minute branch stays first for every cause; only a 'signal' stamp more than 10 minutes before the reboot changes verdict.",
+        "rationale": "Keeps the common quick-reboot path and its PAN-5803 tests exactly as they are, including 'pan down then reboot 2 minutes later' offering the conversations pan down left running; the issue's acceptance criteria concern the >10-minute case."
+      },
+      {
+        "summary": "Skip the issue's alternative systemctl is-system-running check.",
+        "rationale": "The issue offers it as an 'or'; it needs a synchronous child process in the signal handler, which the no-execSync dashboard rule forbids, and the intent rule already classifies an OS shutdown as 'signal'."
+      },
+      {
+        "summary": "The issue's 'dashboard stop route' is the supervisor's restart-dashboard route; it is covered through stopDashboardBody.",
+        "rationale": "No HTTP route in the dashboard stops the dashboard; src/supervisor/server.ts restart-dashboard spawns pan restart, which calls stopDashboardBody."
+      },
+      {
+        "summary": "Docs go to docs/TERMINAL-BACKENDS.md section 5 and reference/troubleshooting.mdx, not docs/DASHBOARD-ARCHITECTURE.md.",
+        "rationale": "The issue says 'or wherever PAN-5803 is documented'; the verdict rules live in docs/TERMINAL-BACKENDS.md lines 246-257."
+      }
+    ],
+    "items": [
+      {
+        "id": "stop-intent-module",
+        "title": "Add the dashboard stop-intent module (path, atomic write, parse, coverage rule)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6465",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "stop-door-writes-intent",
+            "stamp-records-cause"
+          ],
+          "files_scope": [
+            "src/lib/dashboard-stop-intent.ts",
+            "tests/unit/lib/dashboard-stop-intent.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/dashboard-stop-intent.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "dashboard-stop-intent.test.ts passes (4+ cases)",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/dashboard-stop-intent.ts exactly as PRD WI-1 specifies: DASHBOARD_STOP_INTENT_FRESH_MS = 60_000; interface DashboardStopIntent { version: 1; requestedAt: string; requesterPid: number; targetPids: number[] }; dashboardStopIntentPath() = join(getOverdeckHome(), 'dashboard-stop-intent.json') (getOverdeckHome from ./paths.js, never the import-time OVERDECK_HOME constant); async writeDashboardStopIntent(targetPids, nowMs = Date.now()) that mkdirs the parent, writes JSON to `${path}.${process.pid}.tmp` and renames it, catching every error with one console.warn (never rejects); parseDashboardStopIntent(text) returning null for bad JSON, version !== 1, non-ISO requestedAt, non-number requesterPid or a non-number targetPids entry; stopIntentCoversRun(intent, { startedAtMs, nowMs }) = intent !== null && requestedMs >= startedAtMs && nowMs - requestedMs <= 60_000 && requestedMs <= nowMs + 1_000. Add tests/unit/lib/dashboard-stop-intent.test.ts with the four cases in PRD WI-1 (round trip, write failure resolves and warns, parse rejections, coverage rule). Use explicit nowMs values; no real timers."
+        },
+        "items": [
+          {
+            "id": "stop-intent-module.ac1",
+            "title": "Given writeDashboardStopIntent([42], T), parseDashboardStopIntent of the written file returns { version: 1, requestedAt: iso(T), requesterPid: process.pid, targetPids: [42] }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-intent-module.ac2",
+            "title": "When the parent directory cannot be created, writeDashboardStopIntent resolves without throwing and logs one warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-intent-module.ac3",
+            "title": "parseDashboardStopIntent returns null for 'not json', version 2, requestedAt 'soon' and targetPids ['x']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-intent-module.ac4",
+            "title": "stopIntentCoversRun returns true for an intent 2 s old written after the run started, and false for null, an intent older than the run's start, or one 61 s old",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stop-door-writes-intent",
+        "title": "stopDashboardBody writes the stop intent before its first SIGTERM",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6465",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/platform-lifecycle.ts",
+            "tests/unit/lib/platform-lifecycle.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/platform-lifecycle.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "platform-lifecycle.test.ts passes including the new 'stopDashboard stop intent (PAN-6465)' describe block",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/platform-lifecycle.ts add an optional `writeStopIntent?: (targetPids: readonly number[]) => Promise<void>` to DashboardStopOptions (line ~126). In stopDashboardBody (line ~381) resolve `const writeStopIntent = opts.writeStopIntent ?? writeDashboardStopIntent` (import from ./dashboard-stop-intent.js) and `await writeStopIntent([dev.pid])` immediately before `killPidsSync([dev.pid], 'SIGTERM')` in the dev-supervisor branch, and `await writeStopIntent([...allPids])` immediately before `killPidsSync([...allPids], 'SIGTERM')` (after the `allPids.size === 0` early return, so nothing is written when no pid holds the ports). Do not write before SIGKILL escalations. Leave restartDashboardBody unchanged (it gets the default writer). Add a one-line comment naming PAN-6465. Add the three tests from PRD WI-2 in tests/unit/lib/platform-lifecycle.test.ts under describe('stopDashboard stop intent (PAN-6465)'), mocking process.kill like the existing 'stopDashboard pid death verification' tests and recording call order in one array."
+        },
+        "items": [
+          {
+            "id": "stop-door-writes-intent.ac1",
+            "title": "Given port owners [9201], stopDashboard calls writeStopIntent([9201]) and the call is recorded before process.kill(9201, 'SIGTERM')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-door-writes-intent.ac2",
+            "title": "When no pid holds the dashboard ports, stopDashboard returns without calling writeStopIntent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-door-writes-intent.ac3",
+            "title": "With the default writer under the test OVERDECK_HOME, stopDashboard resolves and dashboard-stop-intent.json exists afterwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stamp-records-cause",
+        "title": "The clean stamp records cleanExitCause from the stop intent",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6465",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/restart-recovery/run-marker.ts",
+            "src/dashboard/server/services/restart-recovery/__tests__/run-marker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/restart-recovery/__tests__/run-marker.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "run-marker.test.ts passes including the new cause tests",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "In run-marker.ts (PRD WI-3): add `export type CleanExitCause = 'operator' | 'signal'` and optional `cleanExitCause?: CleanExitCause` on DashboardRunMarker (version stays 1). Add `stopIntentPath: () => string` to RunMarkerDeps with default dashboardStopIntentPath (import from ../../../../lib/dashboard-stop-intent.js). In parseRunMarker include cleanExitCause only when it is 'operator' or 'signal' and cleanExitAt !== null; otherwise omit the key entirely (never undefined/null, never reject the marker). In stampDashboardRunCleanExit compute nowMs once and write `cleanExitCause: readCleanExitCause(deps, Date.parse(owned.startedAt), nowMs)` alongside cleanExitAt, where the private helper reads the intent with deps.readFileSync(deps.stopIntentPath()), parses it, applies stopIntentCoversRun, and returns 'signal' on any throw. Keep the stamp fully synchronous; start no child process. Add a header paragraph naming PAN-6465 and the intent file. Do not touch main.ts. In run-marker.test.ts add stopIntentPath to the deps() helper and the five test groups listed in PRD WI-3."
+        },
+        "items": [
+          {
+            "id": "stamp-records-cause.ac1",
+            "title": "Given no intent file, stampDashboardRunCleanExit writes cleanExitCause 'signal' next to cleanExitAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stamp-records-cause.ac2",
+            "title": "Given an intent written 2 s before the stamp and after the run's startedAt, the stamp records cleanExitCause 'operator'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stamp-records-cause.ac3",
+            "title": "Given an intent older than the run's startedAt, 61 s old, or malformed, the stamp records cleanExitCause 'signal'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stamp-records-cause.ac4",
+            "title": "parseRunMarker returns a legacy marker without the field equal to itself, preserves cleanExitCause 'signal', and drops 'bogus' while still returning the marker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "classify-signal-cause",
+        "title": "classifyPreviousRun returns host-rebooted for a signal stamp more than 10 minutes before a reboot",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6465",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/restart-recovery/run-marker.ts",
+            "src/dashboard/server/services/restart-recovery/__tests__/run-marker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/restart-recovery/__tests__/run-marker.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "run-marker.test.ts passes including the six new classifyPreviousRun cases",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "In classifyPreviousRun (run-marker.ts ~line 174), inside `if (rebooted)`, keep the `cleanMs === null` branch and the `hostBootMs - cleanMs <= CLEAN_EXIT_REBOOT_GAP_MS` branch exactly as they are and in that order; after them add `if (previous.cleanExitCause === 'signal') return { unclean: true, reason: 'host-rebooted', endedAtMs: cleanMs, windowEndMs: cleanMs + ACTIVITY_SLACK_MS };` before the final clean-exit return, with a two-line PAN-6465 comment. Do not change the same-boot logic. Rewrite the reboot bullet of the docblock as PRD WI-4 states. Add the six classifyPreviousRun tests from PRD WI-4 (signal/operator/legacy at 27 min, signal at 2 min, signal same boot, and startDashboardRunMarker end to end with an on-disk signal marker)."
+        },
+        "items": [
+          {
+            "id": "classify-signal-cause.ac1",
+            "title": "Given a signal stamp 27 min before the new boot, classifyPreviousRun returns host-rebooted with endedAtMs = stamp and windowEndMs = stamp + 90_000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "classify-signal-cause.ac2",
+            "title": "Given an operator stamp or a legacy stamp without the cause 27 min before the new boot, classifyPreviousRun returns clean-exit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "classify-signal-cause.ac3",
+            "title": "Given a signal stamp 2 min before the new boot, the verdict preserves today's window ending at the new boot; given a signal stamp on the same host boot, it returns clean-exit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "classify-signal-cause.ac4",
+            "title": "When startDashboardRunMarker reads an on-disk marker with a signal stamp 27 min before hostBootMs(), it returns the host-rebooted verdict",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the clean-exit cause and stop intent; add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6465",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TERMINAL-BACKENDS.md",
+            "reference/troubleshooting.mdx",
+            "changelog.d/pan-6465.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs accepts changelog.d/pan-6465.md and the edited pages",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-5 word for word in substance: (1) docs/TERMINAL-BACKENDS.md section '5. **Unclean restart (PAN-5803).**' (lines ~246-257): name cleanExitCause and <OVERDECK_HOME>/dashboard-stop-intent.json in the first paragraph (operator = a stop door wrote the intent for this run within 60 s of the stamp; signal otherwise, such as an OS shutdown); change the clean-exit bullet to require an operator or missing (pre-PAN-6465) cause for the >10-minute case; extend the host-rebooted bullet with the signal-at-any-gap rule and its window ending 90 s after the stamp. (2) reference/troubleshooting.mdx '### After a crash or reboot, nothing came back': add the sentence from WI-5. (3) Create changelog.d/pan-6465.md with exactly one '#### Fixed' section and the bullet from WI-5 (follow changelog.d/README.md; no em dashes needed)."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/TERMINAL-BACKENDS.md section 5 contains 'cleanExitCause' and 'dashboard-stop-intent.json' and states that a signal stamp gives host-rebooted at any gap",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "reference/troubleshooting.mdx states that a shutdown followed by a long power-off still shows the offer and that pan down, pan restart or pan reload more than 10 minutes before a reboot shows none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-6465.md contains one '#### Fixed' section with one bullet linking issue #6465, and npm run lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "stop-intent-module",
+        "to": "stop-door-writes-intent",
+        "type": "blocks"
+      },
+      {
+        "from": "stop-intent-module",
+        "to": "stamp-records-cause",
+        "type": "blocks"
+      },
+      {
+        "from": "stamp-records-cause",
+        "to": "classify-signal-cause",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-12-PAN-6465-no-resume-offer-after-a-reboot-when-the-machine-stays-down-more-than-10-min-an-os-shutdown-sigterm-is-classified-as-a-deliberate-clean-exit.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

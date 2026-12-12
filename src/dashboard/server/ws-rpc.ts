@@ -8,18 +8,19 @@ import { readPrimeAgentSessionFile } from '../../lib/runtimes/storage/prime-agen
  * are implemented via TerminalService (dual-runtime PTY, B20).
  */
 
-import { Effect, Layer, Queue, Schedule, Schema, Scope, Stream } from 'effect';
+import { Effect, Layer, Queue, Schedule, Scope, Stream } from 'effect';
 import { existsSync, watch as fsWatch } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { RpcSerialization, RpcServer } from 'effect/unstable/rpc';
-import { DomainEvent as DomainEventSchema, isAgentSessionName, PanRpcGroup, PanRpcError, WS_METHODS } from '@overdeck/contracts';
+import { isAgentSessionName, PanRpcGroup, PanRpcError, WS_METHODS } from '@overdeck/contracts';
 import { PanOpen } from './services/open.js';
 import { uiCommandStream } from './services/ui-commands.js';
 import { EventStoreService } from './services/domain-services.js';
-import { ReadModelService, type ReadModelServiceShape } from './read-model.js';
+import { ReadModelService } from './read-model.js';
 import { TerminalService } from './services/terminal-service.js';
-import { shouldBroadcastDashboardEvent, streamAgentOutput } from './services/agent-output-stream.js';
+import { streamAgentOutput } from './services/agent-output-stream.js';
+import { validateBroadcastDomainEvent } from './ws-rpc-event-filter.js';
 import type { LegacyConversation } from '../../lib/overdeck/conversations.js';
 import type { ParseResult } from './services/conversation-service.js';
 import {
@@ -65,30 +66,6 @@ export { streamResolvedFullParseSnapshots } from './services/full-parse-stream.j
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function storedToDomainEvent(stored: StoredEvent): DomainEvent {
-  return {
-    type: stored.type,
-    sequence: stored.sequence,
-    timestamp: stored.timestamp,
-    payload: stored.payload,
-  } as DomainEvent;
-}
-
-// An event whose type/shape is missing from the contracts DomainEvent union
-// must never reach RPC stream encoding — one bad event fails the encode and
-// kills the subscription stream (merged heartbeats included) for every client,
-// wedging the dashboard in a permanent "Reconnecting…" loop (same failure
-// class as PAN-2225). Validate at the boundary: drop loudly instead.
-const isKnownDomainEvent = Schema.is(DomainEventSchema);
-function passesDomainEventSchema(event: unknown): event is DomainEvent {
-  if (isKnownDomainEvent(event)) return true;
-  const candidate = event as { type?: unknown; sequence?: unknown };
-  console.error(
-    `[ws-rpc] dropping domain event that fails DomainEvent schema validation — add it to the contracts union: type=${String(candidate.type)} seq=${String(candidate.sequence)}`,
-  );
-  return false;
-}
-
 function createSystemHeartbeatEvent(): SystemHeartbeatEvent {
   const ts = Date.now();
   return {
@@ -103,11 +80,6 @@ function normalizedIssueId(value: unknown) {
 }
 
 type AgentIssueLookup = ReadonlyMap<string, string>;
-
-type AgentIssueRecord = {
-  id?: unknown;
-  issueId?: unknown;
-};
 
 export function conversationDiscoveringStream(): Stream.Stream<ConversationEvent> {
   return Stream.succeed({ kind: 'discovering' } as ConversationEvent).pipe(
@@ -295,37 +267,6 @@ export function streamSyntheticAgentTranscript(
     }),
   );
   return Stream.concat(Stream.succeed({ kind: 'discovering' } as ConversationEvent), resolved);
-}
-
-function buildAgentIssueLookup(agents: readonly AgentIssueRecord[]): AgentIssueLookup {
-  const lookup = new Map<string, string>();
-  for (const agent of agents) {
-    const agentId = normalizedIssueId(agent.id);
-    const issueId = normalizedIssueId(agent.issueId);
-    if (agentId && issueId) lookup.set(agentId, issueId);
-  }
-  return lookup;
-}
-
-// ─── Shared agent-issue lookup cache for subscribeIssueEvents ─────────────────
-// Caches the lookup across all issue-event subscribers to avoid N× rebuilds
-// per event when N drawers are open. Refreshes on TTL expiry or agent events.
-const SHARED_AGENT_LOOKUP_TTL_MS = 500;
-let sharedAgentLookup: AgentIssueLookup = new Map();
-let sharedAgentLookupTimestamp = 0;
-
-function getCachedAgentIssueLookup(readModel: ReadModelServiceShape): Effect.Effect<AgentIssueLookup> {
-  const now = Date.now();
-  if (now - sharedAgentLookupTimestamp < SHARED_AGENT_LOOKUP_TTL_MS) {
-    return Effect.succeed(sharedAgentLookup);
-  }
-  return readModel.getSnapshot.pipe(
-    Effect.map((snapshot) => {
-      sharedAgentLookup = buildAgentIssueLookup(snapshot.agents);
-      sharedAgentLookupTimestamp = now;
-      return sharedAgentLookup;
-    }),
-  );
 }
 
 function recordMatchesIssue(record: unknown, issueId: string, agentIssueLookup: AgentIssueLookup = new Map()) {
@@ -711,9 +652,8 @@ const PanRpcLayer = PanRpcGroup.toLayer(
           Stream.map(createSystemHeartbeatEvent),
         );
         return eventStore.streamEvents.pipe(
-          Stream.filter(shouldBroadcastDashboardEvent),
-          Stream.map(storedToDomainEvent),
-          Stream.filter(passesDomainEventSchema),
+          Stream.map((stored) => validateBroadcastDomainEvent(stored)),
+          Stream.filter((event): event is DomainEvent => event !== null),
           Stream.merge(heartbeats),
         );
       },
@@ -733,11 +673,10 @@ const PanRpcLayer = PanRpcGroup.toLayer(
           .then(({ getSharedIssueService }) => getSharedIssueService().backfillIssue(input.issueId))
           .catch(() => {});
         return eventStore.streamEvents.pipe(
-          Stream.filter(shouldBroadcastDashboardEvent),
-          Stream.map(storedToDomainEvent),
-          Stream.filter(passesDomainEventSchema),
+          Stream.map((stored) => validateBroadcastDomainEvent(stored)),
+          Stream.filter((event): event is DomainEvent => event !== null),
           Stream.mapEffect((event) =>
-            getCachedAgentIssueLookup(readModel).pipe(
+            readModel.getAgentIssueLookup.pipe(
               Effect.map((lookup) => filterDomainEventForIssue(event, input.issueId, lookup)),
             ),
           ),
@@ -776,7 +715,7 @@ const PanRpcLayer = PanRpcGroup.toLayer(
       // ── replayEvents ─────────────────────────────────────────────────────────
       [WS_METHODS.replayEvents]: (input) =>
         eventStore.readFromBounded(input.fromSequence).pipe(
-          Effect.map((bounded) => (bounded.tooFarBehind ? { tooFarBehind: true as const } : bounded.events.map(storedToDomainEvent).filter(passesDomainEventSchema))),
+          Effect.map((bounded) => (bounded.tooFarBehind ? { tooFarBehind: true as const } : bounded.events.map((stored) => validateBroadcastDomainEvent(stored)).filter((event): event is DomainEvent => event !== null))),
           Effect.mapError(
             (cause) =>
               new PanRpcError({

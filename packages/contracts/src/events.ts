@@ -792,6 +792,19 @@ export const PipelineVerificationFailedEvent = Schema.Struct({
 })
 export type PipelineVerificationFailedEvent = typeof PipelineVerificationFailedEvent.Type
 
+/** A pipeline-journal entry projected into the event stream (server-only; never broadcast to the dashboard, PAN-6439). */
+export const PipelineJournalEvent = Schema.Struct({
+  type: Schema.Literal("pipeline.journal"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({
+    issueId: IssueId,
+    workspaceId: Schema.optional(Schema.String),
+    entry: Schema.Unknown,
+  }),
+})
+export type PipelineJournalEvent = typeof PipelineJournalEvent.Type
+
 /** New — issue lifecycle transition (single source: IssueLifecycle.transitionTo).
  * `state` stays an open string so new server-side lifecycle states can never
  * poison the domain-event stream (the failure mode behind this event's addition). */
@@ -1103,14 +1116,20 @@ export const IssuesSnapshotEvent = Schema.Struct({
 })
 export type IssuesSnapshotEvent = typeof IssuesSnapshotEvent.Type
 
-/** Complete changed rows since the initial snapshot; preserves tracker ordering. */
+/**
+ * Complete changed rows since the initial snapshot, keyed by issue identifier
+ * (PAN-6439): upserts, removed keys, the key order when it changed, and rows
+ * with no usable key at their index. Preserves tracker ordering.
+ */
 export const IssuesDeltaEvent = Schema.Struct({
   type: Schema.Literal("issues.delta"),
   sequence: SequenceNumber,
   timestamp: Schema.String,
   payload: Schema.Struct({
-    length: Schema.Number,
-    changes: Schema.Array(Schema.Struct({ index: Schema.Number, issue: Schema.Unknown })),
+    upserts: Schema.Array(Schema.Unknown),
+    removed: Schema.Array(Schema.String),
+    order: Schema.optional(Schema.Array(Schema.String)),
+    unkeyed: Schema.optional(Schema.Array(Schema.Struct({ index: Schema.Number, issue: Schema.Unknown }))),
   }),
 })
 export type IssuesDeltaEvent = typeof IssuesDeltaEvent.Type
@@ -1668,6 +1687,7 @@ export const DomainEvent = Schema.Union([
   PipelineTestCompletedEvent,
   PipelineVerificationStartedEvent,
   PipelineVerificationFailedEvent,
+  PipelineJournalEvent,
   IssueTransitionedEvent,
   OperatorInterventionEvent,
   LinearMcpAuthRequiredEvent,
