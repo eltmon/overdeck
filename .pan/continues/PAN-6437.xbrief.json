@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6437",
   "created": "2026-12-12T10:51:45.070Z",
-  "updated": "2026-12-12T11:12:02.206Z",
+  "updated": "2026-12-12T11:12:03.394Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,6 +150,11 @@
     "conversation-index-lane.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T11:12:02.206Z"
+    },
+    "watcher-worker-dispatch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6437",
+      "claimedAt": "2026-12-12T11:12:03.394Z"
     }
   }
 }
