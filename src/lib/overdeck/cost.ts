@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, type Stats } from 'node:fs';
 import { join } from 'node:path';
 
 import { Context, Effect, Layer, Schema } from 'effect';
@@ -20,7 +20,7 @@ import { parseOhmypiSessionCostResultSync } from '../cost-parsers/ohmypi-parser.
 import { getOverdeckHome } from '../paths.js';
 import { readLaunchEfforts } from '../session-history.js';
 import { deriveTieredAgentCostRole } from '../agents/tier-metrics.js';
-import { recordFileReconcileState } from '../costs/skip-cache.js';
+import { lookupFileReconcileState, recordFileReconcileState, resolveIncrementalOffset, type SkipVerdict } from '../costs/skip-cache.js';
 import { collectCodexCostEvents } from '../costs/codex-collector.js';
 import { collectPrimeAgentCostEvents } from '../costs/prime-agent-collector.js';
 import { collectGrokCostEvents } from '../costs/grok-collector.js';
@@ -741,7 +741,8 @@ export const CostWriterLive = Layer.effect(
             errors: collected.errors, earliestEventTs: r.earliestEventTs, latestEventTs: r.latestEventTs, warnings: [] };
         }
         const agentsDir = join(getOverdeckHome(), 'agents');
-        const agentNames = yield* Effect.sync(() => {
+        // PAN-6442: agentIds names the agent dirs to walk; global roots belong to unscoped sweeps.
+        const agentNames = opts?.agentIds ? [...opts.agentIds] : yield* Effect.sync(() => {
           if (!existsSync(agentsDir)) return [] as string[];
           return readdirSync(agentsDir, { withFileTypes: true })
             .filter(e => e.isDirectory())
@@ -766,6 +767,11 @@ export const CostWriterLive = Layer.effect(
             `[cost-reconcile] warning ${warning.file}: ${warning.reason} provider=${warning.provider ?? 'unknown'} model=${warning.model}`,
           );
         };
+        const recordVerdict = (file: string, st: Stats | null, verdict: SkipVerdict) => {
+          if (st && !opts?.dryRun) {
+            recordFileReconcileState({ path: file, mtimeMs: st.mtimeMs, size: st.size, verdict, inode: st.ino, byteOffset: st.size });
+          }
+        };
         const noteImportedRange = (earliest: string | null, latest: string | null) => {
           if (earliest != null && (earliestEventTs == null || earliest < earliestEventTs)) earliestEventTs = earliest;
           if (latest != null && (latestEventTs == null || latest > latestEventTs)) latestEventTs = latest;
@@ -786,7 +792,7 @@ export const CostWriterLive = Layer.effect(
           sessionType: 'ohmypi',
         }));
 
-        for (const extra of opts?.extraRootSpecs ?? []) {
+        for (const extra of opts?.agentIds ? [] : opts?.extraRootSpecs ?? []) {
           if (source === 'ohmypi' && extra.kind === 'ohmypi-global') {
             const encodedRoots = yield* Effect.sync(() => {
               if (!existsSync(extra.root)) return [] as ScanRoot[];
@@ -825,6 +831,13 @@ export const CostWriterLive = Layer.effect(
           for (const sessionFile of sessionFiles) {
             sessionsScanned++;
             if (source === 'ohmypi') {
+              const st = yield* Effect.sync(() => {
+                try { return statSync(sessionFile); } catch { return null; }
+              });
+              if (st && resolveIncrementalOffset(lookupFileReconcileState(sessionFile), st).unchanged) {
+                cacheSkipped++;
+                continue;
+              }
               const parsed = yield* Effect.sync(() => {
                 try {
                   return parseOhmypiSessionCostResultSync(sessionFile);
@@ -835,6 +848,7 @@ export const CostWriterLive = Layer.effect(
                 }
               });
               if (!parsed.ok) {
+                // No verdict: an unreadable file is retried on the next sweep.
                 markSkipped(sessionFile, parsed.reason ?? 'unreadable');
                 continue;
               }
@@ -842,6 +856,7 @@ export const CostWriterLive = Layer.effect(
               const events = parsed.usageEvents ?? [];
               if (events.length === 0) {
                 markSkipped(sessionFile, 'no-usage');
+                recordVerdict(sessionFile, st, 'no-usage');
                 continue;
               }
               const unpricedWarnings = parsed.unpricedModels ?? [];
@@ -880,6 +895,7 @@ export const CostWriterLive = Layer.effect(
               imported += r.inserted;
               duplicatesSkipped += r.duplicates;
               noteImportedRange(r.earliestEventTs, r.latestEventTs);
+              recordVerdict(sessionFile, st, unpricedWarnings.length ? 'unpriced-model' : 'imported');
               continue;
             }
 
