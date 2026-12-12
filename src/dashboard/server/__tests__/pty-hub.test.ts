@@ -5,8 +5,10 @@ import {
   addClientToHub,
   addHubListener,
   broadcastToHub,
+  maxClientBufferedAmount,
   notifyHubExit,
   notifyHubSize,
+  ptyDiagEnabled,
   removeClientFromHub,
   removeHubListener,
   setClientReady,
@@ -453,5 +455,21 @@ describe('terminal client backpressure (PAN-6439)', () => {
     expect(sent.startsWith('0,1,2,')).toBe(true);
     expect(sent.endsWith('4999,5000,')).toBe(true);
     expect(sent.split(',').length - 1).toBe(5_001);
+  });
+});
+
+// ── diagnostics gate (PAN-6439) ───────────────────────────────────────────────
+
+describe('PTY diagnostics (PAN-6439)', () => {
+  it('is enabled only by OVERDECK_PTY_DIAG=1', () => {
+    expect(ptyDiagEnabled({})).toBe(false);
+    expect(ptyDiagEnabled({ OVERDECK_PTY_DIAG: '0' })).toBe(false);
+    expect(ptyDiagEnabled({ OVERDECK_PTY_DIAG: '1' })).toBe(true);
+  });
+
+  it('reports the largest client buffer, and 0 with no clients', () => {
+    expect(maxClientBufferedAmount({ clients: new Set() })).toBe(0);
+    const clients = new Set([{ bufferedAmount: 100 }, { bufferedAmount: 2048 }] as unknown as WebSocket[]);
+    expect(maxClientBufferedAmount({ clients })).toBe(2048);
   });
 });

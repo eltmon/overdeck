@@ -25,7 +25,7 @@ import http from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Effect } from 'effect';
 import type * as pty from '@lydell/node-pty';
-import { activePtyHubs, addClientToHub, notifyHubSize, removeClientFromHub, setClientReady, type PtyHub } from './pty-hub.js';
+import { activePtyHubs, addClientToHub, maxClientBufferedAmount, notifyHubSize, ptyDiagEnabled, removeClientFromHub, setClientReady, type PtyHub } from './pty-hub.js';
 import { attachHubPty, spawnTmuxAttachPty } from './pty-hub-attach.js';
 import { capturePane, getWindowDimensions, listSessionNames, resizeWindow, sessionExists } from '../../lib/tmux.js';
 import { consumeReauthTerminalToken } from './routes/codex-auth.js';
@@ -598,24 +598,28 @@ export function setupTerminalWebSocket(server: http.Server): void {
         ptyProcess = spawnTmuxAttachPty(sessionName, hub.cols, hub.rows);
         attachHubPty(activePtyHubs, sessionName, hub, ptyProcess);
 
-        let ptyChunks = 0;
-        let ptyBytes = 0;
-        const ptyDiagInterval = setInterval(() => {
-          if (ptyChunks === 0) return;
-          const maxBuf = Math.max(...[...hub.clients].map(c => c.bufferedAmount));
-          console.log(`[ws-terminal] PTY ${sessionName}: ${ptyChunks} chunks, ${ptyBytes}B in last 5s, ws-buf=${maxBuf}`);
-          ptyChunks = 0;
-          ptyBytes = 0;
-        }, 5000);
+        // PAN-6439: per-PTY throughput logging is opt-in (OVERDECK_PTY_DIAG=1).
+        let ptyDiagInterval: ReturnType<typeof setInterval> | undefined;
+        if (ptyDiagEnabled()) {
+          let ptyChunks = 0;
+          let ptyBytes = 0;
+          ptyDiagInterval = setInterval(() => {
+            if (ptyChunks === 0) return;
+            const maxBuf = maxClientBufferedAmount(hub);
+            console.log(`[ws-terminal] PTY ${sessionName}: ${ptyChunks} chunks, ${ptyBytes}B in last 5s, ws-buf=${maxBuf}`);
+            ptyChunks = 0;
+            ptyBytes = 0;
+          }, 5000);
 
-        ptyProcess.onData((data) => {
-          ptyChunks++;
-          ptyBytes += data.length;
-        });
+          ptyProcess.onData((data) => {
+            ptyChunks++;
+            ptyBytes += data.length;
+          });
+        }
 
         ptyProcess.onExit(({ exitCode }) => {
           console.log(`[ws-terminal] PTY for ${sessionName} exited with code ${exitCode}`);
-          clearInterval(ptyDiagInterval);
+          if (ptyDiagInterval) clearInterval(ptyDiagInterval);
         });
 
         for (const input of hub.pendingInput) {

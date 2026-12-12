@@ -33,6 +33,18 @@ export interface PtyHub {
   clientStates: Map<WebSocket, { ready: boolean; pending: string[]; pendingSize?: number }>;
 }
 
+/** Per-PTY throughput logging is opt-in (PAN-6439): OVERDECK_PTY_DIAG=1. */
+export function ptyDiagEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env['OVERDECK_PTY_DIAG'] === '1';
+}
+
+/** Largest bufferedAmount among the hub's clients; 0 when it has none. */
+export function maxClientBufferedAmount(hub: Pick<PtyHub, 'clients'>): number {
+  let max = 0;
+  for (const client of hub.clients) max = Math.max(max, client.bufferedAmount);
+  return max;
+}
+
 /** Shared registry of active PTY hubs, keyed by tmux session name. */
 export const activePtyHubs = new Map<string, PtyHub>();
 
