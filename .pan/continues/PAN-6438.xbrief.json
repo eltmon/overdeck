@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6438",
   "created": "2026-12-12T12:26:53.294Z",
-  "updated": "2026-12-12T13:02:02.622Z",
+  "updated": "2026-12-12T13:05:14.007Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -224,9 +224,26 @@
       "doneAt": "2026-12-12T13:01:57.295Z"
     },
     "venv-delete-authoritative-check": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6438",
-      "claimedAt": "2026-12-12T13:02:02.621Z"
+      "claimedAt": "2026-12-12T13:02:02.621Z",
+      "doneAt": "2026-12-12T13:05:14.007Z"
+    },
+    "venv-delete-authoritative-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:05:14.007Z"
+    },
+    "venv-delete-authoritative-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:05:14.007Z"
+    },
+    "venv-delete-authoritative-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:05:14.007Z"
+    },
+    "venv-delete-authoritative-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:05:14.007Z"
     }
   }
 }
