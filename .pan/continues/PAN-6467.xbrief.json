@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6467",
   "created": "2026-12-12T21:39:49.575Z",
-  "updated": "2026-12-12T22:02:32.267Z",
+  "updated": "2026-12-12T22:02:34.168Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,6 +94,11 @@
     "docs-stream-order.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T22:02:32.267Z"
+    },
+    "live-reload-repro": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6467",
+      "claimedAt": "2026-12-12T22:02:34.167Z"
     }
   }
 }
