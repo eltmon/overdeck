@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T17:57:25.470Z",
+  "updated": "2026-12-12T17:57:30.651Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -192,6 +192,11 @@
     "shared-tick-buckets.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T17:57:25.469Z"
+    },
+    "snapshot-cache-idle-save": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:57:30.651Z"
     }
   }
 }
