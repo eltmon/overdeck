@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6437",
   "created": "2026-12-12T10:51:45.070Z",
-  "updated": "2026-12-12T11:31:14.996Z",
+  "updated": "2026-12-12T11:31:20.219Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -272,6 +272,11 @@
     "cost-archive-live-wiring.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T11:31:14.996Z"
+    },
+    "hook-bundle-refresh": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6437",
+      "claimedAt": "2026-12-12T11:31:20.218Z"
     }
   }
 }
