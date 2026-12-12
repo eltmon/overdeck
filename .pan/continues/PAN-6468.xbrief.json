@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6468",
   "created": "2026-12-12T21:13:23.174Z",
-  "updated": "2026-12-12T22:53:46.923Z",
+  "updated": "2026-12-12T22:53:59.260Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -246,6 +246,11 @@
     "picker-keeps-antigravity-selection.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T22:53:46.922Z"
+    },
+    "antigravity-claude-pricing": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6468",
+      "claimedAt": "2026-12-12T22:53:59.260Z"
     }
   }
 }
