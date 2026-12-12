@@ -114,7 +114,7 @@ describe('StoppedAgentsBanner', () => {
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('banner-restart-all'));
-      await vi.runAllTimersAsync();
+      await vi.runOnlyPendingTimersAsync();
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -162,7 +162,7 @@ describe('StoppedAgentsBanner', () => {
 
     await act(async () => {
       fireEvent.click(within(popover).getByTestId('pill-restart-all'));
-      await vi.runAllTimersAsync();
+      await vi.runOnlyPendingTimersAsync();
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -194,7 +194,7 @@ describe('StoppedAgentsBanner', () => {
 
     await act(async () => {
       fireEvent.click(within(section).getByTestId('section-restart-all'));
-      await vi.runAllTimersAsync();
+      await vi.runOnlyPendingTimersAsync();
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -233,5 +233,26 @@ describe('StoppedAgentsBanner', () => {
 
     expect(toast.warning).toHaveBeenCalledTimes(1);
     expect(toast.warning).toHaveBeenCalledWith('PAN-1420: API error — auto-retry nudge sent', { duration: 8000 });
+  });
+
+  it('advances the stop times on the shared tick with no store event (PAN-6445)', async () => {
+    const oneMinuteAgo = new Date(NOW_MS - 60_000).toISOString();
+    seedStore([agent({ id: 'agent-pan-1422-stopped', issueId: 'PAN-1422', status: 'stopped', startedAt: oneMinuteAgo, lastActivity: oneMinuteAgo })]);
+    render(
+      <>
+        <StoppedAgentsBanner />
+        <StoppedAgentsBanner variant="section" />
+      </>,
+    );
+    const banner = screen.getByTestId('stopped-agents-banner');
+    expect(banner).toHaveTextContent('(1m ago)');
+    expect(screen.getByText('stopped cleanly · 1m ago')).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+
+    expect(banner).toHaveTextContent('(3m ago)');
+    expect(screen.getByText('stopped cleanly · 3m ago')).toBeInTheDocument();
   });
 });

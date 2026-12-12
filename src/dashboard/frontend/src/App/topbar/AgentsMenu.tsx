@@ -27,6 +27,7 @@ import { fetchRegisteredProjects } from '../../components/CommandDeck/UnknownPro
 import { triggerEmergencyStop } from '../../components/EmergencyStopOverlay';
 import { triggerShutdownDialog } from '../../components/ShutdownDialog';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../../components/shared/ContextMenu';
+import { useSharedTick } from '../../lib/useSharedTick';
 import type { Agent, Issue } from '../../types';
 
 const ROLE_WORDS: Record<WorkingRole, string> = {
@@ -74,6 +75,8 @@ function timestamp(iso: string | undefined): number {
 }
 
 export function AgentsMenu() {
+  // PAN-6445: the row times advance on the shared 5 s tick, not on App re-renders.
+  const tick = useSharedTick();
   const working = useAgentsWorking();
   const agentsById = useDashboardStore((s) => s.agentsById) as unknown as Record<string, Agent | undefined>;
   const issues = useDashboardStore(selectIssues) as unknown as Issue[];
@@ -135,7 +138,7 @@ export function AgentsMenu() {
   }, [open]);
 
   const count = working.count;
-  const now = Date.now();
+  const now = tick.getTime();
 
   return (
     <div ref={wrapRef} className="relative">

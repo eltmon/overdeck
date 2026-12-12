@@ -32,6 +32,7 @@ import { MemoryFailureAlert } from '../components/home/advanced/MemoryFailureAle
 import { MemoryActivity, selectActionObservations } from '../components/home/advanced/MemoryActivity';
 import { ProjectsGrid } from '../components/home/advanced/ProjectsGrid';
 import { buildWorkspaceRollups, hasRollupContent } from '../components/home/advanced/workspaceRollups';
+import { useSharedTick } from '../lib/useSharedTick';
 
 interface MetricsSummaryResponse {
   today?: {
@@ -56,6 +57,8 @@ async function fetchMetricsSummary(): Promise<MetricsSummaryResponse> {
 }
 
 export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }: HomePageProps = {}) {
+  // PAN-6445: relative times advance on the shared 5 s tick; the `now` test prop overrides it.
+  const tick = useSharedTick();
   const metricsQuery = useQuery({
     queryKey: ['metrics-summary'],
     queryFn: fetchMetricsSummary,
@@ -82,7 +85,7 @@ export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }:
   const pauses = selectActivePauses(agentsById, derivedIssueStateByIssueId);
   const setup = useGetSetUpReport();
 
-  const currentTime = now ?? new Date();
+  const currentTime = now ?? tick;
   const nowMs = currentTime.getTime();
   const rollups = buildWorkspaceRollups({ issuesRaw, statusByIssueId, observationsByIssueId, agentsById, derivedIssueStateByIssueId });
   const issuesById = new Map([...byIdentifier.values()].map((d) => [d.issue.identifier.toUpperCase(), { title: d.issue.title }]));

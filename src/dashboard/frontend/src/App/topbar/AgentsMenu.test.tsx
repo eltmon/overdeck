@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -253,5 +253,20 @@ describe('AgentsMenu', () => {
     expect(countSpan).toHaveTextContent('2');
     expect(countSpan).toHaveAttribute('aria-hidden', 'true');
     expect(within(trigger).getByText('2 agents working')).toHaveClass('max-sm:hidden');
+  });
+
+  it('advances the row ages on the shared tick with no store event (PAN-6445)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-18T11:49:00.000Z'));
+    setWorking([agentRow('agent-pan-1', 'PAN-1')]);
+    renderMenu();
+    fireEvent.click(screen.getByTestId('agents-menu-trigger'));
+    expect(screen.getByTestId('agents-menu-row')).toHaveTextContent('1m ago');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+
+    expect(screen.getByTestId('agents-menu-row')).toHaveTextContent('3m ago');
   });
 });
