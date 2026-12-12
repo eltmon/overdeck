@@ -4,7 +4,8 @@ import { join, resolve } from 'node:path';
 import { Effect } from 'effect';
 import { HttpRouter } from 'effect/unstable/http';
 
-import { getDerivedIssueState } from '../../services/derived-issue-state.js';
+import { getDerivedIssueState, loadIssueStatesForIssues } from '../../services/derived-issue-state.js';
+import { getSharedIssueService } from '../../services/issue-service-singleton.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
 import type { ResourceStack } from './stacks.js';
@@ -48,7 +49,10 @@ let cachedVenvCandidates: ReclaimVenvCandidate[] = [];
 let venvDelete: (path: string) => Promise<void> = async (path) => {
   await rm(path, { recursive: true, force: true });
 };
-let issueClosedReader: (issueId: string) => Promise<boolean> = (issueId) => isIssueFinished(issueId);
+const CLOSED_ISSUE_CACHE_TTL_MS = 60_000;
+const closedIssueCache = new Map<string, { closed: boolean; expiresAt: number }>();
+/** Test seam (PAN-6438 D11): when set, every closed-issue read goes through it. */
+let customIssueClosedReader: ((issueId: string) => Promise<boolean>) | null = null;
 let projectRootReader: () => string = () => resolve(process.cwd(), '..', '..');
 
 export function buildReclaimPayload(
@@ -112,7 +116,8 @@ export function setReclaimVenvCandidatesForTests(candidates: ReclaimVenvCandidat
 }
 
 export function setReclaimIssueClosedReaderForTests(reader: (issueId: string) => Promise<boolean>): void {
-  issueClosedReader = reader;
+  customIssueClosedReader = reader;
+  closedIssueCache.clear();
 }
 
 export function setReclaimVenvDeleteForTests(deleteFn: (path: string) => Promise<void>): void {
@@ -128,7 +133,8 @@ export function resetReclaimForTests(): void {
   venvDelete = async (path) => {
     await rm(path, { recursive: true, force: true });
   };
-  issueClosedReader = (issueId) => isIssueFinished(issueId);
+  customIssueClosedReader = null;
+  closedIssueCache.clear();
   projectRootReader = () => resolve(process.cwd(), '..', '..');
 }
 
@@ -144,7 +150,8 @@ export const deleteResourceVenvRoute = HttpRouter.add(
 export function deleteResourceVenvEffect(issue: string): Effect.Effect<ReturnType<typeof jsonResponse>, never, never> {
   return Effect.gen(function* () {
     const issueId = issue.toUpperCase();
-    const finished = yield* Effect.promise(() => issueClosedReader(issueId));
+    // The authoritative single-issue read, never the cache-first batch answer.
+    const finished = yield* Effect.promise(() => (customIssueClosedReader ? customIssueClosedReader(issueId) : isIssueFinished(issueId)));
     if (!finished) {
       return jsonResponse({ ok: false, error: `${issueId} is not closed; refusing to delete workspace venv.` }, { status: 409 });
     }
@@ -175,13 +182,63 @@ export function listReclaimVenvIssueIds(venvs?: ReclaimVenvCandidate[]): string[
   return (venvs ?? cachedVenvCandidates).map((venv) => venv.issueId.toUpperCase());
 }
 
-/** The subset of these issues whose work is over, for `buildReclaimPayload`. */
+/** IssueDataService's derived answer (an O(1) map read): true/false when known, null when it has none. */
+function closedFromIssueService(issueId: string): boolean | null {
+  try {
+    const service = getSharedIssueService();
+    const derived = typeof service.getDerivedState === 'function' ? service.getDerivedState(issueId) : null;
+    if (derived) return derived.state === 'merged' || derived.state === 'closed';
+  } catch {
+    // No issue service yet (early boot, tests).
+  }
+  return null;
+}
+
+/**
+ * PAN-6438: the subset of these issues whose work is over, for
+ * `buildReclaimPayload`, with no per-issue `gh` or pane read. Order:
+ * IssueDataService's derived cache, a 60 s per-id cache, then one batched
+ * `loadIssueStatesForIssues` call for the rest.
+ */
 export async function loadClosedIssueIds(issueIds: Iterable<string>): Promise<ReadonlySet<string>> {
   const closed = new Set<string>();
   const ids = [...new Set([...issueIds].map((id) => id.toUpperCase()))];
-  const results = await Promise.allSettled(ids.map(async (id) => [id, await issueClosedReader(id)] as const));
-  for (const outcome of results) {
-    if (outcome.status === 'fulfilled' && outcome.value[1]) closed.add(outcome.value[0]);
+  if (ids.length === 0) return closed;
+  if (customIssueClosedReader) {
+    const reader = customIssueClosedReader;
+    const results = await Promise.allSettled(ids.map(async (id) => [id, await reader(id)] as const));
+    for (const outcome of results) {
+      if (outcome.status === 'fulfilled' && outcome.value[1]) closed.add(outcome.value[0]);
+    }
+    return closed;
+  }
+  const now = Date.now();
+  const missing: string[] = [];
+  for (const id of ids) {
+    const known = closedFromIssueService(id);
+    if (known !== null) {
+      if (known) closed.add(id);
+      continue;
+    }
+    const cached = closedIssueCache.get(id);
+    if (cached && cached.expiresAt > now) {
+      if (cached.closed) closed.add(id);
+      continue;
+    }
+    missing.push(id);
+  }
+  if (missing.length === 0) return closed;
+  try {
+    const states = await loadIssueStatesForIssues(missing);
+    const expiresAt = Date.now() + CLOSED_ISSUE_CACHE_TTL_MS;
+    for (const id of missing) {
+      const state = states.get(id)?.state;
+      const isClosed = state === 'merged' || state === 'closed';
+      closedIssueCache.set(id, { closed: isClosed, expiresAt });
+      if (isClosed) closed.add(id);
+    }
+  } catch {
+    // A failed batch leaves these ids "not closed" for this build only (nothing cached).
   }
   return closed;
 }
