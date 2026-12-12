@@ -15,6 +15,8 @@ export interface StartSessionContextWriterOptions {
   readSnapshot: () => Promise<DashboardSnapshot>;
   subscribe: (listener: () => void) => () => void;
   debounceMs?: number;
+  /** Upper bound from the first trigger of a burst to the write; absent = pure trailing debounce. */
+  maxWaitMs?: number;
   path?: string;
   now?: () => Date;
   mkdir?: typeof mkdir;
@@ -27,6 +29,7 @@ export interface StartSessionContextWriterOptions {
 
 export function startSessionContextWriter(options: StartSessionContextWriterOptions): SessionContextWriter {
   const debounceMs = options.debounceMs ?? 500;
+  const maxWaitMs = options.maxWaitMs;
   const path = options.path ?? resolveSessionContextBriefingPath();
   const mkdirFn = options.mkdir ?? mkdir;
   const writeFileFn = options.writeFile ?? writeFile;
@@ -68,13 +71,26 @@ export function startSessionContextWriter(options: StartSessionContextWriterOpti
     }
   };
 
+  // PAN-6439: a steady event stream re-arms the debounce; maxWaitMs caps how
+  // long the first trigger of a burst can wait for its write.
+  let burstStartedAt: number | null = null;
   const schedule = (): void => {
     if (stopped) return;
-    if (timer) clearTimeoutFn(timer);
+    const nowMs = Date.now();
+    if (timer) {
+      if (maxWaitMs !== undefined && burstStartedAt !== null && nowMs - burstStartedAt >= maxWaitMs) return;
+      clearTimeoutFn(timer);
+    } else {
+      burstStartedAt = nowMs;
+    }
+    const untilMaxWait = maxWaitMs === undefined
+      ? debounceMs
+      : Math.max(0, maxWaitMs - (nowMs - (burstStartedAt ?? nowMs)));
     timer = setTimeoutFn(() => {
       timer = null;
+      burstStartedAt = null;
       void writeLatest();
-    }, debounceMs);
+    }, Math.min(debounceMs, untilMaxWait));
   };
 
   const unsubscribe = options.subscribe(schedule);
@@ -85,6 +101,7 @@ export function startSessionContextWriter(options: StartSessionContextWriterOpti
     writeNow: writeLatest,
     stop() {
       stopped = true;
+      burstStartedAt = null;
       if (timer) {
         clearTimeoutFn(timer);
         timer = null;

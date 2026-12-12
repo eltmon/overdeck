@@ -126,6 +126,84 @@ describe('session context writer', () => {
     writer.stop()
   })
 
+  it('writes within maxWaitMs of the first trigger while events keep arriving (PAN-6439)', async () => {
+    let listener: (() => void) | null = null
+    const writeFile = vi.fn(async () => undefined)
+
+    const writer = startSessionContextWriter({
+      path: '/tmp/pan-home/session-context.md',
+      readSnapshot: async () => makeSnapshot(1),
+      listRegistryEntries: async () => [],
+      mkdir: vi.fn(async () => undefined) as unknown as typeof import('node:fs/promises').mkdir,
+      writeFile: writeFile as unknown as typeof import('node:fs/promises').writeFile,
+      subscribe: (next) => {
+        listener = next
+        return vi.fn()
+      },
+      debounceMs: 2_000,
+      maxWaitMs: 10_000,
+      now: () => new Date('2026-05-25T12:00:00.000Z'),
+    })
+
+    await flushPromises()
+    writeFile.mockClear()
+
+    // One trigger per second for 15 s: a pure 2 s debounce would never fire.
+    listener?.()
+    for (let elapsed = 1_000; elapsed < 10_000; elapsed += 1_000) {
+      await vi.advanceTimersByTimeAsync(1_000)
+      listener?.()
+    }
+    expect(writeFile).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1_000)
+    await flushPromises()
+    expect(writeFile).toHaveBeenCalledTimes(1)
+
+    for (let elapsed = 10_000; elapsed < 15_000; elapsed += 1_000) {
+      listener?.()
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
+    await flushPromises()
+    expect(writeFile).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await flushPromises()
+    expect(writeFile).toHaveBeenCalledTimes(2)
+
+    writer.stop()
+  })
+
+  it('keeps the pure trailing debounce when maxWaitMs is absent', async () => {
+    let listener: (() => void) | null = null
+    const writeFile = vi.fn(async () => undefined)
+
+    const writer = startSessionContextWriter({
+      path: '/tmp/pan-home/session-context.md',
+      readSnapshot: async () => makeSnapshot(1),
+      listRegistryEntries: async () => [],
+      mkdir: vi.fn(async () => undefined) as unknown as typeof import('node:fs/promises').mkdir,
+      writeFile: writeFile as unknown as typeof import('node:fs/promises').writeFile,
+      subscribe: (next) => {
+        listener = next
+        return vi.fn()
+      },
+      now: () => new Date('2026-05-25T12:00:00.000Z'),
+    })
+
+    await flushPromises()
+    writeFile.mockClear()
+
+    for (let i = 0; i < 30; i++) {
+      listener?.()
+      await vi.advanceTimersByTimeAsync(400)
+    }
+    expect(writeFile).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(100)
+    await flushPromises()
+    expect(writeFile).toHaveBeenCalledTimes(1)
+
+    writer.stop()
+  })
+
   it('logs write failures without throwing', async () => {
     const logger = { error: vi.fn(), warn: vi.fn() }
     const writer = startSessionContextWriter({
