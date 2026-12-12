@@ -1,0 +1,1531 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T12:54:56Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6439: Event bus and ReadModel hot paths: lightweight accessors, identifier-keyed issue deltas, and single-pass WS validation",
+    "updated": "2026-12-12T13:12:37.993Z"
+  },
+  "plan": {
+    "id": "pan-6439",
+    "title": "Event bus and ReadModel hot paths: lightweight accessors, identifier-keyed issue deltas, and single-pass WS validation",
+    "status": "proposed",
+    "uid": "e7e4a317-166e-4b18-8e26-bcef4a92fc5f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-12T12:54:56Z",
+    "updated": "2026-12-12T13:12:37.993Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6439",
+        "label": "PAN-6439",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6439/.pan/drafts/pan-6439.md",
+        "label": "PRD draft (.pan/drafts/pan-6439.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard-server",
+      "event-store",
+      "read-model",
+      "websocket",
+      "contracts"
+    ],
+    "metadata": {
+      "sizeJustification": "One operator-filed issue whose own acceptance list names every change in this plan, and the PRD scopes it as one issue. The 20 items are small and mostly touch disjoint files, so the work agent fans them out in parallel; the only serialization is real shared-file edges (event-store.ts, ws-rpc.ts, domain-services.ts, events.ts plus the record-cost-event hook bundle, backend-inventory.ts, pty-hub.ts). Splitting into sibling issues would multiply review and test cycles for small changes and make the shared hook-bundle regeneration conflict across PRs.",
+      "canonicalFilename": "2026-12-12-PAN-6439-event-bus-and-readmodel-hot-paths-lightweight-accessors-identifier-keyed-issue-deltas-and-single-pass-ws-validation.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The dashboard server rebuilds a full read-model snapshot (tracker issue merge, pane and derived-state rebuild) on hot internal paths: every Needs-you/Live Activity read, the 500 ms live-briefing writer re-armed by every agent.* event, a 500 ms un-deduplicated agent lookup per open issue view, and every agent.activity_changed checkpoint. issues.delta diffs by array position, so one issue moving to the top resends the whole list (~1.5 MB). Every WebSocket subscriber re-validates each event, and server-only pipeline.journal events fail validation and log 690 warnings per 20k lines. The event store queries workspaces on every emit, round-trips emitOnly payloads through JSON, flushes appendAsync almost per event, and writes activity.detailed a second time for every state change. Herdr stream events clone and JSON-diff every pane, and PtyHub sends to clients regardless of backlog.",
+      "Proposal": "Add five in-memory ReadModelService accessors and move every internal caller to them (keeping pane trust without snapshots); narrow and rate-bound the briefing refresh; key issues.delta by identifier; validate each event once per object in a new ws-rpc-event-filter module and keep pipeline.journal server-only; cache issueId->workspaceId, replace the emitOnly JSON round trip with a structural toJsonSafe copy, batch appendAsync over 25 ms; make activity.detailed emitOnly with the route served from the read model and a boot purge; publish only the panes apply() changed; terminate PTY clients more than 8 MiB behind and gate PTY diagnostics behind OVERDECK_PTY_DIAG=1. Details, code and decisions are in .pan/drafts/pan-6439.md (revision 2).",
+      "NonGoals": "- Do not change append/appendAsync persistence serialization (JSON.stringify for SQLite, JSON.parse for subscribers).\n- Do not add a SQLite index; PAN-6436 shipped idx_workspace_issue_active.\n- Do not edit needs-you-feed.ts or live-activity-service.ts.\n- Do not add a compatibility shim for stale browser tabs receiving the new issues.delta shape.\n- Do not change the getSnapshot RPC handler or buildSnapshot() output.\n- Do not persist or replay activity.detailed after this change.\n- Do not drop PTY output chunks for slow clients; terminate the client instead.\n- Do not change Herdr per-client terminal bridges.\n- Do not raise any file-size allowlist row; ws-rpc.ts stays at or under 1138 lines."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep the issue as one plan with sizeJustification instead of sibling issues.",
+        "rationale": "The issue's own acceptance list names every change and the PRD scopes it as one issue; items are small and parallel, and two items share the record-cost-event hook bundle."
+      },
+      {
+        "summary": "Drop revision 1's buildNeedsYouWithAgents change; leave needs-you-feed.ts and live-activity-service.ts untouched.",
+        "rationale": "Once setAgentSnapshotsSource uses the in-memory accessor the duplicate read is one cheap pass, and PAN-6440 just rewrote needs-you-feed.ts."
+      },
+      {
+        "summary": "PTY backpressure terminates the client at 8 MiB instead of dropping chunks at 1 MiB.",
+        "rationale": "Dropping chunks corrupts xterm with no recovery; XTerminal reconnects on close and gets a fresh snapshot; the check runs only after the snapshot handshake."
+      },
+      {
+        "summary": "Workspace-id cache uses a 1 s TTL for 'no workspace' answers and 30 s for found ids.",
+        "rationale": "Workspaces created outside planning-sessions.ts and Herdr emit no workspace.created the dashboard sees; PAN-6436's partial index makes misses cheap."
+      },
+      {
+        "summary": "toJsonSafe always copies arrays and objects instead of reusing unchanged subtrees.",
+        "rationale": "Keeps the isolation the JSON round trip gave subscribers while still avoiding string serialization."
+      },
+      {
+        "summary": "The appendAsync batch timer is not unref'd.",
+        "rationale": "A process that does not await appendAsync must still drain its queue before exit, as with today's 0 ms timer."
+      },
+      {
+        "summary": "Session-context refresh set is the nine event types whose reducers change what the briefing renders, with a 2 s debounce and 10 s max wait.",
+        "rationale": "Derived from event-reducers.ts; agent.paused/resumed/troubled do not exist, and backend_pane.changed is frequent enough to need a max wait."
+      }
+    ],
+    "items": [
+      {
+        "id": "read-model-accessors",
+        "title": "Add five in-memory ReadModelService accessors and snapshot-free pane trust",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/read-model.ts",
+            "src/dashboard/server/__tests__/read-model-lightweight-accessors.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/read-model-lightweight-accessors.test.ts src/dashboard/server/__tests__/read-model-served-agent-status.test.ts src/dashboard/server/__tests__/read-model-plan-usage.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "read-model-lightweight-accessors.test.ts passes",
+            "existing read-model tests pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "briefing-snapshot-accessor",
+            "checkpoint-agent-lookup",
+            "ws-issue-lookup-accessor",
+            "activity-detailed-route"
+          ],
+          "parallelSafeReason": "Touches only read-model.ts and a new test file; no other item edits them."
+        },
+        "narrative": {
+          "Action": "PRD work item 1. In read-model.ts: export type BriefingSnapshot = Pick<DashboardSnapshot,'agents'|'memory'>; add getAgentSnapshots, getAgentById, getAgentIssueLookup (memoized on state.agentsById identity, lowercase keys/values), getBriefingSnapshot, getDetailedActivity to ReadModelServiceShape and ReadModelServiceLive, reading only the state closure. Add answeredInventory (set only after await startBackendInventory() resolves) and refreshInventoryTrust(), called first in every accessor read: it marks trust when not degraded and, while degraded, fires a non-awaited TTL-gated getBackendPanes() (the enrichment poller skips its cycle while degraded). The onBackendPanesChanged listener also marks trust when not degraded. Replace setAgentSnapshotsSource(getSnapshot…) with setAgentSnapshotsSource(() => Effect.runPromise(getAgentSnapshots)). Keep getSnapshot unchanged. Write the new test file per the PRD."
+        },
+        "items": [
+          {
+            "id": "read-model-accessors.ac1",
+            "title": "Given agents applied through applyEvent and a non-degraded inventory, when getAgentSnapshots and getAgentById run, then they return those rows and the mocked IssueDataService.getIssues and getBackendPanes spies record zero calls from them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-model-accessors.ac2",
+            "title": "Given no agentsById change between two calls, getAgentIssueLookup returns the same Map instance mapping 'agent-pan-1' to 'pan-1'; after another agent.created it returns a new instance",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-model-accessors.ac3",
+            "title": "Given the mocked inventory reports isBackendInventoryDegraded() false and no panes, getAgentSnapshots serves a stored-running agent-pan-9 as 'stopped' without any getSnapshot call; given it reports true through bootstrap, an accessor read serves 'unknown' and calls the mocked getBackendPanes once without awaiting it, and after that mock flips degraded to false with zero panes and one microtask passes, the next getAgentSnapshots serves 'stopped'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-model-accessors.ac4",
+            "title": "readAgentSnapshots() from agent-snapshots-access resolves to the same rows getAgentSnapshots returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-model-accessors.ac5",
+            "title": "getDetailedActivity returns activity.detailed payloads newest-first and getBriefingSnapshot returns memory.statusByIssueId set by memory.status_updated",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "session-writer-max-wait",
+        "title": "Add maxWaitMs to the session-context writer debounce",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/session-context-writer.ts",
+            "src/dashboard/server/services/__tests__/session-context-writer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/session-context-writer.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "session-context-writer.test.ts passes including the new max-wait cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2. Add optional maxWaitMs to StartSessionContextWriterOptions and replace schedule() with the burst-aware version in the PRD (burstStartedAt, min(debounceMs, remaining max wait)); reset burstStartedAt on fire and in stop(). Default (option absent) behavior is unchanged. Tests use vi.useFakeTimers()."
+        },
+        "items": [
+          {
+            "id": "session-writer-max-wait.ac1",
+            "title": "Given debounceMs 2000 and maxWaitMs 10000 under fake timers, when the listener fires every 1000 ms for 15 s, then readSnapshot runs within 10000 ms of the first trigger",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-writer-max-wait.ac2",
+            "title": "Given no maxWaitMs, the writer still writes 500 ms after the last trigger and existing session-context-writer tests pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "session-context-refresh-filter",
+        "title": "Narrow shouldRefreshSessionContext to nine briefing-relevant event types",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/domain-services.ts",
+            "tests/unit/dashboard/domain-services.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/domain-services.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "domain-services.test.ts passes including the refresh-filter cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 4. Replace shouldRefreshSessionContext (domain-services.ts:56-69) with an exported SESSION_CONTEXT_REFRESH_EVENTS set (agent.created, agent.started, agent.stopped, agent.status_changed, agent.heartbeat_dead, planning.started, backend_pane.changed, backend_pane.removed, memory.status_updated) and export the function. Move the misplaced 'Map a domain event…' doc comment back above mapDomainEventToDetailed."
+        },
+        "items": [
+          {
+            "id": "session-context-refresh-filter.ac1",
+            "title": "shouldRefreshSessionContext returns false for agent.activity_changed, agent.output_received, agent.thinking_started, agent.live_figures_changed, agent.enrichment_changed, issues.delta and cost.event_recorded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-context-refresh-filter.ac2",
+            "title": "shouldRefreshSessionContext returns true for agent.status_changed, agent.heartbeat_dead, planning.started, backend_pane.changed and memory.status_updated",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "briefing-snapshot-accessor",
+        "title": "Feed the live briefing from getBriefingSnapshot with 2 s debounce and 10 s max wait",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/domain-services.ts",
+            "src/dashboard/server/services/session-context-writer.ts",
+            "src/lib/briefing-assembler.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/session-context-writer.test.ts tests/dashboard/event-store.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "session-context-writer.test.ts and event-store.test.ts pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 3. Relax AssembleLiveBriefingInput.snapshot, renderDashboardWorkspaceSection and readStatusByIssue to Pick<DashboardSnapshot,'agents'|'memory'>; type readSnapshot as () => Promise<BriefingSnapshot> (type-only import from ../read-model.js); in domain-services.ts pass readSnapshot: () => Effect.runPromise(readModel.getBriefingSnapshot), debounceMs: 2_000, maxWaitMs: 10_000. Keep the accessor reference inside the arrow."
+        },
+        "items": [
+          {
+            "id": "briefing-snapshot-accessor.ac1",
+            "title": "domain-services.ts startSessionContextWriter call passes readModel.getBriefingSnapshot inside the readSnapshot arrow with debounceMs 2000 and maxWaitMs 10000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "briefing-snapshot-accessor.ac2",
+            "title": "Given a readSnapshot that resolves only { agents, memory } with one running agent, the writer produces briefing markdown containing 'Running agents: 1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "briefing-snapshot-accessor.ac3",
+            "title": "npm run typecheck exits 0 with the relaxed briefing types",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "checkpoint-agent-lookup",
+        "title": "Look up the checkpoint agent with getAgentById instead of a full snapshot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/domain-services.ts",
+            "tests/unit/dashboard/domain-services.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/domain-services.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "domain-services.test.ts passes including startCheckpointCaptureOnActivity cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 5. Extract the agent.activity_changed subscriber into exported startCheckpointCaptureOnActivity(store: Pick<EventStore,'subscribe'|'appendAsync'>, getAgentById) returning the unsubscribe; replace the getSnapshot lookup with await getAgentById(agentId); keep the 10 s cooldown and the capture/diff/appendAsync body unchanged. EventStoreServiceLive calls it with (agentId) => Effect.runPromise(readModel.getAgentById(agentId))."
+        },
+        "items": [
+          {
+            "id": "checkpoint-agent-lookup.ac1",
+            "title": "Given a fake store and a getAgentById spy resolving null, when an agent.activity_changed event for agent-pan-1 fires, then the spy is called once with 'agent-pan-1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-agent-lookup.ac2",
+            "title": "Given a second event for agent-pan-1 within 10 s under fake timers, the spy is not called again; after advancing 10001 ms another event calls it again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "identifier-keyed-issue-delta",
+        "title": "Key issues.delta by issue identifier with upserts/removed/order/unkeyed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6439",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/issue-delta.ts",
+            "packages/contracts/src/events.ts",
+            "packages/contracts/src/__tests__/issue-delta.test.ts",
+            "src/dashboard/frontend/src/App/AppLiveStoreHost.render-count.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/CommandDeck.render-count.test.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/__tests__/useIssueActions.render-count.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/useDrawerData.absent-issue.test.tsx",
+            "sync-sources/hooks/record-cost-event.js",
+            "sync-sources/hooks/record-cost-event.d.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npm run build:scripts",
+            "npx vitest run packages/contracts/src/__tests__/issue-delta.test.ts src/dashboard/frontend/src/App/AppLiveStoreHost.render-count.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/CommandDeck.render-count.test.tsx src/dashboard/frontend/src/components/IssueActionMenu/__tests__/useIssueActions.render-count.test.tsx src/dashboard/frontend/src/components/drawer/useDrawerData.absent-issue.test.tsx",
+            "node scripts/check-hook-bundles.mjs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issue-delta.test.ts and the four frontend tests pass",
+            "check-hook-bundles exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "pipeline-journal-server-only",
+            "docs-and-changelog"
+          ],
+          "parallelSafeReason": "Its files are disjoint from every item except pipeline-journal-server-only (events.ts and the hook bundle), which an edge serializes.",
+          "acJustification": "Wire-format item: null-return, ordering, identity, unkeyed and JSON-copy stability each need their own check."
+        },
+        "narrative": {
+          "Action": "PRD work item 6. Replace packages/contracts/src/issue-delta.ts with the identifier-keyed implementation in the PRD (getIssueKey, deepEqual, createIssueDelta, applyIssueDelta); change IssuesDeltaEvent payload to { upserts, removed, order?, unkeyed? }; update the four frontend tests' synthetic issues.delta payloads (keep their intent; make each upsert carry the identifier its snapshot used); extend issue-delta.test.ts; rebuild contracts and hook bundles and commit record-cost-event.js/.d.ts."
+        },
+        "items": [
+          {
+            "id": "identifier-keyed-issue-delta.ac1",
+            "title": "Given 1000 issues where the issue at index 999 changes and moves to index 0, createIssueDelta returns upserts of length 1, removed of length 0 and order of length 1000, and the serialized delta is under 1/50 of the serialized list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "identifier-keyed-issue-delta.ac2",
+            "title": "applyIssueDelta on that delta returns a list deep-equal to next whose 999 unchanged rows are the same object references as in previous",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "identifier-keyed-issue-delta.ac3",
+            "title": "An in-place single-issue update produces a delta with no order field; a removal produces removed ['PAN-2']; identical lists return null, including identical lists that each contain a keyless row and a duplicate-key row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "identifier-keyed-issue-delta.ac4",
+            "title": "Given a changed row with an undefined-valued field, when applyIssueDelta applies a JSON copy of the delta, then createIssueDelta(applied, next) returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "identifier-keyed-issue-delta.ac5",
+            "title": "Given a row with neither identifier nor id, createIssueDelta returns it in unkeyed at its index and applyIssueDelta preserves it at that index",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "identifier-keyed-issue-delta.ac6",
+            "title": "node scripts/check-hook-bundles.mjs exits 0 with the regenerated record-cost-event bundle",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ws-issue-lookup-accessor",
+        "title": "Replace the 500 ms snapshot-based agent lookup in subscribeIssueEvents",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/ws-rpc.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-rpc.test.ts src/dashboard/server/__tests__/ws-rpc-snapshot-event-loop.test.ts",
+            "wc -l src/dashboard/server/ws-rpc.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ws-rpc tests pass",
+            "wc -l reports at most 1138"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 7. Delete AgentIssueRecord, buildAgentIssueLookup, SHARED_AGENT_LOOKUP_TTL_MS, sharedAgentLookup, sharedAgentLookupTimestamp and getCachedAgentIssueLookup from ws-rpc.ts (keep type AgentIssueLookup and normalizedIssueId); in subscribeIssueEvents use readModel.getAgentIssueLookup.pipe(...) inside the Stream.mapEffect callback. Remove imports this leaves unused."
+        },
+        "items": [
+          {
+            "id": "ws-issue-lookup-accessor.ac1",
+            "title": "git grep -n \"getCachedAgentIssueLookup\\|SHARED_AGENT_LOOKUP_TTL_MS\" -- src prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ws-issue-lookup-accessor.ac2",
+            "title": "subscribeIssueEvents routes each event through readModel.getAgentIssueLookup inside its Stream.mapEffect callback, and the existing filterDomainEventForIssue tests in ws-rpc.test.ts pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ws-issue-lookup-accessor.ac3",
+            "title": "wc -l src/dashboard/server/ws-rpc.ts prints a count of at most 1138 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ws-event-validation-once",
+        "title": "Validate each broadcast StoredEvent once for all WebSocket subscribers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/ws-rpc-event-filter.ts",
+            "src/dashboard/server/__tests__/ws-rpc-event-filter.test.ts",
+            "src/dashboard/server/ws-rpc.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-rpc-event-filter.test.ts src/dashboard/server/__tests__/ws-rpc.test.ts src/dashboard/server/__tests__/ws-rpc-snapshot-event-loop.test.ts",
+            "wc -l src/dashboard/server/ws-rpc.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "ws-rpc-event-filter.test.ts and ws-rpc tests pass",
+            "wc -l reports at most 1138",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 8. Create ws-rpc-event-filter.ts with storedToDomainEvent and validateBroadcastDomainEvent(stored, { validate?, cache? }) backed by a module WeakMap; it applies shouldBroadcastDashboardEvent, validates, logs once on failure, caches DomainEvent|null. In ws-rpc.ts delete storedToDomainEvent/isKnownDomainEvent/passesDomainEventSchema, and use Stream.map((stored) => validateBroadcastDomainEvent(stored)) + a non-null filter in subscribeDomainEvents and subscribeIssueEvents, and the same map+filter in replayEvents."
+        },
+        "items": [
+          {
+            "id": "ws-event-validation-once.ac1",
+            "title": "Given the same StoredEvent object passed 10 times with a spy validator and a fresh WeakMap, the spy runs once and every call returns the same DomainEvent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ws-event-validation-once.ac2",
+            "title": "Given an agent.output_received StoredEvent, validateBroadcastDomainEvent returns null, calls no validator and console.error records zero calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ws-event-validation-once.ac3",
+            "title": "Given a validator that rejects, five calls with the same object return null and console.error records exactly one call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ws-event-validation-once.ac4",
+            "title": "replayEvents returns only rows that validateBroadcastDomainEvent accepts, and wc -l src/dashboard/server/ws-rpc.ts prints at most 1138 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pipeline-journal-server-only",
+        "title": "Add pipeline.journal to DomainEvent and exclude it from dashboard broadcast",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/events.ts",
+            "src/dashboard/server/services/agent-output-stream.ts",
+            "src/dashboard/server/__tests__/ws-rpc.test.ts",
+            "sync-sources/hooks/record-cost-event.js",
+            "sync-sources/hooks/record-cost-event.d.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npm run build:scripts",
+            "npx vitest run src/dashboard/server/__tests__/ws-rpc.test.ts src/dashboard/server/services/__tests__/needs-you-push-service.test.ts",
+            "node scripts/check-hook-bundles.mjs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ws-rpc.test.ts and needs-you-push-service.test.ts pass",
+            "check-hook-bundles exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 9. Add PipelineJournalEvent ({ issueId, workspaceId?, entry: Unknown }) after PipelineVerificationFailedEvent and into the DomainEvent union; make shouldBroadcastDashboardEvent reject 'pipeline.journal' too; rebuild contracts and hook bundles and commit them; add the two assertions to ws-rpc.test.ts."
+        },
+        "items": [
+          {
+            "id": "pipeline-journal-server-only.ac1",
+            "title": "shouldBroadcastDashboardEvent({ type: 'pipeline.journal' }) returns false and shouldBroadcastDashboardEvent({ type: 'agent.status_changed' }) returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-journal-server-only.ac2",
+            "title": "Schema.is(DomainEvent) accepts { type: 'pipeline.journal', sequence: 1, timestamp, payload: { issueId: 'PAN-1', entry: { type: 'merge.failed' } } }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-journal-server-only.ac3",
+            "title": "needs-you-push-service.test.ts still passes and node scripts/check-hook-bundles.mjs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "workspace-id-cache",
+        "title": "Cache issueId to workspaceId in the event store with workspace-event invalidation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/event-store.ts",
+            "tests/dashboard/event-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/dashboard/event-store.test.ts tests/unit/event-store.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "event-store tests pass including the workspace-cache cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 10. Inside createEventStore add cachedResolveWorkspaceId (30 s hit TTL via options.workspaceCacheTtlMs, 1 s miss TTL, 2048 max, insertion-order eviction) and stampWorkspaceId(event), which drops the issue's entry (or clears the cache when no issueId) for workspace.created/destroyed/deleted/aborted/wipe_started before stamping. Use stampWorkspaceId in append, appendAsync, emitOnly and appendOnce. Tests use vi.useFakeTimers()."
+        },
+        "items": [
+          {
+            "id": "workspace-id-cache.ac1",
+            "title": "Given a resolveWorkspaceId spy, two emitOnly events for PAN-1 within 30 s call the spy once and both payloads carry the returned workspaceId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-id-cache.ac2",
+            "title": "Given vi.advanceTimersByTime(30001), or a workspace.created event for PAN-1, when the next PAN-1 event is emitted, then the spy is called again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-id-cache.ac3",
+            "title": "Given a spy returning undefined, the next PAN-1 event after 1001 ms calls the spy again; given a spy that throws, the event is emitted unstamped and nothing is cached",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "emit-only-json-safe",
+        "title": "Normalize emitOnly payloads with toJsonSafe instead of a JSON round trip",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/json-safe.ts",
+            "src/dashboard/server/__tests__/json-safe.test.ts",
+            "src/dashboard/server/event-store.ts",
+            "tests/dashboard/event-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/json-safe.test.ts tests/dashboard/event-store.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "json-safe.test.ts and event-store.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 11. Create json-safe.ts exporting toJsonSafe (JSON.stringify semantics: call toJSON once per value then copy the result via copyJsonValue without re-calling it; drop undefined/function/symbol/bigint properties; undefined array items and holes -> null via an index loop; non-finite numbers -> null; throw TypeError on cycles; always copy arrays and objects). In emitOnly use payload: toJsonSafe(payload ?? {}) ?? {} and update the PAN-2225 comment."
+        },
+        "items": [
+          {
+            "id": "emit-only-json-safe.ac1",
+            "title": "Given a fixture with nested undefined keys, an undefined array item, sparse arrays (Array(2) and [1, , 3]), NaN, Infinity, a Date, a function property, a nested array and { x: 1, toJSON() { return this } }, toJsonSafe returns a value deep-equal to JSON.parse(JSON.stringify(fixture)) and every sparse index is present in the copy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "emit-only-json-safe.ac2",
+            "title": "Mutating a nested object of the input after toJsonSafe leaves the returned copy unchanged, and a cyclic input throws TypeError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "emit-only-json-safe.ac3",
+            "title": "Given JSON.stringify and JSON.parse spies, when emitOnly runs, then a subscriber receives a payload without undefined keys and both spies record zero calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "append-async-batch-window",
+        "title": "Batch appendAsync writes over a 25 ms window with a 100-event cap",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/event-store.ts",
+            "tests/dashboard/event-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/dashboard/event-store.test.ts tests/unit/event-store.test.ts tests/unit/dashboard/domain-services.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "event-store and domain-services tests pass including the batch-window cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 12. Export ASYNC_FLUSH_WINDOW_MS = 25 and ASYNC_FLUSH_MAX_BATCH = 100, add options.asyncFlushMs, move the flush body into flushWriteQueue() and rewrite scheduleFlush per the PRD (microtask flush at 100 queued, otherwise one 25 ms timer, not unref'd). Remove flushScheduled. If any existing test hangs because it fakes setTimeout and awaits appendAsync, fix that test, not the default."
+        },
+        "items": [
+          {
+            "id": "append-async-batch-window.ac1",
+            "title": "Given a counted DbAdapter under fake timers, three appendAsync calls within 10 ms run zero BEGIN IMMEDIATE before 25 ms and exactly one after vi.advanceTimersByTimeAsync(25), resolving to three consecutive sequence numbers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "append-async-batch-window.ac2",
+            "title": "Given 100 queued appendAsync calls, the batch commits after a microtask with no timer advance",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "append-async-batch-window.ac3",
+            "title": "A subscriber receives the batched events in call order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "activity-detailed-emit-only",
+        "title": "Emit activity.detailed in memory only when the provider supports emitOnly",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/activity-logger.ts",
+            "src/lib/__tests__/activity-logger.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/activity-logger.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "activity-logger.test.ts passes including the emitOnly cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 13. Add optional emitOnly to ActivityEventStore; emitActivityDetailed builds the same event and, when the provider has emitOnly, calls it one microtask later (queueMicrotask, try/catch, non-fatal) so later subscribers see the triggering event first; otherwise it falls back to appendActivityEventAsync."
+        },
+        "items": [
+          {
+            "id": "activity-detailed-emit-only.ac1",
+            "title": "Given a provider with emitOnly, append and appendAsync spies, emitActivityDetailed records zero emitOnly calls synchronously, and after one awaited microtask emitOnly has one call with type 'activity.detailed' while append and appendAsync record zero calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-detailed-emit-only.ac2",
+            "title": "Given a provider without emitOnly, emitActivityDetailed calls appendAsync once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "activity-detailed-route",
+        "title": "Serve GET /api/activity/detailed from the read model",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/metrics.ts",
+            "src/dashboard/server/routes/__tests__/activity-detailed-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/activity-detailed-route.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "activity-detailed-route.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 14. Add exported detailedActivityResponse(entries) (reverse to oldest-first, same field mapping, null defaults) and make getActivityDetailedRoute read yield* ReadModelService then readModel.getDetailedActivity. Drop the EventStoreService import only if unused. No new route."
+        },
+        "items": [
+          {
+            "id": "activity-detailed-route.ac1",
+            "title": "Given two newest-first entries, detailedActivityResponse returns them oldest-first with details, issueId and triggeringEvent defaulted to null when absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-detailed-route.ac2",
+            "title": "GET /api/activity/detailed returns the entries readModel.getDetailedActivity holds and no longer queries eventStore.queryByType('activity.detailed', …)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "activity-detailed-purge",
+        "title": "Purge persisted activity.detailed rows at event-store boot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/event-store.ts",
+            "tests/dashboard/event-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/dashboard/event-store.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "event-store.test.ts passes including the purge case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 15. In initEventStore, after the review-status purge and before _store = store, purge 'activity.detailed' inside try/catch, log the count and run PRAGMA incremental_vacuum(500) when rows were removed."
+        },
+        "items": [
+          {
+            "id": "activity-detailed-purge.ac1",
+            "title": "Given seeded activity.detailed and activity.entry rows, the boot purge removes every activity.detailed row and keeps the activity.entry rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-detailed-purge.ac2",
+            "title": "A purge failure is logged with '[event-store] activity.detailed purge failed (non-fatal)' and initEventStore still resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backend-pane-apply-returns-changed",
+        "title": "Publish only the panes BackendPaneCache.apply changed on Herdr stream events",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/backend-inventory.ts",
+            "src/dashboard/server/services/__tests__/backend-inventory-events.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/backend-inventory-events.test.ts src/dashboard/server/services/__tests__/backend-inventory.test.ts src/dashboard/server/__tests__/read-model-served-agent-status.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backend-inventory tests and read-model-served-agent-status.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 16. Add exported key-generic panesEqual; make apply() return the changed panes ([] for no-ops, including metadata with equal fields and pane-exited on an already-exited pane); add emitPaneDelta(changed, removed) holding the listener call; replace the stream loop's clone+publishDelta with const changed = cache.apply(event); if (changed.length > 0) emitPaneDelta(changed, [])."
+        },
+        "items": [
+          {
+            "id": "backend-pane-apply-returns-changed.ac1",
+            "title": "Given a stream agent-state event that changes a pane's state, the onBackendPanesChanged listener receives { changed: [that pane], removed: [] }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backend-pane-apply-returns-changed.ac2",
+            "title": "Given a repeated same-state agent-state event or a metadata event with unchanged tokens, the listener records zero calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backend-pane-apply-returns-changed.ac3",
+            "title": "With JSON.stringify spied, processing a stream event records zero JSON.stringify calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backend-pane-shallow-delta",
+        "title": "Compare panes with panesEqual in publishDelta",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/backend-inventory.ts",
+            "src/dashboard/server/services/__tests__/backend-inventory.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/backend-inventory.test.ts src/dashboard/server/services/__tests__/backend-inventory-events.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backend-inventory tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 17. In publishDelta replace JSON.stringify(prior) !== JSON.stringify(pane) with !panesEqual(prior, pane)."
+        },
+        "items": [
+          {
+            "id": "backend-pane-shallow-delta.ac1",
+            "title": "Given a TTL refresh whose second read returns equal panes as new objects, the listener records zero calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backend-pane-shallow-delta.ac2",
+            "title": "Given one changed field on one pane, the listener receives exactly that pane in changed, and a vanished pane id appears in removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pty-hub-backpressure",
+        "title": "Bound every PTY client backlog at 8 MiB by terminating the client",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/pty-hub.ts",
+            "src/dashboard/server/__tests__/pty-hub.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/pty-hub.test.ts src/dashboard/server/__tests__/pty-hub-attach.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "pty-hub.test.ts and pty-hub-attach.test.ts pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 18. Export PTY_WS_HIGH_WATER_BYTES = 8 MiB and closeBackloggedClient (warn + terminate). Track optional pendingSize on clientStates (addClientToHub sets 0). In flushHubOutput terminate a not-ready client whose queued output would pass the limit and a ready client whose bufferedAmount passes it; in setClientReady terminate when bufferedAmount + pendingSize passes it, otherwise send the queue and reset pendingSize. Tests use vi.useFakeTimers() for the 4 ms coalesce."
+        },
+        "items": [
+          {
+            "id": "pty-hub-backpressure.ac1",
+            "title": "Given a ready client with bufferedAmount 9 MiB and a healthy ready sibling, after broadcastToHub and a 4 ms timer advance the backpressured client's terminate is called and its send is not, while the sibling's send receives the frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pty-hub-backpressure.ac2",
+            "title": "A registered PtyHubListener still receives onData for that frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pty-hub-backpressure.ac3",
+            "title": "Given a not-ready client receiving 9 MiB of output across several flushes, it is terminated once its queued output passes 8 MiB and receives no send",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pty-hub-backpressure.ac4",
+            "title": "Given a not-ready client with 5 MiB queued and bufferedAmount 4 MiB, setClientReady terminates it instead of sending; with 1 MiB queued and bufferedAmount 0, setClientReady sends the joined queue once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pty-diag-gate",
+        "title": "Gate per-PTY diagnostics behind OVERDECK_PTY_DIAG=1",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/pty-hub.ts",
+            "src/dashboard/server/ws-terminal.ts",
+            "src/dashboard/server/__tests__/pty-hub.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/pty-hub.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "pty-hub.test.ts passes",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 19. Export ptyDiagEnabled(env) and maxClientBufferedAmount(hub) from pty-hub.ts; in ws-terminal.ts wrap the diag counters, setInterval and diagnostic onData in if (ptyDiagEnabled()), use maxClientBufferedAmount, and clear the interval on exit only when it exists."
+        },
+        "items": [
+          {
+            "id": "pty-diag-gate.ac1",
+            "title": "ptyDiagEnabled({}) returns false and ptyDiagEnabled({ OVERDECK_PTY_DIAG: '1' }) returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pty-diag-gate.ac2",
+            "title": "maxClientBufferedAmount returns 0 for a hub with no clients and 2048 for clients buffered at 100 and 2048",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pty-diag-gate.ac3",
+            "title": "ws-terminal.ts starts its per-PTY diagnostic interval only when ptyDiagEnabled() returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document the event-bus hot-path changes and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:54:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6439",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-6439.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "FR-12",
+            "FR-13",
+            "FR-14",
+            "FR-15",
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 20. Rewrite the issues.delta bullet at DASHBOARD-ARCHITECTURE.md:715 for the keyed shape; insert '## Main-thread load, part 5 (PAN-6439)' after part 4 (PAN-6440) covering accessors, briefing refresh set and timing, single-pass validation, server-only pipeline.journal, workspace-id cache, toJsonSafe, 25 ms batching, ephemeral activity.detailed (empty after restart, absent from SSE replay), stream pane deltas, 8 MiB PTY backpressure and OVERDECK_PTY_DIAG; add the server-only sentence to PIPELINE-GATES.md near line 2672; create changelog.d/pan-6439.md with the PRD's #### Improved bullet."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md describes issues.delta as identifier-keyed upserts/removed/order/unkeyed and contains a '## Main-thread load, part 5 (PAN-6439)' section stating that activity.detailed is empty after a restart and absent from SSE replay",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "docs/PIPELINE-GATES.md contains a sentence stating that pipeline.journal is server-only and never broadcast or replayed to the dashboard WebSocket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "changelog.d/pan-6439.md exists with a single '#### Improved' heading and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "read-model-accessors",
+        "to": "briefing-snapshot-accessor",
+        "type": "blocks"
+      },
+      {
+        "from": "read-model-accessors",
+        "to": "checkpoint-agent-lookup",
+        "type": "blocks"
+      },
+      {
+        "from": "read-model-accessors",
+        "to": "ws-issue-lookup-accessor",
+        "type": "blocks"
+      },
+      {
+        "from": "read-model-accessors",
+        "to": "activity-detailed-route",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-detailed-route",
+        "to": "activity-detailed-emit-only",
+        "type": "blocks"
+      },
+      {
+        "from": "session-writer-max-wait",
+        "to": "briefing-snapshot-accessor",
+        "type": "blocks"
+      },
+      {
+        "from": "session-context-refresh-filter",
+        "to": "briefing-snapshot-accessor",
+        "type": "blocks"
+      },
+      {
+        "from": "briefing-snapshot-accessor",
+        "to": "checkpoint-agent-lookup",
+        "type": "blocks"
+      },
+      {
+        "from": "session-context-refresh-filter",
+        "to": "checkpoint-agent-lookup",
+        "type": "blocks"
+      },
+      {
+        "from": "workspace-id-cache",
+        "to": "append-async-batch-window",
+        "type": "blocks"
+      },
+      {
+        "from": "workspace-id-cache",
+        "to": "activity-detailed-purge",
+        "type": "blocks"
+      },
+      {
+        "from": "emit-only-json-safe",
+        "to": "activity-detailed-purge",
+        "type": "blocks"
+      },
+      {
+        "from": "identifier-keyed-issue-delta",
+        "to": "pipeline-journal-server-only",
+        "type": "blocks"
+      },
+      {
+        "from": "ws-issue-lookup-accessor",
+        "to": "ws-event-validation-once",
+        "type": "blocks"
+      },
+      {
+        "from": "workspace-id-cache",
+        "to": "emit-only-json-safe",
+        "type": "blocks"
+      },
+      {
+        "from": "emit-only-json-safe",
+        "to": "append-async-batch-window",
+        "type": "blocks"
+      },
+      {
+        "from": "append-async-batch-window",
+        "to": "activity-detailed-purge",
+        "type": "blocks"
+      },
+      {
+        "from": "backend-pane-apply-returns-changed",
+        "to": "backend-pane-shallow-delta",
+        "type": "blocks"
+      },
+      {
+        "from": "pty-hub-backpressure",
+        "to": "pty-diag-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "read-model-accessors",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "session-writer-max-wait",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "session-context-refresh-filter",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "briefing-snapshot-accessor",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "checkpoint-agent-lookup",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "identifier-keyed-issue-delta",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "ws-issue-lookup-accessor",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "ws-event-validation-once",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-journal-server-only",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "workspace-id-cache",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "emit-only-json-safe",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "append-async-batch-window",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-detailed-emit-only",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-detailed-route",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-detailed-purge",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "backend-pane-apply-returns-changed",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "backend-pane-shallow-delta",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "pty-hub-backpressure",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "pty-diag-gate",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
