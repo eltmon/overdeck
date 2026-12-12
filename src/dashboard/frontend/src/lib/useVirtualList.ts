@@ -13,6 +13,11 @@
  *   ignores 0x0 rect reports (so `initialRect` stands) and keeps the estimate
  *   for a 0 px measurement (so the window never grows to every row).
  *
+ * A list that scrolls inside an ancestor shared with other content (the left
+ * column's Conversations section) passes that ancestor as the scroll element
+ * (`findScrollParent`) and itself as `getListElement`: scroll offsets are then
+ * measured from the list's own top, so only its visible rows mount.
+ *
  * Consumers render rows absolutely positioned (`translateY(item.start)`)
  * inside a `position: relative` box of height `totalSize`, attach
  * `ref={list.measureElement}` and `data-index={item.index}` to each row, and
@@ -39,6 +44,11 @@ export interface UseVirtualListOptions {
   getItemKey?: (index: number) => string | number;
   rangeExtractor?: (range: Range) => number[];
   initialRect?: Rect;
+  /**
+   * The list's own element, when the scroll element is an ancestor that also
+   * holds other content. Offsets are then taken relative to the list's top.
+   */
+  getListElement?: () => HTMLElement | null;
 }
 
 export interface VirtualListHandle {
@@ -61,6 +71,33 @@ const DEFAULT_INITIAL_RECT: Rect = { width: 0, height: 800 };
 function observeRect(instance: ListVirtualizer, cb: (rect: Rect) => void) {
   return observeElementRect(instance, (rect) => {
     if (rect.width > 0 || rect.height > 0) cb(rect);
+  });
+}
+
+/**
+ * The nearest ancestor of `el` (not `el` itself) whose overflow-y scrolls:
+ * the element that actually moves when a list that grows with its content
+ * is scrolled.
+ */
+export function findScrollParent(el: HTMLElement | null): HTMLElement | null {
+  for (let node = el?.parentElement ?? null; node; node = node.parentElement) {
+    const overflowY = getComputedStyle(node).overflowY;
+    if (overflowY === 'auto' || overflowY === 'scroll') return node;
+  }
+  return null;
+}
+
+// With getListElement, report how far the list's top has scrolled above the
+// scroll element's top (0 while the list starts lower in the viewport).
+function observeOffset(instance: ListVirtualizer, cb: (offset: number, isScrolling: boolean) => void) {
+  return observeElementOffset(instance, (offset, isScrolling) => {
+    const list = (instance.options as { getListElement?: () => HTMLElement | null }).getListElement?.();
+    const scroller = instance.scrollElement;
+    if (!list || !scroller) {
+      cb(offset, isScrolling);
+      return;
+    }
+    cb(Math.max(0, scroller.getBoundingClientRect().top - list.getBoundingClientRect().top), isScrolling);
   });
 }
 
@@ -88,7 +125,7 @@ export function useVirtualList(options: UseVirtualListOptions): VirtualListHandl
   const [tick, setTick] = useState(0);
   const fullOptions = {
     observeElementRect: observeRect,
-    observeElementOffset,
+    observeElementOffset: observeOffset,
     scrollToFn: elementScroll,
     measureElement: measureRow,
     rangeExtractor: defaultRangeExtractor,

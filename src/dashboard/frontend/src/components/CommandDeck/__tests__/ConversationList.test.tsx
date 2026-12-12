@@ -1103,3 +1103,84 @@ describe('ConversationList grouped by project (PAN-5343 H-D3)', () => {
     expect(onOpenProject).not.toHaveBeenCalled();
   });
 });
+
+// ─── Virtualized rows (PAN-6446) ──────────────────────────────────────────────
+
+describe('ConversationList virtualized rows (PAN-6446)', () => {
+  function manyConversations(count: number, extra: Partial<typeof mockConversation> & { settledAt?: string } = {}) {
+    return Array.from({ length: count }, (_, i) => ({
+      ...mockConversation,
+      id: 1000 + i,
+      name: `conv-${i}`,
+      tmuxSession: `session-${i}`,
+      title: `Conv ${i}`,
+      ...extra,
+    }));
+  }
+
+  function renderMany(conversations: unknown[], scrollParent = false) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(['conversations'], conversations);
+    client.setQueryData(['registered-projects'], []);
+    const list = (
+      <QueryClientProvider client={client}>
+        <ConversationList selectedConversation={null} onSelectConversation={() => {}} />
+      </QueryClientProvider>
+    );
+    return render(scrollParent ? <div data-testid="scroll-parent" style={{ overflowY: 'auto', height: 600 }}>{list}</div> : list);
+  }
+
+  function renderedTitles(): string[] {
+    return screen.queryAllByText(/^Conv \d+$/).map((el) => el.textContent ?? '');
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('[]', { status: 200 })));
+    localStorage.removeItem('commandDeck.sections.expanded');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    localStorage.removeItem('commandDeck.sections.expanded');
+  });
+
+  it('mounts fewer than 40 rows for 300 conversations', () => {
+    renderMany(manyConversations(300));
+    const titles = renderedTitles();
+    expect(titles.length).toBeGreaterThan(0);
+    expect(titles.length).toBeLessThan(40);
+  });
+
+  it('removes a section\'s rows when its header collapses', () => {
+    localStorage.setItem('commandDeck.sections.expanded', JSON.stringify(['settled']));
+    renderMany(manyConversations(5, { settledAt: '2026-12-01T00:00:00Z' }));
+    expect(renderedTitles()).toHaveLength(5);
+
+    fireEvent.click(screen.getByRole('button', { name: /Settled/ }));
+
+    expect(renderedTitles()).toHaveLength(0);
+  });
+
+  it('moves the window when the ancestor that holds the list scrolls', () => {
+    renderMany(manyConversations(300), true);
+    expect(renderedTitles()).toContain('Conv 0');
+
+    // The list's top has scrolled 5,000 px above the scroll parent's top.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const top = this.getAttribute('data-component') === 'conversation-list-rows' ? -5000 : 0;
+      return { top, bottom: top + 600, left: 0, right: 300, width: 300, height: 600, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    });
+    act(() => {
+      fireEvent.scroll(screen.getByTestId('scroll-parent'));
+    });
+
+    const titles = renderedTitles();
+    expect(titles).not.toContain('Conv 0');
+    expect(titles.some((title) => {
+      const n = Number(title.replace('Conv ', ''));
+      return n >= 80 && n <= 100;
+    })).toBe(true);
+    expect(titles.length).toBeLessThan(40);
+  });
+});
