@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6435",
   "created": "2026-12-12T01:20:22.963Z",
-  "updated": "2026-12-12T04:41:21.758Z",
+  "updated": "2026-12-12T04:41:28.249Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,6 +114,11 @@
     "slow-tests-drop-force.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T04:41:21.758Z"
+    },
+    "docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6435",
+      "claimedAt": "2026-12-12T04:41:28.249Z"
     }
   }
 }
