@@ -17,7 +17,7 @@ import { DomainEvent as DomainEventSchema, isAgentSessionName, PanRpcGroup, PanR
 import { PanOpen } from './services/open.js';
 import { uiCommandStream } from './services/ui-commands.js';
 import { EventStoreService } from './services/domain-services.js';
-import { ReadModelService, type ReadModelServiceShape } from './read-model.js';
+import { ReadModelService } from './read-model.js';
 import { TerminalService } from './services/terminal-service.js';
 import { shouldBroadcastDashboardEvent, streamAgentOutput } from './services/agent-output-stream.js';
 import type { LegacyConversation } from '../../lib/overdeck/conversations.js';
@@ -103,11 +103,6 @@ function normalizedIssueId(value: unknown) {
 }
 
 type AgentIssueLookup = ReadonlyMap<string, string>;
-
-type AgentIssueRecord = {
-  id?: unknown;
-  issueId?: unknown;
-};
 
 export function conversationDiscoveringStream(): Stream.Stream<ConversationEvent> {
   return Stream.succeed({ kind: 'discovering' } as ConversationEvent).pipe(
@@ -295,37 +290,6 @@ export function streamSyntheticAgentTranscript(
     }),
   );
   return Stream.concat(Stream.succeed({ kind: 'discovering' } as ConversationEvent), resolved);
-}
-
-function buildAgentIssueLookup(agents: readonly AgentIssueRecord[]): AgentIssueLookup {
-  const lookup = new Map<string, string>();
-  for (const agent of agents) {
-    const agentId = normalizedIssueId(agent.id);
-    const issueId = normalizedIssueId(agent.issueId);
-    if (agentId && issueId) lookup.set(agentId, issueId);
-  }
-  return lookup;
-}
-
-// ─── Shared agent-issue lookup cache for subscribeIssueEvents ─────────────────
-// Caches the lookup across all issue-event subscribers to avoid N× rebuilds
-// per event when N drawers are open. Refreshes on TTL expiry or agent events.
-const SHARED_AGENT_LOOKUP_TTL_MS = 500;
-let sharedAgentLookup: AgentIssueLookup = new Map();
-let sharedAgentLookupTimestamp = 0;
-
-function getCachedAgentIssueLookup(readModel: ReadModelServiceShape): Effect.Effect<AgentIssueLookup> {
-  const now = Date.now();
-  if (now - sharedAgentLookupTimestamp < SHARED_AGENT_LOOKUP_TTL_MS) {
-    return Effect.succeed(sharedAgentLookup);
-  }
-  return readModel.getSnapshot.pipe(
-    Effect.map((snapshot) => {
-      sharedAgentLookup = buildAgentIssueLookup(snapshot.agents);
-      sharedAgentLookupTimestamp = now;
-      return sharedAgentLookup;
-    }),
-  );
 }
 
 function recordMatchesIssue(record: unknown, issueId: string, agentIssueLookup: AgentIssueLookup = new Map()) {
@@ -737,7 +701,7 @@ const PanRpcLayer = PanRpcGroup.toLayer(
           Stream.map(storedToDomainEvent),
           Stream.filter(passesDomainEventSchema),
           Stream.mapEffect((event) =>
-            getCachedAgentIssueLookup(readModel).pipe(
+            readModel.getAgentIssueLookup.pipe(
               Effect.map((lookup) => filterDomainEventForIssue(event, input.issueId, lookup)),
             ),
           ),
