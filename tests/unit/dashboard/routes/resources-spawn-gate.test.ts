@@ -409,7 +409,7 @@ function compatibilityHealthFixture(): CompatibilitySystemHealthSnapshot {
     state: 'healthy',
     updatedAt: '2026-07-17T04:00:00.000Z',
     summary: compatibilitySummary(),
-    admission: { admittedWorkAgentCount: 1 },
+    admission: { admittedWorkAgentCount: 1, availableMemoryBytes: 8 * GIB },
     thresholds: {
       memoryAvailableWarningBytes: 4 * GIB,
       memoryAvailableCriticalBytes: 2 * GIB,
