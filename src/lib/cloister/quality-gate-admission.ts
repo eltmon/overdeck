@@ -49,6 +49,12 @@ import {
  * every poll, and each waiter writes its current wait reason into its ticket
  * for status readers.
  *
+ * PAN-6448: a waiter whose every waiter ahead is hopeless (memory-blocked
+ * and unable to start alone even once the live owners finish) is the
+ * effective head: it keeps the memory clock, may start alone, and runs the
+ * CPU clock and marker exactly as the waiter at position 0 does, and it drops
+ * its memory clock on any poll where it is not the head.
+ *
  * PAN-5520: CPU waits are bounded too. The head records its first CPU block
  * (`cpuBlockedSince`, cleared only by admission so a flapping sample cannot
  * restart it); past `resources.quality_gate_cpu_bypass_minutes` it starts
@@ -534,6 +540,9 @@ function queueBlocker(ticket: AdmissionTicket): QualityGateQueueBlocker {
   }
 }
 
+/** PAN-6448: `head` is true when every waiter ahead is hopeless, so this waiter takes the head's role. */
+type QueueJudgement = { block: QueueWaitReason } | { block: null; head: boolean }
+
 /** Memory facts one poll shares between its own rule and its judgement of the waiters ahead. */
 interface PollMemory {
   memory: QualityGateMemorySample
@@ -701,13 +710,14 @@ export async function acquireQualityGateAdmission(
    * them: each is blocked on memory and the head is not due to run alone. A
    * head whose memory block has outlasted the bound is due while it would fit
    * alone once the live owners finish (draining the slots is what lets it
-   * start). A head that would not fit even then is passed (PAN-6448). Called
+   * start). A head that would not fit even then is passed (PAN-6448), and
+   * the first waiter behind only such heads is due by the same rule. Called
    * only while a slot is free.
    */
   const queueBlock = async (
     ahead: AdmissionTicket[],
     poll: PollMemory | null,
-  ): Promise<QueueWaitReason | null> => {
+  ): Promise<QueueJudgement> => {
     const position = ahead.length
     const keepPlace = (blocker: AdmissionTicket, headAlone = false): QueueWaitReason => ({
       kind: 'queue',
@@ -715,28 +725,32 @@ export async function acquireQualityGateAdmission(
       blocker: queueBlocker(blocker),
       ...(headAlone ? { headAlone } : {}),
     })
-    if (!poll) return keepPlace(ahead[0]!)
-    for (const [index, peer] of ahead.entries()) {
-      if (!peer.footprintKey) return keepPlace(peer)
+    if (!poll) return { block: keepPlace(ahead[0]!) }
+    let allHopeless = true
+    for (const peer of ahead) {
+      if (!peer.footprintKey) return { block: keepPlace(peer) }
       // Older tickets are judged by the estimate they froze at enqueue, as they judge themselves.
       const estimate = peer.admissionVersion ? await readFootprintEstimate(peer.footprintKey) : peer.footprintBytes ?? 0
       const verdict = verdictFor(poll, estimate)
       if (verdict.ok) {
-        if (peer.admissionVersion) return keepPlace(peer)
+        if (peer.admissionVersion) return { block: keepPlace(peer) }
         // An older peer that fits with a slot free would have started; past the grace, it is stuck on its frozen numbers.
         const since = legacyFitSince.get(peer.ticketId) ?? now()
         legacyFitSince.set(peer.ticketId, since)
-        if (now() - since <= QUALITY_GATE_LEGACY_FIT_GRACE_MS) return keepPlace(peer)
+        if (now() - since <= QUALITY_GATE_LEGACY_FIT_GRACE_MS) return { block: keepPlace(peer) }
+        allHopeless = false
         continue
       }
       legacyFitSince.delete(peer.ticketId)
+      // D7: a peer from an older checkout is never hopeless; it ends the effective-head chain.
+      const hopeless = !!peer.admissionVersion && !fitsOnceDrained(poll, estimate)
       const blockedSince = peer.memoryBlockedSince
-      if (index === 0 && peer.admissionVersion && blockedSince != null && now() - blockedSince > headBypassMs
-        && fitsOnceDrained(poll, estimate)) {
-        return keepPlace(peer, true)
+      if (allHopeless && !hopeless && peer.admissionVersion && blockedSince != null && now() - blockedSince > headBypassMs) {
+        return { block: keepPlace(peer, true) }
       }
+      if (!hopeless) allHopeless = false
     }
-    return null
+    return { block: null, head: allHopeless }
   }
 
   await publishExclusive(ownTicketPath, ticket)
@@ -799,20 +813,26 @@ export async function acquireQualityGateAdmission(
       const poll = footprintKey || position > 0 ? await readPollMemory(liveOwners) : null
       const ownVerdict = footprintKey && poll ? verdictFor(poll, ticket.footprintBytes!) : null
       let alone = false
+      // PAN-6448: the first waiter behind only hopeless waiters takes the head's role.
+      let head = position === 0
+      const ahead = waiters.slice(0, position)
       if (position > 0) {
-        const queued = await queueBlock(waiters.slice(0, position), poll)
-        if (queued) {
-          await notifyWaiting(queued)
+        const judged = await queueBlock(ahead, poll)
+        if (judged.block) {
+          if (ticket.memoryBlockedSince != null) await setMemoryBlocked(false) // FR-7
+          await notifyWaiting(judged.block)
           await sleep(pollMs)
           continue
         }
+        head = judged.head
       }
-      if (position === 0 && ownVerdict) await setMemoryBlocked(!ownVerdict.ok)
+      if (ownVerdict) await setMemoryBlocked(head && !ownVerdict.ok)
+      else if (!head && ticket.memoryBlockedSince != null) await setMemoryBlocked(false) // FR-7
       if (ownVerdict && !ownVerdict.ok) {
         // PAN-5285: a head blocked on memory for longer than the bypass bound starts alone
         // once the slots are empty, as long as it would leave the hard reserve free.
         const blockedSince = ticket.memoryBlockedSince
-        alone = position === 0 && taken.size === 0 && blockedSince != null && now() - blockedSince > headBypassMs
+        alone = head && taken.size === 0 && blockedSince != null && now() - blockedSince > headBypassMs
           && fitsAlone(poll!, ticket.footprintBytes!)
         if (!alone) {
           await notifyWaiting(memoryReason(poll!, ownVerdict))
@@ -827,12 +847,12 @@ export async function acquireQualityGateAdmission(
       // counts from the queue's marker, so the next head does not wait the bound again.
       const cpu = await resolveCpu()
       const ownSince = ticket.cpuBlockedSince
-      const queueSince = position === 0 && ownSince != null ? await readQueueCpuBlockedSince(root) : null
+      const queueSince = head && ownSince != null ? await readQueueCpuBlockedSince(root) : null
       const cpuSince = ownSince == null ? undefined : Math.min(ownSince, queueSince ?? Infinity)
-      const cpuAlone = position === 0 && taken.size === 0 && cpuSince != null && now() - cpuSince > cpu.bypassMs
+      const cpuAlone = head && taken.size === 0 && cpuSince != null && now() - cpuSince > cpu.bypassMs
       const pressure = cpuAlone ? null : await samplePressure(cpu.psiStartAvg10)
       if (pressure?.pressured) {
-        if (position === 0) await markCpuBlocked()
+        if (head) await markCpuBlocked()
         await notifyWaiting({ kind: 'cpu', sample: pressure })
         await sleep(pollMs)
         continue
@@ -869,7 +889,7 @@ export async function acquireQualityGateAdmission(
       await sleep(settleMs)
       const settledPressure = cpuAlone ? null : await samplePressure(cpu.psiStartAvg10)
       if (settledPressure?.pressured) {
-        if (position === 0) await markCpuBlocked()
+        if (head) await markCpuBlocked()
         await notifyWaiting({ kind: 'cpu', sample: settledPressure })
         if (sameOwner(await readJson<AdmissionOwner>(path), owner)) {
           await unlinkIfExists(path)
@@ -906,8 +926,11 @@ export async function acquireQualityGateAdmission(
       // PAN-5621: best-effort; the starvation module's episode rule tolerates a missing or stale marker.
       await replaceFile(join(root, QUALITY_GATE_LAST_ADMITTED_FILE), { at: owner.acquiredAt }).catch(() => undefined)
       // PAN-5588: the head's two CPU samples were low, so the pressure cleared and the queue's block ends.
-      // A waiter that passed a memory-blocked head leaves it: that head may still bypass on its own clock.
-      if (!cpuAlone && position === 0) await clearQueueCpuBlock(root)
+      // PAN-6448: an effective head ends it too, unless a waiter ahead keeps its own CPU clock and may
+      // still bypass on it; any other waiter that passed a memory-blocked head leaves the block alone.
+      if (!cpuAlone && (position === 0 || (head && !ahead.some((peer) => peer.cpuBlockedSince != null)))) {
+        await clearQueueCpuBlock(root)
+      }
       let released = false
       return {
         admittedAt: new Date(owner.acquiredAt).toISOString(),
