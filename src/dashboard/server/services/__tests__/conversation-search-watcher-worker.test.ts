@@ -1,0 +1,174 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// PAN-6437: the watcher's default index, prune and remove are DB worker jobs on
+// the conversation-index lane. These tests mock the job surface and count any
+// main-thread embeddings.db open.
+const mocks = vi.hoisted(() => ({ runDashboardDbJob: vi.fn(), openEmbeddingsDb: vi.fn() }));
+vi.mock('../dashboard-db-task.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../dashboard-db-task.js')>()),
+  runDashboardDbJob: mocks.runDashboardDbJob,
+}));
+vi.mock('../../../../lib/overdeck/conversations-search.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/overdeck/conversations-search.js')>()),
+  openEmbeddingsDb: mocks.openEmbeddingsDb,
+}));
+
+import type { NormalizedConversationSearchConfig } from '../../../../lib/config-yaml.js';
+import { ConversationSearchWatcher } from '../conversation-search-watcher.js';
+
+class FakeWatcher {
+  handlers = new Map<string, Array<(arg: string) => void>>();
+  close = vi.fn(async () => undefined);
+
+  on(event: 'add' | 'change' | 'unlink' | 'error', callback: (arg: string) => void): this {
+    const existing = this.handlers.get(event) ?? [];
+    existing.push(callback);
+    this.handlers.set(event, existing);
+    return this;
+  }
+
+  emit(event: 'add' | 'change' | 'unlink', filePath: string): void {
+    for (const handler of this.handlers.get(event) ?? []) handler(filePath);
+  }
+}
+
+const EMPTY_INDEX_RESULT = { filesScanned: 1, filesIndexed: 0, chunksIndexed: 0, chunksSkipped: 0, sessionsPruned: 0, errors: [], disabled: false };
+
+function config(dbPath = '/fixture/embeddings.db'): NormalizedConversationSearchConfig {
+  return { enabled: true, provider: 'openai', model: 'text-embedding-3-small', apiKeyRef: undefined, dbPath };
+}
+
+/** Answer each job like the worker would; `remove` lets a test hold remove jobs open. */
+function answerJobs(remove: (filePath: string) => Promise<void> = async () => undefined): void {
+  mocks.runDashboardDbJob.mockImplementation(async (operation: string, payload: { filePath?: string }) => {
+    if (operation === 'pruneConversationSearchSessions') return { available: true, value: 0 };
+    if (operation === 'indexConversationFile') return EMPTY_INDEX_RESULT;
+    if (operation === 'removeConversationSearchFile') return remove(payload.filePath!);
+    throw new Error(`unexpected job ${operation}`);
+  });
+}
+
+function jobs(operation: string): unknown[][] {
+  return mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === operation);
+}
+
+let tmpRoot: string | undefined;
+let watcher: ConversationSearchWatcher | undefined;
+
+function emptyRoot(): string {
+  tmpRoot = mkdtempSync(join(tmpdir(), 'pan-watcher-worker-'));
+  return tmpRoot;
+}
+
+function defaultWatcher(roots: string[]): { watcher: ConversationSearchWatcher; fakeWatcher: FakeWatcher } {
+  const fakeWatcher = new FakeWatcher();
+  watcher = new ConversationSearchWatcher({
+    config: config(),
+    roots,
+    debounceMs: 25,
+    watchFactory: vi.fn(() => fakeWatcher),
+    log: { log: vi.fn(), warn: vi.fn() },
+  });
+  return { watcher, fakeWatcher };
+}
+
+describe('conversation search watcher: worker dispatch (PAN-6437)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    mocks.runDashboardDbJob.mockReset();
+    mocks.openEmbeddingsDb.mockReset();
+    answerJobs();
+  });
+
+  afterEach(async () => {
+    await watcher?.stop();
+    watcher = undefined;
+    vi.useRealTimers();
+    if (tmpRoot) rmSync(tmpRoot, { recursive: true, force: true });
+    tmpRoot = undefined;
+  });
+
+  it('dispatches a changed transcript as an indexConversationFile job on the worker', async () => {
+    const { watcher: active, fakeWatcher } = defaultWatcher([emptyRoot()]);
+    active.start();
+    await vi.waitFor(() => expect(jobs('pruneConversationSearchSessions')).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(0);
+
+    fakeWatcher.emit('change', '/tmp/conversations/session-a.jsonl');
+    await vi.advanceTimersByTimeAsync(25);
+
+    expect(jobs('indexConversationFile')).toEqual([
+      ['indexConversationFile', { filePath: '/tmp/conversations/session-a.jsonl', config: config() }, undefined, { signal: expect.any(AbortSignal) }],
+    ]);
+  });
+
+  it('dispatches an unlinked transcript as a removeConversationSearchFile job', async () => {
+    const { watcher: active, fakeWatcher } = defaultWatcher([emptyRoot()]);
+    active.start();
+    fakeWatcher.emit('unlink', '/tmp/conversations/session-gone.jsonl');
+    await vi.waitFor(() => expect(jobs('removeConversationSearchFile')).toHaveLength(1));
+
+    expect(jobs('removeConversationSearchFile')[0]).toEqual([
+      'removeConversationSearchFile',
+      { filePath: '/tmp/conversations/session-gone.jsonl', config: config() },
+    ]);
+  });
+
+  it('the startup sweep posts one pruneConversationSearchSessions job then one indexConversationFile job per discovered file', async () => {
+    const root = emptyRoot();
+    const projectDir = join(root, '-home-user-project');
+    mkdirSync(projectDir);
+    const files = ['aaaa.jsonl', 'bbbb.jsonl'].map((name) => join(projectDir, name));
+    for (const filePath of files) writeFileSync(filePath, '{}\n');
+    const { watcher: active } = defaultWatcher([root]);
+
+    active.start();
+    await vi.waitFor(() => expect(jobs('indexConversationFile')).toHaveLength(2));
+
+    expect(mocks.runDashboardDbJob.mock.calls.map(([operation, payload]) => [operation, (payload as { filePath?: string }).filePath])).toEqual([
+      ['pruneConversationSearchSessions', undefined],
+      ['indexConversationFile', files[0]],
+      ['indexConversationFile', files[1]],
+    ]);
+    expect(jobs('pruneConversationSearchSessions')[0]![1]).toEqual({ dbPath: config().dbPath, model: config().model, files });
+  });
+
+  it('never calls openEmbeddingsDb on the main thread across start, events and stop', async () => {
+    const { watcher: active, fakeWatcher } = defaultWatcher([emptyRoot()]);
+    active.start();
+    await vi.waitFor(() => expect(jobs('pruneConversationSearchSessions')).toHaveLength(1));
+    fakeWatcher.emit('change', '/tmp/conversations/session-a.jsonl');
+    fakeWatcher.emit('unlink', '/tmp/conversations/session-b.jsonl');
+    await vi.advanceTimersByTimeAsync(25);
+    await vi.waitFor(() => expect(jobs('indexConversationFile')).toHaveLength(1));
+    await active.stop();
+    watcher = undefined;
+
+    expect(jobs('removeConversationSearchFile')).toHaveLength(1);
+    expect(mocks.openEmbeddingsDb).not.toHaveBeenCalled();
+  });
+
+  it('runs at most one remove job at a time during an unlink burst', async () => {
+    const releases: Array<() => void> = [];
+    answerJobs(() => new Promise<void>((resolve) => releases.push(resolve)));
+    const { watcher: active, fakeWatcher } = defaultWatcher([emptyRoot()]);
+    active.start();
+
+    for (let i = 0; i < 40; i += 1) fakeWatcher.emit('unlink', `/tmp/conversations/session-${i}.jsonl`);
+    await vi.waitFor(() => expect(jobs('removeConversationSearchFile')).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(jobs('removeConversationSearchFile')).toHaveLength(1);
+
+    releases[0]!();
+    await vi.waitFor(() => expect(jobs('removeConversationSearchFile')).toHaveLength(2));
+    expect(jobs('removeConversationSearchFile')[1]![1]).toEqual({ filePath: '/tmp/conversations/session-1.jsonl', config: config() });
+
+    // Let the rest drain so stop() does not wait on held jobs.
+    answerJobs();
+    for (const release of releases.slice(1)) release();
+    await vi.waitFor(() => expect(jobs('removeConversationSearchFile')).toHaveLength(40));
+  });
+});
