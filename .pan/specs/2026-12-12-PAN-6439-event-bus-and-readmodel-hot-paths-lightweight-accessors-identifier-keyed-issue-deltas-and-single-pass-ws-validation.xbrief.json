@@ -4,17 +4,17 @@
     "created": "2026-12-12T12:54:56Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6439: Event bus and ReadModel hot paths: lightweight accessors, identifier-keyed issue deltas, and single-pass WS validation",
-    "updated": "2026-12-12T13:12:37.993Z"
+    "updated": "2026-12-12T13:13:08.774Z"
   },
   "plan": {
     "id": "pan-6439",
     "title": "Event bus and ReadModel hot paths: lightweight accessors, identifier-keyed issue deltas, and single-pass WS validation",
-    "status": "proposed",
+    "status": "running",
     "uid": "e7e4a317-166e-4b18-8e26-bcef4a92fc5f",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T12:54:56Z",
-    "updated": "2026-12-12T13:12:37.993Z",
+    "updated": "2026-12-12T13:13:08.774Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6439",
@@ -1527,5 +1527,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
