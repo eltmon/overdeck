@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T18:00:21.566Z",
+  "updated": "2026-12-12T18:00:25.085Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -214,6 +214,11 @@
     "snapshot-cache-idle-save.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T18:00:21.565Z"
+    },
+    "god-view-agent-card-narrow": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T18:00:25.085Z"
     }
   }
 }
