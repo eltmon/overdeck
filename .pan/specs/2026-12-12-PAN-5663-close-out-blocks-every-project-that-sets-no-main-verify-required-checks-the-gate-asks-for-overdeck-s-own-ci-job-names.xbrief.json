@@ -1,0 +1,458 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T21:17:33Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5663: Close-out blocks every project that sets no main_verify_required_checks: the gate asks for Overdeck's own CI job names",
+    "updated": "2026-12-12T21:26:02.017Z"
+  },
+  "plan": {
+    "id": "pan-5663",
+    "title": "Close-out blocks every project that sets no main_verify_required_checks: the gate asks for Overdeck's own CI job names",
+    "status": "proposed",
+    "uid": "c272f276-d2e9-4592-8db3-2af66708f909",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-12T21:17:33Z",
+    "updated": "2026-12-12T21:26:02.017Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5663",
+        "label": "PAN-5663",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5663.md",
+        "label": "PRD draft",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "close-out",
+      "dod-gate",
+      "main-verify",
+      "ci",
+      "projects-config"
+    ],
+    "narratives": {
+      "Problem": "DoD row 6 (main-verify) in src/lib/lifecycle/dod-gate.ts falls back to DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS = ['test', 'lint', 'build (22)', 'reject-planning-paths'] for any project without main_verify_required_checks. Those are Overdeck's own CI job names, so pan close misses row 6 for every other project even when its CI is green on the merge commit. Overdeck itself depends on that list (its projects.yaml entry sets none and main has no branch protection).",
+      "Proposal": "Resolve the required list as: branch protection on main, else the project's main_verify_required_checks, else Overdeck's four names only for the eltmon/overdeck repo, else empty. An empty list switches row 6 to all-checks mode: the merge commit passes when at least one check run succeeded and none failed or is still running. The later-green fallback takes a rule; in all-checks mode a candidate must carry every check that ran on the merge commit and be all-green. When nothing ran on the merge commit (e.g. a merge pushed together with a later commit), the fallback still runs and accepts a later commit on which at least one check ran and which is all-green. Every evidence-based miss names main_verify_required_checks. Docs (MERGE-WORKFLOW.md, PIPELINE-GATES.md, configuration/projects.mdx) and the pan-new-project and pan-close skills describe the setting. See .pan/drafts/PAN-5663.md for exact code, messages and tests.",
+      "NonGoals": "- Changing pan project add / pan project clone output or the dashboard Add-project dialog.\n- A check-suite completeness guard, or reading workflow_run-chained workflows.\n- Reading commit statuses (Statuses API, e.g. Dagger Cloud) in row 6.\n- Paginating fetchCommitCheckRuns past 100 runs.\n- Changing the hardcoded 'main' in readRequiredChecks or origin/main in readContainingDefaultBranchCommits.\n- Editing ~/.overdeck/projects.yaml or any operator config.\n- Moving Overdeck's list into a repo-tracked config file or adding a new config mechanism.\n- Changing row 6's skip path or the 'could not read merge-commit check-runs' miss text.\n- Changing named-mode pass text or named-mode verdicts for any commit.\n- Raising any entry in scripts/file-size-allowlist.txt.\n- Editing the comments in .github/workflows/ci.yml (lines 383 and 667) that cite DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS: workflow-file pushes need the workflow token scope agents lack; an operator follow-up updates them."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use the issue's preferred option 1 (all check runs must pass, at least one) for every project with no list and no branch protection.",
+        "rationale": "The issue ranks option 1 first; it needs no per-project setup for a new project."
+      },
+      {
+        "summary": "Keep Overdeck's four names, scoped to the eltmon/overdeck repo slug, when that project sets no list.",
+        "rationale": "Only ~/.overdeck/projects.yaml feeds ProjectConfig, Overdeck's entry sets no list, and all-checks mode would flip sampled Overdeck verdicts (f3155f9e23, Mintlify failure) from pass to miss."
+      },
+      {
+        "summary": "In all-checks mode the later-green fallback requires a candidate on which at least one check ran and which carries every check that ran on the merge commit; a zero-run merge commit still uses the fallback.",
+        "rationale": "Otherwise a bookkeeping commit with only reject-planning-paths green could pass a red merge; botstogether merge 0cb9b47de3 shows real PR merges with zero runs (batch push), so stranding them would be wrong."
+      },
+      {
+        "summary": "No check-suite guard; row 6 reads check runs only.",
+        "rationale": "Keeps NFR-2 (no new API calls); the inter-stage window is seconds and close-out runs well after merge."
+      },
+      {
+        "summary": "Do not change pan project add/clone output; document the setting in docs and the pan-new-project skill.",
+        "rationale": "With option 1 a new project closes out without the setting, and the issue's acceptance list names only docs and the skill."
+      }
+    ],
+    "items": [
+      {
+        "id": "main-verify-checks-module",
+        "title": "Add dod-main-verify-checks.ts: required-list resolver and all-checks predicates",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:17:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5663",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "later-green-rule",
+            "row6-all-checks-mode"
+          ],
+          "files_scope": [
+            "src/lib/lifecycle/dod-main-verify-checks.ts",
+            "tests/unit/lib/lifecycle/dod-main-verify-checks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/dod-main-verify-checks.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "dod-main-verify-checks.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/lifecycle/dod-main-verify-checks.ts exactly as PRD W1 specifies: OVERDECK_MAIN_VERIFY_REQUIRED_CHECKS = ['test', 'lint', 'build (22)', 'reject-planning-paths']; MAIN_VERIFY_SETTING_HINT (exact text in PRD D6); resolveMainVerifyChecks(project, repoSlug) returning the project's non-empty main_verify_required_checks, else the Overdeck list when repoSlug lowercased equals 'eltmon/overdeck', else []; ranCheckNames(checks) = deduplicated successful ∪ failed ∪ pending; allChecksGreen(checks) = successful.length > 0 && failed.length === 0 && pending.length === 0; allChecksPrimaryObserved(checks, commit) producing the prefix 'no main_verify_required_checks set, so every check run must pass: ' followed by the four part texts listed in PRD W1, joined with '; '. Import only types (ProjectConfig from ../projects.js, CommitCheckRuns from ../overdeck/pull-requests.js). Write tests/unit/lib/lifecycle/dod-main-verify-checks.test.ts with every case listed in PRD W1."
+        },
+        "items": [
+          {
+            "id": "main-verify-checks-module.ac1",
+            "title": "Given a project with no main_verify_required_checks and slug 'eltmon/botstogether', resolveMainVerifyChecks returns [] (test asserts it)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "main-verify-checks-module.ac2",
+            "title": "Given a null project and slug 'eltmon/overdeck' or 'Eltmon/Overdeck', resolveMainVerifyChecks returns ['test', 'lint', 'build (22)', 'reject-planning-paths']; given a project list ['selftest'] with slug 'eltmon/overdeck' it returns ['selftest']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "main-verify-checks-module.ac3",
+            "title": "allChecksGreen returns true for one successful run and false for any failed run, any pending run, all-skipped runs, and zero runs (tests assert each)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "main-verify-checks-module.ac4",
+            "title": "ranCheckNames returns ['selftest'] for successful ['selftest','selftest'] and excludes names present only in names; allChecksPrimaryObserved returns each of the four PRD W1 texts for its matching input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "later-green-rule",
+        "title": "Make findLaterGreenDefaultBranchRun take a MainVerifyRule (named or all-checks)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:17:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5663",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lifecycle/dod-later-green.ts",
+            "src/lib/lifecycle/dod-gate.ts",
+            "tests/unit/lib/lifecycle/dod-later-green.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/dod-later-green.test.ts tests/unit/lib/lifecycle/dod-gate.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "dod-later-green.test.ts and dod-gate.test.ts pass with no edits to existing dod-gate tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/lifecycle/dod-later-green.ts add the MainVerifyRule union ({ mode: 'named'; required: string[] } | { mode: 'all'; ranOnMerge: string[] }), carriesCiRun(checks, rule) and ruleGreen(checks, rule) exactly as PRD W2 shows, importing allChecksGreen and ranCheckNames from ./dod-main-verify-checks.js (carriesCiRun in all mode = ranCheckNames(checks).length > 0 && every ranOnMerge name is in checks.names). Change findLaterGreenDefaultBranchRun's third parameter from required: string[] to rule: MainVerifyRule and replace the two checks in its loop with !carriesCiRun(...) → continue and ruleGreen(...) (before/after in PRD W2). Update the module header comment to mention both modes. Update the single call site in src/lib/lifecycle/dod-gate.ts (checkMainVerifyRow, the findLaterGreenDefaultBranchRun call) to pass { mode: 'named', required: requiredChecks }; no other dod-gate.ts change in this item. Create tests/unit/lib/lifecycle/dod-later-green.test.ts with the five cases in PRD W2 using injected deps."
+        },
+        "items": [
+          {
+            "id": "later-green-rule.ac1",
+            "title": "Given rule { mode: 'all', ranOnMerge: ['test'] } and candidates ['bk', 'green'] where bk carries only a successful reject-planning-paths run, findLaterGreenDefaultBranchRun skips bk without counting it as probed and returns run.sha 'green'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "later-green-rule.ac2",
+            "title": "Given rule { mode: 'all', ranOnMerge: ['test', 'Mintlify Deployment'] } and a candidate where test succeeded and Mintlify Deployment is only in names (skipped), the function accepts that candidate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "later-green-rule.ac3",
+            "title": "Given an all-mode carrying candidate whose test run is in failed, the function returns run: null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "later-green-rule.ac5",
+            "title": "Given rule { mode: 'all', ranOnMerge: [] } and candidates ['empty', 'tip'] where empty has zero runs and tip has a successful test run, the function skips empty without probing it and returns run.sha 'tip'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "later-green-rule.ac4",
+            "title": "Every pre-existing test in tests/unit/lib/lifecycle/dod-gate.test.ts passes unchanged after the call site passes { mode: 'named', required: requiredChecks }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "row6-all-checks-mode",
+        "title": "Row 6 resolves its list with resolveMainVerifyChecks and runs all-checks mode on an empty list",
+        "status": "pending",
+        "priority": "critical",
+        "created": "2026-12-12T21:17:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5663",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lifecycle/dod-gate.ts",
+            "src/lib/lifecycle/dod-later-green.ts",
+            "tests/unit/lib/lifecycle/dod-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/dod-gate.test.ts tests/unit/lib/lifecycle/dod-later-green.test.ts tests/unit/lib/lifecycle/dod-main-verify-checks.test.ts",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "dod-gate.test.ts passes including new tests T1-T7",
+            "lint-file-size.sh exits 0 with dod-gate.ts at or below 1000 lines",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W3. (1) In src/lib/lifecycle/dod-gate.ts delete DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS and its two-line comment (lines ~152-154). (2) Make configuredMainVerifyChecks return resolveMainVerifyChecks(project, ctx.github ? `${owner}/${repo}` : undefined); leave defaultMainVerifyRowDeps.readRequiredChecks as is. (3) In src/lib/lifecycle/dod-later-green.ts add evaluateAllChecksMainVerify(ctx, mergeCommit, checks, deps) exactly as PRD W3 step 3 shows (pass text 'no main_verify_required_checks set; all N check run(s) on <sha> passed (M successful)'; otherwise primary = allChecksPrimaryObserved, fallback findLaterGreenDefaultBranchRun with { mode: 'all', ranOnMerge: ranCheckNames(checks) } even when ranOnMerge is empty, later pass text '<primary>; verified on main by later green CI run <sha> containing the merge (every check run passed)', miss text '<primary>; <later.note>; <MAIN_VERIFY_SETTING_HINT>'). It must live in dod-later-green.ts, not dod-main-verify-checks.ts, to avoid an import cycle. (4) In checkMainVerifyRow hoist the later-green deps object into one const laterDeps, and right after reading checks add: if (requiredChecks.length === 0) { const all = await evaluateAllChecksMainVerify(ctx, mergeCommit, checks, laterDeps); return result('main-verify', all.status, all.observed); }. (5) Append '; ' + MAIN_VERIFY_SETTING_HINT to the named-mode final miss only; named pass texts stay byte-identical. dod-gate.ts must stay at or below 1000 lines (975 on base). (6) In tests/unit/lib/lifecycle/dod-gate.test.ts add T1-T7 from PRD W3 inside the 'Definition-of-Done main-verification row' describe; T1-T5 and T7 set readRequiredChecks: async () => resolveMainVerifyChecks({ name: 'botstogether', path: '/tmp/bt' } as ProjectConfig, 'eltmon/botstogether') so they run the unset path. Build pending/skipped fixtures as literal CommitCheckRuns objects (runs() always sets pending: []). Do not edit existing tests."
+        },
+        "items": [
+          {
+            "id": "row6-all-checks-mode.ac1",
+            "title": "Given a project with no main_verify_required_checks (resolved via resolveMainVerifyChecks for 'eltmon/botstogether') and one successful check named test on the merge commit, checkMainVerifyRow returns status 'pass' (test T1)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row6-all-checks-mode.ac2",
+            "title": "Given the same unset project with test failed on the merge commit and no later commits, checkMainVerifyRow returns 'miss' whose observed text contains 'check runs not successful on abc123: test' and 'main_verify_required_checks' (test T2)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row6-all-checks-mode.ac3",
+            "title": "Given zero check runs on the merge commit and no later commits, the row returns 'miss' containing 'no check runs reported on abc123' and 'no later default-branch commit contains the merge' (T3); given zero runs and later candidates ['empty', 'tip'] with tip carrying a successful test, it returns 'pass' via tip (T7)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row6-all-checks-mode.ac4",
+            "title": "Given a failed merge commit and later candidates where a bookkeeping commit carries only reject-planning-paths and the next carries a successful test, the row returns 'pass' via the second candidate (T4); a pending-only merge with no later commits returns 'miss' containing 'check runs still running on abc123: test' (T5)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row6-all-checks-mode.ac5",
+            "title": "git grep DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS -- src tests returns nothing, every pre-existing dod-gate test passes unchanged, a named-mode miss now contains 'main_verify_required_checks' (T6), and bash scripts/lint-file-size.sh exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-row6-reference",
+        "title": "Document row 6's required-list sources and all-checks default in docs, config reference and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:17:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5663",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MERGE-WORKFLOW.md",
+            "docs/PIPELINE-GATES.md",
+            "configuration/projects.mdx",
+            "changelog.d/pan-5663.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n main_verify_required_checks docs/MERGE-WORKFLOW.md docs/PIPELINE-GATES.md configuration/projects.mdx",
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "grep prints at least one line for each of the three files",
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Make the edits listed in PRD W4. docs/MERGE-WORKFLOW.md: add a 'Close-out's DoD row 6 (main-verify)' paragraph after the row 3 paragraph (~line 1053) covering the precedence (branch protection, project main_verify_required_checks, Overdeck's four names for eltmon/overdeck only, else all-checks mode), the all-checks pass rule (at least one success, none failed, none running; skipped/neutral ignored), the later-green rule in that mode (a candidate on which at least one check ran and which carries every check that ran on the merge commit; a zero-run merge commit, e.g. pushed together with a later commit, passes through a later commit that ran CI), advice to set the list when CI on main is path-filtered and a small workflow runs on every commit, and that every miss names the setting; cite src/lib/lifecycle/dod-main-verify-checks.ts and src/lib/lifecycle/dod-later-green.ts. docs/PIPELINE-GATES.md (~line 525 bullet 'DoD row 6's later-green fallback'): describe both candidate rules. configuration/projects.mdx 'Configuration Fields' table: add a main_verify_required_checks row (list of check-run names row 6 requires on the merge commit; unset = every check run must pass, at least one; branch protection on main takes precedence). changelog.d/pan-5663.md: '#### Fixed' with one bullet linking https://github.com/eltmon/overdeck/issues/5663, format per changelog.d/README.md. .overdeck/context/codebase/concerns.md ~line 684: extend 'DoD row 6 skips candidates missing a required check' with '(or, with no list, a check that ran on the merge commit)'; leave the last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-row6-reference.ac1",
+            "title": "docs/MERGE-WORKFLOW.md contains a 'DoD row 6 (main-verify)' paragraph that names main_verify_required_checks, the eltmon/overdeck built-in list, and the rule that with no list every check run on the merge commit must pass with at least one success",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-row6-reference.ac2",
+            "title": "configuration/projects.mdx's Configuration Fields table renders a main_verify_required_checks row stating the unset default and that branch protection takes precedence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-row6-reference.ac3",
+            "title": "docs/PIPELINE-GATES.md's later-green bullet contains the rule that with no list a candidate on which no check ran, or which lacks a check that ran on the merge commit, is skipped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-row6-reference.ac4",
+            "title": "npm run lint:docs exits 0 with changelog.d/pan-5663.md present under a '#### Fixed' heading linking issue 5663",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skills-main-verify-setting",
+        "title": "Describe main_verify_required_checks in the pan-new-project and pan-close skills",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:17:33Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5663",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/pan-new-project/SKILL.md",
+            "sync-sources/skills/pan-close/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n main_verify_required_checks sync-sources/skills/pan-new-project/SKILL.md sync-sources/skills/pan-close/SKILL.md",
+            "npm run lint:skills"
+          ],
+          "expected_outputs": [
+            "grep prints at least one line for each skill file",
+            "lint:skills exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD W5: in sync-sources/skills/pan-new-project/SKILL.md Step 3 ('Add what registration cannot detect', ~line 167), after the first quality_gates YAML block, add a short paragraph plus a YAML snippet ('    main_verify_required_checks:\\n      - test') explaining it lists the CI check names close-out row 6 needs green on the merge commit; leave it unset to require every check run to pass; set it when some checks on main may fail or when CI on main is path-filtered and a small workflow runs on every commit. In sync-sources/skills/pan-close/SKILL.md, below the acceptance-flag list (~line 41-55 row notes), add one sentence: a row 6 miss names main_verify_required_checks; with no list every check run on the merge commit must pass."
+        },
+        "items": [
+          {
+            "id": "skills-main-verify-setting.ac1",
+            "title": "The pan-new-project skill's Step 3 shows a main_verify_required_checks YAML snippet and states that leaving it unset requires every check run on the merge commit to pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-main-verify-setting.ac2",
+            "title": "The pan-close skill states that a row 6 miss names main_verify_required_checks and what the unset default requires, and npm run lint:skills exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "main-verify-checks-module",
+        "to": "later-green-rule",
+        "type": "blocks"
+      },
+      {
+        "from": "main-verify-checks-module",
+        "to": "row6-all-checks-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "later-green-rule",
+        "to": "row6-all-checks-mode",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One behavior change in src/lib/lifecycle (row 6) plus its tests; the subsystem count exceeds 6 only because the lint counts each top-level doc file (docs/MERGE-WORKFLOW.md, docs/PIPELINE-GATES.md, configuration/projects.mdx, changelog.d/pan-5663.md) and the two skills as separate subsystems. The docs describe this one change and cannot ship as a sibling issue without leaving the setting undocumented.",
+      "canonicalFilename": "2026-12-12-PAN-5663-close-out-blocks-every-project-that-sets-no-main-verify-required-checks-the-gate-asks-for-overdeck-s-own-ci-job-names.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
