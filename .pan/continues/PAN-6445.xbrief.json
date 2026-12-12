@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6445",
   "created": "2026-12-12T15:01:33.707Z",
-  "updated": "2026-12-12T15:14:51.789Z",
+  "updated": "2026-12-12T15:14:53.162Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "relative-time-labels-clock.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T15:14:51.788Z"
+    },
+    "timeline-row-identity": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:14:53.162Z"
     }
   }
 }
