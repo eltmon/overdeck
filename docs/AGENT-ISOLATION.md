@@ -125,8 +125,9 @@ per request — a stdio server serves one caller for its whole life.
   an agent token for its own subject (path `:id`, or the owner of the body's `session_id`); anything else for another
   agent is 403 `not-self`. Their `tell`/`operate` rows are in `route-scopes.ts`.
 - **Forwarded verbs.** `POST /api/self/cli` (`routes/self-cli.ts`) runs a forwarded `pan` verb as a self job. The
-  CLI calls `maybeForwardIsolatedVerb` (`src/cli/isolated-forward.ts`) before parsing. A row's
-  `allowedTargetPositional` (the `tell` target) must pass `isolatedTargetAllowed`.
+  CLI calls `maybeForwardIsolatedVerb` (`src/cli/isolated-forward.ts`) before parsing. It never forwards a help
+  request (`--help` or `-h` before any `--`, `isHelpRequest`): Commander prints the help locally, so no verb row
+  lists `help` (PAN-6197). A row's `allowedTargetPositional` (the `tell` target) must pass `isolatedTargetAllowed`.
 - **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside
   `linkActorFence` in the remote request gate and the `/ws/terminal` upgrade. While isolation is on, an
   isolated-role token (or an agent token with no role) is refused on `/ws/terminal` and `/ws/forward`, on
@@ -188,7 +189,8 @@ per request — a stdio server serves one caller for its whole life.
 2. List only the roles that run it. Set `issuePositional` or `issueFlag` when the verb names an issue.
 3. Allow flags exactly as the verb defines them, minus anything that selects another agent, issue, session, model
    or harness, or that forces or bypasses a gate. A flag the verb reads as a file is `workspacePath`; a path
-   positional goes in `pathPositionals` and must be the last positional.
+   positional goes in `pathPositionals` and must be the last positional. Never add `help` to a row's flags: the
+   CLI runs help locally.
 4. Mark `longRunning` for verbs that wait on other work, `stdin` for verbs that read their input from stdin.
 5. Add the verb to the coverage table in `src/dashboard/server/__tests__/self-cli-coverage.test.ts` and a row case
    to `self-cli-route.test.ts`.

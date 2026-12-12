@@ -38,7 +38,7 @@ agent cannot reach" below for the full list.
 | Agents launched before the fix left a 0-byte read-only `.git/config.lock` that blocked every new workspace | [#6110](https://github.com/eltmon/overdeck/issues/6110) | fixed: lock names are never denied, and a launch removes a leftover 0-byte read-only `*.lock` placeholder older than 10 s |
 | The dashboard's peer check walked isolated process trees on every request and took the dashboard down | [#6136](https://github.com/eltmon/overdeck/issues/6136) | fixed |
 | SSH push is unavailable in the sandbox, so SSH-remote projects (all MYN repos) cannot deliver | [#6131](https://github.com/eltmon/overdeck/issues/6131) | open |
-| `npm run lint:skills` fails in the sandbox: forwarded verbs reject `--help` | [#6197](https://github.com/eltmon/overdeck/issues/6197) | open |
+| `npm run lint:skills` failed in the sandbox: forwarded verbs rejected `--help` | [#6197](https://github.com/eltmon/overdeck/issues/6197) | fixed: `--help` and `-h` never forward, so help prints inside the agent |
 | A setting change reaches new launches only; running agents keep their launch policy until restarted | by design | — |
 
 ### Who is isolated
@@ -98,6 +98,7 @@ as before.
   `pan task done`, `pan tell`, `pan sync-main` and `pan swarm dispatch`, run on the dashboard for the agent.
   The dashboard checks that the agent's role may run the command, that it names the agent's own issue, and that
   every flag and file path is allowed. Commands that only read, such as `pan status`, run inside the agent.
+  A help request (`--help` or `-h`) for any command also runs inside the agent, because help needs no rights.
 - **A fenced token.** The token acts only for the agent. It cannot attach to a terminal, start a conversation,
   or change order books, shared skills, recovery holds or Overdeck's version. A message (`pan tell`, the
   `send_message` tool) or any other change to a conversation reaches only the agent itself, its parent, the
