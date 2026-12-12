@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6440",
   "created": "2026-12-12T11:03:48.058Z",
-  "updated": "2026-12-12T11:53:05.318Z",
+  "updated": "2026-12-12T11:56:15.926Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -358,9 +358,26 @@
       "doneAt": "2026-12-12T11:53:01.629Z"
     },
     "tmux-server-pid-async": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6440",
-      "claimedAt": "2026-12-12T11:53:05.318Z"
+      "claimedAt": "2026-12-12T11:53:05.318Z",
+      "doneAt": "2026-12-12T11:56:15.926Z"
+    },
+    "tmux-server-pid-async.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T11:56:15.926Z"
+    },
+    "tmux-server-pid-async.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T11:56:15.926Z"
+    },
+    "tmux-server-pid-async.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T11:56:15.926Z"
+    },
+    "tmux-server-pid-async.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T11:56:15.926Z"
     }
   }
 }
