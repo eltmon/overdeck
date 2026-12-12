@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T18:34:01.412Z",
+  "updated": "2026-12-12T18:35:09.668Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -352,6 +352,11 @@
     "conversation-list-virtualized.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T18:34:01.411Z"
+    },
+    "ratchets-docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T18:35:09.668Z"
     }
   }
 }
