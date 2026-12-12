@@ -13,6 +13,7 @@ import {
   DISK_ACTION_HANDLERS,
   resetDiskActionDepsForTests,
   setDiskActionDepsForTests,
+  type DiskActionDeps,
 } from '../../../../src/dashboard/server/routes/resources/disk-actions.js';
 import type { HeldResources } from '../../../../src/dashboard/server/routes/resources/held-by-issue.js';
 
@@ -107,7 +108,12 @@ beforeEach(() => {
   symlinks = new Set();
   held = { issues: [], conversations: [], finished: [], unmanagedPanes: [], liveAgentCount: 0 };
   slotHolders = new Set();
-  setDiskActionDepsForTests({
+  setDiskActionDepsForTests(baseDeps());
+});
+
+/** The fakes every describe shares. */
+function baseDeps(): Partial<DiskActionDeps> {
+  return {
     breakdown: () => breakdown,
     execFile,
     resample,
@@ -118,8 +124,8 @@ beforeEach(() => {
       { path: '/home/u/.claude/projects', reason: 'Conversation history. Overdeck never deletes it.' },
       { path: '/home/u/Projects/overdeck/.pan', reason: 'Plans, specs and backlog state in the project repo.' },
     ],
-  });
-});
+  };
+}
 
 afterEach(() => {
   resetDiskActionDepsForTests();
@@ -235,8 +241,38 @@ describe('reclaim-venv (WI-8)', () => {
     return result.status === 200 ? result.body.items[0]?.refusal : undefined;
   }
 
+  // PAN-6438 FR-14: closed-state freshness and the authoritative issue read.
+  let closedFresh = true;
+  const isIssueFinished = vi.fn(async (_issueId: string) => true);
+
   beforeEach(() => {
     breakdown = withVenv();
+    closedFresh = true;
+    isIssueFinished.mockReset();
+    isIssueFinished.mockResolvedValue(true);
+    setDiskActionDepsForTests({ ...baseDeps(), closedStateFresh: () => closedFresh, isIssueFinished });
+  });
+
+  it('execute refuses and never calls rm when the issue reopened after the breakdown marked it closed', async () => {
+    const token = tokenOf(preview([{ action: 'reclaim-venv', target: 'PAN-1' }]));
+    isIssueFinished.mockResolvedValue(false);
+
+    const result = await execute(token);
+
+    expect(isIssueFinished).toHaveBeenCalledWith('PAN-1');
+    expect(result).toMatchObject({
+      body: { ok: false, items: [{ outcome: 'refused', error: 'Refused: PAN-1 is not merged or closed; its .venv may still be in use' }] },
+    });
+    expect(rm).not.toHaveBeenCalled();
+  });
+
+  it('preview refuses a .venv target while closed-issue answers are stale', () => {
+    closedFresh = false;
+
+    const result = preview([{ action: 'reclaim-venv', target: 'PAN-1' }]);
+
+    expect(refusalOf(result)).toBe("Refused: PAN-1's closed state is being re-read; try again in a minute");
+    expect(result.status === 200 && result.body.confirmToken).toBeNull();
   });
 
   it('refuses an open issue, a live agent, and a protected entry at preview, with no token', () => {
@@ -328,6 +364,8 @@ describe('reclaim-venv (WI-8)', () => {
       realpath: async () => { throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); },
       lstat: async () => ({ isDirectory: () => true, isSymbolicLink: () => false }),
       protectedRoots: async () => [],
+      closedStateFresh: () => closedFresh,
+      isIssueFinished,
     });
     const result = await execute(token);
     expect(result).toMatchObject({ body: { items: [{ outcome: 'gone' }] } });

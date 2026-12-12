@@ -102,6 +102,8 @@ interface CollectorState {
   worktreeSlots: Map<string, number>;
   protectedRoots: ProtectedRoot[];
   closedIssueIds: ReadonlySet<string>;
+  /** PAN-6438 FR-14: when closedIssueIds was last read successfully (epoch ms). */
+  closedStateReadAt: number | null;
   tools: { npm: boolean; bun: boolean; uv: boolean };
   dockerServerMajor: number | null;
   filesystem: DiskBreakdownFilesystem | null;
@@ -129,6 +131,7 @@ function newState(deps: DiskBreakdownCollectorDeps): CollectorState {
     worktreeSlots: new Map(),
     protectedRoots: [],
     closedIssueIds: new Set(),
+    closedStateReadAt: null,
     tools: { npm: false, bun: false, uv: false },
     dockerServerMajor: null,
     filesystem: null,
@@ -403,7 +406,10 @@ async function refreshClosedState(current: CollectorState): Promise<void> {
   const issueIds = [...new Set(current.worktrees.flatMap((worktree) => (worktree.issueId ? [worktree.issueId] : [])))];
   try {
     const closed = await current.deps.loadClosedIssueIds(issueIds);
-    if (live(current)) current.closedIssueIds = closed;
+    if (live(current)) {
+      current.closedIssueIds = closed;
+      current.closedStateReadAt = current.deps.now().getTime();
+    }
   } catch (error) {
     current.deps.warn(`closed-issue state read failed; keeping the last one: ${errorMessage(error)}`);
   }
@@ -511,6 +517,12 @@ function startTick(current: CollectorState): Promise<void> {
 
 export function getLatestDiskBreakdown(): DiskBreakdownSnapshot | null {
   return state?.snapshot ?? null;
+}
+
+/** PAN-6438 FR-14: true while the collector's closed-issue answers are younger than `maxAgeMs`. */
+export function isDiskClosedStateFresh(maxAgeMs = 2 * DISK_CADENCE_MS.closedState, nowMs = Date.now()): boolean {
+  const readAt = state?.closedStateReadAt ?? null;
+  return readAt !== null && nowMs - readAt < maxAgeMs;
 }
 
 /** Measure now, then every minute. Idempotent; returns the stop function. */

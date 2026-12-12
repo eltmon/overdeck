@@ -14,6 +14,7 @@ import {
   defaultDiskBreakdownCollectorDeps,
   DISK_DU_CONCURRENCY,
   getLatestDiskBreakdown,
+  isDiskClosedStateFresh,
   nextWorktreeSlot,
   notifyDiskBreakdownViewerActive,
   requestDiskBreakdownResample,
@@ -135,6 +136,34 @@ describe('default collector deps (PAN-6438)', () => {
 
     expect([...closed]).toEqual(['PAN-2']);
     expect(reclaimLoadClosedIssueIds).toHaveBeenCalledWith(['PAN-2']);
+  });
+});
+
+describe('closed-state freshness (PAN-6438 FR-14)', () => {
+  it('isDiskClosedStateFresh returns false before the first closed-state read and true right after it', async () => {
+    expect(isDiskClosedStateFresh()).toBe(false);
+    const viewer = { active: true };
+    const h = harness(WORKTREES);
+    h.deps.isViewerActive = () => viewer.active;
+    startDiskBreakdownCollector(h.deps);
+    await settleDiskBreakdownForTests();
+
+    expect(isDiskClosedStateFresh()).toBe(true);
+
+    // Idle ticks re-read nothing, so the answers age out after 10 minutes.
+    viewer.active = false;
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    await settleDiskBreakdownForTests();
+    expect(isDiskClosedStateFresh()).toBe(false);
+  });
+
+  it('isDiskClosedStateFresh stays false when the closed-state read fails', async () => {
+    const h = harness(WORKTREES);
+    h.deps.loadClosedIssueIds = async () => { throw new Error('forge down'); };
+    startDiskBreakdownCollector(h.deps);
+    await settleDiskBreakdownForTests();
+
+    expect(isDiskClosedStateFresh()).toBe(false);
   });
 });
 
