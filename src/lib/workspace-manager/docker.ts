@@ -1,13 +1,24 @@
 import { existsSync } from 'fs';
-import { join } from 'path';
+import { join, dirname } from 'path';
 import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import type { DockerCleanupResult, WorkspaceDockerTeardownResult } from './types.js';
 import { DEVCONTAINER_DIRNAME } from '../workspace/devcontainer-renderer.js';
 import { composeProjectNameForWorkspace } from '../workspace/stack-health.js';
+import { checkDiskFloor } from '../disk-floor.js';
+import { COMPOSE_PROJECT_RE } from '../workspace/stack-reclaim-docker.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
+
+/** Compose filenames workspaces may use, in lookup order (shared with `stopWorkspaceDocker`). */
+const WORKSPACE_COMPOSE_FILENAMES = [
+  'docker-compose.devcontainer.yml',
+  'docker-compose.yml',
+  'compose.yml',
+  'compose.infra.yml',
+  'compose.override.yml',
+];
 
 /** Enumerate Docker containers whose compose files live under a workspace. */
 export async function getContainersReferencingWorkspacePath(
@@ -173,14 +184,7 @@ export async function stopWorkspaceDocker(
   const composeFiles: string[] = [];
 
   if (existsSync(devcontainerDir)) {
-    const possibleFiles = [
-      'docker-compose.devcontainer.yml',
-      'docker-compose.yml',
-      'compose.yml',
-      'compose.infra.yml',
-      'compose.override.yml',
-    ];
-    for (const file of possibleFiles) {
+    for (const file of WORKSPACE_COMPOSE_FILENAMES) {
       const fullPath = join(devcontainerDir, file);
       if (existsSync(fullPath)) {
         composeFiles.push(fullPath);
@@ -472,4 +476,96 @@ export async function teardownWorkspaceDockerByName(
 
 function escapeForRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** The compose profile that starts a workspace's UI containers (frontend, server) on demand. */
+export const WORKSPACE_UI_PROFILE = 'ui';
+
+const UI_SERVICES_TIMEOUT_MS = 30000;
+const UI_PROFILE_UP_TIMEOUT_MS = 600000;
+
+/**
+ * The first compose file a workspace's `.devcontainer/` declares, in the same
+ * lookup order `stopWorkspaceDocker` uses; `null` when the directory or none
+ * of its files exist.
+ */
+export function findWorkspaceComposeFile(workspacePath: string): string | null {
+  const devcontainerDir = join(workspacePath, DEVCONTAINER_DIRNAME);
+  if (!existsSync(devcontainerDir)) return null;
+  for (const file of WORKSPACE_COMPOSE_FILENAMES) {
+    const fullPath = join(devcontainerDir, file);
+    if (existsSync(fullPath)) return fullPath;
+  }
+  return null;
+}
+
+/**
+ * Build a `docker compose` argv prefix for one or more compose files, an
+ * optional project name, and whether to include the UI profile.
+ */
+export function workspaceComposeArgs(
+  composeFiles: readonly string[],
+  projectName: string | null,
+  options: { ui: boolean },
+): string[] {
+  const fileArgs = composeFiles.flatMap((file) => ['-f', file]);
+  const projectArgs = projectName !== null ? ['-p', projectName] : [];
+  const profileArgs = options.ui ? ['--profile', WORKSPACE_UI_PROFILE] : [];
+  return ['compose', ...fileArgs, ...projectArgs, ...profileArgs];
+}
+
+/**
+ * The services a compose file declares only under the `ui` profile: the set
+ * `--profile ui config --services` lists minus the set plain `config
+ * --services` lists. `[]` when the two lists match (no UI-only services);
+ * `null` when either `docker compose config` call fails.
+ */
+export async function readWorkspaceUiServices(
+  composeFile: string,
+  projectName: string | null,
+): Promise<string[] | null> {
+  const cwd = dirname(composeFile);
+  try {
+    const withUiArgs = [...workspaceComposeArgs([composeFile], projectName, { ui: true }), 'config', '--services'];
+    const withoutUiArgs = [...workspaceComposeArgs([composeFile], projectName, { ui: false }), 'config', '--services'];
+    const [withUi, withoutUi] = await Promise.all([
+      execFileAsync('docker', withUiArgs, { cwd, timeout: UI_SERVICES_TIMEOUT_MS, encoding: 'utf-8' }),
+      execFileAsync('docker', withoutUiArgs, { cwd, timeout: UI_SERVICES_TIMEOUT_MS, encoding: 'utf-8' }),
+    ]);
+    const parse = (stdout: unknown) =>
+      new Set(String(stdout ?? '').split('\n').map((line) => line.trim()).filter(Boolean));
+    const uiServices = parse(withUi.stdout);
+    const defaultServices = parse(withoutUi.stdout);
+    return [...uiServices].filter((service) => !defaultServices.has(service));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Start a workspace's UI-profile compose services (`docker compose ...
+ * --profile ui up -d --build`). Refuses without calling docker when
+ * `projectName` fails `COMPOSE_PROJECT_RE` or the compose file's filesystem
+ * is below the disk safety floor (no reservation is taken — this is a single
+ * bounded step, not a multi-step setup, PRD D11). Never throws.
+ */
+export async function startWorkspaceUiProfile(
+  composeFile: string,
+  projectName: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!COMPOSE_PROJECT_RE.test(projectName)) {
+    return { ok: false, error: 'invalid compose project name' };
+  }
+  const cwd = dirname(composeFile);
+  const diskError = await checkDiskFloor(cwd);
+  if (diskError !== null) {
+    return { ok: false, error: diskError };
+  }
+  const args = [...workspaceComposeArgs([composeFile], projectName, { ui: true }), 'up', '-d', '--build'];
+  try {
+    await execFileAsync('docker', args, { cwd, timeout: UI_PROFILE_UP_TIMEOUT_MS });
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
 }

@@ -3,8 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-const { mockExecAsync } = vi.hoisted(() => ({
+const { mockExecAsync, mockCheckDiskFloor } = vi.hoisted(() => ({
   mockExecAsync: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
+  mockCheckDiskFloor: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock('child_process', async () => {
@@ -22,6 +23,10 @@ vi.mock('util', async () => {
     promisify: () => mockExecAsync,
   };
 });
+
+vi.mock('../../disk-floor.js', () => ({
+  checkDiskFloor: mockCheckDiskFloor,
+}));
 
 describe('teardownWorkspaceDockerByName', () => {
   beforeEach(() => {
@@ -499,5 +504,116 @@ describe('stopWorkspaceDocker keeps volumes unless wipeVolumes is set (PAN-5956)
     await stop(workspacePath, 'pan-9999', { wipeVolumes: true });
 
     expect(composeDownCalls()).toEqual([['compose', '-p', 'overdeck-feature-pan-9999', 'down', '-v', '--remove-orphans']]);
+  });
+});
+
+describe('workspaceComposeArgs (PAN-6449 ui-profile-helpers.ac1)', () => {
+  it('includes --profile ui after -p when ui is true', async () => {
+    const { workspaceComposeArgs } = await import('../docker.js');
+    expect(workspaceComposeArgs(['F'], 'p', { ui: true })).toEqual([
+      'compose', '-f', 'F', '-p', 'p', '--profile', 'ui',
+    ]);
+  });
+
+  it('omits --profile entirely when ui is false', async () => {
+    const { workspaceComposeArgs } = await import('../docker.js');
+    const args = workspaceComposeArgs(['F'], 'p', { ui: false });
+    expect(args).not.toContain('--profile');
+    expect(args).toEqual(['compose', '-f', 'F', '-p', 'p']);
+  });
+
+  it('omits -p when projectName is null', async () => {
+    const { workspaceComposeArgs } = await import('../docker.js');
+    expect(workspaceComposeArgs(['F'], null, { ui: true })).toEqual([
+      'compose', '-f', 'F', '--profile', 'ui',
+    ]);
+  });
+});
+
+describe('readWorkspaceUiServices (PAN-6449 ui-profile-helpers.ac2)', () => {
+  beforeEach(() => {
+    mockExecAsync.mockReset();
+    vi.resetModules();
+  });
+
+  it('returns the services present only under --profile ui', async () => {
+    mockExecAsync.mockImplementation(async (_cmd: string, argv: string[]) => {
+      if (argv.includes('--profile')) return { stdout: 'api\nfrontend\nserver\n', stderr: '' };
+      return { stdout: 'api\n', stderr: '' };
+    });
+    const { readWorkspaceUiServices } = await import('../docker.js');
+
+    const services = await readWorkspaceUiServices('/ws/.devcontainer/docker-compose.yml', 'overdeck-feature-pan-1');
+
+    expect(services).toEqual(['frontend', 'server']);
+  });
+
+  it('returns [] when both lists match', async () => {
+    mockExecAsync.mockResolvedValue({ stdout: 'api\n', stderr: '' });
+    const { readWorkspaceUiServices } = await import('../docker.js');
+
+    const services = await readWorkspaceUiServices('/ws/.devcontainer/docker-compose.yml', 'overdeck-feature-pan-1');
+
+    expect(services).toEqual([]);
+  });
+
+  it('returns null when a docker call rejects', async () => {
+    mockExecAsync.mockRejectedValue(new Error('docker compose config failed'));
+    const { readWorkspaceUiServices } = await import('../docker.js');
+
+    const services = await readWorkspaceUiServices('/ws/.devcontainer/docker-compose.yml', 'overdeck-feature-pan-1');
+
+    expect(services).toBeNull();
+  });
+});
+
+describe('startWorkspaceUiProfile (PAN-6449 ui-profile-helpers.ac3)', () => {
+  beforeEach(() => {
+    mockExecAsync.mockReset();
+    mockExecAsync.mockResolvedValue({ stdout: '', stderr: '' });
+    mockCheckDiskFloor.mockReset();
+    mockCheckDiskFloor.mockResolvedValue(null);
+    vi.resetModules();
+  });
+
+  it('calls docker compose up -d --build with -p and --profile ui', async () => {
+    const { startWorkspaceUiProfile } = await import('../docker.js');
+
+    const result = await startWorkspaceUiProfile('/ws/.devcontainer/docker-compose.yml', 'overdeck-feature-pan-1');
+
+    expect(result).toEqual({ ok: true });
+    expect(mockExecAsync).toHaveBeenCalledWith(
+      'docker',
+      ['compose', '-f', '/ws/.devcontainer/docker-compose.yml', '-p', 'overdeck-feature-pan-1', '--profile', 'ui', 'up', '-d', '--build'],
+      expect.objectContaining({ cwd: '/ws/.devcontainer', timeout: 600000 }),
+    );
+  });
+
+  it('returns {ok:false} without throwing when the docker call rejects', async () => {
+    mockExecAsync.mockRejectedValue(new Error('compose up failed'));
+    const { startWorkspaceUiProfile } = await import('../docker.js');
+
+    const result = await startWorkspaceUiProfile('/ws/.devcontainer/docker-compose.yml', 'overdeck-feature-pan-1');
+
+    expect(result).toEqual({ ok: false, error: 'compose up failed' });
+  });
+
+  it('refuses an invalid project name without calling docker', async () => {
+    const { startWorkspaceUiProfile } = await import('../docker.js');
+
+    const result = await startWorkspaceUiProfile('/ws/.devcontainer/docker-compose.yml', 'Invalid Name!');
+
+    expect(result).toEqual({ ok: false, error: 'invalid compose project name' });
+    expect(mockExecAsync).not.toHaveBeenCalled();
+  });
+
+  it('refuses a below-floor disk without calling docker', async () => {
+    mockCheckDiskFloor.mockResolvedValue('Disk low — new workspace starts are held: only 2.0 GiB free');
+    const { startWorkspaceUiProfile } = await import('../docker.js');
+
+    const result = await startWorkspaceUiProfile('/ws/.devcontainer/docker-compose.yml', 'overdeck-feature-pan-1');
+
+    expect(result).toEqual({ ok: false, error: 'Disk low — new workspace starts are held: only 2.0 GiB free' });
+    expect(mockExecAsync).not.toHaveBeenCalled();
   });
 });
