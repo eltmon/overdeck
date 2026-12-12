@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T17:07:01Z · model: claude-opus-5-5 · open: 808_
+_Last sequenced: 2026-12-12T19:06:54Z · model: claude-opus-5-5 · open: 807_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -91,7 +91,6 @@ _Last sequenced: 2026-12-12T17:07:01Z · model: claude-opus-5-5 · open: 808_
 | 19 | PAN-6115 | S | high | ok |  |  | Verification installs twice; the redundant install gate waits for admission (p90 497 s when queued); drop it or skip admission. |
 | 19 | PAN-6116 | S | high | ok |  |  | Incremental tsc (per-worktree tsbuildinfo) for local typecheck lanes; reruns drop from ~128 s and free host CPU for agents. |
 | 19 | PAN-6128 | M | high | ok |  |  | History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets. |
-| 19 | PAN-6442 | L | high | ok |  |  | Cost reconcilers re-read whole transcripts every 60 s and forge reads spawn 40-120 gh/glab a minute; add byte cursors, direct HTTP. |
 | 20 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
 | 20 | PAN-5970 | M | high | ok |  |  | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
 | 20 | PAN-6016 | S | high | ok |  |  | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
@@ -1143,10 +1142,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T17:07:01Z",
+  "generatedAt": "2026-12-12T19:06:54Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 808,
+  "openCount": 807,
   "nodes": [
     {
       "issue": "PAN-6468",
@@ -2263,19 +2262,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "dependsOn": [],
       "why": "History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets.",
       "rationale": "New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show \"Couldn't load history\" under load, and the fix is self-contained with clear acceptance.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6442",
-      "rank": 19,
-      "size": "L",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Cost reconcilers re-read whole transcripts every 60 s and forge reads spawn 40-120 gh/glab a minute; add byte cursors, direct HTTP.",
-      "rationale": "New substrate-improvement issue: full-transcript re-reads (up to 18.8 s per sweep) and unbounded glab/gh spawning also feed the GitLab rate-limit failures in PAN-5824; acceptance criteria are concrete. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12732,20 +12718,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-6442",
-      "to": "PAN-471",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6442",
-      "to": "PAN-5824",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
     },
     {
       "from": "PAN-6446",
