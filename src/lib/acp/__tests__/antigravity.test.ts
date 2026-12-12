@@ -11,7 +11,7 @@ import { ChildProcessSpawner } from 'effect/unstable/process';
 import { describe, expect, it } from 'vitest';
 import type * as EffectAcpSchema from 'effect-acp/schema';
 
-import { ANTIGRAVITY_AUTH_REQUIRED, type AntigravityCredential } from '../../antigravity-auth.js';
+import { ANTIGRAVITY_AUTH_REQUIRED, antigravityGeminiDir, type AntigravityCredential } from '../../antigravity-auth.js';
 import {
   ANTIGRAVITY_EFFORT_CONFIG_ID,
   buildAntigravityAcpSpawnInput,
@@ -34,6 +34,8 @@ const API_KEY_CREDENTIAL: AntigravityCredential = {
   source: 'settings',
 };
 
+const SIGN_IN_CREDENTIAL: AntigravityCredential = { method: 'google-sign-in', env: {}, source: 'google-sign-in' };
+
 const AGENT_PLATFORM_CREDENTIAL: AntigravityCredential = {
   method: 'agent-platform',
   env: { GOOGLE_CLOUD_PROJECT: 'test-project', GOOGLE_CLOUD_LOCATION: 'us-central1' },
@@ -51,6 +53,18 @@ describe('Antigravity ACP spawn input (PAN-5587 D7)', () => {
     expect(spawn.command).toBe('/tools/agy');
     expect(spawn.args).toEqual(['acp', '--gemini-dir', '/tmp-free/abs/dir']);
     expect(spawn.cwd).toBe('/workspace');
+  });
+
+  it('keeps the isolated gemini dir and passes no API key for a Google sign-in credential (PAN-6434)', () => {
+    const spawn = buildAntigravityAcpSpawnInput(
+      null,
+      '/workspace',
+      { PATH: '/usr/bin', GOOGLE_API_KEY: 'inherited-google', GEMINI_API_KEY: 'inherited-gemini' },
+      SIGN_IN_CREDENTIAL,
+    );
+    expect(spawn.args).toEqual(['acp', '--gemini-dir', antigravityGeminiDir()]);
+    expect(spawn.env).not.toHaveProperty('GEMINI_API_KEY');
+    expect(spawn.env).not.toHaveProperty('GOOGLE_API_KEY');
   });
 
   it('falls back to agy on PATH when no binary path is configured', () => {
@@ -125,14 +139,23 @@ describe('Antigravity ACP auth method (PAN-5587 D3)', () => {
     expect(resolveAntigravityAuthMethodId(initializeWith(AGY_AUTH_METHODS), 'agent-platform')).toBe('agent-platform');
   });
 
-  it('refuses to fall back to an OAuth method', () => {
+  it('maps google-sign-in to the advertised oauth-personal method (PAN-6434 D1)', () => {
+    expect(resolveAntigravityAuthMethodId(initializeWith(AGY_AUTH_METHODS), 'google-sign-in')).toBe('oauth-personal');
+  });
+
+  it('throws with ANTIGRAVITY_AUTH_REQUIRED when oauth-personal is not advertised', () => {
+    expect(() => resolveAntigravityAuthMethodId(initializeWith(['gemini-api-key', 'agent-platform']), 'google-sign-in'))
+      .toThrow(`Antigravity CLI does not offer google-sign-in auth. ${ANTIGRAVITY_AUTH_REQUIRED}`);
+  });
+
+  it('does not substitute another method for the API key', () => {
     expect(() => resolveAntigravityAuthMethodId(initializeWith(['oauth-personal', 'oauth-business']), 'gemini-api-key'))
       .toThrow('Antigravity CLI does not offer gemini-api-key auth.');
   });
 
-  it('never selects an OAuth method even when asked', () => {
-    expect(() => resolveAntigravityAuthMethodId(initializeWith(AGY_AUTH_METHODS), 'oauth-personal' as never))
-      .toThrow('Antigravity CLI does not offer oauth-personal auth.');
+  it('never returns an id outside the three methods', () => {
+    expect(() => resolveAntigravityAuthMethodId(initializeWith(AGY_AUTH_METHODS), 'oauth-business' as never))
+      .toThrow('Antigravity CLI does not offer oauth-business auth.');
   });
 });
 

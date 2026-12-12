@@ -901,7 +901,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   let hostStarted = false;
   try {
     // Resolved before the runtime is built, so a credential failure never spawns the agent (PAN-5587 D5).
-    const credential = support.resolveCredential ? await support.resolveCredential() : undefined;
+    const credential = support.resolveCredential ? await support.resolveCredential({ binaryPath: args.binaryPath }) : undefined;
     const runtime = await Effect.runPromise(
       Effect.gen(function* () {
         const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;

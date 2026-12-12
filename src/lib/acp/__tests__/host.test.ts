@@ -775,6 +775,8 @@ describe("AcpHost", () => {
       ])).rejects.toThrow(ANTIGRAVITY_AUTH_REQUIRED);
       await expect(readFile(acpLaunchErrorPath(overdeckHome, "agent-antigravity-precheck"), "utf-8"))
         .resolves.toBe(`${ANTIGRAVITY_AUTH_REQUIRED}\n`);
+      // The host's agy binary is the one the sign-in status check runs (PAN-6434 D7).
+      expect(resolveCredential).toHaveBeenCalledWith({ binaryPath: "/tools/agy" });
       expect(makeRuntime).not.toHaveBeenCalled();
     } finally {
       resolveCredential.mockRestore();
