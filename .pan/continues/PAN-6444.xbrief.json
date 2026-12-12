@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6444",
   "created": "2026-12-12T06:48:41.851Z",
-  "updated": "2026-12-12T07:13:50.891Z",
+  "updated": "2026-12-12T07:19:42.865Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,9 +68,26 @@
       "doneAt": "2026-12-12T07:13:42.721Z"
     },
     "lazy-standalone-routes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6444",
-      "claimedAt": "2026-12-12T07:13:50.891Z"
+      "claimedAt": "2026-12-12T07:13:50.891Z",
+      "doneAt": "2026-12-12T07:19:42.865Z"
+    },
+    "lazy-standalone-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:19:42.865Z"
+    },
+    "lazy-standalone-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:19:42.865Z"
+    },
+    "lazy-standalone-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:19:42.865Z"
+    },
+    "lazy-standalone-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:19:42.865Z"
     }
   }
 }
