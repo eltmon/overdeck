@@ -195,9 +195,12 @@ function MachinesTable({ machines }: { machines: VaultStatusResponse['machines']
 export function SessionVaultSection() {
   const queryClient = useQueryClient();
 
+  // PAN-6446: automatic sync cycles update lastSync on the server without
+  // invalidating this query, so it polls while the section is open.
   const { data: status, error: statusError } = useQuery({
     queryKey: STATUS_QUERY_KEY,
     queryFn: fetchVaultStatus,
+    refetchInterval: 60_000,
   });
   const { data: batch, error: batchError } = useQuery({
     queryKey: BATCH_QUERY_KEY,
