@@ -1,0 +1,555 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T05:04:02Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6448: Gate admission: a 17-file Vitest run is sized as the full suite (11.7 GB), can never be admitted, and blocks the queue for 30 min",
+    "updated": "2026-12-12T05:18:59.938Z"
+  },
+  "plan": {
+    "id": "pan-6448",
+    "title": "Gate admission: a 17-file Vitest run is sized as the full suite (11.7 GB), can never be admitted, and blocks the queue for 30 min",
+    "status": "proposed",
+    "uid": "cf1af40a-c7ad-4d59-a0a5-d315ef6cdd9e",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-12T05:04:02Z",
+    "updated": "2026-12-12T05:18:59.938Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6448",
+        "label": "PAN-6448",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6448.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "gate-admission",
+      "quality-gates",
+      "vitest",
+      "memory",
+      "pan-5285"
+    ],
+    "narratives": {
+      "Problem": "A local Vitest run of 17 named test files was keyed vitest:.:suite because vitestRunShape caps file runs at 10 filters, so it inherited the 10.9-11.7 GiB full-suite peak. As head of the admission queue it was memory-blocked past the 5-minute bypass bound and could never start alone above the 8 GiB hard reserve, yet queueBlock counted it as due to run alone whenever any slot was held (slotsHeld ||), so every waiter behind it waited for its 30-minute timeout. Planning also found that head privileges (memory clock, run-alone path, CPU bypass clock) belong only to position 0, so a waiter behind such a hopeless head that needs the run-alone path or the CPU bypass also waits the full 30 minutes.",
+      "Proposal": "1) vitestRunShape returns 'files' for any non-empty list of existing files. 2) Add a drain projection in quality-gate-memory.ts (owners' observed process-tree RSS added back to MemAvailable; container gates and unreadable trees count 0) and make a memory-blocked head past the bound due to run alone only when it fits alone once drained; a head that does not is passed like any memory-blocked waiter. 3) The first waiter behind only hopeless waiters (memory-blocked v2 tickets that do not fit alone even once drained) takes the head's role for the memory clock, run-alone admission and the CPU clock/marker, and drops its memory clock on any poll where it is not head. 4) Move the CPU sampler into quality-gate-cpu.ts so quality-gate-admission.ts stays under the 1000-line ceiling. 5) Update PIPELINE-GATES.md, memory-governor.mdx, CLAUDE.md and add changelog.d/pan-6448.md. Full detail with before/after code is in .pan/drafts/PAN-6448.md.",
+      "NonGoals": "- No early refusal of a hopeless head; it still waits to its caller's maxWaitMs and fails with the existing QualityGateAdmissionTimeoutError.\n- No change to the ticket/owner JSON format or ADMISSION_TICKET_VERSION.\n- No change to footprint store layout or footprint key strings beyond the suite/files outcome; no count-scaled Vitest estimate and no new run shape.\n- No change to gate-starvation.ts, stack-reclaim-service.ts, or the soft/hard reserve values.\n- No change to MAX_WAIT_MS (30 min), CHAIN_MAX_WAIT_MS (60 min), the 5-minute head bypass bound, the CPU bypass bound, or slot counts.\n- No change to describeWait or refusal message text.\n- No edit to scripts/file-size-allowlist.txt; no re-export of moved CPU sampler names from quality-gate-admission.ts.\n- No docker stats reads of container gate memory during admission polls.\n- No change to how a position-0 head ends the queue CPU episode."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Vitest run shape is 'files' for any non-empty list of existing files, at any count (issue's first option); no count-scaled estimate.",
+        "rationale": "Root vitest.config.ts sets pool forks with maxWorkers 4, so peak memory follows the heaviest concurrent files, not the count; the estimate store is keyed by string so count scaling would need a new store shape. Live store: vitest:.:files estimate 1.0 GiB vs vitest:.:suite 10.9 GiB. The 960-file frontend subset moves to vitest:src/dashboard/frontend:files (about 1.1 vs 0.7 GiB), a small cost."
+      },
+      {
+        "summary": "Let waiters pass a head that cannot be admitted; do not refuse it early (issue's first option for change 2).",
+        "rationale": "PAN-5623 stack reclaim frees memory for a starved head and other processes free memory on their own, so an early refusal would pre-empt recovery; once the head holds nobody its wait costs only its caller. A new refusal error would also be treated as 'proceed without admission' by tests/vitest-cpu-admission.ts setup() and runAdmittedCommand, starting the 11.7 GiB run unadmitted."
+      },
+      {
+        "summary": "'Cannot fit' is judged against MemAvailable plus the live owners' drainable memory, not current MemAvailable.",
+        "rationale": "The slotsHeld clause exists (PAN-5285) so a head that fits once running gates finish can drain the slots; judging on current MemAvailable would reopen that starvation."
+      },
+      {
+        "summary": "Owner drainable bytes = observed process-tree RSS only; fullReservation (container) owners and unreadable trees count 0 (revised after plan critique round 1).",
+        "rationale": "A container gate's footprint is a promise that includes unallocated bytes, so counting it predicts memory that never returns and re-creates the stall; under-counting only delays the head, which keeps first place and becomes due once the observable projection fits."
+      },
+      {
+        "summary": "Include the effective-head change (head role passes to the first waiter behind only hopeless waiters).",
+        "rationale": "The live queue during planning showed a chain:typecheck (2.9 GiB) behind a hopeless 10.9 GiB vitest head that failed the soft reserve but fit the hard reserve; without the head role it waits the head's 30-minute timeout. The CPU bypass clock has the same gap."
+      },
+      {
+        "summary": "Legacy tickets without admissionVersion are never hopeless and end the effective-head chain.",
+        "rationale": "They froze their estimate at enqueue and never start alone; keeping today's treatment avoids new mixed-version behavior."
+      },
+      {
+        "summary": "Move cpuTotals/sampleQualityGatePressure/QualityGatePressureSample to quality-gate-cpu.ts and put the new pure memory helpers in quality-gate-memory.ts.",
+        "rationale": "quality-gate-admission.ts is 982 lines against the 1000-line ceiling with no allowlist row, and agents may not raise the allowlist."
+      },
+      {
+        "summary": "An effective head admitted on an unpressured sample deletes the queue CPU marker unless a waiter ahead carries cpuBlockedSince (revised after plan critique round 1).",
+        "rationale": "Otherwise an effective head starts a CPU episode nobody ends and a later pressure episode bypasses from a stale time; keeping the marker when a waiter ahead has its own CPU clock preserves the PAN-5588 test 'a gate that passes a memory-blocked head keeps the queue's CPU block'."
+      }
+    ],
+    "items": [
+      {
+        "id": "vitest-files-shape",
+        "title": "vitestRunShape returns 'files' for any list of existing files",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T05:04:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6448",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/vitest-cpu-admission.ts",
+            "tests/unit/vitest-cpu-admission.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/vitest-cpu-admission.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tests/unit/vitest-cpu-admission.test.ts passes including the new 17-file case",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Delete FILES_SHAPE_MAX_FILTERS (tests/vitest-cpu-admission.ts lines 29-30) and change vitestRunShape to `if (!filters?.length) return 'suite'` then the existing every(isFileFilter) check. Rewrite the function's doc comment as in the PRD (files at any count because maxWorkers bounds concurrency). In tests/unit/vitest-cpu-admission.test.ts flip the 11-name expectation at line 134 to 'files', rename that test, and add a 17-file test that also checks vitestFootprintKey and the one-missing-path 'suite' case."
+        },
+        "items": [
+          {
+            "id": "vitest-files-shape.ac1",
+            "title": "Given 17 existing test files under a temp repo, vitestRunShape(top, names) returns 'files' and vitestFootprintKey(top, names) returns 'vitest:.:files'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vitest-files-shape.ac2",
+            "title": "Given the same 17 files plus one missing path, vitestRunShape returns 'suite'; no filters, [] and a directory filter still return 'suite'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vitest-files-shape.ac3",
+            "title": "grep -n FILES_SHAPE_MAX_FILTERS tests/vitest-cpu-admission.ts produces no output and npx vitest run tests/unit/vitest-cpu-admission.test.ts exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "extract-cpu-sampler",
+        "title": "Move the CPU pressure sampler into quality-gate-cpu.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T05:04:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6448",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/quality-gate-admission.ts",
+            "src/lib/cloister/quality-gate-cpu.ts",
+            "tests/unit/lib/cloister/quality-gate-admission.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/quality-gate-admission.test.ts tests/unit/lib/cloister/quality-gate-cpu.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "lint-file-size exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Pure move, no behavior change: QualityGatePressureSample (admission lines 98-104), cpuTotals (253-262) and sampleQualityGatePressure (264-283) go to the end of quality-gate-cpu.ts with node:os cpus/loadavg and readCpuPsi/CpuPsi imports and a local delay default. quality-gate-admission.ts imports sampleQualityGatePressure and type QualityGatePressureSample from ./quality-gate-cpu.js (no re-export) and drops now-unused imports. The admission test imports both names from quality-gate-cpu.js. quality-gate-cpu.ts must not import quality-gate-admission.ts."
+        },
+        "items": [
+          {
+            "id": "extract-cpu-sampler.ac1",
+            "title": "grep -n 'export async function sampleQualityGatePressure\\|export interface QualityGatePressureSample' src/lib/cloister/quality-gate-cpu.ts prints both and the same grep on quality-gate-admission.ts prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-cpu-sampler.ac2",
+            "title": "npx vitest run tests/unit/lib/cloister/quality-gate-admission.test.ts exits 0, and its sampleQualityGatePressure tests differ from origin/main only in their import path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-cpu-sampler.ac3",
+            "title": "wc -l src/lib/cloister/quality-gate-admission.ts reports fewer lines than origin/main (982) and npm run typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drain-projection-helpers",
+        "title": "Add drain-projection helpers to quality-gate-memory.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T05:04:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6448",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/quality-gate-memory.ts",
+            "tests/unit/lib/cloister/quality-gate-memory.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/quality-gate-memory.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "quality-gate-memory.test.ts passes including the three new describe blocks",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Append OwnerMemoryFacts, ownerDrainableBytes(owner, treeRss), sumOwnerMemory(owners, readTreeRssBytes) and fitsAloneOnceDrained(input) to quality-gate-memory.ts exactly as written in the PRD. sumOwnerMemory reads each non-fullReservation owner's tree RSS once (catching rejections as null), adds ownerReservationBytes only for owners with a footprint, and adds ownerDrainableBytes for every owner; ownerDrainableBytes returns tree RSS, and 0 for fullReservation owners and null tree reads. Add describe blocks ownerDrainableBytes (PAN-6448), sumOwnerMemory (PAN-6448) and fitsAloneOnceDrained (PAN-6448) with the PRD's numbers."
+        },
+        "items": [
+          {
+            "id": "drain-projection-helpers.ac1",
+            "title": "ownerDrainableBytes returns tree RSS for a plain owner, and returns 0 for a fullReservation owner (even with a footprint and a tree read) and for a null tree read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drain-projection-helpers.ac2",
+            "title": "Given an owner with footprint 4 GiB, baseline 1 GiB and tree RSS 2 GiB, sumOwnerMemory returns reservationsBytes 3 GiB and drainableBytes 2 GiB; a fullReservation owner with footprint 3 GiB returns reservations 3 GiB and drainable 0 and never calls readTreeRssBytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drain-projection-helpers.ac3",
+            "title": "fitsAloneOnceDrained with memAvailable 12.5 GiB, hard 4 GiB, estimate 9 GiB, total 64 GiB returns false at drainable 0.1 GiB and true at drainable 2 GiB",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hopeless-head-passable",
+        "title": "Waiters pass a head that cannot start alone even once the held slots drain",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T05:04:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6448",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "effective-head"
+          ],
+          "files_scope": [
+            "src/lib/cloister/quality-gate-admission.ts",
+            "tests/unit/lib/cloister/quality-gate-admission.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/quality-gate-admission.test.ts tests/unit/lib/cloister/gate-starvation.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "both test files pass including the two new PAN-6448 head-of-line tests",
+            "typecheck completes without errors",
+            "lint-file-size exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-4",
+            "NFR-5"
+          ],
+          "acJustification": "Five criteria: two drain directions, the container under-count case, the removal grep, and the line budget."
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Delete sumReservations and use sumOwnerMemory in readPollMemory; add drainableBytes to PollMemory; add a fitsOnceDrained helper next to fitsAlone; in queueBlock drop the slotsHeld parameter and replace `(slotsHeld || fitsAlone(poll, estimate))` with `fitsOnceDrained(poll, estimate)`; update the call site and the queueBlock doc comment and the module header PAN-5285 paragraph as the PRD states. Leave the head's own alone check and the post-settle fitsAlone re-check unchanged. Add the two tests from the PRD to describe('head-of-line fairness (PAN-5285)') using the existing fake-timer drive helpers (never real sleeps). Also add the PRD's container-owner test: an 11 GiB head, available 14.5 GiB, a fullReservation owner with a 2 GiB footprint; the 100 MiB waiter passes."
+        },
+        "items": [
+          {
+            "id": "hopeless-head-passable.ac1",
+            "title": "Given two slots, one live owner with 100 MiB tree RSS, available 12.5 GiB, hard reserve 4 GiB and a 9 GiB head past the bypass bound, a 100 MiB waiter resolves with admittedAlone false while the head is still pending and never reports queue/headAlone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hopeless-head-passable.ac2",
+            "title": "Given the same setup with the owner at 2 GiB tree RSS, the 100 MiB waiter reports { kind: 'queue', headAlone: true } and stays pending, and after the owner file is removed and available rises to 14.5 GiB the head resolves with admittedAlone true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hopeless-head-passable.ac3",
+            "title": "grep -n 'slotsHeld\\|sumReservations' src/lib/cloister/quality-gate-admission.ts prints nothing, and every pre-existing test in quality-gate-admission.test.ts and gate-starvation.test.ts passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hopeless-head-passable.ac4",
+            "title": "wc -l src/lib/cloister/quality-gate-admission.ts prints at most 1000 and scripts/file-size-allowlist.txt is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hopeless-head-passable.ac5",
+            "title": "Given a fullReservation owner with a 2 GiB footprint, available 14.5 GiB and an 11 GiB head past the bound, a 100 MiB waiter resolves with admittedAlone false while the head is still pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "effective-head",
+        "title": "The first waiter behind only hopeless waiters takes the head's role",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T05:04:02Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6448",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/quality-gate-admission.ts",
+            "src/lib/cloister/quality-gate-memory.ts",
+            "tests/unit/lib/cloister/quality-gate-admission.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/quality-gate-admission.test.ts tests/unit/lib/cloister/gate-starvation.test.ts tests/unit/lib/cloister/quality-gate-memory.test.ts",
+            "npm run typecheck",
+            "npm run lint",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "all three test files pass including the new 'effective head behind a hopeless head (PAN-6448)' describe block",
+            "typecheck completes without errors",
+            "lint completes without errors",
+            "lint-file-size exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-4",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "It runs after hopeless-head-passable (blocks edge) and is the only item then touching quality-gate-admission.ts and its test file; no other item shares its files.",
+          "acJustification": "Seven criteria: four new behaviors, the CPU-episode regression from plan critique round 1, the line-budget check, and the PAN-5588 marker regression guard."
+        },
+        "narrative": {
+          "Action": "PRD WI-5. queueBlock returns QueueJudgement ({ block } or { block: null, head }); its loop tracks allHopeless (every peer before this one is a v2 memory-blocked ticket that does not fit alone once drained) and applies the due-alone rule to the first non-hopeless peer, exactly as the PRD code shows; legacy peers are never hopeless. In the acquire loop compute `head` (position 0, or judged.head), call setMemoryBlocked(head && !ownVerdict.ok), clear a stale memoryBlockedSince when not head (including when queueBlock blocks), and replace position === 0 with head in the memory alone check, queueSince, cpuAlone, both markCpuBlocked calls; keep the slots-full branch on position === 0, and change marker clearing to `if (!cpuAlone && (position === 0 || (head && !ahead.some((peer) => peer.cpuBlockedSince != null)))) await clearQueueCpuBlock(root)` so an effective head ends the CPU episode unless a waiter ahead keeps its own CPU clock (keeps the PAN-5588 test 'a gate that passes a memory-blocked head keeps the queue's CPU block' green). Update the module header with the PRD sentence. Checkpoint: if quality-gate-admission.ts exceeds 1000 lines, move readMemory and sampleProcMemory into quality-gate-memory.ts (keep readQualityGateMemory exported from admission); never touch the allowlist. Add the five tests from the PRD, including the CPU-episode regression test."
+        },
+        "items": [
+          {
+            "id": "effective-head.ac1",
+            "title": "Given a hopeless 9 GiB head and a 2 GiB waiter behind it at available 12.5 GiB (soft 12, hard 4, no owners), the waiter records memoryBlockedSince and resolves with admittedAlone true past the 1 s bound while the head is still pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effective-head.ac2",
+            "title": "Given sustained CPU pressure and a hopeless head, the 100 MiB waiter behind it records cpuBlockedSince, writes cpu-blocked-since.json, and resolves with cpuBypassed true past the CPU bound while the head is still pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effective-head.ac3",
+            "title": "When available rises so the head ahead fits alone, the waiter's ticket no longer contains memoryBlockedSince on a later poll",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effective-head.ac4",
+            "title": "Given a legacy ticket (no admissionVersion) memory-blocked ahead, the memory-blocked waiter behind it never records memoryBlockedSince",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effective-head.ac5",
+            "title": "grep -n 'position === 0' src/lib/cloister/quality-gate-admission.ts prints only the `let head = position === 0` line, the slots-full branch and the clearQueueCpuBlock line, and wc -l prints at most 1000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effective-head.ac6",
+            "title": "The existing test 'a gate that passes a memory-blocked head keeps the queue's CPU block (PAN-5588)' passes with no edit, so cpu-blocked-since.json survives an effective head's unpressured admission",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effective-head.ac7",
+            "title": "Given a hopeless head with no CPU clock, when an effective head that recorded cpuBlockedSince is admitted on an unpressured sample, cpu-blocked-since.json is deleted, and a gate enqueued in a later pressure episode records its own start time and stays pending until that start plus the CPU bound",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document the files shape, the drain check and the effective head",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T05:04:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6448",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "configuration/memory-governor.mdx",
+            "CLAUDE.md",
+            "changelog.d/pan-6448.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'at most 10 filters' docs/PIPELINE-GATES.md",
+            "grep -n 'PAN-6448' docs/PIPELINE-GATES.md configuration/memory-governor.mdx CLAUDE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "the first grep prints nothing",
+            "the second grep prints at least one line for each of the three files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In docs/PIPELINE-GATES.md section 'CPU and memory admission' add PAN-6448 to the heading, rewrite the Keys bullet's Vitest shape sentence (files at any count; frontend subset is now files), extend 'Passing a memory-blocked head' with the hopeless/effective-head rule, and rewrite the 'Admitted alone' sentence about slots draining to the drain check (owners' observed tree RSS added back; container gates and unreadable trees count nothing; a head that would not fit even then is passed and times out at 30 minutes, not refused early because stack reclaim may free memory). Update configuration/memory-governor.mdx lines 151-158 and the CLAUDE.md admission invariant with the same rule, and add changelog.d/pan-6448.md with the PRD's #### Fixed bullet."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "docs/PIPELINE-GATES.md no longer contains 'at most 10 filters' and states that a Vitest run naming only existing files is a files run at any count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "docs/PIPELINE-GATES.md and configuration/memory-governor.mdx state that a memory-blocked head holds later gates only when it could start alone above the hard reserve once the running gates finish, and that the next waiter becomes head otherwise (PAN-6448)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "CLAUDE.md's admission invariant bullet mentions PAN-6448 on the same single line, and changelog.d/pan-6448.md exists with one '#### Fixed' bullet linking issue 6448; npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "drain-projection-helpers",
+        "to": "hopeless-head-passable",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-cpu-sampler",
+        "to": "hopeless-head-passable",
+        "type": "blocks"
+      },
+      {
+        "from": "hopeless-head-passable",
+        "to": "effective-head",
+        "type": "blocks"
+      },
+      {
+        "from": "drain-projection-helpers",
+        "to": "effective-head",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-cpu-sampler",
+        "to": "effective-head",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One code subsystem (src/lib/cloister gate admission plus its Vitest globalSetup in tests/) and one fix; the subsystem count reaches 7 only because the required documentation lands in four separate trees (docs/, configuration/, CLAUDE.md, changelog.d/). Splitting the docs into a sibling issue would ship the behavior change undocumented, which the PRD rule forbids, and the three admission items share quality-gate-admission.ts and must land in order anyway. 11 files total.",
+      "canonicalFilename": "2026-12-12-PAN-6448-gate-admission-a-17-file-vitest-run-is-sized-as-the-full-suite-11-7-gb-can-never-be-admitted-and-blocks-the-queue-for-30-min.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
