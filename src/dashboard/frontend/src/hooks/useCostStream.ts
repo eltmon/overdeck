@@ -1,11 +1,13 @@
 /**
  * useCostStream - Real-time cost updates hook
  *
- * Polls the /api/costs/stream endpoint for new cost events
+ * Polls the /api/costs/stream endpoint for new cost events. PAN-6446: one
+ * stable cache entry per `limit` holds a rolling window of recent events and
+ * the `since` cursor, so hook instances share one cursor and the total never
+ * collapses to the latest batch.
  */
 
-import { useQuery } from '@tanstack/react-query';
-import { useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 export interface CostEvent {
   ts: string;
@@ -29,6 +31,42 @@ async function fetchCostStream(since?: string, limit = 50): Promise<CostStreamRe
   const res = await fetch(`/api/costs/stream?${params}`);
   if (!res.ok) throw new Error('Failed to fetch cost stream');
   return res.json();
+}
+
+interface CostStreamWindow extends CostStreamResponse {
+  cursor?: string;
+}
+
+const EMPTY_WINDOW: CostStreamWindow = { events: [], byIssue: {}, count: 0 };
+
+function eventKey(issueId: string, e: { ts: string; provider: string; model: string; cost: number }): string {
+  return `${issueId}|${e.ts}|${e.provider}|${e.model}|${e.cost}`;
+}
+
+function eventIssueId(e: CostEvent): string {
+  return (e as { issueId?: string }).issueId ?? '';
+}
+
+/**
+ * Exported for tests. Merges one /api/costs/stream response into the rolling
+ * window. The server's `since` is inclusive and caps `events` at 50, so the
+ * cursor is the largest `ts` across every `byIssue` event and repeats are
+ * dropped by an identity key.
+ */
+export function mergeCostStream(previous: CostStreamWindow, incoming: CostStreamResponse, limit: number): CostStreamWindow {
+  let cursor = previous.cursor;
+  const byIssue: Record<string, CostEvent[]> = { ...previous.byIssue };
+  for (const [issueId, events] of Object.entries(incoming.byIssue)) {
+    const existing = byIssue[issueId] ?? [];
+    const seen = new Set(existing.map((e) => eventKey(issueId, e)));
+    const added = events.filter((e) => !seen.has(eventKey(issueId, e)));
+    for (const e of events) if (!cursor || e.ts > cursor) cursor = e.ts;
+    if (added.length > 0) byIssue[issueId] = [...existing, ...added].slice(-limit);
+  }
+  const seenEvents = new Set(previous.events.map((e) => eventKey(eventIssueId(e), e)));
+  const newEvents = incoming.events.filter((e) => !seenEvents.has(eventKey(eventIssueId(e), e)));
+  const events = [...previous.events, ...newEvents].slice(-limit);
+  return { events, byIssue, count: events.length, cursor };
 }
 
 export interface UseCostStreamOptions {
@@ -56,23 +94,20 @@ export function useCostStream(options: UseCostStreamOptions = {}): UseCostStream
     limit = 50,
   } = options;
 
-  const [lastFetchTime, setLastFetchTime] = useState<string | undefined>();
+  const queryClient = useQueryClient();
+  const queryKey = ['cost-stream', limit] as const;
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['cost-stream', lastFetchTime, limit],
-    queryFn: () => fetchCostStream(lastFetchTime, limit),
+    queryKey,
+    queryFn: async () => {
+      const previous = queryClient.getQueryData<CostStreamWindow>(queryKey) ?? EMPTY_WINDOW;
+      const incoming = await fetchCostStream(previous.cursor, limit);
+      return mergeCostStream(previous, incoming, limit);
+    },
     enabled,
     refetchInterval: pollInterval,
-    refetchIntervalInBackground: true,
+    refetchIntervalInBackground: false,
   });
-
-  // Update lastFetchTime when we get new events
-  useEffect(() => {
-    if (data && data.events.length > 0) {
-      const latestTs = data.events[data.events.length - 1].ts;
-      setLastFetchTime(latestTs);
-    }
-  }, [data]);
 
   const totalCost = data?.events.reduce((sum, event) => sum + event.cost, 0) || 0;
 
