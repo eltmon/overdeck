@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6448",
   "created": "2026-12-12T05:20:33.203Z",
-  "updated": "2026-12-12T05:24:45.303Z",
+  "updated": "2026-12-12T05:24:57.160Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "vitest-files-shape.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T05:24:45.303Z"
+    },
+    "extract-cpu-sampler": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6448",
+      "claimedAt": "2026-12-12T05:24:57.159Z"
     }
   }
 }
