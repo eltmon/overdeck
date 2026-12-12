@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6436",
   "created": "2026-12-12T03:25:10.855Z",
-  "updated": "2026-12-12T04:24:42.836Z",
+  "updated": "2026-12-12T04:24:44.692Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,6 +122,11 @@
     "offload-reclassify-unknown.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T04:24:42.835Z"
+    },
+    "driver-bind-fast-path": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6436",
+      "claimedAt": "2026-12-12T04:24:44.692Z"
     }
   }
 }
