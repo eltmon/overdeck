@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6439",
   "created": "2026-12-12T13:13:25.695Z",
-  "updated": "2026-12-12T13:46:41.481Z",
+  "updated": "2026-12-12T13:46:42.603Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -218,6 +218,11 @@
     "emit-only-json-safe.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T13:46:41.481Z"
+    },
+    "append-async-batch-window": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:46:42.603Z"
     }
   }
 }
