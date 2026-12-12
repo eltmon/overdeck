@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6437",
   "created": "2026-12-12T10:51:45.070Z",
-  "updated": "2026-12-12T10:59:44.203Z",
+  "updated": "2026-12-12T10:59:46.375Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "emb-run-in-transaction.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T10:59:44.203Z"
+    },
+    "indexer-batch-transactions": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6437",
+      "claimedAt": "2026-12-12T10:59:46.375Z"
     }
   }
 }
