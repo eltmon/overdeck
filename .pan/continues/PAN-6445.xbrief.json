@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6445",
   "created": "2026-12-12T15:01:33.707Z",
-  "updated": "2026-12-12T15:38:41.444Z",
+  "updated": "2026-12-12T15:38:42.258Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -266,6 +266,11 @@
     "xterminal-status-and-autocopy-refs.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T15:38:41.443Z"
+    },
+    "ratchets-docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:38:42.258Z"
     }
   }
 }
