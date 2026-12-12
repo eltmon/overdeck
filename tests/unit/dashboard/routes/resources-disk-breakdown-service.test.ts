@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DiskMeasurer, DockerRead, WorktreeRecord } from '../../../../src/lib/disk-breakdown/measure.js';
 import type { MeasuredSource } from '../../../../src/lib/disk-breakdown/build.js';
+import { DISK_CADENCE_MS } from '../../../../src/lib/disk-breakdown/sources.js';
 import {
+  DISK_DU_CONCURRENCY,
   getLatestDiskBreakdown,
   nextWorktreeSlot,
   requestDiskBreakdownResample,
@@ -14,7 +16,7 @@ import {
 
 /**
  * PAN-5846 WI-5: the disk breakdown collector — per-source cadences (D5),
- * the 2-wide du limit (NFR-2), stale-on-failure (D6) and resample (D15).
+ * the 1-wide du limit (NFR-2, PAN-6438), stale-on-failure (D6) and resample (D15).
  * Fake timers and a fake measurer: no command runs, no real path is read.
  */
 
@@ -106,12 +108,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('du throttle (PAN-6438 D13)', () => {
+  it('runs one du at a time and measures each worktree every 30 minutes', () => {
+    expect(DISK_DU_CONCURRENCY).toBe(1);
+    expect(DISK_CADENCE_MS.worktree).toBe(30 * MINUTE);
+  });
+});
+
 describe('nextWorktreeSlot (PAN-6174)', () => {
-  const CYCLE = 15 * MINUTE;
+  const CYCLE = 30 * MINUTE;
 
   it('returns a time after tickStart, at most one cycle later, and aligned to the slot', () => {
     for (const t of [0, 1_234_567, 900_000]) {
-      for (const s of [0, 1, 14]) {
+      for (const s of [0, 1, 14, 29]) {
         const due = nextWorktreeSlot(t, s);
         expect(due).toBeGreaterThan(t);
         expect(due).toBeLessThanOrEqual(t + CYCLE);
@@ -150,7 +159,7 @@ describe('disk breakdown collector', () => {
       .toMatchObject({ label: 'PAN-1 workspace', closedIssue: true, nodeModulesBytes: 1e9 });
   });
 
-  it('re-reads Docker at 5 minutes, and re-measures each worktree exactly once within 15 minutes, no longer together (PAN-6174)', async () => {
+  it('re-reads Docker at 5 minutes, and re-measures each worktree exactly once within 30 minutes, no longer together (PAN-6174)', async () => {
     const h = harness(WORKTREES);
     startDiskBreakdownCollector(h.deps);
     await settleDiskBreakdownForTests();
@@ -158,7 +167,7 @@ describe('disk breakdown collector', () => {
     expect(h.calls.worktree).toHaveLength(2);
 
     // With the test's fixed system time, the second worktree's slot comes due
-    // at minute 1 and the first worktree's at minute 15 — the two no longer
+    // at minute 1 and the first worktree's at minute 30 — the two no longer
     // land on the same tick.
     await vi.advanceTimersByTimeAsync(1 * MINUTE);
     await settleDiskBreakdownForTests();
@@ -173,16 +182,20 @@ describe('disk breakdown collector', () => {
     await settleDiskBreakdownForTests();
     expect(h.calls.docker).toBe(2);
 
-    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    await vi.advanceTimersByTimeAsync(24 * MINUTE);
     await settleDiskBreakdownForTests();
-    expect(h.calls.docker).toBe(4);
-    expect(h.calls.worktree.filter((path) => path.endsWith('feature-pan-1'))).toHaveLength(2);
-    expect(h.calls.worktree.filter((path) => path.endsWith('feature-pan-2'))).toHaveLength(2);
+    expect(h.calls.docker).toBe(6);
+    expect(h.calls.worktree.filter((path) => path.endsWith('feature-pan-1'))).toHaveLength(1);
     // Caches, Overdeck data and protected roots wait for their 30/60-minute cadence.
     expect(h.calls.dir).toHaveLength(dirCallsAfterFirst);
+
+    await vi.advanceTimersByTimeAsync(1 * MINUTE);
+    await settleDiskBreakdownForTests();
+    expect(h.calls.worktree.filter((path) => path.endsWith('feature-pan-1'))).toHaveLength(2);
+    expect(h.calls.worktree.filter((path) => path.endsWith('feature-pan-2'))).toHaveLength(2);
   });
 
-  it('spreads 30 worktrees over the 15-minute cycle: one-fifteenth per minute, each measured exactly once, Docker still at minute 5', async () => {
+  it('spreads 30 worktrees over the 30-minute cycle: one per minute, each measured exactly once, Docker still at minute 5', async () => {
     const thirty = Array.from({ length: 30 }, (_, index): WorktreeRecord => ({
       path: `/w/feature-w${index}`, branch: null, issueId: `W-${index}`,
     }));
@@ -192,12 +205,12 @@ describe('disk breakdown collector', () => {
     expect(h.calls.worktree).toHaveLength(30);
 
     const seenThisCycle = new Map<string, number>();
-    for (let tick = 0; tick < 15; tick += 1) {
+    for (let tick = 0; tick < 30; tick += 1) {
       const before = h.calls.worktree.length;
       await vi.advanceTimersByTimeAsync(MINUTE);
       await settleDiskBreakdownForTests();
       const thisTick = h.calls.worktree.slice(before);
-      expect(thisTick).toHaveLength(2);
+      expect(thisTick).toHaveLength(1);
       for (const path of thisTick) seenThisCycle.set(path, (seenThisCycle.get(path) ?? 0) + 1);
       if (tick === 4) expect(h.calls.docker).toBe(2); // minute 5 (first tick + this one, 0-indexed)
     }
@@ -214,14 +227,14 @@ describe('disk breakdown collector', () => {
     expect(h.calls.worktree).toHaveLength(30);
 
     // First full cycle: everyone measures exactly once more.
-    for (let tick = 0; tick < 15; tick += 1) {
+    for (let tick = 0; tick < 30; tick += 1) {
       await vi.advanceTimersByTimeAsync(MINUTE);
       await settleDiskBreakdownForTests();
     }
     expect(h.calls.worktree).toHaveLength(60);
 
-    // Mutate the listing in place: the next refreshListing() (due at minute 15
-    // from when it last ran, i.e. minute 30 overall) reads this same array.
+    // Mutate the listing in place: the next refreshListing() (due at minute 30
+    // from when it last ran, i.e. minute 60 overall) reads this same array.
     const w20Path = '/w/feature-w120';
     const w20Index = worktrees.findIndex((w) => w.path === w20Path);
     worktrees.splice(w20Index, 1);
@@ -230,7 +243,7 @@ describe('disk breakdown collector', () => {
 
     const countsBeforeRefresh = new Map(paths.map((path) => [path, h.calls.worktree.filter((p) => p === path).length]));
     const w20CountBeforeRemoval = countsBeforeRefresh.get(w20Path) ?? 0;
-    for (let tick = 0; tick < 15; tick += 1) {
+    for (let tick = 0; tick < 30; tick += 1) {
       await vi.advanceTimersByTimeAsync(MINUTE);
       await settleDiskBreakdownForTests();
     }
@@ -243,7 +256,7 @@ describe('disk breakdown collector', () => {
       expect(after - before).toBe(1);
     }
     // w20's own slot comes due once more before the listing refresh (at the
-    // last of these 15 ticks) actually drops it from current.worktrees; from
+    // last of these 30 ticks) actually drops it from current.worktrees; from
     // that refresh on, it is gone and never measured again.
     const w20CountAfterRefresh = h.calls.worktree.filter((p) => p === w20Path).length;
     expect(w20CountAfterRefresh).toBe(w20CountBeforeRemoval + 1);
@@ -251,10 +264,10 @@ describe('disk breakdown collector', () => {
     const w00CountAfterFirstRefresh = h.calls.worktree.filter((p) => p === w00.path).length;
     expect(w00CountAfterFirstRefresh).toBe(1);
 
-    // Over the next 15 ticks, w00's reused slot comes due again exactly once
-    // (possibly sooner than 15 minutes after it first appeared, since it
+    // Over the next 30 ticks, w00's reused slot comes due again exactly once
+    // (possibly sooner than 30 minutes after it first appeared, since it
     // inherited a slot already partway through its cycle); w20 stays gone.
-    for (let tick = 0; tick < 15; tick += 1) {
+    for (let tick = 0; tick < 30; tick += 1) {
       await vi.advanceTimersByTimeAsync(MINUTE);
       await settleDiskBreakdownForTests();
     }
@@ -262,7 +275,7 @@ describe('disk breakdown collector', () => {
     expect(h.calls.worktree.filter((p) => p === w20Path)).toHaveLength(w20CountAfterRefresh);
   });
 
-  it('runs at most 2 du calls at once when 6 worktrees are due', async () => {
+  it('runs at most 1 du call at once when 6 worktrees are due', async () => {
     const six = Array.from({ length: 6 }, (_, index): WorktreeRecord => ({ path: `/w/feature-pan-${index + 1}`, branch: null, issueId: `PAN-${index + 1}` }));
     const h = harness(six);
     h.du.delayMs = 1000;
@@ -271,7 +284,7 @@ describe('disk breakdown collector', () => {
     await settleDiskBreakdownForTests();
 
     expect(h.calls.worktree).toHaveLength(6);
-    expect(h.du.max).toBe(2);
+    expect(h.du.max).toBe(1);
   });
 
   it('keeps the last Docker entries stale, with no prune, when a later Docker read fails', async () => {
@@ -320,26 +333,27 @@ describe('disk breakdown collector', () => {
 
   it('never overlaps ticks: a resample during a running tick runs after it', async () => {
     const h = harness(WORKTREES);
-    // Only the two worktrees are on the measured filesystem, so each tick's du work is two 90 s calls.
+    // Only the two worktrees are on the measured filesystem, so each tick's du
+    // work is two 90 s calls, one after the other (1-wide limiter).
     h.deps.measurer.sameDevice = async (path) => path.includes('/workspaces/');
     h.du.delayMs = 90_000;
     startDiskBreakdownCollector(h.deps);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(h.du.inFlight).toBe(2);
+    expect(h.du.inFlight).toBe(1);
 
     // The resample and the 60 s interval both arrive while the first tick still waits on du.
     requestDiskBreakdownResample(['docker:volumes-anonymous']);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(h.calls.docker).toBe(1);
-    expect(h.calls.worktree).toHaveLength(2);
+    expect(h.calls.worktree).toHaveLength(1);
 
-    // The first tick ends at 90 s; exactly one queued tick follows and reads Docker again.
+    // The first tick ends at 180 s; exactly one queued tick follows and reads Docker again.
     // The second worktree's slot (PAN-6174) is already due by then, so it measures
     // once more; the first worktree's slot is not due yet.
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(120_000);
     expect(h.calls.docker).toBe(2);
     expect(h.calls.worktree).toHaveLength(3);
-    expect(h.du.max).toBe(2);
+    expect(h.du.max).toBe(1);
   });
 
   it('is idempotent and publishes nothing before it starts', async () => {

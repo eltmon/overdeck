@@ -6,13 +6,13 @@
  * in memory for `GET /api/resources`. Nothing measures on the request path.
  *
  * Every minute a tick reads the filesystem totals and whichever sources are
- * due: Docker every 5 min, each worktree every 15 min, caches and Overdeck
+ * due: Docker every 5 min, each worktree every 30 min, caches and Overdeck
  * data every 30 min, protected roots every 60 min. Every `du` (and the
- * unshared-bytes walk) goes through one 2-wide limiter (NFR-2). A failed read
+ * unshared-bytes walk) goes through one 1-wide limiter (NFR-2). A failed read
  * keeps the source's last good value with `stale: true` (D6). A source off
  * the Overdeck home's device is skipped (D4). Reclaim handlers call
  * `requestDiskBreakdownResample()` so freed bytes show at once (D15).
- * Each worktree keeps its own minute in the 15-minute cycle while it is
+ * Each worktree keeps its own minute in the 30-minute cycle while it is
  * listed (PAN-6174), so the `du` forks spread over the cycle.
  *
  * Modeled on `paid-resources.ts` (start/stop/get/reset).
@@ -30,7 +30,7 @@ import { getOverdeckHome } from '../../../../lib/paths.js';
 import { listProjectsAsync } from '../../../../lib/projects.js';
 import { loadIssueStatesForIssues } from '../../services/derived-issue-state.js';
 
-export const DISK_DU_CONCURRENCY = 2;
+export const DISK_DU_CONCURRENCY = 1;
 
 const DOCKER_KEY = 'docker';
 const LISTING_KEY = 'listing';
@@ -96,7 +96,7 @@ interface CollectorState {
   nextDue: Map<string, number>;
   definitions: DiskSourceDefinition[];
   worktrees: WorktreeRecord[];
-  /** PAN-6174: each listed worktree's one-minute slot in the 15-minute cycle, by path. */
+  /** PAN-6174: each listed worktree's one-minute slot in the 30-minute cycle, by path. */
   worktreeSlots: Map<string, number>;
   protectedRoots: ProtectedRoot[];
   closedIssueIds: ReadonlySet<string>;
@@ -153,13 +153,13 @@ function markMeasured(current: CollectorState, key: string, tickStart: number, c
   current.nextDue.set(key, tickStart + cadenceMs);
 }
 
-/** PAN-6174: the number of one-minute slots in the worktree cycle (15). */
+/** PAN-6174: the number of one-minute slots in the worktree cycle (30). */
 const WORKTREE_SLOTS = DISK_CADENCE_MS.worktree / DISK_CADENCE_MS.tick;
 
 /**
  * PAN-6174: a worktree in `slot` is measured at minute `slot` of every
- * 15-minute cycle, so each tick measures about a fifteenth of the worktrees
- * instead of all of them every 15 minutes. Returns the first slot time after `tickStart`.
+ * 30-minute cycle, so each tick measures about a thirtieth of the worktrees
+ * instead of all of them every 30 minutes. Returns the first slot time after `tickStart`.
  */
 export function nextWorktreeSlot(tickStart: number, slot: number): number {
   const cycle = DISK_CADENCE_MS.worktree;
