@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T19:06:54Z · model: claude-opus-5-5 · open: 807_
+_Last sequenced: 2026-12-12T20:34:44Z · model: claude-opus-5-5 · open: 806_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -110,7 +110,6 @@ _Last sequenced: 2026-12-12T19:06:54Z · model: claude-opus-5-5 · open: 807_
 | 24 | PAN-6205 | S | high | ok |  |  | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
-| 25 | PAN-6446 | L | medium | ok |  |  | A global 60 s refetchInterval makes every query poll forever; idle tabs run 20+ pollers. Default it off, fix N+1s, virtualize lists. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 26 | PAN-6340 | S | medium | ok |  |  | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
@@ -1142,10 +1141,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T19:06:54Z",
+  "generatedAt": "2026-12-12T20:34:44Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 807,
+  "openCount": 806,
   "nodes": [
     {
       "issue": "PAN-6468",
@@ -2509,19 +2508,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "dependsOn": [],
       "why": "Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened.",
       "rationale": "New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6446",
-      "rank": 25,
-      "size": "L",
-      "importance": "medium",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "A global 60 s refetchInterval makes every query poll forever; idle tabs run 20+ pollers. Default it off, fix N+1s, virtualize lists.",
-      "rationale": "New performance issue (no substrate label): frontend polling and N+1 has-session requests add server load from idle tabs; overlaps PAN-790, PAN-898 and PAN-3530. Rank raised from 82 to 25: the PRD draft is now on main and the operator put it in the 2026-12-12 performance order book with the ready label, so it is ready to pick up next to the substrate performance work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12718,27 +12704,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-6446",
-      "to": "PAN-3530",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6446",
-      "to": "PAN-790",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-6446",
-      "to": "PAN-898",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
     },
     {
       "from": "PAN-6464",
