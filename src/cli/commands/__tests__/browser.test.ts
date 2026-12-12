@@ -156,7 +156,7 @@ describe('pan browser tab verbs (PAN-6037)', () => {
       ['browser', 'back', 't-1'],
       ['browser', 'forward', 't-1'],
       ['browser', 'reload', 't-1', '--hard'],
-      ['browser', 'load', 't-1', '--force'],
+      ['browser', 'load', 't-1'],
       ['browser', 'navigate', 't-1', 'example.com'],
     ]) {
       await program.parseAsync(argv, { from: 'user' });
@@ -165,7 +165,7 @@ describe('pan browser tab verbs (PAN-6037)', () => {
       ['/api/browser/tabs/t-1/history', { delta: -1 }],
       ['/api/browser/tabs/t-1/history', { delta: 1 }],
       ['/api/browser/tabs/t-1/reload', { ignoreCache: true }],
-      ['/api/browser/tabs/t-1/load', { force: true }],
+      ['/api/browser/tabs/t-1/load', {}],
       ['/api/browser/tabs/t-1/navigate', { url: 'example.com' }],
     ]);
   });
