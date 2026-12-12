@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6438",
   "created": "2026-12-12T12:26:53.294Z",
-  "updated": "2026-12-12T12:36:07.222Z",
+  "updated": "2026-12-12T12:36:13.155Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "snapshot-get-refreshes-stale.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T12:36:07.222Z"
+    },
+    "action-preview-refreshes-held": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:36:13.155Z"
     }
   }
 }
