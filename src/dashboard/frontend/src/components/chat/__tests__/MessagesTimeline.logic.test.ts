@@ -344,6 +344,12 @@ describe('findStreamingAssistantRowId', () => {
     expect(findStreamingAssistantRowId(rowsOf([u1, open, u2]), true)).toBeNull();
   });
 
+  it('skips scheduled and held user rows, which have not reached the agent', () => {
+    const scheduled = msg({ id: 'scheduled-1', role: 'user', createdAt: '2024-01-01T00:00:05Z', deliveryState: 'scheduled' });
+    const held = msg({ id: 'held-1', role: 'user', createdAt: '2024-01-01T00:00:06Z', deliveryState: 'held' });
+    expect(findStreamingAssistantRowId(rowsOf([u1, open, scheduled, held]), true)).toBe('a1');
+  });
+
   it('skips trailing work and system rows to find the incomplete assistant row', () => {
     const system = msg({ id: 's1', role: 'system', createdAt: '2024-01-01T00:00:04Z' });
     const rows = rowsOf([u1, open, system], [work({ id: 'w1', createdAt: '2024-01-01T00:00:03Z' })]);
