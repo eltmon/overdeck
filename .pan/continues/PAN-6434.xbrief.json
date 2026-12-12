@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6434",
   "created": "2026-12-12T01:24:38.918Z",
-  "updated": "2026-12-12T01:31:03.458Z",
+  "updated": "2026-12-12T01:38:29.672Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,30 @@
     "config-setting.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T01:31:03.458Z"
+    },
+    "auth-core": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:38:29.672Z"
+    },
+    "auth-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:38:29.672Z"
+    },
+    "auth-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:38:29.672Z"
+    },
+    "auth-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:38:29.672Z"
+    },
+    "auth-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:38:29.672Z"
+    },
+    "auth-core.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:38:29.672Z"
     }
   }
 }
