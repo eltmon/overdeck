@@ -74,6 +74,7 @@ import {
 } from './projects-config-write.js';
 import { extractPrefix, parseIssueId } from './issue-id.js';
 import { notifyProjectsConfigInvalidated } from './projects-cache-events.js';
+import { projectsPrefixIndex } from './projects-lookup-cache.js';
 import { findContainingProject, findContainingProjectAsync } from './projects/path-containment.js';
 import type { DatabaseConfig, ProjectVerificationConfig, QualityGateConfig, RepoConfig } from './workspace-config.js';
 import type { EffortLevel } from '@overdeck/contracts';
@@ -949,59 +950,29 @@ export function resolveProjectPath(project: ProjectConfig, labels: string[] = []
  *
  * @param issueId - Issue ID in any supported format (e.g., "MIN-123", "F29698")
  * @param labels - Optional array of label names
+ * @param config - Optional config snapshot to resolve against; defaults to `loadProjectsConfigSync()`
  * @returns Resolved project info or null if not found
  */
 export function resolveProjectFromIssueSync(
   issueId: string,
-  labels: string[] = []
+  labels: string[] = [],
+  config?: ProjectsConfig,
 ): ResolvedProject | null {
   const parsed = parseIssueId(issueId);
   if (!parsed) {
     return null;
   }
 
-  const config = loadProjectsConfigSync();
-
-  for (const [key, projectConfig] of Object.entries(config.projects)) {
-    // Check single issue_prefix (existing behavior)
-    const singlePrefix = getIssuePrefix(projectConfig);
-    if (singlePrefix?.toUpperCase() === parsed.prefix) {
-      const resolvedPath = resolveProjectPath(projectConfig, labels);
-      return {
-        projectKey: key,
-        projectName: projectConfig.name,
-        projectPath: resolvedPath,
-        linearTeam: singlePrefix,
-      };
-    }
-
-    // Check issue_prefixes array (new: multiple prefixes per project)
-    if (projectConfig.issue_prefixes?.some(p => p.toUpperCase() === parsed.prefix)) {
-      const resolvedPath = resolveProjectPath(projectConfig, labels);
-      return {
-        projectKey: key,
-        projectName: projectConfig.name,
-        projectPath: resolvedPath,
-        linearTeam: projectConfig.issue_prefixes?.find(p => p.toUpperCase() === parsed.prefix),
-      };
-    }
-
-    // Fallback: derive prefix from project key for projects without explicit prefixes
-    if (!singlePrefix && !projectConfig.issue_prefixes) {
-      const derivedPrefix = key.toUpperCase().replace(/-/g, '');
-      if (derivedPrefix === parsed.prefix) {
-        const resolvedPath = resolveProjectPath(projectConfig, labels);
-        return {
-          projectKey: key,
-          projectName: projectConfig.name,
-          projectPath: resolvedPath,
-          linearTeam: undefined,
-        };
-      }
-    }
-  }
-
-  return null;
+  // PAN-6440: one map lookup instead of a scan over every project.
+  const projects = (config ?? loadProjectsConfigSync()).projects ?? {};
+  const entry = projectsPrefixIndex(projects, getIssuePrefix).get(parsed.prefix);
+  if (!entry) return null;
+  return {
+    projectKey: entry.key,
+    projectName: entry.project.name,
+    projectPath: resolveProjectPath(entry.project, labels),
+    linearTeam: entry.linearTeam,
+  };
 }
 
 /**
