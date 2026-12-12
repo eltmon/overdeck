@@ -67,7 +67,7 @@ import { parseAcpConversationMessages } from '../../dashboard/server/services/ac
 import { isCompacting } from '../../dashboard/server/services/conversation-compaction.js';
 import { listCodexSubagents, resolveCodexSubagentTranscript } from '../../dashboard/server/services/conversation/codex-subagents.js';
 import { listSubagentMetas, subagentTranscriptPath } from '../../dashboard/server/services/conversation/subagents.js';
-import { selectInitialWindow, transcriptIdOf } from '../../dashboard/server/services/conversation/window.js';
+import { selectInitialWindow, selectNewest, transcriptIdOf } from '../../dashboard/server/services/conversation/window.js';
 import {
   resolveAcpTranscriptPath,
   resolveCodexRolloutPath,
@@ -75,7 +75,7 @@ import {
   resolvePiSessionPath,
 } from '../agents/transcript-resolver.js';
 import { parseKimiConversationMessages } from '../../dashboard/server/services/kimi-conversation-parser.js';
-import { resolveEffectivePullRequest, type HarnessTranscriptKind, type TimelineKey } from '@overdeck/contracts';
+import { resolveEffectivePullRequest, type HarnessTranscriptKind } from '@overdeck/contracts';
 import { listConversationPullRequests } from './conversation-pull-requests.js';
 import { codexConversationPendingInput } from './conversation-delivery.js';
 import { readConversationInputTarget } from './conversation-input-target.js';
@@ -575,15 +575,7 @@ export async function getConversationRead(
   }
 }
 
-/**
- * PAN-4558: `window` (default) bounds a cold open to the newest rows, `page`
- * returns the rows older than `before`, and `all` is the full unprojected body
- * (transcript export).
- */
-export type ConversationMessagesReadOptions =
-  | { mode: 'window' }
-  | { mode: 'all' }
-  | { mode: 'page'; before: TimelineKey; limit: number };
+export type { ConversationMessagesReadOptions } from '../../dashboard/server/services/conversation/window.js';
 
 type ConversationTranscriptTarget =
   | { kind: 'found'; conv: Conversation | null; parentSessionFile: string; sessionFile: string }
@@ -658,7 +650,9 @@ export async function getConversationMessagesRead(
 
       const rows = options.mode === 'all'
         ? { messages: parsed.messages, workLog: parsed.workLog }
-        : selectInitialWindow(parsed, transcriptIdOf(await stat(sessionFile)));
+        : options.mode === 'latest'
+          ? selectNewest(parsed, options.limit, transcriptIdOf(await stat(sessionFile)))
+          : selectInitialWindow(parsed, transcriptIdOf(await stat(sessionFile)));
 
       return result({
         ...rows,

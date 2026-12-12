@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { decodeTimelineCursor } from '@overdeck/contracts';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-6469-messages-read-by-id-'));
@@ -46,6 +47,23 @@ function fixture(text: string, name?: string) {
   return conv;
 }
 
+/** A conversation whose transcript holds `count` sequential user messages. */
+function fixtureWithMessages(count: number) {
+  n++;
+  const convName = `messages-read-by-id-${n}`;
+  const sessionFile = join(TEST_HOME, `fixture-${n}.jsonl`);
+  const lines = Array.from({ length: count }, (_, i) => JSON.stringify({
+    type: 'user',
+    message: { role: 'user', content: `message ${i}` },
+    timestamp: new Date(Date.UTC(2026, 11, 12) + i * 1000).toISOString(),
+    uuid: `u-${n}-${i}`,
+  }));
+  writeFileSync(sessionFile, `${lines.join('\n')}\n`);
+  const conv = createConversation({ name: convName, tmuxSession: `conv-${n}`, cwd: TEST_HOME, title: convName });
+  files.set(convName, sessionFile);
+  return conv;
+}
+
 afterAll(() => {
   closeOverdeckDatabase();
   delete process.env.OVERDECK_HOME;
@@ -79,5 +97,38 @@ describe('getConversationMessagesRead by numeric id (PAN-6469)', () => {
     const read = await getConversationMessagesRead('999999', deps);
     expect(read.status).toBe(404);
     expect(read.body).toEqual({ error: 'Conversation not found', lookedUp: '999999' });
+  });
+});
+
+describe('getConversationMessagesRead latest mode (PAN-6469 messages-route-latest-mode)', () => {
+  it('ac1: ?limit=N without before returns the newest N rows in chronological order, with hasOlder true', async () => {
+    const conv = fixtureWithMessages(20);
+    const read = await getConversationMessagesRead(String(conv.id), deps, undefined, { mode: 'latest', limit: 5 });
+    const body = read.body as { messages: Array<{ text: string }>; window: { cursor: string | null; hasOlder: boolean } };
+
+    expect(body.messages.map((m) => m.text)).toEqual(['message 15', 'message 16', 'message 17', 'message 18', 'message 19']);
+    expect(body.window.hasOlder).toBe(true);
+    expect(body.window.cursor).not.toBeNull();
+  });
+
+  it('ac2: a follow-up page read with the returned cursor returns the next older rows with no overlap', async () => {
+    const conv = fixtureWithMessages(20);
+    const first = (await getConversationMessagesRead(String(conv.id), deps, undefined, { mode: 'latest', limit: 5 }))
+      .body as { messages: Array<{ text: string }>; window: { cursor: string | null } };
+    const before = decodeTimelineCursor(first.window.cursor!)!;
+
+    const page = (await getConversationMessagesRead(String(conv.id), deps, undefined, { mode: 'page', before, limit: 5 }))
+      .body as { messages: Array<{ text: string }> };
+
+    expect(page.messages.map((m) => m.text)).toEqual(['message 10', 'message 11', 'message 12', 'message 13', 'message 14']);
+    const overlap = page.messages.filter((m) => first.messages.some((fm) => fm.text === m.text));
+    expect(overlap).toHaveLength(0);
+  });
+
+  it('ac3: a window-mode read of the same conversation still returns every message', async () => {
+    const conv = fixtureWithMessages(20);
+    const read = await getConversationMessagesRead(String(conv.id), deps, undefined, { mode: 'window' });
+    const body = read.body as { messages: unknown[] };
+    expect(body.messages).toHaveLength(20);
   });
 });
