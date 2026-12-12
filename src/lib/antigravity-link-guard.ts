@@ -12,18 +12,26 @@
  *   1. This machine's resolved method is not `google-sign-in` → allow (nothing else runs).
  *      A status that cannot be read is treated as possibly signed in (fail closed).
  *   2. An explicit harness `antigravity` → refuse.
- *   3. Resolve the effective harness from the model (the launch's model, else the routed
- *      role model for worker/issue/lane doors, else the default conversation model) →
- *      `antigravity` refuses, any other harness allows.
+ *   3. Resolve the model and harness the launch path itself would use, then refuse when the
+ *      harness is `antigravity`:
+ *      - issue start: what `spawnAgent` staffs. A request model skips tier staffing (as in
+ *        `resolveSingleWorkTierSpawnParams`); otherwise the workspace plan's single-work tier
+ *        supplies the model and harness, else the routed `work` model. Without a readable
+ *        workspace plan and with no request model, staffing cannot be known yet (the start
+ *        creates the workspace), so the launch is refused.
+ *      - worker and lane: the request model, else the routed role model.
+ *      - conversation: no model launches `claude-code` (`resolveAllowedHarness`), so it allows.
+ *      - resume and switch-model: see `linkedConversationRefusal`.
  *   4. Model or harness resolution throws → refuse (fail closed).
  */
 import { resolveRoutedSpawnModel } from './agents/recovery.js';
 import type { Role } from './agents/role.js';
+import { resolveSingleWorkTierSpawnParams } from './agents/spawn-prep.js';
 import { readAntigravityAuthStatus, type AntigravityAuthMethod } from './antigravity-auth.js';
-import { loadConfigNoMigration } from './config-yaml.js';
 import { resolveHarness } from './harness-resolve.js';
 import { resolveConversationKey } from './overdeck/conversation-reads.js';
 import type { RuntimeName } from './runtimes/types.js';
+import { readWorkspacePlanSync } from './xbrief/io.js';
 
 export const ANTIGRAVITY_LINKED_SIGN_IN_REFUSED =
   "This machine runs Antigravity on its owner's Google sign-in, which Overdeck never uses for work started from another machine. " +
@@ -35,32 +43,54 @@ export interface LinkedLaunch {
   readonly model?: string;
   readonly role?: Role;
   readonly issueId?: string;
+  /** Issue start only: the issue's workspace on this machine, whose plan staffs the work agent. */
+  readonly workspace?: string;
   readonly door: 'conversation' | 'worker' | 'issue' | 'lane' | 'switch-model' | 'resume';
+}
+
+/** The single-work tier staffing `spawnAgent` applies; `planFound` false when no plan is readable. */
+export interface WorkStaffing {
+  readonly planFound: boolean;
+  readonly model?: string;
+  readonly harness?: string;
 }
 
 export interface LinkGuardDeps {
   readonly readStatus: () => Promise<{ ready: boolean; method: AntigravityAuthMethod | null }>;
   readonly resolveHarness: (input: { explicit?: RuntimeName; role?: Role; model: string }) => Promise<string>;
   readonly resolveRoutedSpawnModel: (input: { role: Role; issueId: string }) => string;
-  readonly defaultConversationModel: () => Promise<string | undefined>;
+  readonly resolveWorkStaffing: (input: { workspace: string; model?: string; issueId: string }) => WorkStaffing;
+}
+
+function defaultWorkStaffing(input: { workspace: string; model?: string; issueId: string }): WorkStaffing {
+  if (!readWorkspacePlanSync(input.workspace)) return { planFound: false };
+  const params = resolveSingleWorkTierSpawnParams(input.workspace, input.model, `work:${input.issueId}`);
+  return { planFound: true, ...(params.model ? { model: params.model } : {}), ...(params.harness ? { harness: params.harness } : {}) };
 }
 
 const defaultDeps: LinkGuardDeps = {
   readStatus: () => readAntigravityAuthStatus(),
   resolveHarness,
   resolveRoutedSpawnModel,
-  defaultConversationModel: async () => (await loadConfigNoMigration()).config.defaultConversationModel,
+  resolveWorkStaffing: defaultWorkStaffing,
 };
 
-async function launchModel(launch: LinkedLaunch, deps: LinkGuardDeps): Promise<string> {
-  if (launch.model) return launch.model;
-  if (launch.door === 'conversation') {
-    const model = await deps.defaultConversationModel();
-    if (!model) throw new Error('no default conversation model configured');
-    return model;
+/** The model and explicit harness the launch path would use; null when it launches `claude-code` with no model. */
+function launchTarget(launch: LinkedLaunch, deps: LinkGuardDeps): { model: string; harness?: string } | null {
+  let model = launch.model;
+  let harness = launch.harness;
+  if (launch.door === 'issue' && launch.workspace && launch.issueId) {
+    const staffing = deps.resolveWorkStaffing({ workspace: launch.workspace, ...(model ? { model } : {}), issueId: launch.issueId });
+    if (!staffing.planFound && !model) throw new Error(`no readable plan in ${launch.workspace} to staff the work agent from`);
+    model = staffing.model ?? model;
+    harness = harness ?? staffing.harness;
   }
-  if (!launch.role || !launch.issueId) throw new Error(`cannot resolve the model for a ${launch.door} launch without a role and issue`);
-  return deps.resolveRoutedSpawnModel({ role: launch.role, issueId: launch.issueId });
+  if (!model && launch.door === 'conversation') return null;
+  if (!model) {
+    if (!launch.role || !launch.issueId) throw new Error(`cannot resolve the model for a ${launch.door} launch without a role and issue`);
+    model = deps.resolveRoutedSpawnModel({ role: launch.role, issueId: launch.issueId });
+  }
+  return { model, ...(harness ? { harness } : {}) };
 }
 
 async function mayBeSignedIn(deps: LinkGuardDeps): Promise<boolean> {
@@ -79,11 +109,13 @@ export async function linkedAntigravitySignInRefusal(
   if (!await mayBeSignedIn(deps)) return null;
   if (launch.harness === 'antigravity') return ANTIGRAVITY_LINKED_SIGN_IN_REFUSED;
   try {
-    const model = await launchModel(launch, deps);
+    const target = launchTarget(launch, deps);
+    if (!target) return null;
+    if (target.harness === 'antigravity') return ANTIGRAVITY_LINKED_SIGN_IN_REFUSED;
     const harness = await deps.resolveHarness({
-      ...(launch.harness ? { explicit: launch.harness as RuntimeName } : {}),
+      ...(target.harness ? { explicit: target.harness as RuntimeName } : {}),
       ...(launch.role ? { role: launch.role } : {}),
-      model,
+      model: target.model,
     });
     return harness === 'antigravity' ? ANTIGRAVITY_LINKED_SIGN_IN_REFUSED : null;
   } catch {
@@ -113,5 +145,7 @@ export async function linkedConversationRefusal(
   const row = (options.lookup ?? resolveConversationKey)(name);
   const harness = (door === 'switch-model' ? bodyString(body, 'harness') : undefined) ?? row?.harness ?? undefined;
   const model = (door === 'switch-model' ? bodyString(body, 'model') : undefined) ?? row?.model ?? undefined;
+  // No model anywhere: the handler keeps (or sets) this non-Antigravity harness, so nothing can run on the sign-in.
+  if (!model && harness && harness !== 'antigravity') return null;
   return (options.guard ?? linkedAntigravitySignInRefusal)({ door, ...(harness ? { harness } : {}), ...(model ? { model } : {}) });
 }

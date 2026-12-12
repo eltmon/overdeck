@@ -32,6 +32,8 @@
  * The conversation, worker and issue-start doors refuse a launch that would run Antigravity
  * on this machine's Google sign-in (409 `antigravity-sign-in-local-only`, PAN-6434 R3).
  */
+import { join } from 'node:path';
+
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
@@ -273,12 +275,15 @@ export function handleWorkIssueStart<R>(
     const projectKey = yield* Effect.promise(() => deps.projectKeyForIssue(issueId).catch(() => null));
     const preflight = yield* Effect.promise(() => workDoorPreflight(credential, { gitOrigin, projectKey }, deps));
     if (!preflight.ok) return preflight.response;
+    // The workspace whose plan staffs the work agent, as the start route derives it (PAN-6434 R3).
+    const projectPath = (yield* Effect.promise(() => deps.listProjects())).find(({ key }) => key === preflight.projectKey)?.config.path;
     const refusal = yield* Effect.promise(() => deps.antigravitySignInRefusal({
       door: 'issue',
       role: 'work',
       harness: fields['harness'] as string | undefined,
       model: fields['model'] as string | undefined,
       issueId,
+      ...(projectPath ? { workspace: join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`) } : {}),
     }));
     if (refusal) return antigravitySignInRefused(refusal);
     const response = yield* deps.spawn({ body: fields, internalRequest: false });

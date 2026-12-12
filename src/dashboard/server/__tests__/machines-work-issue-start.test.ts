@@ -78,7 +78,7 @@ describe('issue-start work door and Antigravity sign-in (PAN-6434 R3)', () => {
     const d = deps(200, refusal);
     expect(await run(laptop, 'PAN-7', { gitOrigin: 'github.com/eltmon/overdeck', model: 'gemini-4-neon' }, d.value))
       .toEqual({ status: 409, body: { error: 'refused: sign-in is local only', code: 'antigravity-sign-in-local-only' } });
-    expect(refusal).toHaveBeenCalledWith({ door: 'issue', role: 'work', harness: undefined, model: 'gemini-4-neon', issueId: 'PAN-7' });
+    expect(refusal).toHaveBeenCalledWith({ door: 'issue', role: 'work', harness: undefined, model: 'gemini-4-neon', issueId: 'PAN-7', workspace: '/srv/overdeck/workspaces/feature-pan-7' });
     expect(d.spawn).not.toHaveBeenCalled();
   });
 
