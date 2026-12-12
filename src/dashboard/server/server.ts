@@ -222,6 +222,7 @@ import { hooksRouteLayer } from './routes/hooks.js';
 import { diffsRouteLayer } from './routes/diffs.js';
 import { diffCompareRouteLayer } from './routes/diff-compare.js';
 import { codexAuthRouteLayer } from './routes/codex-auth.js';
+import { antigravityAuthRouteLayer } from './routes/antigravity-auth.js';
 import { claudeCodeRouteLayer } from './routes/claude-code.js';
 import { linearMcpAuthRouteLayer } from './routes/linear-mcp-auth.js';
 import { terminalsRouteLayer } from './routes/terminals.js';
@@ -604,6 +605,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   diffsRouteLayer,
   diffCompareRouteLayer,
   codexAuthRouteLayer,
+  antigravityAuthRouteLayer,
   claudeCodeRouteLayer,
   linearMcpAuthRouteLayer,
   terminalsRouteLayer,

@@ -5,12 +5,13 @@
  * `claude:*` and `codex:*` keys are plan accounts, whose usage a subscription
  * covers; `api` is pay-as-you-go; `unknown` means the recorder could not tell.
  * `native` is the harness's own login; `pool` is the local CLIProxy sidecar's
- * account pool. This module stays a leaf: it imports only the CLIProxy
- * endpoint constants.
+ * account pool. `antigravity:native` is agy's Google sign-in (PAN-6434), a plan
+ * account. This module stays a leaf: it imports only the CLIProxy endpoint
+ * constants.
  */
 import { CLIPROXY_PORT } from '../cliproxy-endpoint.js';
 
-export const ACCOUNT_KEYS = ['claude:native', 'claude:pool', 'codex:native', 'codex:pool', 'api', 'unknown'] as const;
+export const ACCOUNT_KEYS = ['claude:native', 'claude:pool', 'codex:native', 'codex:pool', 'antigravity:native', 'api', 'unknown'] as const;
 export type AccountKey = (typeof ACCOUNT_KEYS)[number];
 
 export const PLAN_ACCOUNT_KEYS: ReadonlySet<AccountKey> = new Set<AccountKey>([
@@ -18,7 +19,18 @@ export const PLAN_ACCOUNT_KEYS: ReadonlySet<AccountKey> = new Set<AccountKey>([
   'claude:pool',
   'codex:native',
   'codex:pool',
+  'antigravity:native',
 ]);
+
+/** True when the value is one of the known account keys. */
+export function isAccountKey(value: unknown): value is AccountKey {
+  return typeof value === 'string' && (ACCOUNT_KEYS as readonly string[]).includes(value);
+}
+
+/** The account a turn served by this Antigravity auth method bills (PAN-6434 D10). */
+export function accountKeyForAntigravityMethod(method: string): AccountKey {
+  return method === 'google-sign-in' ? 'antigravity:native' : 'api';
+}
 
 /** True when the key names a plan (subscription) account. */
 export function isPlanAccountKey(key: string | null | undefined): boolean {

@@ -22,7 +22,7 @@ import { getBuiltInDefaultHarness, getProviderForModel, PROVIDERS } from './prov
 import { checkClaudeLogin } from './first-run-checks.js';
 import { classifyNativeCodexAuth } from './codex-auth.js';
 import { readCodexAuthFile } from './diagnostics/harness.js';
-import { ANTIGRAVITY_AUTH_REQUIRED, readAntigravityAuthStatus } from './antigravity-auth.js';
+import { ANTIGRAVITY_AUTH_REQUIRED, readAntigravityAuthStatus, type AntigravityAuthMethod } from './antigravity-auth.js';
 import { readGrokSignIn } from './grok-sign-in.js';
 import { getPiCodexAuthStatus } from './pi-codex-auth.js';
 
@@ -66,7 +66,7 @@ export interface CodingAgentDeps {
   claudeLogin: (options: { force?: boolean }) => Promise<{ ok: boolean; detail: string }>;
   readCodexAuth: () => Promise<string | null>;
   readGrokSignIn: () => Promise<{ signedIn: boolean; reason: string }>;
-  readAntigravityAuth: () => Promise<{ ready: boolean }>;
+  readAntigravityAuth: () => Promise<{ ready: boolean; method: AntigravityAuthMethod | null }>;
   piCodexAuth: () => Promise<{ status: string }>;
 }
 
@@ -122,6 +122,13 @@ async function piSignIn(ctx: SignInContext): Promise<SignInResult | null> {
   };
 }
 
+/** How the readiness row names the Antigravity method in use (PAN-6434 FR-4). */
+const ANTIGRAVITY_METHOD_DETAIL: Readonly<Record<AntigravityAuthMethod, string>> = {
+  'google-sign-in': 'Signed in with Google',
+  'gemini-api-key': 'Gemini API key',
+  'agent-platform': 'Agent Platform credentials',
+};
+
 /** Supported coding agents, in display and sign-in tiebreak order (PRD §4). */
 export const CODING_AGENT_SETUP: readonly CodingAgentSetup[] = [
   {
@@ -168,8 +175,9 @@ export const CODING_AGENT_SETUP: readonly CodingAgentSetup[] = [
     label: 'Antigravity',
     shortLabel: 'Antigravity',
     signIn: async (ctx) => {
-      const ok = (await ctx.deps.readAntigravityAuth()).ready;
-      return { ok, detail: ok ? 'Credentials found' : 'No credentials', commands: [], hint: ANTIGRAVITY_AUTH_REQUIRED };
+      const status = await ctx.deps.readAntigravityAuth();
+      const detail = status.ready && status.method ? ANTIGRAVITY_METHOD_DETAIL[status.method] : 'No credentials';
+      return { ok: status.ready, detail, commands: ['agy login'], hint: ANTIGRAVITY_AUTH_REQUIRED };
     },
   },
   { harness: 'prime-agent', prerequisiteId: 'prime-agent', label: 'Prime Agent', shortLabel: 'Prime Agent' },

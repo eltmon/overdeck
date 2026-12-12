@@ -19,6 +19,9 @@ export type { SubscriptionPlan, AuthMode };
 /** Keys `api_keys` (YAML) and `apiKeys` (normalized) may hold. */
 export type ApiKeyName = 'openai' | 'voyage' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'xai' | 'quantumllama' | 'typesafe';
 
+/** Which credential the antigravity harness uses (PAN-6434). Unset = automatic. */
+export type AntigravityAuthSetting = 'google-sign-in' | 'api-key' | 'agent-platform';
+
 /**
  * Provider configuration (enable/disable + API keys)
  */
@@ -33,6 +36,8 @@ export interface ProviderConfig {
   auth?: AuthMode;
   /** Subscription plan tier (only used when auth is 'subscription') */
   plan?: SubscriptionPlan;
+  /** google only: the antigravity harness's credential (PAN-6434). Read even when the provider is disabled. */
+  antigravity_auth?: AntigravityAuthSetting;
 }
 
 /**
@@ -833,6 +838,9 @@ export interface NormalizedConfig {
 
   /** Default harness by provider. Role/request harnesses override these defaults. */
   providerHarnesses: Partial<Record<ModelProvider, RuntimeName>>;
+
+  /** The antigravity harness's credential from models.providers.google.antigravity_auth (PAN-6434). Unset = automatic. */
+  antigravityAuth?: AntigravityAuthSetting;
 
   /** OpenRouter favorite model IDs (shown in ModelPicker) */
   openrouterFavorites: string[];

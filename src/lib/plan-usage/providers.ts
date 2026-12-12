@@ -192,8 +192,8 @@ export const PLAN_USAGE_PROVIDER_TABLE: readonly UsageProviderRow[] = [
     urlSource: null,
     launchedByOverdeck: true,
     defaultAccess: 'allowed',
-    localRead: false,
-    reads: null,
+    localRead: true,
+    reads: 'Runs agy login --status and agy usage',
     credential: null,
   },
   {

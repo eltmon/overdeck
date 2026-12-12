@@ -738,6 +738,24 @@ describe("AcpHost", () => {
     });
   });
 
+  it("stamps a Google sign-in turn's usage with the antigravity:native account (PAN-6434 D10)", async () => {
+    const overdeckHome = await makeHome();
+    const stub = await makeStubRuntime({
+      configOptions: antigravityThoughtLevels(),
+      promptUsage: { inputTokens: 100, outputTokens: 10, cachedReadTokens: 0, cachedWriteTokens: 0, thoughtTokens: 0, totalTokens: 110 },
+    });
+    const host = new AcpHost({ agentId: "agent-antigravity-sign-in-usage", provider: "antigravity",
+      workspace: process.cwd(), model: "gemini-4-neon", effort: "high",
+      overdeckHome, runtime: stub.runtime, usageAccountKey: "antigravity:native" });
+    hosts.push(host);
+    await host.start();
+    await host.handleOp({ op: "message", content: "hello" });
+    await host.waitForIdle();
+    const entries = await readTranscriptEntries(join(overdeckHome, "agents", "agent-antigravity-sign-in-usage", "acp-session.jsonl"));
+    const completed = entries.find((entry) => entry.event === "turn_completed");
+    expect(completed?.usage).toMatchObject({ model: "gemini-4-neon", source: "antigravity", accountKey: "antigravity:native" });
+  });
+
   it("names the provider when an Antigravity launch has no effort (PAN-5587)", async () => {
     const stub = await makeStubRuntime({ configOptions: antigravityThoughtLevels() });
     const host = new AcpHost({ agentId: "agent-antigravity-no-effort", provider: "antigravity",
@@ -775,6 +793,8 @@ describe("AcpHost", () => {
       ])).rejects.toThrow(ANTIGRAVITY_AUTH_REQUIRED);
       await expect(readFile(acpLaunchErrorPath(overdeckHome, "agent-antigravity-precheck"), "utf-8"))
         .resolves.toBe(`${ANTIGRAVITY_AUTH_REQUIRED}\n`);
+      // The host's agy binary is the one the sign-in status check runs (PAN-6434 D7).
+      expect(resolveCredential).toHaveBeenCalledWith({ binaryPath: "/tools/agy" });
       expect(makeRuntime).not.toHaveBeenCalled();
     } finally {
       resolveCredential.mockRestore();

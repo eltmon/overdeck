@@ -1,12 +1,10 @@
 /**
- * Antigravity CLI doctor check (antigravity ACP harness, PAN-5587 FR-11). Kept
- * beside doctor-grok.ts so doctor.ts stays under the file-size ceiling.
- *
- * Every result says why Overdeck never uses Antigravity's Google sign-in (OAuth).
+ * Antigravity CLI doctor check (antigravity ACP harness, PAN-5587 FR-11; PAN-6434 FR-4).
+ * Kept beside doctor-grok.ts so doctor.ts stays under the file-size ceiling.
+ * A ready row names the method in use: google-sign-in, gemini-api-key or agent-platform.
  */
 import {
   ANTIGRAVITY_AUTH_REQUIRED,
-  ANTIGRAVITY_OAUTH_NOT_OFFERED,
   readAntigravityAuthStatus,
   type AntigravityAuthMethod,
 } from '../../lib/antigravity-auth.js';
@@ -36,7 +34,7 @@ export async function checkAntigravity(
       name: agy.name,
       status: 'warn',
       message: 'Not installed (optional ACP harness)',
-      fix: `Install: ${agy.install.linux}. ${ANTIGRAVITY_OAUTH_NOT_OFFERED}`,
+      fix: `Install: ${agy.install.linux}, then sign in with agy login or set a Gemini API key.`,
     }];
   }
 
@@ -56,7 +54,7 @@ export async function checkAntigravity(
     return [{
       name: agy.name,
       status: 'warn',
-      message: 'No API key or Agent Platform credentials',
+      message: 'No Google sign-in, API key or Agent Platform credentials',
       fix: ANTIGRAVITY_AUTH_REQUIRED,
     }];
   }
@@ -64,6 +62,6 @@ export async function checkAntigravity(
   return [{
     name: agy.name,
     status: 'ok',
-    message: `${agy.version ?? 'Installed (version unknown)'}, auth ${status.method}. ${ANTIGRAVITY_OAUTH_NOT_OFFERED}`,
+    message: `${agy.version ?? 'Installed (version unknown)'}, auth ${status.method}`,
   }];
 }

@@ -31,7 +31,7 @@ skills, MCP, and AGENTS.md, see the [Harness Landscape](/reference/harness-lands
 | `muse` | Muse Code (`muse`) | Meta Muse models (Wonder, Spark, Ember) | Persistent native terminal sessions with separate Standard and Contributor model choices. |
 | `prime-agent` | [Prime Agent](https://github.com/PrimeIntellect-ai/prime-agent) (`prime-agent`) | Opt-in multi-provider work | RPC mode behind an Overdeck host, with one private Prime daemon per agent; supports 0.8.x. |
 | `grok` | [Grok Build](https://x.ai/cli) (`grok`) | Grok Build sign-in (SuperGrok) | Persistent ACP sessions, sign-in reuse, reported cost; verified with 1.0.77. |
-| `antigravity` | [Antigravity CLI](https://antigravity.google/cli) (`agy`) | Gemini API key or Agent Platform (ADC); never Google sign-in | Persistent ACP sessions, estimated cost from turn usage; verified with agy 1.5.14. |
+| `antigravity` | [Antigravity CLI](https://antigravity.google/cli) (`agy`) | Google sign-in (`agy login`), Gemini API key or Agent Platform (ADC) | Persistent ACP sessions, estimated cost from turn usage, plan usage in the Usage sidebar in sign-in mode; verified with agy 1.5.14, Google sign-in with agy 1.5.29. |
 
 ## Composer commands across harnesses
 
@@ -942,34 +942,97 @@ in the background. `/usr/bin/antigravity` is the separate Antigravity desktop
 app, and Overdeck never runs it. `pan doctor` reports the CLI as not installed,
 missing a credential, or `<version>, auth <method>`.
 
-**Credentials.** Overdeck runs `agy` with one of two credentials, checked in
-this order:
+**Credentials.** Overdeck runs `agy` with one of three credentials:
 
-1. **Gemini API key.** Enable the Google provider and enter a literal API key in
-   **Settings → Google** (`models.providers.google: { enabled: true, api_key: … }`).
+1. **Google sign-in.** `agy`'s own Google login, which runs on your Google AI
+   plan quota instead of per-token billing. Sign in from **Settings → Google**
+   (the Antigravity panel's **Sign in with Google (Antigravity)** opens a
+   terminal running `agy login`; `--no-browser` on a headless host), or run
+   `agy login` yourself. Overdeck checks it with `agy login --status`.
+2. **Gemini API key.** Enter a literal API key in **Settings → Google**
+   (`models.providers.google: { enabled: true, api_key: … }`).
    A `$VAR` reference is refused by name, because agent panes do not receive
    provider environment variables. An exported `GEMINI_API_KEY` in your shell is
    not used, for the same reason.
-2. **Agent Platform** (formerly Vertex AI). Set `GOOGLE_CLOUD_PROJECT` and
+3. **Agent Platform** (formerly Vertex AI). Set `GOOGLE_CLOUD_PROJECT` and
    `GOOGLE_CLOUD_LOCATION` in the terminal backend's environment, or set
    `gcp.project` and `gcp.location` in
    `~/.overdeck/antigravity/antigravity-cli/settings.json`, and create
    Application Default Credentials with `gcloud auth application-default login`
    (or point `GOOGLE_APPLICATION_CREDENTIALS` at a credentials file).
 
-The API key wins when both exist. Without either, the launch fails at once with
-a message that names both setups. Agent Platform is implemented and unit-tested
-but **not verified live**; whether `agy` reads `gcp.*` from the isolated
-settings file is also unverified.
+By default (automatic) Overdeck uses the first that is ready, in this order:
+Google sign-in, then the API key, then Agent Platform. Without any, the launch
+fails at once with a message that names all three setups. To use one method
+only, set `antigravity_auth` (or pick it in the panel's **Antigravity
+credential** select):
 
-**Why Google sign-in is not offered.** Antigravity's terms, clause 6
-([antigravity.google/terms](https://antigravity.google/terms/)), say that
-"Using third party software, tools, or services to access the Service" with
-Antigravity OAuth "is a breach of this Agreement", and that it may lead to
-suspension of Antigravity and Gemini CLI accounts. Users report bans. So
-Overdeck never selects the `oauth-personal`, `oauth-business` or
-`terminal-login` methods, never runs `agy acp --login`, and never reads
-`~/.gemini/oauth_creds.json`.
+```yaml
+models:
+  providers:
+    google:
+      enabled: true
+      antigravity_auth: api-key   # google-sign-in | api-key | agent-platform; omit for automatic
+```
+
+An explicit setting never falls back: `google-sign-in` fails while `agy` is
+signed out, `api-key` fails without a key, and `agent-platform` fails without
+its project, location and Application Default Credentials. Each error names the
+setting. Any other value fails at config load. If you have both a key and a
+signed-in `agy`, automatic uses the sign-in; set `antigravity_auth: api-key` to
+keep paying per token.
+
+Turn on the Google provider in **Settings → Providers** to use Antigravity
+models; no API key is needed with Google sign-in. While the provider is off,
+Overdeck substitutes another model for Gemini IDs.
+
+**Settings → Google.** The expanded Google row shows the Antigravity panel: whether
+`agy` is signed in with Google, which credential launches use, the
+**Antigravity credential** select, **Sign in with Google (Antigravity)** and
+**Sign out**. Sign out runs `agy logout`, which is machine-wide: it also signs
+out your own `agy` CLI, and Antigravity conversations that use Google sign-in
+stop working until you sign in again. The panel asks before it signs out.
+
+**Google sign-in details.** Sign-in launches keep the isolated
+`~/.overdeck/antigravity` directory (see Isolation): `agy` keeps the sign-in in
+the OS keyring, which every `--gemini-dir` shares, so nothing is copied in. A
+host where `agy` stores the sign-in in a file instead (for example one without a
+desktop session bus) fails sign-in launches with `agy`'s authentication error;
+use the API key there. When a plan pool is used up, turns fail with `agy`'s
+error; Overdeck never falls back to the API key. In sign-in mode the Usage
+sidebar shows the account **Antigravity sign-in** with both of `agy`'s plan
+pools: Gemini as the 5-hour and weekly windows, and Claude and GPT as two pool
+windows (from `agy usage --json`).
+
+Google sign-in mode was **verified live** on 2026-12-12 with `agy 1.5.29`: a
+throwaway Overdeck home holding only `antigravity_auth: google-sign-in` and no
+API key completed a turn through Overdeck's ACP runtime. In that run the plan
+served `gemini-4-neon`, `gemini-4-carbon` and `gemini-4-hydrogen` but not
+`gemini-4-argon`, `gemini-3.8-flash`, `gemini-3.6-flash` or
+`gemini-3.1-pro-preview`; a launch with a model the plan does not serve fails
+with `agy`'s "Invalid value" error. Agent Platform is implemented and
+unit-tested but **not verified live**; whether `agy` reads `gcp.*` from the
+isolated settings file is also unverified.
+
+**Google sign-in and Antigravity's terms.** Clause 6 of Antigravity's
+[terms](https://antigravity.google/terms/) permits wrapping the unmodified
+harness in a third-party interface over the Agent Client Protocol, which is how
+Overdeck runs `agy acp`. Overdeck keeps three rules:
+
+- **R1:** Overdeck never reads, copies or forwards `agy`'s sign-in. Only `agy`
+  uses it; Overdeck runs only `agy login`, `agy login --status`, `agy logout`
+  and `agy usage --json`, and never reads `~/.gemini`.
+- **R2:** Overdeck never runs `agy` as a raw model proxy: `agy` keeps its own
+  agent loop over ACP.
+- **R3:** one operator's sign-in is never used for another person's agents.
+  While this machine uses Google sign-in, Overdeck refuses Antigravity work that
+  a linked machine starts here (the work doors, lanes, and forwarded
+  switch-model and resume) with `409` and code `antigravity-sign-in-local-only`.
+  Start that work on your own machine, or set `antigravity_auth: api-key` on
+  this one.
+
+Overdeck never selects the `oauth-business` or `terminal-login` methods and
+never runs `agy acp --login`.
 
 **Models.** Antigravity adds no model provider: it is a second harness for some
 existing Google model IDs. It serves `gemini-4-argon`, `gemini-4-neon`,
@@ -1029,7 +1092,9 @@ ACP host records the usage on the transcript's `turn_completed` entry, and the
 `antigravity` cost reconcile source imports one cost event per turn (provider
 `google`, model = the Overdeck Google ID). The cost is an **estimate** at Gemini
 API list prices: free-tier usage and Agent Platform contract pricing are not
-modeled. The Cloister tick imports a running Antigravity work agent's turns.
+modeled. Google sign-in turns are priced the same way and count as plan usage
+under the account `antigravity:native`; API-key and Agent Platform turns count
+as API usage. The Cloister tick imports a running Antigravity work agent's turns.
 Antigravity conversations write no agent state, so their turns are imported when
 `POST /api/costs/reconcile` runs.
 
@@ -1368,10 +1433,9 @@ Kimi models to the harnesses that can run them, and keeps Ollama models on
 `claude-code`. Subscription-only OpenAI models are refused under API-key auth
 on every harness.
 
-Antigravity has no ToS gate for Gemini API-key or Agent Platform auth. The gate
-pins the `antigravity` harness to the Google models `agy` serves. Overdeck
-never selects Antigravity's OAuth methods, because clause 6 of Antigravity's
-terms forbids third-party software from using Antigravity OAuth.
+Antigravity has no ToS gate. The gate pins the `antigravity` harness to the
+Google models `agy` serves, and that is unchanged. The Google sign-in rules live
+in the [Antigravity CLI](#antigravity-cli) section.
 
 The same gate enforces Kimi id-space correctness: a `kimi-code/*`
 native-catalog id is blocked on every harness except `kimi-code` and `acp`, so

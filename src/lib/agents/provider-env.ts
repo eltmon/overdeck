@@ -30,6 +30,8 @@ export async function getProviderEnvForModel(model: string, harness?: RuntimeNam
   if (provider.name === 'anthropic') return {};
   // Muse owns login/API credentials; keep them out of Claude's environment.
   if (provider.name === 'meta' && harness === 'muse') return {};
+  // agy owns its credential; the ACP host resolves it before launch (PAN-5587 D5, PAN-6434).
+  if (harness === 'antigravity') return {};
 
   // PAN-1837 review fix: native kimi-code auth is host-owned via `kimi login`
   // (~/.kimi-code/config.toml) — it does not need config.apiKeys.kimi at all.

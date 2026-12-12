@@ -1,17 +1,39 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { execFileMock, resolveHarnessBinaryMock } = vi.hoisted(() => ({
+  execFileMock: vi.fn(),
+  resolveHarnessBinaryMock: vi.fn(async (): Promise<string | null> => null),
+}));
+
+vi.mock('node:child_process', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:child_process')>()),
+  execFile: execFileMock,
+}));
+
+vi.mock('../../../src/lib/harness-binary.js', () => ({
+  resolveHarnessBinary: resolveHarnessBinaryMock,
+}));
 
 import {
+  AGY_SIGN_IN_TTL_MS,
+  ANTIGRAVITY_AGENT_PLATFORM_REQUIRED,
+  ANTIGRAVITY_API_KEY_REQUIRED,
   ANTIGRAVITY_AUTH_METHODS,
   ANTIGRAVITY_AUTH_REQUIRED,
+  ANTIGRAVITY_SIGN_IN_REQUIRED,
   AntigravityCredentialError,
   antigravityGeminiDir,
+  checkAgySignIn,
+  invalidateAgySignInCache,
   readAntigravityAuthStatus,
+  resetAgySignInCacheForTests,
   resolveAntigravityCredential,
   type AntigravityAuthDeps,
 } from '../../../src/lib/antigravity-auth.js';
+import type { AntigravityAuthSetting } from '../../../src/lib/config-yaml/schema.js';
 
 const TEST_KEY = 'test-gemini-key';
 
@@ -31,10 +53,18 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-function deps(overrides: { env?: NodeJS.ProcessEnv; google?: string } = {}): AntigravityAuthDeps {
+function deps(overrides: {
+  env?: NodeJS.ProcessEnv;
+  google?: string;
+  setting?: AntigravityAuthSetting;
+  signedIn?: boolean;
+  checkSignIn?: () => Promise<boolean>;
+} = {}): AntigravityAuthDeps {
   return {
     env: overrides.env ?? {},
     loadApiKeys: async () => (overrides.google === undefined ? {} : { google: overrides.google }),
+    loadSetting: async () => overrides.setting,
+    checkSignIn: overrides.checkSignIn ?? (async () => overrides.signedIn ?? false),
     geminiDir,
     home,
   };
@@ -118,11 +148,12 @@ describe('resolveAntigravityCredential (PAN-5587 D4)', () => {
     await expect(resolveAntigravityCredential(deps())).rejects.toThrow(ANTIGRAVITY_AUTH_REQUIRED);
   });
 
-  it('fails with the clause 6 reason when no credential exists', async () => {
+  it('fails naming all three methods when no credential exists', async () => {
     const error = await resolveAntigravityCredential(deps()).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(AntigravityCredentialError);
     expect((error as Error).message).toBe(ANTIGRAVITY_AUTH_REQUIRED);
-    expect((error as Error).message).toContain('clause 6');
+    expect((error as Error).message).toContain('agy login');
+    expect((error as Error).message).not.toContain('clause 6');
   });
 
   it('never puts the key value in a thrown message', async () => {
@@ -152,9 +183,185 @@ describe('readAntigravityAuthStatus', () => {
   });
 });
 
-describe('ANTIGRAVITY_AUTH_METHODS (PAN-5587 D3)', () => {
-  it('offers only the API key and Agent Platform methods, never an OAuth method', () => {
-    expect([...ANTIGRAVITY_AUTH_METHODS]).toEqual(['gemini-api-key', 'agent-platform']);
+describe('ANTIGRAVITY_AUTH_METHODS (PAN-6434 D3)', () => {
+  it('lists Google sign-in, the API key and Agent Platform in automatic order', () => {
+    expect([...ANTIGRAVITY_AUTH_METHODS]).toEqual(['google-sign-in', 'gemini-api-key', 'agent-platform']);
+  });
+});
+
+describe('resolveAntigravityCredential resolution order (PAN-6434 D3)', () => {
+  const SIGN_IN = { method: 'google-sign-in', env: {}, source: 'google-sign-in' };
+
+  it('prefers Google sign-in over an API key when the setting is unset', async () => {
+    await expect(resolveAntigravityCredential(deps({ signedIn: true, google: TEST_KEY }))).resolves.toEqual(SIGN_IN);
+  });
+
+  it('falls back to the API key when unset and agy is signed out', async () => {
+    await expect(resolveAntigravityCredential(deps({ signedIn: false, google: TEST_KEY })))
+      .resolves.toMatchObject({ method: 'gemini-api-key' });
+  });
+
+  it('falls back to Agent Platform when unset, signed out and keyless', async () => {
+    await writeAdc();
+    await expect(resolveAntigravityCredential(deps({
+      env: { GOOGLE_CLOUD_PROJECT: 'test-project', GOOGLE_CLOUD_LOCATION: 'us-central1' },
+    }))).resolves.toMatchObject({ method: 'agent-platform' });
+  });
+
+  it('uses only the API key for api-key and never checks the sign-in', async () => {
+    const checkSignIn = vi.fn(async () => true);
+    await expect(resolveAntigravityCredential(deps({ setting: 'api-key', google: TEST_KEY, checkSignIn })))
+      .resolves.toMatchObject({ method: 'gemini-api-key' });
+    expect(checkSignIn).not.toHaveBeenCalled();
+  });
+
+  it('throws ANTIGRAVITY_API_KEY_REQUIRED for api-key without a key, even when signed in', async () => {
+    const checkSignIn = vi.fn(async () => true);
+    await expect(resolveAntigravityCredential(deps({ setting: 'api-key', checkSignIn })))
+      .rejects.toThrow(ANTIGRAVITY_API_KEY_REQUIRED);
+    expect(checkSignIn).not.toHaveBeenCalled();
+  });
+
+  it('uses Google sign-in for google-sign-in when signed in', async () => {
+    await expect(resolveAntigravityCredential(deps({ setting: 'google-sign-in', signedIn: true }))).resolves.toEqual(SIGN_IN);
+  });
+
+  it('throws ANTIGRAVITY_SIGN_IN_REQUIRED for google-sign-in when signed out and never falls back to the key', async () => {
+    const error = await resolveAntigravityCredential(deps({ setting: 'google-sign-in', signedIn: false, google: TEST_KEY }))
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(AntigravityCredentialError);
+    expect((error as Error).message).toBe(ANTIGRAVITY_SIGN_IN_REQUIRED);
+  });
+
+  it('uses only Agent Platform for agent-platform and never checks the sign-in', async () => {
+    await writeAdc();
+    const checkSignIn = vi.fn(async () => true);
+    await expect(resolveAntigravityCredential(deps({
+      setting: 'agent-platform',
+      google: TEST_KEY,
+      checkSignIn,
+      env: { GOOGLE_CLOUD_PROJECT: 'test-project', GOOGLE_CLOUD_LOCATION: 'us-central1' },
+    }))).resolves.toMatchObject({ method: 'agent-platform' });
+    expect(checkSignIn).not.toHaveBeenCalled();
+  });
+
+  it('throws ANTIGRAVITY_AGENT_PLATFORM_REQUIRED for agent-platform without credentials', async () => {
+    await expect(resolveAntigravityCredential(deps({ setting: 'agent-platform', google: TEST_KEY, signedIn: true })))
+      .rejects.toThrow(ANTIGRAVITY_AGENT_PLATFORM_REQUIRED);
+  });
+
+  it('reports google-sign-in from readAntigravityAuthStatus', async () => {
+    await expect(readAntigravityAuthStatus(deps({ signedIn: true }))).resolves.toEqual({ ready: true, method: 'google-sign-in' });
+  });
+});
+
+type ExecFileCallback = (error: Error | null, stdout: string, stderr: string) => void;
+
+/** Make the fake execFile answer each call with `outcome` (null = exit 0). */
+function execFileAnswers(outcome: Error | null): void {
+  execFileMock.mockImplementation((_bin: string, _args: string[], _opts: unknown, callback: ExecFileCallback) => {
+    callback(outcome, '', '');
+  });
+}
+
+describe('checkAgySignIn (PAN-6434 D6)', () => {
+  const AGY = '/fake/bin/agy';
+
+  beforeEach(() => {
+    resetAgySignInCacheForTests();
+    execFileMock.mockReset();
+    resolveHarnessBinaryMock.mockReset();
+    resolveHarnessBinaryMock.mockResolvedValue(null);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('runs agy login --status and is true on exit 0', async () => {
+    execFileAnswers(null);
+    await expect(checkAgySignIn({ binaryPath: AGY })).resolves.toBe(true);
+    expect(execFileMock).toHaveBeenCalledTimes(1);
+    expect(execFileMock.mock.calls[0]?.[0]).toBe(AGY);
+    expect(execFileMock.mock.calls[0]?.[1]).toEqual(['login', '--status']);
+    expect(execFileMock.mock.calls[0]?.[2]).toMatchObject({ timeout: 10_000 });
+  });
+
+  it('reuses the cached value within 60 s and re-runs after the TTL', async () => {
+    execFileAnswers(null);
+    await expect(checkAgySignIn({ binaryPath: AGY })).resolves.toBe(true);
+    execFileAnswers(Object.assign(new Error('exit 1'), { code: 1 }));
+    await vi.advanceTimersByTimeAsync(AGY_SIGN_IN_TTL_MS - 1);
+    await expect(checkAgySignIn({ binaryPath: AGY })).resolves.toBe(true);
+    expect(execFileMock).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(2);
+    await expect(checkAgySignIn({ binaryPath: AGY })).resolves.toBe(false);
+    expect(execFileMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-runs at once with fresh: true', async () => {
+    execFileAnswers(null);
+    await checkAgySignIn({ binaryPath: AGY });
+    execFileAnswers(Object.assign(new Error('exit 1'), { code: 1 }));
+    await expect(checkAgySignIn({ binaryPath: AGY, fresh: true })).resolves.toBe(false);
+    expect(execFileMock).toHaveBeenCalledTimes(2);
+    await expect(checkAgySignIn({ binaryPath: AGY })).resolves.toBe(false);
+    expect(execFileMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-runs after invalidateAgySignInCache', async () => {
+    execFileAnswers(null);
+    await checkAgySignIn({ binaryPath: AGY });
+    invalidateAgySignInCache();
+    await checkAgySignIn({ binaryPath: AGY });
+    expect(execFileMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('shares one run between concurrent callers', async () => {
+    let finish: ExecFileCallback | undefined;
+    execFileMock.mockImplementation((_bin: string, _args: string[], _opts: unknown, callback: ExecFileCallback) => {
+      finish = callback;
+    });
+    const first = checkAgySignIn({ binaryPath: AGY });
+    const second = checkAgySignIn({ binaryPath: AGY });
+    finish?.(null, '', '');
+    await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+    expect(execFileMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['exits non-zero', Object.assign(new Error('Command failed'), { code: 1 })],
+    ['is not found', Object.assign(new Error('spawn agy ENOENT'), { code: 'ENOENT' })],
+    ['times out', Object.assign(new Error('timed out'), { killed: true, signal: 'SIGTERM' })],
+  ])('is false when agy %s', async (_label, error) => {
+    execFileAnswers(error);
+    await expect(checkAgySignIn({ binaryPath: AGY })).resolves.toBe(false);
+  });
+
+  it('is false without running anything when agy is not installed', async () => {
+    await expect(checkAgySignIn()).resolves.toBe(false);
+    expect(execFileMock).not.toHaveBeenCalled();
+  });
+
+  it('uses the resolved agy binary by default', async () => {
+    resolveHarnessBinaryMock.mockResolvedValue(AGY);
+    execFileAnswers(null);
+    await expect(checkAgySignIn()).resolves.toBe(true);
+    expect(resolveHarnessBinaryMock).toHaveBeenCalledWith('antigravity');
+    expect(execFileMock.mock.calls[0]?.[0]).toBe(AGY);
+  });
+
+  it('lets the unset order fall back to the API key when the status check fails', async () => {
+    execFileAnswers(Object.assign(new Error('timed out'), { killed: true }));
+    const credential = await resolveAntigravityCredential({
+      ...deps({ google: TEST_KEY }),
+      checkSignIn: undefined,
+      binaryPath: AGY,
+    });
+    expect(credential.method).toBe('gemini-api-key');
+    expect(execFileMock).toHaveBeenCalledTimes(1);
   });
 });
 

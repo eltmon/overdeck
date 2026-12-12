@@ -6,6 +6,7 @@ import {
   type CodingAgentStatus,
 } from '../../../src/lib/coding-agent-readiness.js';
 import type { PrerequisiteCheck } from '../../../src/lib/system-prerequisites.js';
+import { ANTIGRAVITY_AUTH_REQUIRED } from '../../../src/lib/antigravity-auth.js';
 
 const SEEDED_DEFAULT = 'claude-sonnet-5-5';
 
@@ -33,7 +34,7 @@ function deps(overrides: {
       : { ok: false, detail: 'Not signed in' })),
     readCodexAuth: overrides.readCodexAuth ?? (async () => overrides.codexAuth ?? null),
     readGrokSignIn: overrides.readGrokSignIn ?? (async () => ({ signedIn: false, reason: 'missing' })),
-    readAntigravityAuth: overrides.readAntigravityAuth ?? (async () => ({ ready: false })),
+    readAntigravityAuth: overrides.readAntigravityAuth ?? (async () => ({ ready: false, method: null })),
     piCodexAuth: overrides.piCodexAuth ?? (async () => ({ status: 'missing' })),
   };
 }
@@ -60,7 +61,7 @@ describe('checkCodingAgents truth table (PRD §4)', () => {
     const claudeLogin = vi.fn(async () => ({ ok: true, detail: 'x' }));
     const readCodexAuth = vi.fn(async () => null);
     const readGrokSignIn = vi.fn(async () => ({ signedIn: true, reason: 'ok' }));
-    const readAntigravityAuth = vi.fn(async () => ({ ready: true }));
+    const readAntigravityAuth = vi.fn(async () => ({ ready: true, method: 'gemini-api-key' as const }));
     const piCodexAuth = vi.fn(async () => ({ status: 'ok' }));
     const report = await checkCodingAgents({}, deps({ claudeLogin, readCodexAuth, readGrokSignIn, readAntigravityAuth, piCodexAuth }));
     expect(report.state).toBe('none-installed');
@@ -216,5 +217,41 @@ describe('resolveDefaultCodingAgent', () => {
   it('falls back to the built-in default harness', () => {
     expect(resolveDefaultCodingAgent({ defaultConversationModel: SEEDED_DEFAULT as never, providerHarnesses: {} }).defaultHarness)
       .toBe('claude-code');
+  });
+});
+
+describe('Antigravity readiness row (PAN-6434 FR-4)', () => {
+  it('names Google sign-in when agy is signed in', async () => {
+    const report = await checkCodingAgents({}, deps({
+      installed: ['agy'],
+      readAntigravityAuth: async () => ({ ready: true, method: 'google-sign-in' }),
+    }));
+    const row = agent(report.agents, 'agy');
+    expect(row.ready).toBe(true);
+    expect(row.signIn).toBe('ok');
+    expect(row.signInDetail).toBe('Signed in with Google');
+  });
+
+  it.each([
+    ['gemini-api-key', 'Gemini API key'],
+    ['agent-platform', 'Agent Platform credentials'],
+  ] as const)('names the %s method', async (method, detail) => {
+    const report = await checkCodingAgents({}, deps({
+      installed: ['agy'],
+      readAntigravityAuth: async () => ({ ready: true, method }),
+    }));
+    expect(agent(report.agents, 'agy').signInDetail).toBe(detail);
+  });
+
+  it('is not ready, offers agy login and hints the credential setup when nothing is ready', async () => {
+    const report = await checkCodingAgents({}, deps({
+      installed: ['agy'],
+      readAntigravityAuth: async () => ({ ready: false, method: null }),
+    }));
+    const row = agent(report.agents, 'agy');
+    expect(row.ready).toBe(false);
+    expect(row.signInDetail).toBe('No credentials');
+    expect(row.signInCommands).toEqual(['agy login']);
+    expect(row.signInHint).toBe(ANTIGRAVITY_AUTH_REQUIRED);
   });
 });

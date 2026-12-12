@@ -6,6 +6,10 @@
  * host launched with. These are estimates at Gemini API list prices: free-tier usage
  * and Agent Platform contract pricing are not modeled. Overdeck never reads agy's
  * private `<gemini dir>/antigravity-cli/conversations/*.db`.
+ *
+ * Google sign-in turns (PAN-6434 D10) are priced the same way, at Gemini list price, and
+ * counted as plan usage: the ACP host stamps them `accountKey: 'antigravity:native'`, a plan
+ * account key. API-key and Agent Platform turns carry `api`.
  */
 import type { AcpTurnUsage } from '../acp/transcript.js';
 import { calculateCost, getPricing } from '../cost.js';
