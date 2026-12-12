@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T10:00:46Z · model: claude-opus-5-5 · open: 816_
+_Last sequenced: 2026-12-12T10:37:57Z · model: claude-opus-5-5 · open: 816_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -1151,7 +1151,7 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T10:00:46Z",
+  "generatedAt": "2026-12-12T10:37:57Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 816,
@@ -2623,7 +2623,7 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "condition": "ok",
       "dependsOn": [],
       "why": "pan --version takes 1.8 s and --help 6.8 s; lazy-load telemetry and command groups. Superset of PAN-4208's startup follow-up.",
-      "rationale": "New substrate-improvement issue: every agent and hook pays CLI boot latency, but the cost is per-invocation seconds rather than a stall, so it sits at the bottom of the performance group; it overlaps PAN-4208 as a superset. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.",
+      "rationale": "Rank unchanged at 24: PR #6459 merged to main on 2026-12-12 and the issue is in verifying-on-main, so it stays pinned in the substrate performance band until verification closes it; it is a superset of PAN-4208's startup follow-up.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2688,7 +2688,7 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "condition": "ok",
       "dependsOn": [],
       "why": "Initial page load fetches 12.26 MB, half of index.js is Monaco; lazy-load routes, overlays and Excalidraw CSS, add vendor chunks.",
-      "rationale": "New performance issue: cold-load bundle size hurts first paint but not running agents; well specified with a measurable >50% reduction target. Rank raised from 97 to 26: the PRD draft is now on main and the operator put it in the 2026-12-12 performance order book with the ready label, so it is ready to pick up next to the substrate performance work.",
+      "rationale": "Rank unchanged at 26: PR #6457 merged to main on 2026-12-12 and the issue now waits in verifying-on-main, so there is no work left to pick up; it was ranked from the 2026-12-12 performance order book.",
       "gate": "auto",
       "planning": "auto"
     },
