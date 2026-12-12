@@ -557,6 +557,15 @@ door that does not exist; a real record read door would be a separate change.
   message/tool rows and metadata. Every later snapshot (a file reset or a full-parse
   reorder) is windowed too, and explicit resets replace history after
   truncation/replacement; metadata snapshots clear removed plans or compact boundaries.
+  The Claude stream starts its file watcher right after the first event; the subagent list
+  (`{ kind: "subagents" }`) is computed in the background and may arrive after the first
+  deltas (PAN-6467). The handler logs `[ws-rpc] subscribeConversationMessages invoked
+  conversation=<name> agentId=<id|-> resume=<yes|no>` on every subscribe, before any lookup.
+  Each Claude stream logs `[conv-stream] open <name>[ agent=<id>] first=<resume|snapshot>
+  messages=<n> workLog=<n> initialParseMs=<ms>` once and `[conv-stream] close <name>[ agent=<id>]
+  deltas=<n> lifetimeMs=<ms>` when it ends, and warns `[conv-stream] <name>: first subagent
+  listing took <ms> ms; deltas were not blocked` when the first listing exceeds 5 s
+  (`SLOW_SUBAGENT_LISTING_MS`).
   Selection lives in `services/conversation/window.ts` and keeps full rows server-side.
   The Claude stream also emits `backgroundTasks` events for the main transcript's background
   Bash commands; see [docs/CONVERSATION-BACKGROUND-TASKS.md](CONVERSATION-BACKGROUND-TASKS.md).

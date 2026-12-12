@@ -87,6 +87,11 @@ export function conversationDiscoveringStream(): Stream.Stream<ConversationEvent
   );
 }
 
+/** PAN-6467: one line per conversation subscribe, written before any lookup, so a subscribe that never reaches a parse still shows in the log. */
+export function formatConversationSubscribeLog(input: { conversationName: string; agentId?: string; resume?: ConversationResume }): string {
+  return `[ws-rpc] subscribeConversationMessages invoked conversation=${input.conversationName} agentId=${input.agentId ?? '-'} resume=${input.resume ? 'yes' : 'no'}`;
+}
+
 type FullParseSnapshotStream = Stream.Stream<ConversationEvent, PanRpcError>;
 
 export function streamHarnessFullParseSnapshots(
@@ -745,6 +750,7 @@ const PanRpcLayer = PanRpcGroup.toLayer(
       [WS_METHODS.subscribeConversationMessages]: (input) =>
         Stream.unwrap(
           Effect.gen(function* () {
+            console.log(formatConversationSubscribeLog(input));
             const conv = yield* Effect.promise(() =>
               runDashboardDbJob<LegacyConversation | null>('getConversationByName', input.conversationName),
             );
