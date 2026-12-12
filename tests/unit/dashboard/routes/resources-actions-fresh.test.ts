@@ -10,6 +10,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 /** Every full build reads issue titles once, so this counts builds. */
 const getIssues = vi.hoisted(() => vi.fn(() => [] as unknown[]));
+const getBackendPanes = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 
 vi.mock('../../../../src/lib/agents.js', () => ({ listAgentStates: () => [] }));
 vi.mock('../../../../src/lib/tmux.js', () => ({
@@ -42,7 +43,7 @@ vi.mock('../../../../src/lib/docker-stats.js', async (importOriginal) => ({
   },
 }));
 vi.mock('../../../../src/dashboard/server/services/backend-inventory.js', () => ({
-  getBackendPanes: async () => [],
+  getBackendPanes,
 }));
 vi.mock('../../../../src/dashboard/server/services/dashboard-poll-snapshots.js', () => ({
   getAgentCostStatsSnapshot: async () => [],
@@ -63,7 +64,7 @@ vi.mock('../../../../src/dashboard/server/routes/resources/history.js', async (i
   recordResourceHistorySample: () => {},
 }));
 
-const { postResourceActionPreviewRoute, resetResourceActionDepsForTests, setResourceActionDepsForTests } = await import(
+const { postResourceActionExecuteRoute, postResourceActionPreviewRoute, resetResourceActionDepsForTests, setResourceActionDepsForTests } = await import(
   '../../../../src/dashboard/server/routes/resources/actions.js'
 );
 const {
@@ -75,14 +76,22 @@ const {
 const { isResourcesViewerActive } = await import('../../../../src/dashboard/server/routes/resources/viewer-activity.js');
 
 async function postPreview(body: unknown): Promise<{ status: number }> {
-  const request = HttpServerRequest.fromWeb(new Request('http://overdeck.localhost/api/resources/actions/preview', {
+  return post(postResourceActionPreviewRoute, '/api/resources/actions/preview', body);
+}
+
+async function post(
+  route: typeof postResourceActionPreviewRoute,
+  path: string,
+  body: unknown,
+): Promise<{ status: number }> {
+  const request = HttpServerRequest.fromWeb(new Request(`http://overdeck.localhost${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   }));
   const response = await Effect.runPromise(
     Effect.scoped(
-      Effect.flatMap(HttpRouter.toHttpEffect(postResourceActionPreviewRoute), (app) =>
+      Effect.flatMap(HttpRouter.toHttpEffect(route), (app) =>
         Effect.provideService(app, HttpServerRequest.HttpServerRequest, request)),
     ),
   );
@@ -99,6 +108,8 @@ describe('resource action preview refreshes a stale snapshot (PAN-6438)', () => 
     vi.setSystemTime(new Date('2026-12-12T12:00:00Z'));
     resetResourcesSnapshotForTests();
     getIssues.mockClear();
+    getBackendPanes.mockReset();
+    getBackendPanes.mockResolvedValue([]);
     buildsAtHeldRead.length = 0;
     heldAtRead.length = 0;
     setResourceActionDepsForTests({
@@ -147,5 +158,27 @@ describe('resource action preview refreshes a stale snapshot (PAN-6438)', () => 
     await postPreview({ items: [{ action: 'agent-stop', target: 'w1:p1' }] });
 
     expect(isResourcesViewerActive(RESOURCES_VIEWER_TTL_MS)).toBe(true);
+  });
+
+  it('refuses the preview with 503, reading no held list, when the stale snapshot cannot be rebuilt', async () => {
+    await refreshResourcesSnapshot();
+    vi.setSystemTime(new Date('2026-12-12T12:20:00Z'));
+    getBackendPanes.mockRejectedValueOnce(new Error('backend down'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const response = await postPreview({ items: [{ action: 'agent-stop', target: 'w1:p1' }] });
+
+    expect(response.status).toBe(503);
+    expect(buildsAtHeldRead).toEqual([]);
+    warn.mockRestore();
+  });
+
+  it('execute rebuilds a stale snapshot before it re-checks targets', async () => {
+    await refreshResourcesSnapshot();
+    vi.setSystemTime(new Date('2026-12-12T12:04:00Z'));
+
+    await post(postResourceActionExecuteRoute, '/api/resources/actions/execute', { confirmToken: 'ra-unknown' });
+
+    expect(getIssues).toHaveBeenCalledTimes(2);
   });
 });

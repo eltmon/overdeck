@@ -58,6 +58,8 @@ let latestHeld: HeldResources | null = null;
 let resourcesSnapshotRefresh: Promise<void> | null = null;
 let resourcesSnapshotTimer: ReturnType<typeof setTimeout> | null = null;
 let resourcesServiceRunning = false;
+/** Bumped on every start, stop and reset, so a tick from an earlier run never schedules the next one. */
+let resourcesServiceGeneration = 0;
 /** The delay of the pending timer; null while a tick runs or the service is stopped. */
 let scheduledDelayMs: number | null = null;
 /** The tick in flight (startup or timer), so tests can wait for it. */
@@ -295,15 +297,21 @@ export function getLatestHeldResources(): HeldResources | null {
 /** PAN-6438 D5: a snapshot older than this was built while idle; refresh before serving it. */
 export const RESOURCES_STALE_AFTER_MS = 15_000;
 
-/** PAN-6438 FR-3: mark a viewer; await one full build when the cached snapshot is stale. */
-export async function ensureFreshResourcesSnapshot(nowMs = Date.now()): Promise<void> {
+/**
+ * PAN-6438 FR-3: mark a viewer; await one full build when the cached snapshot
+ * is stale. Resolves true when the snapshot is fresh (cached or just rebuilt),
+ * false when the refresh failed and only an older snapshot (or none) remains.
+ */
+export async function ensureFreshResourcesSnapshot(nowMs = Date.now()): Promise<boolean> {
   noteResourcesViewer(nowMs);
   const fresh = lastSnapshotBuiltAtMs !== null && nowMs - lastSnapshotBuiltAtMs < RESOURCES_STALE_AFTER_MS;
-  if (fresh) return;
+  if (fresh) return true;
   try {
     await refreshResourcesSnapshot(); // shared with any build in flight
+    return true;
   } catch (error) {
     console.warn('[resources-snapshot] viewer refresh failed; serving last-good snapshot:', error instanceof Error ? error.message : error);
+    return false;
   }
 }
 
@@ -335,7 +343,10 @@ function scheduleResourcesTick(): void {
 
 /** Run one tick, then schedule the next one when it settles. */
 function startResourcesTick(): void {
+  const generation = resourcesServiceGeneration;
   const tick: Promise<void> = runResourcesTick().finally(() => {
+    // A tick that outlived a stop/start or reset belongs to an earlier run: it neither clears nor schedules.
+    if (generation !== resourcesServiceGeneration) return;
     if (resourcesTickInFlight === tick) resourcesTickInFlight = null;
     scheduleResourcesTick();
   });
@@ -378,6 +389,7 @@ export async function settleResourcesSnapshotForTests(): Promise<void> {
 export function startResourcesSnapshotService(options: { measureDisk?: boolean } = {}): () => void {
   if (resourcesServiceRunning) return stopResourcesSnapshotService;
   resourcesServiceRunning = true;
+  resourcesServiceGeneration += 1;
   startPaidResourcesCollector();
   // PAN-5839: the snapshot reads the Docker collector's cache, which stays
   // empty until something starts the collector. Start it here so the page
@@ -394,6 +406,9 @@ export function startResourcesSnapshotService(options: { measureDisk?: boolean }
 
 export function stopResourcesSnapshotService(): void {
   resourcesServiceRunning = false;
+  resourcesServiceGeneration += 1;
+  // A tick still running belongs to this ended run; it no longer counts as in flight.
+  resourcesTickInFlight = null;
   if (resourcesSnapshotTimer) clearTimeout(resourcesSnapshotTimer);
   resourcesSnapshotTimer = null;
   scheduledDelayMs = null;

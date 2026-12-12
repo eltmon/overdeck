@@ -14,6 +14,8 @@ const getIssues = vi.hoisted(() => vi.fn(() => [] as unknown[]));
 const loadClosedIssueIds = vi.hoisted(() => vi.fn(async (_ids: string[]) => new Set<string>()));
 const getRunawaySnapshot = vi.hoisted(() => vi.fn((): unknown => null));
 const notifyDiskBreakdownViewerActive = vi.hoisted(() => vi.fn());
+/** Read once per tick, light or full. */
+const readHostDiskUsage = vi.hoisted(() => vi.fn(async () => ({ usedBytes: 300, freeBytes: 700 })));
 const getBackendPanes = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 
 vi.mock('../../../../src/lib/agents.js', () => ({ listAgentStates: () => [] }));
@@ -76,7 +78,7 @@ vi.mock('../../../../src/dashboard/server/routes/resources/host-vitals.js', asyn
   const actual = await importOriginal<typeof import('../../../../src/dashboard/server/routes/resources/host-vitals.js')>();
   return {
     ...actual,
-    readHostDiskUsage: async () => ({ usedBytes: 300, freeBytes: 700 }),
+    readHostDiskUsage,
     // A known CPU percent, so every tick records a sample.
     buildHostVitalsSnapshot: (...args: Parameters<typeof actual.buildHostVitalsSnapshot>) => {
       const vitals = actual.buildHostVitalsSnapshot(...args);
@@ -100,6 +102,7 @@ const {
   RESOURCES_VIEWER_TTL_MS,
   settleResourcesSnapshotForTests,
   startResourcesSnapshotService,
+  stopResourcesSnapshotService,
   buildResourcesPayloadEffect,
 } = await import('../../../../src/dashboard/server/routes/resources/snapshot.js');
 const { resetHostProcessRetention } = await import('../../../../src/dashboard/server/routes/resources/host-processes.js');
@@ -131,6 +134,8 @@ describe('resources snapshot viewer cadence (PAN-6438)', () => {
     notifyDiskBreakdownViewerActive.mockClear();
     getBackendPanes.mockReset();
     getBackendPanes.mockResolvedValue([]);
+    readHostDiskUsage.mockReset();
+    readHostDiskUsage.mockResolvedValue({ usedBytes: 300, freeBytes: 700 });
   });
 
   afterEach(() => {
@@ -192,6 +197,28 @@ describe('resources snapshot viewer cadence (PAN-6438)', () => {
     await advance(1);
     expect(recordResourceHistorySample).toHaveBeenCalledTimes(1);
     expect(getIssues).toHaveBeenCalledTimes(40 + 19);
+  });
+
+  it('a tick that outlives a stop/start schedules nothing, so ticks never overlap', async () => {
+    type Disk = { usedBytes: number; freeBytes: number };
+    const pending: Array<(disk: Disk) => void> = [];
+    readHostDiskUsage.mockImplementation(() => new Promise<Disk>((resolve) => { pending.push(resolve); }));
+    startResourcesSnapshotService();
+    stopResourcesSnapshotService();
+    startResourcesSnapshotService();
+    await vi.waitFor(() => expect(readHostDiskUsage).toHaveBeenCalledTimes(2));
+
+    // The first run's tick settles while the second run's tick still waits.
+    pending[0]!({ usedBytes: 300, freeBytes: 700 });
+    await vi.advanceTimersByTimeAsync(RESOURCES_IDLE_INTERVAL_MS * 2);
+    expect(readHostDiskUsage).toHaveBeenCalledTimes(2);
+
+    // The second run's tick settles and schedules the next one, 30 s later.
+    readHostDiskUsage.mockResolvedValue({ usedBytes: 300, freeBytes: 700 });
+    pending[1]!({ usedBytes: 300, freeBytes: 700 });
+    await settleResourcesSnapshotForTests();
+    await advance(RESOURCES_IDLE_INTERVAL_MS);
+    expect(readHostDiskUsage).toHaveBeenCalledTimes(3);
   });
 
   it('an idle light tick feeds the host-process burst retention', async () => {
