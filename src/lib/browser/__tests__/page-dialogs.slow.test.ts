@@ -94,7 +94,7 @@ describe('page dialogs against real Chromium (PAN-6038)', () => {
         return yield* ServerBrowser;
       }).pipe(Effect.provide(Layer.effect(ServerBrowser, make(deps())).pipe(Layer.provide(tabManagerLayer)))),
     );
-    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6038' }, url: `${base}/`, force: true }));
+    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6038' }, url: `${base}/` }));
     const title = async () => {
       const snapshot = await Effect.runPromise(host.getTab(tab.tabId));
       return snapshot.navStatus._tag === 'Idle' ? '' : snapshot.navStatus.title;
