@@ -28,11 +28,19 @@
  *   through `startAddProject`; 202 `{ jobId }`, followed with
  *   `GET /api/machines/work/projects/:jobId`. Project files cross only an
  *   operator-level link for the operator actor (403 `project-files-forbidden`).
+ *
+ * The conversation, worker and issue-start doors refuse a launch that would run Antigravity
+ * on this machine's Google sign-in (409 `antigravity-sign-in-local-only`, PAN-6434 R3).
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
 import { PARENT_ID_RE, startWorker, type StartWorkerOptions } from '../../../lib/agents/worker/start.js';
+import {
+  ANTIGRAVITY_LINKED_SIGN_IN_CODE,
+  linkedAntigravitySignInRefusal,
+  type LinkedLaunch,
+} from '../../../lib/antigravity-link-guard.js';
 import { gitOriginOf, sameGitOrigin } from '../../../lib/anywhere/project-origin.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { markConversationStartedBy } from '../../../lib/overdeck/conversation-provenance.js';
@@ -111,6 +119,11 @@ function optionalString(body: Record<string, unknown>, key: string): string | un
   return typeof value === 'string' ? value : false;
 }
 
+/** The 409 a work door answers when the launch would use this machine's Google sign-in (PAN-6434 R3). */
+export function antigravitySignInRefused(error: string): HttpServerResponse.HttpServerResponse {
+  return jsonResponse({ error, code: ANTIGRAVITY_LINKED_SIGN_IN_CODE }, { status: 409 });
+}
+
 export function readJsonResponse(response: HttpServerResponse.HttpServerResponse): { status: number; body: unknown } {
   const raw = (response.body as { body?: unknown } | null)?.body;
   const text = raw instanceof Uint8Array ? new TextDecoder().decode(raw) : typeof raw === 'string' ? raw : '';
@@ -124,10 +137,12 @@ export function readJsonResponse(response: HttpServerResponse.HttpServerResponse
 export interface ConversationDoorDeps extends WorkDoorDeps {
   create: (body: Record<string, unknown>) => Promise<{ status: number; body: unknown }>;
   markStartedBy: (name: string, environmentId: string) => void;
+  antigravitySignInRefusal: (launch: LinkedLaunch) => Promise<string | null>;
 }
 
 const defaultConversationDoorDeps: ConversationDoorDeps = {
   ...defaultWorkDoorDeps,
+  antigravitySignInRefusal: linkedAntigravitySignInRefusal,
   create: async (body) => readJsonResponse(await handleConversationCreate(body, {
     generateAiTitle: (name, message) => generateAiTitle(name, message, conversationReadDependencies),
   })),
@@ -154,6 +169,13 @@ export async function handleWorkConversation(
   }
   const preflight = await workDoorPreflight(credential, { gitOrigin }, deps);
   if (!preflight.ok) return preflight.response;
+  const refusal = await deps.antigravitySignInRefusal({
+    door: 'conversation',
+    harness: fields['harness'] as string | undefined,
+    model: fields['model'] as string | undefined,
+    issueId: fields['issueId'] as string | undefined,
+  });
+  if (refusal) return antigravitySignInRefused(refusal);
   const created = await deps.create(preflight.projectKey ? { ...fields, projectKey: preflight.projectKey } : fields);
   const name = (created.body as { name?: unknown } | null)?.name;
   if (created.status !== 201 || typeof name !== 'string') return jsonResponse(created.body, { status: created.status });
@@ -164,10 +186,12 @@ export async function handleWorkConversation(
 export interface WorkerDoorDeps extends WorkDoorDeps {
   projectKeyForIssue: (issueId: string) => Promise<string | null>;
   start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string; branch: string | null }>;
+  antigravitySignInRefusal: (launch: LinkedLaunch) => Promise<string | null>;
 }
 
 const defaultWorkerDoorDeps: WorkerDoorDeps = {
   ...defaultWorkDoorDeps,
+  antigravitySignInRefusal: linkedAntigravitySignInRefusal,
   projectKeyForIssue: async (issueId) => (await Effect.runPromise(resolveProjectFromIssue(issueId)))?.projectKey ?? null,
   start: startWorker,
 };
@@ -193,6 +217,14 @@ export async function handleWorkWorker(
   const projectKey = await deps.projectKeyForIssue(parsed.value.issueId).catch(() => null);
   const preflight = await workDoorPreflight(credential, { gitOrigin, projectKey }, deps);
   if (!preflight.ok) return preflight.response;
+  const refusal = await deps.antigravitySignInRefusal({
+    door: 'worker',
+    role: 'worker',
+    harness: parsed.value.harness,
+    model: parsed.value.model,
+    issueId: parsed.value.issueId,
+  });
+  if (refusal) return antigravitySignInRefused(refusal);
   try {
     const { id, cwd, branch } = await deps.start({
       ...parsed.value,
@@ -208,10 +240,12 @@ export async function handleWorkWorker(
 export interface IssueStartDoorDeps<R> extends WorkDoorDeps {
   projectKeyForIssue: (issueId: string) => Promise<string | null>;
   spawn: (input: { body: Record<string, unknown>; internalRequest: false }) => Effect.Effect<HttpServerResponse.HttpServerResponse, unknown, R>;
+  antigravitySignInRefusal: (launch: LinkedLaunch) => Promise<string | null>;
 }
 
 const defaultIssueStartDoorDeps = {
   ...defaultWorkDoorDeps,
+  antigravitySignInRefusal: linkedAntigravitySignInRefusal,
   projectKeyForIssue: defaultWorkerDoorDeps.projectKeyForIssue,
   spawn: spawnIssueAgentForRoute,
 };
@@ -239,6 +273,14 @@ export function handleWorkIssueStart<R>(
     const projectKey = yield* Effect.promise(() => deps.projectKeyForIssue(issueId).catch(() => null));
     const preflight = yield* Effect.promise(() => workDoorPreflight(credential, { gitOrigin, projectKey }, deps));
     if (!preflight.ok) return preflight.response;
+    const refusal = yield* Effect.promise(() => deps.antigravitySignInRefusal({
+      door: 'issue',
+      role: 'work',
+      harness: fields['harness'] as string | undefined,
+      model: fields['model'] as string | undefined,
+      issueId,
+    }));
+    if (refusal) return antigravitySignInRefused(refusal);
     const response = yield* deps.spawn({ body: fields, internalRequest: false });
     if (response.status !== 200) return response;
     return jsonResponse({ issueId: issueId.toUpperCase(), agentId: `agent-${issueId.toLowerCase()}` });

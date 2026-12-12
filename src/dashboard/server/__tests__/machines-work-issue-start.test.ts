@@ -16,7 +16,7 @@ const laptop: DashboardCredential = {
   kind: 'machine', tokenId: 't', environmentId: 'env-laptop', scopes: MACHINE_TOKEN_SCOPES('operator'), actor: { agentId: 'agent-pan-7' }, access: 'operator',
 };
 
-function deps(status = 200) {
+function deps(status = 200, antigravitySignInRefusal: IssueStartDoorDeps<never>['antigravitySignInRefusal'] = async () => null) {
   const spawn = vi.fn((_input: { body: Record<string, unknown>; internalRequest: false }) =>
     Effect.succeed(jsonResponse(status === 200 ? { success: true } : { error: 'Issue PAN-7 is already closed' }, { status })));
   const value: IssueStartDoorDeps<never> = {
@@ -24,6 +24,7 @@ function deps(status = 200) {
     thisLabel: async () => 'desk',
     projectKeyForIssue: async (issueId) => (issueId.toUpperCase().startsWith('PAN-') ? 'overdeck' : null),
     spawn,
+    antigravitySignInRefusal,
   };
   return { value, spawn };
 }
@@ -68,5 +69,23 @@ describe('issue-start work door (D-4651-3)', () => {
     const d = deps();
     expect(await run({ kind: 'root-session' }, 'PAN-7', { gitOrigin: null }, d.value)).toMatchObject({ status: 403, body: { code: 'machine-only' } });
     expect(d.spawn).not.toHaveBeenCalled();
+  });
+});
+
+describe('issue-start work door and Antigravity sign-in (PAN-6434 R3)', () => {
+  it('answers 409 antigravity-sign-in-local-only and spawns nothing when the guard refuses', async () => {
+    const refusal = vi.fn(async () => 'refused: sign-in is local only');
+    const d = deps(200, refusal);
+    expect(await run(laptop, 'PAN-7', { gitOrigin: 'github.com/eltmon/overdeck', model: 'gemini-4-neon' }, d.value))
+      .toEqual({ status: 409, body: { error: 'refused: sign-in is local only', code: 'antigravity-sign-in-local-only' } });
+    expect(refusal).toHaveBeenCalledWith({ door: 'issue', role: 'work', harness: undefined, model: 'gemini-4-neon', issueId: 'PAN-7' });
+    expect(d.spawn).not.toHaveBeenCalled();
+  });
+
+  it('spawns as before when the guard allows', async () => {
+    const d = deps();
+    expect(await run(laptop, 'PAN-7', { gitOrigin: 'github.com/eltmon/overdeck' }, d.value))
+      .toEqual({ status: 200, body: { issueId: 'PAN-7', agentId: 'agent-pan-7' } });
+    expect(d.spawn).toHaveBeenCalledTimes(1);
   });
 });

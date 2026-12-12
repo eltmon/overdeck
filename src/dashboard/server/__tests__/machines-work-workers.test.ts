@@ -28,12 +28,16 @@ const machine = (environmentId: string, actor: 'operator' | { agentId: string } 
   kind: 'machine', tokenId: 't', environmentId, scopes: MACHINE_TOKEN_SCOPES('operator'), actor, access: 'operator',
 });
 
-function doorDeps(start: WorkerDoorDeps['start']): WorkerDoorDeps {
+function doorDeps(
+  start: WorkerDoorDeps['start'],
+  antigravitySignInRefusal: WorkerDoorDeps['antigravitySignInRefusal'] = async () => null,
+): WorkerDoorDeps {
   return {
     listProjects: async () => [{ key: 'overdeck', config: { name: 'Overdeck', path: '/srv/overdeck', github_repo: 'eltmon/overdeck' } as ProjectConfig }],
     thisLabel: async () => 'desk',
     projectKeyForIssue: async (issueId) => (issueId.toUpperCase().startsWith('PAN-') ? 'overdeck' : null),
     start,
+    antigravitySignInRefusal,
   };
 }
 
@@ -101,5 +105,25 @@ describe('worker work door (D-4651-3)', () => {
     expect(readJsonResponse(await handleWorkerStop(id, machine('env-laptop'), deps))).toEqual({ status: 200, body: { stopped: true } });
     expect(readJsonResponse(await handleWorkerStop(id, machine('env-other', 'operator'), deps)).status).toBe(200);
     expect(stop).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('worker work door and Antigravity sign-in (PAN-6434 R3)', () => {
+  const body = { gitOrigin: 'github.com/eltmon/overdeck', issueId: 'pan-9', prompt: 'Run the suite.', model: 'gemini-4-neon', harness: 'antigravity' };
+
+  it('answers 409 antigravity-sign-in-local-only and starts nothing when the guard refuses', async () => {
+    const start = vi.fn(realStart);
+    const refusal = vi.fn(async () => 'refused: sign-in is local only');
+    const response = readJsonResponse(await handleWorkWorker(machine('env-laptop'), body, doorDeps(start, refusal)));
+    expect(response).toEqual({ status: 409, body: { error: 'refused: sign-in is local only', code: 'antigravity-sign-in-local-only' } });
+    expect(refusal).toHaveBeenCalledWith({ door: 'worker', role: 'worker', harness: 'antigravity', model: 'gemini-4-neon', issueId: 'pan-9' });
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('starts as before when the guard allows', async () => {
+    const start = vi.fn(realStart);
+    const response = readJsonResponse(await handleWorkWorker(machine('env-laptop'), { gitOrigin: body.gitOrigin, issueId: body.issueId, prompt: body.prompt, readOnly: true }, doorDeps(start)));
+    expect(response.status).toBe(200);
+    expect(start).toHaveBeenCalledTimes(1);
   });
 });
