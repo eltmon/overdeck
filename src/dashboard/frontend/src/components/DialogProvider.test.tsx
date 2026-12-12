@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { renderHook } from '@testing-library/react';
 import { DialogProvider, useConfirm, useAlert } from './DialogProvider';
+import { createRenderCounter } from '../test-utils/renderCounter';
 
 function TestConfirmComponent({ options, onResult }: {
   options: Parameters<ReturnType<typeof useConfirm>>[0];
@@ -299,5 +300,32 @@ describe('DialogProvider', () => {
       fireEvent.click(screen.getByText('Confirm'));
       await waitFor(() => expect(secondResult).toHaveBeenCalledWith(true));
     });
+  });
+});
+
+// PAN-6445: the provider's context value is stable and its children keep their
+// identity, so opening and answering a dialog re-renders no useConfirm consumer.
+describe('DialogProvider render guard', () => {
+  it('commits a sibling useConfirm consumer 0 times across confirm() and resolves true', async () => {
+    const counter = createRenderCounter();
+    const onResult = vi.fn();
+    function SiblingConsumer() {
+      useConfirm();
+      return <span>sibling</span>;
+    }
+    render(
+      <DialogProvider>
+        <TestConfirmComponent options={{ title: 'Guard', message: 'Proceed?' }} onResult={onResult} />
+        <counter.Probe id="sibling"><SiblingConsumer /></counter.Probe>
+      </DialogProvider>
+    );
+
+    fireEvent.click(screen.getByText('Open Confirm'));
+    expect(screen.getByText('Guard')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Confirm'));
+
+    await waitFor(() => expect(onResult).toHaveBeenCalledWith(true));
+    expect(screen.queryByText('Guard')).not.toBeInTheDocument();
+    expect(counter.count('sibling')).toBe(0);
   });
 });
