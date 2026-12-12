@@ -334,7 +334,8 @@ export async function readAntigravityLaunchCredential(agentId: string, overdeckH
     if (typeof method !== 'string' || !ANTIGRAVITY_AUTH_METHOD_SET.has(method)) return null;
     if (typeof resolvedAt !== 'string') return null;
     const reason = fallback && typeof fallback === 'object' ? (fallback as { reason?: unknown }).reason : undefined;
-    const validFallback = reason === 'not-signed-in' || reason === 'keyring-unavailable' ? { reason } : null;
+    const validFallback: AntigravityLaunchCredential['fallback'] =
+      reason === 'not-signed-in' || reason === 'keyring-unavailable' ? { reason } : null;
     return { method: method as AntigravityAuthMethod, fallback: validFallback, resolvedAt };
   } catch {
     return null;
