@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6177",
   "created": "2026-12-12T21:47:39.351Z",
-  "updated": "2026-12-12T22:18:43.940Z",
+  "updated": "2026-12-12T22:18:55.961Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "guardrail-unmeasured.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T22:18:43.939Z"
+    },
+    "sampler-backstop": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6177",
+      "claimedAt": "2026-12-12T22:18:55.961Z"
     }
   }
 }
