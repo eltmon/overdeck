@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6448",
   "created": "2026-12-12T05:20:33.203Z",
-  "updated": "2026-12-12T05:54:31.086Z",
+  "updated": "2026-12-12T05:54:32.840Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,6 +120,11 @@
     "effective-head.ac7": {
       "status": "completed",
       "doneAt": "2026-12-12T05:54:31.086Z"
+    },
+    "docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6448",
+      "claimedAt": "2026-12-12T05:54:32.840Z"
     }
   }
 }
