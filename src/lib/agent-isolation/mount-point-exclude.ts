@@ -3,10 +3,16 @@
  * For a write-denied path that does not exist, bubblewrap makes a 0-byte 0444 file on the host
  * while a sandbox command runs. Forwarded verbs (`pan done`, `pan sync-main`) run git on the host
  * during that command, so git would report them as untracked, and `git add -A` would commit them.
+ *
+ * There is no exit hook, so `clearSandboxMountPointExclude` drops the block instead at the next
+ * launch in that workspace that is not an isolated Claude Code launch, unless a live isolation
+ * root (`roots.ts`) still runs there (D-8).
  */
-import { access, lstat } from 'node:fs/promises';
+import { access, lstat, readlink } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
+import { readExcludeBlock, removeExcludeBlock } from '../git/worktree-exclude.js';
 import { ensureOwnedExcludeBlock, type WorkspaceSyncExcludeResult } from '../workspace-manager/sync-exclude.js';
+import { readLiveRoots, type IsolationRoot } from './roots.js';
 
 /** Claude Code's mandatory write denies under its cwd that make a mount-point file with Overdeck's policy (verified on Claude Code 2.1.346, 2026-12-12). */
 export const CLAUDE_SANDBOX_MANDATORY_DENY_NAMES: readonly string[] = [
@@ -64,4 +70,34 @@ export async function ensureSandboxMountPointExclude(
   }
   const patterns = await sandboxMountPointPatterns(workspace, denyWrite);
   return ensureOwnedExcludeBlock(workspace, 'isolation', patterns, { unsharedCommon: true });
+}
+
+export interface ClearMountPointExcludeDeps {
+  liveRoots?: () => Promise<IsolationRoot[]>;
+  procCwd?: (pid: number) => Promise<string | null>;
+}
+
+const defaultProcCwd = (pid: number): Promise<string | null> => readlink(`/proc/${pid}/cwd`).catch(() => null);
+
+/** PAN-6162 D-8: drop the workspace's `isolation` block unless an isolated agent still runs there. Never throws. */
+export async function clearSandboxMountPointExclude(
+  workspace: string, deps: ClearMountPointExcludeDeps = {},
+): Promise<{ status: 'removed' | 'kept-live' | 'absent' | 'skipped'; warning?: string }> {
+  const { liveRoots = readLiveRoots, procCwd = defaultProcCwd } = deps;
+  try {
+    await access(join(workspace, '.git'));
+  } catch {
+    return { status: 'skipped' };
+  }
+  try {
+    if ((await readExcludeBlock(workspace, 'isolation')) === null) return { status: 'absent' };
+    for (const root of await liveRoots()) {
+      const cwd = await procCwd(root.pid);
+      if (cwd !== null && (cwd === workspace || cwd.startsWith(`${workspace}/`))) return { status: 'kept-live' };
+    }
+    await removeExcludeBlock(workspace, 'isolation');
+    return { status: 'removed' };
+  } catch (error) {
+    return { status: 'skipped', warning: error instanceof Error ? error.message : String(error) };
+  }
 }

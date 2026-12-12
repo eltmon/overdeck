@@ -24,7 +24,7 @@ import type { LaunchIsolation } from './launcher-lines.js';
 import { workspaceEnvForLaunch } from '../workspace-env.js';
 import { agentCacheEnv } from './cache-env.js';
 import { assertSharedGitDirsSafe } from './commondir-check.js';
-import { ensureSandboxMountPointExclude } from './mount-point-exclude.js';
+import { clearSandboxMountPointExclude, ensureSandboxMountPointExclude } from './mount-point-exclude.js';
 import { agentApiSocketPath, agentCacheDir, isolationOwnerDir, isolationRootsDir, OVERDECK_AGENT_TOKEN_FILE, OVERDECK_DASHBOARD_SOCKET, OVERDECK_ISOLATED } from './paths.js';
 import { buildIsolationPolicy, type IsolationPolicy } from './policy.js';
 import { resolveIsolationPolicyInput } from './policy-input.js';
@@ -105,6 +105,9 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
   if (isClaudeCode) {
     const excluded = await ensureSandboxMountPointExclude(owner.cwd, policy.denyWrite);
     if (excluded.warning) console.warn(`[agent-isolation] sandbox mount points not hidden from git for ${id}: ${excluded.warning}`);
+  } else {
+    const cleared = await clearSandboxMountPointExclude(owner.cwd);
+    if (cleared.warning) console.warn(`[agent-isolation] sandbox mount-point exclude not cleared for ${id}: ${cleared.warning}`);
   }
 
   const settingsFile = written?.settingsFile;
@@ -135,5 +138,12 @@ export async function prepareAgentIsolation(
   deps: AgentIsolationDeps = {},
 ): Promise<{ isolation?: LaunchIsolation }> {
   const checked = await checkIsolatedLaunch(owner, deps);
-  return checked ? finishIsolatedLaunch(checked) : {};
+  if (!checked) {
+    // PAN-6162 D-8: no exit hook exists, so the isolation block is removed at the next
+    // non-isolated launch in this workspace instead, unless an isolated agent still runs there.
+    const cleared = await clearSandboxMountPointExclude(owner.cwd);
+    if (cleared.warning) console.warn(`[agent-isolation] sandbox mount-point exclude not cleared for ${owner.agentId}: ${cleared.warning}`);
+    return {};
+  }
+  return finishIsolatedLaunch(checked);
 }

@@ -11,7 +11,8 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { CLAUDE_SANDBOX_MANDATORY_DENY_NAMES, ensureSandboxMountPointExclude, sandboxMountPointPatterns } from '../mount-point-exclude.js';
+import { readExcludeBlock, setExcludeBlock } from '../../git/worktree-exclude.js';
+import { CLAUDE_SANDBOX_MANDATORY_DENY_NAMES, clearSandboxMountPointExclude, ensureSandboxMountPointExclude, sandboxMountPointPatterns } from '../mount-point-exclude.js';
 
 let scratch: string;
 let globalConfig: string;
@@ -125,5 +126,37 @@ describe('ensureSandboxMountPointExclude', () => {
     for (const name of CLAUDE_SANDBOX_MANDATORY_DENY_NAMES) expect(porcelain).not.toContain(name);
     expect(porcelain).toContain('README.md');
     expect(porcelain).toContain('src/new.ts');
+  });
+});
+
+describe('clearSandboxMountPointExclude', () => {
+  it('removes the block when no live root runs in the workspace', async () => {
+    await setExcludeBlock(wt, 'isolation', ['/.bashrc']);
+
+    const result = await clearSandboxMountPointExclude(wt, { liveRoots: async () => [] });
+
+    expect(result.status).toBe('removed');
+    expect(await readExcludeBlock(wt, 'isolation')).toBeNull();
+  });
+
+  it('keeps the block when a live root\'s cwd is the workspace', async () => {
+    await setExcludeBlock(wt, 'isolation', ['/.bashrc']);
+
+    const result = await clearSandboxMountPointExclude(wt, {
+      liveRoots: async () => [{ agentId: 'agent-1', pid: 123, startTime: '1' }],
+      procCwd: async () => wt,
+    });
+
+    expect(result.status).toBe('kept-live');
+    expect(await readExcludeBlock(wt, 'isolation')).toEqual(['/.bashrc']);
+  });
+
+  it('returns absent when there is no block, and skipped for a non-repository with no warning', async () => {
+    const absent = await clearSandboxMountPointExclude(wt, { liveRoots: async () => [] });
+    expect(absent).toEqual({ status: 'absent' });
+
+    const outside = mkdtempSync(join(scratch, 'not-a-repo-'));
+    const skipped = await clearSandboxMountPointExclude(outside, { liveRoots: async () => [] });
+    expect(skipped).toEqual({ status: 'skipped' });
   });
 });
