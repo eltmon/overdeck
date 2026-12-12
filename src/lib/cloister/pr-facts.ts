@@ -42,6 +42,7 @@ import {
 } from './forge-identity.js';
 import { listFailedChecks, listFailedTestChecks, type FailedCheck } from './check-failures.js';
 import type { GitLabMrApprovals, GitLabMrView } from './gitlab-mr-types.js';
+import { parseGitLabProjectPath, readGitLabMrApprovals, viewGitLabMr } from './gitlab-mr-readers.js';
 import { readReviewDatabaseIds, verdictOutranks } from './review-order.js';
 import { parseUatVerdict } from './uat-verdict-marker.js';
 import { isCiTestRollupCheck } from './verification-tests-mode.js';
@@ -124,6 +125,7 @@ export interface PrFacts {
 
 export { listFailedChecks, listFailedTestChecks, type FailedCheck } from './check-failures.js';
 export { formatUatMarker, parseUatVerdict } from './uat-verdict-marker.js';
+export { parseGitLabProjectPath } from './gitlab-mr-readers.js';
 export {
   approvalProvenAtHead,
   cachedApprovalAtHead,
@@ -457,31 +459,6 @@ function gitHubFacts(
   };
 }
 
-async function defaultReadGitLabApprovals(projectPath: string, iid: number): Promise<GitLabMrApprovals> {
-  const { stdout } = await execFileAsync(
-    'glab',
-    ['api', `projects/${encodeURIComponent(projectPath)}/merge_requests/${iid}/approvals`],
-    { encoding: 'utf-8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
-  );
-  return JSON.parse(stdout) as GitLabMrApprovals;
-}
-
-async function defaultViewGitLabMr(projectPath: string, iid: number): Promise<GitLabMrView> {
-  const { stdout } = await execFileAsync(
-    'glab',
-    ['mr', 'view', String(iid), '-R', projectPath, '-F', 'json'],
-    { encoding: 'utf-8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
-  );
-  return JSON.parse(stdout) as GitLabMrView;
-}
-
-/** Derive `projectPath` (group/subgroup/repo) from a GitLab MR web URL. */
-export function parseGitLabProjectPath(url: string | undefined | null): string | null {
-  if (!url) return null;
-  const match = url.match(/:\/\/[^/]+\/(.+?)\/-\/merge_requests\/\d+/);
-  return match ? match[1] : null;
-}
-
 function gitLabChecks(view: GitLabMrView): ChecksVerdict {
   const status = (view.head_pipeline?.status ?? view.pipeline?.status ?? '').toLowerCase();
   if (!status) return 'none';
@@ -693,7 +670,7 @@ export async function readGitLabMrFacts(
   if (!projectPath || !row.iid) return gitLabFacts(issueId, row, null);
   let view: GitLabMrView;
   try {
-    view = await (deps.viewGitLabMr ?? defaultViewGitLabMr)(projectPath, row.iid);
+    view = await (deps.viewGitLabMr ?? viewGitLabMr)(projectPath, row.iid);
   } catch (cause) {
     // Without the MR view there is no approval, pipeline or mergeability to
     // judge. Keep the row's identity but say why, so a refusal names the
@@ -704,7 +681,7 @@ export async function readGitLabMrFacts(
     };
   }
   try {
-    return gitLabFacts(issueId, row, view, await (deps.readGitLabApprovals ?? defaultReadGitLabApprovals)(projectPath, row.iid));
+    return gitLabFacts(issueId, row, view, await (deps.readGitLabApprovals ?? readGitLabMrApprovals)(projectPath, row.iid));
   } catch (cause) {
     // No approvals read is no approval: the refusal names the failed read.
     return {
