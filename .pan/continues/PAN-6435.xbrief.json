@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6435",
   "created": "2026-12-12T01:20:22.963Z",
-  "updated": "2026-12-12T02:04:38.958Z",
+  "updated": "2026-12-12T02:53:51.127Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,26 @@
       "doneAt": "2026-12-12T02:04:26.537Z"
     },
     "drop-resource-pressure-reason": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6435",
-      "claimedAt": "2026-12-12T02:04:38.958Z"
+      "claimedAt": "2026-12-12T02:04:38.958Z",
+      "doneAt": "2026-12-12T02:53:51.127Z"
+    },
+    "drop-resource-pressure-reason.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:53:51.127Z"
+    },
+    "drop-resource-pressure-reason.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:53:51.127Z"
+    },
+    "drop-resource-pressure-reason.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:53:51.127Z"
+    },
+    "drop-resource-pressure-reason.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:53:51.127Z"
     }
   }
 }
