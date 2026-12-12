@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6444",
   "created": "2026-12-12T06:48:41.851Z",
-  "updated": "2026-12-12T07:40:05.002Z",
+  "updated": "2026-12-12T07:43:51.649Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -156,9 +156,22 @@
       "doneAt": "2026-12-12T07:39:56.034Z"
     },
     "banners-lazy-popout-terminal": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6444",
-      "claimedAt": "2026-12-12T07:40:05.002Z"
+      "claimedAt": "2026-12-12T07:40:05.002Z",
+      "doneAt": "2026-12-12T07:43:51.648Z"
+    },
+    "banners-lazy-popout-terminal.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:43:51.648Z"
+    },
+    "banners-lazy-popout-terminal.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:43:51.648Z"
+    },
+    "banners-lazy-popout-terminal.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:43:51.648Z"
     }
   }
 }
