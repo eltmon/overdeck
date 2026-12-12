@@ -406,7 +406,7 @@ export async function getConversationsPendingInputFeed(
         // approval modal covers conversation sessions too.
         let pendingPlan: { toolUseId: string; askedAt: string; plan: string } | undefined;
         let lastActivityAt: string | null = null;
-        if (convSf && existsSync(convSf)) {
+        if (convSf) {
           try {
             lastActivityAt = new Date((await stat(convSf)).mtimeMs).toISOString();
           } catch {
