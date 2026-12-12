@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6443",
   "created": "2026-12-12T08:53:28.016Z",
-  "updated": "2026-12-12T09:09:50.476Z",
+  "updated": "2026-12-12T09:14:26.771Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,9 +102,26 @@
       "doneAt": "2026-12-12T09:09:40.871Z"
     },
     "detached-send-retry-and-replay": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6443",
-      "claimedAt": "2026-12-12T09:09:50.476Z"
+      "claimedAt": "2026-12-12T09:09:50.476Z",
+      "doneAt": "2026-12-12T09:14:26.770Z"
+    },
+    "detached-send-retry-and-replay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:14:26.770Z"
+    },
+    "detached-send-retry-and-replay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:14:26.770Z"
+    },
+    "detached-send-retry-and-replay.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:14:26.770Z"
+    },
+    "detached-send-retry-and-replay.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:14:26.770Z"
     }
   }
 }
