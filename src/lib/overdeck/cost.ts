@@ -20,7 +20,7 @@ import { parseOhmypiSessionCostResultSync } from '../cost-parsers/ohmypi-parser.
 import { getOverdeckHome } from '../paths.js';
 import { readLaunchEfforts } from '../session-history.js';
 import { deriveTieredAgentCostRole } from '../agents/tier-metrics.js';
-import { recordSkipVerdict } from '../costs/skip-cache.js';
+import { recordFileReconcileState } from '../costs/skip-cache.js';
 import { collectCodexCostEvents } from '../costs/codex-collector.js';
 import { collectPrimeAgentCostEvents } from '../costs/prime-agent-collector.js';
 import { collectGrokCostEvents } from '../costs/grok-collector.js';
@@ -572,6 +572,8 @@ export class CostWriter extends Context.Service<
       extraRoots?: string[];
       extraRootSpecs?: CostReconcileExtraRoot[];
       pacer?: CostWritePacer;
+      /** Only these agents' files; global roots are skipped (PAN-6442 tick scoping). */
+      agentIds?: readonly string[];
     }) => Effect.Effect<CostReconcileSummary, CostIngestError>;
     // Full rebuild from archive; recomputes cost from tokens
     readonly rebuild: () => Effect.Effect<{ events: number }, CostIngestError>;
@@ -687,6 +689,8 @@ export const CostWriterLive = Layer.effect(
       extraRoots?: string[];
       extraRootSpecs?: CostReconcileExtraRoot[];
       pacer?: CostWritePacer;
+      /** Only these agents' files; global roots are skipped (PAN-6442 tick scoping). */
+      agentIds?: readonly string[];
     }) =>
       Effect.gen(function* () {
         const source = opts?.source ?? 'claude';
@@ -708,9 +712,16 @@ export const CostWriterLive = Layer.effect(
           // PAN-3668 D16: Prime session JSONL under agents/*/prime-sessions/.
           // PAN-5078 D9 / PAN-5587 D12: Grok and Antigravity turn usage on agents/*/acp-session.jsonl turn_completed entries.
           const collected = yield* Effect.promise<Awaited<ReturnType<typeof collectGrokCostEvents | typeof collectAntigravityCostEvents | typeof collectPrimeAgentCostEvents>>>(
-            () => source === 'grok' ? collectGrokCostEvents() : source === 'antigravity' ? collectAntigravityCostEvents() : collectPrimeAgentCostEvents());
+            () => {
+              const scope = { agentIds: opts?.agentIds };
+              return source === 'grok' ? collectGrokCostEvents(undefined, scope)
+                : source === 'antigravity' ? collectAntigravityCostEvents(undefined, scope)
+                : collectPrimeAgentCostEvents(undefined, scope);
+            });
           const r = yield* recordAll(collected.events, { dryRun: opts?.dryRun, pacer });
-          return { imported: r.inserted, cacheSkipped: 0, skipped: collected.skipped, sessionsScanned: collected.scanned,
+          // Persist cursors only after the events are recorded (PAN-6442 NFR-1).
+          if (!opts?.dryRun) for (const verdict of collected.verdicts) recordFileReconcileState(verdict);
+          return { imported: r.inserted, cacheSkipped: collected.cacheSkipped, skipped: collected.skipped, sessionsScanned: collected.scanned,
             eventsImported: r.inserted, duplicatesSkipped: r.duplicates, errors: collected.errors,
             earliestEventTs: r.earliestEventTs, latestEventTs: r.latestEventTs, warnings: [] };
         }
@@ -722,7 +733,7 @@ export const CostWriterLive = Layer.effect(
           const r = yield* recordAll(collected.events, { dryRun: opts?.dryRun, pacer });
           if (!opts?.dryRun) {
             for (const verdict of collected.verdicts) {
-              recordSkipVerdict(verdict.path, verdict.mtimeMs, verdict.size, verdict.verdict);
+              recordFileReconcileState(verdict);
             }
           }
           return { imported: r.inserted, cacheSkipped: collected.stats.cacheSkipped, skipped: collected.skipped,

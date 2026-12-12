@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect, Layer } from 'effect';
 
 import {
@@ -10,6 +10,12 @@ import {
 } from '../../../../tests/helpers/overdeck-test-db.js';
 import { CostArchive, EventBus } from '../infra.js';
 import { CostWriter, CostWriterLive } from '../cost.js';
+import { collectGrokCostEvents } from '../../costs/grok-collector.js';
+
+vi.mock('../../costs/grok-collector.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../costs/grok-collector.js')>();
+  return { ...actual, collectGrokCostEvents: vi.fn(actual.collectGrokCostEvents) };
+});
 
 function makeWriterLayer(odb: OverdeckTestDb) {
   const busLayer = Layer.succeed(EventBus, EventBus.of({
@@ -82,7 +88,21 @@ describe('CostWriter.reconcile — grok (PAN-5078 WI-20)', () => {
     expect(rows[1]!.cost).toBeCloseTo(0.004 + 0.002 + 0.0012, 8);
 
     const second = await Effect.runPromise(CostWriter.use((w) => w.reconcile({ source: 'grok' })).pipe(Effect.provide(layer)));
-    expect(second).toMatchObject({ imported: 0, eventsImported: 0, duplicatesSkipped: 2 });
+    // PAN-6442: both unchanged transcripts are cache-skipped, so nothing is re-read.
+    expect(second).toMatchObject({ imported: 0, eventsImported: 0, duplicatesSkipped: 0, cacheSkipped: 2 });
     expect(odb.raw().prepare('SELECT COUNT(*) AS n FROM cost_events').get()).toEqual({ n: 2 });
+  });
+
+  it('grok reconcile forwards agentIds', async () => {
+    writeGrokTranscript(odb.home);
+    const layer = makeWriterLayer(odb);
+    vi.mocked(collectGrokCostEvents).mockClear();
+
+    const result = await Effect.runPromise(
+      CostWriter.use((w) => w.reconcile({ source: 'grok', agentIds: ['agent-pan-5078'] })).pipe(Effect.provide(layer)),
+    );
+
+    expect(vi.mocked(collectGrokCostEvents)).toHaveBeenCalledWith(undefined, { agentIds: ['agent-pan-5078'] });
+    expect(result).toMatchObject({ imported: 2, sessionsScanned: 1 });
   });
 });
