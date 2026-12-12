@@ -347,6 +347,19 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
     expect(await readExcludeBlock(wt, 'isolation')).toContain('/.bashrc');
   });
 
+  it('honors an injected non-Linux platform and writes no isolation block (PAN-6162)', async () => {
+    const repo = join(home, 'mount-repo-platform');
+    const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } });
+    git(home, 'init', '-q', '-b', 'main', repo);
+    git(repo, '-c', 'user.email=a@b', '-c', 'user.name=n', 'commit', '-q', '--allow-empty', '-m', 'init');
+    const wt = join(home, 'mount-wt-platform');
+    git(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
+
+    await prepareAgentIsolation(owner({ cwd: wt }), { ...present(), platform: 'darwin' });
+
+    expect(await readExcludeBlock(wt, 'isolation')).toBeNull();
+  });
+
   it('clears the isolation block at the next non-isolated launch in the same workspace (PAN-6162)', async () => {
     const repo = join(home, 'mount-repo-clear');
     const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } });

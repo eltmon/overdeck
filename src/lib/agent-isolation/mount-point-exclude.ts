@@ -8,7 +8,7 @@
  * launch in that workspace that is not an isolated Claude Code launch, unless a live isolation
  * root (`roots.ts`) still runs there (D-8).
  */
-import { access, lstat, readlink } from 'node:fs/promises';
+import { access, lstat, readlink, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { readExcludeBlock, removeExcludeBlock } from '../git/worktree-exclude.js';
 import { ensureOwnedExcludeBlock, type WorkspaceSyncExcludeResult } from '../workspace-manager/sync-exclude.js';
@@ -19,16 +19,29 @@ export const CLAUDE_SANDBOX_MANDATORY_DENY_NAMES: readonly string[] = [
   '.gitconfig', '.gitmodules', '.bashrc', '.bash_profile', '.zshrc', '.zprofile', '.profile', '.ripgreprc', '.mcp.json', '.vscode', '.idea',
 ];
 
-/** The first missing component of `relativePath`, walked from `workspace`, or null when every component exists or a non-directory blocks it. */
+/** A 0-byte regular file with no write bit: a bubblewrap placeholder left on disk, not a real file. */
+function isMountPointPlaceholder(info: { isFile(): boolean; size: number; mode: number }): boolean {
+  return info.isFile() && info.size === 0 && (info.mode & 0o222) === 0;
+}
+
+/**
+ * The first missing component of `relativePath`, walked from `workspace`, or null when every
+ * component exists or a non-directory blocks it. The final component also counts as missing when
+ * it is itself a mount-point placeholder still on disk (a relaunch after a killed sandbox, or a
+ * second isolated launch in the same workspace): otherwise `ensureOwnedExcludeBlock` would rewrite
+ * the block without that name's pattern, and the placeholder would become visible to git again.
+ */
 async function firstMissingComponent(workspace: string, relativePath: string): Promise<string | null> {
   const parts = relativePath.split('/').filter(Boolean);
   let accumulated = '';
   for (const part of parts) {
     accumulated = accumulated ? `${accumulated}/${part}` : part;
+    const isFinal = accumulated === relativePath;
     const absolute = join(workspace, ...accumulated.split('/'));
     try {
       const info = await lstat(absolute);
-      if (!info.isDirectory() && accumulated !== relativePath) return null;
+      if (isFinal && isMountPointPlaceholder(info)) return accumulated;
+      if (!info.isDirectory() && !isFinal) return null;
     } catch {
       return accumulated;
     }
@@ -91,9 +104,12 @@ export async function clearSandboxMountPointExclude(
   }
   try {
     if ((await readExcludeBlock(workspace, 'isolation')) === null) return { status: 'absent' };
+    // /proc/<pid>/cwd is resolved through symlinks; compare against the workspace's real path too,
+    // so a symlinked workspace path does not make a live agent there look gone.
+    const realWorkspace = await realpath(workspace).catch(() => workspace);
     for (const root of await liveRoots()) {
       const cwd = await procCwd(root.pid);
-      if (cwd !== null && (cwd === workspace || cwd.startsWith(`${workspace}/`))) return { status: 'kept-live' };
+      if (cwd !== null && (cwd === realWorkspace || cwd.startsWith(`${realWorkspace}/`))) return { status: 'kept-live' };
     }
     await removeExcludeBlock(workspace, 'isolation');
     return { status: 'removed' };

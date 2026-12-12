@@ -7,7 +7,7 @@ import { Cause, Effect, Exit } from 'effect';
 
 import { sandboxMountPointPaths } from '../agent-isolation/mount-point-shape.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
-import { isOverdeckOwnedOnlyStatus } from '../state-plane.js';
+import { isOverdeckOwnedOnlyStatus, parsePorcelainStatusPaths } from '../state-plane.js';
 import { readWorkspacePlan } from '../xbrief/io.js';
 import { subItemsOf, type XBriefDocument } from '../xbrief/types.js';
 import { runContractGateCheck } from './contract-gates.js';
@@ -66,7 +66,8 @@ export function filterUncommittedPorcelainLines(porcelain: string): string[] {
 /** PAN-6162: drop `pan done` lines for sandbox mount points (`sandboxMountPointPaths`). */
 export async function dropSandboxMountPointLines(lines: readonly string[], repoRoot: string): Promise<string[]> {
   const drop = new Set(await sandboxMountPointPaths(lines.join('\n'), repoRoot));
-  return lines.filter((line) => !(line.startsWith('?? ') && drop.has(line.slice(3).trim())));
+  // Decode with the same parser sandboxMountPointPaths uses, so a quoted or escaped path still matches.
+  return lines.filter((line) => !(line.startsWith('?? ') && drop.has(parsePorcelainStatusPaths(line)[0] ?? '')));
 }
 
 async function checkUncommittedChanges(workspacePath: string): Promise<string[]> {

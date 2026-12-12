@@ -139,7 +139,9 @@ export async function autoCommitWorkspaceChangesBeforeSync(
       if (error?.code !== 1) return { success: false, committed: false, reason: `Failed to scan for conflict markers: ${error.message}` };
     }
 
-    const { stdout: statusOut } = await run('git status --porcelain');
+    // -uall: list untracked files individually, so a mount point inside an otherwise-untracked
+    // directory is still classified instead of collapsing into one `?? dir/` line (PAN-6162).
+    const { stdout: statusOut } = await run('git status --porcelain -uall');
     if (!statusOut.trim()) return { success: true, committed: false, reason: 'no uncommitted changes' };
     // PAN-6162: an isolated agent's open sandbox command leaves empty read-only mount points; never commit them.
     const mountPoints = await sandboxMountPointPaths(statusOut, projectPath);
@@ -823,8 +825,11 @@ async function syncMainIntoRepo(
 
     const { stdout: postCommitStatus } = await run('git status --porcelain');
     if (postCommitStatus.trim()) {
+      // PAN-6162: a mount point the pre-sync commit just unstaged is still untracked here; never abort on it.
+      const mountPoints = new Set(await sandboxMountPointPaths(postCommitStatus, repoDir));
       const remainingNonExcluded = postCommitStatus.trim().split('\n')
-        .filter((line) => !isAutoCommitExcludedPath(parseStatusPath(line)));
+        .filter((line) => !isAutoCommitExcludedPath(parseStatusPath(line)))
+        .filter((line) => !mountPoints.has(parseStatusPath(line)));
       if (remainingNonExcluded.length > 0) {
         const message = 'Uncommitted changes remain after the pre-sync commit — aborting sync';
         console.error(`[sync-main] ${message}`);

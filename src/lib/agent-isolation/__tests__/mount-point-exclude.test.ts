@@ -7,7 +7,7 @@
  * repo with one linked worktree and an isolated global git config.
  */
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -127,6 +127,21 @@ describe('ensureSandboxMountPointExclude', () => {
     expect(porcelain).toContain('README.md');
     expect(porcelain).toContain('src/new.ts');
   });
+
+  it('keeps hiding placeholders still on disk when the block is rewritten on relaunch (PAN-6162)', async () => {
+    await ensureSandboxMountPointExclude(wt, [], 'linux');
+    for (const name of CLAUDE_SANDBOX_MANDATORY_DENY_NAMES) {
+      const path = join(wt, name);
+      writeFileSync(path, '');
+      chmodSync(path, 0o444);
+    }
+
+    const result = await ensureSandboxMountPointExclude(wt, [], 'linux');
+
+    expect(result.status).toBe('unchanged');
+    for (const name of CLAUDE_SANDBOX_MANDATORY_DENY_NAMES) expect(await readExcludeBlock(wt, 'isolation')).toContain(`/${name}`);
+    expect(git(wt, 'status', '--porcelain', '-uall')).toBe('');
+  });
 });
 
 describe('clearSandboxMountPointExclude', () => {
@@ -158,5 +173,19 @@ describe('clearSandboxMountPointExclude', () => {
     const outside = mkdtempSync(join(scratch, 'not-a-repo-'));
     const skipped = await clearSandboxMountPointExclude(outside, { liveRoots: async () => [] });
     expect(skipped).toEqual({ status: 'skipped' });
+  });
+
+  it('keeps the block when a live root\'s cwd resolves to the workspace through a symlink (PAN-6162)', async () => {
+    await setExcludeBlock(wt, 'isolation', ['/.bashrc']);
+    const linked = join(scratch, 'wt-link');
+    symlinkSync(wt, linked);
+
+    const result = await clearSandboxMountPointExclude(linked, {
+      liveRoots: async () => [{ agentId: 'agent-1', pid: 123, startTime: '1' }],
+      procCwd: async () => wt,
+    });
+
+    expect(result.status).toBe('kept-live');
+    expect(await readExcludeBlock(wt, 'isolation')).toEqual(['/.bashrc']);
   });
 });

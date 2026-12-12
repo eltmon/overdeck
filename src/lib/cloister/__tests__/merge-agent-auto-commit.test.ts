@@ -90,6 +90,19 @@ describe('sync-main pre-commit safety', () => {
     expect(git(root, 'status', '--porcelain')).toContain('?? .newname');
   });
 
+  it('leaves a mount-point placeholder untracked even inside a wholly untracked directory (PAN-6162)', async () => {
+    await setExcludeBlock(root, 'isolation', []);
+    mkdirSync(join(root, '.newdir'));
+    writeFileSync(join(root, '.newdir', 'deny'), '');
+    chmodSync(join(root, '.newdir', 'deny'), 0o444);
+
+    const result = await autoCommitWorkspaceChangesBeforeSync(root);
+
+    expect(result).toMatchObject({ success: true, committed: false, reason: 'only excluded/ignored changes remain' });
+    expect(git(root, 'log', '--oneline', '-1')).not.toContain('pre-sync');
+    expect(git(root, 'status', '--porcelain', '-uall')).toBe('?? .newdir/deny');
+  });
+
   describe('in a reviewed workspace (PAN-5814)', () => {
     const continueFile = join('.pan', 'continues', 'PAN-1.xbrief.json');
 
