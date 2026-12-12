@@ -29,7 +29,7 @@
  * while every agent pane has it blanked. Credential values never appear in messages.
  */
 import { execFile } from 'node:child_process';
-import { access, readFile, stat } from 'node:fs/promises';
+import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -288,5 +288,55 @@ export async function readAntigravityAuthStatus(
   } catch (error) {
     if (error instanceof AntigravityCredentialError) return { ready: false, method: null };
     throw error;
+  }
+}
+
+/** The method and fallback a launch used (D12); never the credential's env or key value. */
+export interface AntigravityLaunchCredential {
+  readonly method: AntigravityAuthMethod;
+  readonly fallback: { readonly reason: 'not-signed-in' | 'keyring-unavailable' } | null;
+  readonly resolvedAt: string;
+}
+
+/** `<OVERDECK_HOME>/agents/<agentId>/antigravity-credential.json` (D12). */
+export function antigravityLaunchCredentialPath(agentId: string, overdeckHome = getOverdeckHome()): string {
+  return join(overdeckHome, 'agents', agentId, 'antigravity-credential.json');
+}
+
+/** Never throws: a failed write is logged and the launch goes on. Holds no credential value. */
+export async function writeAntigravityLaunchCredential(
+  agentId: string,
+  credential: AntigravityCredential,
+  overdeckHome?: string,
+): Promise<void> {
+  const path = antigravityLaunchCredentialPath(agentId, overdeckHome);
+  const record: AntigravityLaunchCredential = {
+    method: credential.method,
+    fallback: credential.fallback ?? null,
+    resolvedAt: new Date().toISOString(),
+  };
+  try {
+    await mkdir(join(path, '..'), { recursive: true });
+    await writeFile(path, JSON.stringify(record), { mode: 0o600 });
+  } catch (error) {
+    console.warn('[antigravity] failed to write launch credential record:', error instanceof Error ? error.message : String(error));
+  }
+}
+
+const ANTIGRAVITY_AUTH_METHOD_SET: ReadonlySet<string> = new Set(ANTIGRAVITY_AUTH_METHODS);
+
+/** `null` when the record is missing, unparseable, or names an unknown method. */
+export async function readAntigravityLaunchCredential(agentId: string, overdeckHome?: string): Promise<AntigravityLaunchCredential | null> {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(antigravityLaunchCredentialPath(agentId, overdeckHome), 'utf8'));
+    if (!parsed || typeof parsed !== 'object') return null;
+    const { method, fallback, resolvedAt } = parsed as Record<string, unknown>;
+    if (typeof method !== 'string' || !ANTIGRAVITY_AUTH_METHOD_SET.has(method)) return null;
+    if (typeof resolvedAt !== 'string') return null;
+    const reason = fallback && typeof fallback === 'object' ? (fallback as { reason?: unknown }).reason : undefined;
+    const validFallback = reason === 'not-signed-in' || reason === 'keyring-unavailable' ? { reason } : null;
+    return { method: method as AntigravityAuthMethod, fallback: validFallback, resolvedAt };
+  } catch {
+    return null;
   }
 }

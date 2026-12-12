@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,14 +29,18 @@ import {
   AntigravityCredentialError,
   antigravityGeminiDir,
   antigravityKeyringUnavailableMessage,
+  antigravityLaunchCredentialPath,
   type AgyKeyringMarker,
+  type AntigravityCredential,
   checkAgySignIn,
   invalidateAgySignInCache,
   readAgyKeyringMarker,
   readAntigravityAuthStatus,
+  readAntigravityLaunchCredential,
   resetAgySignInCacheForTests,
   resolveAntigravityCredential,
   withAgyCliLock,
+  writeAntigravityLaunchCredential,
   type AntigravityAuthDeps,
 } from '../../../src/lib/antigravity-auth.js';
 import type { AntigravityAuthSetting } from '../../../src/lib/config-yaml/schema.js';
@@ -540,3 +544,43 @@ describe('withAgyCliLock (PAN-6468 D13)', () => {
     expect(order).toEqual(['start-1', 'start-2']);
   });
 });
+
+describe('writeAntigravityLaunchCredential / readAntigravityLaunchCredential (PAN-6468 D12)', () => {
+  const AGENT_ID = 'conv-1';
+  const CREDENTIAL: AntigravityCredential = {
+    method: 'gemini-api-key',
+    env: { GEMINI_API_KEY: 'test-gemini-key' },
+    source: 'settings',
+    fallback: { reason: 'keyring-unavailable' },
+  };
+
+  it('writes exactly method, fallback and resolvedAt, and the reader returns the same record (ac1)', async () => {
+    await writeAntigravityLaunchCredential(AGENT_ID, CREDENTIAL, root);
+    const path = antigravityLaunchCredentialPath(AGENT_ID, root);
+    const raw: unknown = JSON.parse(await readFile(path, 'utf8'));
+    expect(Object.keys(raw as Record<string, unknown>).sort()).toEqual(['fallback', 'method', 'resolvedAt']);
+    expect(raw).toMatchObject({ method: 'gemini-api-key', fallback: { reason: 'keyring-unavailable' } });
+    expect(JSON.stringify(raw)).not.toContain('test-gemini-key');
+
+    const record = await readAntigravityLaunchCredential(AGENT_ID, root);
+    expect(record).toEqual(raw);
+  });
+
+  it('is null for a missing or unparseable record file (ac2)', async () => {
+    expect(await readAntigravityLaunchCredential('no-such-agent', root)).toBeNull();
+    const path = antigravityLaunchCredentialPath('bad-json-agent', root);
+    await mkdir(dirnameOf(path), { recursive: true });
+    await writeFile(path, '{not json');
+    expect(await readAntigravityLaunchCredential('bad-json-agent', root)).toBeNull();
+  });
+
+  it('never throws when the write fails (a path segment is a plain file, not a directory)', async () => {
+    const blockedHome = join(root, 'blocked-home');
+    await writeFile(blockedHome, 'not a directory');
+    await expect(writeAntigravityLaunchCredential(AGENT_ID, CREDENTIAL, blockedHome)).resolves.toBeUndefined();
+  });
+});
+
+function dirnameOf(path: string): string {
+  return path.slice(0, path.lastIndexOf('/'));
+}
