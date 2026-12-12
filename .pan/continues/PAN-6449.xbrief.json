@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6449",
   "created": "2026-12-12T08:26:39.465Z",
-  "updated": "2026-12-12T09:11:13.665Z",
+  "updated": "2026-12-12T09:11:32.322Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "wake-host-ui.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T09:11:13.664Z"
+    },
+    "cli-up-ui": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T09:11:32.322Z"
     }
   }
 }
