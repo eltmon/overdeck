@@ -792,6 +792,19 @@ export const PipelineVerificationFailedEvent = Schema.Struct({
 })
 export type PipelineVerificationFailedEvent = typeof PipelineVerificationFailedEvent.Type
 
+/** A pipeline-journal entry projected into the event stream (server-only; never broadcast to the dashboard, PAN-6439). */
+export const PipelineJournalEvent = Schema.Struct({
+  type: Schema.Literal("pipeline.journal"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({
+    issueId: IssueId,
+    workspaceId: Schema.optional(Schema.String),
+    entry: Schema.Unknown,
+  }),
+})
+export type PipelineJournalEvent = typeof PipelineJournalEvent.Type
+
 /** New — issue lifecycle transition (single source: IssueLifecycle.transitionTo).
  * `state` stays an open string so new server-side lifecycle states can never
  * poison the domain-event stream (the failure mode behind this event's addition). */
@@ -1674,6 +1687,7 @@ export const DomainEvent = Schema.Union([
   PipelineTestCompletedEvent,
   PipelineVerificationStartedEvent,
   PipelineVerificationFailedEvent,
+  PipelineJournalEvent,
   IssueTransitionedEvent,
   OperatorInterventionEvent,
   LinearMcpAuthRequiredEvent,
