@@ -9,7 +9,8 @@
  * who made them (project-changes.ts).
  *
  * Results are cached for 30 s while the transcript size and mtime and `HEAD`
- * are unchanged (A-D15). Every full computation also writes the totals map
+ * are unchanged (A-D15). A warm read reads `HEAD` from disk and runs no git
+ * process (PAN-6185). Every full computation also writes the totals map
  * that backs `changeTotals` on list rows.
  *
  * This module never imports conversation-reads.ts (A-D2): callers pass
@@ -27,11 +28,11 @@ import type {
 } from '@overdeck/contracts';
 
 import { pendingTurnEnd, turnSnapshotGeneration } from '../conversations/turn-snapshots.js';
-import { listCommitFilesAt } from '../git/attributed-commits.js';
+import { listCommitFilesBatch } from '../git/attributed-commits.js';
 import { localDayStartIso } from '../costs/request-digest.js';
 import { listProjectsAsync } from '../projects.js';
 import { listConversationCommits, listLocalShas } from './conversation-change-commits.js';
-import { readRepoState } from './conversation-change-repo-state.js';
+import { readRepoHeadFast, readRepoState } from './conversation-change-repo-state.js';
 import { listUncommittedFiles } from './conversation-change-uncommitted.js';
 import { conversationTurnEvidence } from './conversation-turn-evidence.js';
 import {
@@ -184,15 +185,18 @@ async function fullResult(
   await pendingTurnEnd(conv.tmuxSession)?.catch(() => undefined);
   const sessionFile = await deps.resolveSessionFile(conv);
   const stamp = await fileStamp(sessionFile);
-  // One shared per-repo read (PAN-5812 FR-3), never older than the transcript.
-  const state = await readRepoState(repoRoot, { notBefore: stamp.mtimeMs });
-  const { head } = state;
   const snapshots = turnSnapshotGeneration(conv.tmuxSession);
   const now = deps.now();
   const cached = cache.get(conv.name);
-  if (cached && cached.size === stamp.size && cached.mtimeMs === stamp.mtimeMs && cached.head === head && cached.snapshots === snapshots && now - cached.at < CACHE_TTL_MS) {
-    return cached;
-  }
+  const fresh = (entry: CacheEntry | undefined, head: string | null): entry is CacheEntry =>
+    entry !== undefined && head !== null && entry.size === stamp.size && entry.mtimeMs === stamp.mtimeMs
+      && entry.head === head && entry.snapshots === snapshots && now - entry.at < CACHE_TTL_MS;
+  // A warm read answers from the cache with no git process: HEAD is read from disk (PAN-6185).
+  if (cached && fresh(cached, await readRepoHeadFast(repoRoot))) return cached;
+  // One shared per-repo read (PAN-5812 FR-3), never older than the transcript.
+  const state = await readRepoState(repoRoot, { notBefore: stamp.mtimeMs });
+  const { head } = state;
+  if (fresh(cached, head)) return cached;
 
   const parsed = sessionFile && stamp.size >= 0
     ? await deps.getCachedMessages(sessionFile, false).catch(() => null)
@@ -263,9 +267,12 @@ async function mainResult(conv: Conversation, repoRoot: string, entry: CacheEntr
   if (cached && cached.head === entry.head && now - cached.at < CACHE_TTL_MS) return cached.body;
 
   const own = new Map(entry.body.commits.map((c) => [c.sha, c]));
-  const local = await listLocalShas(repoRoot);
+  const local = await listLocalShas(repoRoot, entry.head);
+  const branchCommits = await listBranchCommits(repoRoot, 'HEAD', localDayStartIso(now), MAIN_MAX_COMMITS);
+  // Every commit's files from one diff-tree, shared across worktrees (PAN-6185).
+  const filesBySha = await listCommitFilesBatch(repoRoot, branchCommits.map((c) => c.sha));
   const commits: ChangeCommit[] = [];
-  for (const commit of await listBranchCommits(repoRoot, 'HEAD', localDayStartIso(now), MAIN_MAX_COMMITS)) {
+  for (const commit of branchCommits) {
     const toolOutputOnly = entry.toolOutputOnly.has(commit.sha);
     const isThisConversation =
       own.has(commit.sha) ||
@@ -278,7 +285,7 @@ async function mainResult(conv: Conversation, repoRoot: string, entry: CacheEntr
       authoredAt: commit.authoredAt,
       pushed: local.hasUpstream && !local.shas.has(commit.sha),
       attribution: toolOutputOnly ? 'tool-output' : 'trailer',
-      files: await listCommitFilesAt(repoRoot, commit.sha),
+      files: filesBySha.get(commit.sha) ?? [],
       ...(turnId ? { turnId } : {}),
       by: toolOutputOnly
         ? { kind: 'conversation', id: conv.name, title: conv.title ?? conv.name, isThisConversation: true }
