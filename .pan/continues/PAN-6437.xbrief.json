@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6437",
   "created": "2026-12-12T10:51:45.070Z",
-  "updated": "2026-12-12T11:29:17.324Z",
+  "updated": "2026-12-12T11:29:18.561Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -250,6 +250,11 @@
     "cost-archive-key-index.ac6": {
       "status": "completed",
       "doneAt": "2026-12-12T11:29:17.324Z"
+    },
+    "cost-archive-live-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6437",
+      "claimedAt": "2026-12-12T11:29:18.561Z"
     }
   }
 }
