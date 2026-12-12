@@ -4,17 +4,17 @@
     "created": "2026-12-12T01:09:47Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6435: Browser engine refuses to start when the machine is busy: remove the CPU and memory launch gate",
-    "updated": "2026-12-12T01:18:32.892Z"
+    "updated": "2026-12-12T01:20:08.530Z"
   },
   "plan": {
     "id": "pan-6435",
     "title": "Browser engine refuses to start when the machine is busy: remove the CPU and memory launch gate",
-    "status": "proposed",
+    "status": "running",
     "uid": "6908f792-a964-4ff1-a9b5-72dfd0c376a5",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T01:09:47Z",
-    "updated": "2026-12-12T01:18:32.892Z",
+    "updated": "2026-12-12T01:20:08.530Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6435",
@@ -552,5 +552,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }

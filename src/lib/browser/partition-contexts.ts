@@ -2,8 +2,8 @@
  * The browser host's partition bookkeeping (PAN-6047 WI-8, WI-9c, PRD §5.7). A partition is the
  * pair (profile, execution host): one Chromium process each. This module keeps the open context
  * of each partition and the reverse, the contexts the host closed on purpose (PAN-6044 D-4),
- * opens a partition with its profile's remembered permission grants, gates a cold partition's
- * launch on headroom (NFR-3), runs the idle-close lifecycle and handles a context's close.
+ * opens a partition with its profile's remembered permission grants, runs the idle-close
+ * lifecycle and handles a context's close.
  *
  * D-4: a close the host asked for, or an unexpected close of any partition but the local default
  * one, unloads only that partition's tabs. An unexpected close of the local default partition is an
@@ -17,7 +17,6 @@
 import { LOCAL_BROWSER_EXECUTION_HOST, type BrowserExecutionHost, type BrowserTabSnapshot } from '@overdeck/contracts';
 import type { BrowserContext } from 'playwright-core';
 
-import { assertLaunchHeadroom } from './engine.js';
 import type { ServerTab } from './host-types.js';
 import { createPartitionLifecycle } from './partition-lifecycle.js';
 import type { BrowserContextsPool, ServerBrowserDeps } from './server-browser-deps.js';
@@ -58,7 +57,7 @@ export interface PartitionContexts {
     readonly dispose: () => void;
   };
   readonly openContext: (contexts: BrowserContextsPool, profileId: string, host?: BrowserExecutionHost) => Promise<BrowserContext>;
-  /** `openContext` after the headroom gate: a cold partition is a Chromium launch (NFR-3). */
+  /** `openContext` for a partition; a cold partition is a Chromium launch, never gated on load (PAN-6435). */
   readonly openPartition: (contexts: BrowserContextsPool, profileId: string, force: boolean, host?: BrowserExecutionHost) => Promise<BrowserContext>;
   /** The profile's open local partition context, or null. */
   readonly openedContext: (profileId: string) => BrowserContext | null;
@@ -146,9 +145,6 @@ export function createPartitionContexts(deps: PartitionContextsDeps): PartitionC
     force: boolean,
     host: BrowserExecutionHost = LOCAL_BROWSER_EXECUTION_HOST,
   ) => {
-    if (!partitionContexts.has(partitionId(profileId, host))) {
-      await assertLaunchHeadroom({ force }, deps.host.engineDeps(deps.host.readConfig()));
-    }
     return openContext(contexts, profileId, host);
   };
 

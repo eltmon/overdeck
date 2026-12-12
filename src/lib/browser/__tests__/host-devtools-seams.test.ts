@@ -9,7 +9,7 @@ import type { BrowserContextsPool } from '../server-browser-deps.js';
 
 // PAN-6049 WI-4: the DevTools reader page seam.
 
-function setup(headroom: () => Promise<void>) {
+function setup(failure?: BrowserEngineError) {
   const order: string[] = [];
   const page = { name: 'reader' } as unknown as Page;
   const scratchPage = vi.fn(async (_options?: { readonly javaScriptEnabled?: boolean }) => {
@@ -19,36 +19,29 @@ function setup(headroom: () => Promise<void>) {
   const pool = { scratchPage } as unknown as BrowserContextsPool;
   const ensureEngine = vi.fn(async (_force: boolean) => {
     order.push('ensureEngine');
+    if (failure) throw failure;
     return pool;
   });
-  const seams = makeDevToolsSeams({
-    ensureEngine,
-    headroom: async () => {
-      order.push('headroom');
-      await headroom();
-    },
-  });
+  const seams = makeDevToolsSeams({ ensureEngine });
   return { seams, scratchPage, ensureEngine, order, page };
 }
 
 describe('makeDevToolsSeams', () => {
-  it('checks headroom before opening a JavaScript-disabled scratch page', async () => {
-    const env = setup(async () => undefined);
+  it('opens a JavaScript-disabled scratch page through the engine', async () => {
+    const env = setup();
     const page = await Effect.runPromise(env.seams.devToolsReaderPage);
     expect(page).toBe(env.page);
-    expect(env.order).toEqual(['headroom', 'ensureEngine', 'scratchPage']);
-    expect(env.ensureEngine).toHaveBeenCalledWith(false);
+    expect(env.order).toEqual(['ensureEngine', 'scratchPage']);
     expect(env.scratchPage).toHaveBeenCalledWith({ javaScriptEnabled: false });
   });
 
-  it('fails with the engine error and never opens a page when headroom refuses', async () => {
-    const env = setup(async () => {
-      throw new BrowserEngineError({ ok: false, reason: 'resource_pressure', message: 'memory is under hard pressure', fixCommand: null });
-    });
+  it('fails with the engine error and never opens a page when the engine cannot start', async () => {
+    const env = setup(
+      new BrowserEngineError({ ok: false, reason: 'launch_failed', message: 'Chromium failed to start: boom', fixCommand: null }),
+    );
     const error = await Effect.runPromise(Effect.flip(env.seams.devToolsReaderPage));
     expect(error).toBeInstanceOf(BrowserUnavailableError);
-    expect(error).toMatchObject({ reason: 'resource_pressure', detail: 'memory is under hard pressure' });
+    expect(error).toMatchObject({ reason: 'launch_failed', detail: 'Chromium failed to start: boom' });
     expect(env.scratchPage).not.toHaveBeenCalled();
-    expect(env.ensureEngine).not.toHaveBeenCalled();
   });
 });

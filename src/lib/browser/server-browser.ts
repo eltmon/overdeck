@@ -35,7 +35,6 @@ import { Context, Effect, Layer, type Scope, Stream } from 'effect';
 
 import { parseIssueId } from '../issue-id.js';
 import {
-  assertLaunchHeadroom,
   BrowserEngineError,
   classifyLaunchFailure,
   resolveEngine,
@@ -283,8 +282,6 @@ export const make = (deps: ServerBrowserDeps) =>
           if (refused) throw new BrowserEngineError(refused);
           lockHeld = true;
         }
-        // A cold launch is the expensive step; opening a tab in a running engine is never gated.
-        await assertLaunchHeadroom({ force }, engineDeps);
         const contexts = deps.createContexts({
           profilesDir: deps.profilesDir(),
           executable: async () => resolved.executablePath,
@@ -966,7 +963,7 @@ export const make = (deps: ServerBrowserDeps) =>
       viewerCounts: makeViewerCounts(tabs),
       adjustTab: makeAdjustTab(attempt, loadTab, internals),
       events: manager.events,
-      ...makeDevToolsSeams({ ensureEngine, headroom: () => assertLaunchHeadroom({ force: false }, deps.engineDeps(deps.readConfig())) }),
+      ...makeDevToolsSeams({ ensureEngine }),
       // PAN-6044 seams (host-site-seams.ts).
       ...makeSiteSeams({
         tabs,
