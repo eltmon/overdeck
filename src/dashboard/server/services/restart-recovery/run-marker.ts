@@ -13,6 +13,11 @@
  * never do, so `stampDashboardRunCleanExit` is a no-op in them. The heartbeat
  * stops for good once the file names a newer dashboard (D-3).
  *
+ * The stamp also records `cleanExitCause` (PAN-6465): `operator` when
+ * `<OVERDECK_HOME>/dashboard-stop-intent.json` covers this run (a stop door
+ * SIGTERMed it), `signal` otherwise, such as an OS shutdown. It is read
+ * synchronously at stamp time, like the marker itself.
+ *
  * Writes are a per-process temp file, then a rename, like the shutdown record.
  *
  * The clean stamp is synchronous on purpose. Effect's `NodeRuntime.runMain`
@@ -34,6 +39,7 @@ import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { getOverdeckHome } from '../../../../lib/paths.js';
+import { dashboardStopIntentPath, parseDashboardStopIntent, stopIntentCoversRun } from '../../../../lib/dashboard-stop-intent.js';
 
 export const RUN_MARKER_HEARTBEAT_MS = 60_000;
 /** Host boot times closer than this are the same boot (uptime rounding, clock steps). */
@@ -43,6 +49,9 @@ export const CLEAN_EXIT_REBOOT_GAP_MS = 10 * 60_000;
 /** A run without a clean stamp died at most one heartbeat after its last `aliveAt`. */
 export const ACTIVITY_SLACK_MS = RUN_MARKER_HEARTBEAT_MS + 30_000;
 
+/** Why the run ended (PAN-6465). */
+export type CleanExitCause = 'operator' | 'signal';
+
 export interface DashboardRunMarker {
   version: 1;
   pid: number;
@@ -50,6 +59,8 @@ export interface DashboardRunMarker {
   hostBootAt: string;
   aliveAt: string;
   cleanExitAt: string | null;
+  /** Absent on markers written before PAN-6465, and before a stamp. */
+  cleanExitCause?: CleanExitCause;
 }
 
 export type PreviousRunVerdict =
@@ -70,6 +81,8 @@ export interface RunMarkerDeps {
   clearInterval: (handle: unknown) => void;
   /** Register a one-shot stop-signal listener; returns its removal. Tests pass a no-op. */
   onStopSignal: (signal: NodeJS.Signals, listener: () => void) => () => void;
+  /** The stop-intent file's path (PAN-6465); read with the stamp's own `readFileSync`. */
+  stopIntentPath: () => string;
 }
 
 const STOP_SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT', 'SIGHUP'];
@@ -121,6 +134,7 @@ const defaultDeps: RunMarkerDeps = {
   },
   clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
   onStopSignal,
+  stopIntentPath: dashboardStopIntentPath,
 };
 
 function isIsoTime(value: unknown): value is string {
@@ -141,7 +155,7 @@ export function parseRunMarker(text: string): DashboardRunMarker | null {
   if (!isIsoTime(m['startedAt']) || !isIsoTime(m['hostBootAt']) || !isIsoTime(m['aliveAt'])) return null;
   const cleanExitAt = m['cleanExitAt'];
   if (cleanExitAt !== null && !isIsoTime(cleanExitAt)) return null;
-  return {
+  const result: DashboardRunMarker = {
     version: 1,
     pid: m['pid'],
     startedAt: m['startedAt'],
@@ -149,6 +163,9 @@ export function parseRunMarker(text: string): DashboardRunMarker | null {
     aliveAt: m['aliveAt'],
     cleanExitAt,
   };
+  const cause = m['cleanExitCause'];
+  if (cleanExitAt !== null && (cause === 'operator' || cause === 'signal')) result.cleanExitCause = cause;
+  return result;
 }
 
 /**
@@ -217,6 +234,16 @@ function stopHeartbeat(): void {
   if (heartbeat !== null) {
     activeDeps.clearInterval(heartbeat);
     heartbeat = null;
+  }
+}
+
+/** `operator` when a stop door's intent covers this run (PAN-6465), else `signal`. Never throws. */
+function readCleanExitCause(deps: RunMarkerDeps, startedAtMs: number, nowMs: number): CleanExitCause {
+  try {
+    const intent = parseDashboardStopIntent(deps.readFileSync(deps.stopIntentPath()));
+    return stopIntentCoversRun(intent, { startedAtMs, nowMs }) ? 'operator' : 'signal';
+  } catch {
+    return 'signal';
   }
 }
 
@@ -314,7 +341,12 @@ export function stampDashboardRunCleanExit(): void {
       onDisk = null;
     }
     if (!onDisk || onDisk.pid !== owned.pid || onDisk.startedAt !== owned.startedAt) return;
-    const stamped: DashboardRunMarker = { ...onDisk, cleanExitAt: new Date(deps.now()).toISOString() };
+    const nowMs = deps.now();
+    const stamped: DashboardRunMarker = {
+      ...onDisk,
+      cleanExitAt: new Date(nowMs).toISOString(),
+      cleanExitCause: readCleanExitCause(deps, Date.parse(owned.startedAt), nowMs),
+    };
     deps.writeFileAtomicSync(deps.path(), serialize(stamped));
     ownedMarker = stamped;
   } catch (error) {

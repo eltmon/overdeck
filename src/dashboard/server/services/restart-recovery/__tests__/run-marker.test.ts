@@ -98,10 +98,23 @@ describe('parseRunMarker', () => {
     expect(parseRunMarker(JSON.stringify({ ...marker(), aliveAt: 'later' }))).toBeNull();
     expect(parseRunMarker(JSON.stringify(marker()))).toEqual(marker());
   });
+
+  it('handles cleanExitCause (PAN-6465): a legacy marker without it equals itself, a stamped cause round-trips, and a bogus cause is dropped', () => {
+    expect(parseRunMarker(JSON.stringify(marker()))).toEqual(marker());
+
+    const withCause = marker({ cleanExitAt: iso(BOOT + 2 * HOUR), cleanExitCause: 'signal' });
+    expect(parseRunMarker(JSON.stringify(withCause))).toEqual(withCause);
+
+    const bogus = { ...marker({ cleanExitAt: iso(BOOT + 2 * HOUR) }), cleanExitCause: 'bogus' };
+    const parsed = parseRunMarker(JSON.stringify(bogus));
+    expect(parsed).not.toBeNull();
+    expect(parsed).toEqual(marker({ cleanExitAt: iso(BOOT + 2 * HOUR) }));
+  });
 });
 
 describe('startDashboardRunMarker and the heartbeat', () => {
   const PATH = '/fake-home/dashboard-run.json';
+  const STOP_INTENT_PATH = '/fake-home/dashboard-stop-intent.json';
   let files: Map<string, string>;
   let now: number;
   let writes: number;
@@ -137,8 +150,16 @@ describe('startDashboardRunMarker and the heartbeat', () => {
         signals.set(signal, listener);
         return () => signals.delete(signal);
       },
+      stopIntentPath: () => STOP_INTENT_PATH,
       ...overrides,
     };
+  }
+
+  function setStopIntent(requestedAtMs: number): void {
+    files.set(
+      STOP_INTENT_PATH,
+      JSON.stringify({ version: 1, requestedAt: iso(requestedAtMs), requesterPid: 1, targetPids: [1] }),
+    );
   }
 
   const onDisk = (): DashboardRunMarker => parseRunMarker(files.get(PATH) ?? '') as DashboardRunMarker;
@@ -264,6 +285,51 @@ describe('startDashboardRunMarker and the heartbeat', () => {
     });
     failing = true;
     expect(() => stampDashboardRunCleanExit()).not.toThrow();
+  });
+
+  describe('stampDashboardRunCleanExit records cleanExitCause (PAN-6465)', () => {
+    it('is signal with no intent file', async () => {
+      await startDashboardRunMarker(deps());
+      now += 30_000;
+      stampDashboardRunCleanExit();
+      expect(onDisk().cleanExitCause).toBe('signal');
+    });
+
+    it('is operator for an intent written 2 s before the stamp, after the run started', async () => {
+      await startDashboardRunMarker(deps());
+      const startedMs = Date.parse(onDisk().startedAt);
+      now += 10_000;
+      setStopIntent(now - 2_000);
+      stampDashboardRunCleanExit();
+      expect(Date.parse(onDisk().startedAt)).toBe(startedMs);
+      expect(onDisk().cleanExitCause).toBe('operator');
+    });
+
+    it('is signal for an intent written before the run started', async () => {
+      await startDashboardRunMarker(deps());
+      const startedMs = Date.parse(onDisk().startedAt);
+      setStopIntent(startedMs - 1_000);
+      now += 2_000;
+      stampDashboardRunCleanExit();
+      expect(onDisk().cleanExitCause).toBe('signal');
+    });
+
+    it('is signal for a 61 s old intent and for a malformed intent', async () => {
+      await startDashboardRunMarker(deps());
+      now += 10_000;
+      setStopIntent(now - 61_000);
+      stampDashboardRunCleanExit();
+      expect(onDisk().cleanExitCause).toBe('signal');
+
+      _resetRunMarkerForTests();
+      files.delete(PATH);
+      now += 1_000;
+      await startDashboardRunMarker(deps());
+      files.set(STOP_INTENT_PATH, 'not json');
+      now += 1_000;
+      stampDashboardRunCleanExit();
+      expect(onDisk().cleanExitCause).toBe('signal');
+    });
   });
 });
 
