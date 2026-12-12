@@ -4,17 +4,17 @@
     "created": "2026-12-12T21:22:39Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6467: Open tab's conversation feed stops updating after a dashboard reload",
-    "updated": "2026-12-12T21:35:19.094Z"
+    "updated": "2026-12-12T21:39:35.511Z"
   },
   "plan": {
     "id": "pan-6467",
     "title": "Open tab's conversation feed stops updating after a dashboard reload",
-    "status": "proposed",
+    "status": "running",
     "uid": "ed241a20-a20f-4bf9-b5d6-310ddeb70d97",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T21:22:39Z",
-    "updated": "2026-12-12T21:35:19.094Z",
+    "updated": "2026-12-12T21:39:35.511Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6467",
@@ -468,5 +468,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
