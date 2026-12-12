@@ -4,17 +4,17 @@
     "created": "2026-12-12T21:10:01Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5685: Agent pane detection reads tmux only, so Herdr agents' pane menus go undetected",
-    "updated": "2026-12-12T21:21:12.241Z"
+    "updated": "2026-12-12T21:21:47.003Z"
   },
   "plan": {
     "id": "pan-5685",
     "title": "Agent pane detection reads tmux only, so Herdr agents' pane menus go undetected",
-    "status": "proposed",
+    "status": "running",
     "uid": "3db503b5-b615-4128-8f3d-b8fdf9e1fa09",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T21:10:01Z",
-    "updated": "2026-12-12T21:21:12.241Z",
+    "updated": "2026-12-12T21:21:47.003Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5685",
@@ -515,5 +515,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
