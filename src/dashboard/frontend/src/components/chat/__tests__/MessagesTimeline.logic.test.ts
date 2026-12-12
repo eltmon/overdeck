@@ -285,6 +285,36 @@ describe('deriveMessagesTimelineRows', () => {
     expect(rows.map((r) => r.kind)).toEqual(['work', 'compact-boundary', 'work']);
     expect((rows[0] as { groupedEntries: WorkLogEntry[] }).groupedEntries.map((e) => e.id)).toEqual(['w1']);
   });
+
+  // PAN-6445: a streaming delta keeps every unchanged object, so its row keeps its identity.
+  describe('row identity across streaming deltas', () => {
+    const boundaries = [{ id: 'b1', timestamp: '2024-01-01T00:00:03Z' }];
+    const u1 = msg({ id: 'u1', role: 'user', createdAt: '2024-01-01T00:00:00Z', text: 'go' });
+    const a1 = msg({ id: 'a1', role: 'assistant', createdAt: '2024-01-01T00:00:01Z', text: 'calling a tool' });
+    const w1 = work({ id: 'w1', createdAt: '2024-01-01T00:00:02.000Z' });
+    const w2 = work({ id: 'w2', createdAt: '2024-01-01T00:00:02.500Z' });
+    const a2 = msg({ id: 'a2', role: 'assistant', createdAt: '2024-01-01T00:00:04Z', text: 'partial' });
+
+    it('reuses unchanged row objects across streaming deltas', () => {
+      const before = deriveMessagesTimelineRows(deriveTimelineEntries([u1, a1, a2], [w1, w2]), true, boundaries);
+      const a2Next = { ...a2, text: 'partial, then more' };
+      const after = deriveMessagesTimelineRows(deriveTimelineEntries([u1, a1, a2Next], [w1, w2]), true, boundaries);
+
+      expect(before.map((r) => r.kind)).toEqual(['message', 'message', 'work', 'compact-boundary', 'message', 'working']);
+      for (let idx = 0; idx < 4; idx += 1) expect(after[idx]).toBe(before[idx]);
+      expect(after[4]).not.toBe(before[4]);
+      expect(after[4]).toMatchObject({ kind: 'message', message: a2Next });
+    });
+
+    it('gives a work group that gained an entry a new row holding the added entry', () => {
+      const before = deriveMessagesTimelineRows(deriveTimelineEntries([u1], [w1]), true);
+      const after = deriveMessagesTimelineRows(deriveTimelineEntries([u1], [w1, w2]), true);
+
+      expect(after[0]).toBe(before[0]);
+      expect(after[1]).not.toBe(before[1]);
+      expect((after[1] as { groupedEntries: WorkLogEntry[] }).groupedEntries).toEqual([w1, w2]);
+    });
+  });
 });
 
 // ─── estimateMessagesTimelineRowHeight ────────────────────────────────────────
