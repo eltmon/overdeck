@@ -4,17 +4,17 @@
     "created": "2026-12-12T06:39:57Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6444: Frontend bundle splitting: cut 12.26 MB eager initial load by lazy-loading routes, Monaco, Excalidraw CSS, and overlays",
-    "updated": "2026-12-12T06:47:18.711Z"
+    "updated": "2026-12-12T06:48:25.960Z"
   },
   "plan": {
     "id": "pan-6444",
     "title": "Frontend bundle splitting: cut 12.26 MB eager initial load by lazy-loading routes, Monaco, Excalidraw CSS, and overlays",
-    "status": "proposed",
+    "status": "running",
     "uid": "53abb38c-fc23-4718-ac9a-088ac8616e53",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T06:39:57Z",
-    "updated": "2026-12-12T06:47:18.711Z",
+    "updated": "2026-12-12T06:48:25.960Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6444",
@@ -1058,5 +1058,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }

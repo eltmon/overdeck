@@ -355,28 +355,28 @@ describe('App conversation view routing', () => {
     }));
   });
 
-  it('defaults missing view state to conversation mode', () => {
+  it('defaults missing view state to conversation mode', async () => {
     renderApp();
-    expect(screen.getByTestId('view-mode')).toHaveTextContent('conversation');
+    expect(await screen.findByTestId('view-mode')).toHaveTextContent('conversation');
   });
 
-  it('restores terminal view from the URL on initial render', () => {
+  it('restores terminal view from the URL on initial render', async () => {
     window.history.replaceState(null, '', '/conv/77?view=terminal');
     renderApp();
-    expect(screen.getByTestId('view-mode')).toHaveTextContent('terminal');
+    expect(await screen.findByTestId('view-mode')).toHaveTextContent('terminal');
   });
 
-  it('does not strip terminal view from a direct deep link on initial render', () => {
+  it('does not strip terminal view from a direct deep link on initial render', async () => {
     window.history.replaceState(null, '', '/conv/77?view=terminal');
     renderApp();
     expect(window.location.pathname).toBe('/conv/77');
     expect(window.location.search).toBe('?view=terminal');
-    expect(screen.getByTestId('view-mode')).toHaveTextContent('terminal');
+    expect(await screen.findByTestId('view-mode')).toHaveTextContent('terminal');
   });
 
-  it('updates the current conversation URL when the view mode changes', () => {
+  it('updates the current conversation URL when the view mode changes', async () => {
     renderApp();
-    fireEvent.click(screen.getByText('Terminal'));
+    fireEvent.click(await screen.findByText('Terminal'));
     expect(window.location.pathname).toBe('/conv/77');
     expect(window.location.search).toBe('?view=terminal&views=77%3Aterminal');
 
@@ -385,11 +385,11 @@ describe('App conversation view routing', () => {
     expect(window.location.search).toBe('');
   });
 
-  it('restores a remembered terminal view when returning to a conversation', () => {
+  it('restores a remembered terminal view when returning to a conversation', async () => {
     window.history.replaceState(null, '', '/conv/161?views=77:terminal,161:terminal');
     renderApp();
 
-    expect(screen.getByTestId('view-mode')).toHaveTextContent('terminal');
+    expect(await screen.findByTestId('view-mode')).toHaveTextContent('terminal');
     expect(window.location.search).toBe('?views=77:terminal,161:terminal');
   });
 });
@@ -417,22 +417,22 @@ describe('App primary routing', () => {
     expect(screen.getByTestId('home-page')).toBeInTheDocument();
   });
 
-  it('renders PipelineView at /pipeline', () => {
+  it('renders PipelineView at /pipeline', async () => {
     window.history.replaceState(null, '', '/pipeline');
     renderApp();
-    expect(screen.getByTestId('pipeline-view')).toBeInTheDocument();
+    expect(await screen.findByTestId('pipeline-view')).toBeInTheDocument();
   });
 
-  it('restores the selected project from a command deck project URL', () => {
+  it('restores the selected project from a command deck project URL', async () => {
     window.history.replaceState(null, '', '/command-deck/overdeck');
     renderApp();
-    expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
+    expect(await screen.findByTestId('selected-project')).toHaveTextContent('overdeck');
   });
 
-  it('keeps route views mounted and visible while the server is unreachable', () => {
+  it('keeps route views mounted and visible while the server is unreachable', async () => {
     window.history.replaceState(null, '', '/command-deck/overdeck');
     renderApp();
-    expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
+    expect(await screen.findByTestId('selected-project')).toHaveTextContent('overdeck');
 
     act(() => {
       useConnectionState.setState({ hasSnapshot: true, serverReachable: false });
@@ -449,11 +449,11 @@ describe('App primary routing', () => {
     expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
   });
 
-  it('updates the URL when a command deck project is selected', () => {
+  it('updates the URL when a command deck project is selected', async () => {
     window.history.replaceState(null, '', '/command-deck');
     renderApp();
 
-    fireEvent.click(screen.getByText('Select overdeck'));
+    fireEvent.click(await screen.findByText('Select overdeck'));
 
     expect(window.location.pathname).toBe('/command-deck/overdeck');
     expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
@@ -467,7 +467,7 @@ describe('App primary routing', () => {
     expect(screen.getByTestId('home-page')).toBeInTheDocument();
   });
 
-  it('opens a left-column conversation in the deck from another route (PAN-5293 FR-3)', () => {
+  it('opens a left-column conversation in the deck from another route (PAN-5293 FR-3)', async () => {
     window.history.replaceState(null, '', '/flywheel');
     renderApp();
     expect(screen.queryByTestId('conv-id')).not.toBeInTheDocument();
@@ -475,18 +475,18 @@ describe('App primary routing', () => {
     fireEvent.click(screen.getByText('Left column conversation'));
 
     expect(window.location.pathname).toBe('/conv/42');
-    expect(screen.getByTestId('conv-id').textContent).toBe('42');
+    expect((await screen.findByTestId('conv-id')).textContent).toBe('42');
     expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
   });
 
-  it('clears a stale conversation route when a command deck project is selected', () => {
+  it('clears a stale conversation route when a command deck project is selected', async () => {
     // Regression: with a conversation route lingering in App state, remounting
     // CommandDeck re-applied it (its applied-marker ref dies with the component)
     // and flipped the deck back to the old conversation's project while the URL
     // kept the newly picked one.
     window.history.replaceState(null, '', '/conv/55');
     renderApp();
-    expect(screen.getByTestId('conv-id').textContent).toBe('55');
+    expect((await screen.findByTestId('conv-id')).textContent).toBe('55');
 
     fireEvent.click(screen.getByText('Select overdeck'));
 
@@ -502,16 +502,16 @@ describe('App primary routing', () => {
     expect(screen.getByRole('main')).toHaveAttribute('data-drawer-open', 'true');
   });
 
-  it('renders Board at /board', () => {
+  it('renders Board at /board', async () => {
     window.history.replaceState(null, '', '/board');
     renderApp();
-    expect(screen.getByText('Open issue')).toBeInTheDocument();
+    expect(await screen.findByText('Open issue')).toBeInTheDocument();
   });
 
-  it('renders ContextPage at /context', () => {
+  it('renders ContextPage at /context', async () => {
     window.history.replaceState(null, '', '/context');
     renderApp();
-    expect(screen.getByTestId('context-page')).toBeInTheDocument();
+    expect(await screen.findByTestId('context-page')).toBeInTheDocument();
   });
 
   it('opens the issue drawer on /issues/:id without rewriting the URL', async () => {
@@ -523,19 +523,19 @@ describe('App primary routing', () => {
     await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-1234', '/pipeline', '/issues/PAN-1234'));
   });
 
-  it('defaults /issues/:id to Pipeline when no last tab is stored', () => {
+  it('defaults /issues/:id to Pipeline when no last tab is stored', async () => {
     window.history.replaceState(null, '', '/issues/PAN-1234');
     renderApp();
 
-    expect(screen.getByTestId('pipeline-view')).toBeInTheDocument();
+    expect(await screen.findByTestId('pipeline-view')).toBeInTheDocument();
   });
 
-  it('restores the last surface on /issues/:id', () => {
+  it('restores the last surface on /issues/:id', async () => {
     window.localStorage.setItem('overdeck:last-tab', 'kanban');
     window.history.replaceState(null, '', '/issues/PAN-1234');
     renderApp();
 
-    expect(screen.getByText('Open issue')).toBeInTheDocument();
+    expect(await screen.findByText('Open issue')).toBeInTheDocument();
   });
 
   it('handles browser back/forward to /issues/:id', async () => {
@@ -600,12 +600,12 @@ describe('App feed column removed (PAN-5293)', () => {
     expect(screen.queryByTestId('session-feed-sidebar')).toBeNull();
   });
 
-  it('reaches the feed through /activity', () => {
+  it('reaches the feed through /activity', async () => {
     window.history.replaceState(null, '', '/activity');
 
     renderApp();
 
-    expect(screen.getByTestId('activity-panel')).toBeInTheDocument();
+    expect(await screen.findByTestId('activity-panel')).toBeInTheDocument();
   });
 });
 
@@ -650,12 +650,12 @@ describe('App remembers the last project (PAN-5335 WI-5)', () => {
     expect(window.localStorage.getItem('overdeck.ui.lastProjectKey')).toBeNull();
   });
 
-  it('stores the project key when one is picked through the deck', () => {
+  it('stores the project key when one is picked through the deck', async () => {
     window.history.replaceState(null, '', '/command-deck');
     stubFetch([]);
 
     renderApp();
-    fireEvent.click(screen.getByText('Select overdeck'));
+    fireEvent.click(await screen.findByText('Select overdeck'));
 
     expect(window.localStorage.getItem('overdeck.ui.lastProjectKey')).toBe('overdeck');
   });
@@ -678,7 +678,7 @@ describe('App remembers the last project (PAN-5335 WI-5)', () => {
 
     renderApp();
     fireEvent.click(screen.getByText('Left column conversation'));
-    expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
+    expect(await screen.findByTestId('selected-project')).toHaveTextContent('overdeck');
 
     await act(async () => {
       resolveRegistered(new Response(JSON.stringify([{ key: 'overdeck', name: 'overdeck', path: '/p' }]), { status: 200 }));
@@ -727,10 +727,10 @@ describe('App kanban issue details', () => {
     }));
   });
 
-  it('opens the issue drawer from kanban selection', () => {
+  it('opens the issue drawer from kanban selection', async () => {
     renderApp();
 
-    fireEvent.click(screen.getByText('Open issue'));
+    fireEvent.click(await screen.findByText('Open issue'));
 
     expect(mockOpenIssue).toHaveBeenCalledWith('PAN-123');
   });
