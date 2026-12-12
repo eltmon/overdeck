@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6434",
   "created": "2026-12-12T01:24:38.918Z",
-  "updated": "2026-12-12T01:38:29.672Z",
+  "updated": "2026-12-12T01:38:38.016Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,11 @@
     "auth-core.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T01:38:29.672Z"
+    },
+    "acp-sign-in": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T01:38:38.016Z"
     }
   }
 }
