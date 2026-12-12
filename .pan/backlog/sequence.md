@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-11T22:07:54Z · model: claude-opus-5-5 · open: 807_
+_Last sequenced: 2026-12-12T00:16:38Z · model: claude-opus-5-5 · open: 806_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
-| 1 | PAN-6432 | S | high | ok |  |  | Add GPT-6.3 Astra to catalog, pricing, Codex floor and dashboard lists; operator wants it shipped to npm ASAP. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -819,10 +818,6 @@ _Last sequenced: 2026-12-11T22:07:54Z · model: claude-opus-5-5 · open: 807_
 
 New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.
 
-### PAN-6432 (rank 1)
-
-New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it follows the PAN-5522 precedent file for file with verified facts and fallbacks for both live checkpoints.
-
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1135,6 +1130,10 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
 
+### PAN-5969 (rank 19)
+
+New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1142,10 +1141,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-11T22:07:54Z",
+  "generatedAt": "2026-12-12T00:16:38Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 807,
+  "openCount": 806,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1157,19 +1156,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names.",
       "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6432",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 68,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Add GPT-6.3 Astra to catalog, pricing, Codex floor and dashboard lists; operator wants it shipped to npm ASAP.",
-      "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it follows the PAN-5522 precedent file for file with verified facts and fallbacks for both live checkpoints.",
       "gate": "auto",
       "planning": "auto"
     },
