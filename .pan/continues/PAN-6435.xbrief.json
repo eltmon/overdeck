@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6435",
   "created": "2026-12-12T01:20:22.963Z",
-  "updated": "2026-12-12T02:04:26.538Z",
+  "updated": "2026-12-12T02:04:38.958Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "remove-launch-gate.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T02:04:26.537Z"
+    },
+    "drop-resource-pressure-reason": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6435",
+      "claimedAt": "2026-12-12T02:04:38.958Z"
     }
   }
 }
