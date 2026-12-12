@@ -41,13 +41,7 @@ import { lazyAction } from './lazy-action.js';
 import type { RoleEffort } from '../lib/config-yaml.js';
 import type { RuntimeName } from '../lib/runtimes/types.js';
 import { defineUpCommand, registerReloadAndRestartCommands } from './commands/dashboard-lifecycle-commands.js';
-import { registerSkillsCommands } from './commands/skills.js';
 import { registerTellCommand } from './commands/tell-register.js';
-import { registerPairCommands } from './commands/pair.js';
-import { registerTailscaleCommands } from './commands/tailscale.js';
-import { registerTokenCommands } from './commands/token.js';
-import { registerMcpCommands } from './commands/mcp.js';
-import { registerTriggersCommands } from './commands/triggers.js';
 import { CommandGroupLoader, resolveGroupDemand } from './command-group-loader.js';
 import { COMMAND_GROUPS } from './command-groups.js';
 import { exitCli, runCliWithTelemetry } from './telemetry.js';
@@ -226,12 +220,12 @@ backup
   .option('--keep <count>', 'Number of backups to keep', '10')
   .action(lazyAction(() => import('./commands/backup.js'), 'backupCleanCommand'));
 
-registerSkillsCommands(program);
-registerPairCommands(program);
-registerTailscaleCommands(program);
-registerTokenCommands(program);
-registerMcpCommands(program);
-registerTriggersCommands(program);
+await groups.register('skills');
+await groups.register('pair');
+await groups.register('tailscale');
+await groups.register('token');
+await groups.register('mcp');
+await groups.register('triggers');
 
 // pan issues — list and triage work
 program

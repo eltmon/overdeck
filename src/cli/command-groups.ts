@@ -244,6 +244,36 @@ export const COMMAND_GROUPS = {
     load: () => import('./commands/browser.js'),
     register: (mod, program) => mod.registerBrowserCommands(program),
   }),
+  skills: group({
+    names: ['skills'],
+    load: () => import('./commands/skills.js'),
+    register: (mod, program) => mod.registerSkillsCommands(program),
+  }),
+  pair: group({
+    names: ['pair', 'devices', 'machines', 'connect'],
+    load: () => import('./commands/pair.js'),
+    register: (mod, program) => mod.registerPairCommands(program),
+  }),
+  tailscale: group({
+    names: ['tailscale'],
+    load: () => import('./commands/tailscale.js'),
+    register: (mod, program) => mod.registerTailscaleCommands(program),
+  }),
+  token: group({
+    names: ['token'],
+    load: () => import('./commands/token.js'),
+    register: (mod, program) => mod.registerTokenCommands(program),
+  }),
+  mcp: group({
+    names: ['mcp'],
+    load: () => import('./commands/mcp.js'),
+    register: (mod, program) => mod.registerMcpCommands(program),
+  }),
+  triggers: group({
+    names: ['triggers'],
+    load: () => import('./commands/triggers.js'),
+    register: (mod, program) => mod.registerTriggersCommands(program),
+  }),
 };
 
 export type CommandGroupKey = keyof typeof COMMAND_GROUPS;
