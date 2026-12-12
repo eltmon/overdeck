@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, useEffect } from 'react';
+import { defaultRangeExtractor } from '@tanstack/react-virtual';
 import { currencySymbol } from '@overdeck/contracts';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 
@@ -28,6 +29,7 @@ import {
   type WorkAgentRecord,
 } from '../../lib/pipeline-state';
 import { useSharedTick } from '../../lib/useSharedTick';
+import { useVirtualList } from '../../lib/useVirtualList';
 import { cn } from '../../lib/utils';
 import type { Agent, DerivedIssueState, Issue } from '../../types';
 import MetricStrip from '../primitives/MetricStrip';
@@ -43,6 +45,24 @@ import { IssueActionMenu } from '../IssueActionMenu';
 // Definition-of-Ready issues surface, in the 'ready' lane (PAN-1966). Backlog is
 // still grouped (see groupedIssues) but never shown.
 const PHASES: PipelineIssuePhase[] = [...PIPELINE_BOARD_PHASES];
+
+// PAN-6446: the phases flatten into one virtualized list of header and issue rows.
+type PipelineFlatRow =
+  | { kind: 'header'; key: string; phase: PipelineIssuePhase }
+  | { kind: 'issue'; key: string; phase: PipelineIssuePhase; issue: Issue };
+
+const HEADER_ROW_ESTIMATE = 40;
+const ISSUE_ROW_ESTIMATE = 62;
+
+/** The last header index at or above `startIndex`: the phase at the top of the viewport. */
+function activeHeader(headerIndexes: number[], startIndex: number): number | undefined {
+  let active: number | undefined;
+  for (const index of headerIndexes) {
+    if (index > startIndex) break;
+    active = index;
+  }
+  return active;
+}
 const PHASE_FILTERS: Array<PipelineIssuePhase | 'all'> = ['all', ...PHASES];
 
 const PRIORITY_MAP: Record<number, IssueRowPriority> = {
@@ -275,14 +295,8 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
   // PAN-6067: plain consts, like liveReviewerIssueIds above — React Compiler memoizes.
   const agentActivity = agentActivityByIssue(Object.values(backendPanesById));
   const workAgents = workAgentByIssue(agents, now.getTime());
-  const phaseRefs = useRef<Record<PipelineIssuePhase, HTMLElement | null>>({
-    ship: null,
-    review: null,
-    work: null,
-    plan: null,
-    ready: null,
-    todo: null,
-  });
+  // PAN-6446: a phase-pill click scrolls once the filtered rows have rendered.
+  const pendingPhaseScroll = useRef<PipelineIssuePhase | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const savedScrollTop = useRef<number>(0);
 
@@ -366,6 +380,38 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
     return visiblePhases.flatMap((phase) => groupedIssues[phase].map((issue) => issue.identifier));
   }, [visiblePhases, groupedIssues]);
 
+  // PAN-6446: plain consts; the React Compiler memoizes them.
+  const flatRows: PipelineFlatRow[] = [];
+  const headerIndexes: number[] = [];
+  const phaseStart: Partial<Record<PipelineIssuePhase, number>> = {};
+  const issueIndex = new Map<string, number>();
+  for (const phase of visiblePhases) {
+    phaseStart[phase] = flatRows.length;
+    headerIndexes.push(flatRows.length);
+    flatRows.push({ kind: 'header', key: `header:${phase}`, phase });
+    for (const issue of groupedIssues[phase]) {
+      issueIndex.set(issue.identifier, flatRows.length);
+      flatRows.push({ kind: 'issue', key: `issue:${issue.identifier}`, phase, issue });
+    }
+  }
+  const list = useVirtualList({
+    count: flatRows.length,
+    getScrollElement: () => scrollContainerRef.current,
+    getItemKey: (index) => flatRows[index]!.key,
+    estimateSize: (index) => (flatRows[index]!.kind === 'header' ? HEADER_ROW_ESTIMATE : ISSUE_ROW_ESTIMATE),
+    overscan: 8,
+    // Keep the header of the phase at the top of the viewport mounted, so it
+    // stays sticky while its rows scroll under it.
+    rangeExtractor: (range) => {
+      const sticky = activeHeader(headerIndexes, range.startIndex);
+      const indexes = defaultRangeExtractor(range);
+      if (sticky === undefined || indexes.includes(sticky)) return indexes;
+      return [sticky, ...indexes];
+    },
+  });
+  const stickyHeaderIndex = activeHeader(headerIndexes, list.virtualItems[0]?.index ?? 0);
+  const { scrollToIndex } = list;
+
   // Drop selection when the selected row leaves the filtered list.
   useEffect(() => {
     if (selectedIssueId && !pipelineIssueIds.includes(selectedIssueId)) {
@@ -373,12 +419,21 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
     }
   }, [pipelineIssueIds, selectedIssueId]);
 
-  // Scroll the focused row into view when it changes.
+  // Scroll the focused row into view when it changes (it may not be mounted).
+  const selectedIndex = selectedIssueId ? issueIndex.get(selectedIssueId) ?? -1 : -1;
   useEffect(() => {
-    if (!selectedIssueId) return;
-    const row = document.querySelector(`[data-component="issue-row"][data-issue-id="${selectedIssueId}"]`);
-    row?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [selectedIssueId]);
+    if (selectedIndex >= 0) scrollToIndex(selectedIndex, { align: 'auto' });
+  }, [selectedIndex, scrollToIndex]);
+
+  // A phase pill scrolls to its phase header once the filtered rows render.
+  useEffect(() => {
+    const phase = pendingPhaseScroll.current;
+    if (!phase) return;
+    const index = phaseStart[phase];
+    if (index === undefined) return;
+    pendingPhaseScroll.current = null;
+    scrollToIndex(index, { align: 'start' });
+  });
 
   // PAN-1234: j/k row navigation; Enter opens the selected row.
   useEffect(() => {
@@ -450,9 +505,7 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
   function updateFilter(next: PipelineFilterState, scrollToPhase?: PipelineIssuePhase) {
     setFilter(next);
     replaceFilterUrl(next);
-    if (scrollToPhase) {
-      window.requestAnimationFrame(() => phaseRefs.current[scrollToPhase]?.scrollIntoView?.({ block: 'start' }));
-    }
+    if (scrollToPhase) pendingPhaseScroll.current = scrollToPhase;
   }
 
   function selectPhase(phase: PipelineIssuePhase | 'all') {
@@ -600,34 +653,51 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
           >
             No issues match the selected filters.
           </div>
-        ) : visiblePhases.map((phase) => (
-          <section
-            key={phase}
-            ref={(element) => {
-              phaseRefs.current[phase] = element;
-            }}
-            data-component="pipeline-phase"
-            data-phase={phase}
-          >
-            <PhaseHeader phase={phase} count={groupedIssues[phase].length} />
-            {groupedIssues[phase].map((issue) => (
-              <PipelineIssueRow
-                key={issue.identifier}
-                issue={issue}
-                phase={phase}
-                agent={agentByIssueId.get(issue.identifier.toLowerCase())}
-                costEvents={eventsByIssue[issue.identifier]}
-                now={now}
-                focused={selectedIssueId === issue.identifier}
-                onOpen={(id) => { savedScrollTop.current = scrollContainerRef.current?.scrollTop ?? 0; openIssue(id); }}
-                derived={derivedForIssue(derivedByIssueId, issue)}
-                reviewerLive={liveReviewerIssueIds.has(issue.identifier.toUpperCase())}
-                activity={agentActivity.get(issue.identifier.toUpperCase())}
-                workAgent={workAgents.get(issue.identifier.toUpperCase())}
-              />
-            ))}
-          </section>
-        ))}
+        ) : (
+          <div className="relative w-full" style={{ height: list.totalSize }}>
+            {list.virtualItems.map((item) => {
+              const row = flatRows[item.index]!;
+              const sticky = row.kind === 'header' && item.index === stickyHeaderIndex;
+              // The active header is the one row in normal flow: position
+              // sticky keeps it at the top while its phase's rows scroll under.
+              const style = sticky
+                ? { position: 'sticky' as const, top: 0, zIndex: 1, width: '100%' }
+                : { position: 'absolute' as const, top: 0, left: 0, width: '100%', transform: `translateY(${item.start}px)` };
+              if (row.kind === 'header') {
+                return (
+                  <div
+                    key={item.key}
+                    ref={list.measureElement}
+                    data-index={item.index}
+                    data-component="pipeline-phase"
+                    data-phase={row.phase}
+                    style={style}
+                  >
+                    <PhaseHeader phase={row.phase} count={groupedIssues[row.phase].length} />
+                  </div>
+                );
+              }
+              const issue = row.issue;
+              return (
+                <div key={item.key} ref={list.measureElement} data-index={item.index} data-phase={row.phase} style={style}>
+                  <PipelineIssueRow
+                    issue={issue}
+                    phase={row.phase}
+                    agent={agentByIssueId.get(issue.identifier.toLowerCase())}
+                    costEvents={eventsByIssue[issue.identifier]}
+                    now={now}
+                    focused={selectedIssueId === issue.identifier}
+                    onOpen={(id) => { savedScrollTop.current = scrollContainerRef.current?.scrollTop ?? 0; openIssue(id); }}
+                    derived={derivedForIssue(derivedByIssueId, issue)}
+                    reviewerLive={liveReviewerIssueIds.has(issue.identifier.toUpperCase())}
+                    activity={agentActivity.get(issue.identifier.toUpperCase())}
+                    workAgent={workAgents.get(issue.identifier.toUpperCase())}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
         <div className="h-[72px]" data-component="pipeline-footer-empty" />
       </div>
     </section>

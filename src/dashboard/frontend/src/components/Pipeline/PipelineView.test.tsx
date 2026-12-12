@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDashboardStore } from '../../lib/store';
 import type { DerivedIssueState, Issue } from '../../types';
@@ -36,6 +36,17 @@ function issue(overrides: Partial<Issue>): Issue {
     updatedAt: '2026-05-18T00:00:00.000Z',
     ...overrides,
   };
+}
+
+/**
+ * PAN-6446: the Pipeline is one virtualized list, so a phase is no longer a
+ * DOM section. This gathers copies of the phase's mounted rows (its header
+ * wrapper and issue-row wrappers) into one element for `within` queries.
+ */
+function phaseScope(root: ParentNode, phase: string): HTMLElement {
+  const scope = document.createElement('div');
+  root.querySelectorAll(`[data-index][data-phase="${phase}"]`).forEach((row) => scope.appendChild(row.cloneNode(true)));
+  return scope;
 }
 
 describe('PipelineView', () => {
@@ -131,20 +142,20 @@ describe('PipelineView', () => {
 
     const topBar = container.querySelector('[data-component="top-bar"]');
     const strip = container.querySelector('[data-component="metric-strip"]');
-    const shipPhase = container.querySelector('[data-component="pipeline-phase"][data-phase="ship"]') as HTMLElement;
-    const workPhase = container.querySelector('[data-component="pipeline-phase"][data-phase="work"]') as HTMLElement;
-    const planPhase = container.querySelector('[data-component="pipeline-phase"][data-phase="plan"]') as HTMLElement;
+    const shipPhase = phaseScope(container, 'ship');
+    const workPhase = phaseScope(container, 'work');
+    const planPhase = phaseScope(container, 'plan');
 
     expect(topBar).toHaveClass('h-[52px]');
     expect(screen.getByRole('heading', { name: 'Pipeline' })).toBeInTheDocument();
     expect(strip).toHaveAttribute('data-columns', '5');
 
-    expect(within(shipPhase).getByText('Ready to ship')).toBeInTheDocument();
+    expect(within(shipPhase).getByText('Ready to ship')).toBeTruthy();
     const pan1Row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-1"]') as HTMLElement;
     expect(pan1Row.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'READY TO MERGE');
-    expect(within(workPhase).getByText('Active work')).toBeInTheDocument();
-    expect(within(workPhase).getByText('agent-pan-2')).toBeInTheDocument();
-    expect(within(planPhase).getByText('Planned work')).toBeInTheDocument();
+    expect(within(workPhase).getByText('Active work')).toBeTruthy();
+    expect(within(workPhase).getByText('agent-pan-2')).toBeTruthy();
+    expect(within(planPhase).getByText('Planned work')).toBeTruthy();
     expect(container.querySelector('[data-component="phase-header"]')).toHaveClass('sticky', 'top-0');
     expect(container.querySelectorAll('[data-component="phase-header"]')).toHaveLength(5);
   });
@@ -163,8 +174,8 @@ describe('PipelineView', () => {
     } as Parameters<typeof useDashboardStore.setState>[0]);
 
     const { container } = renderPipelineView();
-    const shipPhase = container.querySelector('[data-component="pipeline-phase"][data-phase="ship"]') as HTMLElement;
-    expect(within(shipPhase).getByText('Merged but still open')).toBeInTheDocument();
+    const shipPhase = phaseScope(container, 'ship');
+    expect(within(shipPhase).getByText('Merged but still open')).toBeTruthy();
     const pan10Row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-10"]') as HTMLElement;
     expect(pan10Row.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'MERGED · NEEDS CLOSE-OUT');
     expect(within(shipPhase).queryByText('READY TO MERGE')).toBeNull();
@@ -245,13 +256,13 @@ describe('PipelineView', () => {
     } as Parameters<typeof useDashboardStore.setState>[0]);
 
     const { container } = renderPipelineView();
-    const readyPhase = container.querySelector('[data-component="pipeline-phase"][data-phase="ready"]') as HTMLElement;
-    expect(within(readyPhase).getByText('Explicitly ready work')).toBeInTheDocument();
+    const readyPhase = phaseScope(container, 'ready');
+    expect(within(readyPhase).getByText('Explicitly ready work')).toBeTruthy();
   });
 
   it('sorts rows within each phase by priority rank then updatedAt descending', () => {
     const { container } = renderPipelineView();
-    const workPhase = container.querySelector('[data-component="pipeline-phase"][data-phase="work"]') as HTMLElement;
+    const workPhase = phaseScope(container, 'work');
 
     expect(
       within(workPhase)
@@ -401,13 +412,13 @@ describe('PipelineView', () => {
     } as Parameters<typeof useDashboardStore.setState>[0]);
 
     const { container } = renderPipelineView();
-    const workPhase = container.querySelector('[data-component="pipeline-phase"][data-phase="work"]') as HTMLElement;
-    const planPhase = container.querySelector('[data-component="pipeline-phase"][data-phase="plan"]') as HTMLElement;
+    const workPhase = phaseScope(container, 'work');
+    const planPhase = phaseScope(container, 'plan');
 
     expect(within(workPhase).queryByText('Errored agent work')).toBeNull();
     expect(within(workPhase).queryByText('Unknown agent work')).toBeNull();
-    expect(within(planPhase).getByText('Errored agent work')).toBeInTheDocument();
-    expect(within(planPhase).getByText('Unknown agent work')).toBeInTheDocument();
+    expect(within(planPhase).getByText('Errored agent work')).toBeTruthy();
+    expect(within(planPhase).getByText('Unknown agent work')).toBeTruthy();
   });
 
   describe('the review-lane verb (PAN-5934 FR-3)', () => {
@@ -626,8 +637,8 @@ describe('PipelineView', () => {
     expect(screen.getByText('Ready to ship')).toBeInTheDocument();
     expect(screen.getByText('Planned work')).toBeInTheDocument();
     expect(screen.queryByText('Active work')).toBeNull();
-    const reviewPhase = document.querySelector('[data-component="pipeline-phase"][data-phase="review"]') as HTMLElement;
-    expect(within(reviewPhase).getByText('0')).toBeInTheDocument();
+    const reviewPhase = phaseScope(document.body, 'review');
+    expect(within(reviewPhase).getByText('0')).toBeTruthy();
     expect(within(reviewPhase).queryByRole('button')).toBeNull();
   });
 
@@ -856,5 +867,91 @@ describe('PipelineView', () => {
 
     const rows = Array.from(container.querySelectorAll('[data-component="issue-row"]'));
     expect(rows.some((row) => row.className.includes('ring-primary'))).toBe(false);
+  });
+
+  describe('virtualized rows (PAN-6446)', () => {
+    function seedWorkIssues(count: number) {
+      const issues = Array.from({ length: count }, (_, n) => issue({
+        identifier: `PAN-${1000 + n}`,
+        title: `Work item ${n}`,
+        priority: 2,
+        status: 'In Progress',
+        state: 'in_progress',
+        updatedAt: new Date(Date.UTC(2026, 4, 18, 0, 0, count - n)).toISOString(),
+      }));
+      useDashboardStore.setState({
+        issuesRaw: issues,
+        derivedIssueStateByIssueId: Object.fromEntries(issues.map((item) => [item.identifier, { issueId: item.identifier, state: 'working' }])),
+        backendPanesById: {},
+        agentsById: {},
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+      return issues;
+    }
+
+    function scroller(container: HTMLElement): HTMLElement {
+      return container.querySelector('[data-component="pipeline-view"] > .flex-1') as HTMLElement;
+    }
+
+    function layoutScrollers(contentHeight: number) {
+      // happy-dom does no layout: give scrollers a browser-like scrollable
+      // height so virtual-core does not clamp scroll targets to 0.
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(contentHeight);
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(800);
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('mounts fewer than 40 rows for 300 issues and tags each row wrapper with its phase', () => {
+      seedWorkIssues(300);
+      const { container } = renderPipelineView();
+
+      const rows = container.querySelectorAll('[data-component="issue-row"]');
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.length).toBeLessThan(40);
+      for (const row of rows) expect(row.closest('[data-index]')).toHaveAttribute('data-phase', 'work');
+      expect(container.querySelector('[data-component="phase-header"]')).toHaveClass('sticky', 'top-0');
+    });
+
+    it('brings a j/k selection outside the window into view', () => {
+      const issues = seedWorkIssues(300);
+      layoutScrollers(300 * 62 + 40);
+      const { container } = renderPipelineView();
+      const last = issues[issues.length - 1]!.identifier;
+      expect(container.querySelector(`[data-component="issue-row"][data-issue-id="${last}"]`)).toBeNull();
+
+      // k with no selection picks the first row; k again wraps to the last.
+      fireEvent.keyDown(document, { key: 'k' });
+      fireEvent.keyDown(document, { key: 'k' });
+      const el = scroller(container);
+      expect(el.scrollTop).toBeGreaterThan(0);
+      act(() => {
+        fireEvent.scroll(el);
+      });
+
+      expect(container.querySelector(`[data-component="issue-row"][data-issue-id="${last}"]`)).not.toBeNull();
+    });
+
+    it('scrolls to the chosen phase header when a phase pill is clicked', () => {
+      seedWorkIssues(300);
+      layoutScrollers(300 * 62 + 40);
+      const { container } = renderPipelineView();
+      const el = scroller(container);
+      act(() => {
+        el.scrollTop = 6000;
+        fireEvent.scroll(el);
+      });
+      expect(container.querySelector('[data-component="issue-row"][data-issue-id="PAN-1000"]')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'work' }));
+
+      expect(el.scrollTop).toBe(0);
+      act(() => {
+        fireEvent.scroll(el);
+      });
+      expect(container.querySelector('[data-component="phase-header"][data-phase="work"]')).not.toBeNull();
+      expect(container.querySelector('[data-component="issue-row"][data-issue-id="PAN-1000"]')).not.toBeNull();
+    });
   });
 });
