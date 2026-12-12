@@ -40,8 +40,6 @@ export type AntigravityAuthMethod = 'google-sign-in' | 'gemini-api-key' | 'agent
 /** The ACP auth methods Overdeck selects for agy, in automatic order (PAN-6434 D3). */
 export const ANTIGRAVITY_AUTH_METHODS: readonly AntigravityAuthMethod[] = ['google-sign-in', 'gemini-api-key', 'agent-platform'];
 
-export const ANTIGRAVITY_OAUTH_NOT_OFFERED =
-  "Overdeck never uses Antigravity's Google sign-in (OAuth): Antigravity's terms (clause 6) call accessing the service with it through third-party software a breach.";
 export const ANTIGRAVITY_AUTH_REQUIRED =
   'Antigravity needs a Google sign-in, a Gemini API key or Agent Platform credentials. ' +
   'Sign in with Google in Settings → Google (or run agy login), set the Google API key in Settings → Google, ' +
