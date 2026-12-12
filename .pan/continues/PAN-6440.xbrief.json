@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6440",
   "created": "2026-12-12T11:03:48.058Z",
-  "updated": "2026-12-12T11:56:15.926Z",
+  "updated": "2026-12-12T11:56:19.710Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -378,6 +378,11 @@
     "tmux-server-pid-async.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T11:56:15.926Z"
+    },
+    "docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6440",
+      "claimedAt": "2026-12-12T11:56:19.710Z"
     }
   }
 }
