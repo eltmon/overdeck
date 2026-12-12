@@ -45,6 +45,7 @@ function usePlanningReadiness(issueId: string) {
       return res.json() as Promise<PlanningState>
     },
     staleTime: 10_000,
+    refetchInterval: 30_000,
   })
 
   const planningStatus = useQuery({

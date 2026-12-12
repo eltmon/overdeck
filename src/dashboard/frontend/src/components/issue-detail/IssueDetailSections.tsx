@@ -48,6 +48,7 @@ export function useDrawerWorkspace(issueId: string) {
       return res.json() as Promise<WorkspaceInfo>;
     },
     retry: false,
+    refetchInterval: 60_000,
   });
 }
 

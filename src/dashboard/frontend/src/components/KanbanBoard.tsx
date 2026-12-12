@@ -420,6 +420,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
     queryKey: ['issueCosts'],
     queryFn: fetchIssueCosts,
     staleTime: 10000,
+    refetchInterval: 60_000,
   });
 
   // Fetch registered projects from projects.yaml
