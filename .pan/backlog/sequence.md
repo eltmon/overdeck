@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T12:45:49Z · model: claude-opus-5-5 · open: 813_
+_Last sequenced: 2026-12-12T13:25:38Z · model: claude-opus-5-5 · open: 812_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -86,7 +86,6 @@ _Last sequenced: 2026-12-12T12:45:49Z · model: claude-opus-5-5 · open: 813_
 | 18 | PAN-6244 | M | high | ok |  | PAN-6237 | S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool. |
 | 18 | PAN-6423 | S | high | ok |  |  | pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only. |
 | 18 | PAN-6438 | M | high | ok |  |  | Resources snapshot runs every 3 s with no viewers, spawning gh/glab and 15-50 du walks a minute; gate on viewers and cache. |
-| 18 | PAN-6440 | L | high | ok |  |  | GET /api/issues does ~4,000 sync syscalls and agents list reads every state.json; cache config, go async, dedupe pollers. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
@@ -1148,10 +1147,10 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T12:45:49Z",
+  "generatedAt": "2026-12-12T13:25:38Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 813,
+  "openCount": 812,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -2205,19 +2204,6 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "dependsOn": [],
       "why": "Resources snapshot runs every 3 s with no viewers, spawning gh/glab and 15-50 du walks a minute; gate on viewers and cache.",
       "rationale": "New substrate-improvement issue: a viewer-less 3 s poller spawning forge CLIs and du walks wastes CPU that the launch governor then counts as pressure; the fix is bounded and well specified. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6440",
-      "rank": 18,
-      "size": "L",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "GET /api/issues does ~4,000 sync syscalls and agents list reads every state.json; cache config, go async, dedupe pollers.",
-      "rationale": "New substrate-improvement issue: synchronous filesystem storms on dashboard routes block the event loop for every client, which is the same class of stall PAN-1711 tracks; the body names each call site and its replacement. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12839,20 +12825,6 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6440",
-      "to": "PAN-1711",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6440",
-      "to": "PAN-6441",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
     },
     {
       "from": "PAN-6442",
