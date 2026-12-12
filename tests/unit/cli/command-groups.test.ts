@@ -8,6 +8,7 @@ import {
   type ErasedCommandGroup,
 } from '../../../src/cli/command-group-loader.js';
 import { COMMAND_GROUPS, type CommandGroupKey } from '../../../src/cli/command-groups.js';
+import { COMMAND_GROUP_HELP_STUBS } from '../../../src/cli/command-group-help-stubs.generated.js';
 import { ADMIN_COMMAND_GROUPS } from '../../../src/cli/commands/admin/index.js';
 
 const argv = (...args: string[]) => ['node', 'pan', ...args];
@@ -156,6 +157,25 @@ describe('CommandGroupLoader', () => {
     expect(program.helpInformation()).toContain('name|x [options] <id>');
     expect(program.helpInformation()).not.toContain('--help-stub');
   });
+
+  it('renders root help from the generated stubs byte-identical to full registration (PAN-6443)', async () => {
+    const full = new Command().configureHelp({ helpWidth: 200 });
+    await registerAll(COMMAND_GROUPS as Record<string, ErasedCommandGroup>, full);
+
+    const loads: Array<ReturnType<typeof vi.fn>> = [];
+    const spied = Object.fromEntries(Object.entries(COMMAND_GROUPS).map(([key, entry]) => {
+      const load = vi.fn(entry.load);
+      loads.push(load);
+      return [key, { ...entry, load }];
+    })) as unknown as Record<CommandGroupKey, ErasedCommandGroup>;
+    const stubbed = new Command().configureHelp({ helpWidth: 200 });
+    const loader = new CommandGroupLoader(stubbed, 'root-help', spied, COMMAND_GROUP_HELP_STUBS);
+    for (const key of keys) await loader.register(key);
+
+    expect(stubbed.helpInformation()).toBe(full.helpInformation());
+    for (const load of loads) expect(load).not.toHaveBeenCalled();
+    expect(Object.keys(COMMAND_GROUP_HELP_STUBS)).toEqual(Object.keys(COMMAND_GROUPS));
+  }, 60_000);
 
   it('skips unrelated admin subgroups for `pan admin specialists done`', async () => {
     const { registerAdminCommands } = await import('../../../src/cli/commands/admin/index.js');

@@ -47,6 +47,7 @@ import { defineUpCommand, registerReloadAndRestartCommands } from './commands/da
 import { registerTellCommand } from './commands/tell-register.js';
 import { CommandGroupLoader, resolveGroupDemand } from './command-group-loader.js';
 import { COMMAND_GROUPS } from './command-groups.js';
+import { COMMAND_GROUP_HELP_STUBS } from './command-group-help-stubs.generated.js';
 import { exitCli } from './exit.js';
 import { runCli } from './cli-run.js';
 
@@ -62,7 +63,7 @@ await maybeForwardIsolatedVerbEarly();
 const program = new Command();
 program.enablePositionalOptions();
 // Command groups register only when argv needs them (PAN-4195): see command-groups.ts.
-const groups = new CommandGroupLoader(program, resolveGroupDemand(process.argv), COMMAND_GROUPS);
+const groups = new CommandGroupLoader(program, resolveGroupDemand(process.argv), COMMAND_GROUPS, COMMAND_GROUP_HELP_STUBS);
 
 const ensureDashboardBundle = async (
   bundledServer: string,
