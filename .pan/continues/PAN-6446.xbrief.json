@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T18:19:54.948Z",
+  "updated": "2026-12-12T18:19:59.122Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -316,6 +316,11 @@
     "pipeline-view-virtualized.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T18:19:54.948Z"
+    },
+    "activity-panel-virtualized": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T18:19:59.122Z"
     }
   }
 }
