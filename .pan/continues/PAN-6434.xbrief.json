@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6434",
   "created": "2026-12-12T01:24:38.918Z",
-  "updated": "2026-12-12T02:54:59.740Z",
+  "updated": "2026-12-12T02:59:10.432Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -196,9 +196,26 @@
       "doneAt": "2026-12-12T02:54:49.006Z"
     },
     "cost-plan-account": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6434",
-      "claimedAt": "2026-12-12T02:54:59.740Z"
+      "claimedAt": "2026-12-12T02:54:59.740Z",
+      "doneAt": "2026-12-12T02:59:10.432Z"
+    },
+    "cost-plan-account.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:59:10.432Z"
+    },
+    "cost-plan-account.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:59:10.432Z"
+    },
+    "cost-plan-account.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:59:10.432Z"
+    },
+    "cost-plan-account.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:59:10.432Z"
     }
   }
 }
