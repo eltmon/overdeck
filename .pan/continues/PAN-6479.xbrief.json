@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6479",
   "created": "2026-12-12T23:18:51.217Z",
-  "updated": "2026-12-12T23:24:27.560Z",
+  "updated": "2026-12-12T23:24:35.078Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "codex-tail-activity-reader.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T23:24:27.560Z"
+    },
+    "activity-summary-scalar-fields": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6479",
+      "claimedAt": "2026-12-12T23:24:35.078Z"
     }
   }
 }
