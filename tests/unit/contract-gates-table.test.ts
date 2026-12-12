@@ -8,7 +8,7 @@ const repoRoot = join(import.meta.dirname, '..', '..');
 const tablePath = join(repoRoot, 'scripts', 'contract-gates.json');
 
 describe('scripts/contract-gates.json', () => {
-  it('parses to ok: true with exactly the six overdeck rows', () => {
+  it('parses to ok: true with exactly the seven overdeck rows', () => {
     const table = parseContractGateTable(readFileSync(tablePath, 'utf8'), 'scripts/contract-gates.json');
 
     expect(table.ok).toBe(true);
@@ -20,6 +20,7 @@ describe('scripts/contract-gates.json', () => {
       'http-route-lists',
       'delivery-no-loss-audit',
       'hook-bundles',
+      'cli-help-stubs',
     ]);
   });
 
@@ -37,7 +38,10 @@ describe('scripts/contract-gates.json', () => {
     // in tests/unit/lib/agents/delivery-no-loss-audit.test.ts), so a cli
     // command change legitimately needs both gates: either one could add an
     // unaudited messageAgent/resumeAgent/deliverAgentMessage call site.
-    expect(idsFor(['src/cli/commands/done.ts'])).toEqual(['slash-command-manifest', 'delivery-no-loss-audit']);
+    // PAN-6443: any src/cli change can alter a group's top-level commands, so
+    // it also needs the generated root-help stubs check.
+    expect(idsFor(['src/cli/commands/done.ts'])).toEqual(['slash-command-manifest', 'delivery-no-loss-audit', 'cli-help-stubs']);
+    expect(idsFor(['scripts/generate-cli-help-stubs.ts'])).toEqual(['cli-help-stubs']);
     expect(idsFor(['README.md'])).toEqual([]);
     // PAN-6419: every src/lib file can be inlined into record-cost-event.js.
     expect(idsFor(['src/lib/work/done-preflight.ts'])).toEqual(['hook-bundles']);
