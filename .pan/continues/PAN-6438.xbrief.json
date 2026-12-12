@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6438",
   "created": "2026-12-12T12:26:53.294Z",
-  "updated": "2026-12-12T12:39:02.488Z",
+  "updated": "2026-12-12T12:42:25.054Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,9 +98,26 @@
       "doneAt": "2026-12-12T12:38:54.579Z"
     },
     "reclaim-cache-first-closed-ids": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6438",
-      "claimedAt": "2026-12-12T12:39:02.488Z"
+      "claimedAt": "2026-12-12T12:39:02.488Z",
+      "doneAt": "2026-12-12T12:42:25.054Z"
+    },
+    "reclaim-cache-first-closed-ids.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:42:25.054Z"
+    },
+    "reclaim-cache-first-closed-ids.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:42:25.054Z"
+    },
+    "reclaim-cache-first-closed-ids.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:42:25.054Z"
+    },
+    "reclaim-cache-first-closed-ids.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:42:25.054Z"
     }
   }
 }
