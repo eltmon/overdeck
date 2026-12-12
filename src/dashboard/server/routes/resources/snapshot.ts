@@ -14,7 +14,13 @@ import { jsonResponse, jsonStringResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
 import { getAgentStatsSnapshotEffect } from './agents-stats.js';
 import { getCoreServicesSnapshot } from './core-services.js';
-import { getLatestDiskBreakdown, startDiskBreakdownCollector, stopDiskBreakdownCollector } from './disk-breakdown-service.js';
+import {
+  DISK_BREAKDOWN_VIEWER_TTL_MS,
+  getLatestDiskBreakdown,
+  notifyDiskBreakdownViewerActive,
+  startDiskBreakdownCollector,
+  stopDiskBreakdownCollector,
+} from './disk-breakdown-service.js';
 import { buildCapacityForecast } from './forecast.js';
 import { buildHeldResources, markPaidOwnersLive, type HeldResources } from './held-by-issue.js';
 import { getHostProcessesSnapshot } from './host-processes.js';
@@ -352,10 +358,12 @@ function onResourcesViewer(): void {
   }
 }
 
-/** PAN-6438: record a viewer and move the loop to the active cadence. */
+/** PAN-6438: record a viewer, move the loop to the active cadence, and wake an idle disk collector. */
 export function noteResourcesViewer(nowMs = Date.now()): void {
+  const diskWasIdle = !isResourcesViewerActive(DISK_BREAKDOWN_VIEWER_TTL_MS, nowMs);
   markResourcesViewerActive(nowMs);
   onResourcesViewer();
+  if (diskWasIdle) notifyDiskBreakdownViewerActive();
 }
 
 /** Resolves when the tick in flight (startup or timer) has settled. Tests only. */

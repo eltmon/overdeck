@@ -7,6 +7,7 @@ import {
   DISK_DU_CONCURRENCY,
   getLatestDiskBreakdown,
   nextWorktreeSlot,
+  notifyDiskBreakdownViewerActive,
   requestDiskBreakdownResample,
   resetDiskBreakdownForTests,
   settleDiskBreakdownForTests,
@@ -29,13 +30,13 @@ function dockerSource(id: string, bytes: number, candidateAction: MeasuredSource
 
 interface Harness {
   deps: DiskBreakdownCollectorDeps;
-  calls: { docker: number; worktree: string[]; dir: string[] };
+  calls: { docker: number; worktree: string[]; dir: string[]; listing: number };
   dockerFails: { value: boolean };
   du: { inFlight: number; max: number; delayMs: number };
 }
 
 function harness(worktrees: WorktreeRecord[]): Harness {
-  const calls = { docker: 0, worktree: [] as string[], dir: [] as string[] };
+  const calls = { docker: 0, worktree: [] as string[], dir: [] as string[], listing: 0 };
   const dockerFails = { value: false };
   const du = { inFlight: 0, max: 0, delayMs: 0 };
 
@@ -59,7 +60,10 @@ function harness(worktrees: WorktreeRecord[]): Harness {
       calls.worktree.push(path);
       return duWork({ bytes: 2e9, newestChange: null, nodeModulesBytes: 1e9, venvBytes: null, venvNewestChange: null });
     },
-    listWorktrees: async () => worktrees,
+    listWorktrees: async () => {
+      calls.listing += 1;
+      return worktrees;
+    },
     readDocker: async (): Promise<DockerRead> => {
       calls.docker += 1;
       if (dockerFails.value) throw new Error('Cannot connect to the Docker daemon');
@@ -112,6 +116,70 @@ describe('du throttle (PAN-6438 D13)', () => {
   it('runs one du at a time and measures each worktree every 30 minutes', () => {
     expect(DISK_DU_CONCURRENCY).toBe(1);
     expect(DISK_CADENCE_MS.worktree).toBe(30 * MINUTE);
+  });
+});
+
+describe('disk collector viewer gate (PAN-6438)', () => {
+  it('with isViewerActive false, ticks read filesystem totals and make no du, Docker or listing calls', async () => {
+    const h = harness(WORKTREES);
+    h.deps.isViewerActive = () => false;
+    startDiskBreakdownCollector(h.deps);
+    await settleDiskBreakdownForTests();
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    await settleDiskBreakdownForTests();
+
+    expect(h.calls).toEqual({ docker: 0, worktree: [], dir: [], listing: 0 });
+    const snapshot = getLatestDiskBreakdown();
+    expect(snapshot?.filesystem).toMatchObject({ mount: '/', usedBytes: 900e9, measuredAt: new Date().toISOString() });
+    expect(snapshot?.entries).toEqual([]);
+  });
+
+  it('notifyDiskBreakdownViewerActive after idle starts a tick that measures every overdue source once', async () => {
+    const viewer = { active: true };
+    const h = harness(WORKTREES);
+    h.deps.isViewerActive = () => viewer.active;
+    startDiskBreakdownCollector(h.deps);
+    await settleDiskBreakdownForTests();
+
+    // 40 idle minutes: Docker, both worktrees, caches, Overdeck data and the listing all fall due.
+    viewer.active = false;
+    await vi.advanceTimersByTimeAsync(40 * MINUTE);
+    await settleDiskBreakdownForTests();
+    const before = { docker: h.calls.docker, worktree: h.calls.worktree.length, dir: h.calls.dir.length, listing: h.calls.listing };
+    // Nothing was measured while idle.
+    expect([before.docker, before.worktree, before.listing]).toEqual([1, 2, 1]);
+
+    viewer.active = true;
+    notifyDiskBreakdownViewerActive();
+    await settleDiskBreakdownForTests();
+
+    expect(h.calls.docker).toBe(before.docker + 1);
+    expect(h.calls.listing).toBe(before.listing + 1);
+    expect(h.calls.worktree.slice(before.worktree).sort()).toEqual(WORKTREES.map((worktree) => worktree.path).sort());
+    const dirs = h.calls.dir.slice(before.dir);
+    expect(dirs.length).toBeGreaterThan(0);
+    expect(new Set(dirs).size).toBe(dirs.length);
+  });
+
+  it('with isViewerActive false and every source overdue, requestDiskBreakdownResample([one worktree]) measures exactly that worktree: no other du, no Docker read, no listing', async () => {
+    const viewer = { active: true };
+    const h = harness(WORKTREES);
+    h.deps.isViewerActive = () => viewer.active;
+    startDiskBreakdownCollector(h.deps);
+    await settleDiskBreakdownForTests();
+    viewer.active = false;
+    await vi.advanceTimersByTimeAsync(90 * MINUTE);
+    await settleDiskBreakdownForTests();
+    const before = { docker: h.calls.docker, worktree: h.calls.worktree.length, dir: h.calls.dir.length, listing: h.calls.listing };
+
+    const target = WORKTREES[0]!.path;
+    requestDiskBreakdownResample([`workspace:${target}`]);
+    await settleDiskBreakdownForTests();
+
+    expect(h.calls.worktree.slice(before.worktree)).toEqual([target]);
+    expect(h.calls.docker).toBe(before.docker);
+    expect(h.calls.dir).toHaveLength(before.dir);
+    expect(h.calls.listing).toBe(before.listing);
   });
 });
 

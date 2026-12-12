@@ -14,6 +14,8 @@
  * `requestDiskBreakdownResample()` so freed bytes show at once (D15).
  * Each worktree keeps its own minute in the 30-minute cycle while it is
  * listed (PAN-6174), so the `du` forks spread over the cycle.
+ * With no `/api/resources` viewer for 5 minutes a tick reads only the
+ * filesystem totals; the next viewer starts a full tick at once (PAN-6438).
  *
  * Modeled on `paid-resources.ts` (start/stop/get/reset).
  */
@@ -29,8 +31,11 @@ import { DISK_CADENCE_MS, listDiskSources, type DiskSourceDefinition } from '../
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { listProjectsAsync } from '../../../../lib/projects.js';
 import { loadIssueStatesForIssues } from '../../services/derived-issue-state.js';
+import { isResourcesViewerActive } from './viewer-activity.js';
 
 export const DISK_DU_CONCURRENCY = 1;
+/** PAN-6438 FR-10: the collector measures only while /api/resources had a viewer this recently. */
+export const DISK_BREAKDOWN_VIEWER_TTL_MS = 5 * 60_000;
 
 const DOCKER_KEY = 'docker';
 const LISTING_KEY = 'listing';
@@ -53,6 +58,8 @@ export interface DiskBreakdownCollectorDeps {
   loadClosedIssueIds: (issueIds: readonly string[]) => Promise<ReadonlySet<string>>;
   now: () => Date;
   warn: (message: string) => void;
+  /** PAN-6438: false ⇒ skip du/Docker/listing; omitted ⇒ always true (test harnesses). */
+  isViewerActive?: () => boolean;
 }
 
 export const defaultDiskBreakdownCollectorDeps = (): DiskBreakdownCollectorDeps => ({
@@ -75,6 +82,7 @@ export const defaultDiskBreakdownCollectorDeps = (): DiskBreakdownCollectorDeps 
   },
   now: () => new Date(),
   warn: (message) => console.warn(`[disk-breakdown] ${message}`),
+  isViewerActive: () => isResourcesViewerActive(DISK_BREAKDOWN_VIEWER_TTL_MS),
 });
 
 function errorMessage(error: unknown): string {
@@ -108,6 +116,8 @@ interface CollectorState {
   running: Promise<void> | null;
   rerun: boolean;
   snapshot: DiskBreakdownSnapshot | null;
+  /** PAN-6438: due keys a resample named since the last tick; an idle tick measures only these. */
+  resampleKeys: Set<string>;
 }
 
 let generation = 0;
@@ -136,6 +146,7 @@ function newState(deps: DiskBreakdownCollectorDeps): CollectorState {
     running: null,
     rerun: false,
     snapshot: null,
+    resampleKeys: new Set(),
   };
 }
 
@@ -409,9 +420,42 @@ async function refreshTools(current: CollectorState): Promise<void> {
   if (live(current)) current.tools = { npm: npm!, bun: bun!, uv: uv! };
 }
 
+/** PAN-6438 FR-10: while idle, measure exactly the sources a resample named. */
+async function measureResampledOnly(current: CollectorState, keys: ReadonlySet<string>, tickStart: number): Promise<void> {
+  if (keys.size === 0) return;
+  const work: Array<Promise<void>> = [];
+  if (keys.has(DOCKER_KEY)) {
+    markMeasured(current, DOCKER_KEY, tickStart, DISK_CADENCE_MS.docker);
+    work.push(readDockerSources(current).then(() => publish(current)));
+  }
+  for (const worktree of current.worktrees) {
+    const key = worktreeSourceId(worktree.path);
+    if (!keys.has(key)) continue;
+    current.nextDue.set(key, nextWorktreeSlot(tickStart, worktreeSlot(current, worktree.path)));
+    work.push(measureWorktreeSource(current, worktree));
+  }
+  for (const definition of current.definitions) {
+    if (!keys.has(definition.id)) continue;
+    markMeasured(current, definition.id, tickStart, definition.cadenceMs);
+    work.push(measureDefinedSource(current, definition));
+  }
+  await Promise.allSettled(work);
+}
+
 async function runTick(current: CollectorState): Promise<void> {
   const tickStart = current.deps.now().getTime();
   await readFilesystemTotals(current);
+
+  const viewerActive = current.deps.isViewerActive?.() ?? true;
+  const resampleKeys = current.resampleKeys;
+  current.resampleKeys = new Set();
+  if (!viewerActive) {
+    // PAN-6438: nobody is looking — statfs, plus only the sources a reclaim named; nothing else is stamped,
+    // so every other source stays due for the next viewer. No listing, tools or closed-state read.
+    await measureResampledOnly(current, resampleKeys, tickStart);
+    publish(current);
+    return;
+  }
 
   if (isDue(current, LISTING_KEY, tickStart)) {
     markMeasured(current, LISTING_KEY, tickStart, DISK_CADENCE_MS.worktree);
@@ -501,10 +545,20 @@ export function requestDiskBreakdownResample(sourceIds: readonly string[]): void
   const current = state;
   if (!current) return;
   for (const id of sourceIds) {
-    if (id.startsWith('docker:')) current.nextDue.delete(DOCKER_KEY);
-    else if (id.startsWith('venv:')) current.nextDue.delete(worktreeSourceId(id.slice('venv:'.length).replace(/\/\.venv$/, '')));
-    else current.nextDue.delete(id);
+    let key = id;
+    if (id.startsWith('docker:')) key = DOCKER_KEY;
+    else if (id.startsWith('venv:')) key = worktreeSourceId(id.slice('venv:'.length).replace(/\/\.venv$/, ''));
+    current.nextDue.delete(key);
+    // PAN-6438: an idle tick measures exactly these keys.
+    current.resampleKeys.add(key);
   }
+  void startTick(current);
+}
+
+/** PAN-6438 D12: a viewer arrived after the disk TTL lapsed — measure now instead of at the next minute. */
+export function notifyDiskBreakdownViewerActive(): void {
+  const current = state;
+  if (!current?.timer) return;
   void startTick(current);
 }
 

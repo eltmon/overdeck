@@ -13,6 +13,7 @@ const recordResourceHistorySample = vi.hoisted(() => vi.fn());
 const getIssues = vi.hoisted(() => vi.fn(() => [] as unknown[]));
 const loadClosedIssueIds = vi.hoisted(() => vi.fn(async (_ids: string[]) => new Set<string>()));
 const getRunawaySnapshot = vi.hoisted(() => vi.fn((): unknown => null));
+const notifyDiskBreakdownViewerActive = vi.hoisted(() => vi.fn());
 const getBackendPanes = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 
 vi.mock('../../../../src/lib/agents.js', () => ({ listAgentStates: () => [] }));
@@ -62,6 +63,10 @@ vi.mock('../../../../src/dashboard/server/routes/resources/paid-resources.js', a
   ...await importOriginal<typeof import('../../../../src/dashboard/server/routes/resources/paid-resources.js')>(),
   startPaidResourcesCollector: () => {},
   stopPaidResourcesCollector: () => {},
+}));
+vi.mock('../../../../src/dashboard/server/routes/resources/disk-breakdown-service.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../../src/dashboard/server/routes/resources/disk-breakdown-service.js')>(),
+  notifyDiskBreakdownViewerActive,
 }));
 vi.mock('../../../../src/dashboard/server/routes/resources/reclaim.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../../src/dashboard/server/routes/resources/reclaim.js')>(),
@@ -123,6 +128,7 @@ describe('resources snapshot viewer cadence (PAN-6438)', () => {
     loadClosedIssueIds.mockClear();
     getRunawaySnapshot.mockReset();
     getRunawaySnapshot.mockReturnValue(null);
+    notifyDiskBreakdownViewerActive.mockClear();
     getBackendPanes.mockReset();
     getBackendPanes.mockResolvedValue([]);
   });
@@ -258,5 +264,20 @@ describe('resources snapshot viewer cadence (PAN-6438)', () => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('viewer refresh failed'), 'backend down');
       warn.mockRestore();
     });
+  });
+
+  it('snapshot noteResourcesViewer wakes the collector only on the idle→active transition', () => {
+    const t = Date.now();
+    // Never viewed: the disk collector is idle, so the first viewer wakes it.
+    noteResourcesViewer(t);
+    expect(notifyDiskBreakdownViewerActive).toHaveBeenCalledTimes(1);
+
+    // Viewed a minute ago: still active, no wake.
+    noteResourcesViewer(t + 60_000);
+    expect(notifyDiskBreakdownViewerActive).toHaveBeenCalledTimes(1);
+
+    // Idle for more than 5 minutes: the next viewer wakes it once.
+    noteResourcesViewer(t + 60_000 + 5 * 60_000 + 1);
+    expect(notifyDiskBreakdownViewerActive).toHaveBeenCalledTimes(2);
   });
 });
