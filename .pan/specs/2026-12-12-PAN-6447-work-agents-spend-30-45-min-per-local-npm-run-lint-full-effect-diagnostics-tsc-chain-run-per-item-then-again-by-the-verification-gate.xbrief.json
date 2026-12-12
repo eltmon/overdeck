@@ -4,17 +4,17 @@
     "created": "2026-12-12T04:16:26Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6447: Work agents spend 30-45 min per local npm run lint (full effect-diagnostics tsc chain, run per item, then again by the verification gate)",
-    "updated": "2026-12-12T04:28:44.431Z"
+    "updated": "2026-12-12T04:30:05.628Z"
   },
   "plan": {
     "id": "pan-6447",
     "title": "Work agents spend 30-45 min per local npm run lint (full effect-diagnostics tsc chain, run per item, then again by the verification gate)",
-    "status": "proposed",
+    "status": "running",
     "uid": "669ec1bf-17c3-4907-b359-5a6ad0bc035e",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T04:16:26Z",
-    "updated": "2026-12-12T04:28:44.431Z",
+    "updated": "2026-12-12T04:30:05.628Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6447",
@@ -548,5 +548,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
