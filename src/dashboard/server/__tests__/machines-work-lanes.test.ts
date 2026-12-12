@@ -79,6 +79,7 @@ function deps(overrides: Partial<LaneDoorDeps> = {}) {
     listReports: vi.fn(async () => [report(3), report(1), report(2)]),
     lastAssistantMessage: vi.fn(async () => 'finished the map'),
     reap: vi.fn(async () => ({ removed: true as const, archived: true, parkedPatch: null, warnings: [] })),
+    antigravitySignInRefusal: vi.fn(async () => null),
     ...overrides,
   };
   return value;
@@ -174,5 +175,24 @@ describe('lane status and reap doors (PAN-4638 WI-3)', () => {
     expect(response).toMatchObject({ status: 200, body: { removed: true, archived: true } });
     expect(d.reap).toHaveBeenCalledWith('20261101-0001', { park: true, keep: false });
     expect(readJsonResponse(await handleWorkLaneReap(machineOf('env-laptop'), '20261101-0001', { keep: 'yes' }, d)).status).toBe(400);
+  });
+});
+
+describe('POST /api/machines/work/lanes and Antigravity sign-in (PAN-6434 R3)', () => {
+  it('answers 409 antigravity-sign-in-local-only and launches nothing when the guard refuses', async () => {
+    const antigravitySignInRefusal = vi.fn(async () => 'refused: sign-in is local only');
+    const d = deps({ antigravitySignInRefusal });
+    const response = readJsonResponse(await handleWorkLaneLaunch(machineOf('env-laptop', 'operator'), { ...SPEC, gitOrigin: 'github.com/eltmon/lexerra' }, d));
+    expect(response).toEqual({ status: 409, body: { error: 'refused: sign-in is local only', code: 'antigravity-sign-in-local-only' } });
+    expect(antigravitySignInRefusal).toHaveBeenCalledWith({ door: 'lane', harness: SPEC.harness, model: SPEC.model });
+    expect(d.launch).not.toHaveBeenCalled();
+  });
+
+  it('launches as before when the guard allows', async () => {
+    const d = deps();
+    const response = readJsonResponse(await handleWorkLaneLaunch(machineOf('env-laptop', 'operator'), { ...SPEC, gitOrigin: 'github.com/eltmon/lexerra' }, d));
+    expect(response.status).toBe(201);
+    expect(d.antigravitySignInRefusal).toHaveBeenCalledTimes(1);
+    expect(d.launch).toHaveBeenCalledWith(SPEC, { projectKey: 'lex-owner', startedBy: 'env-laptop' });
   });
 });
