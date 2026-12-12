@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6162",
   "created": "2026-12-12T21:39:59.949Z",
-  "updated": "2026-12-12T23:07:20.526Z",
+  "updated": "2026-12-12T23:35:36.016Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -17,6 +17,16 @@
       "reason": "feedback",
       "note": "[2026-12-12T23:07Z] coderabbit → FINDINGS — seq 2",
       "timestamp": "2026-12-12T23:07:20.526Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-12T23:26:50.865Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T23:35Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-12T23:35:36.015Z"
     }
   ],
   "items": {
@@ -177,6 +187,14 @@
       "outcome": "findings",
       "timestamp": "2026-12-12T23:07:20Z",
       "markdownBody": "# CodeRabbit findings for PAN-6162 (PR #6488)\n\nCodeRabbit posted 7 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4901134784 · src/lib/agent-isolation/__tests__/launch-isolation.test.ts:347 [Major]: Make the new exclusion assertions platform-aware.\n  https://github.com/eltmon/overdeck/pull/6488#discussion_r4901134784\n- Thread 4901134790 · src/lib/agent-isolation/launch.ts:106 [Major]: End name-based exclusions when the isolated agent exits.\n  https://github.com/eltmon/overdeck/pull/6488#discussion_r4901134790\n- Thread 4901134794 · src/lib/agent-isolation/mount-point-shape.ts:31 [Minor]: Do not treat file shape as proof of sandbox ownership.\n  https://github.com/eltmon/overdeck/pull/6488#discussion_r4901134794\n- Thread 4901134800 · src/lib/cloister/merge-agent.ts:145 [Minor]: List individual untracked files before classifying placeholders.\n  https://github.com/eltmon/overdeck/pull/6488#discussion_r4901134800\n- Thread 4901134806 · src/lib/cloister/merge-agent.ts:152 [Major]: Apply the placeholder filter to the post-commit sync check.\n  https://github.com/eltmon/overdeck/pull/6488#discussion_r4901134806\n- Thread 4901134812 · src/lib/work/done-preflight.ts:69 [Minor]: Decode porcelain paths before testing membership.\n  https://github.com/eltmon/overdeck/pull/6488#discussion_r4901134812\n- Thread 4901134816 · src/lib/workspace-manager/sync-exclude.ts:68 [Minor]: Keep isolation exclusions local after another worktree is added.\n  https://github.com/eltmon/overdeck/pull/6488#discussion_r4901134816\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6488/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6162 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6488 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-12T23:35:35Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6162\n\nPull request: https://github.com/eltmon/overdeck/pull/6488 (head `c0b47aed`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/150844488777/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49040158307/job/150844488777  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/cloister/sync-main-timeouts.test.ts\u001b[2m > \u001b[22msync-main git timeouts\u001b[2m > \u001b[22mstops sync with a named failure when the auto-commit hook times out\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/cloister/sync-main-timeouts.test.ts\u001b[2m > \u001b[22msync-main git timeouts\u001b[2m > \u001b[22mstops sync with a named failure when the auto-commit hook times out\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { success: false, …(2) } to deeply equal { success: false, …(2) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -1,10 +1,10 @@\u001b[39m\n\u001b[2m  {\u001b[22m\n\u001b[32m-   \"reason\": \"Auto-commit git commit timed out after 60s\",\u001b[39m\n\u001b[31m+   \"reason\": \"Uncommitted changes remain after the pre-sync commit — aborting sync\",\u001b[39m\n\u001b[2m    \"repos\": [\u001b[22m\n\u001b[2m      {\u001b[22m\n\u001b[32m-       \"reason\": \"Auto-commit git commit timed out after 60s\",\u001b[39m\n\u001b[31m+       \"reason\": \"Uncommitted changes remain after the pre-sync commit — aborting sync\",\u001b[39m\n\u001b[2m        \"repoKey\": \"pan-1897\",\u001b[22m\n\u001b[2m        \"success\": false,\u001b[22m\n\u001b[2m      },\u001b[22m\n\u001b[2m    ],\u001b[22m\n\u001b[2m    \"success\": false,\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/lib/cloister/sync-main-timeouts.test.ts:\u001b[2m177:20\u001b[22m\u001b[39m\n    \u001b[90m175|\u001b[39m     \u001b[35mconst\u001b[39m result \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m \u001b[34msyncMainIntoWorkspace\u001b[39m(\u001b[33mPROJECT_PATH\u001b[39m\u001b[33m,\u001b[39m \u001b[33mISSUE_ID\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m176|\u001b[39m\n    \u001b[90m177|\u001b[39m     \u001b[34mexpect\u001b[39m(result)\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m({\n    \u001b[90m   |\u001b[39m                    \u001b[31m^\u001b[39m\n    \u001b[90m178|\u001b[39m       success\u001b[33m:\u001b[39m \u001b[35mfalse\u001b[39m\u001b[33m,\u001b[39m\n    \u001b[90m179|\u001b[39m       reason\u001b[33m:\u001b[39m \u001b[32m'Auto-commit git commit timed out after 60s'\u001b[39m\u001b[33m,\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m934 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (936)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
-  ]
+  ],
+  "agentModel": "claude-opus-5-5"
 }
