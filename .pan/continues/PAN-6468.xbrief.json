@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6468",
   "created": "2026-12-12T21:13:23.174Z",
-  "updated": "2026-12-12T22:45:06.181Z",
+  "updated": "2026-12-12T22:53:46.923Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -234,9 +234,18 @@
       "doneAt": "2026-12-12T22:44:57.137Z"
     },
     "picker-keeps-antigravity-selection": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6468",
-      "claimedAt": "2026-12-12T22:45:06.180Z"
+      "claimedAt": "2026-12-12T22:45:06.180Z",
+      "doneAt": "2026-12-12T22:53:46.922Z"
+    },
+    "picker-keeps-antigravity-selection.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:53:46.922Z"
+    },
+    "picker-keeps-antigravity-selection.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:53:46.922Z"
     }
   }
 }
