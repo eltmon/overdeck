@@ -208,8 +208,12 @@ export const EventStoreServiceLive = Layer.effect(
     });
     markEventStoreProjectionReady();
 
+    // PAN-6439: the briefing reads only agents + memory, from memory; a steady
+    // event stream can delay its write by at most maxWaitMs.
     startSessionContextWriter({
-      readSnapshot: () => Effect.runPromise(readModel.getSnapshot),
+      readSnapshot: () => Effect.runPromise(readModel.getBriefingSnapshot),
+      debounceMs: 2_000,
+      maxWaitMs: 10_000,
       subscribe: (listener) => store.subscribe((event) => {
         if (shouldRefreshSessionContext(event.type)) listener();
       }),

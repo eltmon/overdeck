@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { DashboardSnapshot, FeatureRegistryEntry } from '@overdeck/contracts';
+import type { FeatureRegistryEntry } from '@overdeck/contracts';
+import type { BriefingSnapshot } from '../read-model.js';
 import { assembleLiveBriefingMarkdown } from '../../../lib/briefing-assembler.js';
 import { resolveSessionContextBriefingPath } from '../../../lib/briefing-freshness.js';
 import { listFeatureRegistryEntries } from '../../../lib/registry/feature-registry-storage.js';
@@ -12,7 +13,7 @@ export interface SessionContextWriter {
 }
 
 export interface StartSessionContextWriterOptions {
-  readSnapshot: () => Promise<DashboardSnapshot>;
+  readSnapshot: () => Promise<BriefingSnapshot>;
   subscribe: (listener: () => void) => () => void;
   debounceMs?: number;
   /** Upper bound from the first trigger of a burst to the write; absent = pure trailing debounce. */

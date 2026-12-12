@@ -7,7 +7,8 @@ import { resolveWorkspaceForCwd } from './workspaces/resolver.js';
 export interface AssembleLiveBriefingInput {
   cwd?: string;
   projectId?: string;
-  snapshot?: DashboardSnapshot;
+  /** PAN-6439: only the two fields the briefing renders. */
+  snapshot?: Pick<DashboardSnapshot, 'agents' | 'memory'>;
   registryEntries?: FeatureRegistryEntry[];
   now?: Date;
 }
@@ -150,7 +151,7 @@ function renderLocalWorkspaceSection(workspace: WorkspaceContext | null, status:
   return lines;
 }
 
-function renderDashboardWorkspaceSection(snapshot: DashboardSnapshot): string[] {
+function renderDashboardWorkspaceSection(snapshot: Pick<DashboardSnapshot, 'agents' | 'memory'>): string[] {
   const runningAgents = snapshot.agents.filter((agent) => agent.status === 'running' || agent.hasLiveTmuxSession);
   const pausedAgents = snapshot.agents.filter((agent) => agent.paused);
   const troubledAgents = snapshot.agents.filter((agent) => agent.troubled === true);
@@ -183,7 +184,7 @@ function renderDashboardWorkspaceSection(snapshot: DashboardSnapshot): string[] 
   return lines;
 }
 
-function readStatusByIssue(snapshot: DashboardSnapshot): Record<string, { headline?: unknown; phase?: unknown }> {
+function readStatusByIssue(snapshot: Pick<DashboardSnapshot, 'agents' | 'memory'>): Record<string, { headline?: unknown; phase?: unknown }> {
   const memory = (snapshot as { memory?: { statusByIssueId?: unknown } }).memory;
   return memory?.statusByIssueId && typeof memory.statusByIssueId === 'object'
     ? memory.statusByIssueId as Record<string, { headline?: unknown; phase?: unknown }>
