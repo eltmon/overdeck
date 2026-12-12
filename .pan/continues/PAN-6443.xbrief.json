@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6443",
   "created": "2026-12-12T08:53:28.016Z",
-  "updated": "2026-12-12T09:29:06.614Z",
+  "updated": "2026-12-12T09:29:10.854Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -206,6 +206,11 @@
     "lazy-cli-telemetry-run.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T09:29:06.614Z"
+    },
+    "generated-help-stubs-and-drift-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T09:29:10.853Z"
     }
   }
 }
