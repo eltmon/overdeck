@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6437",
   "created": "2026-12-12T10:51:45.070Z",
-  "updated": "2026-12-12T11:09:25.544Z",
+  "updated": "2026-12-12T11:09:26.806Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "index-jobs-and-sweep.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T11:09:25.544Z"
+    },
+    "conversation-index-lane": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6437",
+      "claimedAt": "2026-12-12T11:09:26.806Z"
     }
   }
 }
