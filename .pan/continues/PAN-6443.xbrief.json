@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6443",
   "created": "2026-12-12T08:53:28.016Z",
-  "updated": "2026-12-12T09:17:25.480Z",
+  "updated": "2026-12-12T09:17:32.791Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "static-command-modules-to-groups.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T09:17:25.479Z"
+    },
+    "root-help-demand-and-stub-registration": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T09:17:32.790Z"
     }
   }
 }
