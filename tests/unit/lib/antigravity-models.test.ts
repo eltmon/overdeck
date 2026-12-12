@@ -32,14 +32,22 @@ describe('antigravity-models (PAN-5587 D8)', () => {
     }
   });
 
-  it('does not treat a non-Google model as an Antigravity model', () => {
-    expect(isAntigravityModel('claude-sonnet-5-5')).toBe(false);
+  it('treats the two Claude ids as Antigravity models (PAN-6468 D5)', () => {
+    expect(isAntigravityModel('claude-sonnet-5-5')).toBe(true);
+    expect(isAntigravityModel('claude-opus-5-5')).toBe(true);
+    expect(translateAntigravityModelId('claude-opus-5-5')).toBe('claude-opus-5-5');
+    expect(translateAntigravityModelId('claude-sonnet-5-5')).toBe('claude-sonnet-5-5');
+    expect(isAntigravityModel('claude-haiku-5-5')).toBe(false);
     expect(isAntigravityModel('gemini-4-argon')).toBe(true);
   });
 
-  it('maps only ids of the existing Google provider', () => {
+  it('maps only Google ids and the two Claude ids', () => {
     const keys = Object.keys(ANTIGRAVITY_MODEL_IDS);
     expect(keys.length).toBeGreaterThan(0);
-    for (const key of keys) expect(getProviderForModel(key).name).toBe('google');
+    for (const key of keys) {
+      expect(['google', 'anthropic']).toContain(getProviderForModel(key).name);
+    }
+    expect(getProviderForModel('claude-opus-5-5').name).toBe('anthropic');
+    expect(getProviderForModel('claude-sonnet-5-5').name).toBe('anthropic');
   });
 });

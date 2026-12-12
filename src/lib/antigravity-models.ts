@@ -1,7 +1,7 @@
-/** Overdeck Google model ids that `agy acp` serves, mapped to its `model` config value (PAN-5587 D8). */
-import type { GoogleModel } from './settings.js';
+import type { AnthropicModel, GoogleModel } from './settings.js';
 
-export const ANTIGRAVITY_MODEL_IDS: Readonly<Partial<Record<GoogleModel, string>>> = {
+/** Overdeck ids `agy acp` can serve, mapped to its `model` config value (PAN-5587 D8; Claude ids in sign-in mode, PAN-6468 D5). */
+export const ANTIGRAVITY_MODEL_IDS: Readonly<Partial<Record<GoogleModel | AnthropicModel, string>>> = {
   'gemini-4-argon': 'gemini-4-argon',
   'gemini-4-neon': 'gemini-4-neon',
   'gemini-4-carbon': 'gemini-4-carbon',
@@ -9,6 +9,8 @@ export const ANTIGRAVITY_MODEL_IDS: Readonly<Partial<Record<GoogleModel, string>
   'gemini-3.8-flash': 'gemini-3.8-flash',
   'gemini-3.6-flash': 'gemini-3.6-flash',
   'gemini-3.1-pro-preview': 'gemini-3.1-pro',
+  'claude-opus-5-5': 'claude-opus-5-5',
+  'claude-sonnet-5-5': 'claude-sonnet-5-5',
 };
 
 export function isAntigravityModel(modelId: string): boolean {
