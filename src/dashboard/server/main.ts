@@ -52,7 +52,7 @@ import { ensureInternalToken } from '../../lib/internal-token.js';
 import { refreshAccessTokens, startAccessTokenRefresh } from '../../lib/access-tokens.js';
 import { registerRevocationClosers } from './ws-rpc-auth.js';
 import { recoverStuckForks, waitForInFlightForkPipelines } from '../../lib/overdeck/conversation-forks.js';
-import { getEventStore, initEventStore } from './event-store.js';
+import { getEventStore, initEventStore, startEventStoreCompaction } from './event-store.js';
 import { emitActivityEntry, emitActivityTts } from '../../lib/activity-logger.js';
 import { shouldAutoStart } from '../../lib/cloister/config.js';
 import { adoptSurvivingVerificationWorkers } from '../../lib/cloister/verification-boot-adoption.js';
@@ -654,7 +654,7 @@ if (!isPeerDashboard) {
 }
 
 void (async () => {
-  const store = await initEventStore();
+  const store = startEventStoreCompaction(await initEventStore());
   // PAN-5609: the startup sweep can begin (and emit) before this resolves;
   // republish whatever the tracker currently holds so a client that connects
   // in that window still sees it instead of a stuck idle indicator.
