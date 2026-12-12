@@ -1,0 +1,552 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T04:16:26Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6447: Work agents spend 30-45 min per local npm run lint (full effect-diagnostics tsc chain, run per item, then again by the verification gate)",
+    "updated": "2026-12-12T04:28:44.431Z"
+  },
+  "plan": {
+    "id": "pan-6447",
+    "title": "Work agents spend 30-45 min per local npm run lint (full effect-diagnostics tsc chain, run per item, then again by the verification gate)",
+    "status": "proposed",
+    "uid": "669ec1bf-17c3-4907-b359-5a6ad0bc035e",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-12T04:16:26Z",
+    "updated": "2026-12-12T04:28:44.431Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6447",
+        "label": "PAN-6447",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6447.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "lint",
+      "quality-gates",
+      "agent-guidance",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Work agents run the full `npm run lint` (and `npm run typecheck`) per item. Full lint chains a whole-tree ESLint (95 s), lint:no-state-layer (477 s of per-file grep spawns) and lint:effect-diagnostics (a second full tsc pass queued behind every other agent's typecheck), so each run costs 30-45 minutes under contention. Planner verify_commands, CLAUDE.md and the work-complete skill all steer agents toward whole-repo gates per item. The verification status text claims typecheck+lint ran even though the overdeck project's gates are install+typecheck+test and CI runs lint.",
+      "Proposal": "Add `npm run lint:changed` (scripts/lint-changed.mjs): ESLint on the changed src/ files plus every full-lint step except lint:effect-diagnostics, lint:skills and lint:slash-commands, derived from scripts.lint like run-lint-group.mjs. Make guard-no-state-layer.sh fast with a single grep -l prefilter. Point CLAUDE.md, the codebase map, roles/work.md, work-complete, planning.md and write-xbrief at changed-file checks per item, with full lint and type-check at most once before pan done. Make the verification pass status name the gates that ran. Document which lint runs where in docs/PIPELINE-GATES.md.",
+      "NonGoals": "- Changing scripts.lint, scripts/run-lint-group.mjs, .github/workflows/ci.yml or the CI lint groups\n- Re-adding a lint gate to the overdeck quality_gates in ~/.overdeck/projects.yaml\n- A changed-file variant of npm run typecheck or of lint:effect-diagnostics\n- Changing the admission queue or resources.quality_gate_slots\n- Rewriting historical PRDs/specs under docs/prds/ or .pan/specs/ that mention npm run lint\n- Removing npm run lint from the CONTRIBUTING.md PR checklist\n- Raising any scripts/file-size-allowlist.txt row\n- Changing roles/strike.md step 5 (a strike already runs its full gates once, before its PR)\n- Changing roles/work.md line 106 (it uses npm run lint only as an example of a long command)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Restate the issue's AC 'the verification gate still runs the full lint' as 'CI's required lint check still runs every step of the unchanged scripts.lint' (no lint rule is lost); no local lint gate is re-added.",
+        "rationale": "The overdeck quality_gates on this machine are install+typecheck+test; the operator removed lint on 2026-10-24 because CI runs it. The 'typecheck+lint' status string is hardcoded (verification-runner.ts:913), so the issue's premise came from that string, not from a real lint gate. The criterion's premise is false (no local lint gate exists today), the operator's recorded instruction is not to re-add it without asking, and a full local lint is the cost this issue removes. Re-adding it is a one-line projects.yaml change the operator can make independently."
+      },
+      {
+        "summary": "lint:changed excludes exactly lint:effect-diagnostics, lint:skills and lint:slash-commands.",
+        "rationale": "Measured: effect-diagnostics is a full tsc pass; skills is 23.5 s of builds plus 110.8 s; slash-commands needs dist/cli and pan done already runs it from source as a contract gate. Every other step except no-state-layer totals about 90 s."
+      },
+      {
+        "summary": "Fix guard-no-state-layer.sh (477 s) with a grep -l prefilter instead of excluding it from lint:changed.",
+        "rationale": "It guards per-change mistakes (resurrected state-layer fields), the fix keeps output byte-identical, and it also shortens CI and full local lint."
+      },
+      {
+        "summary": "Per-item guidance drops the full lint and the full type-check for the work agent (each runs at most once, before pan done). Planner verify_commands never list the full lint, and list npm run typecheck only on items that change exported types or signatures later items consume.",
+        "rationale": "PAN-6434/6436/6435 specs listed npm run typecheck in 14/7/4 items' verify_commands, which is the observed 10+ minute per-item wait; the verification gate runs typecheck again, so a late type error costs one round trip. verify_commands are also the swarm slot-merge gate (slot-merge.ts), so typecheck stays available where a type break would cascade across slots."
+      },
+      {
+        "summary": "Generic shipped prompts (roles/work.md, work-complete, write-xbrief) state the rule project-neutrally and name lint:changed only as the Overdeck example; CLAUDE.md names it directly.",
+        "rationale": "roles/ and sync-sources/skills/ ship to every managed project, which may not have a lint:changed script."
+      },
+      {
+        "summary": "Include the status-text fix (verificationPassDescription) in this issue.",
+        "rationale": "Without it the new docs would contradict the overdeck/test status on every PR; it is a small pure function that keeps verification-runner.ts within its 961-line cap."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 17 files, most of them one-paragraph guidance edits. The projected-surface metric counts every root file (CLAUDE.md, CONTRIBUTING.md, package.json) and every top-level script as its own subsystem, so it overcounts. Splitting into sibling issues would ship guidance that names a lint:changed script and an exclusion list that do not exist yet; the guidance, script and docs must agree, so they land together.",
+      "canonicalFilename": "2026-12-12-PAN-6447-work-agents-spend-30-45-min-per-local-npm-run-lint-full-effect-diagnostics-tsc-chain-run-per-item-then-again-by-the-verification-gate.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "guard-prefilter",
+        "title": "Prefilter guard-no-state-layer.sh candidates with one grep -l per pass",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T04:16:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6447",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/guard-no-state-layer.sh",
+            "tests/unit/scripts/guard-no-state-layer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/guard-no-state-layer.test.ts",
+            "time bash scripts/guard-no-state-layer.sh"
+          ],
+          "expected_outputs": [
+            "guard-no-state-layer.test.ts passes",
+            "the guard prints its pass line and exits 0 in under 60 s"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In scripts/guard-no-state-layer.sh, build one PCRE alternation from patterns[] and one from md_patterns[] (join_alternation helper: wrap each in (?:...), join with |). Pipe each pass's unchanged `find ... -print0` through `xargs -0 -r grep -l --null -P -- \"$combined\" 2>/dev/null || true` (use --null, not -Z: -Z means fuzzy matching in ugrep) and feed that NUL list to the existing while-read loops, whose bodies stay unchanged. Update the header comment with one sentence about the prefilter. Add one test case run with no scan-root argument: two code offenders under src/, one clean code file and one Markdown offender under sync-sources/skills/x/SKILL.md print exactly the three file:line: label lines and exit 1. Planning probe: the prefilter over src/ took 1.0 s and returned 0 candidates. Keep every existing case unchanged."
+        },
+        "items": [
+          {
+            "id": "guard-prefilter.ac1",
+            "title": "Given the existing guard-no-state-layer.test.ts cases, when they run against the prefiltered script, then every case passes with no test edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-prefilter.ac2",
+            "title": "Given a fixture with two code offenders under src/, one clean code file and one Markdown offender under sync-sources/skills/x/SKILL.md, when the guard runs with no scan-root argument, then it prints exactly the three file:line: label lines and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-prefilter.ac3",
+            "title": "When `time bash scripts/guard-no-state-layer.sh` runs on the repository, then it prints `✓ guard-no-state-layer passed` and exits 0 in under 60 seconds (476.9 s before)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lint-changed-script",
+        "title": "Add scripts/lint-changed.mjs and the npm run lint:changed script",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T04:16:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6447",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/lint-changed.mjs",
+            "package.json",
+            "tests/unit/scripts/lint-changed.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/lint-changed.test.ts",
+            "npm run lint:changed -- --list",
+            "time npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint-changed.test.ts passes",
+            "--list prints skip npm run lint:effect-diagnostics",
+            "lint:changed exits 0 in under 3 minutes on the work branch"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "acJustification": "Five ACs: file selection, config fallback, two failure exits, repo wiring and the NFR-1 timing checkpoint are distinct observable behaviours of one script."
+        },
+        "narrative": {
+          "Action": "PRD WI-2 (decisions D1-D9 are the spec). New scripts/lint-changed.mjs derives steps from package.json scripts.lint split on &&, like scripts/run-lint-group.mjs. FULL_ONLY_STEPS excludes exactly npm run lint:effect-diagnostics, npm run lint:skills, npm run lint:slash-commands, with printed reasons; it exits 1 if one is missing from the lint script or if the first step no longer starts with `eslint src/`. Base = LINT_CHANGED_BASE || origin/main; an unresolvable base exits 2 with `cannot resolve base ref <base>` and never fetches; a failing `git merge-base <base> HEAD` exits 2 with `cannot compute the merge base of <base> and HEAD`. The real-repo test case returns early when origin/main is missing or has no merge base. Changed files = `git diff --name-only --diff-filter=d <merge-base>` plus `git ls-files --others --exclude-standard`. ESLint runs on changed files matching ^src/.*\\.(js|ts|tsx)$ (minus dist/, node_modules/, src/lib/caveman/*.js, non-existent files) via spawnSync with an argument array. A change to .eslintrc.cjs, eslint-any-allowlist.json or eslint-react-compiler-allowlist.json runs the original whole-tree eslint step. An empty list prints `eslint: no changed src/ files; skipped`. Other steps run via spawnSync with shell and node_modules/.bin on PATH; stop at the first failure and exit with its status. --list prints the plan (eslint: ..., run: <step>, skip <step>: <reason>) and runs nothing. Add `\"lint:changed\": \"node scripts/lint-changed.mjs\"` right after `\"lint\"` in package.json, leaving scripts.lint byte-identical. Tests are behavioural spawns against temp git fixtures (no readFile of sources, no it.skipIf). IMPLEMENTATION CHECKPOINT: time `npm run lint:changed` on the branch and record it in the commit body. The exclusion set stays exactly the three steps; never add a fourth. If the measured run is 3 minutes or more, leave FULL_ONLY_STEPS unchanged, close the other ACs, leave ac5 open and raise it with `pan ask PAN-6447` including per-step times (planning estimate: about 100 s at load 17)."
+        },
+        "items": [
+          {
+            "id": "lint-changed-script.ac1",
+            "title": "Given a fixture branch with a committed edit to src/a.ts, an unstaged edit to src/b.ts, untracked src/c.tsx, deleted src/d.ts and an edited scripts/x.ts, when `lint-changed.mjs --list` runs, then its eslint line contains src/a.ts, src/b.ts and src/c.tsx and contains neither src/d.ts nor scripts/x.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lint-changed-script.ac2",
+            "title": "Given a changed .eslintrc.cjs, when --list runs, then the eslint line is exactly `eslint src/ --ext .js,.ts,.tsx --no-inline-config`; given only scripts/x.ts changed, then it prints `eslint: no changed src/ files; skipped`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lint-changed-script.ac3",
+            "title": "When LINT_CHANGED_BASE names a ref that does not resolve, then the script exits 2 and stderr contains `cannot resolve base ref`; when the lint script lacks npm run lint:skills, then it exits 1 naming that step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lint-changed-script.ac4",
+            "title": "When `npm run lint:changed -- --list` runs in the repository, then it prints `run: npm run lint:no-state-layer` and `skip npm run lint:effect-diagnostics`, and `git diff origin/main -- package.json` shows only the added lint:changed line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lint-changed-script.ac5",
+            "title": "When `time npm run lint:changed` runs on the work branch after guard-prefilter landed, then it exits 0 in under 3 minutes and the commit body records the measured time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "status-text",
+        "title": "Verification pass status names the gates that ran",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T04:16:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6447",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/verification-status-text.ts",
+            "src/lib/cloister/verification-runner.ts",
+            "tests/unit/lib/cloister/verification-status-text.test.ts",
+            "changelog.d/pan-6447.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/verification-status-text.test.ts",
+            "wc -l src/lib/cloister/verification-runner.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "verification-status-text.test.ts passes",
+            "verification-runner.ts is at most 961 lines",
+            "lint:docs exits 0 with the new changelog entry"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. New pure module src/lib/cloister/verification-status-text.ts exporting verificationPassDescription(ranGateNames, testsOnCi): `Verification gate passed (<names joined by +>)`, plus `; tests run on CI` in CI tests mode; `no local gates` when the list is empty; capped at 140 characters (139 + …). In verification-runner.ts replace the three-line `const description = testsOnCi ? ... : ...;` (anchor: 'Verification gate passed (typecheck+lint; tests run on CI)') with `const description = verificationPassDescription(rawGateResults.map((r) => r.name), testsOnCi);` plus the import. rawGateResults (anchor `const rawGateResults =`) holds only gates runQualityGates actually started for pre_push, so post_push gates and the CI-deferred test gate never appear. The file must not grow past 961 lines (allowlist cap, last row wins). Add changelog.d/pan-6447.md with the #### Improved bullet (guidance) followed by the #### Fixed bullet (status text), exactly as in the PRD."
+        },
+        "items": [
+          {
+            "id": "status-text.ac1",
+            "title": "Given ['install','typecheck'] and testsOnCi true, verificationPassDescription returns `Verification gate passed (install+typecheck; tests run on CI)`; given ['typecheck','lint','test'] and false it returns `Verification gate passed (typecheck+lint+test)`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-text.ac2",
+            "title": "Given forty 10-character gate names, verificationPassDescription returns a string of at most 140 characters; given no gates and testsOnCi true it returns `Verification gate passed (no local gates; tests run on CI)`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-text.ac3",
+            "title": "When `git grep -n \"typecheck+lint; tests run on CI\" src` runs, then it finds nothing; verification-runner.ts passes rawGateResults names (gates that ran) to verificationPassDescription and `wc -l` prints at most 961",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-guidance-docs",
+        "title": "CLAUDE.md, conventions map, CONTRIBUTING and BUILD.md name npm run lint:changed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T04:16:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6447",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "CLAUDE.md",
+            ".overdeck/context/codebase/conventions.md",
+            "CONTRIBUTING.md",
+            "docs/BUILD.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n \"lint:changed\" CLAUDE.md .overdeck/context/codebase/conventions.md CONTRIBUTING.md docs/BUILD.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "each of the four files contains a lint:changed line",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. CLAUDE.md line 30 Quality gates bullet: per item `npm run lint:changed` plus scoped vitest; `npm run typecheck` once before pan done (the verification gate runs it again); full `npm run lint` optional because CI's required lint check runs every step. Keep the contract-gate and never-full-npm-test sentences. Mirror it compactly in .overdeck/context/codebase/conventions.md line 8 (leave the last-verified line unchanged). CONTRIBUTING.md `### 2. Lint`: add the one-sentence lint:changed tip; keep the PR checklist's npm run lint. docs/BUILD.md command table: add the lint:changed row after npm run lint:hook-bundles. Name the excluded steps exactly as the lint-changed-script item shipped them."
+        },
+        "items": [
+          {
+            "id": "project-guidance-docs.ac1",
+            "title": "CLAUDE.md's Quality gates bullet contains `npm run lint:changed` as the per-item lint and says `npm run typecheck` runs once before `pan done`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-guidance-docs.ac2",
+            "title": "When `grep -n \"lint:changed\" CLAUDE.md .overdeck/context/codebase/conventions.md CONTRIBUTING.md docs/BUILD.md` runs, then it prints at least one line for each of the four files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-guidance-docs.ac3",
+            "title": "The excluded steps named in CLAUDE.md and docs/BUILD.md match the `skip` lines that `npm run lint:changed -- --list` prints",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-guidance",
+        "title": "Generic work-agent guidance: changed-file lint per item, full lint and type-check once",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T04:16:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6447",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "roles/work.md",
+            "sync-sources/skills/work-complete/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n \"lint:changed\" roles/work.md",
+            "bash scripts/check-prompt-change-trailer.sh",
+            "npm run lint:prompts"
+          ],
+          "expected_outputs": [
+            "work.md step 3 names the changed-file lint",
+            "prompt-trailer check finds the Prompt-Change trailer",
+            "lint:prompts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. roles/work.md step 3 (anchor `Run only the tests it touched`): append the sentence about the project's changed-file lint (Overdeck: npm run lint:changed) and running full lint and full type-check at most once, before pan done. roles/work.md line 95: replace `it runs typecheck and lint locally` with the configured-non-test-gates wording from the PRD. work-complete SKILL.md lines 21-22: replace with the two project-neutral checklist lines from the PRD. The commit that edits roles/work.md must carry `Prompt-Change: work agents run full lint and type-check once, before pan done (PAN-6447)`."
+        },
+        "items": [
+          {
+            "id": "work-guidance.ac1",
+            "title": "roles/work.md step 3 contains `npm run lint:changed` and says the full lint and type-check run at most once, before `pan done`; line 95 no longer contains `runs typecheck and lint locally`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-guidance.ac2",
+            "title": "When `grep -n \"run the full test suite\" sync-sources/skills/work-complete/SKILL.md` runs, then it finds nothing, and the skill contains a changed-file lint checklist line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-guidance.ac3",
+            "title": "When `bash scripts/check-prompt-change-trailer.sh` runs on the branch, then it prints `Prompt-Change trailer found; ok`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "planner-guidance",
+        "title": "Planner guidance bans the full lint in verify_commands and limits the full type-check",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T04:16:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6447",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/prompts/planning.md",
+            "sync-sources/skills/write-xbrief/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n \"Never list the full lint\" src/lib/cloister/prompts/planning.md sync-sources/skills/write-xbrief/SKILL.md",
+            "npm run lint:prompts"
+          ],
+          "expected_outputs": [
+            "both files contain the rule sentence",
+            "lint:prompts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. verify_commands are also the swarm slot-merge gate (src/lib/agents/slot-merge.ts line 60 runs them before merging a slot). planning.md line 167: replace the verify_commands bullet with the PRD text: own tests and narrow checks; never the full lint (npm run lint), list the project's changed-file lint instead (Overdeck: npm run lint:changed); list npm run typecheck only on an item that changes exported types or signatures later items consume. planning.md lines 286-287 and write-xbrief SKILL.md lines 99-100: the example becomes `\"verify_commands\": [\"npx vitest run tests/unit/path/to/file.test.ts\"]` and `\"expected_outputs\": [\"file.test.ts passes\"]`. write-xbrief SKILL.md line 137: the example becomes `[\"npx vitest run tests/unit/foo.test.ts\", \"npm run lint:changed\"]`, plus the sentence starting `Never list the full lint`."
+        },
+        "items": [
+          {
+            "id": "planner-guidance.ac1",
+            "title": "When `grep -n '\"verify_commands\": \\[\"npm run typecheck\"\\]' src/lib/cloister/prompts/planning.md sync-sources/skills/write-xbrief/SKILL.md` runs, then it finds nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planner-guidance.ac2",
+            "title": "planning.md and write-xbrief SKILL.md each contain the sentence starting `Never list the full lint` and say npm run typecheck belongs only on items that change exported types or signatures later items consume; their examples' expected_outputs contain `file.test.ts passes`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pipeline-gates-docs",
+        "title": "docs/PIPELINE-GATES.md: which lint runs where",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T04:16:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6447",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n \"### Which lint runs where (PAN-6447)\" docs/PIPELINE-GATES.md",
+            "grep -n \"typecheck+lint\" docs/PIPELINE-GATES.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "one matching heading line",
+            "no typecheck+lint matches",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Add `### Which lint runs where (PAN-6447)` right before `### One full-suite run per push, on CI (PAN-3965)`, with the When/Command/What-it-covers table (per item lint:changed; optional full lint before pan done; pan done contract gates; verification gate = project quality_gates, the maintainers' config has no lint gate, DEFAULT_GATES does; CI lint-group core/effect/skills/state runs every step of scripts.lint and the required lint check needs all four). Add a paragraph on why the three steps are excluded and how their failures reach the agent as CI-failure feedback, and mention `npm run lint:changed -- --list`. Replace line 307's `runs **typecheck and lint only**` with the project's-non-test-gates wording. Mention that the verification pass status lists the gates that ran. Also rewrite the two passages that repeat the old status text: line 461 (anchor `description \"typecheck+lint; tests run on CI\"`) and lines 1112-1113 (anchor `typecheck+lint in \\`ci\\` mode`), per PRD WI-7 step 4."
+        },
+        "items": [
+          {
+            "id": "pipeline-gates-docs.ac1",
+            "title": "docs/PIPELINE-GATES.md contains the heading `### Which lint runs where (PAN-6447)` with a table row for each of: per item, before pan done, pan done, verification gate, CI",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-gates-docs.ac2",
+            "title": "When `grep -n \"typecheck and lint only\" docs/PIPELINE-GATES.md` runs, then it finds nothing, and the new section names the same three excluded steps that `npm run lint:changed -- --list` prints as skip lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-gates-docs.ac3",
+            "title": "When `npm run lint:docs` runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-gates-docs.ac4",
+            "title": "When `grep -n \"typecheck+lint\" docs/PIPELINE-GATES.md` runs, then it finds nothing, and the status passages say the description lists the gates that ran",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "guard-prefilter",
+        "to": "lint-changed-script",
+        "type": "blocks"
+      },
+      {
+        "from": "lint-changed-script",
+        "to": "project-guidance-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "lint-changed-script",
+        "to": "pipeline-gates-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "status-text",
+        "to": "pipeline-gates-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
