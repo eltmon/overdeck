@@ -63,6 +63,7 @@ export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }:
     queryKey: ['metrics-summary'],
     queryFn: fetchMetricsSummary,
     staleTime: 30_000,
+    refetchInterval: 60_000,
     retry: false,
   });
   const projectsQuery = useQuery({

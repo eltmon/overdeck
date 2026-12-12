@@ -9,6 +9,7 @@ import { installRecovery, RootErrorBoundary } from './recovery';
 import { useDesignLanguage } from './hooks/useDesignLanguage';
 import { useColorTheme } from './hooks/useColorTheme';
 import { installQueryRecovery } from './lib/queryRecovery';
+import { DEFAULT_QUERY_CLIENT_OPTIONS } from './lib/queryClientOptions';
 import { LinkPullRequestDialogHost } from './components/chat/LinkPullRequestDialog';
 import { SkillsPanelHost } from './components/skills/SkillsPanel';
 import { ConversationScheduleDialogHost } from './components/chat/ConversationScheduleDialog';
@@ -43,34 +44,7 @@ void useColorTheme.getState().reconcileFromServer();
 // page + 404 symptom). Install before render so a failure mid-boot is caught.
 installRecovery();
 
-/**
- * Retry on transient network errors (PAN-207: ERR_NETWORK_CHANGED)
- *
- * Docker network operations during workspace/container creation can
- * briefly disrupt browser TCP connections. Retry automatically.
- */
-function isNetworkError(error: unknown): boolean {
-  if (error instanceof TypeError) {
-    const msg = error.message.toLowerCase();
-    return msg.includes('failed to fetch') || msg.includes('networkerror') || msg.includes('network request failed');
-  }
-  return false;
-}
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchInterval: 60_000,      // 60s fallback poll (WebSocket RPC handles real-time)
-      staleTime: 30_000,            // Data considered fresh for 30s
-      refetchIntervalInBackground: false, // Don't poll when tab is hidden
-      retry: (failureCount, error) => isNetworkError(error) && failureCount < 3,
-    },
-    mutations: {
-      retry: (failureCount, error) => isNetworkError(error) && failureCount < 3,
-      retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 8000),
-    },
-  },
-});
+const queryClient = new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS });
 
 // PAN-4560: the render profiler applies synthetic stream deltas through the
 // query cache. Vite replaces MODE at build time, so normal builds drop this.

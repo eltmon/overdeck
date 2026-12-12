@@ -79,6 +79,7 @@ export function ProjectMainChangesList({ deckKey, projectKey }: ProjectMainChang
         'Failed to load changes',
       ),
     staleTime: 4000,
+    refetchInterval: 60_000,
   })
 
   const row = (path: string, diff: DockDiffTarget, list: readonly DockDiffTarget[], additions?: number, deletions?: number) => (

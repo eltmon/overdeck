@@ -4049,6 +4049,75 @@ the change (verify `buildCommit` first), never in CI:
    docker, `du`; PAN-4544 cost scan): say so on PAN-5972 rather than reopening
    this issue.
 
+## Polling, store indexes and list virtualization (PAN-6446)
+
+An idle dashboard tab used to run 20+ HTTP pollers, every Kanban card and
+Pipeline row scanned the whole store, and long lists mounted every row. PRD:
+`.pan/drafts/pan-6446.md`.
+
+- **Query polling is opt-in.** `lib/queryClientOptions.ts` exports
+  `DEFAULT_QUERY_CLIENT_OPTIONS` (`refetchInterval: false`, `staleTime` 30 s,
+  no background polling); `main.tsx` passes it to the `QueryClient`. A query
+  gets its own `refetchInterval` only when it shows live server state on a
+  long-lived surface and has neither another polling observer on its key nor
+  an `invalidateQueries` path; static or dialog-scoped data gets none. Seven
+  queries met that rule and set an interval: `metrics-summary` 60 s,
+  `issueCosts` 60 s, session trees 30 s, `mobile-conversations` 15 s,
+  `planning-state` 30 s, `drawer-workspace` 60 s, `project-changes` 60 s.
+  `refetchOnWindowFocus` stays on, so a returning tab refreshes stale data.
+- **Local conversations have their own key.** `/api/conversations?linked=0`
+  is cached under `['conversations', 'local']` (`CloisterStatusBar`,
+  `useConfluenceData`), so it never overwrites the all-machines
+  `['conversations']` list. `CloisterStatusBar` fetches it only while its
+  restart popover is open.
+- **The cost stream is one rolling window.** `hooks/useCostStream.ts` caches
+  one entry per `limit` (`['cost-stream', limit]`) holding the events, the
+  per-issue lists and the `since` cursor (the largest `ts` across `byIssue`,
+  because the server caps `events` at 50). `mergeCostStream` drops repeats
+  and keeps the newest `limit` entries, so the total no longer collapses to
+  the latest batch.
+- **O(1) store lookups.** `lib/store.ts` derives `issuesByIdentifier` and
+  `agentsByIssueId` index maps once per slice reference and exports
+  `selectIssueByIdentifier` and `selectActiveAgentForIssue` (live agent,
+  then `agent-<issue>`, then the first). `useIssueActions` uses them.
+  `selectIssuesByCycle` returns module-level selectors, so its filtered array
+  survives re-renders.
+- **Action menus mount on demand.** An `overflow-only` `IssueActionMenu` with
+  no pins (each Pipeline row) renders a button-only shell, named "Issue
+  actions", until it is first opened; only then does it mount
+  `useIssueActions`. On a device that can hover, a non-pinned Kanban card
+  mounts its action row on first hover, focus or right-click. A Kanban card
+  still runs one `useIssueActions`, through its always-visible Start/Resume
+  chip (`StartAgentCta`), down from three.
+- **`useVirtualList` is the only way to virtualize.** `lib/useVirtualList.ts`
+  wraps the `Virtualizer` class from `@tanstack/react-virtual` and compiles
+  with no React Compiler skip; calling `useVirtualizer` directly adds one
+  skip per file. It ignores 0x0 rect reports and keeps the estimate for a
+  0 px row, so happy-dom tests see a bounded window. Rows render absolutely
+  positioned inside a `position: relative` box of height `totalSize`, with
+  `ref={list.measureElement}` and `data-index`. Grouped lists flatten into
+  header and item rows; the Pipeline keeps its phase headers sticky with a
+  `rangeExtractor` that always includes the header of the phase at
+  `rangeStart`, and Kanban columns over 25 cards keep the dragged card in
+  range. A list that grows with its content and scrolls inside a shared
+  ancestor (`ConversationList` in the left column) passes
+  `findScrollParent(list)` as the scroll element and the list itself as
+  `getListElement`, so offsets are measured from the list's own top.
+  Virtualized today: the Kanban all, backlog and canceled lists, flat Kanban
+  columns over 25 cards, the Pipeline, the ActivityPanel streams and the
+  ConversationList.
+- **Narrow subscriptions.** `ActivityPanel` polls only the active stream's
+  REST queries. `AgentsMenu` subscribes to nothing but `useAgentsWorking`
+  while closed. `useSharedTick` keeps one timer per interval, so a 30 s
+  subscriber no longer slows 5 s clocks. A God View `AgentCard` selects its
+  own agent's status and permission flag, and its uptime uses the shared
+  1 s tick.
+- **Snapshot cache off the connect path.** `lib/snapshotCache.ts` caches a
+  stripped copy (issue descriptions over 512 characters truncated and marked
+  `descriptionTruncated`, `recentActivity` omitted), and the store writes it
+  through `scheduleSnapshotCacheSave`, which coalesces writes into one
+  `requestIdleCallback` (50 ms timer fallback).
+
 ## Main-thread load, part 3 (PAN-6174)
 
 A 15 s profile on 2026-12-05 (23:40 UTC, build `aaac2893a`) put 59.4% of

@@ -299,6 +299,8 @@ export function IssueActionContextMenu({
   );
 }
 
+const OVERFLOW_BUTTON_CLASS = 'inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground';
+
 function OverflowButton({
   actions,
   triggerRef,
@@ -307,6 +309,7 @@ function OverflowButton({
   menuKey,
   ignorePlacement,
   label,
+  iconOnly = false,
 }: {
   actions: Pick<UseIssueActionsResult, 'all' | 'primary' | 'phase'>;
   ignorePlacement?: boolean;
@@ -316,6 +319,8 @@ function OverflowButton({
   menuKey?: string;
   /** PAN-6327: a labelled menu button ("Actions") in place of "N more". */
   label?: string;
+  /** PAN-6446: the icon alone, named "Issue actions" (matches the lazy shell). */
+  iconOnly?: boolean;
 }) {
   // PAN-2937: open state lives in the store so live re-renders can't close it.
   const openMenuKey = useMenuOpen((s) => s.openMenuKey);
@@ -336,10 +341,10 @@ function OverflowButton({
         data-testid="issue-action-overflow-button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={label ? 'Issue actions' : `${more} more issue actions`}
+        aria-label={label || iconOnly ? 'Issue actions' : `${more} more issue actions`}
         className={label
           ? cn(EMPHASIS_BASE, EMPHASIS_OUTLINE, open && 'bg-accent text-foreground')
-          : 'inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground'}
+          : OVERFLOW_BUTTON_CLASS}
         onClick={() => setOpenMenu(open ? null : key)}
       >
         {label ? (
@@ -347,6 +352,8 @@ function OverflowButton({
             <span>{label}</span>
             <ChevronDown aria-hidden className="h-3 w-3" />
           </>
+        ) : iconOnly ? (
+          <MoreHorizontal className="h-4 w-4" />
         ) : (
           <>
             <MoreHorizontal className="h-4 w-4" />
@@ -460,7 +467,46 @@ export function IssueActionDialogHost({ actions, onAfterClose }: { issueId?: str
   );
 }
 
-export function IssueActionMenu({
+/**
+ * PAN-6446: an `overflow-only` menu with no pins renders a button-only shell
+ * until it is first opened (click, an open menu key, or `openSignal`), so a
+ * long Pipeline list mounts no `useIssueActions` (no store scans, no
+ * `/has-session` or `/api/orders` requests) for rows nobody opens. Once
+ * activated, the full menu stays mounted so dialogs opened from it survive.
+ */
+export function IssueActionMenu(props: IssueActionMenuProps) {
+  const menuKey = `issue-action:${props.issueId}`;
+  const isOpen = useMenuOpen((s) => s.openMenuKey === menuKey);
+  const setOpenMenu = useMenuOpen((s) => s.setOpenMenu);
+  const [clickedOpen, setClickedOpen] = useState(false);
+  const lazyShell = props.mode === 'overflow-only' && !props.pinRight?.length && !props.pinned?.length;
+  const activated = clickedOpen || isOpen || (props.openSignal ?? 0) > 0;
+  if (lazyShell && !activated) {
+    return (
+      <div data-testid="issue-action-menu" className={props.className ?? 'flex items-center gap-1'}>
+        <div className="relative inline-flex">
+          <button
+            type="button"
+            data-testid="issue-action-overflow-button"
+            aria-haspopup="menu"
+            aria-expanded={false}
+            aria-label="Issue actions"
+            className={OVERFLOW_BUTTON_CLASS}
+            onClick={() => {
+              setClickedOpen(true);
+              setOpenMenu(menuKey);
+            }}
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return <IssueActionMenuLoaded {...props} />;
+}
+
+function IssueActionMenuLoaded({
   issueId,
   mode,
   pinRight = [],
@@ -548,7 +594,15 @@ export function IssueActionMenu({
         <ActionButton key={view.action.key} view={view} inline />
       )) : null}
       {mode === 'overflow-only' || (mode === 'primary-strip' && menuAll.length > 0) ? (
-        <OverflowButton actions={overflowActions} count={overflowCount} triggerRef={overflowTriggerRef} openSignal={openSignal} menuKey={`issue-action:${issueId}`} ignorePlacement={agentScopeOnly} />
+        <OverflowButton
+          actions={overflowActions}
+          count={overflowCount}
+          triggerRef={overflowTriggerRef}
+          openSignal={openSignal}
+          menuKey={`issue-action:${issueId}`}
+          ignorePlacement={agentScopeOnly}
+          iconOnly={mode === 'overflow-only' && !hasPins}
+        />
       ) : null}
       {hasPins ? <div data-testid="issue-action-pin-spacer" className="flex-1" /> : null}
       {registryPins.map((view) => (

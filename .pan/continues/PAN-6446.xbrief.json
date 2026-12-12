@@ -1,0 +1,394 @@
+{
+  "version": "1",
+  "issueId": "PAN-6446",
+  "created": "2026-12-12T17:20:58.898Z",
+  "updated": "2026-12-12T19:11:45.997Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T19:11Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-12T19:11:45.997Z"
+    }
+  ],
+  "items": {
+    "query-default-opt-in": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:20:58.898Z",
+      "doneAt": "2026-12-12T17:25:08.154Z"
+    },
+    "query-default-opt-in.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:25:08.154Z"
+    },
+    "query-default-opt-in.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:25:08.154Z"
+    },
+    "query-default-opt-in.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:25:08.154Z"
+    },
+    "conversations-local-key": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:25:13.723Z",
+      "doneAt": "2026-12-12T17:28:17.357Z"
+    },
+    "conversations-local-key.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:28:17.357Z"
+    },
+    "conversations-local-key.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:28:17.357Z"
+    },
+    "conversations-local-key.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:28:17.357Z"
+    },
+    "cost-stream-stable-key": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:28:18.872Z",
+      "doneAt": "2026-12-12T17:32:39.226Z"
+    },
+    "cost-stream-stable-key.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:32:39.226Z"
+    },
+    "cost-stream-stable-key.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:32:39.226Z"
+    },
+    "cost-stream-stable-key.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:32:39.226Z"
+    },
+    "cost-stream-stable-key.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:32:39.226Z"
+    },
+    "store-index-selectors": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:32:43.714Z",
+      "doneAt": "2026-12-12T17:37:49.151Z"
+    },
+    "store-index-selectors.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:37:49.151Z"
+    },
+    "store-index-selectors.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:37:49.151Z"
+    },
+    "store-index-selectors.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:37:49.151Z"
+    },
+    "store-index-selectors.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:37:49.151Z"
+    },
+    "issue-action-menu-lazy-overflow": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:37:55.691Z",
+      "doneAt": "2026-12-12T17:41:51.924Z"
+    },
+    "issue-action-menu-lazy-overflow.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:41:51.924Z"
+    },
+    "issue-action-menu-lazy-overflow.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:41:51.924Z"
+    },
+    "issue-action-menu-lazy-overflow.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:41:51.924Z"
+    },
+    "issue-action-menu-lazy-overflow.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:41:51.924Z"
+    },
+    "kanban-card-lazy-actions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:41:53.128Z",
+      "doneAt": "2026-12-12T17:55:32.921Z"
+    },
+    "use-virtual-list-hook": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:46:49.080Z",
+      "doneAt": "2026-12-12T17:49:39.663Z"
+    },
+    "use-virtual-list-hook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:49:39.663Z"
+    },
+    "use-virtual-list-hook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:49:39.663Z"
+    },
+    "use-virtual-list-hook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:49:39.663Z"
+    },
+    "use-virtual-list-hook.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:49:39.663Z"
+    },
+    "use-virtual-list-hook.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:49:39.663Z"
+    },
+    "activity-panel-gate-streams": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:49:46.212Z",
+      "doneAt": "2026-12-12T17:52:28.792Z"
+    },
+    "activity-panel-gate-streams.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:52:28.792Z"
+    },
+    "activity-panel-gate-streams.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:52:28.792Z"
+    },
+    "activity-panel-gate-streams.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:52:28.792Z"
+    },
+    "kanban-card-lazy-actions.ac1": {
+      "status": "cancelled"
+    },
+    "kanban-card-lazy-actions.ac4": {
+      "status": "cancelled"
+    },
+    "kanban-card-lazy-actions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:55:32.921Z"
+    },
+    "kanban-card-lazy-actions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:55:32.921Z"
+    },
+    "shared-tick-buckets": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:55:40.312Z",
+      "doneAt": "2026-12-12T17:57:25.469Z"
+    },
+    "shared-tick-buckets.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:57:25.469Z"
+    },
+    "shared-tick-buckets.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:57:25.469Z"
+    },
+    "shared-tick-buckets.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:57:25.469Z"
+    },
+    "snapshot-cache-idle-save": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:57:30.651Z",
+      "doneAt": "2026-12-12T18:00:21.565Z"
+    },
+    "snapshot-cache-idle-save.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:00:21.565Z"
+    },
+    "snapshot-cache-idle-save.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:00:21.565Z"
+    },
+    "snapshot-cache-idle-save.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:00:21.565Z"
+    },
+    "snapshot-cache-idle-save.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:00:21.565Z"
+    },
+    "god-view-agent-card-narrow": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T18:00:25.085Z",
+      "doneAt": "2026-12-12T18:03:41.745Z"
+    },
+    "god-view-agent-card-narrow.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:03:41.745Z"
+    },
+    "god-view-agent-card-narrow.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:03:41.745Z"
+    },
+    "god-view-agent-card-narrow.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:03:41.745Z"
+    },
+    "agents-menu-lazy-popover": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T18:03:43.280Z",
+      "doneAt": "2026-12-12T18:07:01.946Z"
+    },
+    "agents-menu-lazy-popover.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:07:01.946Z"
+    },
+    "agents-menu-lazy-popover.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:07:01.946Z"
+    },
+    "agents-menu-lazy-popover.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:07:01.946Z"
+    },
+    "kanban-list-views-virtualized": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T18:07:08.437Z",
+      "doneAt": "2026-12-12T18:11:00.146Z"
+    },
+    "kanban-list-views-virtualized.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:11:00.146Z"
+    },
+    "kanban-list-views-virtualized.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:11:00.146Z"
+    },
+    "kanban-list-views-virtualized.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:11:00.146Z"
+    },
+    "kanban-list-views-virtualized.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:11:00.146Z"
+    },
+    "kanban-column-virtualized": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T18:11:01.346Z",
+      "doneAt": "2026-12-12T18:15:12.398Z"
+    },
+    "kanban-column-virtualized.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:15:12.398Z"
+    },
+    "kanban-column-virtualized.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:15:12.398Z"
+    },
+    "kanban-column-virtualized.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:15:12.398Z"
+    },
+    "kanban-column-virtualized.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:15:12.398Z"
+    },
+    "pipeline-view-virtualized": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T18:15:13.683Z",
+      "doneAt": "2026-12-12T18:19:54.948Z"
+    },
+    "pipeline-view-virtualized.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:19:54.948Z"
+    },
+    "pipeline-view-virtualized.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:19:54.948Z"
+    },
+    "pipeline-view-virtualized.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:19:54.948Z"
+    },
+    "pipeline-view-virtualized.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:19:54.948Z"
+    },
+    "activity-panel-virtualized": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T18:19:59.122Z",
+      "doneAt": "2026-12-12T18:22:36.716Z"
+    },
+    "activity-panel-virtualized.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:22:36.716Z"
+    },
+    "activity-panel-virtualized.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:22:36.716Z"
+    },
+    "activity-panel-virtualized.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:22:36.716Z"
+    },
+    "conversation-list-virtualized": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T18:22:37.838Z",
+      "doneAt": "2026-12-12T18:34:01.411Z"
+    },
+    "conversation-list-virtualized.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:34:01.411Z"
+    },
+    "conversation-list-virtualized.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:34:01.411Z"
+    },
+    "conversation-list-virtualized.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:34:01.411Z"
+    },
+    "ratchets-docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T18:35:09.668Z",
+      "doneAt": "2026-12-12T18:43:53.591Z"
+    },
+    "ratchets-docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:43:53.591Z"
+    },
+    "ratchets-docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:43:53.591Z"
+    },
+    "ratchets-docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:43:53.591Z"
+    },
+    "ratchets-docs-changelog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:43:53.591Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-12T19:11:45Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6446 (PR #6474)\n\nCodeRabbit posted 6 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4900122376 · src/dashboard/frontend/src/components/CommandDeck/VirtualConversationRows.tsx:23 [Major]: Keep ancestor scroll reads and writes in the same coordinate system.\n  https://github.com/eltmon/overdeck/pull/6474#discussion_r4900122376\n- Thread 4900122380 · src/dashboard/frontend/src/hooks/__tests__/useCostStream.test.tsx:70 [Minor]: Do not accept a truncated rolling total.\n  https://github.com/eltmon/overdeck/pull/6474#discussion_r4900122380\n- Thread 4900122384 · src/dashboard/frontend/src/hooks/useCostStream.ts:43 [Minor]: Use record identity instead of timestamp and cost for deduplication.\n  https://github.com/eltmon/overdeck/pull/6474#discussion_r4900122384\n- Thread 4900122386 · src/dashboard/frontend/src/hooks/useCostStream.ts:68 [Minor]: Merge the complete batch before advancing the cursor.\n  https://github.com/eltmon/overdeck/pull/6474#discussion_r4900122386\n- Thread 4900122390 · src/dashboard/frontend/src/lib/queryClientOptions.ts:25 [Minor]: Keep automatic vault-sync status refreshed.\n  https://github.com/eltmon/overdeck/pull/6474#discussion_r4900122390\n- Thread 4900122395 · src/dashboard/frontend/src/lib/snapshotCache.ts:49 [Minor]: Handle truncated descriptions in the issue-sheet consumer.\n  https://github.com/eltmon/overdeck/pull/6474#discussion_r4900122395\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6474/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6446 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6474 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}
