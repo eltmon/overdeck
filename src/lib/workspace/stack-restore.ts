@@ -20,6 +20,13 @@
  * PAN-5250 adds the wake door (`wakeWorkspaceStack`, D11) behind
  * `pan workspace up`: the restore, then every other exited container of the
  * compose project whose service is wakeable.
+ *
+ * PAN-6449 adds the create-if-missing step (`ensureUiContainersRunning`): it
+ * starts exited ui-profile containers (frontend/server) and, when a ui
+ * service has no container at all, creates the whole ui profile. It is the
+ * only code that runs `--profile ui up`. `wakeWorkspaceStack`'s `ui` option
+ * calls it after its own locked section returns, never from inside it (the
+ * stack lock is not re-entrant).
  */
 import { existsSync } from 'node:fs';
 import { mkdir, utimes } from 'node:fs/promises';
@@ -52,6 +59,11 @@ import {
   type DockerContainerLifecycle,
 } from './stack-health.js';
 import { wakeableServicesForIssue } from './stack-idle-config.js';
+import {
+  findWorkspaceComposeFile,
+  readWorkspaceUiServices,
+  startWorkspaceUiProfile,
+} from '../workspace-manager/docker.js';
 
 export type StackRestoreTrigger = 'turn' | 'spawn' | 'verification' | 'operator' | 'browser' | 'dashboard';
 
@@ -147,6 +159,12 @@ export interface StackRestoreDeps {
   record: (containers: DockerContainerLifecycle[]) => void;
   /** PAN-5250 D11: services the wake door may start; never read by the restore door. */
   wakeableServices: (issueId: string) => ReadonlySet<string>;
+  /** PAN-6449: the workspace's compose file, for the ui-profile create-if-missing step. */
+  findComposeFile: (workspacePath: string) => string | null;
+  /** PAN-6449: the services a compose file declares only under the `ui` profile. */
+  readUiServices: (composeFile: string, projectName: string | null) => Promise<string[] | null>;
+  /** PAN-6449: `docker compose --profile ui up -d --build`. */
+  startUiProfile: (composeFile: string, projectName: string) => Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 function resolveDeps(deps: Partial<StackRestoreDeps> = {}): StackRestoreDeps {
@@ -162,6 +180,9 @@ function resolveDeps(deps: Partial<StackRestoreDeps> = {}): StackRestoreDeps {
     collect: deps.collect ?? (() => Effect.runPromise(collectDockerContainerLifecycleSnapshot())),
     record: deps.record ?? recordDockerContainerLifecycleSnapshot,
     wakeableServices: deps.wakeableServices ?? wakeableServicesForIssue,
+    findComposeFile: deps.findComposeFile ?? findWorkspaceComposeFile,
+    readUiServices: deps.readUiServices ?? readWorkspaceUiServices,
+    startUiProfile: deps.startUiProfile ?? startWorkspaceUiProfile,
   };
 }
 
@@ -285,6 +306,101 @@ export async function restoreReclaimedStack(
   }
 }
 
+export type UiStartResult =
+  | { kind: 'none' }
+  | { kind: 'running' }
+  | { kind: 'started'; started: string[] }
+  | { kind: 'failed'; error: string };
+
+/** The names of this compose project's running containers whose service is a ui service. */
+function runningUiContainerNames(
+  containers: readonly ComposeContainer[],
+  composeProject: string,
+  uiServices: ReadonlySet<string>,
+): string[] {
+  return containers
+    .filter((c) => c.composeProject === composeProject && uiServices.has(c.composeService) && c.state === 'running')
+    .map((c) => c.name);
+}
+
+/**
+ * PAN-6449: start exited ui-profile containers (frontend/server) and, when a
+ * ui service has no container at all, create the whole ui profile via
+ * `startUiProfile`. Runs inside the stack lock. The only code that runs
+ * `--profile ui up`. Never throws.
+ */
+export async function ensureUiContainersRunning(
+  input: { issueId: string; workspacePath?: string | null },
+  deps?: Partial<StackRestoreDeps>,
+): Promise<UiStartResult> {
+  try {
+    const d = resolveDeps(deps);
+    const { issueId } = input;
+    const workspacePath = resolveWorkspacePath(issueId, input.workspacePath);
+    if (!workspacePath || !d.pathExists(workspacePath)) return { kind: 'none' };
+    const composeProject = d.composeProjectFor(workspacePath, issueId);
+    if (composeProject === null) return { kind: 'none' };
+
+    const composeFile = d.findComposeFile(workspacePath);
+    if (composeFile === null) return { kind: 'none' };
+
+    const uiServicesList = await d.readUiServices(composeFile, composeProject);
+    if (uiServicesList === null) {
+      console.warn(`[stack-restore] ${issueId}: could not read ui-profile services for ${composeFile}; skipping ui start`);
+      return { kind: 'none' };
+    }
+    if (uiServicesList.length === 0) return { kind: 'none' };
+    const uiServices = new Set(uiServicesList);
+
+    return await d.withLock(stackLockPath(workspacePath), async (): Promise<UiStartResult> => {
+      const listed = await d.listContainers();
+      if (listed === null) return { kind: 'failed', error: 'docker listing unavailable' };
+
+      const wakeable = d.wakeableServices(issueId);
+      const runningBefore = new Set(runningUiContainerNames(listed, composeProject, uiServices));
+
+      const startedExited: string[] = [];
+      const failed: string[] = [];
+      const errors: string[] = [];
+      for (const container of listed) {
+        if (container.composeProject !== composeProject || !uiServices.has(container.composeService)) continue;
+        if (!wakeable.has(container.composeService)) continue;
+        if (container.state !== 'exited') continue;
+        if (!CONTAINER_NAME_RE.test(container.name)) continue;
+        const result = await d.startContainer(container.name);
+        if (result.ok) {
+          startedExited.push(container.name);
+        } else {
+          failed.push(container.name);
+          errors.push(`${container.name}: ${result.error}`);
+        }
+      }
+      if (failed.length > 0) return { kind: 'failed', error: errors.join('; ') };
+
+      const hasRunningOrExited = (service: string) =>
+        listed.some((c) => c.composeProject === composeProject && c.composeService === service
+          && (c.state === 'running' || c.state === 'exited'));
+      const needsCreate = [...uiServices].some((service) => !hasRunningOrExited(service));
+
+      let started: string[] = startedExited;
+      if (needsCreate) {
+        const createResult = await d.startUiProfile(composeFile, composeProject);
+        if (!createResult.ok) return { kind: 'failed', error: createResult.error };
+        const relisted = await d.listContainers();
+        if (relisted === null) return { kind: 'failed', error: 'docker listing unavailable' };
+        started = runningUiContainerNames(relisted, composeProject, uiServices)
+          .filter((name) => !runningBefore.has(name));
+      }
+
+      if (started.length === 0) return { kind: 'running' };
+      await refreshSnapshot(d);
+      return { kind: 'started', started };
+    });
+  } catch (err) {
+    return { kind: 'failed', error: String(err) };
+  }
+}
+
 export type StackWakeResult =
   | { kind: 'no-stack'; reason: 'no-workspace' | 'no-compose-project' }
   | { kind: 'woken'; restored: StackRestoreResult; started: string[]; alreadyRunning: string[] }
@@ -293,14 +409,17 @@ export type StackWakeResult =
 /**
  * PAN-5250 D11: restore the open reclaim, then start every exited container of the
  * workspace's compose project whose service is wakeable. Never throws.
+ * PAN-6449: with `ui: true` (default `false`), also calls
+ * `ensureUiContainersRunning` once this door's own locked section returns —
+ * the stack lock is not re-entrant, so never from inside it.
  */
 export async function wakeWorkspaceStack(
-  input: { issueId: string; workspacePath?: string | null; trigger: StackRestoreTrigger },
+  input: { issueId: string; workspacePath?: string | null; trigger: StackRestoreTrigger; ui?: boolean },
   deps?: Partial<StackRestoreDeps>,
 ): Promise<StackWakeResult> {
   try {
     const d = resolveDeps(deps);
-    const { issueId, trigger } = input;
+    const { issueId, trigger, ui = false } = input;
     const workspacePath = resolveWorkspacePath(issueId, input.workspacePath);
     if (!workspacePath || !d.pathExists(workspacePath)) return { kind: 'no-stack', reason: 'no-workspace' };
     const composeProject = d.composeProjectFor(workspacePath, issueId);
@@ -310,7 +429,7 @@ export async function wakeWorkspaceStack(
     if (restored.kind === 'failed') return { kind: 'failed', error: restored.error, failed: restored.failed };
 
     const wakeable = d.wakeableServices(issueId);
-    return await d.withLock(stackLockPath(workspacePath), async (): Promise<StackWakeResult> => {
+    const wakeResult = await d.withLock(stackLockPath(workspacePath), async (): Promise<StackWakeResult> => {
       const listed = await d.listContainers();
       if (listed === null) return { kind: 'failed', error: 'docker listing unavailable', failed: [] };
       const started: string[] = [];
@@ -347,6 +466,17 @@ export async function wakeWorkspaceStack(
       if (failed.length > 0) return { kind: 'failed', error: errors.join('; '), failed };
       return { kind: 'woken', restored, started, alreadyRunning };
     });
+
+    if (wakeResult.kind === 'woken' && ui) {
+      const uiResult = await ensureUiContainersRunning({ issueId, workspacePath }, deps);
+      if (uiResult.kind === 'started') {
+        return { ...wakeResult, started: [...wakeResult.started, ...uiResult.started] };
+      }
+      if (uiResult.kind === 'failed') {
+        return { kind: 'failed', error: uiResult.error, failed: [] };
+      }
+    }
+    return wakeResult;
   } catch (err) {
     return { kind: 'failed', error: String(err), failed: [] };
   }

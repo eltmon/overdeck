@@ -2,9 +2,12 @@
  * Workspace docker-stack rebuild — the library primitive behind
  * `pan workspace rebuild` and the deacon's orphan-test self-heal.
  *
- * Tears the stack down (`docker compose down --remove-orphans`), re-renders
+ * Tears the stack down (`docker compose --profile ui down --remove-orphans`,
+ * so a started ui-profile frontend/server comes down too), re-renders
  * `<workspace>/.devcontainer/` from the project compose template, and brings
- * the stack back up (`docker compose up -d --build`).
+ * the stack back up (`docker compose up -d --build`) WITHOUT the `ui`
+ * profile (PAN-6449 D4): the UI comes back on demand through the wake host,
+ * `pan workspace up --ui`, or a test spawn, never automatically here.
  *
  * PAN-5950: the teardown keeps named volumes (a workspace's database data).
  * Only `wipeVolumes`, which `pan workspace rebuild --wipe-volumes` sets on an
@@ -45,6 +48,7 @@ import {
 import { reconcileTraefikNetworks } from './traefik-connect.js';
 import { repairWorkspaceBindMounts } from './rebuild-bind-mounts.js';
 import { stackLockPath, withStackLock } from './stack-restore.js';
+import { workspaceComposeArgs } from '../workspace-manager/docker.js';
 
 // Canonical home is stack-health.ts (health checks need it too); re-export so
 // existing consumers of this module keep working.
@@ -220,7 +224,12 @@ export const rebuildWorkspaceStack = (
         ? 'Tearing down existing workspace stack and deleting its volumes...'
         : 'Tearing down existing workspace stack (volumes kept)...');
       yield* dockerCompose(
-        ['-f', existingComposeFile, '-p', preRenderComposeProjectName, 'down', ...(options.wipeVolumes ? ['-v'] : []), '--remove-orphans'],
+        [
+          ...workspaceComposeArgs([existingComposeFile], preRenderComposeProjectName, { ui: true }).slice(1),
+          'down',
+          ...(options.wipeVolumes ? ['-v'] : []),
+          '--remove-orphans',
+        ],
         dirname(existingComposeFile),
       );
     }

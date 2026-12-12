@@ -1,12 +1,51 @@
 import { existsSync } from 'fs';
 import { Effect } from 'effect';
 import { emitActivityEntry } from '../activity-logger.js';
-import { getWorkspaceStackHealth } from '../workspace/stack-health.js';
-import { restoreReclaimedStackForSpawn } from '../workspace/stack-restore.js';
+import { recordDockerContainerLifecycleSnapshot } from '../docker-stats.js';
+import { collectDockerContainerLifecycleSnapshot, getWorkspaceStackHealth, type DockerContainerLifecycle } from '../workspace/stack-health.js';
+import { ensureUiContainersRunning, restoreReclaimedStackForSpawn } from '../workspace/stack-restore.js';
 import { resolveIssueStackDiskHold } from '../workspace/disk-cost.js';
 import { getPrFacts } from '../cloister/pr-facts.js';
 import { wipeVolumesHint } from '../cloister/deferred-verification.js';
 import type { Role } from './role.js';
+
+/**
+ * PAN-6449: the test role runs browser UAT against the workspace app and
+ * API, which live in the `ui` profile. Create them if missing (never start
+ * other stopped containers — `ensureUiContainersRunning`, not the full wake
+ * door, so a manually stopped unrelated container, e.g. MYN's `api`, is left
+ * alone). On `failed` the spawn still proceeds with `restored` unchanged; a
+ * warn activity entry names the fix. Never throws.
+ */
+async function startUiForTestSpawn(
+  issueId: string,
+  workspacePath: string | undefined,
+  restored: DockerContainerLifecycle[] | undefined,
+): Promise<DockerContainerLifecycle[] | undefined> {
+  try {
+    const result = await ensureUiContainersRunning({ issueId, workspacePath });
+    if (result.kind === 'failed') {
+      emitActivityEntry({
+        source: 'test',
+        level: 'warn',
+        issueId,
+        message: `workspace-ui-start-failed: ${issueId}`,
+        details: `${result.error}. Run 'pan workspace up ${issueId} --ui' to start it manually.`,
+      });
+      return restored;
+    }
+    if (result.kind !== 'started') return restored;
+    try {
+      const containers = await Effect.runPromise(collectDockerContainerLifecycleSnapshot());
+      recordDockerContainerLifecycleSnapshot(containers);
+      return containers;
+    } catch {
+      return undefined;
+    }
+  } catch {
+    return restored;
+  }
+}
 
 /**
  * Spawn-time stack-rebuild self-heal state. PAN-1618: the work-spawn gate
@@ -79,7 +118,9 @@ export async function assertWorkspaceStackHealthyForSpawn(
   if (role === 'review') return;
 
   // PAN-5623: start a stack a memory reclaim stopped, then read health from a fresh listing.
-  const containers = await restoreReclaimedStackForSpawn(issueId, workspacePath);
+  const restored = await restoreReclaimedStackForSpawn(issueId, workspacePath);
+  // PAN-6449: the test role also needs its ui-profile containers (frontend, server).
+  const containers = role === 'test' ? await startUiForTestSpawn(normalizedIssue, workspacePath, restored) : restored;
   const health = await Effect.runPromise(getWorkspaceStackHealth(issueId, { workspacePath, ...(containers ? { containers } : {}) }));
   if (health.healthy) {
     spawnStackRebuildState.delete(normalizedIssue);
@@ -212,6 +253,8 @@ export async function assertWorkspaceStackHealthyForSpawn(
   if (result.success) {
     spawnStackRebuildState.delete(normalizedIssue);
     console.log(`[agents] Workspace stack for ${normalizedIssue} rebuilt — proceeding with spawn`);
+    // PAN-6449 (WI-8): a rebuild brings the stack back without the ui profile.
+    if (role === 'test') await startUiForTestSpawn(normalizedIssue, workspacePath, undefined);
     return;
   }
 

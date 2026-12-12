@@ -10,6 +10,7 @@ interface DevcontainerService {
   depends_on?: Record<string, { condition?: string }>;
   networks?: unknown;
   network_mode?: string;
+  profiles?: string[];
 }
 
 interface DevcontainerCompose {
@@ -88,5 +89,14 @@ describe('devcontainer init command', () => {
       })
       .map(([name]) => name);
     expect(undeclared).toEqual([]);
+  });
+
+  it('puts init-perms, init, frontend and server behind the ui profile and leaves dev unprofiled (PAN-6449)', () => {
+    const services = readDevcontainerTemplate().services ?? {};
+
+    expect(services.dev?.profiles).toBeUndefined();
+    for (const name of ['init-perms', 'init', 'frontend', 'server']) {
+      expect(services[name]?.profiles).toEqual(['ui']);
+    }
   });
 });

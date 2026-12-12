@@ -166,10 +166,11 @@ export function registerWorkspaceCommands(program: Command): void {
 
   workspace
     .command('up <issueId>')
-    .description("Start a workspace's stopped Docker containers (idle-stopped or reclaimed)")
-    .action(async (issueId: string) => {
+    .description("Start a workspace's stopped Docker containers (idle-stopped or reclaimed); --ui also starts its UI containers")
+    .option('--ui', 'Also create and start the workspace UI containers (frontend, server) when they do not exist')
+    .action(async (issueId: string, opts: { ui?: boolean }) => {
       const { workspaceUpCommand } = await import('./workspace-stack.js');
-      await workspaceUpCommand(issueId);
+      await workspaceUpCommand(issueId, { ui: opts.ui === true });
     });
 
   workspace

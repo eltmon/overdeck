@@ -1,0 +1,224 @@
+{
+  "version": "1",
+  "issueId": "PAN-6449",
+  "created": "2026-12-12T08:26:39.465Z",
+  "updated": "2026-12-12T10:04:40.860Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T10:04Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-12T10:04:40.860Z"
+    }
+  ],
+  "items": {
+    "ui-profile-helpers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T08:26:39.465Z",
+      "doneAt": "2026-12-12T08:33:16.779Z"
+    },
+    "ui-profile-helpers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:33:16.779Z"
+    },
+    "ui-profile-helpers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:33:16.779Z"
+    },
+    "ui-profile-helpers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:33:16.779Z"
+    },
+    "teardown-profile": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T08:33:40.663Z",
+      "doneAt": "2026-12-12T08:39:08.662Z"
+    },
+    "teardown-profile.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:39:08.662Z"
+    },
+    "teardown-profile.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:39:08.662Z"
+    },
+    "template-ui-profile": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T08:39:32.036Z",
+      "doneAt": "2026-12-12T08:44:06.448Z"
+    },
+    "template-ui-profile.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:44:06.448Z"
+    },
+    "template-ui-profile.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:44:06.448Z"
+    },
+    "wake-door-ui": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:00:31.812Z"
+    },
+    "wake-door-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:00:31.812Z"
+    },
+    "wake-door-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:00:31.812Z"
+    },
+    "wake-door-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:00:31.812Z"
+    },
+    "wake-door-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:00:31.812Z"
+    },
+    "wake-door-ui.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:00:31.812Z"
+    },
+    "wake-host-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T09:00:47.042Z",
+      "doneAt": "2026-12-12T09:11:13.664Z"
+    },
+    "wake-host-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:11:13.664Z"
+    },
+    "wake-host-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:11:13.664Z"
+    },
+    "wake-host-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:11:13.664Z"
+    },
+    "wake-host-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:11:13.664Z"
+    },
+    "cli-up-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T09:11:32.322Z",
+      "doneAt": "2026-12-12T09:21:10.356Z"
+    },
+    "cli-up-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:21:10.356Z"
+    },
+    "cli-up-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:21:10.356Z"
+    },
+    "cli-up-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:21:10.356Z"
+    },
+    "test-spawn-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T09:21:19.002Z",
+      "doneAt": "2026-12-12T09:28:44.791Z"
+    },
+    "test-spawn-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:28:44.791Z"
+    },
+    "test-spawn-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:28:44.791Z"
+    },
+    "test-spawn-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:28:44.791Z"
+    },
+    "test-spawn-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:28:44.791Z"
+    },
+    "rebuild-down-profile": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T09:28:59.313Z",
+      "doneAt": "2026-12-12T09:32:58.149Z"
+    },
+    "rebuild-down-profile.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:32:58.149Z"
+    },
+    "rebuild-down-profile.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:32:58.149Z"
+    },
+    "uat-stack-profile": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T09:33:07.811Z",
+      "doneAt": "2026-12-12T09:37:02.967Z"
+    },
+    "uat-stack-profile.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:37:02.967Z"
+    },
+    "uat-stack-profile.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:37:02.967Z"
+    },
+    "stack-action-args": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T09:37:12.694Z",
+      "doneAt": "2026-12-12T09:44:59.429Z"
+    },
+    "stack-action-args.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:44:59.429Z"
+    },
+    "stack-action-args.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:44:59.429Z"
+    },
+    "stack-action-args.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:44:59.429Z"
+    },
+    "docs-ui-on-demand": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T09:45:09.659Z",
+      "doneAt": "2026-12-12T09:49:57.060Z"
+    },
+    "docs-ui-on-demand.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:49:57.060Z"
+    },
+    "docs-ui-on-demand.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:49:57.060Z"
+    },
+    "docs-ui-on-demand.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:49:57.060Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-12T10:04:40Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6449\n\n# Review — PAN-6449\n## Verdict: CHANGES REQUESTED — dashboard stack Start no longer restarts non-wakeable services (MYN postgres/redis, Auricle backend/postgres/dragonfly) after a Stop, violating NFR-3\n\n## Context\n- Run ID: agent-pan-6449-review-8d7780bd\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6449/.pan/review/agent-pan-6449-review-8d7780bd/context.json\n- Branch / workspace: feature/pan-6449 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6449\n- PR: https://github.com/eltmon/overdeck/pull/6458\n- HEAD reviewed: 8d7780bd5f03f95048cf857f5f1ba073ca8cf7cc\n- Base / prior cycle SHA: merge-base fb8e11e00f53181afb007a50e34a5c576e34ec12; no prior review cycle\n\n## Blocking Findings\n\n### [requirements] Dashboard stack Start no longer restarts services that Stop stopped, in projects without a `ui` profile — `src/dashboard/server/routes/workspaces/uat-stack-actions.ts:249`\n- Severity: !\n- Classification / requirement scope: specification defect (FR-10 conflicts with NFR-3), in_pr_scope. The code follows FR-10 exactly. The result breaks NFR-3 and an existing dashboard action.\n  - FR-10: \"runs `start` through the wake coordinator (`requestWorkspaceWake(issueId, 'dashboard', { fresh: true })` …)\".\n  - NFR-3: \"A compose file without a `ui` profile behaves as before on every path\".\n- Trigger and changed-code connection:\n  - Before this PR, `POST /api/workspaces/:id/stack/start` ran `docker compose -f F -p P start`. That command starts every stopped service of the project.\n  - The PR routes `start` through `requestWorkspaceWake` → `wakeWorkspaceStack` (`src/lib/workspace/stack-restore.ts`, around line 440). That loop skips every container whose service is not in `wakeableServicesForIssue`: `if (... || !wakeable.has(container.composeService)) continue;`.\n  - The wakeable set is `RECLAIMABLE_STACK_SERVICES` (`api`, `fe`, `frontend`, `server`; `stack-reclaim-docker.ts:22`), plus `DEFAULT_IDLE_STOP_SERVICES` (`frontend`, `fe`, `dev`; `stack-idle-config.ts:20`), plus the project's `idle_stop.services`.\n  - Stop still runs `compose -f F -p P --profile ui stop` (`workspaceStackActionArgs`), which stops **every** service.\n- Expected / observed / impact:\n  - Expected: Stop, then Start, brings the whole stack back, as it did before the PR.\n  - MYN (template services `postgres`, `redis`, `dev`, `init-fe`, `fe`, `api`): Start now starts only `dev`, `fe` and `api`. `postgres` and `redis` stay exited, so the API cannot reach its database.\n  - Auricle (`backend`, `postgres`, `dragonfly`, `fe`): Start starts only `fe`. The backend and its data stores stay down.\n  - In both cases the background activity reports success. The wake result is `woken`, not `failed`.\n  - The same applies after a host reboot or any other event that leaves those containers exited: the dashboard Start button (Command Deck `uat-action-handlers.ts:104`, browser pane `BrowserPaneMessage.tsx:92`) no longer recovers them.\n  - Overdeck's own stack is unaffected, because `dev`, `frontend` and `server` are all wakeable.\n- Evidence:\n  - Static trace: old argv (diff of `uat-stack-actions.ts`); the wake loop filter in `stack-restore.ts`; wakeable constants; service lists read from `/home/eltmon/Projects/myn/infra/.devcontainer-template/docker-compose.devcontainer.yml.template` and `/home/eltmon/Projects/auricle/infra/.devcontainer-template/*.template`.\n  - Limitation: not reproduced live, so that no MYN or Auricle stack had to be stopped.\n  - `uat-stack-actions-auth.test.ts` mocks `requestWorkspaceWake`, so it encodes the FR-10 behaviour and cannot catch this.\n- Fix:\n  - Spec correction: FR-10 should say that `start` first starts the project's existing stopped containers, then creates missing ui containers.\n  - Implementation, for example: under the stack lock, run `compose -f F -p P --profile ui start` when a compose file exists, keeping the existing `-p P start` label fallback when it does not. Then call `requestWorkspaceWake(id, 'dashboard', { fresh: true })` so missing ui containers are created.\n  - Alternative: add a wake option that starts every exited non-one-shot container of the project for the `dashboard` start trigger.\n  - Add a test: given a stack with an exited non-wakeable service (for example `postgres`), Start starts it.\n  - Also note: the start branch now returns before the \"compose file gone → discover the project by label\" fallback. The wake path resolves the project from the workspace instead, so check that case.\n\n### [correctness] `pan workspace reap --apply` leaves the ui-profile containers it lists — `src/cli/commands/workspace-reap.ts:243`\n- Severity: !\n- Classification / requirement scope: specification defect (work-item coverage is incomplete for the PRD's own rule), in_pr_scope. The template change in this PR makes this existing path fail. PRD §3 consequence (a) says: \"every `-f … down` and `-f … stop|restart|start` path must pass `--profile ui`\". The work items cover `stopWorkspaceDocker`, rebuild, UAT and stack actions, but not reap. The second plan critique raised this as \"blocks-the-design\", and it stays in the PRD under \"Unresolved after two critic rounds\".\n- Trigger and changed-code connection:\n  - `composeDown(candidate)` runs `docker compose -f <files> -p P down -v --remove-orphans` without `--profile ui` whenever the candidate's compose files still exist. `collectWorkspaceReapCandidatesFromInspect` keeps `config_files` that pass `existsSync`.\n  - A candidate is any project with a Created or non-zero-exited container older than `--days`, with no active agent state. Whether the workspace directory exists is not checked, so a parked, live workspace qualifies.\n  - With the new template, `init` runs only on a ui start. A failed `init` (non-zero exit) is the typical candidate.\n- Expected / observed / impact:\n  - Expected: reap removes the listed bad containers, the stack's volumes and its network.\n  - Observed: only `dev` is removed. The failed `init`, any running `frontend`/`server`, the volume they hold and the network all stay.\n  - So reap removes the healthy container and leaves the one it listed. The candidate is listed again on the next run.\n- Evidence:\n  - Isolated Compose v5.1.0 probe in the session scratchpad (project `pan6449probe`): `dev` unprofiled; `init` (exits 3) and `server` under `profiles: [ui]`; created with `--profile ui up -d`.\n  - `docker compose -f compose.yml -p pan6449probe down -v --remove-orphans` printed \"Container pan6449probe-dev-1 Removed\" and \"Network … Resource is still in use\". `docker ps -a` afterwards still showed `pan6449probe-server-1 Up` and `pan6449probe-init-1 Exited (3)`.\n  - The same command with `--profile ui` removed everything. The probe was cleaned up afterwards (0 containers left).\n  - This matches the PRD §3 probe table.\n- Fix: in `composeDown`, use `workspaceComposeArgs(candidate.composeFiles, candidate.project, { ui: true })` when compose files are present, and keep the `-p`-only path when they are not. Add an argv test that asserts `--profile ui` comes before `down`.\n\n## Non-blocking Findings\n\n- **~ Spec concern: the wake page redirects before the app answers** (`workspace-wake.ts`, `renderWakePage`).\n  - The page redirects as soon as `state === 'started'` and the app host differs from the page host.\n  - `up -d` returns before Vite or the server listen, and the template has no frontend healthcheck. So a cross-host first open (for example via the `pan.localhost` domain) can land on a Traefik 502 instead of the wake page.\n  - The code follows WI-5 verbatim; this is the fourth unresolved critique item.\n  - Suggested spec correction: redirect only once the app host answers. For example, the server reports an `appReady` flag from a server-side probe of `appUrl`.\n- **~ Hypothesis: a pruned one-shot container triggers `--profile ui up` under a live Vite.**\n  - `needsCreate` counts `init`/`init-perms` as ui services that must have a container.\n  - If an operator runs `docker container prune` or `docker system prune` while `frontend` runs, the next ui wake runs `up -d --build`. That re-runs `init`'s `bun install` under the live Vite. PRD §3 and §10, and memory `frontend-node-modules-rewritten-by-workspace-init`, describe the damage this does to host `node_modules`.\n  - No Overdeck code prunes containers, so this needs an operator action.\n  - Suggested fix: base `needsCreate` on the long-running ui services only (the wakeable ones).\n- **Pre-existing: an unqualified `restart` re-runs the one-shot `init`.** The old argv (`compose -f F -p P restart`) did the same, because `init` was unprofiled. Not a regression.\n- **? Lock timeout mismatch.** `ensureUiContainersRunning` holds the stack lock during `up -d --build`, which has a 600 s timeout. Other lock waiters time out after 300 s (`RESTORE_LOCK_TIMEOUT_MS`). A slow first UI build could make a concurrent restore or wake fail. It is bounded, and the renewal keeps the holder valid. Impact is shown only if first builds exceed 5 minutes.\n- **? `ensureUiContainersRunning` can return `running` while a ui service stays exited.** This happens when the exited service is not wakeable and is not a one-shot (impossible with the shipped template: `frontend` and `server` are wakeable). No action needed.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/lib/agents/workspace-stack-spawn-gate.ts | reviewed: test-role ensure before health and after rebuild; failure warns and never throws |\n| src/dashboard/server/routes/workspace-wake.ts | reviewed: `ui: true`, appHosts invalidation, `fresh` option, redirect (spec advisory), `--ui` strings |\n| src/dashboard/server/routes/workspaces/uat-stack-actions.ts | reviewed: **blocking finding 1** |\n| src/lib/workspace/stack-restore.ts | reviewed: ensure logic, lock usage (not re-entrant, called after the wake's locked section), wake `ui` option |\n| src/lib/workspace-manager/docker.ts | reviewed: helpers, execFile argv, `COMPOSE_PROJECT_RE` and disk-floor guards, teardown profile |\n| src/lib/workspace/rebuild-stack.ts | reviewed: down has the profile (`slice(1)` is correct because `dockerCompose` prepends `compose`); up has none |\n| src/lib/cloister/uat-stack.ts | reviewed: every inner `compose()` caller now passes the `uatComposeArgs` prefix (lines 107–124) |\n| src/cli/commands/workspace.ts, workspace-stack.ts | reviewed: `--ui` option wiring |\n| packages/contracts/src/composer-commands.generated.ts | reviewed: manifest entry matches the CLI option |\n| infra/.devcontainer-template/docker-compose.devcontainer.yml.template | reviewed: `dev` unprofiled with no `depends_on` on profiled services; 4 services profiled |\n| infra/.devcontainer-template/dev.template, README.md | reviewed |\n| docs/WORKSPACES-AND-PROJECTS.md, features/workspaces.mdx, changelog.d/pan-6449.md | reviewed against docs ACs |\n| Test files (9) | reviewed: case lists against ACs; spawn-gate, stack-restore, docker, wake, stack-actions and uat-stack cases present |\n| .pan/drafts/*, .pan/continues/*, .pan/specs xbrief | not applicable (plan artifacts); read the PRD for requirements and critique context |\n\n### Dimensions\n- Correctness: two blockers above; ensure, lock and teardown logic otherwise traced.\n- Security: all docker calls use execFile argv, and the project name is checked against `COMPOSE_PROJECT_RE`. `appUrl` comes from local container labels (trusted local boundary). No new exposure.\n- Performance: the test spawn adds two `config --services` calls (bounded). A first UI start holds the stack lock during a build (advisory).\n- Requirements/UX: NFR-3 is unmet on the dashboard Start path (blocker 1). The PRD §3(a) rule is unmet on reap (blocker 2). Docs and changelog are present.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1–3 helper argv, readUiServices, startUiProfile guards | met | docker.test.ts cases; code read |\n| 4–5 stopWorkspaceDocker profile and orphan fallback | met | docker.test.ts; code at docker.ts:216–236 |\n| 6 template profiles, dev unprofiled | met | devcontainer-init-command.test.ts; template read |\n| 7 `grep -c -- '--profile ui down' dev.template` = 2 | met | ran: 2 |\n| 8–12 ensureUiContainersRunning and wake ui option | met | stack-restore.test.ts cases |\n| 13–16 wake host ui, label host re-read, redirect, `--ui` strings, `fresh` | met (redirect timing is a spec advisory) | workspace-wake.test.ts |\n| 17 CLI `--ui` | met | workspace-stack.test.ts |\n| 18 lint-slash-commands | met via CI `lint-group (skills)` pass | CI |\n| 19 live `workspace up PAN-6449 --ui` + Playwright | unverified | not run: it starts `init`, which rewrites host frontend node_modules; the PRD notes this workspace still renders the old template |\n| 20–23 spawn gate test-role behaviour | met | spawn-gate-stack-restore.test.ts |\n| 24–25 rebuild down/up argv | met | rebuild-stack-volumes-lock.test.ts; code read |\n| 26–27 UAT stack profile | met | uat-stack.test.ts |\n| 28 stack action args | met | docker.test.ts |\n| 29–30 stack/start via wake, failed activity | met as written, but the behaviour breaks NFR-3 (blocker 1) | uat-stack-actions-auth.test.ts |\n| 31–33 docs, changelog, README | met | grep of the headings and text |\n| NFR-3 (no-ui-profile compose behaves as before) | **unmet** | blocker 1 |\n\n## Verification\n- CI on PR #6458 head 8d7780bd:\n  - Passed: test-shard 1/4–4/4, lint, lint-group (core/effect/skills/state), build (22), integrations, Clean install + server smoke, `overdeck/test` verification gate (install+typecheck).\n  - Pending: test-e2e, bare-host-linux. They are unverified.\n- `npm run lint:effect-diagnostics`: covered by the passing CI `lint-group (effect)` on this HEAD. Not re-run.\n- Isolated Compose probe (scratchpad project `pan6449probe`, Compose v5.1.0): confirmed blocker 2. It also confirmed that service-named commands without `--profile` (`ps -q server`, `exec server`, `restart server`, used by `seed-uat-fixtures.ts`) still work on profiled services, so that file needs no change.\n- Full test suite not run (per role).\n\n## Scope Note\nBoth blockers and two advisories are the four \"Unresolved after two critic rounds\" items recorded at the end of `.pan/drafts/PAN-6449.md`. The implementation followed the PRD faithfully. The fixes need small spec corrections (FR-10 versus NFR-3, and adding reap to the §3(a) work items) rather than a redesign.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6449/.pan/review/agent-pan-6449-review-8d7780bd/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6449 -m \"Fixed review issues\"`"
+    }
+  ]
+}
