@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6469",
   "created": "2026-12-12T15:14:55.694Z",
-  "updated": "2026-12-12T15:22:42.185Z",
+  "updated": "2026-12-12T15:22:48.500Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "window-latest-selector.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T15:22:42.185Z"
+    },
+    "messages-route-latest-mode": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6469",
+      "claimedAt": "2026-12-12T15:22:48.500Z"
     }
   }
 }
