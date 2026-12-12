@@ -9,7 +9,6 @@ import { EmergencyStopOverlay } from './components/EmergencyStopOverlay';
 import { ShutdownDialog } from './components/ShutdownDialog';
 import { EventRouter } from './components/EventRouter';
 import { sharedRouteCode } from './components/chat/sharing/joinApi';
-import { SharedConversationRoute } from './components/chat/sharing/SharedConversationView';
 import { SearchModal } from './components/search/SearchModal';
 import { CommandPalette, type ConversationPaletteOpenRequest } from './components/CommandPalette';
 import { CookieImportWizardHost } from './components/browser-import/CookieImportWizardHost';
@@ -65,12 +64,13 @@ import {
   type ConversationViewModeMap,
 } from './App/routes';
 import {
+  SharedConversationRoute,
   StandaloneConversationPopoutRoute,
   StandaloneDiffPopoutRoute,
   StandaloneFlywheelPopoutRoute,
+  StandalonePaneRoute,
   StandaloneTerminalRoute,
-} from './App/StandaloneRoutes';
-import { StandalonePaneRoute } from './App/StandalonePaneRoute';
+} from './App/LazyHosts';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
 import { useAppShortcuts } from './App/hooks/useAppShortcuts';
 import { ShortcutsSheet } from './lib/shortcuts/ShortcutsSheet';
@@ -126,7 +126,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   const sharedCode = sharedRouteCode(window.location.hash);
-  if (sharedCode) return <SharedConversationRoute code={sharedCode} />;
+  if (sharedCode) return <Suspense fallback={null}><SharedConversationRoute code={sharedCode} /></Suspense>;
   const terminalPath = window.location.pathname;
   const terminalSession = new URLSearchParams(window.location.search).get('terminal');
   if (terminalPath.startsWith('/terminal/') || terminalSession) {
@@ -134,7 +134,7 @@ export default function App() {
       ? terminalPath.replace('/terminal/', '')
       : terminalSession!;
     const token = new URLSearchParams(window.location.search).get('token') ?? undefined;
-    return <StandaloneTerminalRoute sessionName={sessionName} token={token} />;
+    return <Suspense fallback={null}><StandaloneTerminalRoute sessionName={sessionName} token={token} /></Suspense>;
   }
 
   // /popout/conversation/<id> — bare conversation window, no dashboard chrome.
@@ -142,15 +142,15 @@ export default function App() {
   // a numeric segment.
   const conversationPopoutMatch = terminalPath.match(/^\/popout\/conversation\/([^/]+)$/);
   if (conversationPopoutMatch) {
-    return <StandaloneConversationPopoutRoute conversationId={conversationPopoutMatch[1]!} />;
+    return <Suspense fallback={null}><StandaloneConversationPopoutRoute conversationId={conversationPopoutMatch[1]!} /></Suspense>;
   }
 
-  if (terminalPath === '/popout/flywheel-conversation') return <StandaloneFlywheelPopoutRoute />;
+  if (terminalPath === '/popout/flywheel-conversation') return <Suspense fallback={null}><StandaloneFlywheelPopoutRoute /></Suspense>;
 
   if (terminalPath === '/popout/diff') {
-    return <StandaloneDiffPopoutRoute />;
+    return <Suspense fallback={null}><StandaloneDiffPopoutRoute /></Suspense>;
   }
-  if (terminalPath === '/popout/pane') return <StandalonePaneRoute />;
+  if (terminalPath === '/popout/pane') return <Suspense fallback={null}><StandalonePaneRoute /></Suspense>;
 
   // PAN-6051: /m/browser is the phone browser (D-3).
   if (
