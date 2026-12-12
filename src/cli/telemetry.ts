@@ -66,7 +66,7 @@ export class CliTelemetryLifecycle {
     });
   }
 
-  finish(ok: boolean, argv = process.argv, finishedAt = Date.now()): Promise<void> {
+  finish(ok: boolean, argv: readonly string[] = process.argv, finishedAt = Date.now()): Promise<void> {
     this.finishPromise ??= this.finishOnce(ok, argv, finishedAt);
     return this.finishPromise;
   }
