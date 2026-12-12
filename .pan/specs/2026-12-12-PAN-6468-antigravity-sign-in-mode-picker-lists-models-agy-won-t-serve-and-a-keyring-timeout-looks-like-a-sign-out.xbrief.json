@@ -1,0 +1,1120 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T15:07:58.048Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6468: Antigravity sign-in mode: picker lists models agy won't serve, and a keyring timeout looks like a sign-out",
+    "updated": "2026-12-12T15:18:39.817Z"
+  },
+  "plan": {
+    "id": "pan-6468",
+    "title": "Antigravity sign-in mode: picker lists models agy won't serve, and a keyring timeout looks like a sign-out",
+    "status": "proposed",
+    "uid": "486978c5-f8b3-42c9-986a-5dd4d076a57f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-12T15:07:58.048Z",
+    "updated": "2026-12-12T15:18:39.817Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6468",
+        "label": "PAN-6468",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6434",
+        "label": "PAN-6434",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "antigravity",
+      "agy",
+      "model-picker",
+      "google-sign-in",
+      "keyring",
+      "acp"
+    ],
+    "metadata": {
+      "prd": ".pan/drafts/PAN-6468.md",
+      "sizeJustification": "Both problems in the issue edit the same functions in src/lib/antigravity-auth.ts: the agy command runner, the credential resolver and the status body. Served-model discovery runs through the runner that agy-cli-lock adds and only in the method the resolver returns, so a sibling issue would put two branches on the same functions at once. PAN-6434 D19 set the same precedent. The surface is 35 files (16 source files including the regenerated hook bundle, 15 test files, 3 documentation files and the frontend test list), decomposed into 14 small vertical items with real dependency edges.",
+      "canonicalFilename": "2026-12-12-PAN-6468-antigravity-sign-in-mode-picker-lists-models-agy-won-t-serve-and-a-keyring-timeout-looks-like-a-sign-out.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "With agy signed in with Google, automatic mode now launches Antigravity on the Google sign-in, but the model picker still offers all seven fixed \"— Antigravity\" Google rows; agy in sign-in mode serves only neon, carbon, hydrogen, three orchestrators and Claude Opus 5.5 and Sonnet 5.5, so argon, the flash models and 3.1 Pro fail at set_config_option with \"Invalid value\", and the Claude models have no row. Separately, after a system-keyring timeout agy writes a marker and reads no sign-in for an hour; Overdeck then reports \"not signed in\" and automatic mode silently moves launches to the API key. The 2026-12-12 09:02 timeout came from a GNOME session restart that restarted gnome-keyring-daemon at 09:01:53 while the 5-minute usage poll ran agy login --status.",
+      "Proposal": "Read the served models from agy models (sign-in method only, cached 10 minutes, effort suffixes stripped) and build the \"— Antigravity\" rows from them, adding Claude Opus 5.5 and Sonnet 5.5 rows in the Anthropic group; keep the static list for the API key and Agent Platform; fail an unserved launch early with a clear message. Serialize agy CLI runs in the dashboard process. Detect the keyring marker with stat only, report it from the status route and Settings → Google, and use it in the explicit sign-in error. Mark automatic fallbacks on the resolved credential, show them in Settings, and record each Antigravity launch credential so the composer chip reads \"Antigravity · <method>\" with an explanatory title. Update the harness docs and changelog.",
+      "NonGoals": "- Overdeck never deletes, rewrites or opens the agy keyring marker or any other agy file; it only stats the two marker paths.\n- No cross-process lock: the ACP host per-launch agy login --status and the operator own agy commands are not serialized with the dashboard.\n- No Overdeck model ids for gemini-pro-orchestrator, gemini-pro-orchestrator-neon or gemini-pro-orchestrator-argon.\n- No disabled rows in the picker; rows agy does not serve are hidden.\n- No dynamic launch gate: canUseHarness and translateAntigravityModelId stay static.\n- No change to Claude-via-Antigravity row prices or the cost pipeline.\n- No change to pan doctor or readiness text beyond the resolver messages.\n- No change to the shared components/shared/ModelPicker harness descriptions or the New conversation dialog.\n- No automatic relaunch of conversations when the keyring recovers."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Rows agy does not serve are hidden, not disabled; a current selection whose row is gone keeps the antigravity harness and the chip marks it not served.",
+        "rationale": "The issue allows hiding or disabling; the picker has no disabled-row concept, and keeping the harness avoids a silent switch to another harness and billing."
+      },
+      {
+        "summary": "agy models is used only for the google-sign-in method; the API-key and Agent Platform methods keep the static Google id list.",
+        "rationale": "agy models reflects agy own keyring sign-in and has no flag for another credential; the recorded API-key fixture shows a different served set."
+      },
+      {
+        "summary": "The composer chip reads a launch credential record that the ACP host writes, served by GET /api/agents/:id/antigravity-credential.",
+        "rationale": "A running agy acp keeps its launch credential; usageAccountKey cannot distinguish the API key from Agent Platform, carries no fallback reason and exists only after the first turn."
+      },
+      {
+        "summary": "Overdeck reports the keyring marker with its retry time and never deletes it.",
+        "rationale": "The issue allows checking the marker exists; the one-hour backoff is agy policy, and deleting agy files is outside rule R1."
+      },
+      {
+        "summary": "A fallback is defined as automatic mode with a failed sign-in check that resolved to the API key or Agent Platform; reason keyring-unavailable when a marker under one hour old exists, else not-signed-in.",
+        "rationale": "An explicit setting never falls back, and separating the two reasons keeps the warning for the keyring case only."
+      },
+      {
+        "summary": "Overdeck agy CLI runs in the dashboard process are serialized; the 09:02 timeout itself was caused by a GNOME session restart, not by Overdeck.",
+        "rationale": "The user journal shows gnome-keyring-daemon restarting at 09:01:53; the status route, catalog and usage poll can still run agy at the same moment, so serializing them is cheap hardening."
+      },
+      {
+        "summary": "The issue stays one plan with sizeJustification.",
+        "rationale": "Both problems edit the same functions in src/lib/antigravity-auth.ts; PAN-6434 D19 is the precedent."
+      }
+    ],
+    "items": [
+      {
+        "id": "agy-cli-lock",
+        "title": "Serialize agy CLI runs in the dashboard process",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:07:58.048Z",
+        "metadata": {
+          "issueLabel": "pan-6468",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-8",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "files_scope": [
+            "src/lib/antigravity-auth.ts",
+            "src/dashboard/server/routes/antigravity-auth.ts",
+            "src/lib/plan-usage/antigravity.ts",
+            "tests/unit/lib/antigravity-auth.test.ts",
+            "src/lib/plan-usage/__tests__/antigravity.test.ts",
+            "src/dashboard/server/__tests__/antigravity-auth-routes.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/antigravity-auth.test.ts src/lib/plan-usage/__tests__/antigravity.test.ts src/dashboard/server/__tests__/antigravity-auth-routes.test.ts tests/unit/lib/antigravity-credential-isolation.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "antigravity-auth.test.ts, plan-usage antigravity.test.ts, antigravity-auth-routes.test.ts and antigravity-credential-isolation.test.ts pass",
+            "lint:changed exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (D13). In src/lib/antigravity-auth.ts add and export withAgyCliLock(fn), a promise-chain mutex whose rejection releases the lock, and runAgyCommand(binaryPath, args, timeoutMs) that runs async execFile inside the lock and resolves { code, stdout } (code 1 on spawn error or timeout) without throwing. Rewrite runAgyLoginStatus to use runAgyCommand and keep only the exit code. Replace runAgyLogout in src/dashboard/server/routes/antigravity-auth.ts with runAgyCommand(bin, [\"logout\"], AGY_LOGOUT_TIMEOUT_MS) and drop its execFile import. Wrap both ctx.execFile calls in src/lib/plan-usage/antigravity.ts in withAgyCliLock without changing the commands. Exact code is in the PRD."
+        },
+        "items": [
+          {
+            "id": "agy-cli-lock.ac1",
+            "title": "Given three withAgyCliLock calls whose bodies are pending deferred promises, when they run, then at most one body runs at a time and the bodies start in call order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agy-cli-lock.ac2",
+            "title": "Given a withAgyCliLock body that rejects, when the next locked call is made, then the next body runs and the rejection reaches only the first caller",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agy-cli-lock.ac3",
+            "title": "Given a pending withAgyCliLock body, when the Antigravity plan-usage collector runs, then it does not call ctx.execFile until that body resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "served-models-discovery",
+        "title": "Read the models agy serves for its Google sign-in from agy models",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:07:58.048Z",
+        "metadata": {
+          "issueLabel": "pan-6468",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "files_scope": [
+            "src/lib/antigravity-served-models.ts",
+            "tests/unit/lib/antigravity-served-models.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/antigravity-served-models.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "antigravity-served-models.test.ts passes",
+            "lint:changed exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 (D1-D3). Create src/lib/antigravity-served-models.ts exporting AntigravityServedModels, AGY_MODELS_TTL_MS (10 minutes), AGY_MODELS_FAILURE_TTL_MS (60 s), AGY_MODELS_TIMEOUT_MS (30 s), parseAgyModelsOutput(stdout), readAntigravityServedModels({ binaryPath, run? }) and invalidateAntigravityServedModels(). Parse tab-separated stdout lines, strip the trailing effort suffix to get base ids and record levels. Cache per binary: fresh for 10 minutes, then return the expired map at once and refresh it in the background (agy models takes about 1.7 s); only a binary with no map waits; share in-flight runs; on failure keep the last good map or return null and do not run agy again for 60 s. Run only [\"models\"] through runAgyCommand from agy-cli-lock. Use fake timers in the tests."
+        },
+        "items": [
+          {
+            "id": "served-models-discovery.ac1",
+            "title": "Given the 20 agy models lines from PRD finding 1 plus the stderr line, when parseAgyModelsOutput runs, then it returns 8 base ids with neon levels high, xhigh, medium, low and empty levels for the three orchestrator ids",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "served-models-discovery.ac2",
+            "title": "Given a successful run, when readAntigravityServedModels is called again within 10 minutes or twice concurrently, then agy runs once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "served-models-discovery.ac3",
+            "title": "Given a map older than 10 minutes, when readAntigravityServedModels is called, then it returns the old map at once and runs agy once in the background, and the next call returns the refreshed map",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "served-models-discovery.ac4",
+            "title": "Given a failed refresh after a success, when readAntigravityServedModels is called, then it returns the previous map and does not run agy again within 60 s; with no earlier success it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "served-models-discovery.ac5",
+            "title": "Given any call, when agy runs, then the only argv passed is [\"models\"], and invalidateAntigravityServedModels forces the next call to run agy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "static-claude-ids",
+        "title": "Add Claude Opus 5.5 and Sonnet 5.5 to the static Antigravity model map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:07:58.048Z",
+        "metadata": {
+          "issueLabel": "pan-6468",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-3"
+          ],
+          "files_scope": [
+            "src/lib/antigravity-models.ts",
+            "src/lib/harness-policy.ts",
+            "sync-sources/hooks/record-cost-event.js",
+            "tests/unit/lib/antigravity-models.test.ts",
+            "src/lib/__tests__/harness-policy.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/antigravity-models.test.ts src/lib/__tests__/harness-policy.test.ts",
+            "npm run build:scripts",
+            "node scripts/check-hook-bundles.mjs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "antigravity-models.test.ts and harness-policy.test.ts pass",
+            "build:scripts regenerates sync-sources/hooks/record-cost-event.js",
+            "check-hook-bundles.mjs exits 0",
+            "lint:changed exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 (D5, D6). Widen ANTIGRAVITY_MODEL_IDS in src/lib/antigravity-models.ts to GoogleModel | AnthropicModel keys and add claude-opus-5-5 and claude-sonnet-5-5 with identical agy values. Reword ANTIGRAVITY_MODEL_BLOCK_REASON and its comment in src/lib/harness-policy.ts to \"the models its CLI can serve\". Update the two tests that assert Claude ids are not Antigravity models, and add a denial case with claude-haiku-5-5. Both files are bundled into sync-sources/hooks/record-cost-event.js: run npm run build:scripts and commit the regenerated bundle in this item."
+        },
+        "items": [
+          {
+            "id": "static-claude-ids.ac1",
+            "title": "Given claude-opus-5-5 or claude-sonnet-5-5, when isAntigravityModel and canUseHarness(\"antigravity\", id) run, then both accept it and translateAntigravityModelId returns the same id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "static-claude-ids.ac2",
+            "title": "Given claude-haiku-5-5, when canUseHarness(\"antigravity\", \"claude-haiku-5-5\") runs, then it refuses with ANTIGRAVITY_MODEL_BLOCK_REASON, which contains \"the models its CLI can serve\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "static-claude-ids.ac3",
+            "title": "Given the regenerated hook bundle, when node scripts/check-hook-bundles.mjs runs, then it exits 0 and sync-sources/hooks/record-cost-event.js contains \"claude-opus-5-5\" in its antigravity-models region",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "catalog-served-rows",
+        "title": "Build the Antigravity picker rows from the served models",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:07:58.048Z",
+        "metadata": {
+          "issueLabel": "pan-6468",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ],
+          "files_scope": [
+            "src/lib/settings-model-catalog.ts",
+            "src/lib/__tests__/settings-model-catalog.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/settings-model-catalog.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "settings-model-catalog.test.ts passes",
+            "lint:changed exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 (D1, D2, D4, D5, D7). Rewrite antigravityRows in src/lib/settings-model-catalog.ts to return { google, anthropic } rows. In google-sign-in mode call readAntigravityServedModels and offer a row only when its agy value is a served base id, in the google or anthropic group; a null result returns no rows and logs one warning. In the other methods keep the seven Google rows and never call readAntigravityServedModels. Narrow effort levels to capability, served and harness levels as D7 states. Push both arrays in getAvailableModelsWithOpenCodeApi."
+        },
+        "items": [
+          {
+            "id": "catalog-served-rows.ac1",
+            "title": "Given google-sign-in and the finding-1 served map, when getAvailableModelsWithOpenCodeApi runs, then the google group returns Antigravity rows only for neon, carbon and hydrogen and the anthropic group returns \"— Antigravity\" rows only for claude-opus-5-5 and claude-sonnet-5-5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog-served-rows.ac2",
+            "title": "Given the same served map, when the rows are built, then carbon and Claude Opus 5.5 carry effort levels low, medium, high and neon carries low, medium, high, xhigh",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog-served-rows.ac3",
+            "title": "Given the gemini-api-key method, when the catalog is built, then it returns the seven Google Antigravity rows, no anthropic Antigravity row, and readAntigravityServedModels is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog-served-rows.ac4",
+            "title": "Given google-sign-in and a null served result, when the catalog is built, then it returns no Antigravity rows in any group",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch-model-check",
+        "title": "Fail an Antigravity launch early when agy does not offer the model",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:07:58.048Z",
+        "metadata": {
+          "issueLabel": "pan-6468",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-5"
+          ],
+          "files_scope": [
+            "src/lib/acp/antigravity.ts",
+            "src/lib/acp/__tests__/antigravity.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/acp/__tests__/antigravity.test.ts src/lib/acp/__tests__/host-replay.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "acp antigravity.test.ts and host-replay.test.ts pass",
+            "lint:changed exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 (D6). In makeAntigravityAcpRuntime in src/lib/acp/antigravity.ts wrap the returned runtime setModel: read getConfigOptions, and when the model config option exists and does not list the value, die with antigravityModelNotServedMessage(model, credential.method, offered) instead of calling setModel. Export antigravityOfferedModels(options) and antigravityModelNotServedMessage with the exact D6 text and method labels Google sign-in, the Gemini API key, Agent Platform."
+        },
+        "items": [
+          {
+            "id": "launch-model-check.ac1",
+            "title": "Given a model option offering the finding-1 values, when setModel(\"gemini-4-argon\") runs, then it rejects with a message that contains \"gemini-4-argon\", \"Google sign-in\" and \"claude-opus-5-5\" and the inner setModel is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-model-check.ac2",
+            "title": "Given the same option, when setModel(\"gemini-4-neon\") runs, then the inner setModel is called once with \"gemini-4-neon\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-model-check.ac3",
+            "title": "Given config options without a model option, when setModel runs, then the inner setModel is called without a check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "keyring-marker-resolver",
+        "title": "Detect the agy keyring marker and mark automatic fallbacks in the resolver",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:07:58.048Z",
+        "metadata": {
+          "issueLabel": "pan-6468",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "status-route-fields",
+            "settings-panel-text",
+            "launch-credential-record",
+            "composer-chip-detail"
+          ],
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-9",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "files_scope": [
+            "src/lib/antigravity-auth.ts",
+            "tests/unit/lib/antigravity-auth.test.ts",
+            "tests/unit/lib/antigravity-credential-isolation.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/antigravity-auth.test.ts tests/unit/lib/antigravity-credential-isolation.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "antigravity-auth.test.ts and antigravity-credential-isolation.test.ts pass",
+            "lint:changed exits 0",
+            "typecheck completes without errors"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 (D8-D10). In src/lib/antigravity-auth.ts add readAgyKeyringMarker, which only stats the CLI marker path under ~/.gemini and returns it when under one hour old, antigravityKeyringUnavailableMessage, a keyringMarker dependency, and the optional fallback field on AntigravityCredential. The explicit google-sign-in setting fails with the keyring message when a marker is active; automatic mode returns the API key or Agent Platform credential with fallback.reason keyring-unavailable or not-signed-in. Reword R1 in the header. Update the isolation test to allow only the CLI marker stat. Inject keyringMarker: async () => null in existing tests that compare an automatic-mode credential after a failed sign-in, and add the expected fallback."
+        },
+        "items": [
+          {
+            "id": "keyring-marker-resolver.ac1",
+            "title": "Given an explicit google-sign-in setting, agy not signed in and a 10-minute-old marker at the CLI path, when resolveAntigravityCredential runs, then it throws a message that contains \"agy could not reach the system keyring\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keyring-marker-resolver.ac2",
+            "title": "Given a marker whose mtime is 61 minutes old, when the resolver runs with the explicit sign-in setting, then it throws ANTIGRAVITY_SIGN_IN_REQUIRED unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keyring-marker-resolver.ac3",
+            "title": "Given automatic mode, agy not signed in and an API key, when the resolver runs, then it returns gemini-api-key with fallback.reason \"keyring-unavailable\" when the CLI marker is active and \"not-signed-in\" when only an isolated-dir marker or no marker exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keyring-marker-resolver.ac4",
+            "title": "Given automatic mode with agy signed in or an explicit api-key setting, when the resolver runs, then the returned credential has no fallback field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keyring-marker-resolver.ac5",
+            "title": "Given the credential-isolation test, when the resolver and status run, then the only recorded path under a .gemini directory is the CLI marker path, reached through stat or lstat only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "status-route-fields",
+        "title": "Report the keyring state and the automatic fallback from the status route",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:07:58.048Z",
+        "metadata": {
+          "issueLabel": "pan-6468",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "api",
+          "requiresInspection": false,
+          "traces": [
+            "FR-6",
+            "FR-9",
+            "FR-2"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/antigravity-auth.ts",
+            "src/dashboard/server/__tests__/antigravity-auth-routes.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/antigravity-auth-routes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "antigravity-auth-routes.test.ts passes",
+            "lint:changed exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 (D3, D11). Add keyringUnavailable { recordedAt, retryAt } or null and autoFallback { reason } or null to AntigravityAuthStatusBody in src/dashboard/server/routes/antigravity-auth.ts. Compute the marker only when agy is installed and not signed in, pass it to the resolver through keyringMarker, never return the marker path, and copy the credential fallback into autoFallback. Call invalidateAntigravityServedModels in the sign-in route before startAuthTerminal and in the sign-out route after logout."
+        },
+        "items": [
+          {
+            "id": "status-route-fields.ac1",
+            "title": "Given agy installed, not signed in and an active marker, when GET /api/settings/antigravity-auth runs, then it returns keyringUnavailable with recordedAt and retryAt ISO strings and no path key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-route-fields.ac2",
+            "title": "Given agy signed in, when the status route runs, then it returns keyringUnavailable null and autoFallback null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-route-fields.ac3",
+            "title": "Given automatic mode, agy not signed in and an API key, when the status route runs, then it returns method gemini-api-key and autoFallback { reason: \"not-signed-in\" }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-route-fields.ac4",
+            "title": "Given POST /api/settings/antigravity-auth/sign-out succeeds, when the route returns, then invalidateAntigravityServedModels was called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-panel-text",
+        "title": "Show the keyring state and the automatic fallback in Settings → Google",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:07:58.048Z",
+        "metadata": {
+          "issueLabel": "pan-6468",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-6",
+            "FR-9"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/AntigravityAuthPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/AntigravityAuthPanel.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/sections/__tests__/AntigravityAuthPanel.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "AntigravityAuthPanel.test.tsx passes",
+            "the React Compiler coverage check passes with no new skip",
+            "lint:changed exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Extend AntigravityAuthStatus in AntigravityAuthPanel.tsx with keyringUnavailable and autoFallback. statusText returns \"agy could not reach the system keyring\" when not signed in with keyringUnavailable set. Add the warning paragraph with the local HH:MM timeout and retry times. Replace the Uses line with the automatic-mode wording from the PRD when autoFallback is set, styled text-warning-foreground for keyring-unavailable. No try/finally and no new manual memo."
+        },
+        "items": [
+          {
+            "id": "settings-panel-text.ac1",
+            "title": "Given a status with signedIn false and keyringUnavailable set, when the panel renders, then it shows \"Antigravity: agy could not reach the system keyring\" and the text \"not signed in\" is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-panel-text.ac2",
+            "title": "Given a status with method gemini-api-key and autoFallback { reason: \"not-signed-in\" }, when the panel renders, then it shows \"Uses: Gemini API key (automatic mode: agy is not signed in with Google)\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch-credential-record",
+        "title": "Record the credential each Antigravity launch used",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:07:58.048Z",
+        "metadata": {
+          "issueLabel": "pan-6468",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-10",
+            "NFR-4"
+          ],
+          "files_scope": [
+            "src/lib/antigravity-auth.ts",
+            "src/lib/acp/providers.ts",
+            "src/lib/acp/host.ts",
+            "tests/unit/lib/antigravity-auth.test.ts",
+            "src/lib/acp/__tests__/providers-antigravity.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/antigravity-auth.test.ts src/lib/acp/__tests__/providers-antigravity.test.ts src/lib/acp/__tests__/host.test.ts",
+            "test \"$(wc -l < src/lib/acp/host.ts)\" -eq 982",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "antigravity-auth.test.ts, providers-antigravity.test.ts and host.test.ts pass",
+            "the host.ts line-count test exits 0",
+            "lint:changed exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 (D12). In src/lib/antigravity-auth.ts add AntigravityLaunchCredential, antigravityLaunchCredentialPath, writeAntigravityLaunchCredential (mkdir -p, mode 0o600, never throws) and readAntigravityLaunchCredential (null when missing, unparseable or with an unknown method). The Antigravity resolveCredential in src/lib/acp/providers.ts takes { binaryPath, agentId }, resolves the credential and, with an agentId, writes the record; widen the AcpProviderSupportOptions.resolveCredential input type. In src/lib/acp/host.ts change only the existing call on line 907 to pass agentId: args.agentId, adding no lines. Test the hook in a new src/lib/acp/__tests__/providers-antigravity.test.ts with resolveAntigravityCredential mocked."
+        },
+        "items": [
+          {
+            "id": "launch-credential-record.ac1",
+            "title": "Given an Antigravity credential with fallback keyring-unavailable, when writeAntigravityLaunchCredential runs, then it creates agents/<id>/antigravity-credential.json with exactly the keys method, fallback and resolvedAt and readAntigravityLaunchCredential returns the same record",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-credential-record.ac2",
+            "title": "Given a missing or unparseable record file, when readAntigravityLaunchCredential runs, then it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-credential-record.ac3",
+            "title": "Given ACP_PROVIDER_SUPPORT.antigravity.resolveCredential called with agentId conv-1 and a mocked API-key credential with fallback keyring-unavailable, when it resolves, then it writes a record whose fallback.reason is keyring-unavailable, and without agentId it writes none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-credential-record.ac4",
+            "title": "Given the change, when src/lib/acp/host.ts is counted, then it still contains 982 lines and its resolveCredential call passes agentId: args.agentId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch-credential-route",
+        "title": "Serve the launch credential at GET /api/agents/:id/antigravity-credential",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:07:58.048Z",
+        "metadata": {
+          "issueLabel": "pan-6468",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "api",
+          "requiresInspection": false,
+          "traces": [
+            "FR-10"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/antigravity-auth.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/antigravity-auth-routes.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/antigravity-auth-routes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "antigravity-auth-routes.test.ts and no-loss-matrix.test.ts pass",
+            "lint:changed exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10 (D12). Add GET /api/agents/:id/antigravity-credential to antigravityAuthRouteLayer in src/dashboard/server/routes/antigravity-auth.ts: validate the origin, reject an unsafe id through assertSafeAgentId with 400, and answer the readAntigravityLaunchCredential record with 200 or 404. Add the no-loss matrix row from the PRD. Do not add a route-scopes row."
+        },
+        "items": [
+          {
+            "id": "launch-credential-route.ac1",
+            "title": "Given a recorded launch credential for agent conv-1, when GET /api/agents/conv-1/antigravity-credential runs, then it returns 200 with method, fallback and resolvedAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-credential-route.ac2",
+            "title": "Given no record, when the route runs, then it returns 404 { error: \"no Antigravity launch recorded\" }, and given the id \"..%2Fx\" it returns 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-credential-route.ac3",
+            "title": "Given the no-loss matrix, when its test runs, then it contains a READ row for GET /api/agents/:id/antigravity-credential",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "composer-chip-detail",
+        "title": "Show the launch method on the composer harness chip",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:07:58.048Z",
+        "metadata": {
+          "issueLabel": "pan-6468",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-10"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/antigravityCredentialChip.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerToolbar.tsx",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/antigravityCredentialChip.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ModelPicker.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/antigravityCredentialChip.test.tsx src/components/chat/__tests__/ModelPicker.test.tsx src/components/chat/__tests__/ComposerFooter.chips.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "antigravityCredentialChip.test.tsx, ModelPicker.test.tsx and ComposerFooter.chips.test.tsx pass",
+            "the React Compiler coverage check passes with no new skip",
+            "lint:changed exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 (D12). Create chat/antigravityCredentialChip.tsx with HarnessChipDetail, antigravityChipDetail(credential) returning the exact texts and titles from the PRD, useAntigravityLaunchCredential(agentKey, sessionAlive) querying GET /api/agents/<id>/antigravity-credential (key includes sessionAlive, 404 as null, 60 s refetch) and an AntigravityModelPicker wrapper that calls the hook and renders ModelPicker with harnessDetail. ComposerToolbar renders AntigravityModelPicker only when the harness is antigravity (agentKey = agentId ?? conversation.tmuxSession), so composer tests without a QueryClientProvider never mount a query. ModelPicker renders \"Antigravity · <text>\", the detail title and an AlertCircle with aria-label \"keyring fallback\" when warning. Add the new test to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "composer-chip-detail.ac1",
+            "title": "Given each launch credential case in the PRD, when antigravityChipDetail runs, then it returns the exact text, title and warning flag listed there, and null for null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-chip-detail.ac2",
+            "title": "Given harness antigravity, a selected \"— Antigravity\" row and harnessDetail { text: \"API key\", title: \"T\", warning: true }, when ModelPicker renders, then the chip shows \"Antigravity · API key\" with title \"T\" and an element labelled \"keyring fallback\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-chip-detail.ac3",
+            "title": "Given no harnessDetail, when ModelPicker renders an Antigravity selection, then the chip text is \"Antigravity\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-chip-detail.ac4",
+            "title": "Given AntigravityModelPicker inside a QueryClientProvider and a fetch that returns a google-sign-in record, when it renders, then the chip shows \"Antigravity · Google sign-in\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "picker-keeps-antigravity-selection",
+        "title": "Keep the Antigravity harness for a selection whose row is gone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:07:58.048Z",
+        "metadata": {
+          "issueLabel": "pan-6468",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-11"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ModelPicker.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/ModelPicker.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ModelPicker.test.tsx passes",
+            "the React Compiler coverage check passes with no new skip",
+            "lint:changed exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12 (D4). In chat/ModelPicker.tsx compute antigravityRowMissing (harness antigravity, models loaded, no row with this id on the antigravity harness). effectiveHarness falls back to antigravity in that case, the provider-default effect returns early for it, and the chip shows the not-served title from the PRD and an AlertCircle with aria-label \"not served\", which wins over the harnessDetail title."
+        },
+        "items": [
+          {
+            "id": "picker-keeps-antigravity-selection.ac1",
+            "title": "Given harness antigravity, value gemini-4-argon and a catalog with only the plain argon row, when ModelPicker renders with followProviderDefault, then the chip reads \"Antigravity\", shows the not-served title and the \"not served\" icon, and onHarnessChange is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picker-keeps-antigravity-selection.ac2",
+            "title": "Given the catalog also returns a \"Gemini 4 Argon — Antigravity\" row, when ModelPicker renders, then no element labelled \"not served\" renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "antigravity-claude-pricing",
+        "title": "Price Claude turns on the Antigravity harness from the Anthropic rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:07:58.048Z",
+        "metadata": {
+          "issueLabel": "pan-6468",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-13"
+          ],
+          "files_scope": [
+            "src/lib/costs/antigravity-collector.ts",
+            "src/lib/costs/__tests__/collector-account-key.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/collector-account-key.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "collector-account-key.test.ts passes",
+            "lint:changed exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14 (D5). In turnCost in src/lib/costs/antigravity-collector.ts look up getPricing(\"anthropic\", model) when the model id starts with claude-, else getPricing(\"google\", model) as today; keep the event provider google, the plan that pays. Update the header comment to say Claude ids are priced at Anthropic list price. Add a test with a claude-sonnet-5-5 turn of 1000 input and 1000 output tokens."
+        },
+        "items": [
+          {
+            "id": "antigravity-claude-pricing.ac1",
+            "title": "Given an antigravity turn_completed entry for claude-sonnet-5-5 with 1000 input and 1000 output tokens, when collectAntigravityCostEvents runs, then it returns one event with provider google and cost 0.012",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "antigravity-claude-pricing.ac2",
+            "title": "Given a gemini-4-neon antigravity turn, when the collector runs, then its cost still comes from the google pricing row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-served-models-keyring",
+        "title": "Document served-model rows, Claude rows, keyring timeouts and the launch-method chip",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:07:58.048Z",
+        "metadata": {
+          "issueLabel": "pan-6468",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "traces": [
+            "FR-12"
+          ],
+          "files_scope": [
+            "configuration/harnesses.mdx",
+            "reference/harness-landscape.mdx",
+            "changelog.d/pan-6468.md"
+          ],
+          "verify_commands": [
+            "grep -q \"agy could not reach the system keyring\" configuration/harnesses.mdx",
+            "grep -q \"agy models\" configuration/harnesses.mdx",
+            "grep -q \"Claude Opus 5.5\" reference/harness-landscape.mdx",
+            "test -f changelog.d/pan-6468.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "each grep exits 0",
+            "changelog.d/pan-6468.md exists",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. Update configuration/harnesses.mdx: the verified-live paragraph, Models, Choosing it, Settings → Google, a new Keyring timeouts paragraph, a new paragraph on which credential a conversation uses, the reworded R1 bullet and the ToS-gate note, all as the PRD lists with line numbers. Update reference/harness-landscape.mdx line 120. Add changelog.d/pan-6468.md with Improved and Fixed sections in the changelog.d/README.md format. Implementation checkpoint IC-1 (PRD D15): run one real claude-sonnet-5-5 turn and one gemini-4-argon launch on the antigravity harness through the protocol recorder in a throwaway OVERDECK_HOME set to google-sign-in, paste both outcomes in the PR description and do not commit the recording; if agy is not signed in where you run, write \"not verified live\" in the docs instead."
+        },
+        "items": [
+          {
+            "id": "docs-served-models-keyring.ac1",
+            "title": "Given configuration/harnesses.mdx, when a reader opens the Antigravity CLI section, then it contains \"agy models\", the Claude Opus 5.5 and Sonnet 5.5 rows, \"agy could not reach the system keyring\" and the \"Antigravity · API key\" chip wording",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-served-models-keyring.ac2",
+            "title": "Given the R1 bullet in configuration/harnesses.mdx, when read, then it lists agy models among the commands Overdeck runs and states that Overdeck only checks the keyring marker with stat and never opens it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-served-models-keyring.ac3",
+            "title": "Given changelog.d/pan-6468.md, when npm run lint:docs runs, then it passes and the file contains #### Improved and #### Fixed sections",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-served-models-keyring.ac4",
+            "title": "Given the PRD D15 live checkpoint, when the docs item lands, then the PR description records the real claude-sonnet-5-5 turn and the gemini-4-argon refusal, or configuration/harnesses.mdx says Claude on Antigravity is \"not verified live\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "agy-cli-lock",
+        "to": "served-models-discovery",
+        "type": "blocks"
+      },
+      {
+        "from": "agy-cli-lock",
+        "to": "keyring-marker-resolver",
+        "type": "blocks"
+      },
+      {
+        "from": "agy-cli-lock",
+        "to": "status-route-fields",
+        "type": "blocks"
+      },
+      {
+        "from": "agy-cli-lock",
+        "to": "launch-credential-record",
+        "type": "blocks"
+      },
+      {
+        "from": "agy-cli-lock",
+        "to": "launch-credential-route",
+        "type": "blocks"
+      },
+      {
+        "from": "served-models-discovery",
+        "to": "catalog-served-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "static-claude-ids",
+        "to": "catalog-served-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "served-models-discovery",
+        "to": "status-route-fields",
+        "type": "blocks"
+      },
+      {
+        "from": "keyring-marker-resolver",
+        "to": "status-route-fields",
+        "type": "blocks"
+      },
+      {
+        "from": "keyring-marker-resolver",
+        "to": "launch-credential-record",
+        "type": "blocks"
+      },
+      {
+        "from": "status-route-fields",
+        "to": "settings-panel-text",
+        "type": "blocks"
+      },
+      {
+        "from": "status-route-fields",
+        "to": "launch-credential-route",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-credential-record",
+        "to": "launch-credential-route",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-credential-route",
+        "to": "composer-chip-detail",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-chip-detail",
+        "to": "picker-keeps-antigravity-selection",
+        "type": "blocks"
+      },
+      {
+        "from": "catalog-served-rows",
+        "to": "docs-served-models-keyring",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-model-check",
+        "to": "docs-served-models-keyring",
+        "type": "blocks"
+      },
+      {
+        "from": "antigravity-claude-pricing",
+        "to": "docs-served-models-keyring",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
