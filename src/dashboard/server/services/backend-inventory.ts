@@ -277,6 +277,16 @@ export async function listBackendPanes(
     .filter((pane): pane is BackendPane => pane !== null);
 }
 
+/** Same panes field for field. Every BackendPane field is a primitive, so === per key is exact (PAN-6439). */
+export function panesEqual(a: BackendPane, b: BackendPane): boolean {
+  if (a === b) return true;
+  const aRec = a as Record<string, unknown>;
+  const bRec = b as Record<string, unknown>;
+  const keys = new Set([...Object.keys(aRec), ...Object.keys(bRec)]);
+  for (const key of keys) if (aRec[key] !== bRec[key]) return false;
+  return true;
+}
+
 /**
  * The snapshot plus the event stream folded on top of it. Events only ever
  * change the in-memory map — the whole point of FR-12 is that no copy of this
@@ -302,18 +312,24 @@ export class BackendPaneCache {
     return this.panes.get(paneId);
   }
 
-  apply(event: BackendEvent, now = Date.now()): void {
+  /**
+   * Fold one backend event into the cache and return the panes it actually
+   * changed (PAN-6439): `[]` for a no-op, so the stream publishes exactly what
+   * moved and never diffs or copies the whole map.
+   */
+  apply(event: BackendEvent, now = Date.now()): BackendPane[] {
     switch (event.kind) {
       case 'agent-state': {
         const pane = this.panes.get(event.paneId);
-        if (!pane) return;
-        if (pane.state === event.state) return;
-        this.panes.set(event.paneId, { ...pane, state: event.state, stateSince: now });
-        return;
+        if (!pane) return [];
+        if (pane.state === event.state) return [];
+        const updated: BackendPane = { ...pane, state: event.state, stateSince: now };
+        this.panes.set(event.paneId, updated);
+        return [updated];
       }
       case 'pane-created': {
-        if (this.panes.has(event.paneId)) return;
-        this.panes.set(event.paneId, {
+        if (this.panes.has(event.paneId)) return [];
+        const created: BackendPane = {
           id: event.paneId,
           harness: 'unknown',
           model: 'unknown',
@@ -321,34 +337,41 @@ export class BackendPaneCache {
           stateSince: now,
           terminalId: event.terminalId ?? event.paneId,
           ...(event.agentId ? { agentId: event.agentId } : {}),
-        });
-        return;
+        };
+        this.panes.set(event.paneId, created);
+        return [created];
       }
       case 'pane-exited': {
         const pane = this.panes.get(event.paneId);
-        if (!pane) return;
-        this.panes.set(event.paneId, { ...pane, state: 'exited', stateSince: now });
-        return;
+        // PAN-6439: an already-exited pane is a no-op (its stateSince is kept).
+        if (!pane || pane.state === 'exited') return [];
+        const updated: BackendPane = { ...pane, state: 'exited', stateSince: now };
+        this.panes.set(event.paneId, updated);
+        return [updated];
       }
       case 'metadata': {
         const pane = this.panes.get(event.paneId);
-        if (!pane) return;
+        if (!pane) return [];
         const next: { -readonly [K in keyof BackendPane]: BackendPane[K] } = { ...pane };
         if (event.tokens.issue) next.issue = event.tokens.issue;
         if (event.tokens.role) next.role = event.tokens.role;
         if (event.tokens.harness) next.harness = event.tokens.harness;
         if (event.tokens.model) next.model = event.tokens.model;
         if (event.agentId) next.agentId = event.agentId;
+        if (panesEqual(pane, next)) return [];
         this.panes.set(event.paneId, next);
-        return;
+        return [next];
       }
       case 'workspace-closed': {
+        const changed: BackendPane[] = [];
         for (const [id, pane] of this.panes) {
-          if (pane.workspace === event.workspaceId) {
-            this.panes.set(id, { ...pane, state: 'exited', stateSince: now });
+          if (pane.workspace === event.workspaceId && pane.state !== 'exited') {
+            const updated: BackendPane = { ...pane, state: 'exited', stateSince: now };
+            this.panes.set(id, updated);
+            changed.push(updated);
           }
         }
-        return;
+        return changed;
       }
     }
   }
@@ -385,7 +408,11 @@ function publishDelta(previous: BackendPaneCache | null, next: BackendPaneCache)
     before.delete(pane.id);
     if (!prior || JSON.stringify(prior) !== JSON.stringify(pane)) changed.push(pane);
   }
-  const removed = [...before.keys()];
+  emitPaneDelta(changed, [...before.keys()]);
+}
+
+function emitPaneDelta(changed: readonly BackendPane[], removed: readonly string[]): void {
+  if (!paneListener) return;
   if (changed.length === 0 && removed.length === 0) return;
   try {
     paneListener({ changed, removed });
@@ -597,9 +624,9 @@ async function openEventStream(deps: BackendInventoryDeps, reopening: boolean): 
         retryDelayMs = EVENT_STREAM_RETRY_MIN_MS;
         streamRetryWarned = false;
         if (!cache) continue;
-        const before = cache.list();
-        cache.apply(event);
-        publishDelta(new BackendPaneCache(before), cache);
+        // PAN-6439: publish exactly the panes this event changed; no map copies, no JSON diff.
+        const changed = cache.apply(event);
+        if (changed.length > 0) emitPaneDelta(changed, []);
       }
     } catch (error) {
       console.warn(`[backend-inventory] event stream ended: ${error instanceof Error ? error.message : String(error)}`);
