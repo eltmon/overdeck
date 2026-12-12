@@ -133,4 +133,12 @@ describe('buildClassifyLookups isPlanned workspace fallback (PAN-5928)', () => {
     expect(all.isPlanned('PAN-1')).toBe(true);
     expect(all.isPlanned('PAN-2')).toBe(true);
   });
+
+  it('answers isInPipeline from the workspaces listing (PAN-6440)', async () => {
+    const root = tempRoot();
+    mkdirSync(join(root, 'workspaces', 'feature-pan-1'), { recursive: true });
+    const lk = await buildClassifyLookups(root, { labels: () => [] });
+    expect(lk.isInPipeline('PAN-1')).toBe(true);
+    expect(lk.isInPipeline('PAN-2')).toBe(false);
+  });
 });
