@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6185",
   "created": "2026-12-12T07:03:37.222Z",
-  "updated": "2026-12-12T07:36:18.875Z",
+  "updated": "2026-12-12T07:36:20.212Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -224,6 +224,11 @@
     "changes-spawn-budget-test.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T07:36:18.874Z"
+    },
+    "docs-changelog-hook-bundle": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:36:20.212Z"
     }
   }
 }
