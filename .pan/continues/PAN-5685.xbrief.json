@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5685",
   "created": "2026-12-12T21:22:56.899Z",
-  "updated": "2026-12-12T21:46:45.309Z",
+  "updated": "2026-12-12T21:46:51.253Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,6 +76,11 @@
     "projects-tree.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T21:46:45.308Z"
+    },
+    "recovery-guard-presence": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5685",
+      "claimedAt": "2026-12-12T21:46:51.252Z"
     }
   }
 }
