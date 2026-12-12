@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6185",
   "created": "2026-12-12T07:03:37.222Z",
-  "updated": "2026-12-12T07:20:25.460Z",
+  "updated": "2026-12-12T07:20:26.848Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "conversation-commits-batch.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T07:20:25.459Z"
+    },
+    "changes-warm-path-and-main-batch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:20:26.848Z"
     }
   }
 }
