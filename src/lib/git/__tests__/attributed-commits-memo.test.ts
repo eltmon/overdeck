@@ -9,7 +9,7 @@
  * git-guard PATH segments are dropped and the agent/conversation ids deleted.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -22,6 +22,7 @@ import {
   __resetAttributedCommitCachesForTests,
   listAttributedCommits,
   listCommitFilesAt,
+  listCommitFilesBatch,
 } from '../attributed-commits.js';
 
 const fixtureEnv: NodeJS.ProcessEnv = (() => {
@@ -62,7 +63,7 @@ function commitFile(name: string, body: string, message: string, trailer?: strin
 const query = () => listAttributedCommits({ repoPath: repo, key: 'Overdeck-Conversation', value: 'conv-memo' });
 
 beforeAll(() => {
-  home = mkdtempSync(join(tmpdir(), 'pan-5812-attributed-memo-'));
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'pan-5812-attributed-memo-')));
   repo = join(home, 'repo');
   git(['init', '--quiet', '-b', 'main', repo], home);
   commitFile('a.txt', 'one\ntwo\n', 'first', 'Overdeck-Conversation: conv-memo');
@@ -121,8 +122,8 @@ describe('listCommitFilesAt cache (PAN-5812)', () => {
     const spawnsAfterFirst = ledger.count();
     const second = await listCommitFilesAt(repo, sha);
 
-    expect(spawnsAfterFirst).toBe(2);
-    expect(ledger.count()).toBe(2);
+    expect(spawnsAfterFirst).toBe(1);
+    expect(ledger.count()).toBe(1);
     expect(second).toEqual(first);
   });
 
@@ -142,6 +143,69 @@ describe('listCommitFilesAt cache (PAN-5812)', () => {
     ledger.reset();
     await listCommitFilesAt(repo, 'HEAD');
     await listCommitFilesAt(repo, 'HEAD');
-    expect(ledger.count()).toBe(4);
+    expect(ledger.count()).toBe(2);
+  });
+});
+
+describe('listCommitFilesBatch (PAN-6185)', () => {
+  const gitSpawns = () => ledger.count({ programs: ['git'] });
+
+  it('shares one cached read across worktrees of one repository', async () => {
+    const sha1 = commitFile('wt-1.txt', 'one\n', 'wt one');
+    const sha2 = commitFile('wt-2.txt', 'two\nlines\n', 'wt two');
+    const worktree = join(home, 'wt-shared');
+    git(['worktree', 'add', '--quiet', '--detach', worktree, sha2]);
+
+    ledger.reset();
+    const primary = await listCommitFilesBatch(repo, [sha1, sha2]);
+    expect(gitSpawns()).toBe(1);
+    expect(primary.get(sha1)).toEqual([{ path: 'wt-1.txt', status: 'A', additions: 1, deletions: 0 }]);
+    expect(primary.get(sha2)).toEqual([{ path: 'wt-2.txt', status: 'A', additions: 2, deletions: 0 }]);
+
+    ledger.reset();
+    const fromWorktree = await listCommitFilesBatch(worktree, [sha1, sha2]);
+    const single = await listCommitFilesAt(worktree, sha1);
+    expect(gitSpawns()).toBe(0);
+    expect(fromWorktree).toEqual(primary);
+    expect(single).toEqual(primary.get(sha1));
+  });
+
+  it('reads three cold shas with one git process', async () => {
+    const shas = [
+      commitFile('three-1.txt', 'a\n', 'three one'),
+      commitFile('three-2.txt', 'b\n', 'three two'),
+      commitFile('three-3.txt', 'c\n', 'three three'),
+    ];
+    ledger.reset();
+    const files = await listCommitFilesBatch(repo, shas);
+    expect(gitSpawns()).toBe(1);
+    expect([...files.keys()]).toEqual(shas);
+    expect(files.get(shas[2]!)).toEqual([{ path: 'three-3.txt', status: 'A', additions: 1, deletions: 0 }]);
+  });
+
+  it('maps an unknown sha to [] and does not cache it', async () => {
+    const real = git(['rev-parse', 'HEAD']);
+    const unknown = '0'.repeat(40);
+    ledger.reset();
+    const first = await listCommitFilesBatch(repo, [unknown, real]);
+    expect(gitSpawns()).toBe(1);
+    expect(first.get(unknown)).toEqual([]);
+    expect(first.get(real)?.length).toBeGreaterThan(0);
+
+    ledger.reset();
+    const second = await listCommitFilesBatch(repo, [unknown, real]);
+    expect(gitSpawns()).toBe(1);
+    expect(second).toEqual(first);
+  });
+
+  it('caches an empty commit as []', async () => {
+    git(['commit', '--quiet', '--allow-empty', '-m', 'empty']);
+    const empty = git(['rev-parse', 'HEAD']);
+    ledger.reset();
+    expect((await listCommitFilesBatch(repo, [empty])).get(empty)).toEqual([]);
+    expect(gitSpawns()).toBe(1);
+    ledger.reset();
+    expect((await listCommitFilesBatch(repo, [empty])).get(empty)).toEqual([]);
+    expect(gitSpawns()).toBe(0);
   });
 });
