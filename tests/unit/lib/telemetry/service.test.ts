@@ -308,3 +308,40 @@ describe('AnalyticsService', () => {
     expect(settled).toBe(true);
   });
 });
+
+describe('process telemetry mode leaf (PAN-6443)', () => {
+  afterEach(async () => {
+    const processMode = await import('../../../../src/lib/telemetry/process-mode.js');
+    processMode.setAnalyticsClientTypeForProcess('server');
+    processMode.setCliTelemetryFlushForProcess('in-process');
+    processMode.markCliExitingForProcess(false);
+  });
+
+  it('shares the client type set through process-mode.js with the service.js re-export', async () => {
+    const processMode = await import('../../../../src/lib/telemetry/process-mode.js');
+    const service = await import('../../../../src/lib/telemetry/service.js');
+
+    processMode.setAnalyticsClientTypeForProcess('cli');
+
+    expect(service.getAnalyticsClientTypeForProcess()).toBe('cli');
+  });
+
+  it('starts as a server process flushing in-process and not exiting', async () => {
+    vi.resetModules();
+    const processMode = await import('../../../../src/lib/telemetry/process-mode.js');
+
+    expect(processMode.getCliTelemetryFlushForProcess()).toBe('in-process');
+    expect(processMode.getAnalyticsClientTypeForProcess()).toBe('server');
+    expect(processMode.isCliExitingForProcess()).toBe(false);
+  });
+
+  it('records the CLI flush mode and the exiting flag', async () => {
+    const processMode = await import('../../../../src/lib/telemetry/process-mode.js');
+
+    processMode.setCliTelemetryFlushForProcess('detached');
+    processMode.markCliExitingForProcess();
+
+    expect(processMode.getCliTelemetryFlushForProcess()).toBe('detached');
+    expect(processMode.isCliExitingForProcess()).toBe(true);
+  });
+});
