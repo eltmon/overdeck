@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T05:06:15Z · model: claude-opus-5-5 · open: 820_
+_Last sequenced: 2026-12-12T05:36:32Z · model: claude-opus-5-5 · open: 821_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -35,6 +35,7 @@ _Last sequenced: 2026-12-12T05:06:15Z · model: claude-opus-5-5 · open: 820_
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
 | 12 | PAN-6344 | M | high | ok |  |  | No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row. |
+| 12 | PAN-6449 | M | high | ok |  |  | Each workspace starts a 1.3 GB Vite frontend container; idle UI stacks starve the gate queue of memory. Start a ui profile on demand. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 13 | PAN-6346 | XS | high | ok |  |  | Skill ends idle loops with phase=idle but the watchdog stands down only on phase=stopping, so it re-sends /pan-flywheel every 20 min. |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -948,6 +949,10 @@ New issue, ranked beside PAN-6338: four dashboard route guards and the committed
 
 Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate row now exists on main and this issue is unblocked; rank held at 12 beside sibling PAN-6341.
 
+### PAN-6449 (rank 12)
+
+New substrate-improvement issue: on 2026-12-12 idle workspace frontend containers held about 4 GB and kept every typecheck, lint and Vitest gate waiting on memory, so moving them behind an on-demand compose profile speeds every work agent; it sits beside PAN-5864 (stack restore fights idle-stop) and complements in-pipeline PAN-6448, with concrete steps and checkable acceptance criteria.
+
 ### PAN-4710 (rank 13)
 
 New issue, ranked into the rank-10 slot beside PAN-4554. When pan start --plan auto finishes planning while the pipeline is busy, the deferred hand-off retries without the agent_count_high/memory_tight acknowledgement the first attempt sends, so it is refused below the ceiling until the attempt cap gives up with no operator signal; PAN-4663 and PAN-4670 sat three hours without work agents. It is substrate work with a precise root cause and testable ACs, but it carries needs-handoff (TENET-10), so it lands through a supervised handoff, and a manual second pan start is a working fallback, so it ranks high rather than critical.
@@ -1144,10 +1149,6 @@ New follow-up to in-pipeline PAN-5369 from the same main-thread CPU profile: abo
 
 New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the /trigger route still refuses a follow-up PR that the request route accepts, so it ranks just behind PAN-5868 in the high tier despite its stated Low priority; each fix is small with named tests.
 
-### PAN-5913 (rank 18)
-
-New. MIN-1201 left an open merge attempt in its journal because the no-changes-only exit is refused by the lifecycle's merged-evidence check. The body leaves open what that exit should journal, so it needs that decision before work starts.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1155,10 +1156,10 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T05:06:15Z",
+  "generatedAt": "2026-12-12T05:36:32Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 820,
+  "openCount": 821,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1547,6 +1548,19 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
       "dependsOn": [],
       "why": "No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row.",
       "rationale": "Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate row now exists on main and this issue is unblocked; rank held at 12 beside sibling PAN-6341.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6449",
+      "rank": 12,
+      "size": "M",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Each workspace starts a 1.3 GB Vite frontend container; idle UI stacks starve the gate queue of memory. Start a ui profile on demand.",
+      "rationale": "New substrate-improvement issue: on 2026-12-12 idle workspace frontend containers held about 4 GB and kept every typecheck, lint and Vitest gate waiting on memory, so moving them behind an on-demand compose profile speeds every work agent; it sits beside PAN-5864 (stack restore fights idle-stop) and complements in-pipeline PAN-6448, with concrete steps and checkable acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12442,6 +12456,13 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
       "confidence": 1
     },
     {
+      "from": "PAN-5864",
+      "to": "PAN-6449",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
       "from": "PAN-5897",
       "to": "PAN-5907",
       "type": "unblocks",
@@ -13032,6 +13053,13 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
     {
       "from": "PAN-6448",
       "to": "PAN-6447",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6449",
+      "to": "PAN-6448",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
