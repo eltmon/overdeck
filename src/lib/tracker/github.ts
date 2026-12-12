@@ -173,7 +173,8 @@ export class GitHubTracker implements IssueTracker {
         issue_number: issueNumber,
         ...updatePayload,
       }),
-    ).pipe(Effect.flatMap(() => this.getIssue(id)));
+    // PAN-6442: the update response is the updated issue; no second issues.get.
+    ).pipe(Effect.map(({ data: issue }) => this.normalizeIssue(issue)));
   }
 
   createIssue(

@@ -318,6 +318,41 @@ describe('GitHubTracker', () => {
   });
 
   describe('updateIssue', () => {
+    it('updateIssue returns the normalized update response and never calls issues.get (PAN-6442)', async () => {
+      const { Octokit } = await import('@octokit/rest');
+      const mockOctokit = new Octokit();
+      const updated = {
+        id: 123,
+        number: 42,
+        title: 'New title',
+        body: '',
+        state: 'closed',
+        labels: [{ name: 'bug' }],
+        assignee: { login: 'dev' },
+        html_url: 'https://github.com/owner/repo/issues/42',
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-01-02T00:00:00Z',
+      };
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: updated });
+
+      const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
+      (tracker as any).octokit = mockOctokit;
+
+      const issue = await tracker.updateIssue('42', { title: 'New title', state: 'closed', labels: ['bug'], assignee: 'dev' });
+
+      expect(mockOctokit.issues.update).toHaveBeenCalledWith({
+        owner: 'owner',
+        repo: 'repo',
+        issue_number: 42,
+        title: 'New title',
+        state: 'closed',
+        labels: ['bug'],
+        assignees: ['dev'],
+      });
+      expect(mockOctokit.issues.get).not.toHaveBeenCalled();
+      expect(issue).toMatchObject({ ref: '#42', title: 'New title', state: 'closed', labels: ['bug'], assignee: 'dev' });
+    });
+
     it('should update issue title and description', async () => {
       const { Octokit } = await import('@octokit/rest');
       const mockOctokit = new Octokit();
@@ -335,7 +370,7 @@ describe('GitHubTracker', () => {
         updated_at: '2024-01-02T00:00:00Z',
       };
 
-      (mockOctokit.issues.update as any).mockResolvedValue({});
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: mockIssue });
       (mockOctokit.issues.get as any).mockResolvedValue({ data: mockIssue });
 
       const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
@@ -373,7 +408,7 @@ describe('GitHubTracker', () => {
         updated_at: '2024-01-02T00:00:00Z',
       };
 
-      (mockOctokit.issues.update as any).mockResolvedValue({});
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: mockIssue });
       (mockOctokit.issues.get as any).mockResolvedValue({ data: mockIssue });
 
       const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
@@ -403,7 +438,7 @@ describe('GitHubTracker', () => {
         updated_at: '2024-01-02T00:00:00Z',
       };
 
-      (mockOctokit.issues.update as any).mockResolvedValue({});
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: mockIssue });
       (mockOctokit.issues.get as any).mockResolvedValue({ data: mockIssue });
 
       const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
@@ -433,7 +468,7 @@ describe('GitHubTracker', () => {
         updated_at: '2024-01-02T00:00:00Z',
       };
 
-      (mockOctokit.issues.update as any).mockResolvedValue({});
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: mockIssue });
       (mockOctokit.issues.get as any).mockResolvedValue({ data: mockIssue });
 
       const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
@@ -463,7 +498,7 @@ describe('GitHubTracker', () => {
         updated_at: '2024-01-02T00:00:00Z',
       };
 
-      (mockOctokit.issues.update as any).mockResolvedValue({});
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: mockIssue });
       (mockOctokit.issues.get as any).mockResolvedValue({ data: mockIssue });
 
       const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
@@ -674,7 +709,7 @@ describe('GitHubTracker', () => {
         updated_at: '2024-01-02T00:00:00Z',
       };
 
-      (mockOctokit.issues.update as any).mockResolvedValue({});
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: mockIssue });
       (mockOctokit.issues.get as any).mockResolvedValue({ data: mockIssue });
 
       const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
@@ -704,7 +739,7 @@ describe('GitHubTracker', () => {
         updated_at: '2024-01-02T00:00:00Z',
       };
 
-      (mockOctokit.issues.update as any).mockResolvedValue({});
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: mockIssue });
       (mockOctokit.issues.get as any).mockResolvedValue({ data: mockIssue });
 
       const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
