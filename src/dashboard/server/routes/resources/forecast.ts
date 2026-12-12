@@ -38,6 +38,11 @@ interface ForecastStore {
 
 let forecastStateFileForTests: string | null = null;
 let runtimePeaks = new Map<string, StackPeakRecord>();
+/**
+ * PAN-6438 FR-8: the peaks file, read once; saveForecastStore keeps it
+ * current. This module is the file's only writer.
+ */
+let cachedForecastStore: { file: string; store: ForecastStore } | null = null;
 
 export function buildCapacityForecast(
   stacks: ResourceStack[],
@@ -106,11 +111,13 @@ export function persistStackForecastPeak(stack: ResourceStack, observedAt = new 
 export function setForecastStateFileForTests(filePath: string): void {
   forecastStateFileForTests = filePath;
   runtimePeaks = new Map();
+  cachedForecastStore = null;
 }
 
 export function resetCapacityForecastForTests(): void {
   forecastStateFileForTests = null;
   runtimePeaks = new Map();
+  cachedForecastStore = null;
 }
 
 function forecastStateFile(): string {
@@ -119,17 +126,23 @@ function forecastStateFile(): string {
 
 function loadForecastStore(): ForecastStore {
   const file = forecastStateFile();
-  if (!existsSync(file)) return { peaks: {} };
-  try {
-    const parsed = JSON.parse(readFileSync(file, 'utf8')) as Partial<ForecastStore>;
-    return { peaks: parsed.peaks ?? {} };
-  } catch {
-    return { peaks: {} };
+  if (cachedForecastStore?.file === file) return cachedForecastStore.store;
+  let store: ForecastStore = { peaks: {} };
+  if (existsSync(file)) {
+    try {
+      const parsed = JSON.parse(readFileSync(file, 'utf8')) as Partial<ForecastStore>;
+      store = { peaks: parsed.peaks ?? {} };
+    } catch {
+      store = { peaks: {} };
+    }
   }
+  cachedForecastStore = { file, store };
+  return store;
 }
 
 function saveForecastStore(store: ForecastStore): void {
   const file = forecastStateFile();
+  cachedForecastStore = { file, store };
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(store, null, 2)}\n`);
 }
