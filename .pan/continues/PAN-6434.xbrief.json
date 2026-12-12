@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6434",
   "created": "2026-12-12T01:24:38.918Z",
-  "updated": "2026-12-12T03:23:38.358Z",
+  "updated": "2026-12-12T03:23:48.528Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -274,6 +274,11 @@
     "settings-panel.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T03:23:38.358Z"
+    },
+    "credential-isolation-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T03:23:48.528Z"
     }
   }
 }
