@@ -3,10 +3,96 @@
   "name": "Performance wave 2 and follow-ups",
   "status": "draft",
   "settings": {
-    "laneAConcurrency": 1,
+    "laneAConcurrency": 2,
     "posture": "open"
   },
-  "items": [],
+  "items": [
+    {
+      "issue": "PAN-6468",
+      "lane": "A",
+      "order": 1,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-12T22:47:53.479Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6479",
+      "lane": "A",
+      "order": 2,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-12T22:47:53.479Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6480",
+      "lane": "A",
+      "order": 3,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-12T22:47:53.479Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6481",
+      "lane": "A",
+      "order": 4,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-12T22:47:53.479Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6482",
+      "lane": "A",
+      "order": 5,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-12T22:47:53.479Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6461",
+      "lane": "A",
+      "order": 6,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-12T22:47:53.479Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6485",
+      "lane": "A",
+      "order": 7,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-12T22:47:53.479Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6483",
+      "lane": "A",
+      "order": 8,
+      "prereqs": [
+        "PAN-6481"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-12T22:48:47.673Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6484",
+      "lane": "A",
+      "order": 9,
+      "prereqs": [
+        "PAN-6461"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-12T22:49:39.184Z",
+      "addedBy": "operator"
+    }
+  ],
   "createdAt": "2026-12-12T22:46:15.905Z",
-  "updatedAt": "2026-12-12T22:46:15.905Z"
+  "updatedAt": "2026-12-12T22:49:39.184Z"
 }

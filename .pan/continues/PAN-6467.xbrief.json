@@ -1,0 +1,113 @@
+{
+  "version": "1",
+  "issueId": "PAN-6467",
+  "created": "2026-12-12T21:39:49.575Z",
+  "updated": "2026-12-12T22:12:26.324Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "watcher-before-subagent-listing": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6467",
+      "claimedAt": "2026-12-12T21:39:49.575Z",
+      "doneAt": "2026-12-12T21:45:14.931Z"
+    },
+    "watcher-before-subagent-listing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:45:14.931Z"
+    },
+    "watcher-before-subagent-listing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:45:14.931Z"
+    },
+    "watcher-before-subagent-listing.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:45:14.931Z"
+    },
+    "watcher-before-subagent-listing.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:45:14.931Z"
+    },
+    "ws-rpc-subscribe-log": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6467",
+      "claimedAt": "2026-12-12T21:45:23.884Z",
+      "doneAt": "2026-12-12T21:50:16.965Z"
+    },
+    "ws-rpc-subscribe-log.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:50:16.965Z"
+    },
+    "ws-rpc-subscribe-log.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:50:16.965Z"
+    },
+    "stream-diagnostic-logs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6467",
+      "claimedAt": "2026-12-12T21:50:22.921Z",
+      "doneAt": "2026-12-12T21:55:22.396Z"
+    },
+    "stream-diagnostic-logs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:55:22.396Z"
+    },
+    "stream-diagnostic-logs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:55:22.396Z"
+    },
+    "stream-diagnostic-logs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:55:22.396Z"
+    },
+    "fresh-process-repro-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6467",
+      "claimedAt": "2026-12-12T21:55:29.260Z",
+      "doneAt": "2026-12-12T22:00:43.355Z"
+    },
+    "fresh-process-repro-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:00:43.355Z"
+    },
+    "fresh-process-repro-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:00:43.355Z"
+    },
+    "docs-stream-order": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6467",
+      "claimedAt": "2026-12-12T22:00:57.608Z",
+      "doneAt": "2026-12-12T22:02:32.267Z"
+    },
+    "docs-stream-order.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:02:32.267Z"
+    },
+    "docs-stream-order.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:02:32.267Z"
+    },
+    "docs-stream-order.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:02:32.267Z"
+    },
+    "live-reload-repro": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6467",
+      "claimedAt": "2026-12-12T22:02:34.167Z",
+      "doneAt": "2026-12-12T22:12:26.324Z"
+    },
+    "live-reload-repro.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:12:26.324Z"
+    },
+    "live-reload-repro.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:12:26.324Z"
+    }
+  }
+}

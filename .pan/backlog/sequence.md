@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T22:22:50Z · model: claude-opus-5-5 · open: 805_
+_Last sequenced: 2026-12-12T22:54:26Z · model: claude-opus-5-5 · open: 812_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -14,6 +14,7 @@ _Last sequenced: 2026-12-12T22:22:50Z · model: claude-opus-5-5 · open: 805_
 | 8 | PAN-6177 | M | critical | ok |  |  | A hung health-collection phase holds the spawn gate in "measuring" and refuses every start; bound phases, fail closed on agent count. |
 | 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
 | 9 | PAN-6476 | M | critical | ok |  | PAN-6177 | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
+| 9 | PAN-6482 | M | critical | ok |  |  | inotify cache stamped at scan start never ages fresh, so sampleInotify loops forever (270s) and starves libuv; stamp on completion, dedupe. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -21,18 +22,23 @@ _Last sequenced: 2026-12-12T22:22:50Z · model: claude-opus-5-5 · open: 805_
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
+| 10 | PAN-6479 | M | critical | ok |  |  | 101 live Codex convs thrash a 100-entry FIFO activity cache and 8-file reader cap, cold-reading 2.78 GB every 2s: 83% CPU, 1.7 GB RSS. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
 | 11 | PAN-6127 | S | critical | ok |  |  | Close-out main-verify fallback walks --first-parent, misses green CI behind a merge commit on main, so pan close is refused. |
 | 11 | PAN-6338 | S | critical | ok |  |  | Verification-stuck pause counts any 3 red CI runs, so an agent fixing a different failure each run is paused on an approved PR. |
 | 11 | PAN-6383 | S | critical | ok |  |  | Single-repo merge door tells the work agent to git rebase and force-push, which the git guard refuses, so non-clean merges stall. |
+| 11 | PAN-6481 | M | critical | ok |  |  | GET /api/lanes times out; a 3s memo stamped at start expires mid-build, so ~400 git spawns per call make 49% of all git spawns. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
 | 12 | PAN-6344 | M | high | ok |  |  | No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row. |
+| 12 | PAN-6480 | M | high | ok |  |  | GET /api/agents times out: reads 3 files for all 4,574 agent dirs and runs 349 sequential glab calls before filtering stopped agents. |
+| 12 | PAN-6483 | L | high | ok |  |  | Lane worktrees still drive 211-286 git spawns/min, 8.65 MB turn-diff WS bursts, dropped activity.entry events and a boot du storm. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 13 | PAN-6346 | XS | high | ok |  |  | Skill ends idle loops with phase=idle but the watchdog stands down only on phase=stopping, so it re-sends /pan-flywheel every 20 min. |
+| 13 | PAN-6484 | M | high | ok |  |  | getAgentCostStats takes 1-2s on 2.1M rows; costReconcileSweep walks 6,866 agent dirs with per-file IPC flushes, holding the long lane. |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
@@ -101,6 +107,7 @@ _Last sequenced: 2026-12-12T22:22:50Z · model: claude-opus-5-5 · open: 805_
 | 20 | PAN-6287 | XS | high | ok |  |  | Memory hook routes take project/workspace/issue from the body, letting an agent read or write another workspace's memory. |
 | 20 | PAN-6332 | S | high | ok |  |  | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
 | 20 | PAN-6334 | S | high | ok |  |  | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
+| 20 | PAN-6485 | M | high | ok |  |  | GET /api/issues ships 4.1 MB of full descriptions; expanding a 98-lane parent renders every nested row outside the virtual list. |
 | 21 | PAN-6461 | M | high | ok |  |  | 9 CodeRabbit findings (7 Major) on merged PAN-6437 PR #6460: cost archive key generation races, reindex vs worker ordering. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
@@ -199,7 +206,7 @@ _Last sequenced: 2026-12-12T22:22:50Z · model: claude-opus-5-5 · open: 805_
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
-| 97 | PAN-6467 | M | medium | needs-refinement |  |  | Open conversation tab stops receiving transcript rows after pan reload; fresh load recovers. Root cause not yet found. |
+| 97 | PAN-6467 | M | medium | ok |  |  | Open conversation tab stops receiving transcript rows after pan reload; fresh load recovers. Root cause not yet found. |
 | 98 | PAN-6293 | XS | medium | ok |  |  | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
 | 98 | PAN-6384 | XS | medium | ok |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
@@ -849,6 +856,10 @@ Same class as PAN-5013 and PAN-4666: Herdr is the default backend, and a reader 
 
 New split from PAN-6177 to keep that plan under the finalize file limit. PAN-6177 bounds each health phase, but the hung leaf reads stay pinned, so once its 120 s agent-inventory fallback ages out every start is refused with 503 again; this issue removes that residual pipeline block. Ranked directly behind PAN-6177 (rank 8), which it depends on, with clear AC, fake-timer constraints and a docs item.
 
+### PAN-6482 (rank 9)
+
+New measured substrate bug: the inotify scan is re-triggered on completion forever and holds the 4-thread libuv pool, which stalls every fs call in the dashboard and pins health collection. It sits at rank 9 beside PAN-6476, which bounds the same inotify leaf reads, and both should land without conflicting edits in system-health.
+
 ### PAN-3522 (rank 10)
 
 Raised from rank 79 to 10 because a new comment records two more restart loops on 2026-12-05 that stalled post-planning start retries (one start slipped 17.5 hours) and lost a conflict repair, so it now blocks the pipeline like PAN-5987 and PAN-6177 beside it.
@@ -877,6 +888,10 @@ New substrate issue: the restore poll treats planning panes as stack users, so i
 
 New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.
 
+### PAN-6479 (rank 10)
+
+New measured substrate bug: list enrichment re-parses up to 64 MB per Codex transcript on the main thread every 2 s, so the pipeline host runs at 64-83% CPU and even /api/health stalls. Ranked with the critical pipeline blockers because a saturated dashboard slows every agent, gate and merge.
+
 ### PAN-5926 (rank 11)
 
 New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.
@@ -901,6 +916,10 @@ New pipeline-stall bug with a named cause in ci-failure-feedback.ts and clear ac
 
 New issue. The merge door's non-CLEAN single-repo path sends rebase and --force-with-lease instructions that launcher-git-guard refuses, so every approved PR behind main stalls until someone intervenes. PAN-5815 already fixed the polyrepo twin by having the server merge the target itself, so the fix is a well-scoped port; it sits in the critical merge-stall tier beside PAN-6062 and PAN-6079.
 
+### PAN-6481 (rank 11)
+
+New measured substrate bug: the lanes view memo is already stale when its build finishes, so back-to-back builds spawn about 400 git processes each and produce half the host's git load. That CPU pressure feeds the governor that refuses lane launches, so it ranks in the critical tier next to PAN-6479.
+
 ### PAN-4733 (rank 12)
 
 Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as completed on 2026-11-01, so this follow-up is now unblocked and next in line.
@@ -917,6 +936,14 @@ New issue, ranked beside PAN-6338: four dashboard route guards and the committed
 
 Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate row now exists on main and this issue is unblocked; rank held at 12 beside sibling PAN-6341.
 
+### PAN-6480 (rank 12)
+
+New measured substrate bug: the agents list does per-agent fs reads and sequential GitLab calls for historical agents before filtering them out, so the route exceeds 30 s. High rather than critical because the work is a read path, but every agents view and the CLI listing depend on it.
+
+### PAN-6483 (rank 12)
+
+New measured substrate follow-up to merged PAN-6185 and PAN-6438: change-totals, turn-diff and boot disk-walk paths still spawn git and du at high rates across lane worktrees. It is larger than the other wave-2 items because it touches five subsystems, so it is sized L and ranks just behind the timeout fixes.
+
 ### PAN-4710 (rank 13)
 
 New issue, ranked into the rank-10 slot beside PAN-4554. When pan start --plan auto finishes planning while the pipeline is busy, the deferred hand-off retries without the agent_count_high/memory_tight acknowledgement the first attempt sends, so it is refused below the ceiling until the attempt cap gives up with no operator signal; PAN-4663 and PAN-4670 sat three hours without work agents. It is substrate work with a precise root cause and testable ACs, but it carries needs-handoff (TENET-10), so it lands through a supervised handoff, and a manual second pan start is a working fallback, so it ranks high rather than critical.
@@ -924,6 +951,10 @@ New issue, ranked into the rank-10 slot beside PAN-4554. When pan start --plan a
 ### PAN-6346 (rank 13)
 
 New substrate bug: the Flywheel watchdog nudges an idle-stopped loop every 20 minutes forever, each nudge costing a full orient pass. The fix is a one-line skill text change plus a watchdog test and docs, so it ranks at 13 with the other small substrate-hardening fixes; needs-handoff because it touches the Flywheel loop.
+
+### PAN-6484 (rank 13)
+
+New measured substrate bug: the cost reconciler and agent-cost stats hold the poll and long lanes for seconds at a time and delay conversation-search upgrades. Ranked high beside PAN-6461, which fixes races in the same cost archive code.
 
 ### PAN-4554 (rank 14)
 
@@ -1109,30 +1140,6 @@ New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the
 
 New. MIN-1201 left an open merge attempt in its journal because the no-changes-only exit is refused by the lifecycle's merged-evidence check. The body leaves open what that exit should journal, so it needs that decision before work starts.
 
-### PAN-6009 (rank 18)
-
-New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
-
-### PAN-6423 (rank 18)
-
-New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
-
-### PAN-4544 (rank 19)
-
-Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
-
-### PAN-5969 (rank 19)
-
-New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
-
-### PAN-5971 (rank 19)
-
-New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
-
-### PAN-5972 (rank 19)
-
-PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1140,10 +1147,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T22:22:50Z",
+  "generatedAt": "2026-12-12T22:54:26Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 805,
+  "openCount": 812,
   "nodes": [
     {
       "issue": "PAN-6468",
@@ -1265,6 +1272,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "planning": "auto"
     },
     {
+      "issue": "PAN-6482",
+      "rank": 9,
+      "size": "M",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "inotify cache stamped at scan start never ages fresh, so sampleInotify loops forever (270s) and starves libuv; stamp on completion, dedupe.",
+      "rationale": "New measured substrate bug: the inotify scan is re-triggered on completion forever and holds the 4-thread libuv pool, which stalls every fs call in the dashboard and pins health collection. It sits at rank 9 beside PAN-6476, which bounds the same inotify leaf reads, and both should land without conflicting edits in system-health.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3522",
       "rank": 10,
       "size": "S",
@@ -1356,6 +1376,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "planning": "auto"
     },
     {
+      "issue": "PAN-6479",
+      "rank": 10,
+      "size": "M",
+      "importance": "critical",
+      "score": 78,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "101 live Codex convs thrash a 100-entry FIFO activity cache and 8-file reader cap, cold-reading 2.78 GB every 2s: 83% CPU, 1.7 GB RSS.",
+      "rationale": "New measured substrate bug: list enrichment re-parses up to 64 MB per Codex transcript on the main thread every 2 s, so the pipeline host runs at 64-83% CPU and even /api/health stalls. Ranked with the critical pipeline blockers because a saturated dashboard slows every agent, gate and merge.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5926",
       "rank": 11,
       "size": "M",
@@ -1434,6 +1467,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "planning": "auto"
     },
     {
+      "issue": "PAN-6481",
+      "rank": 11,
+      "size": "M",
+      "importance": "critical",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "GET /api/lanes times out; a 3s memo stamped at start expires mid-build, so ~400 git spawns per call make 49% of all git spawns.",
+      "rationale": "New measured substrate bug: the lanes view memo is already stale when its build finishes, so back-to-back builds spawn about 400 git processes each and produce half the host's git load. That CPU pressure feeds the governor that refuses lane launches, so it ranks in the critical tier next to PAN-6479.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4733",
       "rank": 12,
       "size": "M",
@@ -1486,6 +1532,32 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "planning": "auto"
     },
     {
+      "issue": "PAN-6480",
+      "rank": 12,
+      "size": "M",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "GET /api/agents times out: reads 3 files for all 4,574 agent dirs and runs 349 sequential glab calls before filtering stopped agents.",
+      "rationale": "New measured substrate bug: the agents list does per-agent fs reads and sequential GitLab calls for historical agents before filtering them out, so the route exceeds 30 s. High rather than critical because the work is a read path, but every agents view and the CLI listing depend on it.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6483",
+      "rank": 12,
+      "size": "L",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Lane worktrees still drive 211-286 git spawns/min, 8.65 MB turn-diff WS bursts, dropped activity.entry events and a boot du storm.",
+      "rationale": "New measured substrate follow-up to merged PAN-6185 and PAN-6438: change-totals, turn-diff and boot disk-walk paths still spawn git and du at high rates across lane worktrees. It is larger than the other wave-2 items because it touches five subsystems, so it is sized L and ranks just behind the timeout fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4710",
       "rank": 13,
       "size": "S",
@@ -1508,6 +1580,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "dependsOn": [],
       "why": "Skill ends idle loops with phase=idle but the watchdog stands down only on phase=stopping, so it re-sends /pan-flywheel every 20 min.",
       "rationale": "New substrate bug: the Flywheel watchdog nudges an idle-stopped loop every 20 minutes forever, each nudge costing a full orient pass. The fix is a one-line skill text change plus a watchdog test and docs, so it ranks at 13 with the other small substrate-hardening fixes; needs-handoff because it touches the Flywheel loop.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6484",
+      "rank": 13,
+      "size": "M",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "getAgentCostStats takes 1-2s on 2.1M rows; costReconcileSweep walks 6,866 agent dirs with per-file IPC flushes, holding the long lane.",
+      "rationale": "New measured substrate bug: the cost reconciler and agent-cost stats hold the poll and long lanes for seconds at a time and delay conversation-search upgrades. Ranked high beside PAN-6461, which fixes races in the same cost archive code.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2392,6 +2477,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "dependsOn": [],
       "why": "resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm.",
       "rationale": "New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and open-signup admission), a correctness and abuse gap that sits with the other PAN-6231 audit fixes at rank 20.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6485",
+      "rank": 20,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "GET /api/issues ships 4.1 MB of full descriptions; expanding a 98-lane parent renders every nested row outside the virtual list.",
+      "rationale": "New measured frontend and payload perf issue from the same wave-2 audit. It builds on merged PAN-6446's on-demand description fetch. It ranks below the server-side fixes because it costs UI responsiveness, not pipeline throughput.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3684,7 +3782,7 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "size": "M",
       "importance": "medium",
       "score": 60,
-      "condition": "needs-refinement",
+      "condition": "ok",
       "dependsOn": [],
       "why": "Open conversation tab stops receiving transcript rows after pan reload; fresh load recovers. Root cause not yet found.",
       "rationale": "New issue placed among medium dashboard reliability work; it is an investigation question without a chosen fix, so it needs refinement before an agent can plan it.",
@@ -12694,11 +12792,53 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "confidence": 0.4
     },
     {
+      "from": "PAN-6461",
+      "to": "PAN-6484",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
       "from": "PAN-6464",
       "to": "PAN-6114",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
+    },
+    {
+      "from": "PAN-6479",
+      "to": "PAN-6481",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6479",
+      "to": "PAN-6485",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6480",
+      "to": "PAN-6484",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
+      "from": "PAN-6481",
+      "to": "PAN-6483",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6482",
+      "to": "PAN-6476",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.7
     },
     {
       "from": "PAN-750",

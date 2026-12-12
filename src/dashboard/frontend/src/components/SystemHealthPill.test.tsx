@@ -362,6 +362,38 @@ describe('SystemHealthPill', () => {
     expect(screen.queryByTestId('cloister-controls')).toBeNull();
   });
 
+  it('shows the measured admitted work-agent count', () => {
+    setSnapshot('healthy');
+    renderPill();
+
+    fireEvent.click(screen.getByTestId('system-health-pill'));
+
+    expect(screen.getByRole('group', { name: 'Admitted work agents: 2' })).toHaveTextContent('2');
+  });
+
+  it('shows Unknown admitted work agents when the inventory was not measured (PAN-6177)', () => {
+    const snapshot = createSnapshot('healthy');
+    snapshot.admission = {
+      ...snapshot.admission,
+      state: 'unavailable',
+      admittedWorkAgentCount: 0,
+      reasons: [{
+        code: 'admission.work_agents.unavailable',
+        domain: 'admission',
+        severity: 'info',
+        message: 'The agent inventory did not answer in time.',
+      }],
+    };
+    hookState.current = { data: snapshot, isLoading: false, error: null };
+    renderPill();
+
+    fireEvent.click(screen.getByTestId('system-health-pill'));
+
+    const group = screen.getByRole('group', { name: 'Admitted work agents: Unknown' });
+    expect(group).toHaveTextContent('Unknown');
+    expect(group).not.toHaveTextContent('0');
+  });
+
   it('keeps virtual commitment visible as a historical diagnostic', () => {
     setSnapshot('healthy');
     renderPill();

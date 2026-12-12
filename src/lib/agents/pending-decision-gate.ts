@@ -8,6 +8,8 @@ import {
 } from '../agent-input-detection.js'
 import { TmuxError } from '../errors.js'
 import { sessionExists as sessionExistsEffect } from '../tmux.js'
+import { probeAgentPane } from '../terminal-backends/agent-pane-io.js'
+import { hostTerminalBackendName } from '../terminal-backends/select.js'
 
 export interface PendingOperatorDecision {
   source: 'pane' | 'jsonl-auq'
@@ -35,11 +37,21 @@ export async function detectPendingOperatorDecision(
   agentId: string,
   deps: PendingOperatorDecisionDeps = {},
 ): Promise<PendingOperatorDecision | null> {
-  // Not an agent check (PAN-5652): it gates the tmux pane read below (capture-pane).
-  // The transcript AskUserQuestion check after it is backend-independent; other
-  // pane prompts on a Herdr agent are not seen here yet.
+  // Not an agent check (PAN-5652): it gates the pane read below. Presence and
+  // the read both follow the host backend: on Herdr, probeAgentPane 'present'
+  // or 'unknown' counts as live, and a 'gone' probe still asks tmux for a
+  // legacy tmux agent on a Herdr host (PAN-5685). The transcript AskUserQuestion
+  // check after it is backend-independent.
   const sessionExists = deps.sessionExists
-    ?? ((id: string) => Effect.runPromise(sessionExistsEffect(id)))
+    ?? (async (id: string) => {
+      try {
+        if ((await hostTerminalBackendName()) === 'herdr' && (await probeAgentPane(id)) !== 'gone') return true
+        return await Effect.runPromise(sessionExistsEffect(id))
+      } catch (cause) {
+        if (cause instanceof TmuxError) throw cause
+        throw new TmuxError({ command: 'has-session', message: `failed to probe the pane of ${id}`, cause })
+      }
+    })
   const detectAwaitingInputForAgent = deps.detectAwaitingInputForAgent
     // A failed pane read surfaces as TmuxError, which the check below fails open on.
     // `cache: false`: this guard just confirmed the session live, so it always

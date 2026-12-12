@@ -1,0 +1,519 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T21:10:01Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5685: Agent pane detection reads tmux only, so Herdr agents' pane menus go undetected",
+    "updated": "2026-12-12T21:21:47.003Z"
+  },
+  "plan": {
+    "id": "pan-5685",
+    "title": "Agent pane detection reads tmux only, so Herdr agents' pane menus go undetected",
+    "status": "running",
+    "uid": "3db503b5-b615-4128-8f3d-b8fdf9e1fa09",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-12T21:10:01Z",
+    "updated": "2026-12-12T21:21:47.003Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5685",
+        "label": "PAN-5685",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5685.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "herdr",
+      "terminal-backend",
+      "pane-detection",
+      "needs-you"
+    ],
+    "narratives": {
+      "Problem": "detectAwaitingInputForAgent (src/lib/agent-input-detection.ts) reads an agent's screen with tmux only. On a Herdr host the tmux snapshot never names a Herdr agent, so every polled call returns null before reading, and an uncached call captures an empty tmux pane. Agents stuck on Claude Code's usage-limit menu, permission prompts, the session-resume gate or Codex approvals never reach pendingInputKinds and look busy. The command-deck and projects tree routes and the destructive-recovery guard also gate on tmux before calling the detector, and the Codex TUI approval answer keys only through tmux.",
+      "Proposal": "Make the detector backend-aware. A polled call on a Herdr host reads only a pane the shared live inventory (listLiveAgentPanes, 2.5 s single-flight) lists, through readHerdrPaneText(paneId, lines, 'visible'), never tmux, and returns an uncached null when the inventory or the read fails. A tmux host is unchanged. An uncached call reads through resolveAgentPaneIo. Add a shared treeRowAwaitingInput helper so both tree routes gate on tmux OR a live backend pane while shrinking. Make the recovery guard's presence check use probeAgentPane. Route Codex TUI approval keys through the Herdr pane on a Herdr host. Update docs/TERMINAL-BACKENDS.md, configuration/terminal-backend.mdx, the stale code headers, and add changelog.d/pan-5685.md.",
+      "NonGoals": "- A legacy tmux agent on a Herdr host is no longer polled for menus (strict polled read per PAN-5169; today the PAN-5812 snapshot gate polls it, so this removal is deliberate). The recovery guard and the Codex approval answer still reach it through tmux.\n- command-deck.ts's capturePane(checkId, 500) transcript read stays tmux-only.\n- detectStartupStall is not merged into the detector and keeps its own pane read.\n- The duplicate local awaitingInputFromProjection in command-deck.ts is not removed.\n- detectAwaitingInputFromPane's parsers and DESTRUCTIVE_RECOVERY_BLOCKING_REASONS do not change.\n- Plan-action keys and other tmux-only conversation keys outside the Codex approval answer are not changed.\n- No new Herdr API calls, caches, or config keys; no file-size allowlist raise.\n- Tmux-host behavior of the polled detection must not change (same snapshot gate, capture-pane, line count, 10 s cache).\n- No raise of any row in scripts/tmux-session-exists-baseline.txt."
+    },
+    "autoDecisions": [
+      {
+        "summary": "On a Herdr host the polled detection is strict: it reads only inventory-listed Herdr panes and never falls back to tmux, so legacy tmux agents on a Herdr host are not polled for menus.",
+        "rationale": "The issue's Expected section requires 'strict, no tmux fallback in polled reads, per PAN-5169'; PAN-5169 made the polled conversation reads behave the same way. Action reads keep resolveAgentPaneIo's default fallback, as PAN-5169 did for user-initiated paths."
+      },
+      {
+        "summary": "The polled Herdr read gates on the shared live agent inventory (listLiveAgentPanes), not findHerdrAgentPane.",
+        "rationale": "findHerdrAgentPane costs agent.get plus a session.snapshot scan per agent per poll; the inventory is single-flight, cached 2.5 s and already carries the paneId."
+      },
+      {
+        "summary": "Read the Herdr pane with source 'visible'.",
+        "rationale": "resolveAgentPaneIo and startup-stall already read 'visible', and PAN-5681 proved detectAwaitingInputFromPane's usage-limit parser fires on that text; 'recent' is empty on a full-screen TUI's alternate screen."
+      },
+      {
+        "summary": "Answer Codex TUI approvals through the Herdr pane on a Herdr host instead of excluding the caller.",
+        "rationale": "Once detection sees Herdr-held Codex approvals, a tmux-only answer path would show an approval card whose buttons fail; the fix is a few lines through resolveAgentPaneIo.sendKey."
+      },
+      {
+        "summary": "The recovery guard on a Herdr host treats an 'unknown' pane probe as present, and asks tmux when the probe says 'gone'.",
+        "rationale": "A failed read already fails open with a warning, so skipping the read on 'unknown' would hide a real pending decision; the tmux check on 'gone' keeps legacy tmux agents guarded as they are today."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "7 items over 14 files in 5 areas (detection core, tree routes, recovery guard, conversation delivery, docs); every slice is one caller of the same detector, and the detection change is only useful once each tmux-gated caller is opened.",
+      "canonicalFilename": "2026-12-12-PAN-5685-agent-pane-detection-reads-tmux-only-so-herdr-agents-pane-menus-go-undetected.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "detect-core",
+        "title": "Read the Herdr pane in detectAwaitingInputForAgent on a Herdr host",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:10:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5685",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "tree-helper",
+            "recovery-guard-presence",
+            "codex-approval-keys"
+          ],
+          "files_scope": [
+            "src/lib/agent-input-detection.ts",
+            "src/lib/__tests__/agent-input-detection-capture-gate.test.ts",
+            "src/lib/__tests__/agent-input-detection-herdr.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/agent-input-detection-herdr.test.ts src/lib/__tests__/agent-input-detection-capture-gate.test.ts src/lib/__tests__/agent-input-detection.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "agent-input-detection-herdr.test.ts passes with the six Herdr cases",
+            "agent-input-detection-capture-gate.test.ts passes with every pre-existing assertion",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. Statically import hostTerminalBackendName from ./terminal-backends/select.js. Add the private polledPaneRead(agentId) and actionPaneRead(agentId) helpers from the PRD (dynamic imports of inventory.js, herdr.js and agent-pane-io.js). Replace the detectionPromise body: cached calls use polledPaneRead, uncached calls use actionPaneRead; a null reader or a null read returns null without writing the cache. Rewrite the function JSDoc. In the capture-gate test, mock select.js (hostTerminalBackendName → 'tmux') and agent-pane-io.js (resolveAgentPaneIo returning a tmux io that calls mocks.capturePane) without changing any assertion. Add agent-input-detection-herdr.test.ts with the six PRD cases, using src/lib/__fixtures__/claude-code-usage-limit/weekly-limit-menu.txt and a copy of QUESTION_PANE (the Claude permission menu) as Herdr screens."
+        },
+        "items": [
+          {
+            "id": "detect-core.ac1",
+            "title": "Given a Herdr host whose live inventory lists agent-x on pane w1:p2, when detectAwaitingInputForAgent('agent-x') runs on the usage-limit fixture screen it returns reason 'usage_limit' and on the permission-menu screen it returns 'tool_permission', calling readHerdrPaneText('w1:p2', 90, 'visible') and never capturePane or tmuxSessionNameSnapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detect-core.ac2",
+            "title": "Given a Herdr host, when the inventory is null, does not list the agent, or readHerdrPaneText rejects, then the cached call resolves null without rejecting, and a later call that can read the pane returns the detection (the null was not cached)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detect-core.ac3",
+            "title": "Given cache: false, when detectAwaitingInputForAgent runs on either host, then it reads through resolveAgentPaneIo(agentId).read(90) and does not call listLiveAgentPanes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detect-core.ac4",
+            "title": "Given a tmux host, when the pre-existing agent-input-detection-capture-gate.test.ts cases run with only the added backend mocks, then every original assertion passes unchanged (snapshot gate, single shared capture, uncached null)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tree-helper",
+        "title": "Add the treeRowAwaitingInput helper to session-tree-specialists.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:10:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5685",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/session-tree-specialists.ts",
+            "src/dashboard/server/routes/__tests__/session-tree-awaiting-input.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/session-tree-awaiting-input.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "session-tree-awaiting-input.test.ts passes with the six PRD cases",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Export treeRowAwaitingInput(input) beside awaitingInputFromProjection: projection answer first; else parse input.screen with detectAwaitingInputFromPane; else call (input.detect ?? detectAwaitingInputForAgent)(agentId, { isPlanning }) when tmuxSessionNames has the agent or input.pane is defined and not 'exited'; else null. Turn the type-only AwaitingInputDetection import into a value import that also brings detectAwaitingInputForAgent and detectAwaitingInputFromPane. Write the six PRD test cases with an injected detect mock and a Herdr-shaped BackendPane (id 'w1:p2', agentId 'agent-x')."
+        },
+        "items": [
+          {
+            "id": "tree-helper.ac1",
+            "title": "Given a row with no projection answer, no tmux session and a live Herdr-shaped backend pane (state 'blocked'), when treeRowAwaitingInput runs, then it calls detect('agent-x', { isPlanning }) and returns its detection",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-helper.ac2",
+            "title": "Given a row whose only pane is 'exited' and no tmux session, when treeRowAwaitingInput runs, then it returns null and never calls detect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-helper.ac3",
+            "title": "Given a projection answer or a captured screen, when treeRowAwaitingInput runs, then it returns the projection or the parsed screen without calling detect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "command-deck-tree",
+        "title": "Use treeRowAwaitingInput in command-deck.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:10:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5685",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/command-deck.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npm run lint:file-size"
+          ],
+          "expected_outputs": [
+            "lint:file-size passes with command-deck.ts at or below 1331 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Replace the projectedAwaitingInput line and the awaitingInput ternary (grep 'const projectedAwaitingInput = awaitingInputFromProjection(checkId') with one await treeRowAwaitingInput({ agentId: checkId, isPlanning, agentSnapshotsById: context.agentSnapshotsById, tmuxSessionNames, pane, screen: transcriptFromPane ? transcript : undefined }) call. Import it from ./session-tree-specialists.js. Drop detectAwaitingInputForAgent and detectAwaitingInputFromPane from the agent-input-detection import if nothing else uses them; keep type AwaitingInputDetection. Leave the local awaitingInputFromProjection and the capturePane(checkId, 500) transcript read alone."
+        },
+        "items": [
+          {
+            "id": "command-deck-tree.ac1",
+            "title": "Given the edited command-deck.ts, when grep -c 'treeRowAwaitingInput(' runs it returns 1, and when grep -c 'detectAwaitingInputForAgent(checkId' runs it returns 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "command-deck-tree.ac2",
+            "title": "Given the edited command-deck.ts, when npm run lint:file-size runs, then it exits 0 and wc -l reports at most 1331 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "projects-tree",
+        "title": "Use treeRowAwaitingInput in projects.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:10:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5685",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/projects.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npm run lint:file-size"
+          ],
+          "expected_outputs": [
+            "lint:file-size passes with projects.ts at or below 980 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Replace the projectedAwaitingInput line and the awaitingInput ternary (grep 'const projectedAwaitingInput = awaitingInputFromProjection(checkId') with one await treeRowAwaitingInput({ agentId: checkId, isPlanning, agentSnapshotsById: context.agentSnapshotsById, tmuxSessionNames: context.tmuxSessionNames, pane }) call. Import it beside awaitingInputFromProjection from ./session-tree-specialists.js; drop the detectAwaitingInputForAgent import if it becomes unused."
+        },
+        "items": [
+          {
+            "id": "projects-tree.ac1",
+            "title": "Given the edited projects.ts, when grep -c 'treeRowAwaitingInput(' runs it returns 1, and when grep -c 'detectAwaitingInputForAgent(checkId' runs it returns 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "projects-tree.ac2",
+            "title": "Given the edited projects.ts, when npm run lint:file-size runs, then it exits 0 and wc -l reports at most 980 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "recovery-guard-presence",
+        "title": "Check the agent's pane through the host backend, with a tmux fallback, in detectPendingOperatorDecision",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:10:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5685",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/pending-decision-gate.ts",
+            "src/lib/agents/__tests__/pending-decision-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/pending-decision-gate.test.ts",
+            "npm run lint:liveness",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pending-decision-gate.test.ts passes with the six presence cases",
+            "lint:liveness exits 0 with scripts/tmux-session-exists-baseline.txt unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. On a Herdr host (hostTerminalBackendName() === 'herdr') the default sessionExists returns true when probeAgentPane(id) is 'present' or 'unknown'; otherwise (a 'gone' probe, or a tmux host) it returns Effect.runPromise(sessionExistsEffect(id)) exactly as today. Any rejection that is not a TmuxError is rethrown as TmuxError({ command: 'has-session', ... }) so the existing fail-open branch handles it. Import probeAgentPane from ../terminal-backends/agent-pane-io.js and hostTerminalBackendName from ../terminal-backends/select.js; keep the tmux sessionExists-as-sessionExistsEffect import. Rewrite the lines 38-40 comment. npm run lint:liveness must pass with the baseline row unchanged (4 lines); never raise it. Add the six PRD presence cases; keep the existing injected-sessionExists cases."
+        },
+        "items": [
+          {
+            "id": "recovery-guard-presence.ac1",
+            "title": "Given a Herdr host where probeAgentPane resolves 'present' or 'unknown' and detection returns a tool_permission prompt, when detectPendingOperatorDecision runs without injected sessionExists, then it returns { source: 'pane', reason: 'tool_permission' } after calling detection with { cache: false }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recovery-guard-presence.ac2",
+            "title": "Given a Herdr host where probeAgentPane resolves 'gone' and tmux has-session returns true, when detectPendingOperatorDecision runs, then detection is called (the legacy tmux agent is still guarded); with tmux false, detection is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recovery-guard-presence.ac3",
+            "title": "Given probeAgentPane rejects with a non-tmux error, when detectPendingOperatorDecision runs, then it emits the '[agents] Pending operator decision pane check failed open' warning and resolves without rejecting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recovery-guard-presence.ac4",
+            "title": "Given a tmux host, when detectPendingOperatorDecision runs, then probeAgentPane is never called and npm run lint:liveness exits 0 with scripts/tmux-session-exists-baseline.txt unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-approval-keys",
+        "title": "Send Codex TUI approval keys through the Herdr pane on a Herdr host",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:10:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5685",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-delivery.ts",
+            "src/lib/overdeck/__tests__/conversation-delivery.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-delivery.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-delivery.test.ts passes with the Herdr and tmux key cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. deliverCodexApprovalChoice resolves resolveAgentPaneIo(tmuxSession) once; on io.backend === 'herdr' it presses Down (optionNumber - 1 times, 60 ms apart) and Enter through io.sendKey, otherwise it keeps Effect.runPromise(sendRawKeystroke(tmuxSession, key, 'codex-approval')). Add TUI-transport tests with vi.useFakeTimers() and vi.advanceTimersByTimeAsync for the gaps: Herdr io with option 2 → sendKey 'Down' then 'Enter' and no sendRawKeystroke; tmux io with option 2 → sendRawKeystroke ('conv-test','Down','codex-approval') then 'Enter'."
+        },
+        "items": [
+          {
+            "id": "codex-approval-keys.ac1",
+            "title": "Given a Herdr-held Codex TUI conversation showing an approval and optionNumber 2, when handleConversationCodexApproval answers it, then io.sendKey receives 'Down' then 'Enter' and sendRawKeystroke is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-approval-keys.ac2",
+            "title": "Given a tmux io and optionNumber 2, when the approval is answered, then sendRawKeystroke is called with ('conv-test', 'Down', 'codex-approval') and then ('conv-test', 'Enter', 'codex-approval'), as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document backend-aware agent pane detection and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:10:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5685",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TERMINAL-BACKENDS.md",
+            "configuration/terminal-backend.mdx",
+            "changelog.d/pan-5685.md",
+            "src/lib/agents/startup-stall.ts",
+            "src/lib/terminal-backends/agent-pane-io.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-5685.md present"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. Replace the 'still reads tmux only (PAN-5685)' sentence at docs/TERMINAL-BACKENDS.md line 763 with the backend-aware description (Herdr pane.read visible for inventory-listed agents, no tmux fallback in polled reads, legacy tmux agents on a Herdr host not polled, uncached reads via resolveAgentPaneIo, tree rows gate on a live backend pane). Add the paragraph to the end of 'Tabs, sizing, and idle shells' in configuration/terminal-backend.mdx. Create changelog.d/pan-5685.md with the PRD text. Correct the startup-stall.ts header (lines 5-8) and add one sentence to the agent-pane-io.ts header; comment-only edits in those two files."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the edited docs/TERMINAL-BACKENDS.md, when grep 'still reads tmux only (PAN-5685)' runs, then it finds nothing, and grep 'PAN-5685' finds a sentence saying polled detection reads the Herdr pane with source visible and never falls back to tmux",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given configuration/terminal-backend.mdx, when a reader opens 'Tabs, sizing, and idle shells', then it renders a paragraph saying Herdr agents blocked on the usage-limit menu, a permission prompt, the resume gate or a Codex approval show in Needs-you, and that pre-switch tmux agents are not checked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given changelog.d/pan-5685.md with a single '#### Fixed' bullet linking #5685, when npm run lint:docs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given src/lib/agents/startup-stall.ts, when grep 'sees nothing' runs on its header, then it finds nothing, and the diff of startup-stall.ts and agent-pane-io.ts changes comment lines only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "tree-helper",
+        "to": "command-deck-tree",
+        "type": "blocks"
+      },
+      {
+        "from": "tree-helper",
+        "to": "projects-tree",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
