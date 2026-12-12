@@ -1,11 +1,14 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T13:55:49Z · model: claude-opus-5-5 · open: 813_
+_Last sequenced: 2026-12-12T15:11:37Z · model: claude-opus-5-5 · open: 816_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
+| 1 | PAN-6465 | S | high | ok |  |  | OS-shutdown SIGTERM stamped as clean exit, so a reboot after >10 min down offers no session resume; stamp exit cause. |
+| 1 | PAN-6468 | M | medium | ok |  |  | Antigravity sign-in: picker lists models agy won't serve; a keyring-timeout marker makes agy look signed out and auto falls back silently. |
+| 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -86,7 +89,6 @@ _Last sequenced: 2026-12-12T13:55:49Z · model: claude-opus-5-5 · open: 813_
 | 18 | PAN-6243 | L | high | ok |  |  | S-B of shared MCP address: gateway in the MCP relay (TLS, OAuth server, forwarding over the machine tunnel, no body logs). |
 | 18 | PAN-6244 | M | high | ok |  | PAN-6237 | S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool. |
 | 18 | PAN-6423 | S | high | ok |  |  | pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only. |
-| 18 | PAN-6438 | M | high | ok |  |  | Resources snapshot runs every 3 s with no viewers, spawning gh/glab and 15-50 du walks a minute; gate on viewers and cache. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
@@ -208,6 +210,7 @@ _Last sequenced: 2026-12-12T13:55:49Z · model: claude-opus-5-5 · open: 813_
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
+| 97 | PAN-6467 | M | medium | needs-refinement |  |  | Open conversation tab stops receiving transcript rows after pan reload; fresh load recovers. Root cause not yet found. |
 | 98 | PAN-6293 | XS | medium | ok |  |  | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
 | 98 | PAN-6384 | XS | medium | ok |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
@@ -825,6 +828,18 @@ _Last sequenced: 2026-12-12T13:55:49Z · model: claude-opus-5-5 · open: 813_
 
 New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.
 
+### PAN-6465 (rank 1)
+
+New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; it fixes boot-time restart recovery missing 23 conversations after a reboot, with a concrete marker change and tests.
+
+### PAN-6468 (rank 1)
+
+New in-pipeline follow-up to merged PAN-6434 with a live workspace and no prior rank, so it is pinned at rank 1; two harness-auth fixes with a known reproduction.
+
+### PAN-6469 (rank 1)
+
+New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; a contained MCP tool and route fix with reproduction and acceptance tests.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1129,18 +1144,6 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
 
 New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
 
-### PAN-6242 (rank 18)
-
-PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice is unblocked; rank held at 18 behind the critical substrate bugs.
-
-### PAN-6243 (rank 18)
-
-PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside PAN-6242; rank held at 18 behind the critical substrate bugs.
-
-### PAN-6244 (rank 18)
-
-PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PAN-6237 (tool titles and hints), so rank stays at 18.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1148,10 +1151,10 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T13:55:49Z",
+  "generatedAt": "2026-12-12T15:11:37Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 813,
+  "openCount": 816,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1163,6 +1166,45 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "dependsOn": [],
       "why": "pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names.",
       "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6465",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "OS-shutdown SIGTERM stamped as clean exit, so a reboot after >10 min down offers no session resume; stamp exit cause.",
+      "rationale": "New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; it fixes boot-time restart recovery missing 23 conversations after a reboot, with a concrete marker change and tests.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6468",
+      "rank": 1,
+      "size": "M",
+      "importance": "medium",
+      "score": 55,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Antigravity sign-in: picker lists models agy won't serve; a keyring-timeout marker makes agy look signed out and auto falls back silently.",
+      "rationale": "New in-pipeline follow-up to merged PAN-6434 with a live workspace and no prior rank, so it is pinned at rank 1; two harness-auth fixes with a known reproduction.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6469",
+      "rank": 1,
+      "size": "S",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read).",
+      "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; a contained MCP tool and route fix with reproduction and acceptance tests.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2205,19 +2247,6 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "dependsOn": [],
       "why": "pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only.",
       "rationale": "New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6438",
-      "rank": 18,
-      "size": "M",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Resources snapshot runs every 3 s with no viewers, spawning gh/glab and 15-50 du walks a minute; gate on viewers and cache.",
-      "rationale": "New substrate-improvement issue: a viewer-less 3 s poller spawning forge CLIs and du walks wastes CPU that the launch governor then counts as pressure; the fix is bounded and well specified. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3800,6 +3829,19 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "dependsOn": [],
       "why": "Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130.",
       "rationale": "New small UI bug in the id-only-title family (PAN-6118, PAN-6130); visible in tutorial footage, so placed with other S UI fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6467",
+      "rank": 97,
+      "size": "M",
+      "importance": "medium",
+      "score": 60,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Open conversation tab stops receiving transcript rows after pan reload; fresh load recovers. Root cause not yet found.",
+      "rationale": "New issue placed among medium dashboard reliability work; it is an investigation question without a chosen fix, so it needs refinement before an agent can plan it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12839,6 +12881,13 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6439",
+      "to": "PAN-6467",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-6442",
