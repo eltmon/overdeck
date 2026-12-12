@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6469",
   "created": "2026-12-12T15:14:55.694Z",
-  "updated": "2026-12-12T15:32:24.360Z",
+  "updated": "2026-12-12T15:40:54.183Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -106,6 +106,14 @@
     "docs-read-conversation.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T15:32:24.360Z"
+    },
+    "window-latest-selector.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:40:54.183Z"
+    },
+    "messages-route-latest-mode.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:40:54.183Z"
     }
   }
 }
