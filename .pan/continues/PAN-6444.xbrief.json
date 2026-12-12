@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6444",
   "created": "2026-12-12T06:48:41.851Z",
-  "updated": "2026-12-12T07:29:24.906Z",
+  "updated": "2026-12-12T07:29:41.331Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,6 +114,11 @@
     "lazy-app-overlays.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T07:29:24.905Z"
+    },
+    "drawer-url-sync-in-app": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6444",
+      "claimedAt": "2026-12-12T07:29:41.331Z"
     }
   }
 }
