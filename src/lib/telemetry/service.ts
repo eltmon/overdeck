@@ -8,7 +8,8 @@ import { resolveTelemetryEnabled } from './config.js';
 import { getOrCreateInstallId } from './install-id.js';
 import { getInstallKind } from './install-kind.js';
 import { getOperatorHashIfEnabled } from './operator-hash.js';
-import type { AnalyticsClientType } from './process-mode.js';
+import { createDetachedPostHogFetch } from './detached-fetch.js';
+import { getCliTelemetryFlushForProcess, type AnalyticsClientType } from './process-mode.js';
 
 const DEFAULT_POSTHOG_API_KEY = 'phc_pwvHeDutnCmAm8tZh5hRaQ7mMoho3T9gb4t4qRjK2Zjt';
 const DEFAULT_POSTHOG_HOST = 'https://us.i.posthog.com';
@@ -241,11 +242,14 @@ export class AnalyticsService {
 
     try {
       const target = resolvePostHogTarget();
+      // PAN-6443: the production CLI hands exit-time capture batches to a detached child.
+      const detached = this.clientType === 'cli' && getCliTelemetryFlushForProcess() === 'detached';
       this.client = new PostHog(
         target.key,
         {
           host: target.host,
           enableExceptionAutocapture: false,
+          ...(detached ? { fetch: createDetachedPostHogFetch(), disableCompression: true } : {}),
         },
       );
       this.attachProcessExceptionHandlers();

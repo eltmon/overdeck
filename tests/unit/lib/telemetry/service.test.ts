@@ -80,6 +80,38 @@ describe('AnalyticsService', () => {
     expect(postHogConstructorMock).not.toHaveBeenCalled();
   });
 
+  describe('detached CLI flush (PAN-6443)', () => {
+    afterEach(async () => {
+      const processMode = await import('../../../../src/lib/telemetry/process-mode.js');
+      processMode.setCliTelemetryFlushForProcess('in-process');
+    });
+
+    it('gives a cli service in detached mode the detached fetch and uncompressed batches', async () => {
+      const processMode = await import('../../../../src/lib/telemetry/process-mode.js');
+      processMode.setCliTelemetryFlushForProcess('detached');
+
+      new AnalyticsService('cli').capture('project_created', { mode: 'new' });
+
+      expect(postHogConstructorMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+        fetch: expect.any(Function),
+        disableCompression: true,
+      }));
+    });
+
+    it('keeps the default fetch for a cli service in the default mode and a server service in detached mode', async () => {
+      const processMode = await import('../../../../src/lib/telemetry/process-mode.js');
+      new AnalyticsService('cli').capture('project_created', { mode: 'new' });
+      processMode.setCliTelemetryFlushForProcess('detached');
+      new AnalyticsService('server').capture('server_boot', { project_count: '0', active_agent_count: '0' });
+
+      expect(postHogConstructorMock).toHaveBeenCalledTimes(2);
+      for (const [, options] of postHogConstructorMock.mock.calls as unknown as Array<[string, Record<string, unknown>]>) {
+        expect(options).not.toHaveProperty('fetch');
+        expect(options).not.toHaveProperty('disableCompression');
+      }
+    });
+  });
+
   it('captures typed events with anonymous runtime metadata', () => {
     const analytics = new AnalyticsService('server');
 
