@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6447",
   "created": "2026-12-12T04:30:30.166Z",
-  "updated": "2026-12-12T04:50:06.016Z",
+  "updated": "2026-12-12T04:50:13.029Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "planner-guidance.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T04:50:06.015Z"
+    },
+    "pipeline-gates-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6447",
+      "claimedAt": "2026-12-12T04:50:13.028Z"
     }
   }
 }
