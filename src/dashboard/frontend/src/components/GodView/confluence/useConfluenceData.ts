@@ -817,7 +817,8 @@ export function useConfluenceMeta(
     refetchInterval: 30_000,
   });
   const { data: conversations } = useQuery({
-    queryKey: ['conversations'],
+    // PAN-6446: ?linked=0 payload; ['conversations'] holds the all-machines list.
+    queryKey: ['conversations', 'local'],
     queryFn: fetchConversations,
     staleTime: 10_000,
     refetchInterval: 10_000,
