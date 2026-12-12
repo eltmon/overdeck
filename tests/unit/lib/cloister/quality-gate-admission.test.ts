@@ -30,11 +30,14 @@ import {
   QualityGateAdmissionTimeoutError,
   readQualityGateAdmissionOwnerPids,
   readQualityGateQueue,
-  sampleQualityGatePressure,
   type QualityGateAdmissionDeps,
-  type QualityGatePressureSample,
 } from '../../../../src/lib/cloister/quality-gate-admission.js'
-import { QUEUE_CPU_MARKER_FILE, resolveQualityGateCpuSettings } from '../../../../src/lib/cloister/quality-gate-cpu.js'
+import {
+  QUEUE_CPU_MARKER_FILE,
+  resolveQualityGateCpuSettings,
+  sampleQualityGatePressure,
+  type QualityGatePressureSample,
+} from '../../../../src/lib/cloister/quality-gate-cpu.js'
 import { recordGateFootprintPeak } from '../../../../src/lib/cloister/quality-gate-memory.js'
 
 const homes: string[] = []
@@ -969,6 +972,97 @@ describe('head-of-line fairness (PAN-5285)', () => {
     await (await driveUntilResolved(secondPromise)).release()
   })
 
+  it('lets a fitting waiter pass a head that could not start alone even once the held slot drains (PAN-6448)', async () => {
+    const rootDir = home()
+    await seedPeaks(rootDir)
+    writeFileSync(join(rootDir, 'owner.json'), ownerJson(OTHER_PID, 1))
+    let clock = 1
+    // Alone, even with the owner's 100 MiB given back, the 9 GiB head leaves 3.6 GiB, under the 4 GiB hard reserve.
+    const available = () => 12.5 * GiB
+    const both = { slots: 2, isProcessAlive: otherAlive, staleMs: 60_000 }
+    const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, available, { ...both, maxWaitMs: 60_000 })))
+    const headSettled = settledFlag(headPromise)
+    await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
+    clock = 5_000
+
+    const onWaiting = vi.fn()
+    const second = await driveUntilResolved(acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, available, { ...both, onWaiting })))
+    expect(headSettled()).toBe(false)
+    expect(second.admittedAlone).toBe(false)
+    expect(onWaiting).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'queue', headAlone: true }))
+    await second.release()
+
+    // The hopeless head still waits out its own timeout (D2: no early refusal).
+    clock = 70_000
+    expect(await driveUntilRejected(headPromise)).toBeInstanceOf(QualityGateAdmissionTimeoutError)
+  })
+
+  it('still holds waiters behind a head that fits once the held slot drains (PAN-6448)', async () => {
+    const rootDir = home()
+    await seedPeaks(rootDir)
+    writeFileSync(join(rootDir, 'owner.json'), ownerJson(OTHER_PID, 1))
+    let clock = 1
+    let available = 12.5 * GiB
+    // The owner's 2 GiB comes back on exit: 12.5 + 2 - 9 = 5.5 GiB stays above the 4 GiB hard reserve.
+    const both = {
+      slots: 2,
+      isProcessAlive: otherAlive,
+      staleMs: 60_000,
+      readTreeRssBytes: async (pid: number) => (pid === OTHER_PID ? 2 * GiB : 100 * MiB),
+    }
+    const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, () => available, { ...both, maxWaitMs: 60_000 })))
+    const headSettled = settledFlag(headPromise)
+    await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
+    clock = 5_000
+
+    const onWaiting = vi.fn()
+    const secondPromise = pending(acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, () => available, { ...both, onWaiting })))
+    const secondSettled = settledFlag(secondPromise)
+    await driveUntil(() => onWaiting.mock.calls.some(([reason]) => reason.kind === 'queue' && reason.headAlone === true))
+    expect(onWaiting).toHaveBeenCalledWith(expect.objectContaining({ kind: 'queue', headAlone: true }))
+    expect(headSettled()).toBe(false)
+    expect(secondSettled()).toBe(false)
+
+    unlinkSync(join(rootDir, 'owner.json'))
+    available = 14.5 * GiB
+    const head = await driveUntilResolved(headPromise)
+    expect(head.admittedAlone).toBe(true)
+    await head.release()
+    await (await driveUntilResolved(secondPromise)).release()
+  })
+
+  it('lets a fitting waiter pass a head whose drain would rest on a container gate\'s unallocated reservation (PAN-6448)', async () => {
+    const rootDir = home()
+    await recordGateFootprintPeak(big.footprintKey, 11 * GiB, rootDir)
+    await recordGateFootprintPeak(small.footprintKey, 100 * MiB, rootDir)
+    writeFileSync(join(rootDir, 'owner.json'), JSON.stringify({
+      ...JSON.parse(ownerJson(OTHER_PID, 1)), fullReservation: true, footprintBytes: 2 * GiB,
+    }))
+    let clock = 1
+    // A footprint-based drain would give 14.5 + 2 - 11 = 5.5 GiB and hold the waiter; observed-only gives 3.5 GiB.
+    const available = () => 14.5 * GiB
+    const both = {
+      slots: 2,
+      isProcessAlive: otherAlive,
+      staleMs: 60_000,
+      readTreeRssBytes: async (pid: number) => (pid === OTHER_PID ? 2 * GiB : 100 * MiB),
+    }
+    const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, available, { ...both, maxWaitMs: 60_000 })))
+    const headSettled = settledFlag(headPromise)
+    await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
+    clock = 5_000
+
+    // Soft rule: 14.5 - 2 (full reservation) - 0.1 = 12.4 GiB stays above the 12 GiB soft reserve.
+    const second = await driveUntilResolved(acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, available, both)))
+    expect(headSettled()).toBe(false)
+    expect(second.admittedAlone).toBe(false)
+    await second.release()
+
+    // The hopeless head still waits out its own timeout (D2: no early refusal).
+    clock = 70_000
+    expect(await driveUntilRejected(headPromise)).toBeInstanceOf(QualityGateAdmissionTimeoutError)
+  })
+
   it('never admits a head alone below the hard reserve, and lets smaller gates pass it instead', async () => {
     const rootDir = home()
     await seedPeaks(rootDir)
@@ -1165,6 +1259,244 @@ describe('head-of-line fairness (PAN-5285)', () => {
 
     clock = 1_000
     await driveUntilRejected(promise)
+  })
+
+  describe('effective head behind a hopeless head (PAN-6448)', () => {
+    const mid = { workspacePath: '/tmp/mid', gateName: 'tsc', attempt: 1, footprintKey: 'tsc:mid.json' }
+
+    async function seedMid(rootDir: string): Promise<void> {
+      await recordGateFootprintPeak(big.footprintKey, 9 * GiB, rootDir)
+      await recordGateFootprintPeak(mid.footprintKey, 2 * GiB, rootDir)
+    }
+
+    /** The queue's CPU marker `since`, or undefined when absent. */
+    function markerSince(rootDir: string): number | undefined {
+      try {
+        const since = JSON.parse(readFileSync(join(rootDir, QUEUE_CPU_MARKER_FILE), 'utf8')).since
+        return typeof since === 'number' ? since : undefined
+      } catch {
+        return undefined
+      }
+    }
+
+    it('admits the waiter behind a hopeless head alone once its own memory block outlasts the bound', async () => {
+      const rootDir = home()
+      await seedMid(rootDir)
+      let clock = 1
+      // Alone, the 9 GiB head leaves 3.5 GiB, under the 4 GiB hard reserve, with nothing to drain: hopeless.
+      const available = () => 12.5 * GiB
+      const opts = { slots: 2, maxWaitMs: 600_000 }
+      const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, available, opts)))
+      const headSettled = settledFlag(headPromise)
+      await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
+      clock = 2
+      // 12.5 - 2 = 10.5 GiB fails the 12 GiB soft reserve but leaves the 4 GiB hard reserve free.
+      const midPromise = pending(acquireQualityGateAdmission(mid, fairDeps(rootDir, () => clock, available, opts)))
+      await driveUntil(() => blockedSince(rootDir, 'tsc') === 2)
+      clock = 5_000
+
+      const second = await driveUntilResolved(midPromise)
+      expect(headSettled()).toBe(false)
+      expect(second.admittedAlone).toBe(true)
+      await second.release()
+
+      clock = 700_000
+      expect(await driveUntilRejected(headPromise)).toBeInstanceOf(QualityGateAdmissionTimeoutError)
+    })
+
+    it('runs the CPU clock for the waiter behind a hopeless head', async () => {
+      const rootDir = home()
+      await seedPeaks(rootDir)
+      let clock = 1
+      const available = () => 12.5 * GiB
+      const opts = { slots: 2, maxWaitMs: 600_000, cpuBypassMs: 1_000, samplePressure: vi.fn(async () => high) }
+      const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, available, opts)))
+      const headSettled = settledFlag(headPromise)
+      await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
+      clock = 2
+      const smallPromise = pending(acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, available, opts)))
+      await driveUntil(() => waiterTicket(rootDir, 'tsc')?.cpuBlockedSince === 2)
+      await driveUntil(() => markerSince(rootDir) === 2)
+      clock = 5_000
+
+      const second = await driveUntilResolved(smallPromise)
+      expect(headSettled()).toBe(false)
+      expect(second.cpuBypassed).toBe(true)
+      await second.release()
+
+      clock = 700_000
+      expect(await driveUntilRejected(headPromise)).toBeInstanceOf(QualityGateAdmissionTimeoutError)
+    })
+
+    it('an effective head admitted unpressured ends the CPU episode when no waiter ahead has a CPU clock', async () => {
+      const rootDir = home()
+      await seedPeaks(rootDir)
+      let clock = 1
+      let pressured = true
+      const samplePressure = vi.fn(async () => (pressured ? high : low))
+      const available = () => 12.5 * GiB
+      const opts = { slots: 2, maxWaitMs: 600_000, cpuBypassMs: 1_000, samplePressure }
+      // Memory-blocked from its first poll, the hopeless head never samples CPU and never starts a CPU clock.
+      const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, available, opts)))
+      const headSettled = settledFlag(headPromise)
+      await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
+      clock = 2
+      const smallPromise = pending(acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, available, opts)))
+      await driveUntil(() => waiterTicket(rootDir, 'tsc')?.cpuBlockedSince === 2)
+      await driveUntil(() => markerSince(rootDir) === 2)
+      expect(waiterTicket(rootDir, 'vitest')?.cpuBlockedSince).toBeUndefined()
+
+      pressured = false
+      const second = await driveUntilResolved(smallPromise)
+      expect(second.cpuBypassed).toBe(false)
+      expect(existsSync(join(rootDir, QUEUE_CPU_MARKER_FILE))).toBe(false)
+      await second.release()
+
+      // A new pressure episode counts from its own start, not from the stale time 2.
+      pressured = true
+      clock = 10_000
+      const third = { workspacePath: '/tmp/third', gateName: 'third', attempt: 1, footprintKey: small.footprintKey }
+      const thirdPromise = pending(acquireQualityGateAdmission(third, fairDeps(rootDir, () => clock, available, opts)))
+      const thirdSettled = settledFlag(thirdPromise)
+      await driveUntil(() => waiterTicket(rootDir, 'third')?.cpuBlockedSince === 10_000)
+      await driveUntil(() => markerSince(rootDir) === 10_000)
+      const samples = samplePressure.mock.calls.length
+      await drive(() => samplePressure.mock.calls.length >= samples + 3)
+      expect(thirdSettled()).toBe(false)
+
+      clock = 11_500
+      const thirdHandle = await driveUntilResolved(thirdPromise)
+      expect(thirdHandle.cpuBypassed).toBe(true)
+      expect(headSettled()).toBe(false)
+      await thirdHandle.release()
+
+      clock = 700_000
+      expect(await driveUntilRejected(headPromise)).toBeInstanceOf(QualityGateAdmissionTimeoutError)
+    })
+
+    it('drops the effective head\'s memory clock once the waiter ahead stops being hopeless', async () => {
+      const rootDir = home()
+      await seedMid(rootDir)
+      let clock = 1
+      let available = 12.5 * GiB
+      const opts = { slots: 2, maxWaitMs: 600_000 }
+      const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, () => available, opts)))
+      await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
+      clock = 2
+      const midPromise = pending(acquireQualityGateAdmission(mid, fairDeps(rootDir, () => clock, () => available, opts)))
+      await driveUntil(() => blockedSince(rootDir, 'tsc') === 2)
+
+      // 13.5 - 9 = 4.5 GiB: the head now fits alone, so it is no longer hopeless and the waiter is not the head.
+      available = 13.5 * GiB
+      await driveUntil(() => {
+        const ticket = waiterTicket(rootDir, 'tsc')
+        return ticket !== undefined && ticket.memoryBlockedSince === undefined
+      })
+
+      // Past the bound with the slots empty, the real head starts alone.
+      clock = 5_000
+      const head = await driveUntilResolved(headPromise)
+      expect(head.admittedAlone).toBe(true)
+      await head.release()
+
+      // The waiter is the head now and starts its own memory clock.
+      await driveUntil(() => blockedSince(rootDir, 'tsc') !== undefined)
+      clock = 10_000
+      const second = await driveUntilResolved(midPromise)
+      expect(second.admittedAlone).toBe(true)
+      await second.release()
+    })
+
+    it('times a hopeless head out on memory even when passers hold both slots at its last poll', async () => {
+      const rootDir = home()
+      await seedPeaks(rootDir)
+      let clock = 1
+      const available = () => 12.5 * GiB
+      let headPolls = 0
+      const headAlive = (pid: number) => {
+        headPolls++
+        return pid === process.pid
+      }
+      const opts = { slots: 2, staleMs: 600_000 }
+      const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, available, {
+        ...opts, maxWaitMs: 60_000, isProcessAlive: headAlive,
+      })))
+      await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
+      clock = 5_000
+      const first = await driveUntilResolved(acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, available, opts)))
+      const second = await driveUntilResolved(acquireQualityGateAdmission(
+        { ...small, gateName: 'tsc-2' }, fairDeps(rootDir, () => clock, available, opts),
+      ))
+      // The head now polls against full slots, so its last wait before the timeout is `slots`.
+      const pollsBefore = headPolls
+      await driveUntil(() => headPolls >= pollsBefore + 6)
+
+      clock = 70_000
+      const error = await driveUntilRejected(headPromise)
+      expect(error).toBeInstanceOf(QualityGateAdmissionTimeoutError)
+      expect(error).toMatchObject({ lastWaitReason: 'memory', lastMemory: expect.objectContaining({ kind: 'memory' }) })
+      await first.release()
+      await second.release()
+    })
+
+    it('drops an effective head\'s CPU clock once it loses the role, and keeps the queue marker', async () => {
+      const rootDir = home()
+      await seedPeaks(rootDir)
+      let clock = 1
+      let pressured = true
+      let available = 12.5 * GiB
+      const opts = { slots: 2, maxWaitMs: 600_000, cpuBypassMs: 1_000, samplePressure: vi.fn(async () => (pressured ? high : low)) }
+      const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, () => available, opts)))
+      await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
+      clock = 2
+      const smallPromise = pending(acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, () => available, opts)))
+      await driveUntil(() => waiterTicket(rootDir, 'tsc')?.cpuBlockedSince === 2)
+      await driveUntil(() => markerSince(rootDir) === 2)
+
+      // 13.5 - 9 = 4.5 GiB: the head fits alone, so the waiter behind it is no longer the head.
+      available = 13.5 * GiB
+      await driveUntil(() => {
+        const ticket = waiterTicket(rootDir, 'tsc')
+        return ticket !== undefined && ticket.cpuBlockedSince === undefined
+      })
+      expect(markerSince(rootDir)).toBe(2)
+
+      pressured = false
+      await (await driveUntilResolved(smallPromise)).release()
+      clock = 5_000
+      const head = await driveUntilResolved(headPromise)
+      expect(head.admittedAlone).toBe(true)
+      await head.release()
+    })
+
+    it('keeps FIFO behind a legacy memory-blocked peer: the waiter behind it is not the effective head', async () => {
+      const rootDir = home()
+      await seedMid(rootDir)
+      // An older-checkout ticket: no admissionVersion, a frozen 9 GiB estimate, never hopeless (D7).
+      writeFileSync(join(rootDir, 'waiter-0000000000000000-0000525285-000000.json'), JSON.stringify({
+        ...big, ticketId: '0000000000000000-0000525285-000000', pid: OTHER_PID, createdAt: 0, footprintBytes: 9 * GiB,
+      }))
+      let clock = 1
+      const available = () => 12.5 * GiB
+      const onWaiting = vi.fn()
+      let reads = 0
+      const sampleMemory = async () => {
+        reads++
+        return { memAvailableBytes: available(), memTotalBytes: 64 * GiB }
+      }
+      const opts = { slots: 2, maxWaitMs: 10_000, isProcessAlive: otherAlive, sampleMemory, onWaiting }
+      const midPromise = pending(acquireQualityGateAdmission(mid, fairDeps(rootDir, () => clock, available, opts)))
+      await driveUntil(() => onWaiting.mock.calls.some(([reason]) => reason.kind === 'memory'))
+      // Several more polls, well past the bound: it never starts a memory clock behind the older peer.
+      const readsBefore = reads
+      clock = 5_000
+      await driveUntil(() => reads >= readsBefore + 3)
+      expect(blockedSince(rootDir, 'tsc')).toBeUndefined()
+      expect(waiterTicket(rootDir, 'tsc')).toBeDefined()
+
+      clock = 20_000
+      expect(await driveUntilRejected(midPromise)).toBeInstanceOf(QualityGateAdmissionTimeoutError)
+    })
   })
 })
 

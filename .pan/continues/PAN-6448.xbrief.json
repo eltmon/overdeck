@@ -1,0 +1,158 @@
+{
+  "version": "1",
+  "issueId": "PAN-6448",
+  "created": "2026-12-12T05:20:33.203Z",
+  "updated": "2026-12-12T06:46:48.558Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T06:46Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-12T06:46:48.558Z"
+    }
+  ],
+  "items": {
+    "vitest-files-shape": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6448",
+      "claimedAt": "2026-12-12T05:20:33.203Z",
+      "doneAt": "2026-12-12T05:24:45.303Z"
+    },
+    "vitest-files-shape.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:24:45.303Z"
+    },
+    "vitest-files-shape.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:24:45.303Z"
+    },
+    "vitest-files-shape.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:24:45.303Z"
+    },
+    "extract-cpu-sampler": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6448",
+      "claimedAt": "2026-12-12T05:24:57.159Z",
+      "doneAt": "2026-12-12T05:49:11.142Z"
+    },
+    "drain-projection-helpers": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:34:45.122Z"
+    },
+    "drain-projection-helpers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:34:45.122Z"
+    },
+    "drain-projection-helpers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:34:45.122Z"
+    },
+    "drain-projection-helpers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:34:45.122Z"
+    },
+    "extract-cpu-sampler.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:49:11.142Z"
+    },
+    "extract-cpu-sampler.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:49:11.142Z"
+    },
+    "extract-cpu-sampler.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:49:11.142Z"
+    },
+    "hopeless-head-passable": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6448",
+      "claimedAt": "2026-12-12T05:49:12.827Z",
+      "doneAt": "2026-12-12T05:51:27.146Z"
+    },
+    "hopeless-head-passable.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:51:27.146Z"
+    },
+    "hopeless-head-passable.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:51:27.146Z"
+    },
+    "hopeless-head-passable.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:51:27.146Z"
+    },
+    "hopeless-head-passable.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:51:27.146Z"
+    },
+    "hopeless-head-passable.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:51:27.146Z"
+    },
+    "effective-head": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6448",
+      "claimedAt": "2026-12-12T05:51:28.809Z",
+      "doneAt": "2026-12-12T05:54:31.086Z"
+    },
+    "effective-head.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:54:31.086Z"
+    },
+    "effective-head.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:54:31.086Z"
+    },
+    "effective-head.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:54:31.086Z"
+    },
+    "effective-head.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:54:31.086Z"
+    },
+    "effective-head.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:54:31.086Z"
+    },
+    "effective-head.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:54:31.086Z"
+    },
+    "effective-head.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:54:31.086Z"
+    },
+    "docs-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6448",
+      "claimedAt": "2026-12-12T05:54:32.840Z",
+      "doneAt": "2026-12-12T06:28:58.544Z"
+    },
+    "docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T06:28:58.544Z"
+    },
+    "docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T06:28:58.544Z"
+    },
+    "docs-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T06:28:58.544Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-12T06:46:48Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6448\n\n# Review — PAN-6448\n## Verdict: CHANGES REQUESTED — a hopeless head now usually times out on `slots`, so Vitest and `tsc-admitted` start it unadmitted instead of refusing (FR-8)\n\n## Context\n- Run ID: agent-pan-6448-review-2dc622fa\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6448/.pan/review/agent-pan-6448-review-2dc622fa/context.json\n- Branch / workspace: feature/pan-6448 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6448\n- PR: https://github.com/eltmon/overdeck/pull/6454\n- HEAD reviewed: 2dc622fad3b6986c28cf5a2df8809879ce617175\n- Base / prior cycle SHA: origin/main 2df3274411e (merge base); no prior review cycle\n\n## Blocking Findings\n\n### [correctness] A passed hopeless head times out with `lastWaitReason: 'slots'`, and its callers then run it without admission — `src/lib/cloister/quality-gate-admission.ts:761` (with `:805`)\n- Severity: ! (MUST)\n- Classification / requirement scope: implementation defect, in_pr_scope. The PR newly exposes it. FR-8 is an explicit requirement: \"A hopeless head keeps waiting and times out at its caller's `maxWaitMs` with the existing `QualityGateAdmissionTimeoutError` and refusal messages.\" D2 in the PRD names the same hazard: callers \"treat any error that `memoryTimeoutOf` does not recognize as 'proceed without admission' … [which] would start the 11.7 GiB run unadmitted.\"\n- Trigger and changed-code connection:\n  1. `notifyWaiting` sets `lastWaitKind = reason.kind` on every blocked poll (line 652), including the slots-full branch, which reports `{ kind: 'slots' }` for position 0 (line 805).\n  2. The timeout at line 761 throws `QualityGateAdmissionTimeoutError(maxWaitMs, lastWaitKind, lastWaitKind === 'memory' ? lastMemory : undefined)`.\n  3. Before this PR, a head past the bypass bound was \"due\" while any slot was held (`slotsHeld ||` in `queueBlock`). Waiters could pass it only when no slot was held, so at most about one slot filled, and the head's polls landed on the memory rule. Its timeout carried `'memory'`.\n  4. With this PR, a hopeless head never holds anyone (the purpose of WI-4). On a busy queue, passers fill both slots, so the head's last poll before `maxWaitMs` often hits the slots-full branch. Its timeout then carries `'slots'`.\n  5. `memoryTimeoutOf` (`src/lib/cloister/gate-admission-run.ts:94-98`) returns null unless `lastWaitReason === 'memory'`. Then:\n     - the Vitest globalSetup (`tests/vitest-cpu-admission.ts:104-108`) logs `proceeding without admission` and runs the Vitest run;\n     - `runAdmittedCommand` (`gate-admission-run.ts:198-208`), as used by `scripts/tsc-admitted.mjs` (no `failClosedOnTimeout`), proceeds unadmitted.\n     \n     Only `scripts/gate-admitted.mjs` chains fail closed on any kind. Verification gates (`validation.ts`) pass no `maxWaitMs`, so they never time out.\n- Expected / observed / impact:\n  - Expected (FR-8): the hopeless head times out with a memory reason, and its caller refuses with the existing memory refusal message (Vitest throws, the wrapper exits 75).\n  - Observed: the head times out on `slots`, and the caller starts the gate anyway.\n  - Impact: a gate whose own estimate cannot fit even alone above the hard reserve starts while two other gates hold both slots. That is the memory exhaustion the governor exists to prevent. On a busy queue, the situation this PR targets, it becomes the common outcome rather than a rare race.\n- Evidence: a runtime probe outside the repo calls `acquireQualityGateAdmission` from each tree with injected deps. Setup: slots 2, soft 12 GiB, hard 4 GiB, 12.5 GiB available, a 9 GiB head, 100 MiB waiters, a 1 s bypass bound, then three small waiters enqueued past the bound, then the clock moved past the head's `maxWaitMs`:\n  - this branch: `{\"smalls\":[\"admitted\",\"admitted\",\"pending\"],\"res\":\"head QualityGateAdmissionTimeoutError lastWaitReason=slots\"}`\n  - origin/main copy: `{\"smalls\":[\"admitted\",\"pending\",\"pending\"],\"res\":\"head QualityGateAdmissionTimeoutError lastWaitReason=memory\"}`\n  \n  The probe is `/home/eltmon/.overdeck/tmp/claude-1000/s/048333076833/scratchpad/probe/probe.mts`, run with `npx tsx probe.mts <repo-root>`. The PR's own tests assert only `toBeInstanceOf(QualityGateAdmissionTimeoutError)` and release the passer before the timeout, so they never cover full slots at timeout. Limitation: the caller step (unadmitted start) is a static trace of `memoryTimeoutOf` and its two callers; I did not reproduce it end to end.\n- Fix: make the timeout report memory for a waiter that is memory-blocked as head. For example, at line 761, use `'memory'` and `lastMemory` when `ticket.memoryBlockedSince != null && lastMemory`. Or keep slot and queue waits from overwriting a memory wait kind for the timeout once the head's own rule has failed on memory. Both options keep the error type and refusal text, which are non-goals. Add a test: a hopeless head, two passers admitted and still holding both slots when the head's `maxWaitMs` passes, asserting `lastWaitReason === 'memory'` and `lastMemory` set. A Vitest-setup or `runAdmittedCommand` test for that error would also prove the refusal path. Spec correction: FR-8 should say a memory-blocked head's timeout reports memory whatever its final poll saw.\n\n## Non-blocking Findings\n\n### [correctness] Effective head keeps a stale CPU clock after losing the role (critique round 2, left unresolved)\n- Severity: ~ (SHOULD)\n- Classification: specification gap. FR-5 and FR-7 reset only the memory clock. The PRD lists this under \"Unresolved after two critic rounds\".\n- Trigger: B becomes effective head behind hopeless A and records `cpuBlockedSince`. A then fits and is admitted on a low sample, which clears the queue marker. Pressure returns. B, now at position 0, still has its old `cpuBlockedSince`, and `cpuSince = min(ownSince, queueSince ?? ∞)` lets it bypass CPU at once when the slots empty.\n- Impact: bounded. B runs alone (`taken.size === 0`) without waiting a fresh CPU bound. A position-0 head's clock already persists across pressure gaps by design, so this widens existing behavior rather than adding a new class of harm.\n- Fix: clear `cpuBlockedSince` together with `memoryBlockedSince` when `queueBlock` blocks a waiter, and keep the queue marker.\n\n### [correctness] Full-slots polls skip the FR-7 memory clock reset (critique round 2, left unresolved)\n- Severity: ~ (SHOULD)\n- Classification: implementation gap against FR-7, also listed as unresolved in the PRD.\n- Trigger: the slots-full branch (`continue` at line 808) runs before `queueBlock`. A waiter that lost the effective-head role while the slots were full keeps its old `memoryBlockedSince` until it next polls with a free slot. If it is position 0 by then, it may be due or start alone without a fresh bypass interval.\n- Impact: bounded. The hard-reserve check and alone-only admission still apply. Waiters behind it may be held earlier than the 5-minute grace.\n\n### [correctness] Pre-existing flake: \"never runs two gates at once under sustained pressure (PAN-5588)\" — `tests/unit/lib/cloister/quality-gate-admission.test.ts:1630`\n- Severity: ? (MAY). Classification: pre-existing.\n- Evidence: 8 interleaved isolated runs each failed 1 of 8 on the branch and 1 of 8 on an `origin/main` archive copy, always at line 1630. The test injects `sampleMemory: async () => null` and uses no footprint keys, so none of this PR's changed branches run in it. CI test shards passed on this HEAD.\n\n### [requirements] Container-gate under-count delays a head (accepted spec trade-off)\n- Severity: ? (MAY). Classification: specification decision (FR-3, NFR-3, D4), implemented as written and pinned by the container-owner test. No action requested.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/lib/cloister/quality-gate-admission.ts | Reviewed: changed regions, the whole admission loop (lines 755–960), `setMemoryBlocked`, `markCpuBlocked`, `notifyWaiting`, the timeout throw, `readPollMemory`, `fitsAlone`, `queueBlock`. |\n| src/lib/cloister/quality-gate-cpu.ts | Reviewed: verbatim move of the sampler, with a local `delay`. No other importer of the moved names exists and there is no re-export. |\n| src/lib/cloister/quality-gate-memory.ts | Reviewed: the new helpers. Reservations equal the removed `sumReservations` for every owner shape. |\n| tests/vitest-cpu-admission.ts | Reviewed: the cap is removed and the `suite` cases are kept. Its timeout catch (lines 104–108) was traced for the blocker. |\n| tests/unit/lib/cloister/quality-gate-admission.test.ts | Reviewed: import-only change for the sampler tests; the new PAN-6448 cases match AC 10–21. None covers full slots at the hopeless head's timeout. |\n| tests/unit/lib/cloister/quality-gate-memory.test.ts | Reviewed: matches AC 7–9. |\n| tests/unit/vitest-cpu-admission.test.ts | Reviewed: the 17-file and missing-path cases. |\n| docs/PIPELINE-GATES.md, configuration/memory-governor.mdx, CLAUDE.md, changelog.d/pan-6448.md | Reviewed: accurate to the code. |\n| .pan/drafts/*, .pan/specs/*, .pan/continues/* | Planning artifacts, not runtime. Read FR/NFR/D sections and both critiques. |\n| Unchanged callers traced | `gate-admission-run.ts` (`memoryTimeoutOf`, `runAdmittedCommand`), `scripts/gate-admitted.mjs`, `scripts/tsc-admitted.mjs`, `validation.ts` admission call, `gate-starvation.ts` and the starvation service. |\n\n### Dimensions\n- **Correctness:** `queueBlock` and the effective-head logic are sound for admission ordering. Only one effective head can exist. `fitsAloneOnceDrained ≥ fitsAlone`, so a hopeless head never starts alone on the same reading. Legacy peers end the chain (D7). The CPU marker clear matches FR-5. Blocker: the timeout reason, above. Advisories: two clock-reset gaps.\n- **Security:** no new trust boundary, input or file format; the ticket and owner format is unchanged. Not applicable beyond that.\n- **Performance:** one tree-RSS read per live owner per poll, bounded by the slot count (NFR-2). No new process spawns. The FR-1 premise holds: `maxWorkers: 4` in `vitest.config.ts` and the frontend config, and the estimate is the max of the last 5 peaks (D1 hazard accepted).\n- **Requirements/UX:** see the AC matrix. FR-8 is unmet in the full-slots timeout case. The non-goals hold: no early refusal, no ticket format change, untouched modules, reserves, bounds and allowlist, and no re-export.\n\n### Acceptance criteria\n| # | Criterion (abridged) | Result | Evidence |\n| --- | --- | --- | --- |\n| 1–3 | Vitest files shape at any count; `suite` cases; cap removed | met | vitest-cpu-admission tests passed; grep empty |\n| 4 | sampler exports moved | met | diff + grep |\n| 5 | admission tests pass; sampler tests differ only by import | met, with caveat | 79/80 in my run; the 1 failure is the pre-existing PAN-5588 flake; CI shards pass |\n| 6, 13 | line count < 982 and ≤ 1000; typecheck; allowlist unchanged | met | `wc -l` = 963; `verification.passed` for 2dc622fa; CI `build (22)` pass; allowlist diff empty |\n| 7–9 | drain helpers | met | memory tests passed |\n| 10–11, 14 | hopeless head passable; fitting-after-drain head held; container owner | met | new tests passed |\n| 12 | no `slotsHeld`/`sumReservations`; pre-existing tests pass | met, with caveat | grep empty; gate-starvation tests passed; same flake caveat as AC 5 |\n| 15–18, 21 | effective head memory and CPU clocks, clock clear, legacy peer, marker cleanup | met | new tests assert the pending head, the cleared clock, the legacy FIFO and marker deletion |\n| 19 | `position === 0` occurrences | met | lines 805, 817, 931 |\n| 20 | existing PAN-5588 keep-marker test unchanged | met | passed with no diff |\n| 22–24 | docs, CLAUDE.md, changelog, `lint:docs` | met | `npm run lint:docs` passed |\n| FR-8 (not an AC row) | hopeless head times out with the existing error and refusal | **unmet** | probe: `lastWaitReason=slots` with full slots; the callers proceed unadmitted |\n\n## Verification\n- `npx vitest run` on quality-gate-admission, quality-gate-memory, vitest-cpu-admission and gate-starvation tests: 169 passed, 1 failed (the pre-existing PAN-5588 flake).\n- Flake comparison: 8 interleaved isolated runs on each tree; 1 of 8 failed on each.\n- Timeout-reason probe (outside the repo, deps injected), branch vs origin/main: `slots` vs `memory` (output above).\n- `npm run lint:docs`: passed.\n- Pipeline journal: `verification.passed` for head 2dc622fa.\n- CI on PR #6454 at 2dc622fa: test-shard 1–4/4, build (22), lint, lint-group core/effect/state/skills, integrations, clean install + smoke, flake lane, bare-host-macos and bare-host-changes all pass. `lint-group (effect)` covers `lint:effect-diagnostics`. `test-e2e` and `bare-host-linux` were still pending.\n- Not run: the full suite (per role) and a local `npm run typecheck` (covered by the gate and CI).\n\n## Scope Note\nPlanning flagged two critique-round-2 findings as unresolved, and they shipped unchanged (the advisories above). The work agent's own memory notes this timeout hazard (\"hopeless head timing out on 'slots' can bypass memory admission checks\"), but it was not fixed or tested before review.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6448/.pan/review/agent-pan-6448-review-2dc622fa/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6448 -m \"Fixed review issues\"`"
+    }
+  ]
+}

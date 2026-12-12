@@ -15,12 +15,15 @@ import {
   DEFAULT_GATE_FOOTPRINT_BYTES,
   evaluateMemoryHeadroom,
   fitsAloneAboveHardReserve,
+  fitsAloneOnceDrained,
   footprintStoreDir,
+  ownerDrainableBytes,
   ownerReservationBytes,
   readGateFootprintEstimate,
   recordGateFootprintPeak,
   resolveGateReserveBytes,
   resolveSoftReserveBytes,
+  sumOwnerMemory,
 } from '../../../../src/lib/cloister/quality-gate-memory.js'
 
 const GiB = 1024 ** 3
@@ -160,6 +163,60 @@ describe('ownerReservationBytes (PAN-5248)', () => {
 
   it('reserves 0 for an old-version owner without a footprint', () => {
     expect(ownerReservationBytes({}, null)).toBe(0)
+  })
+})
+
+describe('ownerDrainableBytes (PAN-6448)', () => {
+  it('counts a plain owner\'s tree RSS', () => {
+    expect(ownerDrainableBytes({ pid: 1, footprintBytes: 4 * GiB, rssBaselineBytes: 1 * GiB }, 2 * GiB)).toBe(2 * GiB)
+  })
+
+  it('counts 0 for a fullReservation owner, even with a footprint and a tree read', () => {
+    expect(ownerDrainableBytes({ pid: 1, footprintBytes: 3 * GiB, fullReservation: true }, 2 * GiB)).toBe(0)
+  })
+
+  it('counts 0 when the tree cannot be read, whatever the footprint', () => {
+    expect(ownerDrainableBytes({ pid: 1, footprintBytes: 3 * GiB }, null)).toBe(0)
+    expect(ownerDrainableBytes({ pid: 1 }, null)).toBe(0)
+  })
+})
+
+describe('sumOwnerMemory (PAN-6448)', () => {
+  it('reserves unallocated footprint and drains observed tree RSS', async () => {
+    const read = vi.fn(async () => 2 * GiB)
+    await expect(sumOwnerMemory([{ pid: 7, footprintBytes: 4 * GiB, rssBaselineBytes: 1 * GiB }], read))
+      .resolves.toEqual({ reservationsBytes: 3 * GiB, drainableBytes: 2 * GiB })
+    expect(read).toHaveBeenCalledWith(7)
+  })
+
+  it('reserves a fullReservation owner\'s whole footprint, drains 0, and never reads its tree', async () => {
+    const read = vi.fn(async () => 2 * GiB)
+    await expect(sumOwnerMemory([{ pid: 8, footprintBytes: 3 * GiB, fullReservation: true }], read))
+      .resolves.toEqual({ reservationsBytes: 3 * GiB, drainableBytes: 0 })
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('reserves the whole footprint and drains 0 when the tree read rejects', async () => {
+    const read = vi.fn(async (): Promise<number | null> => { throw new Error('gone') })
+    await expect(sumOwnerMemory([{ pid: 9, footprintBytes: 3 * GiB, rssBaselineBytes: 1 * GiB }], read))
+      .resolves.toEqual({ reservationsBytes: 3 * GiB, drainableBytes: 0 })
+  })
+
+  it('reserves 0 for an owner without a footprint and drains its tree RSS', async () => {
+    const read = vi.fn(async () => 1.5 * GiB)
+    await expect(sumOwnerMemory([{ pid: 10 }], read)).resolves.toEqual({ reservationsBytes: 0, drainableBytes: 1.5 * GiB })
+  })
+})
+
+describe('fitsAloneOnceDrained (PAN-6448)', () => {
+  const base = { memAvailableBytes: 12.5 * GiB, memTotalBytes: 64 * GiB, hardReserveBytes: 4 * GiB, estimateBytes: 9 * GiB }
+
+  it('does not fit when the held slots would give back too little', () => {
+    expect(fitsAloneOnceDrained({ ...base, drainableBytes: 0.1 * GiB })).toBe(false)
+  })
+
+  it('fits once the held slots give back enough', () => {
+    expect(fitsAloneOnceDrained({ ...base, drainableBytes: 2 * GiB })).toBe(true)
   })
 })
 

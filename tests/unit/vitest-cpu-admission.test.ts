@@ -121,7 +121,7 @@ describe('Vitest CPU admission', () => {
     }
   })
 
-  it('keys a run by its shape: only a few existing files is a files run (PAN-5285)', () => {
+  it('keys a run by its shape: any list of existing files is a files run (PAN-5285, PAN-6448)', () => {
     const top = mkdtempSync(join(tmpdir(), 'pan-5285-vitest-shape-'))
     try {
       mkdirSync(join(top, '.git'))
@@ -131,9 +131,25 @@ describe('Vitest CPU admission', () => {
       expect(vitestRunShape(top, undefined)).toBe('suite')
       expect(vitestRunShape(top, [])).toBe('suite')
       expect(vitestRunShape(top, ['tests/unit'])).toBe('suite')
-      expect(vitestRunShape(top, names)).toBe('suite')
+      expect(vitestRunShape(top, names)).toBe('files')
       expect(vitestRunShape(top, names.slice(0, 2))).toBe('files')
       expect(vitestFootprintKey(top, [names[0]!])).toBe('vitest:.:files')
+    } finally {
+      rmSync(top, { recursive: true, force: true })
+    }
+  })
+
+  it('a 17-file run is a files run and keys as vitest:.:files (PAN-6448)', () => {
+    const top = mkdtempSync(join(tmpdir(), 'pan-6448-vitest-shape-'))
+    try {
+      mkdirSync(join(top, '.git'))
+      mkdirSync(join(top, 'tests', 'unit'), { recursive: true })
+      const names = Array.from({ length: 17 }, (_, i) => `tests/unit/t${i}.test.ts`)
+      for (const name of names) writeFileSync(join(top, name), '')
+      expect(vitestRunShape(top, names)).toBe('files')
+      expect(vitestFootprintKey(top, names)).toBe('vitest:.:files')
+      // One filter that names no existing file may be a substring pattern, so the run stays a suite.
+      expect(vitestRunShape(top, [...names, 'tests/unit/missing.test.ts'])).toBe('suite')
     } finally {
       rmSync(top, { recursive: true, force: true })
     }

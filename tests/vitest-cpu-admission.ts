@@ -26,8 +26,6 @@ import {
 import { startPeakRssSampler, type PeakRssSampler } from '../src/lib/system-health/process-tree-rss.js'
 
 const MAX_WAIT_MS = 30 * 60_000
-/** PAN-5285: more file filters than this is a suite-sized run (the frontend subset passes hundreds). */
-const FILES_SHAPE_MAX_FILTERS = 10
 
 export interface VitestCpuAdmissionDeps {
   env?: NodeJS.ProcessEnv
@@ -48,13 +46,15 @@ function isFile(path: string): boolean {
 }
 
 /**
- * PAN-5285: `files` only when every filter names an existing file (a
- * `<file>:<line>` location counts) and there are at most a few of them. Vitest matches filters as path substrings, so a
- * directory, a pattern such as `.test.ts` or `admission`, no filters, or a
- * long list may select a suite-sized run, and those count as `suite`.
+ * PAN-5285, PAN-6448: `files` when every filter names an existing file (a
+ * `<file>:<line>` location counts), at any count: `maxWorkers` bounds how many
+ * files run at once, so a long list of named files peaks like a short one.
+ * Vitest matches filters as path substrings, so a directory, a pattern such
+ * as `.test.ts` or `admission`, or no filters may select a suite-sized run,
+ * and those count as `suite`.
  */
 export function vitestRunShape(cwd: string, filters: readonly string[] | undefined): 'suite' | 'files' {
-  if (!filters?.length || filters.length > FILES_SHAPE_MAX_FILTERS) return 'suite'
+  if (!filters?.length) return 'suite'
   return filters.every((filter) => isFileFilter(cwd, filter)) ? 'files' : 'suite'
 }
 
