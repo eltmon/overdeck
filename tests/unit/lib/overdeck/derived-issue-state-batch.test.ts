@@ -365,6 +365,23 @@ describe('the cached feature-branch map', () => {
     expect(git.calls.filter(isLegacyListing)).toHaveLength(2);
   });
 
+  it('answers a deterministic exact failure with the empty map and no legacy listing (PAN-6185)', async () => {
+    git.handler = (args) => (isExactListing(args) ? { fail: 'deterministic' } : null);
+    let clock = 1_000;
+    const now = () => clock;
+
+    const first = await readFeatureBranchesCached(projectPath, now);
+    expect(first.size).toBe(0);
+    expect(git.calls.filter(isExactListing)).toHaveLength(1);
+    expect(git.calls.filter(isLegacyListing)).toHaveLength(0);
+
+    // Cached for the full TTL, past the transient-retry floor.
+    clock += FEATURE_BRANCH_TRANSIENT_RETRY_MS;
+    await readFeatureBranchesCached(projectPath, now);
+    expect(git.calls.filter(isExactListing)).toHaveLength(1);
+    expect(git.calls.filter(isLegacyListing)).toHaveLength(0);
+  });
+
   it('serves the last good map through a transient exact failure, then re-lists after the retry floor (PAN-6174, branch-map-failure-caching.ac2)', async () => {
     const scenario = gitListings({ 'feature/pan-1': { local: sha('a'), remote: sha('a'), ahead: 3 } });
     git.handler = scenario;
