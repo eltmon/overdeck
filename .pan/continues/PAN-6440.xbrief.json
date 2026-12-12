@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6440",
   "created": "2026-12-12T11:03:48.058Z",
-  "updated": "2026-12-12T11:50:12.713Z",
+  "updated": "2026-12-12T11:50:16.484Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -338,6 +338,11 @@
     "subagent-poller-dedup.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T11:50:12.713Z"
+    },
+    "background-poller-dedup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6440",
+      "claimedAt": "2026-12-12T11:50:16.484Z"
     }
   }
 }
