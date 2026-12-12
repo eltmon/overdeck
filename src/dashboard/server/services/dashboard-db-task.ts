@@ -59,6 +59,7 @@ export type DashboardDbOperation =
   | 'unshareArtifactBySlug'
   | 'parseTranscriptSnapshot'
   | 'costReconcileSweep'
+  | 'reclassifyUnknownCostEvents'
   | 'searchConversationBm25'
   | 'searchConversationVector'
   | 'filterLiveConversationSessions'
@@ -129,6 +130,7 @@ const COALESCED_OPERATIONS = new Set<DashboardDbOperation>([
   'embedSessions',
   'searchSessionsSemantic',
   'parseTranscriptSnapshot',
+  'reclassifyUnknownCostEvents',
 ]);
 
 const workers: Record<WorkerLane, Worker | null> = {
@@ -252,7 +254,8 @@ export function workerLane(operation: DashboardDbOperation): WorkerLane {
   if (isPollingSnapshot(operation)) return 'poll';
   if (operation === 'searchSessionsSemantic') return 'semantic';
   if (operation === 'parseTranscriptSnapshot') return 'parse';
-  if (operation === 'costReconcileSweep') return 'long';
+  // PAN-6436: the UNKNOWN cost backfill writes in one BEGIN IMMEDIATE; keep it off the main thread.
+  if (operation === 'costReconcileSweep' || operation === 'reclassifyUnknownCostEvents') return 'long';
   // PAN-5850: index-upgrade batches are bulk scans; keep them off the search lanes.
   if (operation === 'upgradeConversationSearchIndex') return 'long';
   // PAN-5447: palette chunk search. The vector scan cannot be stopped once
@@ -415,6 +418,10 @@ async function executeInline(
       return (payload as { source: 'codex' | 'pi' }).source === 'pi'
         ? collectPiCostEvents({ ...(payload as { maxEvents?: number }), onBatch: async batch => onProgress?.(batch) })
         : collectCodexCostEvents({ ...(payload as { maxEvents?: number }), onBatch: async batch => onProgress?.(batch) });
+    case 'reclassifyUnknownCostEvents': {
+      const { reclassifyUnknownCostEvents } = await import('../../../lib/costs/attribution.js');
+      return reclassifyUnknownCostEvents();
+    }
     case 'searchConversationBm25': {
       const { searchConversationBm25Job } = await import('../../../lib/conversation-search/chunk-search-jobs.js');
       return searchConversationBm25Job(payload as Parameters<typeof searchConversationBm25Job>[0]);

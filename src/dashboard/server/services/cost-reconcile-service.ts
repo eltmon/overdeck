@@ -3,7 +3,6 @@
  * long DB worker lane. The main thread records returned events through the cost
  * write door and persists exact path/mtime/size skip verdicts for later sweeps.
  */
-import { reclassifyUnknownCostEvents } from '../../../lib/costs/attribution.js';
 import {
   recordCollectedCostEvents,
   recordOverdeckCostEvents,
@@ -57,7 +56,8 @@ async function runCostReconcileOnce(reason: 'startup' | 'interval'): Promise<voi
         console.warn(`[cost-reconciler] ${err.path}: ${err.error}`);
       }
     }
-    const backfillResult = reclassifyUnknownCostEvents();
+    // PAN-6436: off the main thread, on the 'long' DB worker lane.
+    const backfillResult = await runDashboardDbJob<{ updated: number }>('reclassifyUnknownCostEvents');
     if (backfillResult.updated > 0) {
       console.log(`[cost-reconciler] ${reason} UNKNOWN backfill: ${backfillResult.updated} updated`);
     }
