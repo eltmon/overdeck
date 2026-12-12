@@ -4,17 +4,17 @@
     "created": "2026-12-12T08:24:11Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6443: CLI startup latency: cut pan --version from 1.8s to <150ms and pan --help from 6.8s to <300ms",
-    "updated": "2026-12-12T08:40:56.582Z"
+    "updated": "2026-12-12T08:42:15.073Z"
   },
   "plan": {
     "id": "pan-6443",
     "title": "CLI startup latency: cut pan --version from 1.8s to <150ms and pan --help from 6.8s to <300ms",
-    "status": "proposed",
+    "status": "running",
     "uid": "2ec48220-b6a2-4f6b-884b-d462b3b5d541",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T08:24:11Z",
-    "updated": "2026-12-12T08:40:56.582Z",
+    "updated": "2026-12-12T08:42:15.073Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6443",
@@ -1005,5 +1005,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
