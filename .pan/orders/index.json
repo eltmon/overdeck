@@ -58,5 +58,11 @@
     "name": "Wiki and viewer (PAN-6387 set)",
     "status": "complete",
     "updatedAt": "2026-12-11T03:54:54.106Z"
+  },
+  {
+    "id": "2026-12-12-performance-overhaul-and-antigravity-sign-in",
+    "name": "Performance overhaul and Antigravity sign-in",
+    "status": "draft",
+    "updatedAt": "2026-12-12T02:46:38.349Z"
   }
 ]

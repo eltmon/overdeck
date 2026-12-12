@@ -1,0 +1,12 @@
+{
+  "id": "2026-12-12-performance-overhaul-and-antigravity-sign-in",
+  "name": "Performance overhaul and Antigravity sign-in",
+  "status": "draft",
+  "settings": {
+    "laneAConcurrency": 1,
+    "posture": "open"
+  },
+  "items": [],
+  "createdAt": "2026-12-12T02:46:38.349Z",
+  "updatedAt": "2026-12-12T02:46:38.349Z"
+}
