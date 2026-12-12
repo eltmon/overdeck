@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ModelPicker, loadStoredModel, onKnownModelsSync } from '../ModelPicker';
+import { ModelPicker, loadStoredModel, onKnownModelsSync, type Harness } from '../ModelPicker';
 import { HARNESS_OPTIONS } from '../../shared/ModelPicker/ModelPicker';
 import { applyDefaultConversationModel } from '../defaultConversationModel';
 
@@ -346,6 +346,26 @@ describe('chat ModelPicker Antigravity rows (PAN-5587)', () => {
     await user.click(antigravityRow!);
 
     expect(onComboChange).toHaveBeenCalledWith('gemini-4-argon', ['low', 'medium', 'high'], 'antigravity');
+  });
+
+  it('keeps an Antigravity row pick when the picker follows the provider default harness', async () => {
+    const user = userEvent.setup();
+    let harness: Harness = 'claude-code';
+    let value = 'claude-sonnet-4-6';
+    const onHarnessChange = vi.fn((next: Harness) => { harness = next; });
+    const onChange = vi.fn((next: string) => { value = next; });
+    const view = render(<ModelPicker value={value} onChange={onChange} harness={harness} onHarnessChange={onHarnessChange} followProviderDefault />);
+
+    await user.click(screen.getByRole('button', { name: /Claude Sonnet 4\.6/i }));
+    const argonRows = await screen.findAllByRole('button', { name: /Gemini 4 Argon/i });
+    await user.click(argonRows.find((row) => /— Antigravity/.test(row.textContent ?? ''))!);
+    expect(harness).toBe('antigravity');
+
+    view.rerender(<ModelPicker value={value} onChange={onChange} harness={harness} onHarnessChange={onHarnessChange} followProviderDefault />);
+
+    expect(await screen.findByTitle('Antigravity harness active')).toBeInTheDocument();
+    expect(onHarnessChange).not.toHaveBeenCalledWith('ohmypi');
+    expect(harness).toBe('antigravity');
   });
 
   it('labels a live Antigravity conversation with the Antigravity row, not the Google default harness', async () => {
