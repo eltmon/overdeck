@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6442",
   "created": "2026-12-12T16:03:41.096Z",
-  "updated": "2026-12-12T16:30:28.453Z",
+  "updated": "2026-12-12T16:30:35.447Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,11 @@
     "cost-writer-collector-wiring.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T16:30:28.453Z"
+    },
+    "ohmypi-skip-cache": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:30:35.447Z"
     }
   }
 }
