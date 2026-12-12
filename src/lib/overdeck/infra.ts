@@ -32,7 +32,7 @@ import { toCostArchiveEvent } from './cost-archive-event.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
 import { ensureCostSessionRollup } from './cost-session-rollup.js';
 import { OVERDECK_PERFORMANCE_INDEX_DDL } from './performance-indexes.js';
-import { archiveKey, loadCostArchiveKeys } from './cost-archive-keys.js';
+import { archiveKey, costArchiveKeyIndexPath, createCostArchiveKeyIndex, type CostArchiveKeyIndex } from './cost-archive-keys.js';
 import { getOverdeckDatabasePath, OVERDECK_MIGRATION_PATH } from './paths.js';
 
 export const overdeckEvents = sqliteTable('events', {
@@ -664,7 +664,7 @@ function getOverdeckDatabaseReadOnlySync(dbPath: string): SqliteDatabase {
   return db;
 }
 
-/** Test seam: no production caller; tests use it to set up or observe module state (PAN-3958 CH-8). */
+/** Closes this process's overdeck.db handles: the DB worker's idle shutdown (PAN-6437) and tests (PAN-3958 CH-8). */
 export function closeOverdeckDatabase(): void {
   overdeckDbSync?.db.close();
   overdeckDbSync = null;
@@ -913,35 +913,37 @@ function costArchivePath(): string {
 export const CostArchiveLive = Layer.succeed(
   CostArchive,
   CostArchive.of((() => {
-    let seen: Set<string> | null = null;
-
-    const loadSeen = () => {
-      if (seen) return seen;
-      // Cache only after the scan returns, so a failed read is retried
-      // instead of caching an empty set that would let duplicates through.
-      const loaded = loadCostArchiveKeys(costArchivePath());
-      seen = loaded;
-      return loaded;
+    // PAN-6437: dedup reads an on-disk key index derived from the archive, never an in-memory set of every key.
+    let opened: { path: string; index: CostArchiveKeyIndex } | null = null;
+    const keyIndex = (path: string): CostArchiveKeyIndex => {
+      if (opened?.path === path) return opened.index;
+      opened?.index.close();
+      opened = null;
+      // A failed open throws and leaves `opened` null, so the next call retries.
+      const index = createCostArchiveKeyIndex(costArchiveKeyIndexPath(path));
+      opened = { path, index };
+      return index;
     };
 
     const appendMany = (events: ReadonlyArray<unknown>) => Effect.sync(() => {
-      const archiveSeen = loadSeen();
+      const path = costArchivePath();
+      const index = keyIndex(path);
+      index.sync(path);
       const lines: string[] = [];
       const keys: string[] = [];
       const batchKeys = new Set<string>();
       for (const event of events) {
         const normalized = toCostArchiveEvent(event as Record<string, unknown>);
         const key = archiveKey(normalized);
-        if (key && (archiveSeen.has(key) || batchKeys.has(key))) continue;
+        if (key && (batchKeys.has(key) || index.has(key))) continue;
         if (key) { batchKeys.add(key); keys.push(key); }
         lines.push(JSON.stringify(normalized));
       }
       if (lines.length === 0) return;
-      const path = costArchivePath();
       mkdirSync(dirname(path), { recursive: true });
-      // appendFileSync creates a missing file; keys join the seen set only after the write succeeds.
+      // appendFileSync creates a missing file; keys enter the index only after the write succeeds.
       appendFileSync(path, `${lines.join('\n')}\n`, 'utf8');
-      for (const key of keys) archiveSeen.add(key);
+      index.recordAppended(path, keys);
     });
 
     return { append: (event) => appendMany([event]), appendMany };

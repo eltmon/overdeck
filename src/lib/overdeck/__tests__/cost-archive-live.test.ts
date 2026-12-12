@@ -1,5 +1,6 @@
 /**
- * CostArchiveLive.loadSeen streaming regression (PAN-6090).
+ * CostArchiveLive dedup through the on-disk archive key index (PAN-6437),
+ * and the streaming regression it keeps (PAN-6090).
  *
  * node:fs's readFileSync is mocked to throw on the cost log so a
  * regression back to readFileSync fails loudly instead of silently
@@ -50,7 +51,7 @@ function makeRequestEvent(requestId: string) {
   };
 }
 
-describe('CostArchiveLive.loadSeen (PAN-6090)', () => {
+describe('CostArchiveLive archive key index (PAN-6090, PAN-6437)', () => {
   let originalOverdeckHome: string | undefined;
   let home: string;
 
@@ -174,5 +175,41 @@ describe('CostArchiveLive.loadSeen (PAN-6090)', () => {
     expect(lines).toHaveLength(1);
     expect((JSON.parse(lines[0]!) as { requestId: string }).requestId).toBe('req-new');
     expect(costLogAppends).toHaveLength(1);
+  });
+
+  function requestLines(content: string, requestId: string): number {
+    return content.split('\n').filter(Boolean).filter((line) => (JSON.parse(line) as { requestId: string }).requestId === requestId).length;
+  }
+
+  it('a second process-level layer instance dedups against keys a first instance appended (PAN-6437)', async () => {
+    await appendViaArchive(makeRequestEvent('req-shared'));
+    vi.resetModules();
+
+    await appendViaArchive(makeRequestEvent('req-shared'));
+
+    expect(requestLines(await readLog(), 'req-shared')).toBe(1);
+    expect(costLogAppends).toHaveLength(1);
+  });
+
+  it('an event appended by an outside writer between appends is still deduped (PAN-6437)', async () => {
+    await appendViaArchive(makeRequestEvent('req-a'));
+    const realFs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    realFs.appendFileSync(logPath(), `${JSON.stringify(makeRequestEvent('req-b'))}\n`);
+
+    await appendViaArchive(makeRequestEvent('req-b'));
+
+    const content = await readLog();
+    expect(requestLines(content, 'req-a')).toBe(1);
+    expect(requestLines(content, 'req-b')).toBe(1);
+  });
+
+  it('an event is archived again after events.jsonl is deleted between appends (PAN-6437)', async () => {
+    await appendViaArchive(makeRequestEvent('req-a'));
+    rmSync(logPath());
+
+    await appendViaArchive(makeRequestEvent('req-a'));
+
+    expect(requestLines(await readLog(), 'req-a')).toBe(1);
+    expect(costLogAppends).toHaveLength(2);
   });
 });
