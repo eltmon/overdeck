@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T20:34:44Z · model: claude-opus-5-5 · open: 806_
+_Last sequenced: 2026-12-12T21:05:12Z · model: claude-opus-5-5 · open: 805_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -75,7 +75,6 @@ _Last sequenced: 2026-12-12T20:34:44Z · model: claude-opus-5-5 · open: 806_
 | 16 | PAN-6283 | M | high | ok |  |  | MCP OAuth approval card binds nothing about the requester; one click gives a LAN caller an operate token. Require code entry. |
 | 16 | PAN-6284 | S | high | ok |  |  | Isolated agent can commit .claude/settings.json into a forwarded --cwd subdir; deny **/.claude writes, no pre-trust of subdirs. |
 | 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
-| 16 | PAN-6441 | L | high | ok |  |  | Deacon reap patrol takes 141 s against a 60 s interval; batch liveAgentInventory, share tick snapshots, fix the tmux guard. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -1094,10 +1093,6 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 
 New follow-up from #6314: the confirmation step is already live, and if Android blocks the gestureless external-scheme hand-off then native app sign-in is broken today, so it ranks with the top security follow-ups despite being a one-off verification.
 
-### PAN-6441 (rank 16)
-
-New substrate-improvement issue ranked at the top of the performance band: an overrunning Deacon patrol (141 s per 60 s tick, ~2,200 forks a minute) directly delays reaping and pipeline supervision, and the body gives measured causes and checkable acceptance criteria. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.
-
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -1134,6 +1129,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 
 New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
 
+### PAN-5972 (rank 19)
+
+PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1141,10 +1140,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T20:34:44Z",
+  "generatedAt": "2026-12-12T21:05:12Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 806,
+  "openCount": 805,
   "nodes": [
     {
       "issue": "PAN-6468",
@@ -2053,19 +2052,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "dependsOn": [],
       "why": "Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now.",
       "rationale": "New follow-up from #6314: the confirmation step is already live, and if Android blocks the gestureless external-scheme hand-off then native app sign-in is broken today, so it ranks with the top security follow-ups despite being a one-off verification.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6441",
-      "rank": 16,
-      "size": "L",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Deacon reap patrol takes 141 s against a 60 s interval; batch liveAgentInventory, share tick snapshots, fix the tmux guard.",
-      "rationale": "New substrate-improvement issue ranked at the top of the performance band: an overrunning Deacon patrol (141 s per 60 s tick, ~2,200 forks a minute) directly delays reaping and pipeline supervision, and the body gives measured causes and checkable acceptance criteria. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.",
       "gate": "auto",
       "planning": "auto"
     },
