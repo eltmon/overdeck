@@ -4,17 +4,17 @@
     "created": "2026-12-12T01:05:54Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6434: Antigravity harness: Google sign-in mode so agents run on the Google AI plan quota",
-    "updated": "2026-12-12T01:21:54.628Z"
+    "updated": "2026-12-12T01:24:17.920Z"
   },
   "plan": {
     "id": "pan-6434",
     "title": "Antigravity harness: Google sign-in mode so agents run on the Google AI plan quota",
-    "status": "proposed",
+    "status": "running",
     "uid": "9d36042a-252c-4684-bde1-b59e4bcd6664",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T01:05:54Z",
-    "updated": "2026-12-12T01:21:54.628Z",
+    "updated": "2026-12-12T01:24:17.920Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6434",
@@ -1265,5 +1265,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
