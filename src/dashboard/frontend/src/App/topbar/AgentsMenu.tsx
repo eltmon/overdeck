@@ -12,8 +12,11 @@
 // This is aggregate chrome (docs/DASHBOARD-ARCHITECTURE.md "Render discipline
 // (PAN-4560)"): it subscribes to whole slices because it shows a cross-issue
 // total, so it must stay a leaf and never move into AppChrome or App.
+// PAN-6446: while closed it subscribes only to useAgentsWorking(); the shared
+// tick, the agent and issue slices, both queries and the row derivation live
+// in AgentsMenuPopover, mounted only while the menu is open.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
 
@@ -75,51 +78,10 @@ function timestamp(iso: string | undefined): number {
 }
 
 export function AgentsMenu() {
-  // PAN-6445: the row times advance on the shared 5 s tick, not on App re-renders.
-  const tick = useSharedTick();
   const working = useAgentsWorking();
-  const agentsById = useDashboardStore((s) => s.agentsById) as unknown as Record<string, Agent | undefined>;
-  const issues = useDashboardStore(selectIssues) as unknown as Issue[];
-  // Same key and interval as useAgentsWorking, so the fetch is shared.
-  const { data: conversations } = useQuery({
-    queryKey: ['conversations'],
-    queryFn: fetchConversations,
-    refetchInterval: 10000,
-  });
-  const { data: projects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects });
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-
-  const menuRows = useMemo<MenuRow[]>(() => {
-    const projectName = new Map((Array.isArray(projects) ? projects : []).map((p) => [p.key, p.name || p.key]));
-    const conversationByName = new Map(
-      (Array.isArray(conversations) ? conversations : []).map((c: Conversation) => [c.name, c]),
-    );
-    const issueTitle = new Map(issues.map((issue) => [issue.identifier.toUpperCase(), issue.title]));
-
-    return working.rows
-      .map((row): MenuRow => {
-        let title: string;
-        let model: string | null | undefined;
-        let activityAt: string | undefined;
-        if (row.kind === 'conversation') {
-          const conv = conversationByName.get(row.id);
-          title = row.label;
-          model = conv?.model;
-          activityAt = conv?.lastActivityAt ?? conv?.createdAt;
-        } else {
-          const agent = agentsById[row.id];
-          title = formatIssueRef(row.issueId, row.issueId ? issueTitle.get(row.issueId.toUpperCase()) : undefined) ?? row.id;
-          model = agent?.model;
-          activityAt = agent?.lastActivity ?? agent?.startedAt;
-        }
-        const project = row.projectKey ? projectName.get(row.projectKey) ?? row.projectKey : undefined;
-        const subLine = [project, ROLE_WORDS[row.role], model || undefined].filter(Boolean).join(' · ');
-        return { row, title, subLine, activityAt };
-      })
-      .sort((a, b) => timestamp(b.activityAt) - timestamp(a.activityAt));
-  }, [working.rows, agentsById, issues, conversations, projects]);
 
   useEffect(() => {
     if (!open) return;
@@ -138,7 +100,6 @@ export function AgentsMenu() {
   }, [open]);
 
   const count = working.count;
-  const now = tick.getTime();
 
   return (
     <div ref={wrapRef} className="relative">
@@ -162,75 +123,128 @@ export function AgentsMenu() {
         <ChevronDown className="h-3.5 w-3.5 text-muted-foreground max-sm:hidden" aria-hidden="true" />
       </button>
       {open && (
-        <MenuSurface
-          aria-label="Agents working"
-          data-testid="agents-menu"
-          onClose={() => setOpen(false)}
-          returnFocusRef={triggerRef}
-          className="absolute right-0 top-full z-50 mt-1.5 w-[340px]"
-        >
-          <div className="eyebrow px-2 pb-1 pt-1.5">Working now</div>
-          {menuRows.length === 0 ? (
-            <div className="px-3 py-1.5 text-xs text-muted-foreground">Nothing is running.</div>
-          ) : (
-            menuRows.map(({ row, title, subLine, activityAt }) => (
-              <MenuItemButton
-                key={row.key}
-                data-testid="agents-menu-row"
-                onClick={() => {
-                  setOpen(false);
-                  openRow(row);
-                }}
-              >
-                <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-state-live" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{title}</span>
-                  {subLine && <span className="block truncate text-[11.5px] text-muted-foreground">{subLine}</span>}
-                </span>
-                <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">
-                  {activityAt ? relativeTime(activityAt, now) : ''}
-                </span>
-              </MenuItemButton>
-            ))
-          )}
-          <MenuSeparator />
-          <MenuItemButton
-            onClick={() => {
-              setOpen(false);
-              navigateToAgentsPage();
-            }}
-          >
-            Open the Agents page
-          </MenuItemButton>
-          <MenuItemButton
-            destructive
-            disabled={count === 0}
-            title={count === 0 ? 'No agents are working' : undefined}
-            onClick={() => {
-              setOpen(false);
-              triggerEmergencyStop();
-            }}
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block">Stop all agents…</span>
-              <span className="block text-[11.5px] text-muted-foreground">Kills every agent now. Work in progress is cut off.</span>
-            </span>
-          </MenuItemButton>
-          <MenuItemButton
-            onClick={() => {
-              setOpen(false);
-              triggerShutdownDialog();
-            }}
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block">Shut down Overdeck…</span>
-              <span className="block text-[11.5px] text-muted-foreground">
-                Lets each agent finish its current step, then stops everything. Safe to reboot after.
-              </span>
-            </span>
-          </MenuItemButton>
-        </MenuSurface>
+        <AgentsMenuPopover rows={working.rows} count={count} onClose={() => setOpen(false)} triggerRef={triggerRef} />
       )}
     </div>
+  );
+}
+
+function AgentsMenuPopover({ rows, count, onClose, triggerRef }: {
+  rows: WorkingRow[];
+  count: number;
+  onClose: () => void;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+}) {
+  // PAN-6445: the row times advance on the shared 5 s tick, not on App re-renders.
+  const tick = useSharedTick();
+  const agentsById = useDashboardStore((s) => s.agentsById) as unknown as Record<string, Agent | undefined>;
+  const issues = useDashboardStore(selectIssues) as unknown as Issue[];
+  // Same key and interval as useAgentsWorking, so the fetch is shared.
+  const { data: conversations } = useQuery({
+    queryKey: ['conversations'],
+    queryFn: fetchConversations,
+    refetchInterval: 10000,
+  });
+  const { data: projects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects });
+
+  // The React Compiler memoizes this derivation (PAN-6446: no manual memo).
+  const projectName = new Map((Array.isArray(projects) ? projects : []).map((p) => [p.key, p.name || p.key]));
+  const conversationByName = new Map(
+    (Array.isArray(conversations) ? conversations : []).map((c: Conversation) => [c.name, c]),
+  );
+  const issueTitle = new Map(issues.map((issue) => [issue.identifier.toUpperCase(), issue.title]));
+  const menuRows = rows
+    .map((row): MenuRow => {
+      let title: string;
+      let model: string | null | undefined;
+      let activityAt: string | undefined;
+      if (row.kind === 'conversation') {
+        const conv = conversationByName.get(row.id);
+        title = row.label;
+        model = conv?.model;
+        activityAt = conv?.lastActivityAt ?? conv?.createdAt;
+      } else {
+        const agent = agentsById[row.id];
+        title = formatIssueRef(row.issueId, row.issueId ? issueTitle.get(row.issueId.toUpperCase()) : undefined) ?? row.id;
+        model = agent?.model;
+        activityAt = agent?.lastActivity ?? agent?.startedAt;
+      }
+      const project = row.projectKey ? projectName.get(row.projectKey) ?? row.projectKey : undefined;
+      const subLine = [project, ROLE_WORDS[row.role], model || undefined].filter(Boolean).join(' · ');
+      return { row, title, subLine, activityAt };
+    })
+    .sort((a, b) => timestamp(b.activityAt) - timestamp(a.activityAt));
+
+  const now = tick.getTime();
+
+  return (
+    <MenuSurface
+      aria-label="Agents working"
+      data-testid="agents-menu"
+      onClose={onClose}
+      returnFocusRef={triggerRef}
+      className="absolute right-0 top-full z-50 mt-1.5 w-[340px]"
+    >
+      <div className="eyebrow px-2 pb-1 pt-1.5">Working now</div>
+      {menuRows.length === 0 ? (
+        <div className="px-3 py-1.5 text-xs text-muted-foreground">Nothing is running.</div>
+      ) : (
+        menuRows.map(({ row, title, subLine, activityAt }) => (
+          <MenuItemButton
+            key={row.key}
+            data-testid="agents-menu-row"
+            onClick={() => {
+              onClose();
+              openRow(row);
+            }}
+          >
+            <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-state-live" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">{title}</span>
+              {subLine && <span className="block truncate text-[11.5px] text-muted-foreground">{subLine}</span>}
+            </span>
+            <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">
+              {activityAt ? relativeTime(activityAt, now) : ''}
+            </span>
+          </MenuItemButton>
+        ))
+      )}
+      <MenuSeparator />
+      <MenuItemButton
+        onClick={() => {
+          onClose();
+          navigateToAgentsPage();
+        }}
+      >
+        Open the Agents page
+      </MenuItemButton>
+      <MenuItemButton
+        destructive
+        disabled={count === 0}
+        title={count === 0 ? 'No agents are working' : undefined}
+        onClick={() => {
+          onClose();
+          triggerEmergencyStop();
+        }}
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block">Stop all agents…</span>
+          <span className="block text-[11.5px] text-muted-foreground">Kills every agent now. Work in progress is cut off.</span>
+        </span>
+      </MenuItemButton>
+      <MenuItemButton
+        onClick={() => {
+          onClose();
+          triggerShutdownDialog();
+        }}
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block">Shut down Overdeck…</span>
+          <span className="block text-[11.5px] text-muted-foreground">
+            Lets each agent finish its current step, then stops everything. Safe to reboot after.
+          </span>
+        </span>
+      </MenuItemButton>
+    </MenuSurface>
   );
 }
