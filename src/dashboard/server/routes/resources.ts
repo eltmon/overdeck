@@ -12,6 +12,7 @@ export {
 } from './resources/shared.js';
 export {
   buildResourcesPayloadEffect,
+  ensureFreshResourcesSnapshot,
   getResourcesEffect,
   getResourcesRoute,
   getResourcesSnapshotEffect,
@@ -20,6 +21,7 @@ export {
   refreshResourcesSnapshot,
   resetResourcesSnapshotForTests,
   RESOURCES_IDLE_INTERVAL_MS,
+  RESOURCES_STALE_AFTER_MS,
   RESOURCES_VIEWER_TTL_MS,
   startResourcesSnapshotService,
   stopResourcesSnapshotService,

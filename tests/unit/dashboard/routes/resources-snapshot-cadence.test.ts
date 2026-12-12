@@ -13,6 +13,7 @@ const recordResourceHistorySample = vi.hoisted(() => vi.fn());
 const getIssues = vi.hoisted(() => vi.fn(() => [] as unknown[]));
 const loadClosedIssueIds = vi.hoisted(() => vi.fn(async (_ids: string[]) => new Set<string>()));
 const getRunawaySnapshot = vi.hoisted(() => vi.fn((): unknown => null));
+const getBackendPanes = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 
 vi.mock('../../../../src/lib/agents.js', () => ({ listAgentStates: () => [] }));
 vi.mock('../../../../src/lib/tmux.js', () => ({
@@ -49,7 +50,7 @@ vi.mock('../../../../src/lib/docker-stats.js', async (importOriginal) => ({
   },
 }));
 vi.mock('../../../../src/dashboard/server/services/backend-inventory.js', () => ({
-  getBackendPanes: async () => [],
+  getBackendPanes,
 }));
 vi.mock('../../../../src/dashboard/server/services/dashboard-poll-snapshots.js', () => ({
   getAgentCostStatsSnapshot: async () => [],
@@ -85,6 +86,7 @@ vi.mock('../../../../src/dashboard/server/routes/resources/history.js', async (i
 }));
 
 const {
+  getResourcesSnapshotEffect,
   noteResourcesViewer,
   refreshResourcesSnapshot,
   resetResourcesSnapshotForTests,
@@ -96,6 +98,13 @@ const {
   buildResourcesPayloadEffect,
 } = await import('../../../../src/dashboard/server/routes/resources/snapshot.js');
 const { resetHostProcessRetention } = await import('../../../../src/dashboard/server/routes/resources/host-processes.js');
+
+/** GET /api/resources through the route's effect: status and parsed body. */
+async function getResources(): Promise<{ status: number; body: { updatedAt?: string; error?: string } }> {
+  const response = await Effect.runPromise(getResourcesSnapshotEffect());
+  const raw = response.body as { body: Uint8Array } | null;
+  return { status: response.status, body: JSON.parse(raw?.body ? new TextDecoder().decode(raw.body) : '{}') };
+}
 
 /** Advance fake time, then wait for the tick it started (the tick does real async work). */
 async function advance(ms: number): Promise<void> {
@@ -114,6 +123,8 @@ describe('resources snapshot viewer cadence (PAN-6438)', () => {
     loadClosedIssueIds.mockClear();
     getRunawaySnapshot.mockReset();
     getRunawaySnapshot.mockReturnValue(null);
+    getBackendPanes.mockReset();
+    getBackendPanes.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -201,5 +212,51 @@ describe('resources snapshot viewer cadence (PAN-6438)', () => {
     await refreshResourcesSnapshot();
     expect(recordResourceHistorySample).toHaveBeenCalledTimes(1);
     expect(getIssues).toHaveBeenCalledTimes(1);
+  });
+
+  describe('GET /api/resources (FR-3)', () => {
+    it('GET with no cached snapshot awaits one full build and serves it (no 503)', async () => {
+      const response = await getResources();
+
+      expect(response.status).toBe(200);
+      expect(response.body.updatedAt).toBe('2026-12-12T12:00:00.000Z');
+      expect(getIssues).toHaveBeenCalledTimes(1);
+    });
+
+    it('GET within 15 s of the last build serves the cache without starting a build', async () => {
+      await refreshResourcesSnapshot();
+      vi.setSystemTime(new Date('2026-12-12T12:00:05Z'));
+
+      const response = await getResources();
+
+      expect(response.status).toBe(200);
+      expect(response.body.updatedAt).toBe('2026-12-12T12:00:00.000Z');
+      expect(getIssues).toHaveBeenCalledTimes(1);
+    });
+
+    it('GET when the last build is 15 s or older starts one build and serves the new snapshot', async () => {
+      await refreshResourcesSnapshot();
+      vi.setSystemTime(new Date('2026-12-12T12:00:15Z'));
+
+      const response = await getResources();
+
+      expect(response.status).toBe(200);
+      expect(response.body.updatedAt).toBe('2026-12-12T12:00:15.000Z');
+      expect(getIssues).toHaveBeenCalledTimes(2);
+    });
+
+    it('GET serves the previous snapshot when the refresh fails', async () => {
+      await refreshResourcesSnapshot();
+      vi.setSystemTime(new Date('2026-12-12T12:20:00Z'));
+      getBackendPanes.mockRejectedValueOnce(new Error('backend down'));
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      const response = await getResources();
+
+      expect(response.status).toBe(200);
+      expect(response.body.updatedAt).toBe('2026-12-12T12:00:00.000Z');
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('viewer refresh failed'), 'backend down');
+      warn.mockRestore();
+    });
   });
 });

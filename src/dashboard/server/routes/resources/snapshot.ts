@@ -284,10 +284,27 @@ export function getLatestHeldResources(): HeldResources | null {
   return latestHeld;
 }
 
+/** PAN-6438 D5: a snapshot older than this was built while idle; refresh before serving it. */
+export const RESOURCES_STALE_AFTER_MS = 15_000;
+
+/** PAN-6438 FR-3: mark a viewer; await one full build when the cached snapshot is stale. */
+export async function ensureFreshResourcesSnapshot(nowMs = Date.now()): Promise<void> {
+  noteResourcesViewer(nowMs);
+  const fresh = lastSnapshotBuiltAtMs !== null && nowMs - lastSnapshotBuiltAtMs < RESOURCES_STALE_AFTER_MS;
+  if (fresh) return;
+  try {
+    await refreshResourcesSnapshot(); // shared with any build in flight
+  } catch (error) {
+    console.warn('[resources-snapshot] viewer refresh failed; serving last-good snapshot:', error instanceof Error ? error.message : error);
+  }
+}
+
 export function getResourcesSnapshotEffect(): Effect.Effect<ReturnType<typeof jsonResponse>, never, never> {
-  return Effect.sync(() => resourcesSnapshotJson
-    ? jsonStringResponse(resourcesSnapshotJson)
-    : jsonResponse({ error: 'Resources snapshot is warming' }, 503));
+  return Effect.promise(() => ensureFreshResourcesSnapshot()).pipe(
+    Effect.map(() => (resourcesSnapshotJson
+      ? jsonStringResponse(resourcesSnapshotJson)
+      : jsonResponse({ error: 'Resources snapshot is warming' }, 503))),
+  );
 }
 
 function resourcesViewerActive(nowMs = Date.now()): boolean {
