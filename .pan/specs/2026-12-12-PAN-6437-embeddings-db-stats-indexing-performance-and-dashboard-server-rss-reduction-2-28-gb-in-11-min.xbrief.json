@@ -4,17 +4,17 @@
     "created": "2026-12-12T10:34:44Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6437: Embeddings DB stats/indexing performance and dashboard server RSS reduction (2.28 GB in 11 min)",
-    "updated": "2026-12-12T10:50:26.553Z"
+    "updated": "2026-12-12T10:51:28.684Z"
   },
   "plan": {
     "id": "pan-6437",
     "title": "Embeddings DB stats/indexing performance and dashboard server RSS reduction (2.28 GB in 11 min)",
-    "status": "proposed",
+    "status": "running",
     "uid": "729748ac-e415-4a82-a2e6-9c06bc039908",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T10:34:44Z",
-    "updated": "2026-12-12T10:50:26.553Z",
+    "updated": "2026-12-12T10:51:28.684Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6437",
@@ -1096,5 +1096,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
