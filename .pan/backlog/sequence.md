@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T02:00:12Z · model: claude-opus-5-5 · open: 818_
+_Last sequenced: 2026-12-12T03:06:02Z · model: claude-opus-5-5 · open: 818_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -121,10 +121,13 @@ _Last sequenced: 2026-12-12T02:00:12Z · model: claude-opus-5-5 · open: 818_
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
 | 24 | PAN-6443 | M | high | ok |  |  | pan --version takes 1.8 s and --help 6.8 s; lazy-load telemetry and command groups. Superset of PAN-4208's startup follow-up. |
+| 25 | PAN-6446 | L | medium | ok |  |  | A global 60 s refetchInterval makes every query poll forever; idle tabs run 20+ pollers. Default it off, fix N+1s, virtualize lists. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 26 | PAN-6340 | S | medium | ok |  |  | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
+| 26 | PAN-6444 | M | medium | ok |  |  | Initial page load fetches 12.26 MB, half of index.js is Monaco; lazy-load routes, overlays and Excalidraw CSS, add vendor chunks. |
 | 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
+| 27 | PAN-6445 | M | medium | ok |  |  | <App /> re-renders every 5 s from a health poll, streaming chat bypasses the Shiki cache, XTerminal resets state per chunk. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
@@ -191,7 +194,6 @@ _Last sequenced: 2026-12-12T02:00:12Z · model: claude-opus-5-5 · open: 818_
 | 82 | PAN-5997 | M | medium | ok |  |  | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
 | 82 | PAN-6159 | M | medium | ok |  |  | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
 | 82 | PAN-6213 | M | medium | ok |  |  | Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals. |
-| 82 | PAN-6446 | L | medium | ok |  |  | A global 60 s refetchInterval makes every query poll forever; idle tabs run 20+ pollers. Default it off, fix N+1s, virtualize lists. |
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
@@ -211,8 +213,6 @@ _Last sequenced: 2026-12-12T02:00:12Z · model: claude-opus-5-5 · open: 818_
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
-| 97 | PAN-6444 | M | medium | ok |  |  | Initial page load fetches 12.26 MB, half of index.js is Monaco; lazy-load routes, overlays and Excalidraw CSS, add vendor chunks. |
-| 97 | PAN-6445 | M | medium | ok |  |  | <App /> re-renders every 5 s from a health poll, streaming chat bypasses the Shiki cache, XTerminal resets state per chunk. |
 | 98 | PAN-6293 | XS | medium | ok |  |  | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
 | 98 | PAN-6384 | XS | medium | ok |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
@@ -1112,7 +1112,7 @@ New follow-up from #6314: the confirmation step is already live, and if Android 
 
 ### PAN-6441 (rank 16)
 
-New substrate-improvement issue ranked at the top of the performance band: an overrunning Deacon patrol (141 s per 60 s tick, ~2,200 forks a minute) directly delays reaping and pipeline supervision, and the body gives measured causes and checkable acceptance criteria. The linked PRD draft is not on main yet, so planning must author it.
+New substrate-improvement issue ranked at the top of the performance band: an overrunning Deacon patrol (141 s per 60 s tick, ~2,200 forks a minute) directly delays reaping and pipeline supervision, and the body gives measured causes and checkable acceptance criteria. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.
 
 ### PAN-5833 (rank 17)
 
@@ -1124,7 +1124,7 @@ New substrate-improvement issue: measured 3-15 s SQLite stalls on the dashboard 
 
 ### PAN-6439 (rank 17)
 
-New substrate-improvement issue on the central event bus: positional issue deltas and repeated getSnapshot() merges load every WebSocket client, and 690 dropped pipeline.journal events per 20k log lines hide real events. Large scope, but each acceptance item is mechanical. The linked PRD draft is not on main yet, so planning must author it.
+New substrate-improvement issue on the central event bus: positional issue deltas and repeated getSnapshot() merges load every WebSocket client, and 690 dropped pipeline.journal events per 20k log lines hide real events. Large scope, but each acceptance item is mechanical. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.
 
 ### PAN-5381 (rank 18)
 
@@ -1153,7 +1153,7 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T02:00:12Z",
+  "generatedAt": "2026-12-12T03:06:02Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 818,
@@ -2090,7 +2090,7 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "condition": "ok",
       "dependsOn": [],
       "why": "Deacon reap patrol takes 141 s against a 60 s interval; batch liveAgentInventory, share tick snapshots, fix the tmux guard.",
-      "rationale": "New substrate-improvement issue ranked at the top of the performance band: an overrunning Deacon patrol (141 s per 60 s tick, ~2,200 forks a minute) directly delays reaping and pipeline supervision, and the body gives measured causes and checkable acceptance criteria. The linked PRD draft is not on main yet, so planning must author it.",
+      "rationale": "New substrate-improvement issue ranked at the top of the performance band: an overrunning Deacon patrol (141 s per 60 s tick, ~2,200 forks a minute) directly delays reaping and pipeline supervision, and the body gives measured causes and checkable acceptance criteria. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2129,7 +2129,7 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "condition": "ok",
       "dependsOn": [],
       "why": "Read-model snapshots re-merge on hot paths and issue deltas reach ~1.5 MB; key deltas by identifier, validate once, add backpressure.",
-      "rationale": "New substrate-improvement issue on the central event bus: positional issue deltas and repeated getSnapshot() merges load every WebSocket client, and 690 dropped pipeline.journal events per 20k log lines hide real events. Large scope, but each acceptance item is mechanical. The linked PRD draft is not on main yet, so planning must author it.",
+      "rationale": "New substrate-improvement issue on the central event bus: positional issue deltas and repeated getSnapshot() merges load every WebSocket client, and 690 dropped pipeline.journal events per 20k log lines hide real events. Large scope, but each acceptance item is mechanical. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2248,7 +2248,7 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "condition": "ok",
       "dependsOn": [],
       "why": "Resources snapshot runs every 3 s with no viewers, spawning gh/glab and 15-50 du walks a minute; gate on viewers and cache.",
-      "rationale": "New substrate-improvement issue: a viewer-less 3 s poller spawning forge CLIs and du walks wastes CPU that the launch governor then counts as pressure; the fix is bounded and well specified. The linked PRD draft is not on main yet, so planning must author it.",
+      "rationale": "New substrate-improvement issue: a viewer-less 3 s poller spawning forge CLIs and du walks wastes CPU that the launch governor then counts as pressure; the fix is bounded and well specified. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2261,7 +2261,7 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "condition": "ok",
       "dependsOn": [],
       "why": "GET /api/issues does ~4,000 sync syscalls and agents list reads every state.json; cache config, go async, dedupe pollers.",
-      "rationale": "New substrate-improvement issue: synchronous filesystem storms on dashboard routes block the event loop for every client, which is the same class of stall PAN-1711 tracks; the body names each call site and its replacement. The linked PRD draft is not on main yet, so planning must author it.",
+      "rationale": "New substrate-improvement issue: synchronous filesystem storms on dashboard routes block the event loop for every client, which is the same class of stall PAN-1711 tracks; the body names each call site and its replacement. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2391,7 +2391,7 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "condition": "ok",
       "dependsOn": [],
       "why": "Changes path spawns ~580 git processes a minute; cache diff-tree by git common dir and batch, target under 30 a minute.",
-      "rationale": "New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashboard child-process storms starve the event loop, so it ranks with PAN-5972 and PAN-6176; the target and acceptance test are measurable.",
+      "rationale": "New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashboard child-process storms starve the event loop, so it ranks with PAN-5972 and PAN-6176; the target and acceptance test are measurable. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2404,7 +2404,7 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "condition": "ok",
       "dependsOn": [],
       "why": "Cost reconcilers re-read whole transcripts every 60 s and forge reads spawn 40-120 gh/glab a minute; add byte cursors, direct HTTP.",
-      "rationale": "New substrate-improvement issue: full-transcript re-reads (up to 18.8 s per sweep) and unbounded glab/gh spawning also feed the GitLab rate-limit failures in PAN-5824; acceptance criteria are concrete. The linked PRD draft is not on main yet, so planning must author it.",
+      "rationale": "New substrate-improvement issue: full-transcript re-reads (up to 18.8 s per sweep) and unbounded glab/gh spawning also feed the GitLab rate-limit failures in PAN-5824; acceptance criteria are concrete. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2560,7 +2560,7 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "condition": "ok",
       "dependsOn": [],
       "why": "Dashboard RSS hits 2.28 GB in 11 min; embeddings stats take 1.5 s a minute and indexing is untransacted on the main thread.",
-      "rationale": "New substrate-improvement issue: memory growth and main-thread embeddings indexing degrade the long-running dashboard server; scoped to embeddings.db, DB worker lanes and the CostArchiveLive requestId set. The linked PRD draft is not on main yet, so planning must author it.",
+      "rationale": "New substrate-improvement issue: memory growth and main-thread embeddings indexing degrade the long-running dashboard server; scoped to embeddings.db, DB worker lanes and the CostArchiveLive requestId set. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2664,7 +2664,20 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "condition": "ok",
       "dependsOn": [],
       "why": "pan --version takes 1.8 s and --help 6.8 s; lazy-load telemetry and command groups. Superset of PAN-4208's startup follow-up.",
-      "rationale": "New substrate-improvement issue: every agent and hook pays CLI boot latency, but the cost is per-invocation seconds rather than a stall, so it sits at the bottom of the performance group; it overlaps PAN-4208 as a superset. The linked PRD draft is not on main yet, so planning must author it.",
+      "rationale": "New substrate-improvement issue: every agent and hook pays CLI boot latency, but the cost is per-invocation seconds rather than a stall, so it sits at the bottom of the performance group; it overlaps PAN-4208 as a superset. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6446",
+      "rank": 25,
+      "size": "L",
+      "importance": "medium",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "A global 60 s refetchInterval makes every query poll forever; idle tabs run 20+ pollers. Default it off, fix N+1s, virtualize lists.",
+      "rationale": "New performance issue (no substrate label): frontend polling and N+1 has-session requests add server load from idle tabs; overlaps PAN-790, PAN-898 and PAN-3530. Rank raised from 82 to 25: the PRD draft is now on main and the operator put it in the 2026-12-12 performance order book with the ready label, so it is ready to pick up next to the substrate performance work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2708,6 +2721,19 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "planning": "auto"
     },
     {
+      "issue": "PAN-6444",
+      "rank": 26,
+      "size": "M",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Initial page load fetches 12.26 MB, half of index.js is Monaco; lazy-load routes, overlays and Excalidraw CSS, add vendor chunks.",
+      "rationale": "New performance issue: cold-load bundle size hurts first paint but not running agents; well specified with a measurable >50% reduction target. Rank raised from 97 to 26: the PRD draft is now on main and the operator put it in the 2026-12-12 performance order book with the ready label, so it is ready to pick up next to the substrate performance work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5962",
       "rank": 27,
       "size": "S",
@@ -2717,6 +2743,19 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "dependsOn": [],
       "why": "vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one.",
       "rationale": "New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate vault syncs after a restart. Small fix with a ready regression test, but no label and limited blast radius, so medium.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6445",
+      "rank": 27,
+      "size": "M",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "<App /> re-renders every 5 s from a health poll, streaming chat bypasses the Shiki cache, XTerminal resets state per chunk.",
+      "rationale": "New performance issue: client-side render waste in the shell, chat timeline and terminal; touches App.tsx alongside PAN-6444, so the two should not run in parallel. Rank raised from 97 to 27: the PRD draft is now on main and the operator put it in the 2026-12-12 performance order book with the ready label, so it is ready to pick up next to the substrate performance work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3585,19 +3624,6 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "planning": "auto"
     },
     {
-      "issue": "PAN-6446",
-      "rank": 82,
-      "size": "L",
-      "importance": "medium",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "A global 60 s refetchInterval makes every query poll forever; idle tabs run 20+ pollers. Default it off, fix N+1s, virtualize lists.",
-      "rationale": "New performance issue (no substrate label): frontend polling and N+1 has-session requests add server load from idle tabs; overlaps PAN-790, PAN-898 and PAN-3530. The linked PRD draft is not on main yet, so planning must author it.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3234",
       "rank": 83,
       "size": "S",
@@ -3844,32 +3870,6 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "dependsOn": [],
       "why": "Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130.",
       "rationale": "New small UI bug in the id-only-title family (PAN-6118, PAN-6130); visible in tutorial footage, so placed with other S UI fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6444",
-      "rank": 97,
-      "size": "M",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Initial page load fetches 12.26 MB, half of index.js is Monaco; lazy-load routes, overlays and Excalidraw CSS, add vendor chunks.",
-      "rationale": "New performance issue: cold-load bundle size hurts first paint but not running agents; well specified with a measurable >50% reduction target. The linked PRD draft is not on main yet, so planning must author it.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6445",
-      "rank": 97,
-      "size": "M",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "<App /> re-renders every 5 s from a health poll, streaming chat bypasses the Shiki cache, XTerminal resets state per chunk.",
-      "rationale": "New performance issue: client-side render waste in the shell, chat timeline and terminal; touches App.tsx alongside PAN-6444, so the two should not run in parallel. The linked PRD draft is not on main yet, so planning must author it.",
       "gate": "auto",
       "planning": "auto"
     },
