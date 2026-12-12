@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6440",
   "created": "2026-12-12T11:03:48.058Z",
-  "updated": "2026-12-12T11:53:01.630Z",
+  "updated": "2026-12-12T11:53:05.318Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -356,6 +356,11 @@
     "background-poller-dedup.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T11:53:01.629Z"
+    },
+    "tmux-server-pid-async": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6440",
+      "claimedAt": "2026-12-12T11:53:05.318Z"
     }
   }
 }
