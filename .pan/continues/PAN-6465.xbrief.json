@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6465",
   "created": "2026-12-12T14:57:09.130Z",
-  "updated": "2026-12-12T15:01:24.971Z",
+  "updated": "2026-12-12T15:04:39.999Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,22 @@
       "doneAt": "2026-12-12T15:01:11.697Z"
     },
     "stop-door-writes-intent": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6465",
-      "claimedAt": "2026-12-12T15:01:24.971Z"
+      "claimedAt": "2026-12-12T15:01:24.971Z",
+      "doneAt": "2026-12-12T15:04:39.998Z"
+    },
+    "stop-door-writes-intent.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:04:39.998Z"
+    },
+    "stop-door-writes-intent.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:04:39.998Z"
+    },
+    "stop-door-writes-intent.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:04:39.998Z"
     }
   }
 }
