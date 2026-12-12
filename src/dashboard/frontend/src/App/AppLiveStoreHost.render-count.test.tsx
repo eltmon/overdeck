@@ -47,7 +47,7 @@ function event(type: string, payload: Record<string, unknown>, sequence: number)
 const runtimeEvent = (sequence: number) =>
   event('agent.activity_changed', { agentId: 'agent-pan-1', activity: 'working', currentTool: 'Read' }, sequence);
 const nonTitleIssueEvent = (sequence: number) =>
-  event('issues.delta', { length: 2, changes: [{ index: 0, issue: issue(1, 1) }] }, sequence);
+  event('issues.delta', { upserts: [issue(1, 1)], removed: [] }, sequence);
 
 function renderWithClient(ui: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
