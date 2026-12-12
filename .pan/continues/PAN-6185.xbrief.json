@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6185",
   "created": "2026-12-12T07:03:37.222Z",
-  "updated": "2026-12-12T07:27:14.970Z",
+  "updated": "2026-12-12T07:27:16.529Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,11 @@
     "turn-snapshot-list-memo.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T07:27:14.969Z"
+    },
+    "zero-spawn-git-info": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:27:16.529Z"
     }
   }
 }
