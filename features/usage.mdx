@@ -205,7 +205,7 @@ Polling never makes a model call, so it uses no model quota.
 | GitHub Copilot | Runs `gh api /copilot_internal/user` with your own gh sign-in (a token the dashboard inherited is not used). | Ask |
 | MiniMax | MiniMax's Coding Plan endpoint, with your saved key or `api_keys.minimax`. | Allowed |
 | DeepSeek | DeepSeek's balance endpoint, with the API key you save in Settings → Usage. | Ask (a saved key counts as allowing it) |
-| Antigravity | Nothing: see [Antigravity](#antigravity). | Not gated |
+| Antigravity | Runs `agy login --status` and, with Google sign-in, `agy usage --json`, which makes no model turn; see [Antigravity](#antigravity). | Allowed |
 | Muse | Runs `muse usage --json`, which makes no model turn. | Allowed |
 | CLIProxy hubs | Another machine's CLIProxy, read with its management key. | Not gated (you add it yourself) |
 | HTTP quota sources | Any URL that answers with the [HTTP quota format](#http-quota-format). | Not gated (you add it yourself) |
@@ -335,11 +335,14 @@ is missing, and an unknown placeholder is empty. For example,
 
 ## Antigravity
 
-Antigravity's plan pools can be read only through its Google sign-in, and Overdeck does not use
-that sign-in (see [Harnesses](/configuration/harnesses)). Overdeck runs Antigravity with a
-Gemini API key or Agent Platform credentials, which have no plan limits. So when Antigravity is
-installed, the popover shows "Overdeck runs Antigravity with a Gemini API key, which has no plan
-limits", and Overdeck never runs `agy` to read usage.
+Antigravity has plan pools only when it runs on `agy`'s own Google sign-in (see
+[Antigravity CLI](/configuration/harnesses#antigravity-cli)). In that mode Overdeck runs
+`agy usage --json` and shows the account **Antigravity sign-in** with both pools: Gemini as the
+5-hour and weekly windows, and Claude and GPT as the "Claude and GPT · 5-hour" and
+"Claude and GPT · Weekly" windows. Overdeck never reads `agy`'s credentials to do this.
+
+With a Gemini API key or Agent Platform, which have no plan limits, the popover says so and
+points to **Settings → Google** to sign in, and Overdeck does not run `agy usage`.
 
 ## Settings
 
