@@ -24,6 +24,7 @@ import {
 import { resolveProjectFromIssueSync } from './projects.js'
 import { getGitHubConfig } from '../dashboard/server/services/tracker-config.js'
 import { extractPrefix } from './issue-id.js'
+import { getCachedScan, setCachedScan } from './pending-inputs-cache.js'
 import { getLatestSessionId } from './agents/activity.js'
 import { resolveAgentTranscriptCandidate } from './agents/transcript-resolver.js'
 import {
@@ -344,25 +345,22 @@ export async function countPendingAskUserQuestionsForCurrentAgentSession(
  * only recent entries (at the end) are relevant.
  */
 async function readFileTail(filePath: string, maxBytes: number): Promise<string> {
-  try {
-    const fileStat = await stat(filePath)
-    const start = Math.max(0, fileStat.size - maxBytes)
-    // For fs/promises readFile we can't specify start offset directly,
-    // so use a stream approach for large files.
-    if (start === 0) {
-      return readFile(filePath, 'utf-8')
-    }
-    const { createReadStream } = await import('node:fs')
-    return new Promise((resolve, reject) => {
-      const stream = createReadStream(filePath, { start, encoding: 'utf-8' })
-      let data = ''
-      stream.on('data', chunk => { data += chunk })
-      stream.on('end', () => resolve(data))
-      stream.on('error', reject)
-    })
-  } catch {
-    return ''
+  // PAN-6440: a failed read throws into scanPendingInputs' catch, so it is never cached as empty.
+  const fileStat = await stat(filePath)
+  const start = Math.max(0, fileStat.size - maxBytes)
+  // For fs/promises readFile we can't specify start offset directly,
+  // so use a stream approach for large files.
+  if (start === 0) {
+    return readFile(filePath, 'utf-8')
   }
+  const { createReadStream } = await import('node:fs')
+  return new Promise((resolve, reject) => {
+    const stream = createReadStream(filePath, { start, encoding: 'utf-8' })
+    let data = ''
+    stream.on('data', chunk => { data += chunk })
+    stream.on('end', () => resolve(data))
+    stream.on('error', reject)
+  })
 }/**
  * PAN-1520 — the hook (`sync-sources/hooks/ask-user-question-hook`) returns a
  * deny verdict with this reason string. When we see a tool_result whose content
@@ -578,9 +576,11 @@ function turnRecordTimestamp(entry: unknown): string | undefined {
  * resolves correctly even when the recorded harness is stale.
  */
 export async function scanPendingInputs(jsonlPath: string): Promise<PendingInputsScan> {
-  if (!existsSync(jsonlPath)) {
-    return { askUserQuestions: [], enterPlanModeOpen: false, exitPlanModePending: false }
-  }
+  // PAN-6440: async stat, and a cached result while the transcript's (size, mtimeMs) hold.
+  let info: { size: number; mtimeMs: number }
+  try { info = await stat(jsonlPath) } catch { return { askUserQuestions: [], enterPlanModeOpen: false, exitPlanModePending: false } }
+  const hit = getCachedScan<PendingInputsScan>(jsonlPath, info.size, info.mtimeMs)
+  if (hit) return hit
   try {
     // Only read the last 512KB — pending inputs are always recent.
     const content = await readFileTail(jsonlPath, 512_000)
@@ -678,11 +678,13 @@ export async function scanPendingInputs(jsonlPath: string): Promise<PendingInput
     // ExitPlanMode has fired, we're still in plan mode.
     const enterPlanModeOpen = enterPlanModeIds.size > 0 && exitPlanModeFiredAfterEnter.size === 0
 
-    return {
+    const result: PendingInputsScan = {
       askUserQuestions, enterPlanModeOpen, exitPlanModePending,
       ...(pendingProposedPlan ? { pendingProposedPlan } : {}),
       ...(lastRecordAt ? { lastRecordAt } : {}),
     }
+    setCachedScan(jsonlPath, info.size, info.mtimeMs, result)
+    return result
   } catch {
     return { askUserQuestions: [], enterPlanModeOpen: false, exitPlanModePending: false }
   }

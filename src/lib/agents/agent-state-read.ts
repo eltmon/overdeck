@@ -19,11 +19,12 @@
  * are unaffected — this is a structural split, not an API change.
  */
 import { existsSync, readFileSync, readdirSync } from 'fs';
-import { readdir, readFile } from 'fs/promises';
+import { readdir, readFile, stat } from 'fs/promises';
 import { join } from 'path';
 import { isEffortLevel, type EffortLevel, type EffortSource } from '@overdeck/contracts';
 import type { RuntimeName } from '../runtimes/types.js';
 import type { TerminalBackendName } from '../terminal-backends/types.js';
+import { withConcurrencyLimit } from '../concurrency.js';
 import { getOverdeckHome } from '../paths.js';
 import { normalizeAgentId } from './identity.js';
 import { isRole, type Role } from './role.js';
@@ -395,27 +396,65 @@ export function listAgentStatesSync(): AgentState[] {
   return states;
 }
 
+// PAN-6440: the agents dir holds thousands of entries and the async list runs every few seconds,
+// so the listing is reused while the dir's mtime holds and each parsed state.json while its
+// (mtimeMs, size) holds. Reads run at most 16 at a time.
+const AGENT_STATE_READ_CONCURRENCY = 16;
+interface CachedStateFile { mtimeMs: number; size: number; state: AgentState | null }
+const stateFileCache = new Map<string, CachedStateFile>();
+let agentDirCache: { dir: string; mtimeMs: number; entries: string[] } | null = null;
+
+/** Test seam: forget cached directory listings and parsed state files. */
+export function _resetAgentStateReadCacheForTests(): void {
+  stateFileCache.clear();
+  agentDirCache = null;
+}
+
+async function readAgentDirEntries(dir: string): Promise<string[] | null> {
+  let mtimeMs: number;
+  try { mtimeMs = (await stat(dir)).mtimeMs; } catch { agentDirCache = null; return null; }
+  if (agentDirCache?.dir === dir && agentDirCache.mtimeMs === mtimeMs) return agentDirCache.entries;
+  let entries: string[];
+  try { entries = await readdir(dir); } catch { agentDirCache = null; return null; }
+  agentDirCache = { dir, mtimeMs, entries };
+  // getAgentStateFilePath throws on an unsafe id (assertSafeAgentId), so a bad dir name is skipped.
+  const live = new Set<string>();
+  for (const name of entries) {
+    try { live.add(getAgentStateFilePath(normalizeAgentId(name))); } catch { /* unsafe name: never cached */ }
+  }
+  for (const key of stateFileCache.keys()) if (key.startsWith(`${dir}/`) && !live.has(key)) stateFileCache.delete(key);
+  return entries;
+}
+
 /**
  * Async form of {@link listAgentStatesSync} for request paths (PAN-3920).
  * `skip` drops directory names before any read (e.g. `conv-*`), and a
  * `state.json` removed mid-scan (agent GC) is skipped rather than thrown.
+ *
+ * PAN-6440: reads are bounded to 16 at a time and cached by each file's `(mtimeMs, size)`; the
+ * directory is stat'ed on every call, so a just-created agent shows up on the next call. Each
+ * returned state is a shallow copy: top-level fields may be changed, but nested objects are
+ * shared with the cache and must not be mutated.
  */
 export async function listAgentStatesAsync(options: { skip?: (name: string) => boolean } = {}): Promise<AgentState[]> {
-  let entries: string[];
-  try {
-    entries = await readdir(join(getOverdeckHome(), 'agents'));
-  } catch {
-    return [];
-  }
-  const states = await Promise.all(entries
-    .filter((name) => !options.skip?.(name))
-    .map(async (name) => {
-      const normalizedId = normalizeAgentId(name);
-      try {
-        return parseAgentState(await readFile(getAgentStateFilePath(normalizedId), 'utf8'), normalizedId);
-      } catch {
-        return null;
-      }
-    }));
+  const entries = await readAgentDirEntries(join(getOverdeckHome(), 'agents'));
+  if (!entries) return [];
+  const names = options.skip ? entries.filter((name) => !options.skip!(name)) : entries;
+  const states = await withConcurrencyLimit(names.map((name) => async (): Promise<AgentState | null> => {
+    const normalizedId = normalizeAgentId(name);
+    let stateFile: string;
+    try { stateFile = getAgentStateFilePath(normalizedId); } catch { return null; } // unsafe id
+    try {
+      const info = await stat(stateFile);
+      const hit = stateFileCache.get(stateFile);
+      if (hit && hit.mtimeMs === info.mtimeMs && hit.size === info.size) return hit.state ? { ...hit.state } : null;
+      const state = parseAgentState(await readFile(stateFile, 'utf8'), normalizedId);
+      stateFileCache.set(stateFile, { mtimeMs: info.mtimeMs, size: info.size, state });
+      return state ? { ...state } : null;
+    } catch {
+      stateFileCache.delete(stateFile);
+      return null;
+    }
+  }), AGENT_STATE_READ_CONCURRENCY);
   return states.filter((state): state is AgentState => state !== null);
 }

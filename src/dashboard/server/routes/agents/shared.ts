@@ -284,12 +284,17 @@ function getIssueDataService(): import('../../services/issue-data-service.js').I
 // ─── Cache ────────────────────────────────────────────────────────────────────
 
 const AGENTS_CACHE_TTL_MS = 5000;
-export const agentsCache: { data: unknown[] | null; timestamp: number } = { data: null, timestamp: 0 };
+export const agentsCache: { data: unknown[] | null; timestamp: number; inFlight: Promise<unknown[]> | null } = {
+  data: null,
+  timestamp: 0,
+  inFlight: null,
+};
 
 /** Invalidate the agents cache so the next request re-reads all agent state. */
 export function invalidateAgentsCache(): void {
   agentsCache.data = null;
   agentsCache.timestamp = 0;
+  agentsCache.inFlight = null;
 }
 
 // ─── Local helpers ────────────────────────────────────────────────────────────

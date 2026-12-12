@@ -8,7 +8,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  listAgentStates: vi.fn(),
+  listAgentStatesAsync: vi.fn(),
   getBackendPanes: vi.fn(),
 }));
 
@@ -17,7 +17,7 @@ vi.mock('../../../../lib/agents.js', async (importOriginal) => {
   const { Effect: E } = await import('effect');
   return {
     ...actual,
-    listAgentStates: mocks.listAgentStates,
+    listAgentStatesAsync: mocks.listAgentStatesAsync,
     getAgentRuntimeState: () => E.succeed(null),
   };
 });
@@ -73,7 +73,7 @@ describe('GET /api/agents hasLivePane (#4105)', () => {
     vi.clearAllMocks();
     agentsCache.data = null;
     agentsCache.timestamp = 0;
-    mocks.listAgentStates.mockReturnValue([agent('agent-pan-4105'), agent('strike-pan-4105')]);
+    mocks.listAgentStatesAsync.mockResolvedValue([agent('agent-pan-4105'), agent('strike-pan-4105')]);
     // A Herdr pane for the work agent; the strike agent has no pane at all.
     mocks.getBackendPanes.mockResolvedValue([
       { id: 'wA:p1', terminalId: 'agent-pan-4105', issue: 'PAN-4105', role: 'work', state: 'working', harness: 'claude-code', model: 'unknown' },
@@ -93,7 +93,7 @@ describe('GET /api/agents joins Herdr panes by agentId (PAN-4320)', () => {
     vi.clearAllMocks();
     agentsCache.data = null;
     agentsCache.timestamp = 0;
-    mocks.listAgentStates.mockReturnValue([agent('agent-pan-4311'), agent('agent-pan-4312')]);
+    mocks.listAgentStatesAsync.mockResolvedValue([agent('agent-pan-4311'), agent('agent-pan-4312')]);
     // Herdr-shaped panes: `id`/`terminalId` are backend handles, not agent ids.
     mocks.getBackendPanes.mockResolvedValue([
       { id: 'wKZ:p1', terminalId: 'term_65c8b78d3f05a5df', agentId: 'agent-pan-4311', issue: 'PAN-4105', role: 'work', state: 'working', harness: 'claude-code', model: 'unknown' },

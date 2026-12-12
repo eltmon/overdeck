@@ -310,69 +310,127 @@ export interface BackgroundTaskPoller {
   stop: () => void;
 }
 
+interface BackgroundSubscriber {
+  emit: (event: ConversationEvent) => void;
+  lastEmitted: Map<string, string>;
+  /** Resend every tracked task on the next run (a joiner, a forceReplay, or a transcript reset). */
+  forceNext: boolean;
+}
+
+interface SharedBackgroundPoller {
+  subscribers: Set<BackgroundSubscriber>;
+  interval: ReturnType<typeof setInterval>;
+  refresh: () => Promise<void>;
+}
+
+/** PAN-6440: one poller per transcript, shared by every open view of it. */
+const sharedBackgroundPollers = new Map<string, SharedBackgroundPoller>();
+
+/** Test seam: stop every shared poller and forget them. */
+export function _resetSharedBackgroundPollersForTests(): void {
+  for (const poller of sharedBackgroundPollers.values()) clearInterval(poller.interval);
+  sharedBackgroundPollers.clear();
+}
+
+function createSharedBackgroundPoller(
+  sessionFile: string,
+  opts?: TaskOutputPathOptions & { now?: () => number; scanBytes?: number },
+): SharedBackgroundPoller {
+  const now = opts?.now ?? Date.now;
+  const scan = createBackgroundTaskScanner(sessionFile, opts);
+  let tailCache = new Map<string, TailCacheEntry>();
+  let chain = Promise.resolve();
+  let queued: Promise<void> | null = null;
+
+  const run = async (poller: SharedBackgroundPoller): Promise<void> => {
+    if (poller.subscribers.size === 0) return;
+    const { tasks, reset } = await scan();
+    if (poller.subscribers.size === 0) return;
+    if (reset) {
+      tailCache = new Map();
+      for (const subscriber of poller.subscribers) subscriber.forceNext = true;
+    }
+
+    // Each task's output is built once for every subscriber. Nothing is committed until the
+    // whole batch is built: a task that throws midway (an unexpected openTaskOutput error, say)
+    // must not leave an earlier task recorded as sent when no emit ran for it.
+    const built: Array<{ output: BackgroundTaskOutput; serialized: string }> = [];
+    const nextTailCache = new Map<string, TailCacheEntry>();
+    for (const task of tasks) {
+      const { output, cacheEntry } = await buildBackgroundTaskOutput(task, tailCache.get(task.toolUseId), now);
+      nextTailCache.set(task.toolUseId, cacheEntry);
+      built.push({ output, serialized: JSON.stringify(output) });
+    }
+    tailCache = nextTailCache;
+
+    for (const subscriber of poller.subscribers) {
+      const changed: BackgroundTaskOutput[] = [];
+      const staged = new Map<string, string>();
+      for (const { output, serialized } of built) {
+        if (subscriber.forceNext || serialized !== subscriber.lastEmitted.get(output.toolUseId)) changed.push(output);
+        staged.set(output.toolUseId, serialized);
+      }
+      subscriber.lastEmitted = staged;
+      subscriber.forceNext = false;
+      if (changed.length > 0) subscriber.emit({ kind: 'backgroundTasks', tasks: changed });
+    }
+  };
+
+  const poller: SharedBackgroundPoller = {
+    subscribers: new Set(),
+    interval: setInterval(() => void poller.refresh(), BACKGROUND_TASK_POLL_MS),
+    // Runs are chained one at a time, and at most one run waits queued: a refresh while one is
+    // queued returns that run, so N tabs reacting to one change cause at most one extra scan.
+    refresh: () => {
+      if (queued) return queued;
+      const next: Promise<void> = chain.then(() => {
+        if (queued === next) queued = null;
+        return run(poller);
+      }).catch((error) => {
+        console.warn(`[conversation-background-tasks] Failed to refresh ${sessionFile}:`, error);
+      });
+      queued = next;
+      chain = next;
+      return next;
+    },
+  };
+  return poller;
+}
+
 /**
  * Polls a session transcript every `BACKGROUND_TASK_POLL_MS` for background Bash
  * tasks and their output tails, emitting `backgroundTasks` events for tasks whose
  * wire value changed. Starts its first refresh without awaiting it, so output-file
  * I/O never delays the caller.
+ *
+ * PAN-6440: callers on the same `sessionFile` share one poller, so the transcript is
+ * scanned and each output built once for all of them. The first subscriber's `opts`
+ * create the poller; a later subscriber's `opts` are ignored (production passes none).
+ * A joiner is sent every tracked task on the next run without disturbing the others.
  */
 export async function startBackgroundTaskPolling(
   sessionFile: string,
   emit: (event: ConversationEvent) => void,
   opts?: TaskOutputPathOptions & { now?: () => number; scanBytes?: number },
 ): Promise<BackgroundTaskPoller> {
-  const now = opts?.now ?? Date.now;
-  const scan = createBackgroundTaskScanner(sessionFile, opts);
-  let stopped = false;
-  let tailCache = new Map<string, TailCacheEntry>();
-  const lastEmitted = new Map<string, string>();
-  let refreshChain = Promise.resolve();
-
-  const runRefresh = (forceResend: boolean): Promise<void> => {
-    refreshChain = refreshChain.then(async () => {
-      if (stopped) return;
-      const { tasks, reset } = await scan();
-      if (stopped) return;
-      if (reset) tailCache = new Map();
-
-      const changed: BackgroundTaskOutput[] = [];
-      const nextTailCache = new Map<string, TailCacheEntry>();
-      // Staged, not committed to `lastEmitted` yet: a task thrown midway through
-      // this batch (an unexpected openTaskOutput error, say) must not leave an
-      // earlier task in this same batch recorded as sent when `emit` below
-      // never ran for it — that would make it look unchanged next refresh and
-      // never get resent.
-      const pendingEmitted = new Map<string, string>();
-      for (const task of tasks) {
-        const { output, cacheEntry } = await buildBackgroundTaskOutput(task, tailCache.get(task.toolUseId), now);
-        nextTailCache.set(task.toolUseId, cacheEntry);
-        const serialized = JSON.stringify(output);
-        if (reset || forceResend || serialized !== lastEmitted.get(task.toolUseId)) {
-          changed.push(output);
-        }
-        pendingEmitted.set(task.toolUseId, serialized);
-      }
-      tailCache = nextTailCache;
-      lastEmitted.clear();
-      for (const [toolUseId, serialized] of pendingEmitted) lastEmitted.set(toolUseId, serialized);
-
-      if (changed.length > 0) emit({ kind: 'backgroundTasks', tasks: changed });
-    }).catch((error) => {
-      console.warn(`[conversation-background-tasks] Failed to refresh ${sessionFile}:`, error);
-    });
-    return refreshChain;
-  };
-  const refresh = (): Promise<void> => runRefresh(false);
-  const forceReplay = (): Promise<void> => runRefresh(true);
-
-  void refresh();
-  const interval = setInterval(() => void refresh(), BACKGROUND_TASK_POLL_MS);
+  // Join synchronously, before any await: a dashboard reload resubscribes every tab in one tick.
+  const existing = sharedBackgroundPollers.get(sessionFile);
+  const poller = existing ?? createSharedBackgroundPoller(sessionFile, opts);
+  const subscriber: BackgroundSubscriber = { emit, lastEmitted: new Map(), forceNext: existing !== undefined };
+  poller.subscribers.add(subscriber);
+  if (!existing) sharedBackgroundPollers.set(sessionFile, poller);
+  void poller.refresh();
   return {
-    refresh,
-    forceReplay,
+    refresh: () => poller.refresh(),
+    forceReplay: () => {
+      subscriber.forceNext = true;
+      return poller.refresh();
+    },
     stop: () => {
-      stopped = true;
-      clearInterval(interval);
+      if (!poller.subscribers.delete(subscriber)) return;
+      if (poller.subscribers.size > 0) return;
+      clearInterval(poller.interval);
+      if (sharedBackgroundPollers.get(sessionFile) === poller) sharedBackgroundPollers.delete(sessionFile);
     },
   };
 }

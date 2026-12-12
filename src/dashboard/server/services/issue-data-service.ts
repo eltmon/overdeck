@@ -124,15 +124,15 @@ function getCachedPlanningState(identifier: string): {
   taskCounts: { completed: number; total: number } | null;
 } {
   try {
+    const hit = planningStateCache.get(identifier)?.result;
+    if (hit) return hit;
     const resolved = resolveProjectFromIssueSync(identifier);
     const projectPath = resolved?.projectPath ?? '';
     if (!projectPath) {
       return { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath: '', taskCounts: null };
     }
-    const issueLower = identifier.toLowerCase();
-    const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
-    return planningStateCache.get(identifier)?.result
-      ?? { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath, taskCounts: null };
+    const workspacePath = join(projectPath, 'workspaces', `feature-${identifier.toLowerCase()}`);
+    return { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath, taskCounts: null };
   } catch {
     return { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath: '', taskCounts: null };
   }

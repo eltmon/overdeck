@@ -1150,4 +1150,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   logs through it for an id that never ran grows a phantom agent folder; the transcript
   resolver's failure line made ~800 of them (`agent-*-test`, `agent-*-review`, `planning-*-state`).
   Read paths log only to agent folders that already exist.
+- **A successful `ConversationReadResult` has no `status`** (found planning PAN-6440) — `result(body)` in
+  `src/lib/overdeck/conversation-reads.ts` omits `status` on success, so a check for `status === 200` never
+  matches. `pendingConversations()` in `services/needs-you-feed.ts` made that mistake, so
+  `buildNeedsYou().conversations` was always empty until PAN-6440 fixed it. Test success as `status === undefined`.
+
 <!-- last-verified: 2026-11-04 -->

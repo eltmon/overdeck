@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  parseSequenceMdCalls: 0,
   loadIssueStatesForProject: vi.fn(),
   execFile: vi.fn(),
   isFlywheelAutoPickupBacklog: vi.fn(() => false),
@@ -59,6 +60,23 @@ vi.mock('node:child_process', async (importOriginal) => ({
   execFile: mocks.execFile,
 }));
 
+vi.mock('../../../../src/dashboard/server/routes/dashboard-auth.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/dashboard/server/routes/dashboard-auth.js')>()),
+  rejectUnsafeDashboardMutationRequest: () => null,
+}));
+
+// PAN-6440: count parses to prove the route reuses an unchanged sequence.md.
+vi.mock('../../../../src/lib/backlog/sequence-io.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/backlog/sequence-io.js')>();
+  return {
+    ...actual,
+    parseSequenceMd: (markdown: string) => {
+      mocks.parseSequenceMdCalls += 1;
+      return actual.parseSequenceMd(markdown);
+    },
+  };
+});
+
 import { backlogRouteLayer } from '../../../../src/dashboard/server/routes/backlog.js';
 
 function node(issue: string, rank: number): Record<string, unknown> {
@@ -88,8 +106,8 @@ function writeSequence(root: string, issues: string[]): void {
   );
 }
 
-async function requestSequence(): Promise<{ status: number; body: { nodes: Array<Record<string, unknown>>; autoPickupBacklog?: unknown } }> {
-  const request = HttpServerRequest.fromWeb(new Request('http://localhost/api/backlog/sequence'));
+async function requestSequence(path = '/api/backlog/sequence', init?: RequestInit): Promise<{ status: number; body: { nodes: Array<Record<string, unknown>>; autoPickupBacklog?: unknown } }> {
+  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, init));
   const response = await Effect.runPromise(
     Effect.scoped(
       Effect.flatMap(HttpRouter.toHttpEffect(backlogRouteLayer), (app) =>
@@ -181,5 +199,39 @@ describe('GET /api/backlog/sequence', () => {
     const empty = await requestSequence();
     expect(empty.body.nodes).toEqual([]);
     expect(empty.body.autoPickupBacklog).toBe(true);
+  });
+
+  it('parses an unchanged sequence.md once and rereads a rewritten one (PAN-6440)', async () => {
+    writeSequence(projectRoot, ['PAN-1']);
+    mocks.parseSequenceMdCalls = 0;
+    expect((await requestSequence()).body.nodes.map((n) => n['issueId'])).toEqual(['PAN-1']);
+    expect((await requestSequence()).body.nodes.map((n) => n['issueId'])).toEqual(['PAN-1']);
+    expect(mocks.parseSequenceMdCalls).toBe(1);
+
+    writeSequence(projectRoot, ['PAN-1', 'PAN-22']);
+    expect((await requestSequence()).body.nodes.map((n) => n['issueId'])).toEqual(['PAN-1', 'PAN-22']);
+  });
+
+  it('shows an invalid sequence.md as empty on /sequence and as an error on /forecast (PAN-6440)', async () => {
+    mkdirSync(join(projectRoot, '.pan', 'backlog'), { recursive: true });
+    writeFileSync(join(projectRoot, '.pan', 'backlog', 'sequence.md'), '# not a sequence\n', 'utf8');
+
+    const sequence = await requestSequence();
+    expect(sequence.status).toBe(200);
+    expect(sequence.body.nodes).toEqual([]);
+
+    const forecast = await requestSequence('/api/backlog/forecast');
+    expect(forecast.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(forecast.body)).toContain('parse error');
+  });
+
+  it('still refuses a gate change when sequence.md is missing (PAN-6440)', async () => {
+    const result = await requestSequence('/api/backlog/sequence/gate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ issueId: 'PAN-1', gate: 'auto' }),
+    }).catch((error: unknown) => ({ status: 500, body: { error: String(error) } }));
+    expect(result.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(result.body)).toContain('sequence.md not found');
   });
 });

@@ -185,13 +185,13 @@ describe('PAN-1908 no-loss audit', () => {
   it('keeps GET /api/agents membership on the agents table, not agent-directory scans', () => {
     const routePath = join(process.cwd(), 'src/dashboard/server/routes/agents/listing.ts');
     const source = readFileSync(routePath, 'utf-8');
-    const start = source.indexOf("export const getAgentsRoute = HttpRouter.add(");
+    const start = source.indexOf("// ─── Route: GET /api/agents ───");
     const end = source.indexOf("// ─── Route: GET /api/agents/:id/git-info", start);
     expect(start).toBeGreaterThanOrEqual(0);
     expect(end).toBeGreaterThan(start);
 
     const routeSource = source.slice(start, end);
-    expect(routeSource).toContain('listAgentStates()');
+    expect(routeSource).toContain('listAgentStatesAsync(');
     expect(routeSource).not.toContain('readdir(agentsDir)');
     expect(routeSource).not.toContain("join(agentsDir, dir, 'state.json')");
   });

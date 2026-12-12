@@ -1,13 +1,14 @@
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { open, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { StringDecoder } from 'node:string_decoder';
 import { join } from 'node:path';
 
 import { httpHandler } from './http-handler.js';
 import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { parseSequenceMd, writeSequenceMd } from '../../../lib/backlog/sequence-io.js';
-import type { SequenceNode } from '../../../lib/backlog/types.js';
+import type { SequenceDoc, SequenceNode } from '../../../lib/backlog/types.js';
 import {
   applyIssueVetoedLabel, removeIssueVetoedLabel,
   applyIssueReadyLabel, removeIssueReadyLabel,
@@ -45,24 +46,62 @@ const readJsonBody = Effect.gen(function* () {
 });
 
 /**
- * The ranked backlog, straight out of `.pan/backlog/sequence.md` (PAN-3917).
- *
- * `issue` is spelled `issueId` here because that is what the route's callers
- * and the editor drawer read.
+ * `.pan/backlog/sequence.md` (PAN-3917), parsed once per (mtimeMs, size) (PAN-6440).
+ * Absent and invalid stay distinct: the sequence route shows both as empty, the
+ * forecast route reports a parse error. The cached `doc` is shared: callers must not
+ * mutate it, and the POST routes parse their own copy before editing.
  */
-function readBacklogSequence(projectRoot: string): {
+type SequenceRead =
+  | { kind: 'absent' }
+  | { kind: 'invalid'; error: string }
+  | { kind: 'ok'; doc: SequenceDoc; mtimeMs: number; size: number };
+const sequenceCache = new Map<string, Extract<SequenceRead, { kind: 'ok' }>>();
+
+function sequencePath(projectRoot: string): string {
+  return join(projectRoot, '.pan', 'backlog', 'sequence.md');
+}
+
+async function readSequenceCached(seqPath: string): Promise<SequenceRead> {
+  let info;
+  try { info = await stat(seqPath); } catch { sequenceCache.delete(seqPath); return { kind: 'absent' }; }
+  const hit = sequenceCache.get(seqPath);
+  if (hit && hit.mtimeMs === info.mtimeMs && hit.size === info.size) return hit;
+  const parsed = parseSequenceMd(await readFile(seqPath, 'utf-8'));
+  if (!parsed.ok) { sequenceCache.delete(seqPath); return { kind: 'invalid', error: parsed.error }; }
+  const entry = { kind: 'ok' as const, doc: parsed.doc, mtimeMs: info.mtimeMs, size: info.size };
+  sequenceCache.set(seqPath, entry);
+  return entry;
+}
+
+/** A fresh, editable parse for the POST routes; a missing file is "sequence.md not found". */
+async function readSequenceForEdit(seqPath: string): Promise<SequenceDoc> {
+  let md: string;
+  try {
+    md = await readFile(seqPath, 'utf-8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('sequence.md not found');
+    throw err;
+  }
+  const parsed = parseSequenceMd(md);
+  if (!parsed.ok) throw new Error(`parse error: ${parsed.error}`);
+  return parsed.doc;
+}
+
+/**
+ * The ranked backlog. `issue` is spelled `issueId` here because that is what the
+ * route's callers and the editor drawer read.
+ */
+async function readBacklogSequence(projectRoot: string): Promise<{
   nodes: Array<SequenceNode & { issueId: string }>;
   edges: Array<{ from: string; to: string; type: string }>;
-} {
-  const seqPath = join(projectRoot, '.pan', 'backlog', 'sequence.md');
-  if (!existsSync(seqPath)) return { nodes: [], edges: [] };
-  const parsed = parseSequenceMd(readFileSync(seqPath, 'utf-8'));
-  if (!parsed.ok) return { nodes: [], edges: [] };
+}> {
+  const read = await readSequenceCached(sequencePath(projectRoot));
+  if (read.kind !== 'ok') return { nodes: [], edges: [] };
   return {
-    nodes: [...parsed.doc.nodes]
+    nodes: [...read.doc.nodes]
       .sort((a, b) => a.rank - b.rank)
       .map((node) => ({ ...node, issueId: node.issue })),
-    edges: parsed.doc.edges.map((e) => ({ from: e.from, to: e.to, type: e.type })),
+    edges: read.doc.edges.map((e) => ({ from: e.from, to: e.to, type: e.type })),
   };
 }
 
@@ -79,7 +118,7 @@ const getBacklogSequenceRoute = HttpRouter.add(
         // PAN-3917: sequence.md IS the sequence. The SQLite mirror it used to
         // be read through is gone, so an unparseable or absent file means an
         // empty sequence — never a stale cached ranking.
-        const { nodes: cachedNodes, edges } = readBacklogSequence(projectRoot);
+        const { nodes: cachedNodes, edges } = await readBacklogSequence(projectRoot);
 
         if (cachedNodes.length === 0) {
           return jsonResponse({ nodes: [], edges: [], autoPickupBacklog: isFlywheelAutoPickupBacklog() });
@@ -89,9 +128,9 @@ const getBacklogSequenceRoute = HttpRouter.add(
         // Mirrors the join logic in src/lib/backlog/backlog-input.ts for consistency.
         const paths = getProjectPanPaths(projectRoot);
         const draftsDir = paths.draftsDir;
-        const prdFiles = existsSync(draftsDir)
-          ? new Set(readdirSync(draftsDir).map((f) => f.replace(/\.md$/, '').toUpperCase()))
-          : new Set<string>();
+        const prdFiles = new Set(
+          (await readdir(draftsDir).catch((): string[] => [])).map((f) => f.replace(/\.md$/, '').toUpperCase()),
+        );
 
         // issuesWithTasks precomputed above in generator scope.
 
@@ -113,7 +152,7 @@ const getBacklogSequenceRoute = HttpRouter.add(
         // so the editor drawer can read/toggle ready / parked / vetoed / blocks-main.
         // issuesWithTasks passed in: without it the lookup builder blocks the
         // event loop with per-workspace process calls.
-        const lookups = buildClassifyLookups(projectRoot);
+        const lookups = await buildClassifyLookups(projectRoot);
 
         // PAN-3969: `inPipeline` comes from the classifier's workspace-exists
         // lookup — the same oracle the forecast route uses. Deriving the full
@@ -229,14 +268,8 @@ const postBacklogGateRoute = HttpRouter.add(
 
     return yield* Effect.promise(async () => {
       const projectRoot = process.cwd();
-      const seqPath = join(projectRoot, '.pan', 'backlog', 'sequence.md');
-      if (!existsSync(seqPath)) throw new Error('sequence.md not found');
-
-      const md = readFileSync(seqPath, 'utf-8');
-      const parsed = parseSequenceMd(md);
-      if (!parsed.ok) throw new Error(`parse error: ${parsed.error}`);
-
-      const doc = parsed.doc;
+      const seqPath = sequencePath(projectRoot);
+      const doc = await readSequenceForEdit(seqPath);
       const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
       if (!node) throw new Error(`issue ${issueId} not found in sequence`);
 
@@ -244,6 +277,7 @@ const postBacklogGateRoute = HttpRouter.add(
       // schema migration; promote→ready, vetoed→blocked. The vocabulary is normalized on read.
       node.gate = gate === 'vetoed' ? 'blocked' : gate === 'promote' ? 'ready' : 'auto';
       writeSequenceMd(projectRoot, doc, { operatorEdit: true });
+      sequenceCache.delete(seqPath);
 
       // Mirror the hard veto to the `vetoed` GitHub label so it's visible + queryable
       // and honored by the Flywheel's pickup; clear it when the gate is relaxed.
@@ -274,19 +308,14 @@ const postBacklogPlanningRoute = HttpRouter.add(
 
     return yield* Effect.promise(async () => {
       const projectRoot = process.cwd();
-      const seqPath = join(projectRoot, '.pan', 'backlog', 'sequence.md');
-      if (!existsSync(seqPath)) throw new Error('sequence.md not found');
-
-      const md = readFileSync(seqPath, 'utf-8');
-      const parsed = parseSequenceMd(md);
-      if (!parsed.ok) throw new Error(`parse error: ${parsed.error}`);
-
-      const doc = parsed.doc;
+      const seqPath = sequencePath(projectRoot);
+      const doc = await readSequenceForEdit(seqPath);
       const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
       if (!node) throw new Error(`issue ${issueId} not found in sequence`);
 
       node.planning = planning as 'skip' | 'auto' | 'interactive';
       writeSequenceMd(projectRoot, doc, { operatorEdit: true });
+      sequenceCache.delete(seqPath);
 
       return jsonResponse({ status: 'ok', issueId, planning });
     });
@@ -304,17 +333,16 @@ const getBacklogForecastRoute = HttpRouter.add(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const url = new URL(request.url, 'http://localhost');
     const n = Math.max(1, Math.min(20, Number.parseInt(url.searchParams.get('n') ?? '5', 10) || 5));
-    return yield* Effect.try({
-      try: () => {
+    return yield* Effect.tryPromise({
+      try: async () => {
         const projectRoot = process.cwd();
-        const seqPath = join(projectRoot, '.pan', 'backlog', 'sequence.md');
-        if (!existsSync(seqPath)) {
+        const read = await readSequenceCached(sequencePath(projectRoot));
+        if (read.kind === 'absent') {
           return jsonResponse({ n, stats: null, inFlight: [], needsPlanning: [], waves: [], lanes: { blocks: [], makespan: 0 }, cohort: [], epics: [], contains: [] });
         }
-        const parsed = parseSequenceMd(readFileSync(seqPath, 'utf-8'));
-        if (!parsed.ok) throw new Error(`parse error: ${parsed.error}`);
-        const nodes = parsed.doc.nodes;
-        const lk = buildClassifyLookups(projectRoot);
+        if (read.kind === 'invalid') throw new Error(`parse error: ${read.error}`);
+        const nodes = read.doc.nodes;
+        const lk = await buildClassifyLookups(projectRoot);
 
         // Per-issue display meta (title/importance/score/why) to enrich the module's
         // ForecastNode (which only carries issue/rank/size/state).
@@ -358,7 +386,7 @@ const getBacklogForecastRoute = HttpRouter.add(
         };
         const cohort = computeCohort(nodes, lk, n, autoPickup);
         const stats = computeStats(nodes, lk, autoPickup);
-        const groups = computeEpicGroups(nodes, parsed.doc.edges, lk);
+        const groups = computeEpicGroups(nodes, read.doc.edges, lk);
         const epics = groups.epics.map((e) => ({
           issue: e.issue,
           title: titleByIssue.get(e.issue.toUpperCase()) ?? '',
@@ -419,15 +447,15 @@ const getBacklogIssueStateRoute = HttpRouter.add(
     // Membership in the active order book counts as released for pickup (pickup.ts).
     // Async file I/O; a failed lookup reads as "not a member" (PAN-6327).
     const activeBookMember = yield* Effect.promise(async () => {
-      const root = project?.projectPath && existsSync(project.projectPath) ? project.projectPath : process.cwd();
+      const root = project?.projectPath && await stat(project.projectPath).then(() => true, () => false) ? project.projectPath : process.cwd();
       try { return (await activeOrderBookIssues(root)).has(issueId.toUpperCase()); } catch { return false; }
     });
-    return yield* Effect.try({
-      try: () => {
+    return yield* Effect.tryPromise({
+      try: async () => {
         const cwdRoot = process.cwd();
         const resolved = project?.projectPath;
-        const classifyRoot = resolved && existsSync(resolved) ? resolved : cwdRoot;
-        const lookups = buildClassifyLookups(classifyRoot);
+        const classifyRoot = resolved && await stat(resolved).then(() => true, () => false) ? resolved : cwdRoot;
+        const lookups = await buildClassifyLookups(classifyRoot, { candidateIssues: [issueId] });
 
         // Pull the operator gate + planning mode from sequence.md when the issue is
         // ranked there; otherwise leave them at defaults and flag inSequence=false.
@@ -435,13 +463,10 @@ const getBacklogIssueStateRoute = HttpRouter.add(
         let planning: string | null = null;
         let inSequence = false;
         let rank: number | null = null;
-        const seqPath = join(cwdRoot, '.pan', 'backlog', 'sequence.md');
-        if (existsSync(seqPath)) {
-          const parsed = parseSequenceMd(readFileSync(seqPath, 'utf-8'));
-          if (parsed.ok) {
-            const node = parsed.doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
-            if (node) { gate = node.gate; planning = node.planning; inSequence = true; rank = node.rank; }
-          }
+        const read = await readSequenceCached(sequencePath(cwdRoot));
+        if (read.kind === 'ok') {
+          const node = read.doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
+          if (node) { gate = node.gate; planning = node.planning; inSequence = true; rank = node.rank; }
         }
 
         const state = classifyIssue({ issue: issueId, gate } as unknown as Parameters<typeof classifyIssue>[0], lookups);
@@ -464,12 +489,11 @@ const postBacklogClearRoute = HttpRouter.add(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const authError = rejectUnsafeDashboardMutationRequest(request);
     if (authError) return authError;
-    return yield* Effect.try({
-      try: () => {
-        const projectRoot = process.cwd();
-        const seqPath = join(projectRoot, '.pan', 'backlog', 'sequence.md');
-        // Clear the cache under the project key recorded in the md (if parseable).
-        rmSync(seqPath, { force: true });
+    return yield* Effect.tryPromise({
+      try: async () => {
+        const seqPath = sequencePath(process.cwd());
+        await rm(seqPath, { force: true });
+        sequenceCache.delete(seqPath);
         return jsonResponse({ status: 'ok', cleared: true });
       },
       catch: (err) => new Error(String(err)),
@@ -482,6 +506,81 @@ const postBacklogClearRoute = HttpRouter.add(
 // best-effort count of distinct issue ids the agent has emitted in its OUTPUT (assistant
 // messages) so far — the input manifest (which lists all ids) is excluded. total = the
 // manifest the pass is ranking. Lets the UI show a live "ranking X of Y" indicator.
+//
+// PAN-6440: every open tab polls this route. The manifest's total is cached by
+// (mtimeMs, size), and the transcript is read incrementally: only the bytes appended
+// since the last poll are parsed.
+
+let manifestTotalCache: { path: string; mtimeMs: number; size: number; total: number } | null = null;
+
+/** The number of issues the manifest lists; 0 when it is missing or unreadable. */
+async function manifestTotal(manifestPath: string): Promise<number> {
+  let info;
+  try { info = await stat(manifestPath); } catch { manifestTotalCache = null; return 0; }
+  const hit = manifestTotalCache;
+  if (hit && hit.path === manifestPath && hit.mtimeMs === info.mtimeMs && hit.size === info.size) return hit.total;
+  let total = 0;
+  try {
+    const m = JSON.parse(await readFile(manifestPath, 'utf-8')) as unknown;
+    const arr = Array.isArray(m) ? m : ((m as { issues?: unknown[]; nodes?: unknown[] })?.issues ?? (m as { nodes?: unknown[] })?.nodes ?? []);
+    total = Array.isArray(arr) ? arr.length : 0;
+  } catch { return 0; /* manifest unreadable: not cached, so a retry reads it again */ }
+  manifestTotalCache = { path: manifestPath, mtimeMs: info.mtimeMs, size: info.size, total };
+  return total;
+}
+
+/** Add the issue ids an assistant transcript record mentions; skips empty and non-JSON lines. */
+function collectAssistantIssueIds(line: string, ids: Set<string>): void {
+  if (!line) return;
+  try {
+    const j = JSON.parse(line) as { message?: { role?: string; content?: unknown } };
+    if (j.message?.role !== 'assistant') return;
+    const c = typeof j.message.content === 'string' ? j.message.content : JSON.stringify(j.message.content);
+    for (const id of c.match(/[A-Z]{2,}-\d+/g) ?? []) ids.add(id);
+  } catch { /* skip non-JSON line */ }
+}
+
+interface SequencerTail { path: string; dev: number; ino: number; offset: number; remainder: string; decoder: StringDecoder; ids: Set<string> }
+let sequencerTail: SequencerTail | null = null;
+let sequencerRead: Promise<Set<string>> | null = null;
+const freshTail = (path: string, dev: number, ino: number): SequencerTail =>
+  ({ path, dev, ino, offset: 0, remainder: '', decoder: new StringDecoder('utf8'), ids: new Set() });
+
+async function sequencerProcessedIds(tx: string): Promise<Set<string>> {
+  const handle = await open(tx, 'r');
+  try {
+    const { size, dev, ino } = await handle.stat();
+    // A new path, a replaced file (dev/ino changed, as full-parse-stream.ts checks) or a
+    // truncation all start the count from scratch.
+    if (!sequencerTail || sequencerTail.path !== tx || sequencerTail.dev !== dev
+      || sequencerTail.ino !== ino || size < sequencerTail.offset) {
+      sequencerTail = freshTail(tx, dev, ino);
+    }
+    const tail = sequencerTail;
+    if (size > tail.offset) {
+      const buf = Buffer.alloc(size - tail.offset);
+      const { bytesRead } = await handle.read(buf, 0, buf.length, tail.offset);
+      tail.offset += bytesRead;
+      const lines = (tail.remainder + tail.decoder.write(buf.subarray(0, bytesRead))).split('\n');
+      tail.remainder = lines.pop() ?? '';
+      for (const line of lines) collectAssistantIssueIds(line, tail.ids);
+    }
+    // A complete final record with no trailing newline counts now and stays the remainder;
+    // counting it again once more bytes arrive is harmless because `ids` is a Set. A partial
+    // record does not parse, so it is skipped.
+    if (tail.remainder) collectAssistantIssueIds(tail.remainder, tail.ids);
+    return tail.ids;
+  } finally {
+    await handle.close();
+  }
+}
+
+/** Test seam: forget the incremental transcript and manifest state. */
+export function _resetSequencerStatusForTests(): void {
+  sequencerTail = null;
+  sequencerRead = null;
+  manifestTotalCache = null;
+}
 
 const getSequencerStatusRoute = HttpRouter.add(
   'GET',
@@ -494,34 +593,19 @@ const getSequencerStatusRoute = HttpRouter.add(
       // sequence.md (mtime >= startedAt) or its runtime is idle.
       const { running, startedAt } = await getSequencerRunStatus(projectRoot);
 
-      let total = 0;
-      const manifestPath = join(projectRoot, '.pan', 'backlog', 'manifest.json');
-      if (existsSync(manifestPath)) {
-        try {
-          const m = JSON.parse(readFileSync(manifestPath, 'utf-8')) as unknown;
-          const arr = Array.isArray(m) ? m : ((m as { issues?: unknown[]; nodes?: unknown[] })?.issues ?? (m as { nodes?: unknown[] })?.nodes ?? []);
-          total = Array.isArray(arr) ? arr.length : 0;
-        } catch { /* manifest unreadable */ }
-      }
+      const total = await manifestTotal(join(projectRoot, '.pan', 'backlog', 'manifest.json'));
 
       let processed = 0;
       if (running) {
         try {
           const tx = await resolvePiSessionPath(SEQUENCER_AGENT_ID);
-          if (tx && existsSync(tx)) {
-            const ids = new Set<string>();
-            for (const line of readFileSync(tx, 'utf-8').split('\n')) {
-              if (!line) continue;
-              try {
-                const j = JSON.parse(line) as { message?: { role?: string; content?: unknown } };
-                if (j.message?.role !== 'assistant') continue;
-                const c = typeof j.message.content === 'string' ? j.message.content : JSON.stringify(j.message.content);
-                for (const id of c.match(/[A-Z]{2,}-\d+/g) ?? []) ids.add(id);
-              } catch { /* skip non-JSON line */ }
-            }
+          if (tx) {
+            // Overlapping polls share one read, set before any await, so no byte range is read twice.
+            sequencerRead ??= sequencerProcessedIds(tx).finally(() => { sequencerRead = null; });
+            const ids = await sequencerRead;
             processed = total > 0 ? Math.min(ids.size, total) : ids.size;
           }
-        } catch { /* transcript not resolvable — leave processed at 0 */ }
+        } catch { /* transcript not resolvable or unreadable — leave processed at 0 */ }
       }
 
       return jsonResponse({ running, total, processed, startedAt });

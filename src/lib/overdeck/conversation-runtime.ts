@@ -31,7 +31,8 @@ import {
   hasOtherActiveConversationOnTmuxSession,
   type LegacyConversation as Conversation,
 } from './conversations.js';
-import { capturePane, findManagedServerPid } from '../tmux.js';
+import { capturePane } from '../tmux.js';
+import { findManagedServerPidAsync } from '../tmux-server-pid.js';
 import { deliverAgentMessage, writeChannelsBridgeMcpConfig, dismissDevChannelsDialog, waitForReadySignal, clearReadySignal } from '../agents.js';
 import { detectionPolicyFor, keepTmuxSessionOpen, launchAgentPane, resolveLaunchBackend } from '../terminal-backends/launch.js';
 import { cpuClassForConversation } from '../terminal-backends/cpu-class.js';
@@ -171,11 +172,10 @@ async function terminatePids(pids: number[]): Promise<void> {
     }
   }
 }
-export function conversationRuntimeRootPids(conv: Conversation, rows: ProcessTableRow[], extraSessionIds: readonly string[] = []): number[] {
+export function conversationRuntimeRootPids(conv: Conversation, rows: ProcessTableRow[], extraSessionIds: readonly string[] = [], serverPid?: number): number[] {
   const launcherScript = join(getOverdeckHome(), 'conversations', conv.tmuxSession, 'launcher.sh');
   const sessionIds = new Set([conv.claudeSessionId, ...extraSessionIds].map((id) => id?.trim()).filter((id): id is string => !!id));
   const sessionNeedles = [...sessionIds].flatMap((id) => [`--resume ${id}`, `--session-id ${id}`]);
-  const serverPid = findManagedServerPid();
   return rows
     .filter((row) => {
       if (row.pid === process.pid) return false;
@@ -187,8 +187,8 @@ export function conversationRuntimeRootPids(conv: Conversation, rows: ProcessTab
 }
 async function killConversationRuntimeProcesses(conv: Conversation): Promise<void> {
   const rows = await readProcessTable();
-  const pinned = await readLauncherPinnedSessionId(conv.tmuxSession); // PAN-2652: the cmdline keeps the launched id after fork adoption
-  const pids = collectProcessTree(conversationRuntimeRootPids(conv, rows, pinned ? [pinned] : []), rows);
+  const [pinned, serverPid] = await Promise.all([readLauncherPinnedSessionId(conv.tmuxSession), findManagedServerPidAsync(rows)]); // PAN-2652: the cmdline keeps the launched id after fork adoption
+  const pids = collectProcessTree(conversationRuntimeRootPids(conv, rows, pinned ? [pinned] : [], serverPid), rows);
   await terminatePids(pids);
 }
 export async function stopConversationRuntime(conv: Conversation, name: string): Promise<void> {

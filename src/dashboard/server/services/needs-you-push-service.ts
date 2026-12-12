@@ -57,6 +57,7 @@ import { createWebPushProvider } from '../../../lib/push/webpush-provider.js';
 import { cachedIssueTitle } from './cached-issue-title.js';
 import { getEventStore, type EventStore, type Unsubscribe } from '../event-store.js';
 import { pollEnrichmentNow } from './agent-enrichment-service.js';
+import { invalidateConversationsPendingInputShared } from './needs-you-feed.js';
 import { currentDirectoryClient } from './directory-client.js';
 
 export const CONVERSATION_SCAN_INTERVAL_MS = 5_000;
@@ -150,6 +151,8 @@ export function wakeNeedsYouPush(_reason: string): void {
   if (current === null || current.wakeTimer !== null) return;
   current.wakeTimer = setTimeout(() => {
     current.wakeTimer = null;
+    // PAN-6440: the feed is shared with buildNeedsYou(); a wake must see the new state.
+    invalidateConversationsPendingInputShared();
     void scanConversations();
     pollEnrichmentNow();
   }, WAKE_DEBOUNCE_MS);

@@ -1,6 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { conversationRuntimeRootPids } from '../../../../lib/overdeck/conversation-runtime.js';
-import { findManagedServerPid } from '../../../../lib/tmux.js';
 
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:os')>('node:os');
@@ -10,23 +9,12 @@ vi.mock('node:os', async (importOriginal) => {
   };
 });
 
-vi.mock('../../../../lib/tmux.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../lib/tmux.js')>('../../../lib/tmux.js');
-  return {
-    ...actual,
-    findManagedServerPid: vi.fn(),
-  };
-});
-
-const mockedFindManagedServerPidSync = vi.mocked(findManagedServerPid);
-
 describe('conversationRuntimeRootPids', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it('excludes the shared tmux server PID from cmdline-matched roots (PAN-1798)', () => {
-    mockedFindManagedServerPidSync.mockReturnValue(99999);
 
     const conv = {
       tmuxSession: 'conv-20260612-3871',
@@ -41,7 +29,7 @@ describe('conversationRuntimeRootPids', () => {
       { pid: process.pid, ppid: 0, args: 'node dashboard/server.js' },
     ];
 
-    const pids = conversationRuntimeRootPids(conv, rows);
+    const pids = conversationRuntimeRootPids(conv, rows, [], 99999);
 
     expect(pids).toContain(1);
     expect(pids).toContain(2);
@@ -50,7 +38,6 @@ describe('conversationRuntimeRootPids', () => {
   });
 
   it('matches launcher path and session-id needles when no server PID is found', () => {
-    mockedFindManagedServerPidSync.mockReturnValue(undefined);
 
     const conv = {
       tmuxSession: 'conv-20260612-4808',
@@ -71,7 +58,6 @@ describe('conversationRuntimeRootPids', () => {
 
   // PAN-2652 W9: after fork adoption claudeSessionId moves, but the process cmdline keeps the launched id.
   it('matches the launched (pinned) session id passed as an extra needle', () => {
-    mockedFindManagedServerPidSync.mockReturnValue(undefined);
     const conv = { tmuxSession: 'conv-20261105-2652', claudeSessionId: 'bbbbbbbb-2652' } as any;
     const rows = [{ pid: 300, ppid: 0, args: 'claude --resume aaaaaaaa-2652' }];
 

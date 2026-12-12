@@ -1,0 +1,1457 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T10:32:24Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6440: Eliminate hot synchronous FS storms, N+1 agent/pending-input/backlog scans, and duplicate subagent pollers",
+    "updated": "2026-12-12T10:58:43.666Z"
+  },
+  "plan": {
+    "id": "pan-6440",
+    "title": "Eliminate hot synchronous FS storms, N+1 agent/pending-input/backlog scans, and duplicate subagent pollers",
+    "status": "running",
+    "uid": "d29d6452-5e4d-4185-8a1c-c6a8d3dbc778",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-12T10:32:24Z",
+    "updated": "2026-12-12T10:58:43.666Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6440",
+        "label": "PAN-6440",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6440/.pan/drafts/pan-6440.md",
+        "label": "PRD draft (.pan/drafts/pan-6440.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard-server",
+      "event-loop",
+      "caching",
+      "needs-you",
+      "backlog",
+      "agents"
+    ],
+    "narratives": {
+      "Problem": "The dashboard server blocks its single event loop with synchronous file reads and child processes on hot paths: projects.yaml stat calls inside per-issue loops, sync scans of ~6,700 agent state files every 10 s, repeated 512 KB transcript tail parses every 5 s, sync backlog reads per request, a full sequencer transcript re-read per poll, duplicate 2 s pollers per open tab, and execFileSync at conversation stop. GET /api/agents also runs one SQL query per agent and stampedes on cold cache. Separately, buildNeedsYou().conversations is always empty because it checks read.status === 200 while a successful read has no status.",
+      "Proposal": "Nineteen file-scoped slices from the PRD: a WeakMap prefix index and a 2 s projects stat TTL (0 under Vitest) in a new leaf module; a (mtimeMs, size)-cached, 16-wide listAgentStatesAsync that listRunningAgents and GET /api/agents use; two-phase cost batching, an identity-guarded in-flight promise and 8-wide enrichment in GET /api/agents; a (size, mtimeMs) cache for scanPendingInputs; one shared 5 s conversation pending-input read for buildNeedsYou and the push service that keeps failure status (fixing the status bug); an async buildClassifyLookups with candidateIssues, an async sequence.md cache and an incremental sequencer tail; per-sessionFile shared subagent and background-task pollers; an async tmux server PID lookup; docs, changelog and a hook-bundle refresh.",
+      "NonGoals": "- No change to CLI sync paths or to listAgentStatesSync/getAgentState/findManagedServerPid callers other than those named in the PRD\n- No frontend change\n- No change to watchConversation sharing\n- No change to getSequencerRunStatus() in src/lib/backlog/sequencer-agent.ts; its sync calls on the sequencer-status poll path remain\n- No new HTTP route, route-scope row or config key\n- No raise of scripts/file-size-allowlist.txt and no growth of the capped files listed in NFR-1\n- No change to the NeedsYouFeed wire shape; only its conversations content becomes correct\n- No new execSync/execFileSync and no new sync FS call in src/dashboard/server"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep PAN-6440 as one plan with sizeJustification instead of sibling issues.",
+        "rationale": "The issue's acceptance list spans all five areas, and the projects and tmux items regenerate the same committed record-cost-event.js bundle; the other items are file-disjoint, so the work agent can parallelize them inside one plan."
+      },
+      {
+        "summary": "Projects stat TTL is 2 s in production and 0 under Vitest unless a test opts in.",
+        "rationale": "At least 10 test files rewrite projects.yaml without invalidating the cache and fake timers freeze Date.now(); the repo already gates on process.env.VITEST in src/lib (tmux.ts:332)."
+      },
+      {
+        "summary": "Share the raw conversation pending-input read one layer below buildNeedsYou, so failed reads keep their status for the push service.",
+        "rationale": "buildNeedsYou maps a failed read to [], which the push scan would treat as 'everything answered' and clear tracked subjects."
+      },
+      {
+        "summary": "Fix the buildNeedsYou status === 200 check in its own item (needs-you-conversations-status-fix).",
+        "rationale": "Success has no status, so the feed's conversations are always empty. The fix exposes nothing new: GET /api/needs-you has the same read:conversations scope as GET /api/conversations/pending-input, which serves the same rows; both are fenced for isolated agents; GET /api/machines/needs-you needs a machine credential."
+      },
+      {
+        "summary": "Only the backlog issue-state route passes candidateIssues to buildClassifyLookups.",
+        "rationale": "The sequence and forecast routes call classify/planning/epic helpers that may ask about ids outside the sequence nodes; reading all ~12 workspace spec dirs is cheap."
+      },
+      {
+        "summary": "Regenerate the hook bundle inside each item that edits an inlined module, chained projects-prefix-index -> projects-stat-ttl -> tmux-server-pid-async.",
+        "rationale": "npm run lint:changed runs lint:hook-bundles, so a stale bundle would fail those items' own verify step."
+      },
+      {
+        "summary": "Batch readAgentRunCosts over visible agents only, after the visibility filter.",
+        "rationale": "Today the per-agent call runs only for rows that survive the one-hour stopped filter; batching all ~4,500 registered states would run a larger query than the one it replaces."
+      },
+      {
+        "summary": "Replace the sync buildClassifyLookups instead of adding an async twin.",
+        "rationale": "Its only non-test caller is backlog.ts, and the repo enforces one variant per operation in src/lib."
+      },
+      {
+        "summary": "The agent-state cache returns shallow copies and stats the agents directory on every call (no directory TTL).",
+        "rationale": "Existing listAgentStatesAsync callers receive fresh objects today, and a TTL would hide newly created agents."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One operator-filed issue whose acceptance spans five hot-path areas. The projects.ts and tmux.ts items both regenerate the committed sync-sources/hooks/record-cost-event.js bundle, so sibling PRs would conflict on it. Every other slice touches 1-3 source files that no other slice touches, so the work agent fans items out in parallel; splitting into sibling issues would multiply review/test cycles for small changes without reducing risk.",
+      "canonicalFilename": "2026-12-12-PAN-6440-eliminate-hot-synchronous-fs-storms-n-1-agent-pending-input-backlog-scans-and-duplicate-subagent-pollers.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "projects-prefix-index",
+        "title": "Resolve issue prefixes through a cached prefix index",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects-lookup-cache.ts",
+            "src/lib/projects.ts",
+            "src/lib/__tests__/projects-lookup-cache.test.ts",
+            "sync-sources/hooks/record-cost-event.js",
+            "sync-sources/hooks/record-cost-event.d.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "node scripts/check-hook-bundles.mjs",
+            "npx vitest run src/lib/__tests__/projects-lookup-cache.test.ts src/lib/__tests__/projects-find-by-path.test.ts src/lib/__tests__/projects-pan-1872.test.ts tests/unit/lib/projects-owner-config.test.ts",
+            "wc -l src/lib/projects.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "projects-lookup-cache.test.ts passes",
+            "existing projects tests pass",
+            "projects.ts reports at most 1217 lines",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-1. Create src/lib/projects-lookup-cache.ts with the generic projectsPrefixIndex(projects, singlePrefixOf) backed by a WeakMap keyed by the projects object; it imports nothing from projects.ts. Replace the linear scan in resolveProjectFromIssueSync (projects.ts:963-1004) with one index lookup. Precedence: projects in insertion order; per project single prefix, then issue_prefixes, then key-derived prefix only when the project has neither; first claimant wins. Add an optional third parameter config: ProjectsConfig = loadProjectsConfigSync() so callers can resolve against a snapshot. Then run npm run build:scripts and commit any changed sync-sources/hooks file (lint:changed runs the bundle check)."
+        },
+        "items": [
+          {
+            "id": "projects-prefix-index.ac1",
+            "title": "Given projects.yaml with a single issue_prefix, an issue_prefixes array and a prefix-less key, resolveProjectFromIssueSync returns the same projectKey and linearTeam as the old scan for each (covered by projects-lookup-cache.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "projects-prefix-index.ac2",
+            "title": "Given two projects that claim the same prefix, resolveProjectFromIssueSync returns the project that appears first in projects.yaml.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "projects-prefix-index.ac3",
+            "title": "projectsPrefixIndex returns the identical Map instance for a second call with the same projects object, and resolveProjectFromIssueSync(id, [], config) resolves against the passed config while no projects.yaml exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "projects-prefix-index.ac4",
+            "title": "src/lib/projects-lookup-cache.ts contains no import from './projects.js', and `wc -l src/lib/projects.ts` prints at most 1217; `node scripts/check-hook-bundles.mjs` exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "projects-stat-ttl",
+        "title": "Skip projects.yaml stat calls for 2 s outside tests",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects-lookup-cache.ts",
+            "src/lib/projects.ts",
+            "src/lib/__tests__/projects-lookup-cache.test.ts",
+            "sync-sources/hooks/record-cost-event.js",
+            "sync-sources/hooks/record-cost-event.d.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "node scripts/check-hook-bundles.mjs",
+            "npx vitest run src/lib/__tests__/projects-lookup-cache.test.ts src/lib/__tests__/projects-parse-error-summary.test.ts tests/unit/lib/projects-release-config.test.ts tests/unit/lib/projects-rename.test.ts tests/unit/lib/projects-swarm.test.ts",
+            "wc -l src/lib/projects.ts"
+          ],
+          "expected_outputs": [
+            "projects-lookup-cache.test.ts TTL cases pass under fake timers",
+            "existing projects tests pass unedited",
+            "projects.ts at most 1217 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-2. Add PROJECTS_STAT_TTL_MS = 2_000 and projectsStatFresh/markProjectsStatChecked/resetProjectsStatCheck/_setProjectsStatTtlForTests to projects-lookup-cache.ts. TTL is 0 when process.env.VITEST is set unless a test sets the override. loadProjectsConfigSync returns _projectsCache.config while fresh; marks checked right after statSync; invalidateProjectsConfigCache resets the check. Do not change _projectsCache's shape or the async loader. Then run npm run build:scripts and commit any changed sync-sources/hooks file."
+        },
+        "items": [
+          {
+            "id": "projects-stat-ttl.ac1",
+            "title": "Given the TTL override is 2000 ms and fake timers, when projects.yaml is rewritten 1 s after a load, loadProjectsConfigSync still returns the old config; after advancing to 2 s it returns the new config.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "projects-stat-ttl.ac2",
+            "title": "Given a fresh TTL window, when invalidateProjectsConfigCache() is called, the next loadProjectsConfigSync returns the rewritten config at once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "projects-stat-ttl.ac3",
+            "title": "With the override reset to null under Vitest, a rewritten projects.yaml is returned by the very next call (TTL defaults to 0 in tests).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "projects-stat-ttl.ac4",
+            "title": "The existing projects-*.test.ts files pass with no edits, `wc -l src/lib/projects.ts` prints at most 1217, and `node scripts/check-hook-bundles.mjs` exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issues-route-single-config-load",
+        "title": "Read the projects config once per GET /api/issues",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/issues.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "awk '/for \\(const issue of issues\\)/,/^    }$/' src/dashboard/server/routes/issues.ts | grep -c getProjectSync"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0",
+            "the awk/grep check prints 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ],
+          "acJustification": "A one-loop change with no route test seam; two diff-observable checks cover it."
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-3. In routes/issues.ts lines 229-239 call loadProjectsConfigSync() once before the loop, pass that projectsConfig as the third argument of resolveProjectFromIssueSync (added by WI-1), and replace getProjectSync(resolved.projectKey) with projectsConfig.projects?.[resolved.projectKey] ?? null. No test imports routes/issues.ts and the route needs the issue service, pipeline membership and read model, so the change is proven by its diff."
+        },
+        "items": [
+          {
+            "id": "issues-route-single-config-load.ac1",
+            "title": "getIssuesRoute contains exactly one loadProjectsConfigSync() call, placed before the `for (const issue of issues)` loop.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-route-single-config-load.ac2",
+            "title": "The awk/grep check over that loop prints 0 getProjectSync( calls, and the loop's resolveProjectFromIssueSync call passes projectsConfig as its third argument, so every lookup reads one snapshot.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "planning-state-cache-first",
+        "title": "Return cached planning state before resolving the project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/issue-data-service.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/dashboard/server/services/__tests__/issue-data-service.test.ts",
+            "wc -l src/dashboard/server/services/issue-data-service.ts"
+          ],
+          "expected_outputs": [
+            "issue-data-service.test.ts passes",
+            "issue-data-service.ts prints 1754 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-4. In getCachedPlanningState (issue-data-service.ts:119-139) return planningStateCache.get(identifier)?.result first; collapse the four-line fallback return into two lines so the file's line count does not change. getCachedPlanningState is module-private and other paths also resolve projects, so the change is checked by its diff plus the existing issue-data-service.test.ts."
+        },
+        "items": [
+          {
+            "id": "planning-state-cache-first.ac1",
+            "title": "The first statement inside getCachedPlanningState's try block reads planningStateCache.get(identifier)?.result and returns it when present, before the resolveProjectFromIssueSync call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planning-state-cache-first.ac2",
+            "title": "Given no cached state, getCachedPlanningState returns the empty state with workspacePath <projectPath>/workspaces/feature-<id>, and issue-data-service.test.ts passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planning-state-cache-first.ac3",
+            "title": "`wc -l src/dashboard/server/services/issue-data-service.ts` prints at most 1754.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-state-async-cache",
+        "title": "Cache and bound listAgentStatesAsync reads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6440",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/agent-state-read.ts",
+            "src/lib/agents.ts",
+            "tests/unit/lib/agents/agent-state-async-list.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/lib/agents/agent-state-async-list.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "agent-state-async-list.test.ts passes",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "list-running-agents-async",
+            "agents-route-async-states"
+          ],
+          "parallelSafeReason": "Touches only agent-state-read.ts, agents.ts and its own test file; no other item edits them."
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-5. Stat the agents dir each call and re-read it only on mtime change; read each state.json through withConcurrencyLimit(…, 16) from src/lib/concurrency.ts; reuse a parsed state while (mtimeMs, size) match; return { ...state } copies; prune cache entries for removed dirs; catch getAgentStateFilePath's unsafe-id throw. Export _resetAgentStateReadCacheForTests. Re-export listAgentStatesAsync from src/lib/agents.ts."
+        },
+        "items": [
+          {
+            "id": "agent-state-async-cache.ac1",
+            "title": "Given unchanged state.json files, a second listAgentStatesAsync() call returns equal states without reading any file contents.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-state-async-cache.ac2",
+            "title": "Given a state.json rewritten with new content, or a new agent directory created, the very next call returns the new state (no TTL).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-state-async-cache.ac3",
+            "title": "Given a caller mutates a top-level field of a returned state, the next call returns the unmutated value from disk.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-state-async-cache.ac4",
+            "title": "Given a removed agent directory, the next call omits it and its cache entry is deleted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-state-async-cache.ac5",
+            "title": "src/lib/agents.ts exports listAgentStatesAsync, and agent-state-read.ts imports only leaf modules (lint:circular exits 0).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-running-agents-async",
+        "title": "Make listRunningAgents read agent states asynchronously",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/queries.ts",
+            "tests/unit/lib/agents/list-running-agents-async.test.ts",
+            "tests/unit/lib/reconstruct/reconstruct-cache.test.ts",
+            "tests/unit/lib/agents/detect-crashed-agents.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/lib/agents/list-running-agents-async.test.ts tests/unit/lib/reconstruct/reconstruct-cache.test.ts tests/unit/lib/agents/detect-crashed-agents.test.ts src/dashboard/server/services/__tests__/agent-enrichment-service-herdr-panes.test.ts"
+          ],
+          "expected_outputs": [
+            "listed tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-6. In listRunningAgents (queries.ts:64-90) await Promise.all([getRuntimeCensus(), listAgentStatesAsync()]). Add tests/unit/lib/agents/list-running-agents-async.test.ts (temp OVERDECK_HOME, mocked getRuntimeCensus). In the two existing test files, switch a listAgentStatesSync mock to listAgentStatesAsync only if that file fails because it fed the real listRunningAgents through it."
+        },
+        "items": [
+          {
+            "id": "list-running-agents-async.ac1",
+            "title": "listRunningAgents() source calls listAgentStatesAsync() and contains no listAgentStatesSync() call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-running-agents-async.ac2",
+            "title": "Given two agents on disk and a census listing one session, listRunningAgents() returns both states with tmuxActive true only for the listed one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-running-agents-async.ac3",
+            "title": "list-running-agents-async.test.ts, reconstruct-cache.test.ts, detect-crashed-agents.test.ts and agent-enrichment-service-herdr-panes.test.ts each passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents-route-async-states",
+        "title": "Read agent states and health files asynchronously in GET /api/agents",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/agents/listing.ts",
+            "src/dashboard/server/routes/__tests__/agents-listing-derived-batch.test.ts",
+            "src/dashboard/server/routes/__tests__/agents-listing-live-figures.test.ts",
+            "src/dashboard/server/routes/__tests__/agents-listing-live-pane.test.ts",
+            "src/dashboard/server/routes/__tests__/agents-listing-health-status.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/dashboard/server/routes/__tests__/agents-listing-derived-batch.test.ts src/dashboard/server/routes/__tests__/agents-listing-live-figures.test.ts src/dashboard/server/routes/__tests__/agents-listing-live-pane.test.ts src/dashboard/server/routes/__tests__/agents-listing-health-status.test.ts"
+          ],
+          "expected_outputs": [
+            "4 agents-listing test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-7. Replace listAgentStates() with listAgentStatesAsync({ skip }) keeping the agent-/planning-/strike- filter on both dir name and state.id; replace existsSync(healthFile) with readFile(...).catch(() => null); remove the node:fs import; switch the three test mocks to listAgentStatesAsync."
+        },
+        "items": [
+          {
+            "id": "agents-route-async-states.ac1",
+            "title": "`grep -nE \"existsSync|listAgentStates\\(\" src/dashboard/server/routes/agents/listing.ts` prints nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-route-async-states.ac2",
+            "title": "Given a health.json with killCount 3 for an agent, GET /api/agents returns killCount 3 for that row; without the file it returns 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-route-async-states.ac3",
+            "title": "Given agent dirs conv-x and agent-y, GET /api/agents returns only agent-y.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents-route-batched-costs",
+        "title": "Batch run costs over visible agents in GET /api/agents",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/agents/listing.ts",
+            "src/dashboard/server/routes/__tests__/agents-listing-live-figures.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/dashboard/server/routes/__tests__/agents-listing-live-figures.test.ts src/dashboard/server/routes/__tests__/agents-listing-live-pane.test.ts src/dashboard/server/routes/__tests__/agents-listing-derived-batch.test.ts"
+          ],
+          "expected_outputs": [
+            "agents-listing tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-8. Row builders return { state, runtimeLastActivity, row } without figures (or null for hidden stopped agents); after all rows are built, call readAgentRunCosts once over the surviving states and spread resolveAgentLiveFigures(...) into each row."
+        },
+        "items": [
+          {
+            "id": "agents-route-batched-costs.ac1",
+            "title": "Given 3 visible agents and 1 stopped agent hidden by the one-hour rule, one GET /api/agents calls readAgentRunCosts exactly once, with the 3 visible states only.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-route-batched-costs.ac2",
+            "title": "GET /api/agents returns, for each visible row, the costSoFar that readAgentRunCosts reported for its agent id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-route-batched-costs.ac3",
+            "title": "`grep -c \"readAgentRunCosts(\" src/dashboard/server/routes/agents/listing.ts` prints 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents-route-coalesce-and-bound",
+        "title": "Coalesce cold GET /api/agents requests and bound enrichment to 8",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/agents/listing.ts",
+            "src/dashboard/server/routes/agents/shared.ts",
+            "src/dashboard/server/routes/__tests__/agents-listing-coalesce.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/dashboard/server/routes/__tests__/agents-listing-coalesce.test.ts src/dashboard/server/routes/__tests__/agents-listing-live-figures.test.ts src/dashboard/server/routes/__tests__/agents-listing-live-pane.test.ts"
+          ],
+          "expected_outputs": [
+            "agents-listing-coalesce.test.ts passes",
+            "other agents-listing tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-9. Add inFlight to agentsCache and clear it in invalidateAgentsCache; move the miss body into computeAgentsList; share one in-flight promise and write the cache only when agentsCache.inFlight is still that promise; replace the unbounded Promise.all with withConcurrencyLimit(…, 8)."
+        },
+        "items": [
+          {
+            "id": "agents-route-coalesce-and-bound.ac1",
+            "title": "Given a cold cache, two concurrent GET /api/agents calls invoke listAgentStatesAsync once and both return the same list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-route-coalesce-and-bound.ac2",
+            "title": "Given invalidateAgentsCache() is called while a computation is pending, a second request starts a new computation, and the first computation's result does not overwrite agentsCache.data.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-route-coalesce-and-bound.ac3",
+            "title": "Given 20 registered agents whose enrichment is held pending, at most 8 enrichment calls are in flight at once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pending-inputs-scan-cache",
+        "title": "Cache scanPendingInputs by transcript size and mtime",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/pending-inputs-cache.ts",
+            "src/lib/agent-enrichment.ts",
+            "src/lib/overdeck/conversation-reads.ts",
+            "src/lib/__tests__/scan-pending-inputs-cache.test.ts",
+            "src/lib/__tests__/scan-pending-inputs-cache-failure.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/__tests__/scan-pending-inputs-cache.test.ts src/lib/__tests__/scan-pending-inputs-last-record.test.ts src/lib/__tests__/scan-pending-inputs-pi.test.ts tests/lib/agent-enrichment-pending-inputs.test.ts",
+            "wc -l src/lib/agent-enrichment.ts src/lib/overdeck/conversation-reads.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "pending-inputs tests pass",
+            "both files under 1000 lines",
+            "no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-1",
+            "NFR-4"
+          ],
+          "acJustification": "Cache hit, invalidation, copy safety, failure handling and the sync-call/size checks are distinct."
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-10. New generic src/lib/pending-inputs-cache.ts (structuredClone copies, 512-entry LRU). scanPendingInputs stats the file asynchronously, returns a cache hit when (size, mtimeMs) match, and caches only the success result. conversation-reads.ts:409 drops existsSync. readFileTail loses its catch-all so a failed read throws into scanPendingInputs' outer catch and is never cached."
+        },
+        "items": [
+          {
+            "id": "pending-inputs-scan-cache.ac1",
+            "title": "Given a transcript pinned to a whole-second mtime, when its content is overwritten with a same-length line and the same mtime is restored, scanPendingInputs returns the cached first result (scan-pending-inputs-cache.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pending-inputs-scan-cache.ac2",
+            "title": "Given an AskUserQuestion record appended between two scans, the second scan returns it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pending-inputs-scan-cache.ac3",
+            "title": "Mutating the returned askUserQuestions array does not change the next scan's result; a missing file returns the empty scan and caches nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pending-inputs-scan-cache.ac4",
+            "title": "Given readFile rejects once for an existing transcript, scanPendingInputs returns the empty scan, and the next scan of the unchanged file returns the pending question (the failure is not cached).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pending-inputs-scan-cache.ac5",
+            "title": "`grep -n existsSync` finds no call inside scanPendingInputs or on conversation-reads.ts line ~409, and `wc -l` prints under 1000 for agent-enrichment.ts and conversation-reads.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "needs-you-shared-conversation-read",
+        "title": "Share one cached conversation pending-input read between buildNeedsYou and the push service",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/needs-you-feed.ts",
+            "src/dashboard/server/services/needs-you-push-service.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/services/__tests__/needs-you-feed-shared-read.test.ts",
+            "src/dashboard/server/services/__tests__/needs-you-push-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/dashboard/server/services/__tests__/needs-you-feed-shared-read.test.ts src/dashboard/server/services/__tests__/needs-you-push-service.test.ts",
+            "wc -l src/dashboard/server/main.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "needs-you tests pass",
+            "main.ts at most 995 lines",
+            "no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-11. Add readConversationsPendingInputShared built on createSettledTtlPromiseCache from src/lib/concurrency.ts (pending read shared whatever its age, settled success reused 5 s, failed read TTL 0) and invalidateConversationsPendingInputShared to needs-you-feed.ts; pendingConversations reads through it with its status check unchanged (WI-11b fixes that); wakeNeedsYouPush invalidates with includeInFlight: true before scanning; main.ts passes the shared reader and drops the two now-unused imports."
+        },
+        "items": [
+          {
+            "id": "needs-you-shared-conversation-read.ac1",
+            "title": "Given buildNeedsYou() with default deps and a readConversationsPendingInputShared() call within 5 s under fake timers, getConversationsPendingInputFeed is called once; given a read held unresolved past 5 s, a new caller shares it and the call count stays at one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-shared-conversation-read.ac2",
+            "title": "Given a read that resolves { status: 500 }, readConversationsPendingInputShared returns it with the status, the push scan keeps its tracked subjects, and the next call reads again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-shared-conversation-read.ac3",
+            "title": "Given wakeNeedsYouPush() fires, it calls invalidateConversationsPendingInputShared before its scan, so the scan receives a fresh read.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-shared-conversation-read.ac4",
+            "title": "`wc -l src/dashboard/server/main.ts` prints at most 995, and main.ts passes readConversationsPendingInputShared to startNeedsYouPushService.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "needs-you-conversations-status-fix",
+        "title": "Keep successful conversation rows in the Needs-You feed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/needs-you-feed.ts",
+            "src/dashboard/server/services/__tests__/needs-you-feed-shared-read.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/dashboard/server/services/__tests__/needs-you-feed-shared-read.test.ts src/dashboard/server/__tests__/linked-needs-you-sync.test.ts src/dashboard/server/__tests__/needs-you-route.test.ts"
+          ],
+          "expected_outputs": [
+            "needs-you tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-11b. In pendingConversations change read.status === 200 to read.status === undefined, because a successful ConversationReadResult has no status (conversation-reads.ts:107). Exposure check in PRD Decision 6a: the same rows are already served under the same scope and fence."
+        },
+        "items": [
+          {
+            "id": "needs-you-conversations-status-fix.ac1",
+            "title": "Given getConversationsPendingInputFeed resolves { body: [row] } with no status, buildNeedsYou() returns conversations equal to [row] and a hash different from the feed with conversations [].",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-conversations-status-fix.ac2",
+            "title": "Given getConversationsPendingInputFeed resolves { body: { error: 'x' }, status: 500 }, buildNeedsYou() returns conversations [].",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-conversations-status-fix.ac3",
+            "title": "linked-needs-you-sync.test.ts and needs-you-route.test.ts each passes unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backlog-lookups-async",
+        "title": "Make buildClassifyLookups async with one readdir per directory",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/lookups.ts",
+            "src/dashboard/server/routes/backlog.ts",
+            "src/lib/backlog/__tests__/lookups-no-loss.test.ts",
+            "src/lib/backlog/__tests__/lookups-workspace-spec.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/backlog/__tests__/lookups-no-loss.test.ts src/lib/backlog/__tests__/lookups-workspace-spec.test.ts tests/unit/dashboard/routes/backlog-issue-state.test.ts tests/unit/dashboard/routes/backlog-sequence.test.ts"
+          ],
+          "expected_outputs": [
+            "lookups and backlog route tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-12. Replace the sync buildClassifyLookups with an async one of the same name (no twin): one readdir of the main specs dir and of workspaces/, workspace spec dirs read with withConcurrencyLimit(…, 8) only for candidateIssues not already planned. Update the three backlog.ts call sites to await it; only the issue-state route passes candidateIssues: [issueId] (the sequence and forecast routes pass none)."
+        },
+        "items": [
+          {
+            "id": "backlog-lookups-async.ac1",
+            "title": "`grep -nE \"existsSync|readdirSync\" src/lib/backlog/lookups.ts` prints nothing, and buildClassifyLookups returns a Promise.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-lookups-async.ac2",
+            "title": "Given workspace-only specs for PAN-1 and PAN-2 and candidateIssues ['PAN-1'], isPlanned returns true for PAN-1 and false for PAN-2; with no candidateIssues it returns true for both.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-lookups-async.ac3",
+            "title": "Given a workspaces/feature-pan-1 directory, isInPipeline('PAN-1') returns true and isInPipeline('PAN-2') returns false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-lookups-async.ac4",
+            "title": "lookups-no-loss.test.ts and lookups-workspace-spec.test.ts each passes with awaited buildClassifyLookups calls.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backlog-sequence-async-cache",
+        "title": "Read sequence.md through an async mtime cache in backlog routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-sequence.test.ts",
+            "tests/unit/dashboard/routes/backlog-issue-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/dashboard/routes/backlog-sequence.test.ts tests/unit/dashboard/routes/backlog-issue-state.test.ts tests/unit/lib/backlog/backlog-input.test.ts"
+          ],
+          "expected_outputs": [
+            "backlog route tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-13. Replace readBacklogSequence with readSequenceCached (absent | invalid | ok, keyed by path, valid while (mtimeMs, size) match). Sequence route: absent/invalid -> empty. Forecast: invalid -> parse error as today. Issue-state and POST routes: async stat/readFile/rm and sequenceCache.delete after writes. Drafts readdir async."
+        },
+        "items": [
+          {
+            "id": "backlog-sequence-async-cache.ac1",
+            "title": "Given an unchanged sequence.md, two GET /api/backlog/sequence calls parse it once; after a rewrite the next call returns the new ranking.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-sequence-async-cache.ac2",
+            "title": "Given an invalid sequence.md, GET /api/backlog/sequence returns an empty node list and GET /api/backlog/forecast returns an error containing 'parse error'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-sequence-async-cache.ac3",
+            "title": "`grep -nE \"existsSync|readFileSync|readdirSync|rmSync\" src/dashboard/server/routes/backlog.ts` prints only lines inside getSequencerStatusRoute.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-sequence-async-cache.ac4",
+            "title": "POST /api/backlog/sequence/gate on a missing sequence.md still fails with 'sequence.md not found'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sequencer-status-incremental",
+        "title": "Tail the sequencer transcript incrementally in sequencer-status",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-sequencer-status.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/dashboard/routes/backlog-sequencer-status.test.ts tests/unit/dashboard/routes/backlog-sequence.test.ts"
+          ],
+          "expected_outputs": [
+            "backlog-sequencer-status.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "NFR-2"
+          ],
+          "acJustification": "Five checks: count, append, reset/split, concurrency and the sync-call grep."
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-14. Cache manifest.json's total by (mtimeMs, size). Replace the full transcript read with sequencerProcessedIds(tx): module-level { path, offset, remainder, StringDecoder, ids }, reset on path change or truncation, read only [offset, size) via FileHandle.read; reset on path, dev/ino or truncation; also count a complete JSON remainder; overlapping polls share one in-flight read set synchronously. getSequencerRunStatus is out of scope."
+        },
+        "items": [
+          {
+            "id": "sequencer-status-incremental.ac1",
+            "title": "Given a transcript with 2 assistant lines naming PAN-1 and PAN-2, GET /api/backlog/sequencer-status returns processed 2.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequencer-status-incremental.ac2",
+            "title": "Given one more appended assistant line naming PAN-3, the next poll returns processed 3 and reads only the appended bytes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequencer-status-incremental.ac3",
+            "title": "Given the transcript truncated to empty, or a different equal-size file renamed over its path, the next poll restarts the count from that file; a line split across two appends is counted once; a final line with no trailing newline is counted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequencer-status-incremental.ac4",
+            "title": "Given two polls started together with Promise.all, both return the same processed count and the count does not double.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequencer-status-incremental.ac5",
+            "title": "`grep -nE \"existsSync|readFileSync|readdirSync|rmSync\" src/dashboard/server/routes/backlog.ts` prints nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "subagent-poller-dedup",
+        "title": "Share one subagent poller per sessionFile across streams",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation/subagents.ts",
+            "tests/unit/dashboard/server/services/conversation/subagents.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/dashboard/server/services/conversation/subagents.test.ts src/dashboard/server/services/__tests__/claude-transcript-stream.test.ts"
+          ],
+          "expected_outputs": [
+            "subagents.test.ts and claude-transcript-stream.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "NFR-2"
+          ],
+          "acJustification": "Join, refresh reuse, stop and the custom-list exemption are distinct behaviors."
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-15. Without a custom list, startSubagentListPolling joins a shared poller keyed by sessionFile: map entry and interval created synchronously before any await, one queued refresh reused by later refresh() calls, one chained refresh over the union of subscribers' pending ids, per-subscriber lastSerialized, immediate replay of the last list to a joiner, interval cleared when the last subscriber stops. With a custom list, keep today's dedicated poller. Export _resetSharedSubagentPollersForTests."
+        },
+        "items": [
+          {
+            "id": "subagent-poller-dedup.ac1",
+            "title": "Given two subscribers on one sessionFile under fake timers, including two calls started together with Promise.all, vi.getTimerCount() grows by 1, and both receive the first subagents event.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "subagent-poller-dedup.ac2",
+            "title": "Given five refresh() calls while a scan is running, the poller runs at most one more scan (counted by readdir calls on the subagents dir).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "subagent-poller-dedup.ac3",
+            "title": "Given one subscriber stops, the other still receives a changed list on the next 2 s tick; when both stop, the timer count returns to its starting value.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "subagent-poller-dedup.ac4",
+            "title": "Given a subscriber that passes a custom list callback, it gets its own interval and its own list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "background-poller-dedup",
+        "title": "Share one background-task poller per sessionFile across streams",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation/background-tasks.ts",
+            "tests/unit/dashboard/server/services/conversation/background-tasks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/dashboard/server/services/conversation/background-tasks.test.ts src/dashboard/server/services/__tests__/claude-transcript-stream.test.ts"
+          ],
+          "expected_outputs": [
+            "background-tasks.test.ts and claude-transcript-stream.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-16. startBackgroundTaskPolling shares one poller per sessionFile (created synchronously; first subscriber's opts apply; one queued refresh reused): one chained scan and one output build per task, per-subscriber lastEmitted with stage-then-commit, forceNext per subscriber for forceReplay and for joiners, reset marks all subscribers forceNext, last stop clears the interval. Export _resetSharedBackgroundPollersForTests."
+        },
+        "items": [
+          {
+            "id": "background-poller-dedup.ac1",
+            "title": "Given two subscribers on one sessionFile under fake timers, including two calls started together with Promise.all, vi.getTimerCount() grows by 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "background-poller-dedup.ac2",
+            "title": "Given tasks already tracked, a second subscriber receives every tracked task without the first subscriber receiving a duplicate emit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "background-poller-dedup.ac3",
+            "title": "Calling forceReplay() on one subscriber resends all tracked tasks to it and emits nothing to its sibling; when both stop, the interval is cleared.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tmux-server-pid-async",
+        "title": "Resolve the managed tmux server PID asynchronously at conversation stop",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tmux-server-pid.ts",
+            "src/lib/tmux.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/__tests__/tmux-server-pid.test.ts",
+            "src/dashboard/server/routes/__tests__/conversation-teardown.test.ts",
+            "src/lib/overdeck/__tests__/conversation-resume-clear-chain.test.ts",
+            "src/lib/overdeck/__tests__/conversation-auto-approve-guard.test.ts",
+            "src/lib/overdeck/__tests__/conversation-resume-adopted-fork.test.ts",
+            "src/lib/overdeck/__tests__/conversation-message-native-compact.test.ts",
+            "src/dashboard/server/routes/__tests__/conversations-supervisor.test.ts",
+            "sync-sources/hooks/record-cost-event.js",
+            "sync-sources/hooks/record-cost-event.d.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "node scripts/check-hook-bundles.mjs",
+            "npx vitest run src/lib/__tests__/tmux-server-pid.test.ts src/dashboard/server/routes/__tests__/conversation-teardown.test.ts src/lib/overdeck/__tests__/conversation-resume-clear-chain.test.ts src/lib/overdeck/__tests__/conversation-auto-approve-guard.test.ts src/lib/overdeck/__tests__/conversation-resume-adopted-fork.test.ts src/lib/overdeck/__tests__/conversation-message-native-compact.test.ts src/dashboard/server/routes/__tests__/conversations-supervisor.test.ts src/lib/__tests__/tmux-server.test.ts",
+            "wc -l src/lib/tmux.ts src/lib/overdeck/conversation-runtime.ts"
+          ],
+          "expected_outputs": [
+            "8 test files pass",
+            "tmux.ts at most 1167 and conversation-runtime.ts at most 1234 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-17",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-17. Export MANAGED_TMUX_SERVER_UNIT (net 0 lines). New src/lib/tmux-server-pid.ts: findManagedServerPidFromRows (lowest matching PID, excluding process.pid) and findManagedServerPidAsync(rows) (async systemctl MainPID on Linux, else rows). conversationRuntimeRootPids takes serverPid as a 4th parameter and no longer calls findManagedServerPid; killConversationRuntimeProcesses resolves it once asynchronously. Add tmux-server-pid.js mocks to the five other test files that mock tmux.js. Run npm run build:scripts and commit any changed sync-sources/hooks file (record-cost-event.js inlines tmux.ts)."
+        },
+        "items": [
+          {
+            "id": "tmux-server-pid-async.ac1",
+            "title": "Given rows [{pid: 900, args: 'tmux -L overdeck attach'}, {pid: 120, args: 'tmux -L overdeck start-server'}], findManagedServerPidFromRows returns 120.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tmux-server-pid-async.ac2",
+            "title": "Given systemctl prints 4321, findManagedServerPidAsync returns 4321; given systemctl fails or prints 0, it returns the rows result; execFileSync is never called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tmux-server-pid-async.ac3",
+            "title": "`grep -n findManagedServerPid src/lib/overdeck/conversation-runtime.ts` prints only findManagedServerPidAsync lines, and conversationRuntimeRootPids returns a list without the passed serverPid.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tmux-server-pid-async.ac4",
+            "title": "`wc -l` prints at most 1167 for src/lib/tmux.ts and at most 1234 for src/lib/overdeck/conversation-runtime.ts, and `node scripts/check-hook-bundles.mjs` exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document PAN-6440 main-thread changes and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:32:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/CONVERSATION-SUBAGENTS.md",
+            "docs/CONVERSATION-BACKGROUND-TASKS.md",
+            "changelog.d/pan-6440.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "FR-12",
+            "FR-13",
+            "FR-14",
+            "FR-15",
+            "FR-16",
+            "FR-17"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6440.md WI-18. Add '## Main-thread load, part 4 (PAN-6440)' to docs/DASHBOARD-ARCHITECTURE.md directly before '## Work dock (PAN-5289)'; add the shared-poller notes to CONVERSATION-SUBAGENTS.md '## Transport' and CONVERSATION-BACKGROUND-TASKS.md '## Event and upsert semantics'; add changelog.d/pan-6440.md with the Improved and Fixed bullets from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a '## Main-thread load, part 4 (PAN-6440)' heading placed before '## Work dock (PAN-5289)' that names PROJECTS_STAT_TTL_MS, listAgentStatesAsync, readAgentRunCosts, scanPendingInputs, readConversationsPendingInputShared, buildClassifyLookups and findManagedServerPidAsync.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "docs/CONVERSATION-SUBAGENTS.md and docs/CONVERSATION-BACKGROUND-TASKS.md each contains a sentence stating that streams for one transcript share one poller per sessionFile.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "changelog.d/pan-6440.md has an '#### Improved' and a '#### Fixed' section linking issue #6440, and `npm run lint:docs` exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "projects-prefix-index",
+        "to": "projects-stat-ttl",
+        "type": "blocks"
+      },
+      {
+        "from": "projects-prefix-index",
+        "to": "issues-route-single-config-load",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-state-async-cache",
+        "to": "list-running-agents-async",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-state-async-cache",
+        "to": "agents-route-async-states",
+        "type": "blocks"
+      },
+      {
+        "from": "agents-route-async-states",
+        "to": "agents-route-batched-costs",
+        "type": "blocks"
+      },
+      {
+        "from": "agents-route-batched-costs",
+        "to": "agents-route-coalesce-and-bound",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-lookups-async",
+        "to": "backlog-sequence-async-cache",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-sequence-async-cache",
+        "to": "sequencer-status-incremental",
+        "type": "blocks"
+      },
+      {
+        "from": "projects-stat-ttl",
+        "to": "tmux-server-pid-async",
+        "type": "blocks"
+      },
+      {
+        "from": "needs-you-shared-conversation-read",
+        "to": "needs-you-conversations-status-fix",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

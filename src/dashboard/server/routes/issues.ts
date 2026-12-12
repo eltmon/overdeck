@@ -36,7 +36,7 @@ import { Duration, Effect, Layer, Option, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 import type { IssuePipelineMembership } from '@overdeck/contracts';
 
-import { extractTeamPrefix, findProjectByTeam, getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { extractTeamPrefix, findProjectByTeam, getProjectSync, loadProjectsConfigSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { extractPrefix, parseIssueId } from '../../../lib/issue-id.js';
 import { panCliInvocation } from '../../../lib/pan-cli-invocation.js';
 import { isPlanningComplete, readPlanSync } from '../../../lib/xbrief/io.js';
@@ -226,12 +226,14 @@ const getIssuesRoute = HttpRouter.add(
     // PAN-4507: someone is reading the issue list — bring a backed-off GitHub poll forward.
     issueDataService.resetPollCadence('github');
     const issues = issueDataService.getIssues({ cycle, includeCompleted });
+    // PAN-6440: one config snapshot for the whole loop, so every lookup reads the same version.
+    const projectsConfig = loadProjectsConfigSync();
     const projects = new Map<string, NonNullable<ReturnType<typeof getProjectSync>>>();
     const projectPathByIssue = new Map<string, string>();
     for (const issue of issues) {
-      const resolved = resolveProjectFromIssueSync(issue.identifier, issue.labels);
+      const resolved = resolveProjectFromIssueSync(issue.identifier, issue.labels, projectsConfig);
       if (!resolved) continue;
-      const project = getProjectSync(resolved.projectKey);
+      const project = projectsConfig.projects?.[resolved.projectKey] ?? null;
       if (project) {
         projects.set(resolved.projectKey, project);
         projectPathByIssue.set(issue.identifier.toUpperCase(), project.path);

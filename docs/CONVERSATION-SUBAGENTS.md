@@ -51,6 +51,7 @@ An expanded `Agent` or legacy `Task` row uses this join to show **Open subagent 
 The existing conversation transport carries subagent data:
 
 - A parent `pan.subscribeConversationMessages` stream emits `{ kind: "subagents", subagents }` after its initial message snapshot. A two-second poll emits a replacement list only when the list or a status changes.
+- Every stream for one parent transcript shares one poller and one task-notification scanner (PAN-6440), keyed by the transcript path: N open tabs cause one scan per tick, and each stream still gets a list only when it changed for that stream. A stream that joins gets the last list at once. A caller that passes its own `list` function (Codex) keeps a dedicated poller.
 - The subscription payload accepts an optional `agentId`. When present, the same RPC streams the matching subagent JSONL through the existing snapshot and tail pipeline. Subagent transcript streams do not emit nested subagent-list events.
 - `GET /api/conversations/:name/messages` includes `subagents` for the parent response. `?agentId=<id>` returns one subagent transcript for ended conversations and other one-shot reads. `GET /api/conversations/:name/message-locator?byteOffset=N` accepts the same `?agentId=<id>` and resolves the offset against that subagent's transcript.
 
