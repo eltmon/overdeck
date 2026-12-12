@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6445",
   "created": "2026-12-12T15:01:33.707Z",
-  "updated": "2026-12-12T15:28:59.279Z",
+  "updated": "2026-12-12T15:29:00.346Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -180,6 +180,11 @@
     "transcript-pr-name-context.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T15:28:59.279Z"
+    },
+    "stage-deck-actions-context": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:29:00.346Z"
     }
   }
 }
