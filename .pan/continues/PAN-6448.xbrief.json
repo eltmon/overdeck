@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6448",
   "created": "2026-12-12T05:20:33.203Z",
-  "updated": "2026-12-12T05:34:45.122Z",
+  "updated": "2026-12-12T05:49:11.143Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,10 @@
       "doneAt": "2026-12-12T05:24:45.303Z"
     },
     "extract-cpu-sampler": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6448",
-      "claimedAt": "2026-12-12T05:24:57.159Z"
+      "claimedAt": "2026-12-12T05:24:57.159Z",
+      "doneAt": "2026-12-12T05:49:11.142Z"
     },
     "drain-projection-helpers": {
       "status": "completed",
@@ -47,6 +48,18 @@
     "drain-projection-helpers.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T05:34:45.122Z"
+    },
+    "extract-cpu-sampler.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:49:11.142Z"
+    },
+    "extract-cpu-sampler.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:49:11.142Z"
+    },
+    "extract-cpu-sampler.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:49:11.142Z"
     }
   }
 }
