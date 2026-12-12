@@ -23,7 +23,7 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { openDatabase, type SqliteDatabase, type SqliteStatement } from './driver.js';
+import { applyConnectionPragmas, openDatabase, type SqliteDatabase, type SqliteStatement } from './driver.js';
 import { parentSessionIdFromPath, sessionIdFromPath } from '../conversation-search/transcript-paths.js';
 import type { ChunkOrigin } from '../conversation-search/chunker.js';
 import {
@@ -590,9 +590,9 @@ export function openEmbeddingsDb(
   }
 
   try {
-    db.pragma('journal_mode = WAL');
-    db.pragma('synchronous = NORMAL');
-    db.pragma('foreign_keys = ON');
+    // PAN-6437: bounded native memory on the multi-GB embeddings DB; worker-lane
+    // page cache as in PAN-6436, mmap off so the file never inflates RSS.
+    applyConnectionPragmas(db, { cacheSizeKiB: 16_000, mmapSizeBytes: 0, foreignKeys: true });
 
     const existingDims = getConfigValue(db, 'dimensions');
     if (existingDims !== undefined && parseInt(existingDims, 10) !== dimensions) {

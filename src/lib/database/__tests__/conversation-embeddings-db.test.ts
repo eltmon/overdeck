@@ -6,8 +6,13 @@ import { join } from 'node:path';
 
 import { openEmbeddingsDb, dimensionsForModel } from '../conversation-embeddings-db.js';
 import type { ChunkInsert, EmbeddingsDbHandle } from '../conversation-embeddings-db.js';
-import { openDatabase, type SqliteDatabase } from '../driver.js';
+import { applyConnectionPragmas, openDatabase, type SqliteDatabase } from '../driver.js';
 import { splitTextIntoWindows } from '../../conversation-search/chunker.js';
+
+vi.mock('../driver.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../driver.js')>();
+  return { ...actual, applyConnectionPragmas: vi.fn(actual.applyConnectionPragmas) };
+});
 
 const require = createRequire(import.meta.url);
 const sqliteVec = require('sqlite-vec') as { getLoadablePath: () => string };
@@ -96,6 +101,24 @@ describe('conversation-embeddings-db', () => {
       handle = openEmbeddingsDb(dbPath, 16);
       expect(handle.available).toBe(false);
       expect(handle.unavailableReason).toMatch(/dimension mismatch/i);
+    });
+
+    it('applies the bounded connection pragmas on open', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      vi.mocked(applyConnectionPragmas).mockClear();
+      handle = openEmbeddingsDb(dbPath, 8);
+      expect(handle.available).toBe(true);
+      expect(applyConnectionPragmas).toHaveBeenCalledTimes(1);
+      expect(applyConnectionPragmas).toHaveBeenCalledWith(expect.anything(), { cacheSizeKiB: 16000, mmapSizeBytes: 0, foreignKeys: true });
+      handle.close();
+      handle = undefined;
+
+      const raw = openDatabase(dbPath);
+      try {
+        expect(raw.pragma('journal_mode', { simple: true })).toBe('wal');
+      } finally {
+        raw.close();
+      }
     });
 
     it('can be reopened with the same dimension (idempotent init)', () => {
