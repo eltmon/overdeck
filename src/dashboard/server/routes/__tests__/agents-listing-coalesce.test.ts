@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   listAgentStatesAsync: vi.fn(),
   getBackendPanes: vi.fn(),
   getAgentRuntimeState: vi.fn(),
+  computeAgentEnrichment: vi.fn(async () => ({ hasPendingQuestion: false, pendingQuestionCount: 0 })),
 }));
 
 vi.mock('../../../../lib/agents.js', async (importOriginal) => {
@@ -36,7 +37,7 @@ vi.mock('../../services/derived-issue-state.js', () => ({
 
 vi.mock('../../../../lib/agent-enrichment.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/agent-enrichment.js')>()),
-  computeAgentEnrichment: vi.fn(async () => ({ hasPendingQuestion: false, pendingQuestionCount: 0 })),
+  computeAgentEnrichment: mocks.computeAgentEnrichment,
 }));
 
 vi.mock('../agents/shared.js', async (importOriginal) => {
@@ -83,6 +84,7 @@ function deferred<T>() {
 describe('GET /api/agents coalescing (PAN-6440)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.computeAgentEnrichment.mockImplementation(async () => ({ hasPendingQuestion: false, pendingQuestionCount: 0 }));
     invalidateAgentsCache();
     mocks.getAgentRuntimeState.mockReturnValue(Effect.succeed(null));
     mocks.getBackendPanes.mockResolvedValue([pane('agent-pan-1'), pane('agent-pan-2')]);
@@ -111,5 +113,31 @@ describe('GET /api/agents coalescing (PAN-6440)', () => {
     slow.resolve([agent('agent-pan-1')]);
     expect((await first).map((row) => row.id)).toEqual(['agent-pan-1']);
     expect((agentsCache.data as Row[]).map((row) => row.id)).toEqual(['agent-pan-2']);
+  });
+
+  it('builds at most 8 rows at once', async () => {
+    const ids = Array.from({ length: 20 }, (_, i) => `agent-pan-${i + 1}`);
+    mocks.listAgentStatesAsync.mockResolvedValue(ids.map(agent));
+    mocks.getBackendPanes.mockResolvedValue(ids.map(pane));
+    let inFlight = 0;
+    let peak = 0;
+    const held: Array<() => void> = [];
+    mocks.computeAgentEnrichment.mockImplementation(async () => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise<void>((resolve) => held.push(resolve));
+      inFlight -= 1;
+      return { hasPendingQuestion: false, pendingQuestionCount: 0 };
+    });
+
+    let done = false;
+    const request = getAgents().finally(() => { done = true; });
+    while (!done) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(inFlight).toBeLessThanOrEqual(8);
+      for (const resolve of held.splice(0)) resolve();
+    }
+    expect(await request).toHaveLength(20);
+    expect(peak).toBe(8);
   });
 });
