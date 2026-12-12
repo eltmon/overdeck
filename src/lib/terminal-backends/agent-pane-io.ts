@@ -12,7 +12,8 @@
  * `legacyTmuxFallback: false`, so a Herdr host never reads them through tmux
  * (PAN-5169). Pane-choice detection parses the permission read's screen, and
  * the pane-choice answer reads and keys through here, on either backend
- * (PAN-5681).
+ * (PAN-5681). Uncached agent pane detection (`detectAwaitingInputForAgent`
+ * with `cache: false`) also reads through here (PAN-5685).
  */
 
 import { stripVTControlCharacters } from 'node:util';

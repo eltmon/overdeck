@@ -55,13 +55,13 @@ import { getShipLog } from '../../../lib/cloister/ship-log.js';
 import { deriveSessionPresence } from '../services/session-presence.js';
 import { getAgentRuntimeState, getAgentState } from '../../../lib/agents.js';
 import { enrichSessionsWithModelOrigin } from '../services/model-origin-enrich.js';
-import { detectAwaitingInputForAgent } from '../../../lib/agent-input-detection.js';
 import { getTmuxSessionName } from '../../../lib/cloister/specialists.js';
 import { resolveJsonlPath } from './jsonl-resolver.js';
 import type { ReviewerRoundMetadata } from './reviewer-tree.js';
 import {
   awaitingInputFromProjection,
   buildSpecialistSessionNodes,
+  treeRowAwaitingInput,
 } from './session-tree-specialists.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME, WORKSPACE_RUNTIME_DIRNAME } from '../../../lib/pan-dir/index.js';
 import { isPlanningComplete } from '../../../lib/xbrief/io.js';
@@ -263,12 +263,10 @@ async function collectSessionTreeNodes(
       const rtState = await Effect.runPromise(getAgentRuntimeState(checkId));
       const pane = panesByAgent.get(checkId);
       const presence = await deriveSessionPresence(checkId, rtState, context.tmuxSessionNames, pane);
-      const projectedAwaitingInput = awaitingInputFromProjection(checkId, context.agentSnapshotsById);
-      const awaitingInput = projectedAwaitingInput !== undefined
-        ? projectedAwaitingInput
-        : context.tmuxSessionNames.has(checkId)
-          ? await detectAwaitingInputForAgent(checkId, { isPlanning })
-          : null;
+      const awaitingInput = await treeRowAwaitingInput({
+        agentId: checkId, isPlanning, agentSnapshotsById: context.agentSnapshotsById,
+        tmuxSessionNames: context.tmuxSessionNames, pane,
+      });
       const sessionWorkspacePath = state.role === 'worker' && state.workspace
         ? state.workspace // a worker runs in its own .swarm worktree or the workspace itself
         : getSessionTreeWorkspacePath(issueLower, workspacePath, projectPath, checkId);

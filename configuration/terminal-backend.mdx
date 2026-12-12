@@ -154,6 +154,12 @@ own workspaces (never the operator's own panes) within about 20 minutes
 closed), and never while the Deacon is paused, including during a shutdown
 drain.
 
+Under Herdr, the dashboard reads each agent's Herdr pane to spot a blocking
+menu — Claude Code's usage-limit menu, a permission prompt, the session-resume
+gate or a Codex approval — so that agent shows as waiting on you in Needs-you
+instead of looking busy (PAN-5685). An agent still running on tmux from before
+a switch to Herdr is not checked for these menus.
+
 ## Reaching an agent from a shell
 
 A fresh `pan start`, `pan strike` and `pan recover` end with a `Commands:`

@@ -2,9 +2,10 @@
  * PAN-4242: a Claude Code agent that never got past a startup menu.
  *
  * Claude Code shows some dialogs (folder trust, its "backstop" for project
- * permission grants) before the session writes a single transcript line. On a
- * Herdr host the pane read through `detectAwaitingInputForAgent` sees nothing,
- * so a planning or work agent could sit at such a menu for hours while every
+ * permission grants) before the session writes a single transcript line.
+ * `detectAwaitingInputForAgent` runs first on either backend (PAN-5685), but
+ * it does not classify a startup menu as a blocking reason, so without this
+ * check a planning or work agent could sit at one for hours while every
  * surface reported it running.
  *
  * The signal is narrow on purpose. It needs all of: a harness that declares

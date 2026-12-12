@@ -13,6 +13,13 @@ vi.mock('../tmux.js', () => ({ capturePane: mocks.capturePane }))
 vi.mock('../tmux-session-snapshot.js', () => ({
   tmuxSessionNameSnapshot: vi.fn(async () => mocks.snapshot),
 }))
+vi.mock('../terminal-backends/select.js', () => ({ hostTerminalBackendName: vi.fn(async () => 'tmux') }))
+vi.mock('../terminal-backends/agent-pane-io.js', () => ({
+  resolveAgentPaneIo: vi.fn(async (id: string) => ({
+    backend: 'tmux',
+    read: (lines: number) => mocks.capturePane(id, lines),
+  })),
+}))
 
 import { detectAwaitingInputForAgent } from '../agent-input-detection.js'
 
