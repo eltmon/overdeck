@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6449",
   "created": "2026-12-12T08:26:39.465Z",
-  "updated": "2026-12-12T08:33:16.780Z",
+  "updated": "2026-12-12T08:33:40.663Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "ui-profile-helpers.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T08:33:16.779Z"
+    },
+    "teardown-profile": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T08:33:40.663Z"
     }
   }
 }
