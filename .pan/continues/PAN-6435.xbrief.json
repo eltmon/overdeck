@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6435",
   "created": "2026-12-12T01:20:22.963Z",
-  "updated": "2026-12-12T02:53:51.127Z",
+  "updated": "2026-12-12T02:54:05.346Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "drop-resource-pressure-reason.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T02:53:51.127Z"
+    },
+    "remove-force-option": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6435",
+      "claimedAt": "2026-12-12T02:54:05.346Z"
     }
   }
 }
