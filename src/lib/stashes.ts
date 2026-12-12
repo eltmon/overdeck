@@ -1,9 +1,10 @@
-import { readFile, stat } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
-import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 import { createSettledTtlPromiseCache } from './concurrency.js';
+import { resolveGitCommonDir } from './git/git-dir-fs.js';
+
+export { resolveGitCommonDir } from './git/git-dir-fs.js';
 
 const execFileAsync = promisify(execFile); // PAN-5702 (F-15): refs and branch names as argv, never through a shell
 
@@ -191,24 +192,6 @@ export async function listStashes(repoPath: string): Promise<ParsedStashEntry[]>
 
 export const STASH_LIST_TTL_MS = 15_000;
 const stashListCache = createSettledTtlPromiseCache<string, ParsedStashEntry[]>(STASH_LIST_TTL_MS);
-
-/**
- * PAN-6174: the git dir a repo's worktrees share (`refs/stash` lives there),
- * read from `.git` without spawning. Falls back to `repoPath` itself.
- */
-export async function resolveGitCommonDir(repoPath: string): Promise<string> {
-  const dotGit = join(repoPath, '.git');
-  try {
-    if ((await stat(dotGit)).isDirectory()) return dotGit;
-    const pointer = /^gitdir:\s*(.+)$/m.exec(await readFile(dotGit, 'utf-8'))?.[1]?.trim();
-    if (!pointer) return repoPath;
-    const gitDir = resolve(repoPath, pointer);
-    const common = (await readFile(join(gitDir, 'commondir'), 'utf-8').catch(() => '')).trim();
-    return common ? resolve(gitDir, common) : gitDir;
-  } catch {
-    return repoPath;
-  }
-}
 
 /** Display only (the workspace detail route). Stash mutations must call `listStashes`. */
 export async function listStashesCached(repoPath: string): Promise<ParsedStashEntry[]> {

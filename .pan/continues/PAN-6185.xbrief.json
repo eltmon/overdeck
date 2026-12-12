@@ -1,0 +1,251 @@
+{
+  "version": "1",
+  "issueId": "PAN-6185",
+  "created": "2026-12-12T07:03:37.222Z",
+  "updated": "2026-12-12T07:37:39.666Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "git-dir-fs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:03:37.222Z",
+      "doneAt": "2026-12-12T07:08:03.511Z"
+    },
+    "git-dir-fs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:08:03.511Z"
+    },
+    "git-dir-fs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:08:03.511Z"
+    },
+    "git-dir-fs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:08:03.511Z"
+    },
+    "git-dir-fs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:08:03.511Z"
+    },
+    "batched-commit-files": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:08:15.281Z",
+      "doneAt": "2026-12-12T07:12:23.153Z"
+    },
+    "batched-commit-files.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:12:23.153Z"
+    },
+    "batched-commit-files.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:12:23.153Z"
+    },
+    "batched-commit-files.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:12:23.153Z"
+    },
+    "batched-commit-files.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:12:23.153Z"
+    },
+    "attributed-log-explicit-head": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:12:24.667Z",
+      "doneAt": "2026-12-12T07:14:43.736Z"
+    },
+    "attributed-log-explicit-head.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:14:43.736Z"
+    },
+    "attributed-log-explicit-head.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:14:43.736Z"
+    },
+    "attributed-log-explicit-head.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:14:43.736Z"
+    },
+    "attributed-log-explicit-head.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:14:43.736Z"
+    },
+    "single-call-repo-state": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:14:45.997Z",
+      "doneAt": "2026-12-12T07:17:33.020Z"
+    },
+    "single-call-repo-state.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:17:33.020Z"
+    },
+    "single-call-repo-state.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:17:33.020Z"
+    },
+    "single-call-repo-state.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:17:33.020Z"
+    },
+    "single-call-repo-state.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:17:33.020Z"
+    },
+    "conversation-commits-batch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:17:34.381Z",
+      "doneAt": "2026-12-12T07:20:25.459Z"
+    },
+    "conversation-commits-batch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:20:25.459Z"
+    },
+    "conversation-commits-batch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:20:25.459Z"
+    },
+    "conversation-commits-batch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:20:25.459Z"
+    },
+    "conversation-commits-batch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:20:25.459Z"
+    },
+    "changes-warm-path-and-main-batch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:20:26.848Z",
+      "doneAt": "2026-12-12T07:23:20.684Z"
+    },
+    "changes-warm-path-and-main-batch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:23:20.684Z"
+    },
+    "changes-warm-path-and-main-batch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:23:20.684Z"
+    },
+    "changes-warm-path-and-main-batch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:23:20.684Z"
+    },
+    "changes-warm-path-and-main-batch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:23:20.684Z"
+    },
+    "turn-snapshot-list-memo": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:23:27.112Z",
+      "doneAt": "2026-12-12T07:27:14.969Z"
+    },
+    "turn-snapshot-list-memo.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:27:14.969Z"
+    },
+    "turn-snapshot-list-memo.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:27:14.969Z"
+    },
+    "turn-snapshot-list-memo.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:27:14.969Z"
+    },
+    "turn-snapshot-list-memo.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:27:14.969Z"
+    },
+    "zero-spawn-git-info": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:27:16.529Z",
+      "doneAt": "2026-12-12T07:30:25.867Z"
+    },
+    "zero-spawn-git-info.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:30:25.867Z"
+    },
+    "zero-spawn-git-info.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:30:25.867Z"
+    },
+    "zero-spawn-git-info.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:30:25.867Z"
+    },
+    "zero-spawn-git-info.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:30:25.867Z"
+    },
+    "feature-branch-deterministic-short-circuit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:30:27.535Z",
+      "doneAt": "2026-12-12T07:32:55.424Z"
+    },
+    "feature-branch-deterministic-short-circuit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:32:55.424Z"
+    },
+    "feature-branch-deterministic-short-circuit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:32:55.424Z"
+    },
+    "feature-branch-deterministic-short-circuit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:32:55.424Z"
+    },
+    "changes-spawn-budget-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:32:56.805Z",
+      "doneAt": "2026-12-12T07:36:18.874Z"
+    },
+    "changes-spawn-budget-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:36:18.874Z"
+    },
+    "changes-spawn-budget-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:36:18.874Z"
+    },
+    "changes-spawn-budget-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:36:18.874Z"
+    },
+    "changes-spawn-budget-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:36:18.874Z"
+    },
+    "docs-changelog-hook-bundle": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:36:20.212Z",
+      "doneAt": "2026-12-12T07:37:39.666Z"
+    },
+    "docs-changelog-hook-bundle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:37:39.666Z"
+    },
+    "docs-changelog-hook-bundle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:37:39.666Z"
+    },
+    "docs-changelog-hook-bundle.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:37:39.666Z"
+    },
+    "docs-changelog-hook-bundle.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:37:39.666Z"
+    }
+  }
+}

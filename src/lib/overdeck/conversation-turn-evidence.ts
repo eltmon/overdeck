@@ -8,6 +8,10 @@
  *
  * This module is best effort. Snapshot listing and diff failures return no
  * evidence and never escape to the dashboard server.
+ *
+ * The snapshot ref listing is memoized per `(cwd, tmuxSession)` (PAN-6185)
+ * until the snapshot generation changes, the transcript's last turn window
+ * changes, or 60 s pass. A transcript with no turn windows lists nothing.
  */
 import { execFile } from 'node:child_process';
 import { basename, isAbsolute, relative } from 'node:path';
@@ -15,13 +19,15 @@ import { promisify } from 'node:util';
 
 import type { WorkLogEntry } from '@overdeck/contracts';
 
-import { listTurnSnapshots, type TurnSnapshot } from '../conversations/turn-snapshots.js';
+import { listTurnSnapshots, turnSnapshotGeneration, type TurnSnapshot } from '../conversations/turn-snapshots.js';
 import { editEntryPath } from './conversation-change-edit-entry.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 
 const execFileAsync = promisify(execFile);
 const OBJECT_ID_LINE_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const TURN_EVIDENCE_CACHE_MAX = 512;
+const SNAPSHOT_LIST_TTL_MS = 60_000;
+const SNAPSHOT_LIST_CACHE_MAX = 512;
 const SHELL_TOOL_NAMES = new Set([
   'bash',
   'shell',
@@ -178,9 +184,49 @@ function cacheSet(key: string, files: DiffFiles): void {
   }
 }
 
-/** Test hook: forget immutable snapshot-pair diffs. */
+interface SnapshotListEntry {
+  generation: number;
+  transcriptMark: string;
+  at: number;
+  value: Promise<TurnSnapshot[]>;
+}
+
+const snapshotListCache = new Map<string, SnapshotListEntry>();
+
+/**
+ * `listTurnSnapshots`, reused while the snapshot generation and the
+ * transcript's last turn window are unchanged, for at most 60 s. In-process
+ * writers bump the generation; a snapshot another process wrote arrives with
+ * new transcript activity, which changes the mark. A rejected listing is
+ * dropped, so the next call retries.
+ */
+function listTurnSnapshotsMemo(cwd: string, tmuxSession: string, windows: readonly TurnWindow[]): Promise<TurnSnapshot[]> {
+  const key = `${cwd}\0${tmuxSession}`;
+  const last = windows[windows.length - 1];
+  const transcriptMark = last ? `${windows.length}:${last.anchorId}:${last.lastActivityMs}` : '0';
+  const generation = turnSnapshotGeneration(tmuxSession);
+  const now = Date.now();
+  const hit = snapshotListCache.get(key);
+  if (hit && hit.generation === generation && hit.transcriptMark === transcriptMark && now - hit.at < SNAPSHOT_LIST_TTL_MS) {
+    return hit.value;
+  }
+  const entry: SnapshotListEntry = { generation, transcriptMark, at: now, value: listTurnSnapshots(cwd, tmuxSession) };
+  entry.value.catch(() => {
+    if (snapshotListCache.get(key) === entry) snapshotListCache.delete(key);
+  });
+  snapshotListCache.delete(key);
+  snapshotListCache.set(key, entry);
+  if (snapshotListCache.size > SNAPSHOT_LIST_CACHE_MAX) {
+    const oldest = snapshotListCache.keys().next().value;
+    if (oldest !== undefined) snapshotListCache.delete(oldest);
+  }
+  return entry.value;
+}
+
+/** Test hook: forget immutable snapshot-pair diffs and the snapshot listing memo. */
 export function resetTurnEvidenceCacheForTests(): void {
   diffCache.clear();
+  snapshotListCache.clear();
 }
 
 function emptyDiffFile(): Omit<TurnEvidenceFile, 'turnIds'> {
@@ -323,8 +369,11 @@ export async function conversationTurnEvidence(input: {
   others: ReadonlyArray<{ name: string; parsed: ConversationDiffParseResult }>;
 }): Promise<Map<string, TurnEvidenceFile>> {
   try {
-    const snapshots = await listTurnSnapshots(input.cwd, input.tmuxSession);
-    const pairs = pairTurnSnapshots(turnWindows(input.parsed), snapshots);
+    const windows = turnWindows(input.parsed);
+    // No turn windows pair with nothing, so the refs need not be listed.
+    if (windows.length === 0) return new Map();
+    const snapshots = await listTurnSnapshotsMemo(input.cwd, input.tmuxSession, windows);
+    const pairs = pairTurnSnapshots(windows, snapshots);
     if (pairs.length === 0) return new Map();
     const pathspec = relative(input.repoRoot, input.cwd);
     const filesByKey = new Map<string, DiffFiles>();

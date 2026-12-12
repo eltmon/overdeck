@@ -246,6 +246,21 @@ describe('listTurnSnapshots, pruneTurnSnapshots and deleteTurnSnapshots (PAN-602
     expect(snapshotIds(repo).sort()).toEqual([...rw].sort());
   });
 
+  it('prune and delete bump the generation only when they delete a ref (PAN-6185)', async () => {
+    const repo = tempRepo();
+    seedRefs(repo);
+    const start = turnSnapshotGeneration(SESSION);
+    await pruneTurnSnapshots(repo, SESSION);
+    const afterPrune = turnSnapshotGeneration(SESSION);
+    expect(afterPrune).toBeGreaterThan(start);
+
+    await pruneTurnSnapshots(repo, SESSION);
+    expect(turnSnapshotGeneration(SESSION)).toBe(afterPrune);
+
+    await deleteTurnSnapshots(repo, SESSION);
+    expect(turnSnapshotGeneration(SESSION)).toBeGreaterThan(afterPrune);
+  });
+
   it('is a no-op in a non-git folder', async () => {
     const plain = tempDir('pan-turn-plain-');
     await expect(listTurnSnapshots(plain, SESSION)).resolves.toEqual([]);
