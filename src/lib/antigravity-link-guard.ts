@@ -99,8 +99,10 @@ function bodyString(body: unknown, key: string): string | undefined {
 /**
  * R3 for a linked machine's `switch-model` or `resume` request on an existing conversation.
  * switch-model checks the requested harness and model; resume checks the conversation's
- * stored harness. Both fall back to the stored model, so a known non-Antigravity
- * conversation is not refused only because the request named no model.
+ * stored harness. Both fall back to the stored harness and model, as the handlers do: a
+ * switch-model body without a harness keeps the conversation's harness, so an Antigravity
+ * conversation cannot be switched past the guard, and a known non-Antigravity conversation
+ * is not refused only because the request named no model.
  */
 export async function linkedConversationRefusal(
   name: string,
@@ -109,7 +111,7 @@ export async function linkedConversationRefusal(
   options: { lookup?: (key: string) => { harness: string | null; model: string | null } | null; guard?: typeof linkedAntigravitySignInRefusal } = {},
 ): Promise<string | null> {
   const row = (options.lookup ?? resolveConversationKey)(name);
-  const harness = door === 'switch-model' ? bodyString(body, 'harness') : row?.harness ?? undefined;
+  const harness = (door === 'switch-model' ? bodyString(body, 'harness') : undefined) ?? row?.harness ?? undefined;
   const model = (door === 'switch-model' ? bodyString(body, 'model') : undefined) ?? row?.model ?? undefined;
   return (options.guard ?? linkedAntigravitySignInRefusal)({ door, ...(harness ? { harness } : {}), ...(model ? { model } : {}) });
 }

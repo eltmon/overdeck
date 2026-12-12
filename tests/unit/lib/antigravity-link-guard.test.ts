@@ -99,6 +99,12 @@ describe('linkedConversationRefusal (PAN-6434 WI-7c)', () => {
     expect(guard).toHaveBeenCalledWith({ door: 'switch-model', harness: 'pi', model: 'gemini-4-carbon' });
   });
 
+  it('switch-model keeps the stored harness when the request names none, as the handler does', async () => {
+    const guard = vi.fn(async () => 'refused');
+    await expect(linkedConversationRefusal('conv-a', { model: 'gemini-4-carbon' }, 'switch-model', { lookup: () => row, guard })).resolves.toBe('refused');
+    expect(guard).toHaveBeenCalledWith({ door: 'switch-model', harness: 'antigravity', model: 'gemini-4-carbon' });
+  });
+
   it('switch-model falls back to the stored model when the request names none', async () => {
     const guard = vi.fn(async () => null);
     await linkedConversationRefusal('conv-a', { harness: 'claude-code' }, 'switch-model', { lookup: () => ({ harness: 'claude-code', model: 'claude-opus-5-5' }), guard });
