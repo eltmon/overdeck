@@ -111,7 +111,8 @@ async function collectAntigravity(ctx: CollectorContext): Promise<CollectedAccou
     binaryPath: bin,
     checkSignIn: async () => (await ctx.execFile(bin, ['login', '--status']).catch(() => ({ code: 1 }))).code === 0,
   });
-  if (status.method !== 'google-sign-in') return [unavailableAccount(BASE, ANTIGRAVITY_NO_LIMITS)];
+  // Same account key, but not labeled as a sign-in: this machine is not using one.
+  if (status.method !== 'google-sign-in') return [unavailableAccount({ ...BASE, label: 'Antigravity' }, ANTIGRAVITY_NO_LIMITS)];
 
   const usage = await ctx.execFile(bin, ['usage', '--json']).catch(() => null);
   if (!usage || usage.code !== 0) return [errorAccount(BASE, 'agy usage failed')];

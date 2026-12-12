@@ -136,7 +136,7 @@ describe('antigravityCollector (PAN-6434 D9)', () => {
     state.apiKeys = { google: 'test-gemini-key' };
     const ctx = fakeContext({ resolveBinary: vi.fn(async () => AGY), execFile: agyExec(0) });
     expect(await antigravityCollector.collect(ctx)).toEqual([
-      expect.objectContaining({ key: 'antigravity:native', status: 'unavailable', error: ANTIGRAVITY_NO_LIMITS }),
+      expect.objectContaining({ key: 'antigravity:native', label: 'Antigravity', status: 'unavailable', error: ANTIGRAVITY_NO_LIMITS }),
     ]);
     expect(ctx.execFile).not.toHaveBeenCalledWith(AGY, ['usage', '--json']);
   });
