@@ -161,14 +161,14 @@ pan browser navigate 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 example.com
 pan browser reload 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 --hard
 pan browser back 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10
 pan browser forward 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10
-pan browser load 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 --force
+pan browser load 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10
 ```
 
 Flags: `open` takes `--conversation <name>` or `--issue <id>` (neither means a floating tab),
-`--profile <id>`, `--hidden`, `--force` (start a cold engine even under CPU or memory pressure)
+`--profile <id>`, `--hidden`,
 and `--render server` (open a streamed tab even when the desktop app would render it natively;
 agents pass `render: "server"` to `browser_open` for the same);
-`navigate` and `load` take `--force`; `status`, `tabs` and `open` take `--json`. See
+`status`, `tabs` and `open` take `--json`. See
 [Browser](/configuration/browser).
 
 Profiles, site settings, certificates and permission answers:
