@@ -44,6 +44,11 @@ export interface UseVirtualListOptions {
 export interface VirtualListHandle {
   virtualItems: VirtualItem[];
   totalSize: number;
+  /**
+   * First index of the visible range, before overscan: the same `startIndex`
+   * a `rangeExtractor` receives (sticky-header consumers need both to agree).
+   */
+  rangeStart: number;
   measureElement: (el: Element | null) => void;
   scrollToIndex: (index: number, options?: { align?: 'auto' | 'center' | 'end' | 'start' }) => void;
 }
@@ -74,6 +79,11 @@ function readTotal(v: ListVirtualizer, _options: unknown, _tick: number): number
   return v.getTotalSize();
 }
 
+// Read after readItems, which computes the range.
+function readRangeStart(v: ListVirtualizer, _options: unknown, _tick: number): number {
+  return v.range?.startIndex ?? 0;
+}
+
 export function useVirtualList(options: UseVirtualListOptions): VirtualListHandle {
   const [tick, setTick] = useState(0);
   const fullOptions = {
@@ -95,9 +105,11 @@ export function useVirtualList(options: UseVirtualListOptions): VirtualListHandl
   useLayoutEffect(() => {
     instance._willUpdate();
   });
+  const virtualItems = readItems(instance, fullOptions, tick);
   return {
-    virtualItems: readItems(instance, fullOptions, tick),
+    virtualItems,
     totalSize: readTotal(instance, fullOptions, tick),
+    rangeStart: readRangeStart(instance, fullOptions, tick),
     measureElement: instance.measureElement,
     scrollToIndex: (index, opts) => instance.scrollToIndex(index, opts),
   };

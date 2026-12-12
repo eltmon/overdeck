@@ -409,7 +409,8 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
       return [sticky, ...indexes];
     },
   });
-  const stickyHeaderIndex = activeHeader(headerIndexes, list.virtualItems[0]?.index ?? 0);
+  // The same start index the rangeExtractor saw, not the first overscanned row.
+  const stickyHeaderIndex = activeHeader(headerIndexes, list.rangeStart);
   const { scrollToIndex } = list;
 
   // Drop selection when the selected row leaves the filtered list.

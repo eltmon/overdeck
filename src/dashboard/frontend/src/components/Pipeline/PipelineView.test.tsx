@@ -953,5 +953,36 @@ describe('PipelineView', () => {
       expect(container.querySelector('[data-component="phase-header"][data-phase="work"]')).not.toBeNull();
       expect(container.querySelector('[data-component="issue-row"][data-issue-id="PAN-1000"]')).not.toBeNull();
     });
+
+    it('makes the header of the phase at the top of the viewport the sticky one', () => {
+      const work = Array.from({ length: 3 }, (_, n) => issue({
+        identifier: `PAN-${2000 + n}`, title: `Work ${n}`, status: 'In Progress', state: 'in_progress',
+      }));
+      const plan = Array.from({ length: 300 }, (_, n) => issue({
+        identifier: `PAN-${3000 + n}`, title: `Plan ${n}`, hasPlan: true, hasTasks: true,
+      }));
+      useDashboardStore.setState({
+        issuesRaw: [...work, ...plan],
+        derivedIssueStateByIssueId: Object.fromEntries([
+          ...work.map((item) => [item.identifier, { issueId: item.identifier, state: 'working' }]),
+          ...plan.map((item) => [item.identifier, { issueId: item.identifier, state: 'planned' }]),
+        ]),
+        backendPanesById: {},
+        agentsById: {},
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+      layoutScrollers(303 * 62 + 80);
+      const { container } = renderPipelineView();
+      const el = scroller(container);
+
+      // Work header (40) + 3 work rows (62 each) + plan header (40) + 5 plan rows.
+      act(() => {
+        el.scrollTop = 40 + 3 * 62 + 40 + 5 * 62;
+        fireEvent.scroll(el);
+      });
+
+      const sticky = Array.from(container.querySelectorAll<HTMLElement>('[data-component="pipeline-phase"]'))
+        .filter((wrapper) => wrapper.style.position === 'sticky');
+      expect(sticky.map((wrapper) => wrapper.getAttribute('data-phase'))).toEqual(['plan']);
+    });
   });
 });
