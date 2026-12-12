@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6444",
   "created": "2026-12-12T06:48:41.851Z",
-  "updated": "2026-12-12T07:19:51.270Z",
+  "updated": "2026-12-12T07:29:24.906Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -90,9 +90,30 @@
       "doneAt": "2026-12-12T07:19:42.865Z"
     },
     "lazy-app-overlays": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6444",
-      "claimedAt": "2026-12-12T07:19:51.270Z"
+      "claimedAt": "2026-12-12T07:19:51.270Z",
+      "doneAt": "2026-12-12T07:29:24.905Z"
+    },
+    "lazy-app-overlays.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:29:24.905Z"
+    },
+    "lazy-app-overlays.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:29:24.905Z"
+    },
+    "lazy-app-overlays.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:29:24.905Z"
+    },
+    "lazy-app-overlays.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:29:24.905Z"
+    },
+    "lazy-app-overlays.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:29:24.905Z"
     }
   }
 }
