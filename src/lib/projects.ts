@@ -74,7 +74,7 @@ import {
 } from './projects-config-write.js';
 import { extractPrefix, parseIssueId } from './issue-id.js';
 import { notifyProjectsConfigInvalidated } from './projects-cache-events.js';
-import { projectsPrefixIndex } from './projects-lookup-cache.js';
+import { markProjectsStatChecked, projectsPrefixIndex, projectsStatFresh, resetProjectsStatCheck } from './projects-lookup-cache.js';
 import { findContainingProject, findContainingProjectAsync } from './projects/path-containment.js';
 import type { DatabaseConfig, ProjectVerificationConfig, QualityGateConfig, RepoConfig } from './workspace-config.js';
 import type { EffortLevel } from '@overdeck/contracts';
@@ -601,6 +601,7 @@ let _projectsCache: { mtime: number; config: ProjectsConfig } | null = null;
 
 export function invalidateProjectsConfigCache(): void {
   _projectsCache = null;
+  resetProjectsStatCheck();
   notifyProjectsConfigInvalidated();
 }
 
@@ -609,12 +610,15 @@ const projectsParseMessage = (cause: unknown): string =>
   cause instanceof Error && !cause.name.startsWith('YAML') ? cause.message : configLoadErrorSummary(cause);
 
 export function loadProjectsConfigSync(): ProjectsConfig {
+  const now = Date.now();
+  if (_projectsCache && projectsStatFresh(now)) return _projectsCache.config;
   if (!existsSync(PROJECTS_CONFIG_FILE)) {
     return { projects: {} };
   }
 
   try {
     const mtime = statSync(PROJECTS_CONFIG_FILE).mtimeMs;
+    markProjectsStatChecked(now);
     if (_projectsCache && _projectsCache.mtime === mtime) {
       return _projectsCache.config;
     }

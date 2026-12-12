@@ -46590,6 +46590,19 @@ function parseIssueId(issueId, projectConfig) {
 function extractPrefix(issueId) {
 	return parseIssueId(issueId)?.prefix ?? null;
 }
+let statCheckedAt = null;
+let statTtlOverride = null;
+/** 0 under Vitest unless a test opts in: tests rewrite projects.yaml between reads. */
+function projectsStatTtlMs() {
+	return statTtlOverride ?? (process.env.VITEST ? 0 : 2e3);
+}
+function projectsStatFresh(now) {
+	const ttl = projectsStatTtlMs();
+	return ttl > 0 && statCheckedAt !== null && now - statCheckedAt < ttl;
+}
+function markProjectsStatChecked(now) {
+	statCheckedAt = now;
+}
 //#endregion
 //#region ../../src/lib/projects.ts
 /**
@@ -46655,9 +46668,12 @@ let _projectsCache = null;
 /** PAN-5743: a YAML parse error quotes the file's lines, so only its code and position leave here. */
 const projectsParseMessage = (cause) => cause instanceof Error && !cause.name.startsWith("YAML") ? cause.message : configLoadErrorSummary(cause);
 function loadProjectsConfigSync() {
+	const now = Date.now();
+	if (_projectsCache && projectsStatFresh(now)) return _projectsCache.config;
 	if (!existsSync(PROJECTS_CONFIG_FILE)) return { projects: {} };
 	try {
 		const mtime = statSync(PROJECTS_CONFIG_FILE).mtimeMs;
+		markProjectsStatChecked(now);
 		if (_projectsCache && _projectsCache.mtime === mtime) return _projectsCache.config;
 		const config = (0, import_dist.parse)(readFileSync(PROJECTS_CONFIG_FILE, "utf-8")) || { projects: {} };
 		_projectsCache = {

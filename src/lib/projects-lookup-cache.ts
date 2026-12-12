@@ -49,3 +49,29 @@ export function projectsPrefixIndex<P extends PrefixIndexable>(
   prefixIndexes.set(projects, index as Map<string, PrefixIndexEntry<unknown>>);
   return index;
 }
+
+/**
+ * Stat TTL for `loadProjectsConfigSync()`: within this window a cached config is returned without
+ * calling `existsSync` + `statSync` again. Writers in `projects.ts` call
+ * `invalidateProjectsConfigCache()`, which resets the window, so only edits made by another process
+ * take up to this long to show.
+ */
+export const PROJECTS_STAT_TTL_MS = 2_000;
+let statCheckedAt: number | null = null;
+let statTtlOverride: number | null = null;
+
+/** 0 under Vitest unless a test opts in: tests rewrite projects.yaml between reads. */
+function projectsStatTtlMs(): number {
+  return statTtlOverride ?? (process.env.VITEST ? 0 : PROJECTS_STAT_TTL_MS);
+}
+
+export function projectsStatFresh(now: number): boolean {
+  const ttl = projectsStatTtlMs();
+  return ttl > 0 && statCheckedAt !== null && now - statCheckedAt < ttl;
+}
+
+export function markProjectsStatChecked(now: number): void { statCheckedAt = now; }
+
+export function resetProjectsStatCheck(): void { statCheckedAt = null; }
+
+export function _setProjectsStatTtlForTests(ms: number | null): void { statTtlOverride = ms; }

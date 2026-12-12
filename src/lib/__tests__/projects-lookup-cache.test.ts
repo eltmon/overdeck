@@ -1,13 +1,13 @@
 /**
  * PAN-6440: the prefix index behind resolveProjectFromIssueSync() keeps the old linear scan's
  * precedence, is built once per parsed projects object, and the resolver honors a passed config
- * snapshot. OVERDECK_HOME is an empty temp directory (no projects.yaml), set before projects.js
- * reads it at import.
+ * snapshot. loadProjectsConfigSync() skips its stat calls inside the stat TTL window.
+ * OVERDECK_HOME is a temp directory, set before projects.js reads it at import.
  */
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const home = vi.hoisted(() => {
   const path = `${process.env['TMPDIR'] ?? '/tmp'}/pan-6440-projects-${process.pid}-${Date.now()}`;
@@ -17,7 +17,7 @@ const home = vi.hoisted(() => {
 
 mkdirSync(home, { recursive: true });
 const projects = await import('../projects.js');
-const { projectsPrefixIndex } = await import('../projects-lookup-cache.js');
+const { projectsPrefixIndex, _setProjectsStatTtlForTests } = await import('../projects-lookup-cache.js');
 
 type Cfg = { name: string; path: string; issue_prefix?: string; issue_prefixes?: string[] };
 const single = (p: Cfg) => p.issue_prefix;
@@ -99,5 +99,55 @@ describe('resolveProjectFromIssueSync with the prefix index (PAN-6440)', () => {
     expect(projects.resolveProjectFromIssueSync('PLAINKEY-3')).toMatchObject({ projectKey: 'plain-key', linearTeam: undefined });
     expect(projects.resolveProjectFromIssueSync('ZZZ-1')).toBeNull();
     expect(projects.resolveProjectFromIssueSync('not an issue')).toBeNull();
+  });
+});
+
+describe('loadProjectsConfigSync stat TTL (PAN-6440)', () => {
+  let version = 0;
+  /** Rewrite projects.yaml with a distinct name and a distinct mtime. */
+  const writeVersion = (name: string) => {
+    writeFileSync(projects.PROJECTS_CONFIG_FILE, `projects:\n  p:\n    name: ${name}\n    path: /p\n`);
+    version += 1;
+    const mtime = new Date(Date.UTC(2020, 0, 1) + version * 60_000);
+    utimesSync(projects.PROJECTS_CONFIG_FILE, mtime, mtime);
+  };
+  const loadedName = () => projects.loadProjectsConfigSync().projects['p']?.name;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    projects.invalidateProjectsConfigCache();
+  });
+  afterEach(() => {
+    _setProjectsStatTtlForTests(null);
+    projects.invalidateProjectsConfigCache();
+    vi.useRealTimers();
+  });
+
+  it('returns the cached config inside the window and rereads after it', () => {
+    _setProjectsStatTtlForTests(2_000);
+    writeVersion('old');
+    expect(loadedName()).toBe('old');
+    vi.advanceTimersByTime(1_000);
+    writeVersion('new');
+    expect(loadedName()).toBe('old');
+    vi.advanceTimersByTime(1_000);
+    expect(loadedName()).toBe('new');
+  });
+
+  it('rereads at once after invalidateProjectsConfigCache()', () => {
+    _setProjectsStatTtlForTests(2_000);
+    writeVersion('old');
+    expect(loadedName()).toBe('old');
+    writeVersion('new');
+    expect(loadedName()).toBe('old');
+    projects.invalidateProjectsConfigCache();
+    expect(loadedName()).toBe('new');
+  });
+
+  it('defaults to no window under Vitest', () => {
+    writeVersion('old');
+    expect(loadedName()).toBe('old');
+    writeVersion('new');
+    expect(loadedName()).toBe('new');
   });
 });
