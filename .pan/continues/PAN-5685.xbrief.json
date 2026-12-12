@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5685",
   "created": "2026-12-12T21:22:56.899Z",
-  "updated": "2026-12-12T21:29:30.413Z",
+  "updated": "2026-12-12T21:29:37.383Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "detect-core.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T21:29:30.412Z"
+    },
+    "tree-helper": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5685",
+      "claimedAt": "2026-12-12T21:29:37.382Z"
     }
   }
 }
