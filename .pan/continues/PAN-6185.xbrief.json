@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6185",
   "created": "2026-12-12T07:03:37.222Z",
-  "updated": "2026-12-12T07:32:55.425Z",
+  "updated": "2026-12-12T07:32:56.805Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -202,6 +202,11 @@
     "feature-branch-deterministic-short-circuit.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T07:32:55.424Z"
+    },
+    "changes-spawn-budget-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:32:56.805Z"
     }
   }
 }
