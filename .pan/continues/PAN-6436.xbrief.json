@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6436",
   "created": "2026-12-12T03:25:10.855Z",
-  "updated": "2026-12-12T03:46:38.929Z",
+  "updated": "2026-12-12T03:46:46.191Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "cost-session-rollup.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T03:46:38.928Z"
+    },
+    "missing-indexes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6436",
+      "claimedAt": "2026-12-12T03:46:46.191Z"
     }
   }
 }
