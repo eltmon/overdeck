@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6440",
   "created": "2026-12-12T11:03:48.058Z",
-  "updated": "2026-12-12T11:23:45.182Z",
+  "updated": "2026-12-12T11:23:48.964Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,11 @@
     "agents-route-batched-costs.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T11:23:45.182Z"
+    },
+    "agents-route-coalesce-and-bound": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6440",
+      "claimedAt": "2026-12-12T11:23:48.964Z"
     }
   }
 }
