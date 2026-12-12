@@ -73,8 +73,33 @@ vi.mock('../derived-issue-state.js', () => ({
 import { unavailableHostSample } from '../../../../lib/system-health/collector.js';
 import {
   _resetSystemHealthForTests,
+  AGENT_INVENTORY_FALLBACK_MAX_AGE_MS,
   getSystemHealthEvidenceSnapshot,
 } from '../system-health-service.js';
+
+/** A live work agent pane. */
+function workPane(issue: string): BackendPane {
+  return {
+    id: `agent-${issue.toLowerCase()}`,
+    agentId: `agent-${issue.toLowerCase()}`,
+    role: 'work',
+    state: 'working',
+    issue,
+    harness: 'claude-code',
+    model: 'm',
+    stateSince: Date.now(),
+  };
+}
+
+/** Starts the sampler and lets warm-up finish, so the snapshot is fresh. */
+async function warmUp(): Promise<void> {
+  await getSystemHealthEvidenceSnapshot();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect((await getSystemHealthEvidenceSnapshot()).compatibility.freshness.status).toBe('fresh');
+}
+
+/** One poll cycle while a phase hangs: the 10 s phase bound plus the 15 s poll. */
+const HUNG_CYCLE_MS = 25_000;
 
 /** A measured, healthy linux sample. */
 function healthySample(): HostMetricSample {
@@ -120,5 +145,93 @@ describe('a hung host phase', () => {
     expect(snapshot.accepted.host.state).toBe('unavailable');
     expect(snapshot.accepted.admission.state).toBe('unavailable');
     expect(mocks.hostSample).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a hung agent inventory', () => {
+  it('reaches fresh within 60 s with the work-agent count unmeasured when no earlier inventory exists', async () => {
+    mocks.getBackendPanes.mockImplementation(() => new Promise<BackendPane[]>(() => {}));
+
+    await getSystemHealthEvidenceSnapshot();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const snapshot = await getSystemHealthEvidenceSnapshot();
+
+    expect(snapshot.compatibility.freshness.status).toBe('fresh');
+    expect(snapshot.compatibility.admission.admittedWorkAgentCount).toBeNull();
+    expect(snapshot.accepted.admission.state).toBe('unavailable');
+    expect(snapshot.accepted.admission.reasons.map((reason) => reason.code))
+      .toContain('admission.work_agents.unavailable');
+  });
+
+  it('reuses the last completed inventory up to 120 s old', async () => {
+    mocks.getBackendPanes.mockImplementation(async () => [workPane('PAN-1'), workPane('PAN-2')]);
+    await warmUp();
+    expect((await getSystemHealthEvidenceSnapshot()).compatibility.admission.admittedWorkAgentCount).toBe(2);
+    const lastRealReadAt = Date.now() - 3_000; // the third warm-up collection, 2 s after start
+
+    mocks.getBackendPanes.mockImplementation(() => new Promise<BackendPane[]>(() => {}));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect((await getSystemHealthEvidenceSnapshot()).compatibility.admission.admittedWorkAgentCount).toBe(2);
+
+    while (Date.now() - lastRealReadAt <= AGENT_INVENTORY_FALLBACK_MAX_AGE_MS) {
+      await vi.advanceTimersByTimeAsync(HUNG_CYCLE_MS);
+    }
+    await vi.advanceTimersByTimeAsync(3 * HUNG_CYCLE_MS);
+    expect((await getSystemHealthEvidenceSnapshot()).compatibility.admission.admittedWorkAgentCount).toBeNull();
+  });
+
+  it('treats a degraded read as unanswered: never 0, and it never refreshes the fallback', async () => {
+    mocks.degraded.mockImplementation(() => true);
+
+    await getSystemHealthEvidenceSnapshot();
+    await vi.advanceTimersByTimeAsync(60_000);
+    let snapshot = await getSystemHealthEvidenceSnapshot();
+    expect(snapshot.compatibility.freshness.status).toBe('fresh');
+    expect(snapshot.compatibility.admission.admittedWorkAgentCount).toBeNull();
+
+    _resetSystemHealthForTests();
+    mocks.degraded.mockImplementation(() => false);
+    mocks.getBackendPanes.mockImplementation(async () => [workPane('PAN-1'), workPane('PAN-2')]);
+    await warmUp();
+    const lastRealReadAt = Date.now() - 3_000;
+
+    mocks.degraded.mockImplementation(() => true);
+    mocks.getBackendPanes.mockImplementation(async () => []);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect((await getSystemHealthEvidenceSnapshot()).compatibility.admission.admittedWorkAgentCount).toBe(2);
+
+    while (Date.now() - lastRealReadAt <= AGENT_INVENTORY_FALLBACK_MAX_AGE_MS) {
+      await vi.advanceTimersByTimeAsync(15_000);
+    }
+    await vi.advanceTimersByTimeAsync(3 * 15_000);
+    snapshot = await getSystemHealthEvidenceSnapshot();
+    expect(snapshot.compatibility.admission.admittedWorkAgentCount).toBeNull();
+  });
+
+  it('reports the fallback for a rejected read instead of rejecting the collection', async () => {
+    mocks.getBackendPanes.mockImplementation(async () => { throw new Error('herdr down'); });
+
+    await getSystemHealthEvidenceSnapshot();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const snapshot = await getSystemHealthEvidenceSnapshot();
+
+    expect(snapshot.compatibility.freshness.status).toBe('fresh');
+    expect(snapshot.compatibility.admission.admittedWorkAgentCount).toBeNull();
+  });
+});
+
+describe('a hung runtime census', () => {
+  it('leaves the work-agent count measured and attributes no memory', async () => {
+    mocks.getRuntimeCensus.mockImplementation(() => new Promise(() => {}));
+    mocks.getBackendPanes.mockImplementation(async () => [workPane('PAN-1')]);
+
+    await getSystemHealthEvidenceSnapshot();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const snapshot = await getSystemHealthEvidenceSnapshot();
+
+    expect(snapshot.compatibility.freshness.status).toBe('fresh');
+    expect(snapshot.compatibility.admission.admittedWorkAgentCount).toBe(1);
+    expect(snapshot.compatibility.agents).toHaveLength(1);
+    expect(snapshot.compatibility.agents[0]?.memoryBytes).toBe(0);
   });
 });
