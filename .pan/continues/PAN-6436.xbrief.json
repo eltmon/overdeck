@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6436",
   "created": "2026-12-12T03:25:10.855Z",
-  "updated": "2026-12-12T04:19:04.297Z",
+  "updated": "2026-12-12T04:19:05.807Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "event-store-compaction-and-retention.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T04:19:04.297Z"
+    },
+    "offload-reclassify-unknown": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6436",
+      "claimedAt": "2026-12-12T04:19:05.807Z"
     }
   }
 }
