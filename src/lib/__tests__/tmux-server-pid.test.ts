@@ -38,6 +38,13 @@ describe('findManagedServerPidFromRows (PAN-6440)', () => {
     expect(findManagedServerPidFromRows(rows, 'overdeck')).toBe(300);
   });
 
+  it('picks 120 from the AC rows', () => {
+    expect(findManagedServerPidFromRows([
+      { pid: 900, args: 'tmux -L overdeck attach' },
+      { pid: 120, args: 'tmux -L overdeck start-server' },
+    ], 'overdeck')).toBe(120);
+  });
+
   it('returns undefined when nothing matches', () => {
     expect(findManagedServerPidFromRows([{ pid: 9, args: 'bash' }], 'overdeck')).toBeUndefined();
   });
@@ -56,8 +63,8 @@ describe('findManagedServerPidAsync (PAN-6440)', () => {
   });
 
   it('returns a positive systemd MainPID', async () => {
-    systemctlAnswers('4242\n');
-    expect(await findManagedServerPidAsync(rows)).toBe(4242);
+    systemctlAnswers('4321\n');
+    expect(await findManagedServerPidAsync(rows)).toBe(4321);
     expect(child.execFileSync).not.toHaveBeenCalled();
   });
 
