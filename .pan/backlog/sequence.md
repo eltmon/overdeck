@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T21:36:17Z · model: claude-opus-5-5 · open: 806_
+_Last sequenced: 2026-12-12T22:22:50Z · model: claude-opus-5-5 · open: 805_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -12,7 +12,6 @@ _Last sequenced: 2026-12-12T21:36:17Z · model: claude-opus-5-5 · open: 806_
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 8 | PAN-6162 | S | critical | ok |  |  | Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch. |
 | 8 | PAN-6177 | M | critical | ok |  |  | A hung health-collection phase holds the spawn gate in "measuring" and refuses every start; bound phases, fail closed on agent count. |
-| 8 | PAN-6197 | XS | critical | ok |  |  | Forwarded pan verbs reject --help in isolated agents, so lint:skills (a required gate) fails inside the sandbox. |
 | 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
 | 9 | PAN-6476 | M | critical | ok |  | PAN-6177 | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
@@ -842,10 +841,6 @@ New substrate bug ranked beside PAN-6133 in the critical tier: it is the second 
 
 New split from PAN-6174 (item 5). A collection phase with no timeout keeps system health in measuring, and evaluateSpawnGuardrails then refuses every work start, so it blocks the pipeline itself. Ranked with the other critical pipeline blockers at 8; well-specified AC with fake-timer tests and a docs update.
 
-### PAN-6197 (rank 8)
-
-New sandbox blocker ranked with PAN-6131/6133/6162: an isolated agent cannot pass the required lint gate without operator help, which blocks the PAN-6132 zero-prompt test. The fix (never forward an argv with --help) is tiny.
-
 ### PAN-5685 (rank 9)
 
 Same class as PAN-5013 and PAN-4666: Herdr is the default backend, and a reader that only knows tmux makes blocked agents look idle to Needs-you and the pending-decision gate. Found while fixing PAN-5681; small and well located.
@@ -1134,6 +1129,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 
 New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
 
+### PAN-5972 (rank 19)
+
+PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1141,10 +1140,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T21:36:17Z",
+  "generatedAt": "2026-12-12T22:22:50Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 806,
+  "openCount": 805,
   "nodes": [
     {
       "issue": "PAN-6468",
@@ -1234,19 +1233,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "dependsOn": [],
       "why": "A hung health-collection phase holds the spawn gate in \"measuring\" and refuses every start; bound phases, fail closed on agent count.",
       "rationale": "New split from PAN-6174 (item 5). A collection phase with no timeout keeps system health in measuring, and evaluateSpawnGuardrails then refuses every work start, so it blocks the pipeline itself. Ranked with the other critical pipeline blockers at 8; well-specified AC with fake-timer tests and a docs update.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6197",
-      "rank": 8,
-      "size": "XS",
-      "importance": "critical",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Forwarded pan verbs reject --help in isolated agents, so lint:skills (a required gate) fails inside the sandbox.",
-      "rationale": "New sandbox blocker ranked with PAN-6131/6133/6162: an isolated agent cannot pass the required lint gate without operator help, which blocks the PAN-6132 zero-prompt test. The fix (never forward an argv with --help) is tiny.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12608,13 +12594,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-6197",
-      "to": "PAN-6132",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.75
     },
     {
       "from": "PAN-6302",
