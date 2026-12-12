@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T22:54:26Z · model: claude-opus-5-5 · open: 812_
+_Last sequenced: 2026-12-12T23:45:02Z · model: claude-opus-5-5 · open: 809_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -11,14 +11,11 @@ _Last sequenced: 2026-12-12T22:54:26Z · model: claude-opus-5-5 · open: 812_
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 8 | PAN-6162 | S | critical | ok |  |  | Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch. |
-| 8 | PAN-6177 | M | critical | ok |  |  | A hung health-collection phase holds the spawn gate in "measuring" and refuses every start; bound phases, fail closed on agent count. |
-| 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
-| 9 | PAN-6476 | M | critical | ok |  | PAN-6177 | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
+| 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 9 | PAN-6482 | M | critical | ok |  |  | inotify cache stamped at scan start never ages fresh, so sampleInotify loops forever (270s) and starves libuv; stamp on completion, dedupe. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
-| 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
@@ -190,6 +187,7 @@ _Last sequenced: 2026-12-12T22:54:26Z · model: claude-opus-5-5 · open: 812_
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
 | 84 | PAN-6002 | M | medium | needs-refinement |  |  | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
+| 84 | PAN-6490 | S | medium | ok |  | PAN-6162 | Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status. |
 | 85 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
 | 85 | PAN-6004 | XL | high | ok | ✓ |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
 | 86 | PAN-3118 | S | critical | needs-refinement |  |  | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
@@ -206,7 +204,6 @@ _Last sequenced: 2026-12-12T22:54:26Z · model: claude-opus-5-5 · open: 812_
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
-| 97 | PAN-6467 | M | medium | ok |  |  | Open conversation tab stops receiving transcript rows after pan reload; fresh load recovers. Root cause not yet found. |
 | 98 | PAN-6293 | XS | medium | ok |  |  | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
 | 98 | PAN-6384 | XS | medium | ok |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
@@ -844,17 +841,9 @@ Rank held but condition set to needs-refinement and score lowered: PAN-6134 merg
 
 New substrate bug ranked beside PAN-6133 in the critical tier: it is the second isolation leftover that blocks a sandboxed agent's pan done (seen on PAN-6109), the body states it must be fixed before isolation is turned back on (the PAN-6132 gate), and the fix is small and named (root-anchored overdeck-exclude entries written with the isolation policy).
 
-### PAN-6177 (rank 8)
-
-New split from PAN-6174 (item 5). A collection phase with no timeout keeps system health in measuring, and evaluateSpawnGuardrails then refuses every work start, so it blocks the pipeline itself. Ranked with the other critical pipeline blockers at 8; well-specified AC with fake-timer tests and a docs update.
-
-### PAN-5685 (rank 9)
-
-Same class as PAN-5013 and PAN-4666: Herdr is the default backend, and a reader that only knows tmux makes blocked agents look idle to Needs-you and the pending-decision gate. Found while fixing PAN-5681; small and well located.
-
 ### PAN-6476 (rank 9)
 
-New split from PAN-6177 to keep that plan under the finalize file limit. PAN-6177 bounds each health phase, but the hung leaf reads stay pinned, so once its 120 s agent-inventory fallback ages out every start is refused with 503 again; this issue removes that residual pipeline block. Ranked directly behind PAN-6177 (rank 8), which it depends on, with clear AC, fake-timer constraints and a docs item.
+Its prerequisite PAN-6177 merged (PR #6489, phase and whole-collection bounds), so the leaf-read timeouts here are now the remaining work for a spawn gate that cannot hang; rank 9 kept, dependency dropped.
 
 ### PAN-6482 (rank 9)
 
@@ -871,10 +860,6 @@ New bug with live evidence: the merge train and the per-PR auto-merge scheduler 
 ### PAN-5641 (rank 10)
 
 New since the prior run. It is the last step before a polyrepo batch can merge: in-pipeline PAN-5637 and PAN-5638 fix admission and verdicts, but promote eligibility and the board still read one PR from the non-git MYN root. The fix site and the reuse of memberReposForProject are named, so it is ok and ranks just behind its in-pipeline siblings. Dependencies PAN-5637, PAN-5638 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.
-
-### PAN-5663 (rank 10)
-
-New bug with a verified cause: DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/lifecycle/dod-gate.ts holds Overdeck's job names, so pan close fails row 6 for every other project that has not set the list. It blocks the pipeline's final step for every newly registered project, with only a hand-edited projects.yaml workaround, so it ranks beside PAN-5625, which came out of the same BT-1 close-out.
 
 ### PAN-5819 (rank 10)
 
@@ -1140,6 +1125,18 @@ New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the
 
 New. MIN-1201 left an open merge attempt in its journal because the no-changes-only exit is refused by the lifecycle's merged-evidence check. The body leaves open what that exit should journal, so it needs that decision before work starts.
 
+### PAN-6009 (rank 18)
+
+New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
+
+### PAN-6423 (rank 18)
+
+New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
+
+### PAN-4544 (rank 19)
+
+Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1147,10 +1144,10 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T22:54:26Z",
+  "generatedAt": "2026-12-12T23:45:02Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 812,
+  "openCount": 809,
   "nodes": [
     {
       "issue": "PAN-6468",
@@ -1231,43 +1228,15 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
       "planning": "auto"
     },
     {
-      "issue": "PAN-6177",
-      "rank": 8,
-      "size": "M",
-      "importance": "critical",
-      "score": 84,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "A hung health-collection phase holds the spawn gate in \"measuring\" and refuses every start; bound phases, fail closed on agent count.",
-      "rationale": "New split from PAN-6174 (item 5). A collection phase with no timeout keeps system health in measuring, and evaluateSpawnGuardrails then refuses every work start, so it blocks the pipeline itself. Ranked with the other critical pipeline blockers at 8; well-specified AC with fake-timer tests and a docs update.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5685",
-      "rank": 9,
-      "size": "S",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked.",
-      "rationale": "Same class as PAN-5013 and PAN-4666: Herdr is the default backend, and a reader that only knows tmux makes blocked agents look idle to Needs-you and the pending-decision gate. Found while fixing PAN-5681; small and well located.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6476",
       "rank": 9,
       "size": "M",
       "importance": "critical",
       "score": 78,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6177"
-      ],
+      "dependsOn": [],
       "why": "Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts.",
-      "rationale": "New split from PAN-6177 to keep that plan under the finalize file limit. PAN-6177 bounds each health phase, but the hung leaf reads stay pinned, so once its 120 s agent-inventory fallback ages out every start is refused with 503 again; this issue removes that residual pipeline block. Ranked directly behind PAN-6177 (rank 8), which it depends on, with clear AC, fake-timer constraints and a docs item.",
+      "rationale": "Its prerequisite PAN-6177 merged (PR #6489, phase and whole-collection bounds), so the leaf-read timeouts here are now the remaining work for a spawn gate that cannot hang; rank 9 kept, dependency dropped.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1320,19 +1289,6 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
       "dependsOn": [],
       "why": "Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos.",
       "rationale": "New since the prior run. It is the last step before a polyrepo batch can merge: in-pipeline PAN-5637 and PAN-5638 fix admission and verdicts, but promote eligibility and the board still read one PR from the non-git MYN root. The fix site and the reuse of memberReposForProject are named, so it is ok and ranks just behind its in-pipeline siblings. Dependencies PAN-5637, PAN-5638 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5663",
-      "rank": 10,
-      "size": "S",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes.",
-      "rationale": "New bug with a verified cause: DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/lifecycle/dod-gate.ts holds Overdeck's job names, so pan close fails row 6 for every other project that has not set the list. It blocks the pipeline's final step for every newly registered project, with only a hand-edited projects.yaml workaround, so it ranks beside PAN-5625, which came out of the same BT-1 close-out.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3566,6 +3522,21 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
       "planning": "auto"
     },
     {
+      "issue": "PAN-6490",
+      "rank": 84,
+      "size": "S",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6162"
+      ],
+      "why": "Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status.",
+      "rationale": "New CodeRabbit follow-up from PAN-6162's PR #6488; bounded today (only standalone repos later given a worktree by hand, and isolation is off), so it sits with the other isolation-hardening items after PAN-6162 lands.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5668",
       "rank": 85,
       "size": "S",
@@ -3773,19 +3744,6 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
       "dependsOn": [],
       "why": "Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130.",
       "rationale": "New small UI bug in the id-only-title family (PAN-6118, PAN-6130); visible in tutorial footage, so placed with other S UI fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6467",
-      "rank": 97,
-      "size": "M",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Open conversation tab stops receiving transcript rows after pan reload; fresh load recovers. Root cause not yet found.",
-      "rationale": "New issue placed among medium dashboard reliability work; it is an investigation question without a chosen fix, so it needs refinement before an agent can plan it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11833,13 +11791,6 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
       "confidence": 0.7
     },
     {
-      "from": "PAN-3522",
-      "to": "PAN-6177",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-3524",
       "to": "PAN-1711",
       "type": "informs",
@@ -12244,27 +12195,6 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-5663",
-      "to": "PAN-5625",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-5663",
-      "to": "PAN-6127",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-5685",
-      "to": "PAN-6008",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
     },
     {
       "from": "PAN-5792",
@@ -12687,11 +12617,11 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
       "confidence": 0.8
     },
     {
-      "from": "PAN-6177",
-      "to": "PAN-6476",
-      "type": "unblocks",
+      "from": "PAN-6162",
+      "to": "PAN-6490",
+      "type": "informs",
       "source": "github-ref",
-      "confidence": 1
+      "confidence": 0.9
     },
     {
       "from": "PAN-6302",
