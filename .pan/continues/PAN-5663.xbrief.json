@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5663",
   "created": "2026-12-12T21:28:06.974Z",
-  "updated": "2026-12-12T21:48:28.419Z",
+  "updated": "2026-12-12T21:48:38.726Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "row6-all-checks-mode.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T21:48:28.419Z"
+    },
+    "docs-row6-reference": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5663",
+      "claimedAt": "2026-12-12T21:48:38.726Z"
     }
   }
 }
