@@ -27,7 +27,6 @@ import { evaluateTmuxSessionPanes, isIdle, type PaneRow } from '../agents/livene
 import { readProcessTreeSnapshot } from '../agents/runtime-pid-probe.js';
 import { shellQuoteArg } from '../shell-quote.js';
 import { createSession, killSession, listAllPaneRecords, sendKeys, sessionExists, type TmuxPaneRecord } from '../tmux.js';
-import { invalidateLiveAgentInventoryCache } from './inventory-cache.js';
 import { checkPrompt, toPaneRole, tokensFromLaunchMetadata } from './prompt-guard.js';
 import { registerTerminalBackend } from './registry.js';
 import {
@@ -146,7 +145,6 @@ export class TmuxBackend implements TerminalBackend {
       // OVERDECK_HOME with a space must not split the launcher path.
       const command = spec.argv.map(shellQuoteArg).join(' ');
       await Effect.runPromise(createSession(sessionName, cwd, command, { env: { ...spec.env } }));
-      invalidateLiveAgentInventoryCache();
       return {
         backend: BACKEND,
         workspaceId: workspace.workspaceId,
@@ -266,7 +264,6 @@ export class TmuxBackend implements TerminalBackend {
       const name = 'paneId' in ref ? ref.paneId : ref.workspaceId;
       if (await Effect.runPromise(sessionExists(name))) {
         await Effect.runPromise(killSession(name));
-        invalidateLiveAgentInventoryCache();
       }
       return { ok: true };
     });

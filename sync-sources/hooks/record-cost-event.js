@@ -8,7 +8,7 @@ import { appendFileSync as appendFileSync$1, closeSync as closeSync$1, existsSyn
 import { basename as basename$1, dirname as dirname$1, isAbsolute, join as join$1, relative, resolve as resolve$1 } from "node:path";
 import { fileURLToPath } from "url";
 import { readFile } from "node:fs/promises";
-import { mkdir, writeFile } from "fs/promises";
+import { mkdir, readFile as readFile$1, writeFile } from "fs/promises";
 import { isMainThread } from "node:worker_threads";
 import { promisify } from "util";
 import { createHash } from "node:crypto";
@@ -31734,31 +31734,6 @@ function createStatementCache(db, max) {
 	};
 }
 //#endregion
-//#region ../../src/lib/instance-name.ts
-/**
-* The per-home Overdeck instance name.
-*
-* Every terminal backend namespaces its server by it: tmux uses it as the
-* socket name (`tmux -L <instance>`), Herdr as the session name (and therefore
-* `~/.config/herdr/sessions/<instance>/herdr.sock`). `overdeck` belongs to the
-* default `~/.overdeck` home; any other home gets `overdeck-<sha1[0..8]>`.
-*
-* PAN-3673 established the rule for tmux: a derived per-home socket must never
-* take over the default one. fix10 extends it to Herdr, after a test process
-* serving a /tmp home selected the live `overdeck` session and spawned real
-* agents into it.
-*
-* Deliberately dependency-free (no config, no subprocess, no tmux import) so
-* both backends and the selector can read it without pulling each other in.
-*/
-/** The instance name the default `~/.overdeck` home owns. */
-const DEFAULT_INSTANCE_NAME = "overdeck";
-function managedInstanceName(home = getOverdeckHome()) {
-	const resolved = resolve$1(home);
-	if (resolved === resolve$1(join$1(homedir$1(), ".overdeck"))) return DEFAULT_INSTANCE_NAME;
-	return `${DEFAULT_INSTANCE_NAME}-${createHash("sha1").update(resolved).digest("hex").slice(0, 8)}`;
-}
-//#endregion
 //#region ../../src/lib/config-yaml/schema.ts
 const COMPLIANCE_MODES = [
 	"off",
@@ -45066,6 +45041,310 @@ function buildPaneServerEnv(baseEnv = process.env) {
 }
 Object.fromEntries([...PROVIDER_ENV_KEYS].map((k) => [k, ""]));
 promisify$1(execFile$1);
+let generation = 0;
+/** Forget the cached inventory and any read in flight; the next caller reads the backend. */
+function invalidateLiveAgentInventoryCache() {
+	generation += 1;
+}
+//#endregion
+//#region ../../src/lib/instance-name.ts
+/**
+* The per-home Overdeck instance name.
+*
+* Every terminal backend namespaces its server by it: tmux uses it as the
+* socket name (`tmux -L <instance>`), Herdr as the session name (and therefore
+* `~/.config/herdr/sessions/<instance>/herdr.sock`). `overdeck` belongs to the
+* default `~/.overdeck` home; any other home gets `overdeck-<sha1[0..8]>`.
+*
+* PAN-3673 established the rule for tmux: a derived per-home socket must never
+* take over the default one. fix10 extends it to Herdr, after a test process
+* serving a /tmp home selected the live `overdeck` session and spawned real
+* agents into it.
+*
+* Deliberately dependency-free (no config, no subprocess, no tmux import) so
+* both backends and the selector can read it without pulling each other in.
+*/
+/** The instance name the default `~/.overdeck` home owns. */
+const DEFAULT_INSTANCE_NAME = "overdeck";
+function managedInstanceName(home = getOverdeckHome()) {
+	const resolved = resolve$1(home);
+	if (resolved === resolve$1(join$1(homedir$1(), ".overdeck"))) return DEFAULT_INSTANCE_NAME;
+	return `${DEFAULT_INSTANCE_NAME}-${createHash("sha1").update(resolved).digest("hex").slice(0, 8)}`;
+}
+//#endregion
+//#region ../../src/lib/tmux-managed-server.ts
+/**
+* The shared tmux server's preflight (PAN-1798), extracted from tmux.ts
+* (PAN-6441 FR-3).
+*
+* Before any `new-session`, Overdeck makes sure the server on the managed
+* socket lives in its own `overdeck-tmux-server` systemd user unit (never in
+* an agent's spawn scope), pins canonical HOME/OVERDECK_HOME in the server's
+* global env, and warns once per process when the live server was founded
+* dirty.
+*
+* Costs, per process:
+* - the founding diagnostic (`systemctl show` / `pgrep` plus two /proc reads)
+*   runs once, whether the server is clean or dirty;
+* - the global-env pins (six `tmux set-environment` calls) run at most once
+*   per 60 s per socket+home, and again right after a founding;
+* - the async variant never calls a sync subprocess, so `createSession` does
+*   not block the dashboard's event loop.
+*
+* tmux.ts re-exports the public symbols, so callers keep importing them from
+* there. This module imports nothing from tmux.ts.
+*/
+const execFileAsync$1 = promisify(execFile);
+const MANAGED_TMUX_SERVER_UNIT = "overdeck-tmux-server";
+const SERVER_ALIVE_POLL_MS = 50;
+const SERVER_ALIVE_TIMEOUT_MS = 5e3;
+/** How long a socket's global-env pins are trusted before the next spawn re-pins them. */
+const SANITIZE_TTL_MS = 6e4;
+const DEFAULT_MANAGED_TMUX_SOCKET = DEFAULT_INSTANCE_NAME;
+const TEST_ONLY_ENV_KEYS = [
+	"OVERDECK_FRONTEND_DIR",
+	"OVERDECK_TEST_HOME_ROOT",
+	"OVERDECK_TEST_REAL_HOME",
+	"OVERDECK_TEST_POLL_MS"
+];
+function getManagedTmuxConfigPath() {
+	return join(getOverdeckHome(), "tmux", "overdeck.tmux.conf");
+}
+/**
+* PAN-3673: a process whose OVERDECK_HOME is not the default home is a separate
+* Overdeck instance (an isolated verification dashboard, a scratch home). If it
+* drives the shared 'overdeck' socket, its PAN-1798 sanitizer pins race the real
+* stack's pins in the server global env, and whichever pinned last at the instant
+* of `new-session` wins — real sessions then capture the wrong OVERDECK_HOME
+* (PAN-3668 incident, 2026-08-13: the review orchestrator's app-server wrote its
+* socket under a /tmp home and the readiness check never saw it). Derive a
+* deterministic per-home socket instead so a non-default stack can never touch
+* the shared server. An explicit OVERDECK_TMUX_SOCKET_NAME still wins (per-test
+* isolation, PAN-1808).
+*/
+function getManagedTmuxSocketName() {
+	if (process.env.OVERDECK_TMUX_SOCKET_NAME) return process.env.OVERDECK_TMUX_SOCKET_NAME;
+	return managedInstanceName();
+}
+/** The founding diagnostic ran in this process (clean or dirty): never again. */
+let checkedManagedServerFounding = false;
+/** The socket+home whose global env was last pinned, and when. */
+let lastSanitized = null;
+/** One founding at a time per process: concurrent async spawns share it. */
+let foundingInFlight = null;
+/** True when the managed-server preflight must not run (test runners, explicit opt-out). */
+function preflightDisabled() {
+	if (process.env.OVERDECK_TMUX_MANAGED_SERVER_FORCE === "1") return false;
+	return process.env.OVERDECK_TMUX_NO_MANAGED_SERVER === "1" || Boolean(process.env.VITEST);
+}
+/** The HOME/OVERDECK_HOME the global env must carry on the current socket. */
+function pinnedGlobalEnv(cleanEnv) {
+	const sock = getManagedTmuxSocketName();
+	if (sock === DEFAULT_MANAGED_TMUX_SOCKET) return {
+		sock,
+		HOME: homedir(),
+		OVERDECK_HOME: getCanonicalOverdeckHome()
+	};
+	return {
+		sock,
+		HOME: cleanEnv.HOME ?? homedir(),
+		OVERDECK_HOME: getOverdeckHome()
+	};
+}
+/** True when this socket+home was not pinned in the last 60 s; records the pin it allows. */
+function shouldSanitizeNow(cleanEnv) {
+	const pinned = pinnedGlobalEnv(cleanEnv);
+	const key = `${pinned.sock}|${pinned.HOME}|${pinned.OVERDECK_HOME}`;
+	const now = Date.now();
+	if (lastSanitized && lastSanitized.key === key && now - lastSanitized.at < SANITIZE_TTL_MS) return false;
+	lastSanitized = {
+		key,
+		at: now
+	};
+	return true;
+}
+/** The global-env commands that pin canonical HOME/OVERDECK_HOME and strip test-only pollution. */
+function sanitizeCommands(cleanEnv) {
+	const pinned = pinnedGlobalEnv(cleanEnv);
+	const callerOverdeckHome = getOverdeckHome();
+	if (pinned.sock === DEFAULT_MANAGED_TMUX_SOCKET && resolve(callerOverdeckHome) !== resolve(pinned.OVERDECK_HOME)) console.warn(`[tmux] WARNING (PAN-3671): refusing to pin non-canonical OVERDECK_HOME '${callerOverdeckHome}' on shared socket '${pinned.sock}'. Set OVERDECK_TMUX_SOCKET_NAME to isolate this Overdeck instance.`);
+	return [
+		[
+			"-L",
+			pinned.sock,
+			"set-environment",
+			"-g",
+			"HOME",
+			pinned.HOME
+		],
+		[
+			"-L",
+			pinned.sock,
+			"set-environment",
+			"-g",
+			"OVERDECK_HOME",
+			pinned.OVERDECK_HOME
+		],
+		...TEST_ONLY_ENV_KEYS.map((key) => [
+			"-L",
+			pinned.sock,
+			"set-environment",
+			"-g",
+			"-u",
+			key
+		])
+	];
+}
+async function sanitizeManagedServerGlobalEnvAsync(cleanEnv) {
+	await Promise.allSettled(sanitizeCommands(cleanEnv).map((args) => execFileAsync$1("tmux", args)));
+}
+async function isManagedServerAliveAsync() {
+	try {
+		await execFileAsync$1("tmux", [
+			"-L",
+			getManagedTmuxSocketName(),
+			"list-sessions"
+		]);
+		return true;
+	} catch {
+		return false;
+	}
+}
+function firstPid(output) {
+	for (const line of output.split("\n")) {
+		const pid = Number.parseInt(line.trim(), 10);
+		if (Number.isInteger(pid) && pid > 0) return pid;
+	}
+}
+const MAIN_PID_ARGS = [
+	"--user",
+	"show",
+	"--property=MainPID",
+	"--value",
+	MANAGED_TMUX_SERVER_UNIT
+];
+const pgrepArgs = () => ["-f", `tmux -L ${getManagedTmuxSocketName()}`];
+async function findManagedServerPidNoBlock() {
+	for (const [file, args] of [["systemctl", MAIN_PID_ARGS], ["pgrep", pgrepArgs()]]) try {
+		const out = await execFileAsync$1(file, [...args], { encoding: "utf-8" });
+		const pid = firstPid(String(out?.stdout ?? ""));
+		if (pid !== void 0) return pid;
+	} catch {}
+}
+/**
+* PAN-1798: warn if the live shared server is still stuck inside a per-spawn
+* scope (servers founded before this fix, or by manual tmux use). Never auto-
+* restart — the operator must decide when to migrate off the live founder.
+*/
+function warnIfSpawnScope(pid, cgroup) {
+	if (!cgroup.includes("tmux-spawn-")) return;
+	console.warn(`[tmux] WARNING (PAN-1798): shared tmux server PID ${pid} lives in a per-spawn scope. Cgroup: ${cgroup.trim().replace(/\n/g, " ")}. Killing the founding session/agent may destroy the entire shared server. Restart Overdeck to migrate to the dedicated unit '${MANAGED_TMUX_SERVER_UNIT}'.`);
+}
+/**
+* PAN-1798: warn if the live shared server was founded implicitly by a client
+* `new-session` rather than by the dedicated `start-server` founding. A dirty
+* cmdline embeds the founding session name, so any cmdline-match teardown
+* (pkill -f, pgrep -f) can hit the server itself. Never auto-restart.
+*/
+function warnIfDirtyCmdline(pid, rawCmdline) {
+	const cmdline = rawCmdline.replace(/\0/g, " ").trim();
+	if (!cmdline.includes("new-session")) return;
+	console.warn(`[tmux] WARNING (PAN-1798): shared tmux server PID ${pid} has a dirty cmdline founded by a client new-session: ${cmdline.slice(0, 240)}. Conversation/agent teardown that matches cmdlines may destroy the entire shared server. Restart Overdeck to migrate to the dedicated unit '${MANAGED_TMUX_SERVER_UNIT}'.`);
+}
+async function readProcAsync(pid, file) {
+	try {
+		return await readFile$1(`/proc/${pid}/${file}`, "utf-8");
+	} catch {
+		return "";
+	}
+}
+async function checkFoundingOnceAsync() {
+	if (checkedManagedServerFounding) return;
+	checkedManagedServerFounding = true;
+	const pid = await findManagedServerPidNoBlock();
+	if (pid === void 0) return;
+	const [cgroup, cmdline] = await Promise.all([readProcAsync(pid, "cgroup"), readProcAsync(pid, "cmdline")]);
+	warnIfSpawnScope(pid, cgroup);
+	warnIfDirtyCmdline(pid, cmdline);
+}
+/** The founding commands, in fallback order: the dedicated unit, then setsid, then plain tmux. */
+function foundingPlan() {
+	const tmuxArgs = [
+		"-L",
+		getManagedTmuxSocketName(),
+		"-f",
+		getManagedTmuxConfigPath(),
+		"start-server"
+	];
+	return {
+		useManagedUnit: getManagedTmuxSocketName() === DEFAULT_MANAGED_TMUX_SOCKET,
+		systemdRun: [
+			"--user",
+			"--unit",
+			MANAGED_TMUX_SERVER_UNIT,
+			"--collect",
+			"--quiet",
+			"--service-type=forking",
+			"--property=ManagedOOMPreference=avoid",
+			"--property=OOMPolicy=continue",
+			"tmux",
+			...tmuxArgs
+		],
+		tmuxArgs
+	};
+}
+function warnNoSystemdScope() {
+	console.warn(`[tmux] WARNING (PAN-1798): could not start '${MANAGED_TMUX_SERVER_UNIT}' via systemd-run. Shared tmux server is running without systemd scope isolation; killing the founding process tree may still destroy the server.`);
+}
+async function foundManagedServerAsync(cleanEnv) {
+	const plan = foundingPlan();
+	lastSanitized = null;
+	let startedBySystemd = false;
+	if (plan.useManagedUnit) try {
+		await execFileAsync$1("systemd-run", plan.systemdRun, { env: cleanEnv });
+		startedBySystemd = true;
+	} catch {
+		startedBySystemd = false;
+	}
+	if (!startedBySystemd) {
+		try {
+			await execFileAsync$1("setsid", ["tmux", ...plan.tmuxArgs], { env: cleanEnv });
+		} catch {
+			await execFileAsync$1("tmux", plan.tmuxArgs, { env: cleanEnv });
+		}
+		if (plan.useManagedUnit) warnNoSystemdScope();
+	}
+	const deadline = Date.now() + SERVER_ALIVE_TIMEOUT_MS;
+	while (Date.now() < deadline) {
+		if (await isManagedServerAliveAsync()) {
+			const pid = await findManagedServerPidNoBlock();
+			if (pid !== void 0) warnIfSpawnScope(pid, await readProcAsync(pid, "cgroup"));
+			return;
+		}
+		await new Promise((resolveTimer) => setTimeout(resolveTimer, SERVER_ALIVE_POLL_MS));
+	}
+}
+/**
+* Async variant of {@link ensureOverdeckTmuxServerSync} for server-reachable
+* spawn paths (PAN-6441 FR-3): every probe, pin and founding step runs through
+* `execFile` and timers, never a sync subprocess. Concurrent callers in one
+* process share one founding.
+*/
+async function ensureOverdeckTmuxServerAsync(cleanEnv) {
+	if (preflightDisabled()) return;
+	if (await isManagedServerAliveAsync()) {
+		if (shouldSanitizeNow(cleanEnv)) await sanitizeManagedServerGlobalEnvAsync(cleanEnv);
+		await checkFoundingOnceAsync();
+		return;
+	}
+	if (!foundingInFlight) {
+		const run = foundManagedServerAsync(cleanEnv).finally(() => {
+			if (foundingInFlight === run) foundingInFlight = null;
+		});
+		foundingInFlight = run;
+	}
+	await foundingInFlight;
+}
 //#endregion
 //#region ../../src/lib/tmux.ts
 /**
@@ -45080,7 +45359,7 @@ promisify$1(execFile$1);
 * - `listSessionNamesSync` (async: `listSessionNames`): 9 sites in cli/commands/doctor.ts, cli/commands/pause.ts,
 *   cli/commands/swarm-status.ts, cli/commands/swarm.ts.
 * - `listSessionsSync` (async: `listSessions`): src/cli/commands/resources.ts:153, src/lib/agents/queries.ts:36,
-*   src/lib/hygiene.ts:51, src/lib/runtimes/ohmypi.ts:210, src/lib/tmux.ts:628,815.
+*   src/lib/hygiene.ts:51, src/lib/runtimes/ohmypi.ts:210, src/lib/tmux.ts:322,509.
 * - `sessionExistsSync` (async: `sessionExists`): 7 sites in cli/commands/answer.ts, lib/agents/liveness.ts,
 *   lib/agents/termination.ts, lib/runtimes/claude-code.ts.
 * Each of these blocks on a child process: never call one from src/dashboard/** or src/lib/cloister/** (FR-8).
@@ -45088,9 +45367,6 @@ promisify$1(execFile$1);
 * Do not add new synchronous callers; server-reachable code uses the async variants.
 */
 const execFileAsync = promisify(execFile);
-const MANAGED_TMUX_SERVER_UNIT = "overdeck-tmux-server";
-const SERVER_ALIVE_POLL_MS = 50;
-const SERVER_ALIVE_TIMEOUT_MS = 5e3;
 const MANAGED_TMUX_CONFIG_CONTENT = [
 	"# Overdeck-managed tmux config",
 	"# Keep this minimal and include only behavior Overdeck intentionally depends on.",
@@ -45110,275 +45386,8 @@ let tmuxContextPrepared = false;
 function getTmuxDir() {
 	return join(getOverdeckHome(), "tmux");
 }
-function getManagedTmuxConfigPath() {
-	return join(getTmuxDir(), "overdeck.tmux.conf");
-}
-const DEFAULT_MANAGED_TMUX_SOCKET = DEFAULT_INSTANCE_NAME;
-/**
-* PAN-3673: a process whose OVERDECK_HOME is not the default home is a separate
-* Overdeck instance (an isolated verification dashboard, a scratch home). If it
-* drives the shared 'overdeck' socket, its PAN-1798 sanitizer pins race the real
-* stack's pins in the server global env, and whichever pinned last at the instant
-* of `new-session` wins — real sessions then capture the wrong OVERDECK_HOME
-* (PAN-3668 incident, 2026-08-13: the review orchestrator's app-server wrote its
-* socket under a /tmp home and the readiness check never saw it). Derive a
-* deterministic per-home socket instead so a non-default stack can never touch
-* the shared server. An explicit OVERDECK_TMUX_SOCKET_NAME still wins (per-test
-* isolation, PAN-1808).
-*/
-function getManagedTmuxSocketName() {
-	if (process.env.OVERDECK_TMUX_SOCKET_NAME) return process.env.OVERDECK_TMUX_SOCKET_NAME;
-	return managedInstanceName();
-}
 async function ensureManagedTmuxDirAsync() {
 	await mkdir(getTmuxDir(), { recursive: true });
-}
-/**
-* True when a tmux server is already answering on the managed socket.
-* `list-sessions` exits 0 (possibly with empty output) on a live server and
-* fails with "no server running" / ENOENT when there is none.
-*/
-function isManagedServerAliveSync() {
-	try {
-		execFileSync("tmux", [
-			"-L",
-			getManagedTmuxSocketName(),
-			"list-sessions"
-		], { stdio: "ignore" });
-		return true;
-	} catch {
-		return false;
-	}
-}
-/**
-* PAN-1798: locate the shared tmux server PID. Prefer the dedicated unit's
-* MainPID when we manage it; fall back to pgrep so the founder guard still
-* fires on pre-fix or manually-founded servers.
-*/
-function findManagedServerPid() {
-	try {
-		const mainPidOut = execFileSync("systemctl", [
-			"--user",
-			"show",
-			"--property=MainPID",
-			"--value",
-			MANAGED_TMUX_SERVER_UNIT
-		], {
-			encoding: "utf-8",
-			stdio: [
-				"ignore",
-				"pipe",
-				"ignore"
-			]
-		}).trim();
-		const mainPid = Number.parseInt(mainPidOut, 10);
-		if (Number.isInteger(mainPid) && mainPid > 0) return mainPid;
-	} catch {}
-	try {
-		const pgrepOut = execFileSync("pgrep", ["-f", `tmux -L ${getManagedTmuxSocketName()}`], {
-			encoding: "utf-8",
-			stdio: [
-				"ignore",
-				"pipe",
-				"ignore"
-			]
-		}).trim();
-		for (const line of pgrepOut.split("\n")) {
-			const pid = Number.parseInt(line.trim(), 10);
-			if (Number.isInteger(pid) && pid > 0) return pid;
-		}
-	} catch {}
-}
-/**
-* PAN-1798: read the cgroup of the given PID. Returns empty string on failure.
-*/
-function readServerCgroupSync(pid) {
-	try {
-		return readFileSync(`/proc/${pid}/cgroup`, "utf-8");
-	} catch {
-		return "";
-	}
-}
-/**
-* PAN-1798: read /proc/<pid>/cmdline for the given PID. Returns empty string
-* on failure.
-*/
-function readServerCmdlineSync(pid) {
-	try {
-		return readFileSync(`/proc/${pid}/cmdline`, "utf-8").replace(/\0/g, " ").trim();
-	} catch {
-		return "";
-	}
-}
-/**
-* PAN-1798: warn if the live shared server is still stuck inside a per-spawn
-* scope (servers founded before this fix, or by manual tmux use). Never auto-
-* restart — the operator must decide when to migrate off the live founder.
-*/
-function warnIfServerInTmuxSpawnScopeSync() {
-	const pid = findManagedServerPid();
-	if (pid === void 0) return false;
-	const cgroup = readServerCgroupSync(pid);
-	if (!cgroup.includes("tmux-spawn-")) return false;
-	console.warn(`[tmux] WARNING (PAN-1798): shared tmux server PID ${pid} lives in a per-spawn scope. Cgroup: ${cgroup.trim().replace(/\n/g, " ")}. Killing the founding session/agent may destroy the entire shared server. Restart Overdeck to migrate to the dedicated unit '${MANAGED_TMUX_SERVER_UNIT}'.`);
-	return true;
-}
-/**
-* PAN-1798: warn if the live shared server was founded implicitly by a client
-* `new-session` rather than by the dedicated `start-server` founding. A dirty
-* cmdline embeds the founding session name, so any cmdline-match teardown
-* (pkill -f, pgrep -f) can hit the server itself. Never auto-restart.
-*/
-function warnIfServerCmdlineIsDirtySync() {
-	const pid = findManagedServerPid();
-	if (pid === void 0) return false;
-	const cmdline = readServerCmdlineSync(pid);
-	if (!cmdline.includes("new-session")) return false;
-	console.warn(`[tmux] WARNING (PAN-1798): shared tmux server PID ${pid} has a dirty cmdline founded by a client new-session: ${cmdline.slice(0, 240)}. Conversation/agent teardown that matches cmdlines may destroy the entire shared server. Restart Overdeck to migrate to the dedicated unit '${MANAGED_TMUX_SERVER_UNIT}'.`);
-	return true;
-}
-/**
-* PAN-1798: a tmux server founded implicitly by a client `new-session` (e.g. a
-* Playwright UAT, or any ad-hoc spawn that beats the managed founding to the
-* socket) captures that founding process's environment as the server's GLOBAL
-* environment. Every subsequent `new-session` inherits it — so a stray test's
-* `HOME=/tmp/pan-playwright-...` leaks into real conversation/agent sessions and
-* breaks Claude/Codex auth: they read a fresh `~/.claude.json` under the wrong
-* HOME and drop into the onboarding/login screen.
-*
-* Detecting this and only warning (the old behaviour) left the poison in place.
-* Since `ensureOverdeckTmuxServer*` runs before every `new-session`, always pin
-* canonical HOME/OVERDECK_HOME on the shared socket. Isolated sockets instead get
-* the caller's resolved values. Non-destructive: existing sessions keep their
-* captured env; only future sessions change.
-*/
-/** @internal Exported only for focused sanitizer tests. */
-function sanitizeManagedServerGlobalEnv(cleanEnv) {
-	const sock = getManagedTmuxSocketName();
-	const canonicalOverdeckHome = getCanonicalOverdeckHome();
-	const sharedSocket = sock === DEFAULT_MANAGED_TMUX_SOCKET;
-	const callerOverdeckHome = getOverdeckHome();
-	const pinnedEnv = sharedSocket ? {
-		HOME: homedir(),
-		OVERDECK_HOME: canonicalOverdeckHome
-	} : {
-		HOME: cleanEnv.HOME ?? homedir(),
-		OVERDECK_HOME: callerOverdeckHome
-	};
-	if (sharedSocket && resolve(callerOverdeckHome) !== resolve(canonicalOverdeckHome)) console.warn(`[tmux] WARNING (PAN-3671): refusing to pin non-canonical OVERDECK_HOME '${callerOverdeckHome}' on shared socket '${sock}'. Set OVERDECK_TMUX_SOCKET_NAME to isolate this Overdeck instance.`);
-	for (const key of ["HOME", "OVERDECK_HOME"]) {
-		const value = pinnedEnv[key];
-		try {
-			execFileSync("tmux", [
-				"-L",
-				sock,
-				"set-environment",
-				"-g",
-				key,
-				value
-			], { stdio: "ignore" });
-		} catch {}
-	}
-	for (const key of [
-		"OVERDECK_FRONTEND_DIR",
-		"OVERDECK_TEST_HOME_ROOT",
-		"OVERDECK_TEST_REAL_HOME",
-		"OVERDECK_TEST_POLL_MS"
-	]) try {
-		execFileSync("tmux", [
-			"-L",
-			sock,
-			"set-environment",
-			"-g",
-			"-u",
-			key
-		], { stdio: "ignore" });
-	} catch {}
-}
-/** PAN-1798: surface dirty-founding teardown hazards once per process, not per spawn. */
-let warnedManagedServerTmuxSpawnScope = false;
-let warnedManagedServerDirtyCmdline = false;
-/**
-* PAN-1798: ensure the shared tmux server is running in a dedicated, long-lived
-* systemd user service — never inside an agent/conversation spawn scope. The
-* service is created on demand; once running it outlives every client on the
-* socket so `pan kill` of any agent cannot take down the fleet.
-*
-* Must be invoked before any `new-session` and at `pan up` time. Waits for the
-* socket to answer before returning.
-*/
-function ensureOverdeckTmuxServerSync(cleanEnv) {
-	if (process.env.OVERDECK_TMUX_MANAGED_SERVER_FORCE !== "1") {
-		if (process.env.OVERDECK_TMUX_NO_MANAGED_SERVER === "1" || process.env.VITEST) return;
-	}
-	if (isManagedServerAliveSync()) {
-		sanitizeManagedServerGlobalEnv(cleanEnv);
-		if (!warnedManagedServerTmuxSpawnScope) warnedManagedServerTmuxSpawnScope = warnIfServerInTmuxSpawnScopeSync();
-		if (!warnedManagedServerDirtyCmdline) warnedManagedServerDirtyCmdline = warnIfServerCmdlineIsDirtySync();
-		return;
-	}
-	const args = [
-		"-L",
-		getManagedTmuxSocketName(),
-		"-f",
-		getManagedTmuxConfigPath(),
-		"start-server"
-	];
-	const useManagedUnit = getManagedTmuxSocketName() === DEFAULT_MANAGED_TMUX_SOCKET;
-	if (!(!useManagedUnit ? false : (() => {
-		try {
-			execFileSync("systemd-run", [
-				"--user",
-				"--unit",
-				"overdeck-tmux-server",
-				"--collect",
-				"--quiet",
-				"--service-type=forking",
-				"--property=ManagedOOMPreference=avoid",
-				"--property=OOMPolicy=continue",
-				"tmux",
-				...args
-			], {
-				stdio: "ignore",
-				env: cleanEnv
-			});
-			return true;
-		} catch {
-			return false;
-		}
-	})())) {
-		let daemonized = false;
-		try {
-			execFileSync("setsid", ["tmux", ...args], {
-				stdio: "ignore",
-				env: cleanEnv
-			});
-			daemonized = true;
-		} catch {}
-		if (!daemonized) execFileSync("tmux", args, {
-			stdio: "ignore",
-			env: cleanEnv
-		});
-		if (useManagedUnit) console.warn(`[tmux] WARNING (PAN-1798): could not start '${MANAGED_TMUX_SERVER_UNIT}' via systemd-run. Shared tmux server is running without systemd scope isolation; killing the founding process tree may still destroy the server.`);
-	}
-	const deadline = Date.now() + SERVER_ALIVE_TIMEOUT_MS;
-	while (Date.now() < deadline) {
-		if (isManagedServerAliveSync()) {
-			warnIfServerInTmuxSpawnScopeSync();
-			return;
-		}
-		try {
-			execFileSync("sleep", [String(SERVER_ALIVE_POLL_MS / 1e3)], { stdio: "ignore" });
-		} catch {}
-	}
-}
-/**
-* Async variant of ensureOverdeckTmuxServerSync. Effect-spawn paths use this
-* so server preflight does not block the event loop. Founding itself is still
-* sync (it is rare, fast, and uses the same single path for both variants).
-*/
-async function ensureOverdeckTmuxServerAsync(cleanEnv) {
-	ensureOverdeckTmuxServerSync(cleanEnv);
 }
 async function reloadManagedTmuxConfigAsync() {
 	try {
@@ -45489,7 +45498,7 @@ const killSession = (name) => tryPromise({
 		"kill-session",
 		"-t",
 		exactSession(name)
-	], { encoding: "utf-8" }).then(() => void 0),
+	], { encoding: "utf-8" }).then(() => void 0).finally(invalidateLiveAgentInventoryCache),
 	catch: (cause) => toTmuxError("kill-session", cause)
 });
 const getAgentSessions = () => listSessions().pipe(map$1((sessions) => sessions.filter((s) => s.name.startsWith("agent-"))));

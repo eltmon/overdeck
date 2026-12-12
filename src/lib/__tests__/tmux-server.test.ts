@@ -246,6 +246,66 @@ describe('ensureOverdeckTmuxServerSync', () => {
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('dirty cmdline'));
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('PID 12345'));
   });
+
+  it('PAN-6441: checks systemctl/pgrep only once when the server is healthy across repeated ensureOverdeckTmuxServerSync calls', () => {
+    serverAlive = true;
+    systemctlMainPid = '12345';
+    cgroupOutput = '0::/user.slice/user-1000.slice/user@1000.service/overdeck-tmux-server.service\n';
+    cmdlineOutput = 'tmux\0-L\0overdeck\0start-server\0';
+
+    ensureOverdeckTmuxServerSync({});
+    ensureOverdeckTmuxServerSync({});
+    ensureOverdeckTmuxServerSync({});
+
+    expect(mockedExecFileSync.mock.calls.filter((c) => c[0] === 'systemctl')).toHaveLength(1);
+    expect(mockedExecFileSync.mock.calls.filter((c) => c[0] === 'pgrep')).toHaveLength(0);
+    expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('PAN-1798'));
+  });
+
+  it('PAN-6441: a dirty server still warns, once per process', () => {
+    serverAlive = true;
+    systemctlMainPid = '12345';
+    cmdlineOutput = 'tmux\0-L\0overdeck\0new-session\0-d\0-s\0conv-1\0';
+
+    ensureOverdeckTmuxServerSync({});
+    ensureOverdeckTmuxServerSync({});
+
+    expect(warnSpy.mock.calls.filter((c) => String(c[0]).includes('dirty cmdline'))).toHaveLength(1);
+  });
+
+  it('PAN-6441: throttles global-env sanitization within 60s on repeated healthy ensureOverdeckTmuxServerSync calls', () => {
+    vi.useFakeTimers();
+    try {
+      serverAlive = true;
+      const setEnvCalls = () => mockedExecFileSync.mock.calls
+        .filter((c) => c[0] === 'tmux' && Array.isArray(c[1]) && (c[1] as string[]).includes('set-environment'));
+
+      ensureOverdeckTmuxServerSync({});
+      expect(setEnvCalls()).toHaveLength(6);
+
+      vi.advanceTimersByTime(59_999);
+      ensureOverdeckTmuxServerSync({});
+      expect(setEnvCalls()).toHaveLength(6);
+
+      vi.advanceTimersByTime(1);
+      ensureOverdeckTmuxServerSync({});
+      expect(setEnvCalls()).toHaveLength(12);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('PAN-6441: re-pins the global env right after founding a new server', () => {
+    serverAlive = true;
+    ensureOverdeckTmuxServerSync({});
+    serverAlive = false; // the server died; the next spawn founds a new one
+    ensureOverdeckTmuxServerSync({});
+    ensureOverdeckTmuxServerSync({});
+
+    const setEnvCalls = mockedExecFileSync.mock.calls
+      .filter((c) => c[0] === 'tmux' && Array.isArray(c[1]) && (c[1] as string[]).includes('set-environment'));
+    expect(setEnvCalls).toHaveLength(12);
+  });
 });
 
 describe('ensureOverdeckTmuxServerAsync', () => {
@@ -257,8 +317,31 @@ describe('ensureOverdeckTmuxServerAsync', () => {
   const savedOverdeckHome = process.env.OVERDECK_HOME;
   const savedSocketName = process.env.OVERDECK_TMUX_SOCKET_NAME;
 
+  // PAN-6441: the async preflight runs every step through execFile, so the mock
+  // is the callback-style execFile. A bare vi.fn() has no custom promisify hook:
+  // the promisified mock resolves with the single callback value.
+  function respond(command: string, argv: string[]): { stdout: string } | Error {
+    const missing = (what: string) => Object.assign(new Error(`${what} not found`), { code: 'ENOENT' });
+    if (isListSessionsCall(command, argv)) return serverAlive ? { stdout: '' } : missing('no server running');
+    if (isSystemctlShowCall(command)) return { stdout: '0\n' };
+    if (command === 'pgrep') return Object.assign(new Error('no match'), { code: 1 });
+    if (command === 'systemd-run') {
+      if (!systemdAvailable) return missing('systemd-run');
+      serverAlive = true;
+      return { stdout: '' };
+    }
+    if (command === 'setsid') {
+      if (!setsidAvailable) return missing('setsid');
+      serverAlive = true;
+      return { stdout: '' };
+    }
+    if (isStartServerCall(command, argv)) serverAlive = true;
+    return { stdout: '' };
+  }
+
   beforeEach(() => {
     vi.clearAllMocks();
+    _resetWarnedManagedServerDirtyForTest();
     process.env.OVERDECK_TMUX_MANAGED_SERVER_FORCE = '1';
     process.env.OVERDECK_HOME = join(homedir(), '.overdeck');
     // tests/setup/overdeck-home.ts pins a per-worker socket; these need the default one.
@@ -267,44 +350,16 @@ describe('ensureOverdeckTmuxServerAsync', () => {
     systemdAvailable = true;
     setsidAvailable = true;
 
-    mockedExecFileSync.mockImplementation((cmd: unknown, args?: unknown) => {
-      const command = String(cmd);
-      const argv = Array.isArray(args) ? (args as string[]) : [];
-      if (isListSessionsCall(command, argv)) {
-        if (serverAlive) return '';
-        const err = new Error('no server running');
-        (err as NodeJS.ErrnoException).code = 'ENOENT';
-        throw err;
-      }
-      if (isSystemctlShowCall(command)) return '0\n';
-      if (command === 'pgrep') throw new Error('no match');
-
-      if (command === 'systemd-run') {
-        if (!systemdAvailable) {
-          const err = new Error('systemd-run not found');
-          (err as NodeJS.ErrnoException).code = 'ENOENT';
-          throw err;
-        }
-        serverAlive = true;
-        return '';
-      }
-
-      if (command === 'setsid') {
-        if (!setsidAvailable) {
-          const err = new Error('setsid not found');
-          (err as NodeJS.ErrnoException).code = 'ENOENT';
-          throw err;
-        }
-        serverAlive = true;
-        return '';
-      }
-
-      if (isStartServerCall(command, argv)) {
-        serverAlive = true;
-        return '';
-      }
-
-      return '';
+    mockedExecFileSync.mockImplementation(() => {
+      throw new Error('the async preflight must never call execFileSync');
+    });
+    mockedExecFile.mockImplementation((cmd: unknown, args?: unknown, optionsOrCallback?: unknown, callback?: unknown) => {
+      const cb = (typeof optionsOrCallback === 'function' ? optionsOrCallback : callback) as
+        (err: Error | null, out?: unknown) => void;
+      const result = respond(String(cmd), Array.isArray(args) ? (args as string[]) : []);
+      if (result instanceof Error) cb(result);
+      else cb(null, result);
+      return {} as ReturnType<typeof execFile>;
     });
   });
 
@@ -316,27 +371,49 @@ describe('ensureOverdeckTmuxServerAsync', () => {
     else process.env.OVERDECK_TMUX_SOCKET_NAME = savedSocketName;
   });
 
-  it('delegates to the sync helper and founds a dedicated systemd unit', async () => {
+  it('founds a dedicated systemd unit through execFile', async () => {
     await ensureOverdeckTmuxServerAsync({});
 
-    const systemdCalls = mockedExecFileSync.mock.calls.filter((c) => c[0] === 'systemd-run');
+    const systemdCalls = mockedExecFile.mock.calls.filter((c) => c[0] === 'systemd-run');
     expect(systemdCalls).toHaveLength(1);
 
     const argv = systemdCalls[0]![1] as string[];
     expect(argv).toContain('--unit');
     expect(argv).toContain('overdeck-tmux-server');
     expect(argv).not.toContain('--scope');
+    expect(argv).toContain('--service-type=forking');
     // PAN-2390: the async founding path must carry the same oomd deprioritization.
     expect(argv).toContain('--property=ManagedOOMPreference=avoid');
     expect(argv.indexOf('--property=ManagedOOMPreference=avoid')).toBeLessThan(argv.indexOf('tmux'));
+    expect(mockedExecFileSync).not.toHaveBeenCalled();
   });
 
   it('falls back to setsid when systemd-run is unavailable', async () => {
     systemdAvailable = false;
     await ensureOverdeckTmuxServerAsync({});
 
-    const setsidCalls = mockedExecFileSync.mock.calls.filter((c) => c[0] === 'setsid');
+    const setsidCalls = mockedExecFile.mock.calls.filter((c) => c[0] === 'setsid');
     expect(setsidCalls).toHaveLength(1);
+    expect(mockedExecFileSync).not.toHaveBeenCalled();
+  });
+
+  it('PAN-6441: ensureOverdeckTmuxServerAsync uses execFile (never execFileSync) when the server is alive', async () => {
+    serverAlive = true;
+    await ensureOverdeckTmuxServerAsync({});
+    await ensureOverdeckTmuxServerAsync({});
+
+    expect(mockedExecFileSync).not.toHaveBeenCalled();
+    const setEnvCalls = mockedExecFile.mock.calls
+      .filter((c) => c[0] === 'tmux' && Array.isArray(c[1]) && (c[1] as string[]).includes('set-environment'));
+    expect(setEnvCalls).toHaveLength(6); // pinned once, throttled on the second call
+    expect(mockedExecFile.mock.calls.filter((c) => c[0] === 'systemctl')).toHaveLength(1);
+    expect(mockedExecFile.mock.calls.filter((c) => c[0] === 'systemd-run')).toHaveLength(0);
+  });
+
+  it('PAN-6441: concurrent async spawns share one founding', async () => {
+    await Promise.all([ensureOverdeckTmuxServerAsync({}), ensureOverdeckTmuxServerAsync({}), ensureOverdeckTmuxServerAsync({})]);
+
+    expect(mockedExecFile.mock.calls.filter((c) => c[0] === 'systemd-run')).toHaveLength(1);
   });
 });
 
