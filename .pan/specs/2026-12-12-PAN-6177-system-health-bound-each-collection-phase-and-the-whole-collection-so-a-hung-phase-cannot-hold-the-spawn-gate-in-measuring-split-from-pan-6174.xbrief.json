@@ -1,0 +1,1081 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T21:14:01Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6177: System health: bound each collection phase and the whole collection so a hung phase cannot hold the spawn gate in 'measuring' (split from PAN-6174)",
+    "updated": "2026-12-12T21:37:24.064Z"
+  },
+  "plan": {
+    "id": "pan-6177",
+    "title": "System health: bound each collection phase and the whole collection so a hung phase cannot hold the spawn gate in 'measuring' (split from PAN-6174)",
+    "status": "proposed",
+    "uid": "1b960e19-1c2a-408f-96f0-0b68b45be49d",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-12T21:14:01Z",
+    "updated": "2026-12-12T21:37:24.064Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6177",
+        "label": "PAN-6177",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6174",
+        "label": "PAN-6174 (parent split)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6177.md",
+        "label": "PRD",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6476",
+        "label": "#6476 (sibling: leaf-read timeouts)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "system-health",
+      "spawn-gate",
+      "timeouts",
+      "dashboard-server",
+      "reliability"
+    ],
+    "metadata": {
+      "prd": ".pan/drafts/PAN-6177.md",
+      "canonicalFilename": "2026-12-12-PAN-6177-system-health-bound-each-collection-phase-and-the-whole-collection-so-a-hung-phase-cannot-hold-the-spawn-gate-in-measuring-split-from-pan-6174.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "collectSystemHealth (src/dashboard/server/services/system-health-service.ts) awaits its phases with no timeout, and the sampler's collectOnce (src/lib/system-health/sampler.ts) awaits collect() and onTransition with no timeout. One hung phase stops sampling forever: before warm-up the spawn gate says 'System health is still measuring' for good, after warm-up the last assessment stays 'fresh' forever. The background specialist refresh clears its in-flight slot only when its read settles, so a hung read stops leaked-specialist reporting for good. Leaf spawns (tmux list-panes -a, the tmux adapter's ps, managed tmux config reload) have no timeout and keep single-flights pinned.",
+      "Proposal": "Extract the PAN-6151 phase helpers into services/system-health-phases.ts and the specialist-lifecycle code into services/system-health-specialists.ts. Add boundCollectionPhase (10 s bound, fallback value, late results ignored, late rejections swallowed). Bound every phase: host -> all-unavailable sample (single-flight host sampling, placeholder never becomes previousHostMetricSample); agents (pane inventory, split from census) -> last completed inventory up to 120 s old, else an unmeasured work-agent count (null in the compatibility snapshot, accepted admission 'unavailable'); census -> last census snapshot; docker -> []; deploy -> null. The sampler gets a 20 s whole-collection backstop (invalid 'host.sampler.collection_timeout', late result dropped) and publishes transitions without blocking the next collection. evaluateSpawnGuardrails refuses with the existing 503 health_snapshot_unavailable shape when memory or the work-agent count is unmeasured. The specialist refresh gets a generation counter, a 60 s bound and receives the collection's panes. The newest collection's unmeasured memory or count reaches the gate at once (compatibility fields null), ahead of hysteresis. The health pill and /resources show an unmeasured count as unknown. Leaf-read timeouts (tmux list-panes, managed tmux preflight, tmux probe fallback, process-tree ps, inotify scan) are the sibling issue #6476. Docs: PIPELINE-GATES.md, DASHBOARD-ARCHITECTURE.md, changelog.d/pan-6177.md. An inventory read that rejects or resolves while isBackendInventoryDegraded() is true is unanswered (never recorded, reports the fallback).",
+      "NonGoals": "- No change to the @overdeck/contracts SystemHealthSnapshot schema; the accepted admittedWorkAgentCount stays a number and admission state 'unavailable' carries 'unknown'.\n- No change to a host, docker or deploy phase that rejects before its deadline: it still rejects the collection (invalid -> stale), as today. (The agents/inventory phase treats a rejection as unanswered, D-3/D-7.)\n- No leaf-read timeouts here: tmux list-panes, the managed tmux preflight, the tmux probe fallback, the process-tree ps and the inotify scan are sibling issue #6476.\n- No change to the sync isSmeeProcessRunning / isSmeeConfigured calls.\n- No carry-forward of host metric samples after a host-phase timeout.\n- No age check on an accepted 'fresh' assessment inside evaluateSpawnGuardrails; the newest-collection gap overlay (W15) covers unmeasured signals.\n- No change to the hysteresis rules, warm-up spacing (1 s x 3) or the 15 s poll interval.\n- No removal of the pre-existing unused imports (getBuildInfo, getDashboardIdentity) in system-health-service.ts.\n- No re-exports of the moved helpers from system-health-service.ts (only tests imported them).\n- No raise of scripts/file-size-allowlist.txt.\n- No child-process concurrency cap (that is #6176).\n- No change to the accepted snapshot's state or metrics from the gap overlay; it only sets compatibility admission fields to null."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Phase bound 10 s (HEALTH_PHASE_TIMEOUT_MS), whole-collection backstop 20 s (HEALTH_COLLECTION_TIMEOUT_MS).",
+        "rationale": "Warm-up needs three valid collections 1 s apart; 3 x (10 + 1) = 33 s fits the issue's 60 s target with margin. The backstop is double the phase bound so it never fires before a phase fallback."
+      },
+      {
+        "summary": "Split the issue's 'agents' phase into 'agents' (backend pane inventory) and 'census' (runtime census), bounded separately and run concurrently.",
+        "rationale": "admittedWorkAgentCount needs only the pane inventory; the census only attributes memory. A hung ps/tmux census must not make the work-agent count unknown."
+      },
+      {
+        "summary": "Inventory fallback = last completed inventory at most 120 s old (AGENT_INVENTORY_FALLBACK_MAX_AGE_MS); none -> count unmeasured (fail closed).",
+        "rationale": "The issue prefers the last completed agents result and fail-closed when none; a max age stops a permanently hung inventory from serving an old count as fresh. 120 s exceeds the 30 s Herdr request bound so a slow live inventory always refreshes the record."
+      },
+      {
+        "summary": "Host-phase timeout reports every host signal unavailable; no carry-forward of an older host sample.",
+        "rationale": "The issue says a timed-out phase reports 'unknown'; host samples are cheap to retake and stale memory figures would mislead the gate. The spawn gate fails closed with an honest message (D-6)."
+      },
+      {
+        "summary": "Unmeasured memory or work-agent count refuses starts with the existing 503 health_snapshot_unavailable shape.",
+        "rationale": "Callers already defer on that 503; it replaces the misleading 'Available RAM is critically low (0 GB)' that projectLegacySystemHealthSummary's null->0 produced, and keeps fail-closed."
+      },
+      {
+        "summary": "Phase rejections keep today's behaviour (collection rejects -> invalid -> stale).",
+        "rationale": "The issue scopes phases that never settle; changing rejection semantics is a separate decision."
+      },
+      {
+        "summary": "The sampler publishes transitions without awaiting them before scheduling the next collection.",
+        "rationale": "A hung event-store append otherwise stops sampling exactly like a hung phase; transition events carry transitionVersion so a rare out-of-order append is recoverable."
+      },
+      {
+        "summary": "Specialist refresh: 60 s bound, generation counter, and the collection's panes passed to the loader.",
+        "rationale": "The read runs in the background so a generous bound is fine; the generation counter guarantees a late result never overwrites a newer read; passing panes stops the replacement read from joining a pinned getBackendPanes single-flight."
+      },
+      {
+        "summary": "Extract phase helpers and specialist-lifecycle code into two new modules with no re-exports.",
+        "rationale": "The service is 966 lines (ceiling 1000); grep shows only tests import the moved symbols, so updating test imports avoids re-export lines."
+      },
+      {
+        "summary": "A rejected or degraded (isBackendInventoryDegraded) inventory read is unanswered: never recorded as the last inventory, reports the 120 s fallback, else an unmeasured count.",
+        "rationale": "listBackendPanes swallows a failed Herdr list() into the last-known panes or []; recording that would accept a count of 0 and keep re-arming the age-out. Herdr-backed launches fail while Herdr is down, so refusing with 503 costs nothing."
+      },
+      {
+        "summary": "Leaf-read timeouts (tmux list-panes, managed tmux preflight, tmux probe fallback, process-tree ps, inotify scan) split into sibling issue #6476.",
+        "rationale": "The plan critic required bounding the managed tmux preflight as well; with the display fixes the plan would touch about 30 files, over the 25-file finalize limit. The leaf work is independently shippable and touches different files; PAN-6174 split this issue off the same way. Phase bounds and fallbacks keep the gate fresh and fail closed until #6476 lands."
+      },
+      {
+        "summary": "The newest completed collection's unmeasured memory or count nulls the compatibility admission fields at once, independent of hysteresis.",
+        "rationale": "Plan critique: without it the gate kept using the last measured evidence for up to two cycles after a timeout. Fail-closed on missing evidence matters more than state stability; the next measured collection clears it."
+      },
+      {
+        "summary": "Show an unmeasured count as 'Unknown' in the health pill and null in the /resources payload, keeping the contract schema.",
+        "rationale": "Plan critique: the accepted placeholder 0 would otherwise display as zero admitted agents."
+      }
+    ],
+    "items": [
+      {
+        "id": "extract-phase-module",
+        "title": "Move the PAN-6151 phase helpers into services/system-health-phases.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:14:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6177",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/system-health-phases.ts",
+            "src/dashboard/server/services/system-health-service.ts",
+            "src/dashboard/server/services/__tests__/system-health-collection.test.ts",
+            "src/dashboard/server/services/__tests__/system-health-phases.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/system-health-phases.test.ts src/dashboard/server/services/__tests__/system-health-collection.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "system-health-phases.test.ts passes with the moved watchSlowCollection cases",
+            "system-health-collection.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W1. Cut system-health-service.ts lines 720-780 verbatim (from '/** PAN-6151: a collection still running this long logs which phase it waits on. */' through the end of watchSlowCollection: SLOW_HEALTH_COLLECTION_MS, CollectionPhases, formatCollectionPhases, trackCollectionPhase, SlowCollectionWatchDeps, watchSlowCollection) into new src/dashboard/server/services/system-health-phases.ts with its own performance import and a header comment. The service imports trackCollectionPhase, watchSlowCollection and type CollectionPhases from './system-health-phases.js'. No re-exports. Move the describe('watchSlowCollection') block (test lines 122-202) from system-health-collection.test.ts into new system-health-phases.test.ts importing from '../system-health-phases.js'. No behaviour change."
+        },
+        "items": [
+          {
+            "id": "extract-phase-module.ac1",
+            "title": "Given the change, system-health-phases.ts exports watchSlowCollection and formatCollectionPhases, and system-health-service.ts no longer defines them (grep 'export function watchSlowCollection' in the service returns nothing).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-phase-module.ac2",
+            "title": "When npx vitest run runs system-health-phases.test.ts, the moved watchSlowCollection cases pass unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-phase-module.ac3",
+            "title": "When grep searches system-health-service.ts for a re-export from ./system-health-phases.js, it returns no match (the moved symbols are not re-exported).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "extract-specialist-module",
+        "title": "Move the specialist-lifecycle code into services/system-health-specialists.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:14:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6177",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/system-health-specialists.ts",
+            "src/dashboard/server/services/system-health-service.ts",
+            "src/dashboard/server/services/__tests__/system-health-specialists.test.ts",
+            "src/dashboard/server/services/__tests__/system-health-collection.test.ts",
+            "src/dashboard/server/services/system-health-v2.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/system-health-specialists.test.ts",
+            "npm run lint:changed",
+            "wc -l src/dashboard/server/services/system-health-service.ts"
+          ],
+          "expected_outputs": [
+            "system-health-specialists.test.ts passes with the moved specialistLifecycles cases",
+            "lint:changed exits 0",
+            "wc -l prints 1000 or fewer for system-health-service.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W2. Cut system-health-service.ts lines 431-495 (from \"const SPECIALIST_ROLES = new Set(['review', 'test', 'uat']);\" through _resetSpecialistLifecycleCacheForTests) into new src/dashboard/server/services/system-health-specialists.ts with its imports (BackendPane, SpecialistLifecycle from @overdeck/contracts; loadIssueStatesForIssues from ./derived-issue-state.js). The service imports specialistLifecycles from './system-health-specialists.js' and drops its now-unused loadIssueStatesForIssues import. Move everything left in system-health-collection.test.ts (the vi.mock of '../derived-issue-state.js', helpers, describe('specialistLifecycles')) into new system-health-specialists.test.ts importing from '../system-health-specialists.js', then delete system-health-collection.test.ts. In system-health-v2.ts line 59 change the comment's 'system-health-service.ts's' to 'system-health-specialists.ts's'. No behaviour change."
+        },
+        "items": [
+          {
+            "id": "extract-specialist-module.ac1",
+            "title": "Given the change, system-health-specialists.ts exports specialistLifecycles and _resetSpecialistLifecycleCacheForTests, and system-health-collection.test.ts no longer exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-specialist-module.ac2",
+            "title": "When npx vitest run runs system-health-specialists.test.ts, every moved specialistLifecycles case passes unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-specialist-module.ac3",
+            "title": "wc -l src/dashboard/server/services/system-health-service.ts prints 1000 or fewer (about 840 right after this item).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bound-phase-helper",
+        "title": "Add boundCollectionPhase: a phase that misses HEALTH_PHASE_TIMEOUT_MS settles with its fallback",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:14:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6177",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "host-phase-timeout",
+            "agents-phase-timeout",
+            "bound-remaining-phases"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/system-health-phases.ts",
+            "src/dashboard/server/services/__tests__/system-health-phases.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/system-health-phases.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "system-health-phases.test.ts passes including the five new boundCollectionPhase cases",
+            "lint:changed exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W3. In system-health-phases.ts add HEALTH_PHASE_TIMEOUT_MS = 10_000, HEALTH_COLLECTION_TIMEOUT_MS = 20_000, widen CollectionPhases values to number | 'pending' | 'timed-out', and add boundCollectionPhase<T>(phases, name, work, startedAt, { onTimeout, timeoutMs?, now?, warn? }). Rules: set 'pending'; global setTimeout with .unref?.() (never AbortSignal.timeout); attach work.then(onValue, onError) immediately with one settled flag; value before deadline -> clearTimeout, record duration, resolve; rejection before deadline -> clearTimeout, record duration, reject with the same error; deadline -> record 'timed-out', warn '[system-health] <name> phase did not finish within <ms>ms; reporting it as unknown', resolve onTimeout(); after the deadline late values/rejections do nothing (a late rejection is handled, never unhandled). formatCollectionPhases prints string values as-is ('agents=timed-out'). Tests with vi.useFakeTimers + advanceTimersByTimeAsync as listed in PRD W3."
+        },
+        "items": [
+          {
+            "id": "bound-phase-helper.ac1",
+            "title": "Given a work promise that never settles, when fake timers advance 9 999 ms the bounded promise is still pending, and when they advance 1 ms more it resolves the onTimeout value, phases.get(name) is 'timed-out' and warn is called once with text containing 'did not finish within 10000ms'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bound-phase-helper.ac2",
+            "title": "Given work that resolves before the deadline, boundCollectionPhase resolves its value and records a numeric duration; given work that rejects before the deadline, it rejects with the same error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bound-phase-helper.ac3",
+            "title": "Given work that rejects after the deadline, no unhandledRejection event is emitted and phases.get(name) stays 'timed-out'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bound-phase-helper.ac4",
+            "title": "formatCollectionPhases(new Map([['agents','timed-out'],['host',12.4]])) returns 'agents=timed-out host=12ms'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "host-phase-timeout",
+        "title": "Bound the host phase: a timed-out host sample reports every signal unavailable",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:14:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6177",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/system-health/collector.ts",
+            "src/dashboard/server/services/system-health-service.ts",
+            "src/dashboard/server/services/__tests__/system-health-hung-phase.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/system-health-hung-phase.test.ts src/lib/system-health/__tests__/linux.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "system-health-hung-phase.test.ts passes the hung-host case",
+            "linux.test.ts still passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-11",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W4. collector.ts exports unavailableHostSample(platform, sampledAtMs, reason) (all 20 signals unavailable(reason), counters { cpu: null, swap: null }); createUnsupportedCollector's sample() returns it. Service: add single-flight sampleHostMetrics() (hostSampleInFlight ??= hostHealthCollector.sample(previousHostMetricSample).then(sample => { previousHostMetricSample = sample; return sample; }).finally(() => { hostSampleInFlight = null; })); the host entry of the Promise.all becomes boundCollectionPhase(phases, 'host', sampleHostMetrics(), startedAt, { onTimeout: () => unavailableHostSample(hostHealthCollector.platform, Date.now(), `The host metrics phase did not finish within ${HEALTH_PHASE_TIMEOUT_MS}ms.`) }); delete 'previousHostMetricSample = sample;' after the Promise.all. Compatibility admission gains availableMemoryBytes: number | null (collectSystemHealth: host.admission.availableMemoryBytes; createMeasuringSnapshot: null). Add export _resetSystemHealthForTests() (stop + null sampler, previousHostMetricSample = undefined, hostSampleInFlight = null, cachedSystemHealthConfig = null, resourceConfigLoadedAt = 0). Create system-health-hung-phase.test.ts with the mock harness listed in PRD W4 step 6 (no real /proc, tmux or ps) and the hung-host test."
+        },
+        "items": [
+          {
+            "id": "host-phase-timeout.ac1",
+            "title": "Given a host collector whose sample() never settles, when getSystemHealthEvidenceSnapshot() is read and fake timers advance 60 000 ms, compatibility.freshness.status is 'fresh'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-phase-timeout.ac2",
+            "title": "Given that same hung-host run, the snapshot returns compatibility.admission.availableMemoryBytes null, accepted.host.state 'unavailable' and accepted.admission.state 'unavailable'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-phase-timeout.ac3",
+            "title": "Given that same hung-host run, the host collector's sample() records exactly one call (single-flight), so overlapping collections never start a second host read.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-phase-timeout.ac4",
+            "title": "When grep searches collectSystemHealth for 'previousHostMetricSample = sample' after the Promise.all, it returns no match; only sampleHostMetrics' .then on a real sample assigns previousHostMetricSample, so the timed-out fallback sample never becomes the previous sample.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents-phase-timeout",
+        "title": "Split and bound the agents phase; an unanswered inventory reuses the last real one up to 120 s old, else the count is unmeasured",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:14:01Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6177",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "guardrail-unmeasured",
+            "gate-gap-overlay",
+            "pill-unknown-count",
+            "resources-unknown-count",
+            "bound-remaining-phases"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/system-health-service.ts",
+            "src/dashboard/server/services/__tests__/system-health-hung-phase.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/system-health-hung-phase.test.ts src/dashboard/server/services/__tests__/system-health-service-classify.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "system-health-hung-phase.test.ts passes the five agents/census/degraded/rejected cases",
+            "system-health-service-classify.test.ts still passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-11",
+            "FR-12",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Readiness is about its own slot: it edits only system-health-service.ts and the hung-phase test, and the blocks edges from host-phase-timeout and bound-phase-helper serialize it against every other item that touches those files."
+        },
+        "narrative": {
+          "Action": "PRD W5. Add AGENT_INVENTORY_FALLBACK_MAX_AGE_MS = 120_000, lastInventory {panes, completedAtMs, seq}, inventorySeq, readAgentInventory() (records every completed real read whose seq is newer, even after its collection timed out; a read that resolves while isBackendInventoryDegraded() is true, or that rejects, is unanswered: never recorded, returns agentInventoryFallback(), never rejects) and agentInventoryFallback(). Replace async collectAgentProcesses() with sync buildAgentProcesses(panes | null, census | null): null panes -> { agents: [], healthAgents: [], admittedWorkAgentCount: null }; null census -> memoryBytes 0. The collection's Promise.all gets boundCollectionPhase(phases, 'agents', readAgentInventory(), startedAt, { onTimeout: () => agentInventoryFallback() }) and boundCollectionPhase(phases, 'census', getRuntimeCensus(), startedAt, { onTimeout: () => getRuntimeCensusSnapshot() }) in place of the old agents entry. Unmeasured count: accepted admission { ...host.admission, state: 'unavailable', admittedWorkAgentCount: 0, reasons: [...host.admission.reasons, WORK_AGENTS_UNAVAILABLE_REASON (code 'admission.work_agents.unavailable')] }; compatibility admission.admittedWorkAgentCount: number | null (createMeasuringSnapshot sets null). _resetSystemHealthForTests also resets lastInventory and inventorySeq. Tests per PRD W5. Import isBackendInventoryDegraded from ./backend-inventory.js. The hung-phase test's backend-inventory mock exports isBackendInventoryDegraded."
+        },
+        "items": [
+          {
+            "id": "agents-phase-timeout.ac1",
+            "title": "Given getBackendPanes never settles and no inventory ever completed, after fake timers advance 60 000 ms compatibility.freshness.status is 'fresh', compatibility.admission.admittedWorkAgentCount is null and accepted.admission.state is 'unavailable' with a reason whose code is 'admission.work_agents.unavailable'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-phase-timeout.ac2",
+            "title": "Given an inventory with two live work panes completed and the snapshot is fresh, when getBackendPanes then never settles, the accepted count stays 2 for collections within 120 s of that read and becomes null once the last real read is older than 120 s (advancing in 25 s cycles).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-phase-timeout.ac3",
+            "title": "Given getRuntimeCensus never settles and the inventory returns one live work pane, after 60 000 ms the snapshot is fresh with admittedWorkAgentCount 1 and that agent's memoryBytes 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-phase-timeout.ac5",
+            "title": "Given isBackendInventoryDegraded() returns true while getBackendPanes resolves [], the count is null (never 0) when no real read exists, the last real read's count when it is at most 120 s old, and degraded reads never refresh that 120 s age; given getBackendPanes rejects, the snapshot is fresh (not stale) with the fallback count.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-phase-timeout.ac4",
+            "title": "When git diff origin/main -- packages/contracts runs at the branch head, it returns no changes (the contract SystemHealthSnapshot schema is preserved).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sampler-backstop",
+        "title": "Sampler: bound a whole collection with collectTimeoutMs and publish transitions without blocking the next collection",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:14:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6177",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/system-health/sampler.ts",
+            "src/lib/system-health/__tests__/sampler.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/system-health/__tests__/sampler.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "sampler.test.ts passes, existing cases unchanged plus the three new cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W7. SystemHealthSamplerOptions gains collectTimeoutMs?: number (absent = unbounded). When set, collectOnce races options.collect() against a setTimeout (cleared when collect settles) that yields { status: 'invalid', sampledAt: now(), reason: { code: 'host.sampler.collection_timeout', domain: 'host', severity: 'info', message: `System health collection did not finish within ${collectTimeoutMs}ms.` } }; the abandoned collect's late value is ignored and a late rejection gets a no-op .catch. Reorder the end of collectOnce: state = result.state; schedule(); then publish the transition without awaiting it: void Promise.resolve().then(() => options.onTransition!(transition)).catch(error => console.error('[system-health] Failed to publish accepted transition:', error)). Update the header comment."
+        },
+        "items": [
+          {
+            "id": "sampler-backstop.ac1",
+            "title": "Given collectTimeoutMs 20 000 and a first collect that never settles, after 20 000 ms the snapshot freshness is 'stale' with reason code 'host.sampler.collection_timeout', and later valid collects are still called and accepted to 'fresh'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sampler-backstop.ac2",
+            "title": "Given a first collect that resolves 'critical' only after 25 000 ms with collectTimeoutMs 20 000, the accepted state never becomes 'critical' after that late value arrives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sampler-backstop.ac3",
+            "title": "Given onTransition returns a promise that never settles, after the first accepted transition and one more poll interval collect is called again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bound-remaining-phases",
+        "title": "Bound the docker and deploy phases, drop trackCollectionPhase, and pass the collection backstop to the sampler",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:14:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6177",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/system-health-service.ts",
+            "src/dashboard/server/services/system-health-phases.ts",
+            "src/dashboard/server/services/__tests__/system-health-phases.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/system-health-phases.test.ts src/dashboard/server/services/__tests__/system-health-hung-phase.test.ts",
+            "npm run lint:changed",
+            "grep -c 'boundCollectionPhase(phases' src/dashboard/server/services/system-health-service.ts",
+            "wc -l src/dashboard/server/services/system-health-service.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "grep -c prints 5",
+            "wc -l prints 1000 or fewer"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W6. In collectSystemHealth the docker entry becomes boundCollectionPhase(phases, 'docker', Promise.resolve(getDockerStatsCollector().getStats()), startedAt, { onTimeout: () => [] }) and deploy becomes boundCollectionPhase(phases, 'deploy', getDeployStaleness(), startedAt, { onTimeout: () => null }). trackCollectionPhase now has no caller: delete it from system-health-phases.ts and rewrite the watchSlowCollection tests that used it to use boundCollectionPhase (the 5 s slow warning still fires before the 10 s bound). getSystemHealthSampler passes collectTimeoutMs: HEALTH_COLLECTION_TIMEOUT_MS to createSystemHealthSampler."
+        },
+        "items": [
+          {
+            "id": "bound-remaining-phases.ac1",
+            "title": "grep -c 'boundCollectionPhase(phases' on system-health-service.ts prints 5 (host, agents, census, docker, deploy) and grep -rn trackCollectionPhase src returns nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bound-remaining-phases.ac2",
+            "title": "getSystemHealthSampler passes collectTimeoutMs: HEALTH_COLLECTION_TIMEOUT_MS (20 000) to createSystemHealthSampler (one matching line in the service).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bound-remaining-phases.ac3",
+            "title": "The rewritten watchSlowCollection tests still emit the 'collection still running after 5000ms' warning naming pending phases, and wc -l of system-health-service.ts prints 1000 or fewer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "specialist-refresh-timeout",
+        "title": "Bound the specialist refresh at 60 s with a generation fence so a late read never overwrites or clears a newer one",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:14:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6177",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/system-health-specialists.ts",
+            "src/dashboard/server/services/__tests__/system-health-specialists.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/system-health-specialists.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "system-health-specialists.test.ts passes including the three new timeout cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W8. Add SPECIALIST_REFRESH_TIMEOUT_MS = 60_000 and specialistRefreshGeneration; finishedSpecialistRefresh becomes { generation, timer } | null. refreshFinishedSpecialistIssues(issueIds, panes, load): return if in flight; generation = ++specialistRefreshGeneration; empty issueIds -> empty set and return; start an unref'd timer that, if the in-flight slot still holds this generation, clears it and warns '[system-health] specialist lifecycle read did not finish within 60000ms; the next collection starts a new one'; call load(issueIds, { panes, readBranch: async () => null, readPrOutsidePipeline: async () => undefined }); in .then apply the result only if generation === specialistRefreshGeneration; .catch unchanged; .finally clears its own timer and clears the slot only if it holds the same generation. specialistLifecycles passes its panes through. _resetSpecialistLifecycleCacheForTests clears the timer, the slot and the generation. Tests (fake timers) per PRD W8, plus the existing batch-door test asserts deps.panes equals the panes passed in."
+        },
+        "items": [
+          {
+            "id": "specialist-refresh-timeout.ac1",
+            "title": "Given a first read that never settles, calls before 60 000 ms start no second read, and after fake timers advance 60 000 ms the next specialistLifecycles call starts a second read (load called twice).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "specialist-refresh-timeout.ac2",
+            "title": "Given read 1 is abandoned and read 2 resolves PAN-1 open, when read 1 later resolves PAN-1 merged, specialistLifecycles still returns 'warm' for that pane.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "specialist-refresh-timeout.ac3",
+            "title": "Given read 1 is abandoned and read 2 is in flight, when read 1 settles late the next call starts no third read (load called twice).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "specialist-refresh-timeout.ac4",
+            "title": "The loader receives deps.panes equal to the panes passed to specialistLifecycles, so it never calls getBackendPanes itself.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guardrail-unmeasured",
+        "title": "evaluateSpawnGuardrails refuses with 503 health_snapshot_unavailable when memory or the work-agent count is unmeasured",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:14:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6177",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/agents/shared.ts",
+            "src/dashboard/server/routes/__tests__/agents-guardrails.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/agents-guardrails.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agents-guardrails.test.ts passes including the two unmeasured cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W9. In evaluateSpawnGuardrails (routes/agents/shared.ts), right after the freshness block and before 'const availableGb', build the list of unmeasured signals ('available memory' when health.admission.availableMemoryBytes === null; 'the work-agent count' when health.admission.admittedWorkAgentCount === null). When non-empty, return the same decision shape as the stale/measuring branch (blocked true, requiresAcknowledgement false, status 503, warning code 'health_snapshot_unavailable' severity critical, hint 'Wait for a fresh system health assessment before starting this agent.') with message `System health could not measure ${list.join(' or ')} in the last sample.`. Factor the shared return into a local helper; no new exports. Read the count into a const after the guard so it is a number. Extend createHealthSnapshot in agents-guardrails.test.ts with admission.availableMemoryBytes (default a number) and add the two tests from PRD W9."
+        },
+        "items": [
+          {
+            "id": "guardrail-unmeasured.ac1",
+            "title": "Given a fresh snapshot with admission.availableMemoryBytes null, evaluateSpawnGuardrails returns blocked true, status 503, warnings[0].code 'health_snapshot_unavailable' and a message containing 'available memory'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guardrail-unmeasured.ac2",
+            "title": "Given a fresh snapshot with admission.admittedWorkAgentCount null, evaluateSpawnGuardrails returns the same 503 refusal with a message containing 'the work-agent count'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guardrail-unmeasured.ac3",
+            "title": "Given measured memory and a measured count, every pre-existing agents-guardrails.test.ts case returns the same decision as on origin/main.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gate-gap-overlay",
+        "title": "Report the newest collection's unmeasured memory or count to the gate at once, ahead of hysteresis",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:14:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6177",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/system-health-service.ts",
+            "src/dashboard/server/services/__tests__/system-health-hung-phase.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/system-health-hung-phase.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "system-health-hung-phase.test.ts passes the three gap-overlay cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W15 (D-16, plan-critique response). Add module state latestCollectionGaps = { availableMemory: false, workAgentCount: false }; at the end of collectSystemHealth set it from host.admission.availableMemoryBytes === null and agentProcesses.admittedWorkAgentCount === null. In getSystemHealthEvidenceSnapshot build compatibility.admission with admittedWorkAgentCount / availableMemoryBytes set to null while the matching gap is true, else the accepted compatibility value. Accepted snapshot, state, freshness and hysteresis are untouched. _resetSystemHealthForTests resets the gaps. Tests start from an accepted measured healthy snapshot (PRD W15)."
+        },
+        "items": [
+          {
+            "id": "gate-gap-overlay.ac1",
+            "title": "Given a fresh, measured, healthy snapshot, when the host sample then never settles and fake timers advance 25 000 ms, the snapshot returns compatibility.admission.availableMemoryBytes null while freshness stays 'fresh' and accepted.host.state stays 'healthy'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-gap-overlay.ac2",
+            "title": "Given that gap, when the next host sample resolves and one poll passes, compatibility.admission.availableMemoryBytes returns a number again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-gap-overlay.ac3",
+            "title": "Given the inventory fallback has aged out, the first collection after it returns compatibility.admission.admittedWorkAgentCount null while accepted.admission.admittedWorkAgentCount still shows the old number.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pill-unknown-count",
+        "title": "Health pill shows 'Unknown' admitted work agents when the inventory was not measured",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:14:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6177",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/SystemHealthPill.tsx",
+            "src/dashboard/frontend/src/components/SystemHealthPill.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/SystemHealthPill.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "SystemHealthPill.test.tsx passes including the Unknown case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W16 (D-17). In SystemHealthPill.tsx compute workAgentCountLabel = data.admission.reasons.some(reason => reason.code === 'admission.work_agents.unavailable') ? 'Unknown' : String(data.admission.admittedWorkAgentCount) and use it for both the aria-label ('Admitted work agents: <label>') and the value span (line ~596). No new colours or badges (pan-style-guide). Add the PRD W16 test to SystemHealthPill.test.tsx."
+        },
+        "items": [
+          {
+            "id": "pill-unknown-count.ac1",
+            "title": "Given accepted admission reasons that contain code 'admission.work_agents.unavailable' and admittedWorkAgentCount 0, the pill renders the group labelled 'Admitted work agents: Unknown' showing the text 'Unknown' and not '0'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pill-unknown-count.ac2",
+            "title": "Given a measured admission without that reason, the pill renders the numeric count exactly as before (the existing fixture with count 2 still shows 2).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resources-unknown-count",
+        "title": "The /resources spawn-gate payload reports an unmeasured admitted count as null",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:14:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6177",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/spawn-gate.ts",
+            "tests/unit/dashboard/routes/resources-spawn-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-spawn-gate.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "resources-spawn-gate.test.ts passes including the null-count case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W17 (D-17). Add local helper admittedCount(accepted) in spawn-gate.ts that returns null when accepted is missing or accepted.admission.reasons contains code 'admission.work_agents.unavailable', else accepted.admission.admittedWorkAgentCount. mapSpawnGateDecision uses accepted ? admittedCount(accepted) : decision.health.summary.workAgentCount; unavailableSpawnGate uses admittedCount(accepted). Add the PRD W17 test to resources-spawn-gate.test.ts."
+        },
+        "items": [
+          {
+            "id": "resources-unknown-count.ac1",
+            "title": "Given an accepted snapshot whose admission reasons contain 'admission.work_agents.unavailable', mapSpawnGateDecision returns admittedWorkAgentCount null on the fresh path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-unknown-count.ac2",
+            "title": "Given the same accepted snapshot on the unavailable (stale or measuring) path, the payload returns admittedWorkAgentCount null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-unknown-count.ac3",
+            "title": "Given a measured accepted admission, the payload returns the accepted numeric count as before (existing cases pass unchanged).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-health-bounds",
+        "title": "Document the phase bounds, fallbacks, backstop and log lines",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:14:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6177",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6177.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'PAN-6177' docs/PIPELINE-GATES.md docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep finds the PAN-6177 mentions in both docs"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W12. docs/PIPELINE-GATES.md bullet '**Health snapshot after a restart (PAN-6151):**' (line ~2406) becomes '(PAN-6151, PAN-6177)' and states: each phase (host, agents, census, docker, deploy) waits at most 10 s; a phase that does not finish reports unknown (host signals unavailable; the last agent inventory up to 2 minutes old, else an unknown work-agent count); the sample is still accepted, so the gate reads fresh within about 35 s even with a hung phase; unknown memory or work-agent count refuses starts with 503 'System health could not measure ... in the last sample.'; a whole collection is cut off at 20 s and reads stale; the specialist leak read is replaced after 60 s; a Herdr inventory that is down or degraded counts as unmeasured, not as zero agents; a signal the newest collection could not measure refuses starts at once; the health pill and /resources show an unknown count as unknown; name the two new log lines. docs/DASHBOARD-ARCHITECTURE.md: the '**Health specialist lifecycles in the background.**' bullet (line ~4007) points at services/system-health-specialists.ts and mentions the 60 s replacement; add a '**Bounded health phases (PAN-6177).**' bullet (boundCollectionPhase in services/system-health-phases.ts, 10 s bound, fallbacks, 20 s sampler backstop, the newest-collection gap rule, and a pointer to #6476 for leaf-read timeouts); in '### Live check' step 1 add 'If it misses, a phase did not finish line names the phase that fell back.' Create changelog.d/pan-6177.md with the #### Fixed entry from PRD W12."
+        },
+        "items": [
+          {
+            "id": "docs-health-bounds.ac1",
+            "title": "When grep searches docs/PIPELINE-GATES.md, the 'Health snapshot after a restart' bullet contains PAN-6177, the 10 s phase bound, the 2-minute inventory fallback, the 503 'could not measure' refusal and the 20 s collection cutoff.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-health-bounds.ac2",
+            "title": "When grep searches docs/DASHBOARD-ARCHITECTURE.md, it returns services/system-health-phases.ts and services/system-health-specialists.ts, and Live check step 1 contains the 'phase did not finish' log line hint.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-health-bounds.ac3",
+            "title": "changelog.d/pan-6177.md exists with one '#### Fixed' bullet linking #6177, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "extract-phase-module",
+        "to": "extract-specialist-module",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-phase-module",
+        "to": "bound-phase-helper",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-specialist-module",
+        "to": "host-phase-timeout",
+        "type": "blocks"
+      },
+      {
+        "from": "bound-phase-helper",
+        "to": "host-phase-timeout",
+        "type": "blocks"
+      },
+      {
+        "from": "host-phase-timeout",
+        "to": "agents-phase-timeout",
+        "type": "blocks"
+      },
+      {
+        "from": "agents-phase-timeout",
+        "to": "bound-remaining-phases",
+        "type": "blocks"
+      },
+      {
+        "from": "bound-phase-helper",
+        "to": "bound-remaining-phases",
+        "type": "blocks"
+      },
+      {
+        "from": "sampler-backstop",
+        "to": "bound-remaining-phases",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-specialist-module",
+        "to": "specialist-refresh-timeout",
+        "type": "blocks"
+      },
+      {
+        "from": "host-phase-timeout",
+        "to": "guardrail-unmeasured",
+        "type": "blocks"
+      },
+      {
+        "from": "agents-phase-timeout",
+        "to": "guardrail-unmeasured",
+        "type": "blocks"
+      },
+      {
+        "from": "bound-remaining-phases",
+        "to": "docs-health-bounds",
+        "type": "blocks"
+      },
+      {
+        "from": "specialist-refresh-timeout",
+        "to": "docs-health-bounds",
+        "type": "blocks"
+      },
+      {
+        "from": "guardrail-unmeasured",
+        "to": "docs-health-bounds",
+        "type": "blocks"
+      },
+      {
+        "from": "agents-phase-timeout",
+        "to": "gate-gap-overlay",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-gap-overlay",
+        "to": "bound-remaining-phases",
+        "type": "blocks"
+      },
+      {
+        "from": "agents-phase-timeout",
+        "to": "pill-unknown-count",
+        "type": "blocks"
+      },
+      {
+        "from": "agents-phase-timeout",
+        "to": "resources-unknown-count",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-gap-overlay",
+        "to": "docs-health-bounds",
+        "type": "blocks"
+      },
+      {
+        "from": "pill-unknown-count",
+        "to": "docs-health-bounds",
+        "type": "blocks"
+      },
+      {
+        "from": "resources-unknown-count",
+        "to": "docs-health-bounds",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}

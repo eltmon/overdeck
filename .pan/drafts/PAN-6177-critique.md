@@ -1,0 +1,19 @@
+plan-digest: 12488dd3af11cf9cf22cf1eace68eb437540befd197e934a2df5b0f6f9109f6b
+
+## blocks-the-design: Hysteresis keeps old admission open after a timeout
+
+Evidence: The PRD says a timed-out host read yields an unavailable admission value (D-5) and explicitly leaves both hysteresis and the fresh-assessment age check unchanged (Non-goals). In `src/lib/system-health/sampler.ts`, lines 132-150, a valid sample with a different state remains only a candidate until the third consecutive sample; the accepted metrics and `fresh` status remain unchanged. `src/lib/system-health/evaluate.ts`, lines 41-53 and 269-280, makes an all-unavailable host sample an unavailable admission and host state. `src/dashboard/server/routes/agents/shared.ts`, lines 677-704, gates only on accepted freshness and accepted admission fields. After a previously healthy assessment, the first two 10-second host timeouts therefore leave the old measured memory and `fresh` status usable for starts. The first timeout can occur 10 seconds into a collection, with the next two after 15-second poll gaps; the gate can use old evidence for about a minute. The same problem applies when an expired inventory changes the overall state. The proposed tests start from `measuring`, so they miss this path.
+
+Smallest change: Specify how the latest unmeasured admission evidence blocks starts immediately, independently of state hysteresis, and add a test that first accepts a healthy measured snapshot, then hangs the host or inventory and checks the gate after the first timeout.
+
+## blocks-the-design: Managed tmux preflight remains unbounded
+
+Evidence: `src/lib/tmux.ts`, lines 219-222, awaits `ensureTmuxContextPreparedAsync` before calling the `execFileAsync` that W10 and W13 give a timeout. On first use in the default managed mode (`src/lib/config-yaml/defaults.ts`, lines 44-45), that preparation calls `reloadManagedTmuxConfigAsync`, which awaits `ensureOverdeckTmuxServerAsync` before its two planned timed calls (`src/lib/tmux.ts`, lines 144-150). The preflight's `isManagedServerAliveAsync` executes `tmux list-sessions` with no timeout (`src/lib/tmux-managed-server.ts`, lines 173-179), and `ensureOverdeckTmuxServerAsync` awaits it (`src/lib/tmux-managed-server.ts`, lines 437-453). A hung preflight thus pins the inventory or census single-flight before either planned tmux read timeout starts. The W10 test uses `inherit-user` mode, so it cannot detect this path.
+
+Smallest change: Bound the child processes in the managed tmux preflight, including the first `list-sessions` probe, and test a first managed-mode call with a hung preflight command. The leaf timeout must cover the whole path into the requested read.
+
+## blocks-the-design: Unknown agent count is displayed as zero
+
+Evidence: W5 deliberately puts `admittedWorkAgentCount: 0` in the accepted contract snapshot when the inventory is unmeasured, relying on `admission.state: 'unavailable'` to carry the meaning. The health pill renders that numeric field directly as both its label and value (`src/dashboard/frontend/src/components/SystemHealthPill.tsx`, lines 596-598). The resources spawn gate likewise prefers the accepted numeric count (`src/dashboard/server/routes/resources/spawn-gate.ts`, lines 87-96); its unavailable helper also returns that count (`src/dashboard/server/routes/resources/spawn-gate.ts`, lines 157-164). These views report “0 admitted work agents” when the count is unknown, even though their payloads already allow `null` in the resources view. The plan tests the server-internal nullable count but has no assertion for these two outputs.
+
+Smallest change: Preserve the contract schema, but render an unknown marker in the health pill and map the resources payload count to `null` when accepted admission has `admission.work_agents.unavailable`; add focused tests for both views.
