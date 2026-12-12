@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T17:54:59.862Z",
+  "updated": "2026-12-12T17:55:32.922Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,9 +112,10 @@
       "doneAt": "2026-12-12T17:41:51.924Z"
     },
     "kanban-card-lazy-actions": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6446",
-      "claimedAt": "2026-12-12T17:41:53.128Z"
+      "claimedAt": "2026-12-12T17:41:53.128Z",
+      "doneAt": "2026-12-12T17:55:32.921Z"
     },
     "use-virtual-list-hook": {
       "status": "completed",
@@ -165,6 +166,14 @@
     },
     "kanban-card-lazy-actions.ac4": {
       "status": "cancelled"
+    },
+    "kanban-card-lazy-actions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:55:32.921Z"
+    },
+    "kanban-card-lazy-actions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:55:32.921Z"
     }
   }
 }
