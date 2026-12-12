@@ -104,6 +104,55 @@ export function clampAntigravityThoughtLevel(effort: string, offered: readonly s
   return below.length > 0 ? below[below.length - 1]! : levels[0]!;
 }
 
+const ANTIGRAVITY_METHOD_LABELS: Readonly<Record<AntigravityAuthMethod, string>> = {
+  "google-sign-in": "Google sign-in",
+  "gemini-api-key": "the Gemini API key",
+  "agent-platform": "Agent Platform",
+};
+
+/**
+ * The `model` config option's offered values, flattening grouped options whose entries hold
+ * their own `options` array; `null` when there is no `model` option, which skips the D6 check.
+ */
+export function antigravityOfferedModels(options: ReadonlyArray<EffectAcpSchema.SessionConfigOption>): readonly string[] | null {
+  const modelOption = options.find((option) => option.id === "model");
+  if (!modelOption || modelOption.type !== "select") return null;
+  const values: string[] = [];
+  for (const entry of modelOption.options) {
+    if ("options" in entry) {
+      for (const nested of entry.options) values.push(nested.value);
+    } else {
+      values.push(entry.value);
+    }
+  }
+  return values;
+}
+
+/** D6: the launch-time error for a model agy does not offer under the launch credential's method. */
+export function antigravityModelNotServedMessage(model: string, method: AntigravityAuthMethod, offered: readonly string[]): string {
+  return `Antigravity does not serve "${model}" with ${ANTIGRAVITY_METHOD_LABELS[method]}. It serves: ${offered.join(", ")}. Choose another "— Antigravity" model, or change Settings → Google → Antigravity credential.`;
+}
+
+/**
+ * D6: `setModel` that checks the current `model` config option before calling through, so a
+ * model agy does not offer under `method` fails before `set_config_option` with
+ * `antigravityModelNotServedMessage` instead of agy's own "Invalid value". Extracted from
+ * `makeAntigravityAcpRuntime` so it can be exercised against a runtime fake in tests.
+ */
+export function antigravityCheckedSetModel(
+  runtime: Pick<AcpSessionRuntime["Service"], "getConfigOptions" | "setModel">,
+  method: AntigravityAuthMethod,
+): (model: string) => Effect.Effect<void, EffectAcpErrors.AcpError> {
+  return (model) => runtime.getConfigOptions.pipe(
+    Effect.flatMap((options) => {
+      const offered = antigravityOfferedModels(options);
+      return offered && !offered.includes(model)
+        ? Effect.die(new Error(antigravityModelNotServedMessage(model, method, offered)))
+        : runtime.setModel(model);
+    }),
+  );
+}
+
 const finiteNumber = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
@@ -150,5 +199,6 @@ export const makeAntigravityAcpRuntime = (
         authMethodId: (result) => resolveAntigravityAuthMethodId(result, credential.method),
       }).pipe(Layer.provide(Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, childProcessSpawner))),
     );
-    return yield* Effect.service(AcpSessionRuntime).pipe(Effect.provide(context));
+    const runtime = yield* Effect.service(AcpSessionRuntime).pipe(Effect.provide(context));
+    return { ...runtime, setModel: antigravityCheckedSetModel(runtime, credential.method) };
   });

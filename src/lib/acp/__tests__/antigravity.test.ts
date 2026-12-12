@@ -8,12 +8,15 @@ import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { ChildProcessSpawner } from 'effect/unstable/process';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type * as EffectAcpSchema from 'effect-acp/schema';
 
 import { ANTIGRAVITY_AUTH_REQUIRED, antigravityGeminiDir, type AntigravityCredential } from '../../antigravity-auth.js';
 import {
   ANTIGRAVITY_EFFORT_CONFIG_ID,
+  antigravityCheckedSetModel,
+  antigravityModelNotServedMessage,
+  antigravityOfferedModels,
   buildAntigravityAcpSpawnInput,
   clampAntigravityThoughtLevel,
   extractAntigravityTurnUsage,
@@ -197,6 +200,106 @@ describe('extractAntigravityTurnUsage (PAN-5587 D12)', () => {
 
   it('returns undefined for a turn without usage', () => {
     expect(extractAntigravityTurnUsage({ stopReason: 'end_turn' } as EffectAcpSchema.PromptResponse, 'gemini-4-argon')).toBeUndefined();
+  });
+});
+
+/** PRD finding 1: the ACP `model` config option values agy's own Google sign-in offers. */
+const FINDING_1_MODEL_VALUES = [
+  'gemini-4-neon',
+  'gemini-4-carbon',
+  'gemini-4-hydrogen',
+  'gemini-pro-orchestrator-neon',
+  'gemini-pro-orchestrator',
+  'gemini-pro-orchestrator-argon',
+  'claude-opus-5-5',
+  'claude-sonnet-5-5',
+];
+
+function modelConfigOption(values: readonly string[]): EffectAcpSchema.SessionConfigOption {
+  return {
+    type: 'select',
+    id: 'model',
+    name: 'Model',
+    currentValue: values[0] ?? '',
+    options: values.map((value) => ({ name: value, value })),
+  } as unknown as EffectAcpSchema.SessionConfigOption;
+}
+
+function groupedModelConfigOption(groups: ReadonlyArray<{ group: string; values: readonly string[] }>): EffectAcpSchema.SessionConfigOption {
+  return {
+    type: 'select',
+    id: 'model',
+    name: 'Model',
+    currentValue: groups[0]?.values[0] ?? '',
+    options: groups.map(({ group, values }) => ({ group, name: group, options: values.map((value) => ({ name: value, value })) })),
+  } as unknown as EffectAcpSchema.SessionConfigOption;
+}
+
+describe('antigravityOfferedModels (PAN-6468 D6)', () => {
+  it('returns the flat option values for an ungrouped model option', () => {
+    expect(antigravityOfferedModels([modelConfigOption(FINDING_1_MODEL_VALUES)])).toEqual(FINDING_1_MODEL_VALUES);
+  });
+
+  it('flattens a grouped model option', () => {
+    const grouped = groupedModelConfigOption([
+      { group: 'Gemini', values: ['gemini-4-neon', 'gemini-4-carbon'] },
+      { group: 'Claude', values: ['claude-opus-5-5'] },
+    ]);
+    expect(antigravityOfferedModels([grouped])).toEqual(['gemini-4-neon', 'gemini-4-carbon', 'claude-opus-5-5']);
+  });
+
+  it('is null when there is no model option', () => {
+    expect(antigravityOfferedModels([])).toBeNull();
+    expect(antigravityOfferedModels([{ type: 'boolean', id: 'other', name: 'Other', currentValue: true } as unknown as EffectAcpSchema.SessionConfigOption])).toBeNull();
+  });
+});
+
+describe('antigravityModelNotServedMessage (PAN-6468 D6)', () => {
+  it('names the model, the method label and the served list', () => {
+    const message = antigravityModelNotServedMessage('gemini-4-argon', 'google-sign-in', FINDING_1_MODEL_VALUES);
+    expect(message).toContain('"gemini-4-argon"');
+    expect(message).toContain('Google sign-in');
+    expect(message).toContain('claude-opus-5-5');
+  });
+
+  it('uses the Gemini API key and Agent Platform labels', () => {
+    expect(antigravityModelNotServedMessage('x', 'gemini-api-key', [])).toContain('the Gemini API key');
+    expect(antigravityModelNotServedMessage('x', 'agent-platform', [])).toContain('Agent Platform');
+  });
+});
+
+describe('antigravityCheckedSetModel (PAN-6468 D6)', () => {
+  function fakeRuntime(options: readonly EffectAcpSchema.SessionConfigOption[]) {
+    const setModel = vi.fn((_model: string) => Effect.void);
+    return { runtime: { getConfigOptions: Effect.succeed(options), setModel }, setModel };
+  }
+
+  it('rejects a model agy does not offer and never calls the inner setModel (ac1)', async () => {
+    const { runtime, setModel } = fakeRuntime([modelConfigOption(FINDING_1_MODEL_VALUES)]);
+    const checked = antigravityCheckedSetModel(runtime, 'google-sign-in');
+    const exit = await Effect.runPromiseExit(checked('gemini-4-argon'));
+    expect(Exit.isFailure(exit)).toBe(true);
+    const message = Exit.isFailure(exit) ? Cause.pretty(exit.cause) : '';
+    expect(message).toContain('gemini-4-argon');
+    expect(message).toContain('Google sign-in');
+    expect(message).toContain('claude-opus-5-5');
+    expect(setModel).not.toHaveBeenCalled();
+  });
+
+  it('calls the inner setModel once for an offered model (ac2)', async () => {
+    const { runtime, setModel } = fakeRuntime([modelConfigOption(FINDING_1_MODEL_VALUES)]);
+    const checked = antigravityCheckedSetModel(runtime, 'google-sign-in');
+    await Effect.runPromise(checked('gemini-4-neon'));
+    expect(setModel).toHaveBeenCalledTimes(1);
+    expect(setModel).toHaveBeenCalledWith('gemini-4-neon');
+  });
+
+  it('runs the inner setModel without a check when there is no model option (ac3)', async () => {
+    const { runtime, setModel } = fakeRuntime([]);
+    const checked = antigravityCheckedSetModel(runtime, 'google-sign-in');
+    await Effect.runPromise(checked('anything'));
+    expect(setModel).toHaveBeenCalledTimes(1);
+    expect(setModel).toHaveBeenCalledWith('anything');
   });
 });
 
