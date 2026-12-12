@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6437",
   "created": "2026-12-12T10:51:45.070Z",
-  "updated": "2026-12-12T11:32:13.373Z",
+  "updated": "2026-12-12T11:32:17.062Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -286,6 +286,11 @@
     "hook-bundle-refresh.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T11:32:13.372Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6437",
+      "claimedAt": "2026-12-12T11:32:17.062Z"
     }
   }
 }
