@@ -4,17 +4,17 @@
     "created": "2026-12-12T15:55:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6442: Incremental byte-offset cost reconciliation and direct/bounded GitLab, GitHub, and Linear API reads",
-    "updated": "2026-12-12T15:59:49.180Z"
+    "updated": "2026-12-12T16:03:31.260Z"
   },
   "plan": {
     "id": "pan-6442",
     "title": "Incremental byte-offset cost reconciliation and direct/bounded GitLab, GitHub, and Linear API reads",
-    "status": "proposed",
+    "status": "running",
     "uid": "c1b6ee67-6cad-4e9f-9d74-ef38f1c4423a",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-12T15:55:00.000Z",
-    "updated": "2026-12-12T15:59:49.180Z",
+    "updated": "2026-12-12T16:03:31.260Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6442",
@@ -1967,5 +1967,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
