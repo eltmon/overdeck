@@ -684,7 +684,8 @@ already queued, without killing them:
   and unable to start alone even once the running gates finish, see below)
   never keeps anyone in place, and the first waiter behind only hopeless
   waiters takes the head's role: memory clock, run-alone admission and the CPU
-  clock (PAN-6448).
+  clock (PAN-6448). A waiter that loses the role drops both clocks; the
+  queue's CPU marker keeps the pressure episode.
 - **Admitted alone (PAN-5285).** Later gates may pass the head for 5 minutes,
   counted from the first poll where the head failed the memory rule as head.
   Time the head spent waiting on a slot or on CPU before that poll does not
@@ -700,7 +701,9 @@ already queued, without killing them:
   even though it fails the soft-reserve rule. A head that would not fit even
   then is passed like any memory-blocked waiter, keeps waiting, and times out
   after its 30 minutes; it is not refused early, because stack reclaim
-  (PAN-5623) may still free memory for it. The safety floor is the governor's hard reserve: the head starts alone
+  (PAN-5623) may still free memory for it. Its timeout counts as a memory
+  timeout, so its caller refuses to start it, even when the gates passing it
+  hold every slot at that moment. The safety floor is the governor's hard reserve: the head starts alone
   only while `MemAvailable − footprint ≥ resources.governor_hard_reserve_gb`,
   where the footprint is clamped to `memTotal − hard reserve` (not the soft
   reserve, which would under-count a large estimate). After the settle it

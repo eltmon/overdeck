@@ -1407,6 +1407,68 @@ describe('head-of-line fairness (PAN-5285)', () => {
       await second.release()
     })
 
+    it('times a hopeless head out on memory even when passers hold both slots at its last poll', async () => {
+      const rootDir = home()
+      await seedPeaks(rootDir)
+      let clock = 1
+      const available = () => 12.5 * GiB
+      let headPolls = 0
+      const headAlive = (pid: number) => {
+        headPolls++
+        return pid === process.pid
+      }
+      const opts = { slots: 2, staleMs: 600_000 }
+      const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, available, {
+        ...opts, maxWaitMs: 60_000, isProcessAlive: headAlive,
+      })))
+      await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
+      clock = 5_000
+      const first = await driveUntilResolved(acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, available, opts)))
+      const second = await driveUntilResolved(acquireQualityGateAdmission(
+        { ...small, gateName: 'tsc-2' }, fairDeps(rootDir, () => clock, available, opts),
+      ))
+      // The head now polls against full slots, so its last wait before the timeout is `slots`.
+      const pollsBefore = headPolls
+      await driveUntil(() => headPolls >= pollsBefore + 6)
+
+      clock = 70_000
+      const error = await driveUntilRejected(headPromise)
+      expect(error).toBeInstanceOf(QualityGateAdmissionTimeoutError)
+      expect(error).toMatchObject({ lastWaitReason: 'memory', lastMemory: expect.objectContaining({ kind: 'memory' }) })
+      await first.release()
+      await second.release()
+    })
+
+    it('drops an effective head\'s CPU clock once it loses the role, and keeps the queue marker', async () => {
+      const rootDir = home()
+      await seedPeaks(rootDir)
+      let clock = 1
+      let pressured = true
+      let available = 12.5 * GiB
+      const opts = { slots: 2, maxWaitMs: 600_000, cpuBypassMs: 1_000, samplePressure: vi.fn(async () => (pressured ? high : low)) }
+      const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, () => available, opts)))
+      await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
+      clock = 2
+      const smallPromise = pending(acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, () => available, opts)))
+      await driveUntil(() => waiterTicket(rootDir, 'tsc')?.cpuBlockedSince === 2)
+      await driveUntil(() => markerSince(rootDir) === 2)
+
+      // 13.5 - 9 = 4.5 GiB: the head fits alone, so the waiter behind it is no longer the head.
+      available = 13.5 * GiB
+      await driveUntil(() => {
+        const ticket = waiterTicket(rootDir, 'tsc')
+        return ticket !== undefined && ticket.cpuBlockedSince === undefined
+      })
+      expect(markerSince(rootDir)).toBe(2)
+
+      pressured = false
+      await (await driveUntilResolved(smallPromise)).release()
+      clock = 5_000
+      const head = await driveUntilResolved(headPromise)
+      expect(head.admittedAlone).toBe(true)
+      await head.release()
+    })
+
     it('keeps FIFO behind a legacy memory-blocked peer: the waiter behind it is not the effective head', async () => {
       const rootDir = home()
       await seedMid(rootDir)

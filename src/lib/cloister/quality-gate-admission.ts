@@ -633,6 +633,13 @@ export async function acquireQualityGateAdmission(
     if (ticketDirty) await persistTicket()
     await markQueueCpuBlocked(root, ticket.cpuBlockedSince)
   }
+  /** PAN-6448: a waiter that is not the head drops its CPU clock; the queue marker keeps the episode. */
+  const clearCpuBlocked = async (): Promise<void> => {
+    if (ticket.cpuBlockedSince == null) return
+    ticket.cpuBlockedSince = undefined
+    ticketDirty = true
+    await persistTicket()
+  }
   /** Older-version peers first seen "fitting" with a slot free, by ticket id (PAN-5285). */
   const legacyFitSince = new Map<string, number>()
 
@@ -758,7 +765,11 @@ export async function acquireQualityGateAdmission(
   try {
     for (;;) {
       if (maxWaitMs != null && now() - createdAt > maxWaitMs) {
-        throw new QualityGateAdmissionTimeoutError(maxWaitMs, lastWaitKind, lastWaitKind === 'memory' ? lastMemory : undefined)
+        // PAN-6448: a waiter still holding the head's memory clock timed out on memory, whatever its
+        // last poll saw: passers may fill the slots of a hopeless head, and its callers must refuse it.
+        const memoryBlocked = ticket.memoryBlockedSince != null && lastMemory != null
+        const kind = memoryBlocked ? 'memory' : lastWaitKind
+        throw new QualityGateAdmissionTimeoutError(maxWaitMs, kind, kind === 'memory' ? lastMemory : undefined)
       }
       const waiters = await listLiveTickets(root, isProcessAlive, tornGraceMs)
       const position = waiters.findIndex((waiter) => waiter.ticketId === ticketId)
@@ -820,11 +831,13 @@ export async function acquireQualityGateAdmission(
         const judged = await queueBlock(ahead, poll)
         if (judged.block) {
           if (ticket.memoryBlockedSince != null) await setMemoryBlocked(false) // FR-7
+          await clearCpuBlocked()
           await notifyWaiting(judged.block)
           await sleep(pollMs)
           continue
         }
         head = judged.head
+        if (!head) await clearCpuBlocked()
       }
       if (ownVerdict) await setMemoryBlocked(head && !ownVerdict.ok)
       else if (!head && ticket.memoryBlockedSince != null) await setMemoryBlocked(false) // FR-7
