@@ -4,17 +4,17 @@
     "created": "2026-12-12T10:32:24Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6440: Eliminate hot synchronous FS storms, N+1 agent/pending-input/backlog scans, and duplicate subagent pollers",
-    "updated": "2026-12-12T10:57:29.933Z"
+    "updated": "2026-12-12T10:58:43.666Z"
   },
   "plan": {
     "id": "pan-6440",
     "title": "Eliminate hot synchronous FS storms, N+1 agent/pending-input/backlog scans, and duplicate subagent pollers",
-    "status": "proposed",
+    "status": "running",
     "uid": "d29d6452-5e4d-4185-8a1c-c6a8d3dbc778",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T10:32:24Z",
-    "updated": "2026-12-12T10:57:29.933Z",
+    "updated": "2026-12-12T10:58:43.666Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6440",
@@ -1453,5 +1453,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
