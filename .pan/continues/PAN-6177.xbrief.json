@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6177",
   "created": "2026-12-12T21:47:39.351Z",
-  "updated": "2026-12-12T22:53:31.953Z",
+  "updated": "2026-12-12T22:53:40.814Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -222,6 +222,11 @@
     "pill-unknown-count.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T22:53:31.953Z"
+    },
+    "resources-unknown-count": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6177",
+      "claimedAt": "2026-12-12T22:53:40.814Z"
     }
   }
 }
