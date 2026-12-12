@@ -68,7 +68,8 @@ export function invalidateConversationsPendingInputShared(): void {
 
 async function pendingConversations(): Promise<unknown[]> {
   const read = await readConversationsPendingInputShared();
-  return read.status === 200 && Array.isArray(read.body) ? read.body : [];
+  // PAN-6440: a successful ConversationReadResult has no status; only failures set one.
+  return read.status === undefined && Array.isArray(read.body) ? read.body : [];
 }
 
 export const defaultNeedsYouDeps: NeedsYouDeps = { conversations: pendingConversations, agents: readAgentSnapshots, now: Date.now };

@@ -68,4 +68,17 @@ describe('shared Needs-You conversation read (PAN-6440)', () => {
     slow.resolve({ body: [] });
     expect(await second).toEqual(await first);
   });
+
+  it('lists the conversations of a successful read, which carries no status', async () => {
+    const row = { name: 'my-conv', pendingAskUserQuestion: { toolUseId: 't1' } };
+    mocks.getConversationsPendingInputFeed.mockResolvedValue({ body: [row] });
+    const built = await feed.buildNeedsYou();
+    expect(built.conversations).toEqual([row]);
+    expect(built.hash).not.toBe(feed.needsYouHash({ conversations: [], agents: [] }));
+  });
+
+  it('lists no conversations for a failed read', async () => {
+    mocks.getConversationsPendingInputFeed.mockResolvedValue({ body: { error: 'x' }, status: 500 });
+    expect((await feed.buildNeedsYou()).conversations).toEqual([]);
+  });
 });
