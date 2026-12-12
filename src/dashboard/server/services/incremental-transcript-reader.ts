@@ -13,6 +13,8 @@ import {
 const OVERSIZED_HEAD_BYTES = 4096;
 /** Block size used to find the first line boundary of a tail read. */
 const TAIL_SCAN_BLOCK_BYTES = 64 * 1024;
+/** PAN-6479: default count of cached transcripts; memory stays capped by maxCacheRetainedChars. */
+export const DEFAULT_INCREMENTAL_READER_MAX_FILES = 32;
 
 export interface Accumulator {
   push(line: string, location?: RecordLocation): void;
@@ -38,6 +40,8 @@ export interface IncrementalTranscriptReaderOptions {
    * without a location, so context records (Codex `turn_context` carries the pricing model) survive.
    */
   readonly tailContextMarker?: string;
+  /** PAN-6479: most transcripts kept warm (LRU); defaults to DEFAULT_INCREMENTAL_READER_MAX_FILES. */
+  readonly maxFiles?: number;
 }
 
 export interface TranscriptLineSplitter {
@@ -183,7 +187,7 @@ export function createIncrementalTranscriptReader(
   const cache = new Map<string, Entry>();
   const pending = new Map<string, Promise<ParseResult>>();
   let generation = 0;
-  const maxFiles = 8;
+  const maxFiles = Math.max(1, options.maxFiles ?? DEFAULT_INCREMENTAL_READER_MAX_FILES);
 
   const newEntry = (file: string, stats: { dev: number; ino: number; mtimeMs: number }, start: number): Entry => {
     const parser = create(file, { historyStartOffset: start });
