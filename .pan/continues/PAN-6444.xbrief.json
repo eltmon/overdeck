@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6444",
   "created": "2026-12-12T06:48:41.851Z",
-  "updated": "2026-12-12T07:00:23.046Z",
+  "updated": "2026-12-12T07:09:57.309Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,22 @@
       "doneAt": "2026-12-12T07:00:14.699Z"
     },
     "excalidraw-css-in-loader": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6444",
-      "claimedAt": "2026-12-12T07:00:23.046Z"
+      "claimedAt": "2026-12-12T07:00:23.046Z",
+      "doneAt": "2026-12-12T07:09:57.309Z"
+    },
+    "excalidraw-css-in-loader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:09:57.309Z"
+    },
+    "excalidraw-css-in-loader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:09:57.309Z"
+    },
+    "excalidraw-css-in-loader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:09:57.309Z"
     }
   }
 }
