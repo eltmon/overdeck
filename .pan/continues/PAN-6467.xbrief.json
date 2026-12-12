@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6467",
+  "created": "2026-12-12T21:39:49.575Z",
+  "updated": "2026-12-12T21:39:49.575Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "watcher-before-subagent-listing": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6467",
+      "claimedAt": "2026-12-12T21:39:49.575Z"
+    }
+  }
+}
