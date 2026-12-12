@@ -207,6 +207,9 @@ const HARNESS_INDICATOR_LABELS: Partial<Record<Harness, string>> = {
   antigravity: 'Antigravity',
 };
 
+/** D4: a model agy no longer serves for the credential it uses now (the picker keeps the harness regardless). */
+const ANTIGRAVITY_NOT_SERVED_TITLE = 'Antigravity does not list this model for the credential it uses now; starting or relaunching it fails. Pick a "— Antigravity" model.';
+
 function isHarness(value: unknown): value is Harness {
   return value === 'claude-code' || value === 'pi' || value === 'ohmypi' || value === 'codex' || value === 'acp' || value === 'kimi-code' || value === 'opencode' || value === 'muse' || value === 'prime-agent' || value === 'grok' || value === 'antigravity';
 }
@@ -427,19 +430,25 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
   const selectedProviderHarness = selectedModel
     ? providerDefaultHarness(selectedModel.provider, providerHarnesses)
     : undefined;
+  // A model agy no longer serves for the current credential (PAN-6468 D4): the picker still
+  // launches Antigravity, since reverting to the provider default would launch a different
+  // harness the operator did not choose and silently change what "— Antigravity" meant.
+  const antigravityRowMissing = harness === 'antigravity' && allModels.length > 0
+    && !allModels.some((m) => m.id === value && m.harness === 'antigravity');
   const effectiveHarness = selectedModel?.harness
-    ?? (showHarnessModelPermutations ? harness : selectedProviderHarness ?? harness);
+    ?? (antigravityRowMissing ? 'antigravity' : showHarnessModelPermutations ? harness : selectedProviderHarness ?? harness);
   const selectedWarning = costWarningLevel(selectedModel?.costPer1MTokens);
   const harnessIndicatorLabel = effectiveHarness ? HARNESS_INDICATOR_LABELS[effectiveHarness] : undefined;
 
   useEffect(() => {
     if (!followProviderDefault || !providerHarnessesLoaded || showHarnessModelPermutations) return;
+    if (antigravityRowMissing) return;
     // A harness-labeled row (e.g. "— Antigravity") is an explicit harness pick; the provider default must not revert it.
     if (selectedModel?.harness !== undefined) return;
     if (!selectedProviderHarness || selectedProviderHarness === harness || !onHarnessChange) return;
     onHarnessChange(selectedProviderHarness);
     saveStoredHarness(selectedProviderHarness);
-  }, [followProviderDefault, providerHarnessesLoaded, showHarnessModelPermutations, selectedModel?.harness, selectedProviderHarness, harness, onHarnessChange]);
+  }, [followProviderDefault, providerHarnessesLoaded, showHarnessModelPermutations, antigravityRowMissing, selectedModel?.harness, selectedProviderHarness, harness, onHarnessChange]);
 
   // Show provider sidebar when there are multiple AI providers
   const showProviderSidebar = groups.length > 1;
@@ -493,7 +502,13 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
         )}
         <span className={styles.pickerLabel}>{label}</span>
         {effectiveHarness && harnessIndicatorLabel && (
-          effectiveHarness === 'antigravity' && harnessDetail ? (
+          antigravityRowMissing ? (
+            <span className={styles.harnessIndicator} title={ANTIGRAVITY_NOT_SERVED_TITLE}>
+              <HarnessLogo harness={effectiveHarness} className={styles.harnessIndicatorIcon} />
+              {harnessIndicatorLabel}
+              <AlertCircle size={11} aria-label="not served" />
+            </span>
+          ) : effectiveHarness === 'antigravity' && harnessDetail ? (
             <span className={styles.harnessIndicator} title={harnessDetail.title}>
               <HarnessLogo harness={effectiveHarness} className={styles.harnessIndicatorIcon} />
               Antigravity · {harnessDetail.text}
