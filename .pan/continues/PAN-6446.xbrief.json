@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T17:52:28.792Z",
+  "updated": "2026-12-12T17:54:58.844Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -159,6 +159,9 @@
     "activity-panel-gate-streams.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T17:52:28.792Z"
+    },
+    "kanban-card-lazy-actions.ac1": {
+      "status": "cancelled"
     }
   }
 }
