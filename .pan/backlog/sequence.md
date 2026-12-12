@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T10:37:57Z · model: claude-opus-5-5 · open: 816_
+_Last sequenced: 2026-12-12T11:06:38Z · model: claude-opus-5-5 · open: 814_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -31,7 +31,7 @@ _Last sequenced: 2026-12-12T10:37:57Z · model: claude-opus-5-5 · open: 816_
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
 | 12 | PAN-6344 | M | high | ok |  |  | No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row. |
-| 12 | PAN-6449 | M | high | ok |  |  | Each workspace starts a 1.3 GB Vite frontend container; idle UI stacks starve the gate queue of memory. Start a ui profile on demand. |
+| 12 | PAN-6449 | M | high | ok |  |  | Merged via PR #6458 (UI containers start on demand); verifying-on-main, no work left to pick up. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 13 | PAN-6346 | XS | high | ok |  |  | Skill ends idle loops with phase=idle but the watchdog stands down only on phase=stopping, so it re-sends /pan-flywheel every 20 min. |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -117,12 +117,10 @@ _Last sequenced: 2026-12-12T10:37:57Z · model: claude-opus-5-5 · open: 816_
 | 24 | PAN-6205 | S | high | ok |  |  | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
-| 24 | PAN-6443 | M | high | ok |  |  | pan --version takes 1.8 s and --help 6.8 s; lazy-load telemetry and command groups. Superset of PAN-4208's startup follow-up. |
 | 25 | PAN-6446 | L | medium | ok |  |  | A global 60 s refetchInterval makes every query poll forever; idle tabs run 20+ pollers. Default it off, fix N+1s, virtualize lists. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 26 | PAN-6340 | S | medium | ok |  |  | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
-| 26 | PAN-6444 | M | medium | ok |  |  | Initial page load fetches 12.26 MB, half of index.js is Monaco; lazy-load routes, overlays and Excalidraw CSS, add vendor chunks. |
 | 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
 | 27 | PAN-6445 | M | medium | ok |  |  | <App /> re-renders every 5 s from a health poll, streaming chat bypasses the Shiki cache, XTerminal resets state per chunk. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
@@ -930,7 +928,7 @@ Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate 
 
 ### PAN-6449 (rank 12)
 
-New substrate-improvement issue: on 2026-12-12 idle workspace frontend containers held about 4 GB and kept every typecheck, lint and Vitest gate waiting on memory, so moving them behind an on-demand compose profile speeds every work agent; it sits beside PAN-5864 (stack restore fights idle-stop) and complements in-pipeline PAN-6448, with concrete steps and checkable acceptance criteria.
+Rank unchanged at 12: PR #6458 merged on 2026-12-12 and the issue is in verifying-on-main with its close-out ceremony recorded, so there is nothing left to pick up; it stays in the substrate performance band until verification closes it.
 
 ### PAN-4710 (rank 13)
 
@@ -1151,10 +1149,10 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T10:37:57Z",
+  "generatedAt": "2026-12-12T11:06:38Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 816,
+  "openCount": 814,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1502,8 +1500,8 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "score": 74,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Each workspace starts a 1.3 GB Vite frontend container; idle UI stacks starve the gate queue of memory. Start a ui profile on demand.",
-      "rationale": "New substrate-improvement issue: on 2026-12-12 idle workspace frontend containers held about 4 GB and kept every typecheck, lint and Vitest gate waiting on memory, so moving them behind an on-demand compose profile speeds every work agent; it sits beside PAN-5864 (stack restore fights idle-stop) and complements in-pipeline PAN-6448, with concrete steps and checkable acceptance criteria.",
+      "why": "Merged via PR #6458 (UI containers start on demand); verifying-on-main, no work left to pick up.",
+      "rationale": "Rank unchanged at 12: PR #6458 merged on 2026-12-12 and the issue is in verifying-on-main with its close-out ceremony recorded, so there is nothing left to pick up; it stays in the substrate performance band until verification closes it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2615,19 +2613,6 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "planning": "auto"
     },
     {
-      "issue": "PAN-6443",
-      "rank": 24,
-      "size": "M",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "pan --version takes 1.8 s and --help 6.8 s; lazy-load telemetry and command groups. Superset of PAN-4208's startup follow-up.",
-      "rationale": "Rank unchanged at 24: PR #6459 merged to main on 2026-12-12 and the issue is in verifying-on-main, so it stays pinned in the substrate performance band until verification closes it; it is a superset of PAN-4208's startup follow-up.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6446",
       "rank": 25,
       "size": "L",
@@ -2676,19 +2661,6 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "dependsOn": [],
       "why": "Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts.",
       "rationale": "New: misleading review artifacts caused no bad merge, but readers and tools misread them as approvals; small, well-specified fix, so medium priority among pipeline hygiene items.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6444",
-      "rank": 26,
-      "size": "M",
-      "importance": "medium",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Initial page load fetches 12.26 MB, half of index.js is Monaco; lazy-load routes, overlays and Excalidraw CSS, add vendor chunks.",
-      "rationale": "Rank unchanged at 26: PR #6457 merged to main on 2026-12-12 and the issue now waits in verifying-on-main, so there is no work left to pick up; it was ranked from the 2026-12-12 performance order book.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12916,20 +12888,6 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6443",
-      "to": "PAN-4208",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6444",
-      "to": "PAN-6445",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
     },
     {
       "from": "PAN-6445",
