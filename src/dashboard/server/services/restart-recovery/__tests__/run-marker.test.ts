@@ -89,6 +89,46 @@ describe('classifyPreviousRun', () => {
   it('treats host boot times within 5 min as the same boot', () => {
     expect(classifyPreviousRun(marker(), BOOT + 4 * MIN).reason).toBe('no-clean-exit');
   });
+
+  describe('a clean stamp with cleanExitCause (PAN-6465)', () => {
+    const cleanMs = BOOT + 2 * HOUR;
+
+    it('answers host-rebooted for a signal stamp 27 min before the new boot', () => {
+      const previous = marker({ cleanExitAt: iso(cleanMs), cleanExitCause: 'signal' });
+      expect(classifyPreviousRun(previous, cleanMs + 27 * MIN)).toEqual({
+        unclean: true,
+        reason: 'host-rebooted',
+        endedAtMs: cleanMs,
+        windowEndMs: cleanMs + ACTIVITY_SLACK_MS,
+      });
+    });
+
+    it('answers clean-exit for an operator stamp 27 min before the new boot', () => {
+      const previous = marker({ cleanExitAt: iso(cleanMs), cleanExitCause: 'operator' });
+      expect(classifyPreviousRun(previous, cleanMs + 27 * MIN)).toEqual({ unclean: false, reason: 'clean-exit' });
+    });
+
+    it('answers clean-exit for a legacy stamp without the cause 27 min before the new boot', () => {
+      const previous = marker({ cleanExitAt: iso(cleanMs) });
+      expect(classifyPreviousRun(previous, cleanMs + 27 * MIN)).toEqual({ unclean: false, reason: 'clean-exit' });
+    });
+
+    it('keeps a signal stamp 2 min before the new boot on the unchanged branch, window ending at the new boot', () => {
+      const previous = marker({ cleanExitAt: iso(cleanMs), cleanExitCause: 'signal' });
+      const newBoot = cleanMs + 2 * MIN;
+      expect(classifyPreviousRun(previous, newBoot)).toEqual({
+        unclean: true,
+        reason: 'host-rebooted',
+        endedAtMs: cleanMs,
+        windowEndMs: newBoot,
+      });
+    });
+
+    it('answers clean-exit for a signal stamp on the same host boot', () => {
+      const previous = marker({ cleanExitAt: iso(cleanMs), cleanExitCause: 'signal' });
+      expect(classifyPreviousRun(previous, BOOT + 30_000)).toEqual({ unclean: false, reason: 'clean-exit' });
+    });
+  });
 });
 
 describe('parseRunMarker', () => {
@@ -195,6 +235,22 @@ describe('startDashboardRunMarker and the heartbeat', () => {
 
   it('answers no-marker on a first boot', async () => {
     expect(await startDashboardRunMarker(deps())).toEqual({ unclean: false, reason: 'no-marker' });
+  });
+
+  it('answers host-rebooted end to end for an on-disk signal stamp 27 min before the new boot (PAN-6465)', async () => {
+    const oldBootMs = BOOT - HOUR;
+    const cleanMs = BOOT - 27 * MIN;
+    files.set(
+      PATH,
+      JSON.stringify(marker({ hostBootAt: iso(oldBootMs), cleanExitAt: iso(cleanMs), cleanExitCause: 'signal' })),
+    );
+    const verdict = await startDashboardRunMarker(deps({ hostBootMs: () => BOOT }));
+    expect(verdict).toEqual({
+      unclean: true,
+      reason: 'host-rebooted',
+      endedAtMs: cleanMs,
+      windowEndMs: cleanMs + ACTIVITY_SLACK_MS,
+    });
   });
 
   it('advances aliveAt every heartbeat', async () => {

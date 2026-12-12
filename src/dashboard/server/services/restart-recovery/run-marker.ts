@@ -173,8 +173,10 @@ export function parseRunMarker(text: string): DashboardRunMarker | null {
  *
  * - No marker → `no-marker` (also the first boot after upgrading).
  * - The host rebooted since the marker: no clean stamp, or a clean stamp at most
- *   10 min before the new boot → `host-rebooted`; an older clean stamp →
- *   `clean-exit` (a deliberate stop long before the reboot).
+ *   10 min before the new boot → `host-rebooted`; an older stamp with cause
+ *   `signal` (an OS shutdown, then a machine that stayed down) → `host-rebooted`,
+ *   window ending `ACTIVITY_SLACK_MS` after the stamp; an older `operator` or
+ *   legacy stamp → `clean-exit` (a deliberate stop long before the reboot).
  * - Same host boot: a clean stamp → `clean-exit` (`pan reload`, `pan down`);
  *   none → `no-clean-exit` (SIGKILL or crash).
  *
@@ -194,6 +196,11 @@ export function classifyPreviousRun(previous: DashboardRunMarker | null, hostBoo
     }
     if (hostBootMs - cleanMs <= CLEAN_EXIT_REBOOT_GAP_MS) {
       return { unclean: true, reason: 'host-rebooted', endedAtMs: cleanMs, windowEndMs: hostBootMs };
+    }
+    // PAN-6465: a stop signal no Overdeck door sent (an OS shutdown) ended the run; the
+    // machine then stayed frozen or off. Offer the sessions active at the stamp.
+    if (previous.cleanExitCause === 'signal') {
+      return { unclean: true, reason: 'host-rebooted', endedAtMs: cleanMs, windowEndMs: cleanMs + ACTIVITY_SLACK_MS };
     }
     return { unclean: false, reason: 'clean-exit' };
   }
