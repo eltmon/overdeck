@@ -86,4 +86,20 @@ describe('overdeck.db performance indexes (PAN-6436)', () => {
       }
     });
   });
+
+  it('getSupervisedConversationByTmuxSession\'s lookup is two index seeks, never a conversations scan (PAN-6438)', () => {
+    // The WHERE and ORDER BY of getSupervisedConversationByTmuxSession (src/lib/overdeck/conversations.ts).
+    const sql = `SELECT c.id FROM conversations c
+      WHERE c.archived_at IS NULL AND (c.tmux_session = ? OR (c.tmux_session IS NULL AND c.name = ?))
+      ORDER BY (c.cleared_to_conv_id IS NULL) DESC, (c.status = 'active') DESC, c.created_at DESC, c.rowid DESC
+      LIMIT 1`;
+    withFreshInitDb((db) => {
+      const details = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all<{ detail: string }>('conv-x', 'x')
+        .map((row) => row.detail)
+        .join('\n');
+      expect(details).toContain('conversations_tmux_session_idx');
+      expect(details).toContain('conversations_name_unique');
+      expect(details).not.toMatch(/SCAN c\b/);
+    });
+  });
 });
