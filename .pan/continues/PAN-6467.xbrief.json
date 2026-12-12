@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6467",
   "created": "2026-12-12T21:39:49.575Z",
-  "updated": "2026-12-12T22:00:43.355Z",
+  "updated": "2026-12-12T22:00:57.608Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,6 +76,11 @@
     "fresh-process-repro-test.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T22:00:43.355Z"
+    },
+    "docs-stream-order": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6467",
+      "claimedAt": "2026-12-12T22:00:57.608Z"
     }
   }
 }
