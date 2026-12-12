@@ -1,5 +1,8 @@
 import type { ROUTE_KINDS } from "./machines"
 import type { Harness } from "./types"
+import { TELEMETRY_CLI_VERBS, TELEMETRY_DURATION_BUCKETS } from "./telemetry-cli-verbs"
+
+export { TELEMETRY_CLI_VERBS, TELEMETRY_DURATION_BUCKETS } from "./telemetry-cli-verbs"
 
 export const TELEMETRY_EVENT_NAMES = [
   "dashboard_tab_viewed",
@@ -36,68 +39,6 @@ export const TELEMETRY_EVENT_NAMES = [
 ] as const
 
 export type TelemetryEventName = typeof TELEMETRY_EVENT_NAMES[number]
-
-export const TELEMETRY_CLI_VERBS = [
-  "abort",
-  "approve",
-  "backlog",
-  "backup",
-  "clean",
-  "context",
-  "destroy",
-  "dev",
-  "diff",
-  "doctor",
-  "done",
-  "down",
-  "edit",
-  "finalize",
-  "fork",
-  "handoff",
-  "health",
-  "init",
-  "issues",
-  "kill",
-  "list",
-  "migrate",
-  "mode",
-  "open",
-  "pause",
-  "pending",
-  "plan",
-  "project",
-  "projects",
-  "recover",
-  "reload",
-  "reopen",
-  "request",
-  "reset",
-  "restart",
-  "restore",
-  "resume",
-  "review",
-  "scope",
-  "serve",
-  "show",
-  "skills",
-  "spawn-reviewer",
-  "staffing",
-  "start",
-  "status",
-  "strike",
-  "sync",
-  "sync-main",
-  "tell",
-  "unarchive-conversation",
-  "unpause",
-  "untroubled",
-  "up",
-  "update",
-  "validate",
-  "wipe",
-  "write-sequence",
-  "other",
-] as const
 
 const TELEMETRY_HARNESSES = ["claude-code", "pi", "ohmypi", "codex", "acp", "kimi-code", "opencode", "muse", "prime-agent", "grok", "antigravity"] as const satisfies readonly Harness[]
 
@@ -740,7 +681,7 @@ export const TELEMETRY_PROPERTY_DOMAINS = {
     "bots",
   ],
   decision_subject: ["agent", "conversation"],
-  duration_bucket: ["under_100ms", "100ms-999ms", "1s-9s", "10s+"],
+  duration_bucket: TELEMETRY_DURATION_BUCKETS,
   forge: ["github", "gitlab"],
   fork_kind: ["summary", "handoff", "plain"],
   github_caller: TELEMETRY_GITHUB_CALLERS,

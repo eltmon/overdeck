@@ -2092,7 +2092,7 @@ The check runs on the tree as committed, before `pan done` rebases onto the
 target branch and pushes; a contract that only breaks after the rebase is
 left to CI.
 
-The overdeck repo's six current rows:
+The overdeck repo's seven current rows:
 
 | id | trigger paths | command | fix |
 | --- | --- | --- | --- |
@@ -2102,6 +2102,7 @@ The overdeck repo's six current rows:
 | `http-route-lists` | `src/dashboard/server/routes/*.ts` (top level only, as the no-loss scanner reads), `src/dashboard/server/route-scopes.ts`, `packages/contracts/src/rpc.ts`, `packages/contracts/src/telemetry.ts`, `tests/unit/lib/overdeck/no-loss-matrix.ts`, and the three test files | `npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts` | A new route or `pan.*` RPC method needs a `NO_LOSS_MATRIX` row in `tests/unit/lib/overdeck/no-loss-matrix.ts`. A new `ROUTE_SCOPES` row also needs its path in `TELEMETRY_CLIENT_ROUTES`, and a new `/api/<area>` its area in `TELEMETRY_CLIENT_ROUTE_AREAS` (both in `packages/contracts/src/telemetry.ts`), plus the matching `client_route` / `client_route_area` row of `docs/TELEMETRY.md`. (PAN-6343) |
 | `delivery-no-loss-audit` | `src/lib/cloister/**`, `src/cli/**`, `src/dashboard/server/**`, `tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | `npx vitest run tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | A new or changed `messageAgent(` / `deliverAgentMessage(` / `resumeAgent(` call site needs its own line in `KNOWN_CALL_SITES` in `tests/unit/lib/agents/delivery-no-loss-audit.test.ts`, with a comment explaining the delivery or resume path. (PAN-3846 W7) |
 | `hook-bundles` | `packages/contracts/src/**`, `src/lib/**`, `sync-sources/hooks/*.ts`, `sync-sources/hooks/*.js`, `scripts/check-hook-bundles.mjs`, `package.json`, `bun.lock` | `bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs` (with `$HOME/.bun/bin` prepended to `PATH`) | Run `npm run build:scripts` and commit `sync-sources/hooks/*`. After a rebase or `pan sync-main`, rebuild again; never resolve a bundle conflict by hand. If the install fails, `package.json` and `bun.lock` disagree: run `bun install` and commit `bun.lock`. (PAN-6419) |
+| `cli-help-stubs` | `src/cli/**`, `scripts/generate-cli-help-stubs.ts` | `npx tsx scripts/generate-cli-help-stubs.ts --check` | Run `npx tsx scripts/generate-cli-help-stubs.ts` and commit `src/cli/command-group-help-stubs.generated.ts`. Root help (`pan --help`, `pan -h`, `pan help`) renders from that file without importing any command group. (PAN-6443) |
 
 `hook-bundles` matches broadly on purpose (PAN-6419). `record-cost-event.js`
 inlines about 70 `src/lib` files, 42 `packages/contracts/src` files and the

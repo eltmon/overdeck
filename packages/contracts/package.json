@@ -20,6 +20,12 @@
       "import": "./dist/index.mjs",
       "require": "./dist/index.cjs",
       "default": "./dist/index.mjs"
+    },
+    "./telemetry-cli-verbs": {
+      "types": "./dist/telemetry-cli-verbs.d.ts",
+      "import": "./dist/telemetry-cli-verbs.mjs",
+      "require": "./dist/telemetry-cli-verbs.cjs",
+      "default": "./dist/telemetry-cli-verbs.mjs"
     }
   },
   "scripts": {

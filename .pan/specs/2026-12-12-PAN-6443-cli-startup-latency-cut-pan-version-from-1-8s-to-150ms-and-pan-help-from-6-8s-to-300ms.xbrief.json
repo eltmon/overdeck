@@ -1,0 +1,1009 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T08:24:11Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6443: CLI startup latency: cut pan --version from 1.8s to <150ms and pan --help from 6.8s to <300ms",
+    "updated": "2026-12-12T08:42:15.073Z"
+  },
+  "plan": {
+    "id": "pan-6443",
+    "title": "CLI startup latency: cut pan --version from 1.8s to <150ms and pan --help from 6.8s to <300ms",
+    "status": "running",
+    "uid": "2ec48220-b6a2-4f6b-884b-d462b3b5d541",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-12T08:24:11Z",
+    "updated": "2026-12-12T08:42:15.073Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6443",
+        "label": "PAN-6443",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6443/.pan/drafts/pan-6443.md",
+        "label": "PRD draft (.pan/drafts/pan-6443.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "cli",
+      "performance",
+      "startup",
+      "telemetry",
+      "commander"
+    ],
+    "metadata": {
+      "sizeJustification": "One measurable outcome (pan --version <150 ms, pan --help <300 ms, proven by the startup module trace) needs every item: the boot graph stays heavy if any of the six static command modules, the static telemetry import, or root help's 45 group imports remains. Splitting into sibling issues would land intermediate states that cannot be measured against the targets and would serialize on src/cli/index.ts anyway. Most of the 35 files are new leaf modules, their tests, and five doc files; no file outside src/cli, src/lib/telemetry, src/lib/github-quota, packages/contracts, build config and docs changes.",
+      "canonicalFilename": "2026-12-12-PAN-6443-cli-startup-latency-cut-pan-version-from-1-8s-to-150ms-and-pan-help-from-6-8s-to-300ms.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Every pan invocation statically loads @overdeck/contracts with effect (about 180 modules), posthog-node, the pair/machines graph and five other command modules before parsing argv. pan --version resolves 404 modules (0.45-0.86 s measured) and pan --help imports all 45 command-group modules (1,561 modules, about 2 s). Real commands also wait on PostHog's network flush at exit (about 150-250 ms measured).",
+      "Proposal": "Shrink the static boot graph of src/cli/index.ts: move the six static command modules into COMMAND_GROUPS; render root help from generated, drift-tested help stubs with zero group imports; return pan --version and forward isolated-agent verbs before program construction (cli-preflight.ts); never import telemetry statically, and load it only after the command (cli-run.ts), with zero-import leaf modules carrying the process client type and the GitHub refusal listener registry; hand CLI capture batches to a detached child through posthog-node's fetch option so exit does not wait for the network; move TELEMETRY_CLI_VERBS to an Effect-free contracts subpath. A module-trace test proves effect, posthog-node and yaml never load on metadata invocations.",
+      "NonGoals": "- Making pan <command> --help or pan admin --help faster; they still load their group\n- Making the telemetry exit path free of effect (config-yaml and install-kind.ts still load it)\n- Changing the dashboard server's telemetry or removing posthog-node from it\n- Changing package.json bin, the pan shim, or adding a new bin entry\n- Wiring the startup timing measurement into CI or adding wall-clock assertions to tests\n- Changing which verbs the dashboard forwards for isolated agents\n- Replaying outbox files when no later CLI command delivers a batch (they wait for the next successful send or expire after 7 days)\n- Detaching flushes that start before exit (a long-running process keeps in-process SDK flushes)\n- Raising scripts/file-size-allowlist.txt or growing src/cli/index.ts past 1,099 lines\n- Changing telemetry event names, properties or the clientType value of CLI events"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Rewrote the existing PRD in place instead of lowering it as written",
+        "rationale": "Verification against dff4fec9a06 found six defects in the first draft (ESM hoisting, bundled contracts alias, lost telemetry side effects, lost vault ledger flush, AnalyticsService test collision, non-identical stub shape); the PRD lists them under 'Corrections to the first draft'."
+      },
+      {
+        "summary": "The detached flush is a custom posthog-node fetch, enabled only by the production CLI (flush mode 'detached')",
+        "rationale": "The SDK keeps building the exact payload and keeps flushing on its schedule in long-running CLI processes such as pan mcp, and existing service.test.ts cases keep their in-process behavior."
+      },
+      {
+        "summary": "Batches reach the child through an outbox file under OVERDECK_HOME, not an env var or stdin pipe",
+        "rationale": "A 100-event batch can exceed Linux's 128 KiB limit for one environment string, and a pipe write may not drain before the parent exits; repo rules forbid /tmp for working files."
+      },
+      {
+        "summary": "Telemetry loads after the command (per the issue), with GitHub refusals buffered through a leaf listener and replayed at finish",
+        "rationale": "The issue asks for telemetry to load after command execution; buffering keeps github_rate_limited reporting that telemetry.ts's import-time listener provided."
+      },
+      {
+        "summary": "Root help stubs are generated by a committed script and guarded by a byte-identical test and a cli-help-stubs contract gate",
+        "rationale": "Commander's term includes [options] and drops hidden commands, so hand-written stubs would drift; generation mirrors the slash-command manifest pattern."
+      },
+      {
+        "summary": "Kept src/cli/index.ts as the bin entry and proved the targets with the module trace plus a measured checkpoint, with no wall-clock test assertions",
+        "rationale": "A new bin entry changes the shim, package.json bin and generators; timing assertions flake under gate load."
+      },
+      {
+        "summary": "Metadata invocations (argv[2] in --version, -V, --help, -h, help) skip the permission-mode pin and telemetry; vault keeps the pin and the ledger flush",
+        "rationale": "Help and version never launch Claude Code; vault's current behavior (pin plus ledger flush, no telemetry) is preserved exactly."
+      }
+    ],
+    "items": [
+      {
+        "id": "contracts-cli-verbs-subpath",
+        "title": "Move TELEMETRY_CLI_VERBS into an Effect-free @overdeck/contracts/telemetry-cli-verbs subpath",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T08:24:11Z",
+        "metadata": {
+          "issueLabel": "pan-6443",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "refactor",
+          "requiresInspection": false,
+          "files_scope": [
+            "packages/contracts/src/telemetry-cli-verbs.ts",
+            "packages/contracts/src/telemetry.ts",
+            "packages/contracts/package.json",
+            "packages/contracts/tsdown.config.ts",
+            "tsdown.config.ts",
+            "vitest.config.ts",
+            "src/cli/telemetry.ts",
+            "tests/unit/contracts/telemetry-schema.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "ls packages/contracts/dist/telemetry-cli-verbs.d.ts",
+            "npx vitest run tests/unit/contracts/telemetry-schema.test.ts tests/unit/telemetry-docs.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "telemetry-schema.test.ts, telemetry-docs.test.ts and telemetry-client-route.test.ts pass",
+            "packages/contracts/dist/telemetry-cli-verbs.d.ts exists",
+            "npm run typecheck completes with no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 1. Create packages/contracts/src/telemetry-cli-verbs.ts with no imports holding TELEMETRY_CLI_VERBS (moved verbatim from telemetry.ts:40), TELEMETRY_DURATION_BUCKETS (the telemetry.ts:743 literal) and the two derived types. telemetry.ts imports and re-exports the two constants (not the types) and uses TELEMETRY_DURATION_BUCKETS for duration_bucket. Add the subpath to packages/contracts/package.json exports and to both tsdown entry arrays. Add an alias entry for '@overdeck/contracts/telemetry-cli-verbs' BEFORE the bare '@overdeck/contracts' entry in tsdown.config.ts and vitest.config.ts. Point src/cli/telemetry.ts lines 1-5 at the subpath. Checkpoint: after npm run build:contracts, packages/contracts/dist/telemetry-cli-verbs.d.ts must exist; if tsdown names it differently, point the types condition at the emitted file. If check-hook-bundles reports drift, run npm run build:scripts and commit sync-sources/hooks/*.js."
+        },
+        "items": [
+          {
+            "id": "contracts-cli-verbs-subpath.ac1",
+            "title": "Given packages/contracts/src/telemetry-cli-verbs.ts, then it contains no import statement and exports TELEMETRY_CLI_VERBS, TELEMETRY_DURATION_BUCKETS, TelemetryCliVerb and TelemetryDurationBucket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-cli-verbs-subpath.ac2",
+            "title": "When telemetry-schema.test.ts imports from '@overdeck/contracts/telemetry-cli-verbs', it receives arrays equal to the barrel's TELEMETRY_CLI_VERBS and TELEMETRY_PROPERTY_DOMAINS.duration_bucket, and the test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-cli-verbs-subpath.ac3",
+            "title": "src/cli/telemetry.ts imports TELEMETRY_CLI_VERBS from '@overdeck/contracts/telemetry-cli-verbs', and npm run typecheck passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-cli-verbs-subpath.ac4",
+            "title": "Each of tsdown.config.ts and vitest.config.ts contains an alias for '@overdeck/contracts/telemetry-cli-verbs' listed before the bare '@overdeck/contracts' alias",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-cli-verbs-subpath.ac5",
+            "title": "npx vitest run tests/unit/telemetry-docs.test.ts passes (the barrel's catalog values are preserved)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "telemetry-process-mode-leaf",
+        "title": "Move the process analytics client type into a zero-import leaf module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T08:24:11Z",
+        "metadata": {
+          "issueLabel": "pan-6443",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "refactor",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/telemetry/process-mode.ts",
+            "src/lib/telemetry/service.ts",
+            "tests/unit/lib/telemetry/service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/telemetry/service.test.ts tests/unit/lib/telemetry/pipeline-events.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "service.test.ts and pipeline-events.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2. Create src/lib/telemetry/process-mode.ts with no imports: AnalyticsClientType, CliTelemetryFlush ('in-process' | 'detached'), set/get functions for the client type (default 'server') and the CLI flush mode (default 'in-process'), and markCliExitingForProcess/isCliExitingForProcess (default false). In src/lib/telemetry/service.ts delete processAnalyticsClientType, the local type and the two client-type functions; re-export them from './process-mode.js' so every existing importer keeps working. Add a service.test.ts case that sets the type through process-mode.js and reads it through service.js, resetting to 'server' in afterEach."
+        },
+        "items": [
+          {
+            "id": "telemetry-process-mode-leaf.ac1",
+            "title": "Given src/lib/telemetry/process-mode.ts, then it contains no import statement and exports setAnalyticsClientTypeForProcess, getAnalyticsClientTypeForProcess, setCliTelemetryFlushForProcess, getCliTelemetryFlushForProcess, markCliExitingForProcess and isCliExitingForProcess",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "telemetry-process-mode-leaf.ac2",
+            "title": "When setAnalyticsClientTypeForProcess('cli') is called through process-mode.js, getAnalyticsClientTypeForProcess imported from service.js returns 'cli' (service.test.ts case passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "telemetry-process-mode-leaf.ac3",
+            "title": "In a fresh module getCliTelemetryFlushForProcess returns 'in-process', getAnalyticsClientTypeForProcess returns 'server' and isCliExitingForProcess returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "github-refusal-listener-leaf",
+        "title": "Move the GitHub refusal listener registry into a type-import-only leaf module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T08:24:11Z",
+        "metadata": {
+          "issueLabel": "pan-6443",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "refactor",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/github-quota/refusal-listeners.ts",
+            "src/lib/github-quota/pause-gate.ts",
+            "tests/unit/lib/github-quota/pause-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/github-quota/pause-gate.test.ts tests/unit/lib/telemetry/github-quota-telemetry.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pause-gate.test.ts and github-quota-telemetry.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 3. Create src/lib/github-quota/refusal-listeners.ts with only `import type` from @overdeck/contracts: move GitHubRefusalEvent (pause-gate.ts:66) and the listener type, plus a listener Set, onGitHubRefusal (returns unsubscribe) and notifyGitHubRefusal (calls each listener in try/catch). pause-gate.ts deletes the moved code, imports notifyGitHubRefusal, re-exports onGitHubRefusal and the GitHubRefusalEvent type, and replaces its `for (const listener of listeners)` loop with notifyGitHubRefusal(event). Add a pause-gate.test.ts case."
+        },
+        "items": [
+          {
+            "id": "github-refusal-listener-leaf.ac1",
+            "title": "Given src/lib/github-quota/refusal-listeners.ts, then its only imports are `import type` statements",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-refusal-listener-leaf.ac2",
+            "title": "When recordGitHubRefusal records a refusal, a listener subscribed through refusal-listeners.js receives the event with caller, pool, bucket, kind and ownUsageLow",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-refusal-listener-leaf.ac3",
+            "title": "When the unsubscribe function returned by onGitHubRefusal runs, the listener receives no later events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-refusal-listener-leaf.ac4",
+            "title": "github-quota-telemetry.test.ts passes unchanged, so registerGitHubRateLimitedTelemetry still receives refusals through pause-gate's re-exported onGitHubRefusal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "detached-posthog-fetch",
+        "title": "Hand CLI PostHog capture batches at exit to a detached child through the SDK fetch option",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T08:24:11Z",
+        "metadata": {
+          "issueLabel": "pan-6443",
+          "inspectionDepth": "fast",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/telemetry/detached-fetch.ts",
+            "src/lib/telemetry/service.ts",
+            "tests/unit/lib/telemetry/detached-fetch.test.ts",
+            "tests/unit/lib/telemetry/service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/telemetry/detached-fetch.test.ts tests/unit/lib/telemetry/service.test.ts tests/unit/cli/telemetry-exit.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "detached-fetch.test.ts passes, including the real-SDK case and the real child delivering the body to the local server",
+            "service.test.ts and telemetry-exit.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 4, parent side. Create src/lib/telemetry/detached-fetch.ts exporting OUTBOX_MAX_AGE_MS, DETACHED_SEND_SCRIPT (first version may send once; the retry/replay version lands in detached-send-retry-and-replay) and createDetachedPostHogFetch(deps: isExiting, outboxDir, spawnChild, realFetch). Only once isCliExitingForProcess() is true, for POST requests whose URL path ends with /batch/ and whose body is a string: mkdirSync(dir, {recursive: true, mode: 0o700}); writeFileSync(<uuid>.json, {url, headers, body}, {mode: 0o600, flag: 'wx'}); spawn process.execPath ['-e', DETACHED_SEND_SCRIPT, file] with detached:true, stdio:'ignore', windowsHide:true, env {...process.env, NODE_OPTIONS:''}; attach a no-op 'error' listener; unref; resolve a status-200 response at once. A synchronous mkdir/write/spawn error removes the written file and falls back to the real fetch. Every other request, and every request before exit, uses the real fetch. In service.ts getClient(), pass {fetch: createDetachedPostHogFetch(), disableCompression: true} to new PostHog only when clientType is 'cli' and getCliTelemetryFlushForProcess() is 'detached'. Tests: PRD item 4 cases (a), (b), (c), (d), (e) and (i), plus the service.test.ts cases; real-child tests use a 20 s per-test timeout."
+        },
+        "items": [
+          {
+            "id": "detached-posthog-fetch.ac1",
+            "title": "When the CLI is exiting and the detached fetch receives POST https://example.test/batch/ with a string body, it resolves status 200, creates one outbox file containing the same url, headers and body, and spawns process.execPath with ['-e', DETACHED_SEND_SCRIPT, <file>], detached: true and stdio: 'ignore', registering an 'error' listener and calling unref",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detached-posthog-fetch.ac2",
+            "title": "When the CLI is not yet exiting, or the request is not a /batch/ POST, or the body is not a string, the detached fetch falls back to the injected real fetch and spawns nothing; when spawning throws, it falls back to the real fetch and the outbox contains no file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detached-posthog-fetch.ac3",
+            "title": "When the detached fetch writes a batch on POSIX, it creates the outbox file with mode 0600 inside an outbox directory with mode 0700",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detached-posthog-fetch.ac4",
+            "title": "When a real posthog-node client built with the detached fetch captures one event and shuts down while exiting, the spawn spy receives one call and the outbox body contains a batch whose first event is the captured event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detached-posthog-fetch.ac5",
+            "title": "When a 'cli' AnalyticsService in 'detached' flush mode creates its client, the PostHog constructor receives fetch as a function and disableCompression: true; a 'cli' service in the default mode and a 'server' service receive no fetch option",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "detached-send-retry-and-replay",
+        "title": "Make the detached sender keep failed batches and replay them on a later delivery",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T08:24:11Z",
+        "metadata": {
+          "issueLabel": "pan-6443",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/telemetry/detached-fetch.ts",
+            "tests/unit/lib/telemetry/detached-fetch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/telemetry/detached-fetch.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "detached-fetch.test.ts passes, including the retry, persistent-failure and replay cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 4, child side (critique response 'detached batches are silently lost'). Replace DETACHED_SEND_SCRIPT in src/lib/telemetry/detached-fetch.ts with the PRD's version: claim the file by renaming it to <name>.sending-<pid>; up to 3 attempts with delay OVERDECK_TELEMETRY_RETRY_DELAY_MS (default 1000) times the attempt number; delete only after a 2xx or a permanent 4xx other than 429; otherwise rename the claim back. After delivering its own batch, replay up to 5 unclaimed <uuid>.json files older than 60 s; delete unclaimed files older than OUTBOX_MAX_AGE_MS (7 days); restore claims whose ctime is older than 10 minutes. Tests: PRD item 4 cases (f), (g) and (h) with a real child, a local http server, vi.stubEnv('OVERDECK_TELEMETRY_RETRY_DELAY_MS', '20'), vi.waitFor (15 s) and a 20 s per-test timeout."
+        },
+        "items": [
+          {
+            "id": "detached-send-retry-and-replay.ac1",
+            "title": "When the local server answers 500 once and then 200, the real child sends the batch twice and the outbox directory is empty afterwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detached-send-retry-and-replay.ac2",
+            "title": "When the local server answers 500 to every request, the real child sends 3 requests and then the original <uuid>.json exists in the outbox again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detached-send-retry-and-replay.ac3",
+            "title": "Given an unclaimed <uuid>.json whose mtime is 2 minutes old, when a new batch is delivered to a 200 server, the server receives both bodies and the outbox directory is empty afterwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detached-send-retry-and-replay.ac4",
+            "title": "When the child script finds an unclaimed outbox file older than 7 days, it deletes the file without sending it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lazy-cli-telemetry-run",
+        "title": "Run CLI commands through cli-run.ts, which loads telemetry only after the command",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T08:24:11Z",
+        "metadata": {
+          "issueLabel": "pan-6443",
+          "inspectionDepth": "fast",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "startup-trace-guard"
+          ],
+          "files_scope": [
+            "src/cli/cli-run.ts",
+            "src/cli/telemetry.ts",
+            "src/cli/index.ts",
+            "tests/unit/cli/cli-run.test.ts",
+            "tests/unit/cli/telemetry-vault-bypass.test.ts",
+            "tests/unit/cli/telemetry-exit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/cli-run.test.ts tests/unit/cli/telemetry-vault-bypass.test.ts tests/unit/cli/telemetry-exit.test.ts",
+            "! grep -q \"from './telemetry.js'\" src/cli/index.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cli-run.test.ts, telemetry-vault-bypass.test.ts and telemetry-exit.test.ts pass",
+            "the negated grep exits 0 (no static telemetry import in index.ts)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 5 (decisions D4, D7, D8, D12). Create src/cli/cli-run.ts with classifyCliInvocation (metadata/vault/command per D7) and runCli(deps) with injectable parse, argv, now, pinPermissionMode, loadTelemetry and flushLedger. Metadata: no-op exit finalizer, parse only. Vault: pin, parse, ledger flush once (also on exitCli). Command: set flush mode 'detached', buffer at most 5 GitHub refusals through refusal-listeners.js, pin, take startedAt, parse, then once-guarded finish that unsubscribes, calls markCliExitingForProcess(), and calls (await loadTelemetry()).finishCliTelemetry({ok, argv, startedAt, refusals}); exitCli runs the same finish. Always set client type 'cli' first. In src/cli/telemetry.ts delete the three module-level side effects, runCliWithTelemetry, CliProcessLifecycle, isVaultInvocation and finishWithoutTelemetry; add finishCliTelemetry (replays refusals via captureGitHubRateLimited, then CliTelemetryLifecycle(undefined, startedAt).finish). In src/cli/index.ts import exitCli from './exit.js' and runCli from './cli-run.js', and replace the pin call and runCliWithTelemetry tail with `await runCli({ parse: () => program.parseAsync(process.argv, { from: 'node' }) });`. Tests per PRD item 5."
+        },
+        "items": [
+          {
+            "id": "lazy-cli-telemetry-run.ac1",
+            "title": "classifyCliInvocation returns 'metadata' for argv[2] in --version, -V, --help, -h and help, 'vault' for vault, and 'command' for status, start --help and an empty argv",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-cli-telemetry-run.ac2",
+            "title": "When runCli runs a metadata invocation, it calls parse and never calls loadTelemetry, pinPermissionMode or flushLedger",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-cli-telemetry-run.ac3",
+            "title": "When runCli runs a command invocation, it calls pinPermissionMode before parse and calls finishCliTelemetry exactly once after parse with ok: true and startedAt equal to the injected now(); when parse throws, finishCliTelemetry receives ok: false and the error rethrows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-cli-telemetry-run.ac4",
+            "title": "When a GitHub refusal is notified during parse, finishCliTelemetry receives it in refusals (at most 5 kept), isCliExitingForProcess returns false during parse and true when finishCliTelemetry runs, and finishCliTelemetry with one refusal calls captureGitHubRateLimited once and captures cli_command_run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-cli-telemetry-run.ac5",
+            "title": "When runCli runs a vault invocation, it calls pinPermissionMode and flushLedger once each and never calls loadTelemetry, and src/cli/index.ts contains no import of './telemetry.js'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "static-command-modules-to-groups",
+        "title": "Register skills, pair, tailscale, token, mcp and triggers through COMMAND_GROUPS",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T08:24:11Z",
+        "metadata": {
+          "issueLabel": "pan-6443",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "refactor",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/command-groups.ts",
+            "src/cli/index.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/command-groups.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "command-groups.test.ts passes, including 'declares exactly the names and aliases each group registers'",
+            "lint-slash-commands.sh --from-source exits 0 with no diff in packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 6. Add six group entries to src/cli/command-groups.ts (pair names: pair, devices, machines, connect). In src/cli/index.ts delete the static imports at lines 44 and 46-50 and replace the register calls at lines 229-234 with `await groups.register('<key>')` in the same order (skills, pair, tailscale, token, mcp, triggers), so help and manifest order stay the same."
+        },
+        "items": [
+          {
+            "id": "static-command-modules-to-groups.ac1",
+            "title": "src/cli/index.ts contains no static import of ./commands/skills.js, pair.js, tailscale.js, token.js, mcp.js or triggers.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "static-command-modules-to-groups.ac2",
+            "title": "COMMAND_GROUPS contains entries skills, pair (names pair, devices, machines, connect), tailscale, token, mcp and triggers, and the names test in command-groups.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "static-command-modules-to-groups.ac3",
+            "title": "bash scripts/lint-slash-commands.sh --from-source exits 0, so pan admin commands --json produces the same command order as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "root-help-demand-and-stub-registration",
+        "title": "Add the 'root-help' group demand and help-stub registration to CommandGroupLoader",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T08:24:11Z",
+        "metadata": {
+          "issueLabel": "pan-6443",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "generated-help-stubs-and-drift-gate"
+          ],
+          "files_scope": [
+            "src/cli/command-group-loader.ts",
+            "tests/unit/cli/command-groups.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/command-groups.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "command-groups.test.ts passes, including the new root-help cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 7 (decision D9). In src/cli/command-group-loader.ts add 'root-help' to GroupDemand, the CommandHelpStub interface {name, aliases, args, hasOptions, description} and CommandHelpStubs record type. resolveGroupDemand returns 'root-help' only when parentPath is empty and tokens are exactly ['--help'], ['-h'] or ['help']. The constructor gains an optional fourth parameter helpStubs (default {}) and still prefetches only for 'all'. In 'root-help' mode register(key) registers each stub (command with args, description, aliases, and one hidden placeholder Option when hasOptions) and returns; a key with no stubs loads and registers with 'all'. Update and add tests in command-groups.test.ts per PRD item 7."
+        },
+        "items": [
+          {
+            "id": "root-help-demand-and-stub-registration.ac1",
+            "title": "resolveGroupDemand returns 'root-help' for argv ['--help'], ['-h'] and ['help'], and still returns 'all' for [], ['-h', 'task'], ['--bogus', 'task'] and ['admin', '--help'] under parentPath ['admin']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "root-help-demand-and-stub-registration.ac2",
+            "title": "When a loader with demand 'root-help' registers a stubbed group, it creates the stub commands and calls that group's load zero times; an unstubbed group falls back to one load",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "root-help-demand-and-stub-registration.ac3",
+            "title": "Given a stub with hasOptions true, alias x and args '<id>', program.helpInformation() renders the term 'name|x [options] <id>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "generated-help-stubs-and-drift-gate",
+        "title": "Generate root help stubs, wire them into the CLI entry, and guard drift",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T08:24:11Z",
+        "metadata": {
+          "issueLabel": "pan-6443",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "infra",
+          "requiresInspection": false,
+          "files_scope": [
+            "scripts/generate-cli-help-stubs.ts",
+            "src/cli/command-group-help-stubs.generated.ts",
+            "src/cli/index.ts",
+            "scripts/contract-gates.json",
+            "tests/unit/cli/command-groups.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx tsx scripts/generate-cli-help-stubs.ts --check",
+            "npx vitest run tests/unit/cli/command-groups.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "generate-cli-help-stubs.ts --check exits 0",
+            "command-groups.test.ts passes, including the byte-identical root help case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 8. Create scripts/generate-cli-help-stubs.ts (npx tsx; --check mode) that loads every COMMAND_GROUPS entry, registers it into a fresh Command with 'all', and writes src/cli/command-group-help-stubs.generated.ts exporting COMMAND_GROUP_HELP_STUBS (visible top-level commands only; args rendered as <name> / [name] with '...' for variadic; hasOptions = options.length > 0; description = summary() || description()). Run it and commit the output. Pass COMMAND_GROUP_HELP_STUBS as the fourth CommandGroupLoader argument in src/cli/index.ts. Add the cli-help-stubs row to scripts/contract-gates.json. Add the byte-identical root help test (helpWidth 200, load spies never called, stub keys equal COMMAND_GROUPS keys)."
+        },
+        "items": [
+          {
+            "id": "generated-help-stubs-and-drift-gate.ac1",
+            "title": "npx tsx scripts/generate-cli-help-stubs.ts --check exits 0 on the committed tree, and exits 1 printing 'cli help stubs are stale' after a stub description is changed by hand",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "generated-help-stubs-and-drift-gate.ac2",
+            "title": "When root help is rendered from COMMAND_GROUP_HELP_STUBS with helpWidth 200, its helpInformation() equals full registration's byte for byte, and no group load spy is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "generated-help-stubs-and-drift-gate.ac3",
+            "title": "Object.keys(COMMAND_GROUP_HELP_STUBS) equals Object.keys(COMMAND_GROUPS), and src/cli/index.ts passes COMMAND_GROUP_HELP_STUBS to new CommandGroupLoader",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "generated-help-stubs-and-drift-gate.ac4",
+            "title": "scripts/contract-gates.json contains a cli-help-stubs row whose paths include src/cli/** and whose command is npx tsx scripts/generate-cli-help-stubs.ts --check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-preflight-version-and-forward",
+        "title": "Return pan --version and forward isolated-agent verbs before program construction",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T08:24:11Z",
+        "metadata": {
+          "issueLabel": "pan-6443",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/cli-preflight.ts",
+            "src/cli/index.ts",
+            "tests/unit/cli/cli-preflight.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/cli-preflight.test.ts src/cli/__tests__/isolated-forward.test.ts",
+            "wc -l src/cli/index.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cli-preflight.test.ts and isolated-forward.test.ts pass",
+            "wc -l prints a count of 1099 or less"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 9 (decisions D10, D11). Create src/cli/cli-preflight.ts with maybePrintVersionAndExit(packageJsonPath, argv, write, exit) (only when argv.length === 3 and argv[2] is --version or -V), preparseYoloFlag(argv, env) (the index.ts:55-86 IIFE moved verbatim with its comment), and maybeForwardIsolatedVerbEarly(argv, env, load, exit) (returns without importing isolated-forward.js when OVERDECK_AGENT_TOKEN_FILE is empty, argv has no verb, or argv[2] starts with '-'). In src/cli/index.ts call maybePrintVersionAndExit(join(import.meta.dirname, '../../package.json')) right after ensureCompatibleNode(), replace the IIFE with preparseYoloFlag(), call await maybeForwardIsolatedVerbEarly() right after the default 'serve' push, and delete the tail forward lines. src/cli/index.ts must end at 1099 lines or fewer."
+        },
+        "items": [
+          {
+            "id": "cli-preflight-version-and-forward.ac1",
+            "title": "When argv is ['node','pan','--version'] or ['node','pan','-V'], maybePrintVersionAndExit writes the package.json version followed by a newline and exits 0; for ['node','pan','doctor','--version'] and ['node','pan','--version','x'] it neither writes nor exits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-preflight-version-and-forward.ac2",
+            "title": "When preparseYoloFlag runs on argv containing --yolo, --yolo=<v> or --no-yolo in any position, then argv contains none of those tokens and PAN_YOLO holds true or false; an explicit boolean value after a bare --yolo is consumed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-preflight-version-and-forward.ac3",
+            "title": "When OVERDECK_AGENT_TOKEN_FILE is empty, or argv[2] starts with '-', maybeForwardIsolatedVerbEarly never calls load; when it is set and argv is ['node','pan','done','PAN-1'], it calls maybeForwardIsolatedVerb with ['done','PAN-1'] and exits with a non-null result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-preflight-version-and-forward.ac4",
+            "title": "src/cli/index.ts calls maybeForwardIsolatedVerbEarly after the default 'serve' push and contains no later call to maybeForwardIsolatedVerb, and wc -l src/cli/index.ts returns 1099 or less",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "startup-trace-guard",
+        "title": "Extend the CLI startup module-trace guard to ban effect, posthog-node and yaml on metadata invocations",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T08:24:11Z",
+        "metadata": {
+          "issueLabel": "pan-6443",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "test",
+          "requiresInspection": false,
+          "files_scope": [
+            "tests/unit/cli/startup-lazy-load.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build:contracts && npm run build:cli",
+            "npx vitest run tests/unit/cli/startup-lazy-load.test.ts",
+            "node -e \"const {execFileSync}=require('node:child_process');for(const a of ['--version','--help']){const t=[];for(let i=0;i<11;i++){const s=process.hrtime.bigint();execFileSync(process.execPath,['dist/cli/index.js',a],{stdio:'ignore',env:{...process.env,OVERDECK_AGENT_TOKEN_FILE:''}});t.push(Number(process.hrtime.bigint()-s)/1e6)}t.sort((x,y)=>x-y);console.log(a,'median_ms',Math.round(t[5]))}\""
+          ],
+          "expected_outputs": [
+            "startup-lazy-load.test.ts passes for --version, --help, help, tell --help and review request --help",
+            "the timing command prints --version median_ms below 150 and --help median_ms below 300"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 10. In tests/unit/cli/startup-lazy-load.test.ts rewrite the header comment, add OVERDECK_AGENT_TOKEN_FILE: '' to the traced child env, add '--help' and 'help' cases, and for --version, --help and help assert effect, posthog-node and yaml are not loaded and modules.length <= METADATA_MODULE_BUDGET (60); for tell --help assert posthog-node is not loaded. Keep existing assertions. Checkpoint (budget): if a metadata case exceeds 60, trace parents, remove eager imports, and raise the budget to measured+10 only when every extra module is a zero-dependency Overdeck dist chunk. Checkpoint (timing): run the median-of-11 command from PRD item 10; if --version misses 150 ms while the trace passes, make commander and chalk dynamic after the version fast path as the PRD describes. Record both medians in the commit message."
+        },
+        "items": [
+          {
+            "id": "startup-trace-guard.ac1",
+            "title": "When the built CLI runs pan --version, pan --help or pan help under the module trace, the trace contains no effect, posthog-node or yaml package and at most METADATA_MODULE_BUDGET modules, and the test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "startup-trace-guard.ac2",
+            "title": "When the built CLI runs pan tell --help under the module trace, the trace contains no posthog-node module",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "startup-trace-guard.ac3",
+            "title": "When the guard traces a CLI run, it passes OVERDECK_AGENT_TOKEN_FILE as an empty string in the child env, so the traced run never forwards a verb",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "startup-trace-guard.ac4",
+            "title": "The median-of-11 timing command prints a --version median below 150 ms and a --help median below 300 ms on the dev machine, and the item commit message records both values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document the new CLI boot path, root help stubs and detached telemetry flush",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T08:24:11Z",
+        "metadata": {
+          "issueLabel": "pan-6443",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/BUILD.md",
+            "docs/TELEMETRY.md",
+            "configuration/telemetry.mdx",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-6443.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npx vitest run tests/unit/telemetry-docs.test.ts",
+            "grep -n 'command-group-help-stubs.generated.ts' docs/BUILD.md .overdeck/context/codebase/architecture.md",
+            "grep -n 'detached-fetch.ts' docs/TELEMETRY.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "telemetry-docs.test.ts passes",
+            "each grep prints at least one matching line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 11. docs/BUILD.md line 110: new boot graph, root help from src/cli/command-group-help-stubs.generated.ts (regenerate with npx tsx scripts/generate-cli-help-stubs.ts; cli-help-stubs gate and command-groups.test.ts catch drift), --version returns before program construction, telemetry loads after the command, startup guard bans effect/posthog-node/yaml on metadata invocations. docs/TELEMETRY.md: Automatic exclusions paragraph for --version/-V/--help/-h/help (prose, no table rows); Implementation boundaries bullet naming src/lib/telemetry/detached-fetch.ts and <OVERDECK_HOME>/telemetry-outbox/. configuration/telemetry.mdx 'Commands that send nothing': version and help send nothing; other commands hand events to a background process at exit. .overdeck/context/codebase/architecture.md line 11 src/cli/ row: generated help stubs, cli-preflight.ts, cli-run.ts (do not touch the last-verified line). changelog.d/pan-6443.md with the PRD text."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "docs/BUILD.md contains the regenerate command npx tsx scripts/generate-cli-help-stubs.ts and states that pan --version returns before program construction and telemetry loads after the command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "docs/TELEMETRY.md names src/lib/telemetry/detached-fetch.ts and <OVERDECK_HOME>/telemetry-outbox/ under Implementation boundaries, and lists pan --version and the help invocations as sending nothing; telemetry-docs.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "configuration/telemetry.mdx 'Commands that send nothing' contains pan --version and help, and a sentence that other commands hand events to a background process at exit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac4",
+            "title": "changelog.d/pan-6443.md contains one '#### Improved' heading with one bullet ending in ([#6443](https://github.com/eltmon/overdeck/issues/6443)), and npm run lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contracts-cli-verbs-subpath",
+        "to": "lazy-cli-telemetry-run",
+        "type": "blocks"
+      },
+      {
+        "from": "telemetry-process-mode-leaf",
+        "to": "detached-posthog-fetch",
+        "type": "blocks"
+      },
+      {
+        "from": "detached-posthog-fetch",
+        "to": "detached-send-retry-and-replay",
+        "type": "blocks"
+      },
+      {
+        "from": "telemetry-process-mode-leaf",
+        "to": "lazy-cli-telemetry-run",
+        "type": "blocks"
+      },
+      {
+        "from": "github-refusal-listener-leaf",
+        "to": "lazy-cli-telemetry-run",
+        "type": "blocks"
+      },
+      {
+        "from": "static-command-modules-to-groups",
+        "to": "cli-preflight-version-and-forward",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-preflight-version-and-forward",
+        "to": "lazy-cli-telemetry-run",
+        "type": "blocks"
+      },
+      {
+        "from": "lazy-cli-telemetry-run",
+        "to": "generated-help-stubs-and-drift-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "static-command-modules-to-groups",
+        "to": "generated-help-stubs-and-drift-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "root-help-demand-and-stub-registration",
+        "to": "generated-help-stubs-and-drift-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "lazy-cli-telemetry-run",
+        "to": "startup-trace-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "generated-help-stubs-and-drift-gate",
+        "to": "startup-trace-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-preflight-version-and-forward",
+        "to": "startup-trace-guard",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
