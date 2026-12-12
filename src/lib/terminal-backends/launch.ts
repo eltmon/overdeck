@@ -30,6 +30,7 @@ import { assertNotShuttingDown } from '../shutdown/drain-record.js';
 import { getHarnessBehavior, normalizeHarnessName } from '@overdeck/contracts';
 import { defaultCpuClass, withCpuClass, type CpuClass } from './cpu-class.js';
 import { AGENT_ID_TOKEN, HerdrBackend } from './herdr.js';
+import { invalidateLiveAgentInventoryCache } from './inventory-cache.js';
 import './tmux.js';
 import { resolveTerminalBackend } from './registry.js';
 import { hostTerminalBackendName, probeHerdrAvailability } from './select.js';
@@ -241,6 +242,7 @@ export async function launchAgentPane(
       const taken = nameTakenDetail(error); // PAN-5243: the name belongs to another live pane
       throw taken === null ? error : new AgentNameTakenError(request.agentId, taken);
     });
+    invalidateLiveAgentInventoryCache(); // PAN-6441: the new pane shows in the next inventory read
     if (isUnsupported(pane)) {
       throw new Error(`${resolved.name} could not start ${request.agentId}: ${pane.reason}`);
     }
@@ -362,6 +364,8 @@ async function closeThrough(backend: TerminalBackend, pane: BackendRef): Promise
     return !isUnsupported(result);
   } catch {
     return false;
+  } finally {
+    invalidateLiveAgentInventoryCache(); // PAN-6441: a closed pane leaves the next inventory read
   }
 }
 

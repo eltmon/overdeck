@@ -23,9 +23,11 @@ import { Effect } from 'effect';
 // this backend transitively — import the read-only leaf instead so a terminal
 // backend computing pane tokens cannot close that cycle.
 import { getAgentState } from '../agents/agent-state-read.js';
-import { isAliveOnTmux, isIdle } from '../agents/liveness.js';
+import { evaluateTmuxSessionPanes, isIdle, type PaneRow } from '../agents/liveness.js';
+import { readProcessTreeSnapshot } from '../agents/runtime-pid-probe.js';
 import { shellQuoteArg } from '../shell-quote.js';
-import { createSession, killSession, listSessions, sendKeys, sessionExists } from '../tmux.js';
+import { createSession, killSession, listAllPaneRecords, sendKeys, sessionExists, type TmuxPaneRecord } from '../tmux.js';
+import { invalidateLiveAgentInventoryCache } from './inventory-cache.js';
 import { checkPrompt, toPaneRole, tokensFromLaunchMetadata } from './prompt-guard.js';
 import { registerTerminalBackend } from './registry.js';
 import {
@@ -82,6 +84,33 @@ function attempt<T>(operation: string, run: () => Promise<T>): Effect.Effect<T, 
   return Effect.tryPromise({ try: run, catch: (cause) => fail(operation, cause) });
 }
 
+/** tmux's answer when no server runs on the socket: no sessions, not a failure. */
+const NO_TMUX_SERVER = /no server running|error connecting to/;
+
+function isNoTmuxServer(error: unknown): boolean {
+  let current: unknown = error;
+  // TmuxError wraps the execFile error as `cause`.
+  for (let depth = 0; depth < 4 && current && typeof current === 'object'; depth += 1) {
+    const record = current as { code?: unknown; stderr?: unknown; cause?: unknown };
+    if (record.code === 'ENOENT') return true; // tmux is not installed: no sessions
+    const stderr = Buffer.isBuffer(record.stderr) ? record.stderr.toString('utf8') : record.stderr;
+    if (typeof stderr === 'string' && NO_TMUX_SERVER.test(stderr)) return true;
+    current = record.cause;
+  }
+  return false;
+}
+
+/**
+ * Every pane on the socket from one `list-panes -a`. No server (or no tmux
+ * binary) is an empty list, as `listSessions` reads it; any other failure
+ * throws, so the inventory is unreadable rather than empty (PAN-6441 NFR-1).
+ */
+async function readAllPaneRecords(): Promise<readonly TmuxPaneRecord[]> {
+  return Effect.runPromise(listAllPaneRecords().pipe(
+    Effect.catch((error) => (isNoTmuxServer(error) ? Effect.succeed([]) : Effect.fail(error))),
+  ));
+}
+
 export { toPaneRole };
 
 export class TmuxBackend implements TerminalBackend {
@@ -117,6 +146,7 @@ export class TmuxBackend implements TerminalBackend {
       // OVERDECK_HOME with a space must not split the launcher path.
       const command = spec.argv.map(shellQuoteArg).join(' ');
       await Effect.runPromise(createSession(sessionName, cwd, command, { env: { ...spec.env } }));
+      invalidateLiveAgentInventoryCache();
       return {
         backend: BACKEND,
         workspaceId: workspace.workspaceId,
@@ -179,26 +209,38 @@ export class TmuxBackend implements TerminalBackend {
    */
   list(): Effect.Effect<BackendResult<readonly BackendAgentSnapshot[]>, TerminalBackendError> {
     return attempt('list', async () => {
-      const sessions = await Effect.runPromise(listSessions());
+      // Two subprocesses for the whole socket (PAN-6441 FR-1). Panes are read
+      // BEFORE the process table: a pane created after the ps snapshot would
+      // have no process in it and read as a dead agent.
+      const paneRecords = await readAllPaneRecords();
+      if (paneRecords.length === 0) return [];
+      const processes = await readProcessTreeSnapshot();
+      const panesBySession = new Map<string, PaneRow[]>();
+      for (const record of paneRecords) {
+        const rows = panesBySession.get(record.sessionName);
+        const row = { pid: String(record.panePid), dead: record.paneDead };
+        if (rows) rows.push(row);
+        else panesBySession.set(record.sessionName, [row]);
+      }
       const snapshots: BackendAgentSnapshot[] = [];
-      for (const session of sessions) {
-        const verdict = await isAliveOnTmux(session.name);
-        // A failed ps/pgrep probe (`runtime-indeterminate`) is unknown, not
+      for (const [sessionName, panes] of panesBySession) {
+        const verdict = evaluateTmuxSessionPanes(sessionName, panes, processes);
+        // A failed ps snapshot (`runtime-indeterminate`) is unknown, not
         // exited: the inventory drops exited panes, and a live agent missing
         // from a readable inventory reads as a crash (#4109 review).
         const state: AgentState = verdict.alive
-          ? isIdle(session.name) ? 'idle' : 'working'
+          ? isIdle(sessionName) ? 'idle' : 'working'
           : verdict.reason === 'runtime-indeterminate'
             ? 'unknown'
             : 'exited';
-        const tokens = tmuxTargetTokens(session.name);
+        const tokens = tmuxTargetTokens(sessionName);
         snapshots.push({
           backend: BACKEND,
-          paneId: session.name,
+          paneId: sessionName,
           // PAN-3920: only an Overdeck session (agent state or managed name) names an agent.
-          ...(tokens.role || OVERDECK_SESSION_NAME.test(session.name) ? { agentId: session.name } : {}),
-          terminalId: session.name,
-          workspaceId: tokens.issue ? `agent-${tokens.issue.toLowerCase()}` : session.name,
+          ...(tokens.role || OVERDECK_SESSION_NAME.test(sessionName) ? { agentId: sessionName } : {}),
+          terminalId: sessionName,
+          workspaceId: tokens.issue ? `agent-${tokens.issue.toLowerCase()}` : sessionName,
           state,
           tokens,
         });
@@ -224,6 +266,7 @@ export class TmuxBackend implements TerminalBackend {
       const name = 'paneId' in ref ? ref.paneId : ref.workspaceId;
       if (await Effect.runPromise(sessionExists(name))) {
         await Effect.runPromise(killSession(name));
+        invalidateLiveAgentInventoryCache();
       }
       return { ok: true };
     });

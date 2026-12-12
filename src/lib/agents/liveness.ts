@@ -49,7 +49,9 @@ import {
   type TmuxSessionAnswer,
 } from './tmux-session-query.js';
 import {
+  findAgentRuntimePidInSnapshot,
   findAgentRuntimePidInSubtree,
+  type ProcessTreeSnapshot,
   type RuntimePidProbeResult,
 } from './runtime-pid-probe.js';
 
@@ -147,7 +149,7 @@ export function isLiveOnRecordEvidence(verdict: LivenessVerdict, recordStatus: s
   return recordStatus === 'starting' || recordStatus === 'running';
 }
 
-interface PaneRow {
+export interface PaneRow {
   pid: string;
   dead: boolean;
 }
@@ -333,6 +335,34 @@ export async function isAliveOnTmux(agentId: string, deps: LivenessAsyncDeps = {
   // A failed probe is not a confirmed death — remediators consult
   // isConfirmedDead, which treats this as "not dead".
   if (probeIndeterminate) return { alive: false, reason: 'runtime-indeterminate' };
+  return { alive: false, reason: 'runtime-missing' };
+}
+
+/**
+ * The same verdict as {@link isAliveOnTmux} for one session, judged from
+ * already-read data (PAN-6441 FR-1): the session's pane rows from one
+ * `list-panes -a` and one host-wide `ps` snapshot. The tmux adapter's `list()`
+ * uses it so a sweep costs two subprocesses whatever the session count. A
+ * `null` snapshot (ps failed) is indeterminate, never a death.
+ */
+export function evaluateTmuxSessionPanes(
+  agentId: string,
+  panes: readonly PaneRow[],
+  snapshot: ProcessTreeSnapshot | null,
+  readHarness: (id: string) => RuntimeName = readHarnessDefault,
+): LivenessVerdict {
+  if (panes.length === 0) return { alive: false, reason: 'no-session' };
+  const livePanes = panes.filter((pane) => !pane.dead);
+  if (livePanes.length === 0) return { alive: false, reason: 'pane-dead' };
+  if (snapshot === null) return INDETERMINATE;
+  const harness = readHarness(agentId);
+  let probeIndeterminate = false;
+  for (const pane of livePanes) {
+    const pid = findAgentRuntimePidInSnapshot(snapshot, pane.pid, harness);
+    if (typeof pid === 'number') return { alive: true, paneAlive: true, runtimePid: pid };
+    if (pid === 'indeterminate') probeIndeterminate = true;
+  }
+  if (probeIndeterminate) return INDETERMINATE;
   return { alive: false, reason: 'runtime-missing' };
 }
 
