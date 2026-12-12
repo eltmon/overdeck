@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6443",
   "created": "2026-12-12T08:53:28.016Z",
-  "updated": "2026-12-12T08:53:59.029Z",
+  "updated": "2026-12-12T08:54:06.700Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "contracts-cli-verbs-subpath.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T08:53:59.028Z"
+    },
+    "telemetry-process-mode-leaf": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T08:54:06.700Z"
     }
   }
 }
