@@ -71,6 +71,24 @@ interface RawListedIssueNode {
   labels?: { nodes?: Array<{ name?: string | null }> | null } | null;
 }
 
+/** PAN-6442: one request for an issue with its state, assignee and labels inlined (as listIssues does). */
+const GET_ISSUE_QUERY = `query GetIssue($id: String!) {
+  issue(id: $id) {
+    id identifier title description url priority dueDate createdAt updatedAt
+    state { type } assignee { name } labels { nodes { name } }
+  }
+}`;
+
+/** PAN-6442: just the issue's state, for callers that only ask whether it is closed. */
+const GET_ISSUE_STATE_QUERY = `query GetIssueState($id: String!) {
+  issue(id: $id) { identifier state { type } }
+}`;
+
+/** Linear's issue(id) accepts both UUIDs and identifiers ("MIN-852"). */
+function isLinearIssueId(id: string): boolean {
+  return UUID_RE.test(id) || /^([A-Z]+)-(\d+)$/i.test(id);
+}
+
 interface RawListIssuesResponse {
   issues?: {
     nodes?: RawListedIssueNode[];
@@ -157,20 +175,16 @@ export class LinearTracker implements IssueTracker {
   ): Effect.Effect<Issue, IssueNotFoundError | LinearApiError> {
     const self = this;
     return linearCall('getIssue', async () => {
-      // Linear's issue(id) accepts both UUIDs and identifiers ("MIN-852") and
-      // returns a full Issue with lazy relations. The identifier form used to
-      // go through searchIssues, whose IssueSearchResult nodes lack the
-      // labels() relation — normalizeIssue then threw, and the catchTag below
-      // masked it as IssueNotFoundError for EVERY identifier lookup, open or
-      // closed (PAN-3337).
-      if (UUID_RE.test(id) || /^([A-Z]+)-(\d+)$/i.test(id)) {
-        const issue = await self.client.issue(id);
-        if (issue) {
-          return await self.normalizeIssue(issue);
-        }
-      }
-
-      return null;
+      // Linear's issue(id) accepts both UUIDs and identifiers ("MIN-852"); the
+      // identifier form never goes through searchIssues (PAN-3337). PAN-6442:
+      // one raw request with state, assignee and labels inlined, where the SDK
+      // object cost one request plus one per lazy relation.
+      if (!isLinearIssueId(id)) return null;
+      const response = await self.client.client.rawRequest<{ issue?: RawListedIssueNode | null }, { id: string }>(
+        GET_ISSUE_QUERY,
+        { id },
+      );
+      return response.data?.issue ? self.normalizeListedIssue(response.data.issue) : null;
     }).pipe(
       Effect.flatMap((issue) =>
         issue
@@ -183,6 +197,31 @@ export class LinearTracker implements IssueTracker {
       // case but allow the typed LinearApiError to escape in other situations.
       Effect.catchTag('LinearApiError', () =>
         Effect.fail(new IssueNotFoundError({ id, tracker: 'linear' })),
+      ),
+    );
+  }
+
+  /**
+   * PAN-6442: only the issue's ref and mapped state, in one request. Linear-only
+   * (not on IssueTracker); callers that only need closed/open use it.
+   */
+  getIssueState(
+    id: string,
+  ): Effect.Effect<{ ref: string; state: IssueState }, IssueNotFoundError | LinearApiError> {
+    const self = this;
+    return linearCall('getIssueState', async () => {
+      if (!isLinearIssueId(id)) return null;
+      const response = await self.client.client.rawRequest<
+        { issue?: { identifier: string; state?: { type?: string | null } | null } | null },
+        { id: string }
+      >(GET_ISSUE_STATE_QUERY, { id });
+      const node = response.data?.issue;
+      return node ? { ref: node.identifier, state: self.mapState(node.state?.type ?? 'backlog') } : null;
+    }).pipe(
+      Effect.flatMap((result) =>
+        result
+          ? Effect.succeed(result)
+          : Effect.fail(new IssueNotFoundError({ id, tracker: 'linear' })),
       ),
     );
   }

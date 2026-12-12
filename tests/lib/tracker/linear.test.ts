@@ -32,6 +32,25 @@ function wrap<T extends object>(t: T): any {
   });
 }
 
+/**
+ * PAN-6442: getIssue is one raw GraphQL request with state, assignee and labels
+ * inlined; answer it with `issue` (null for a missing issue).
+ */
+function answerGetIssue(mockClient: any, issue: Record<string, unknown> | null): ReturnType<typeof vi.fn> {
+  const rawRequest = vi.fn().mockResolvedValue({ data: { issue } });
+  mockClient.client = { rawRequest };
+  return rawRequest;
+}
+
+function issueNode(overrides: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: 'issue-uuid', identifier: 'MIN-1', title: 'Test', description: '', url: 'https://linear.app',
+    priority: 3, dueDate: null, createdAt: '2024-01-01T00:00:00.000Z', updatedAt: '2024-01-02T00:00:00.000Z',
+    state: { type: 'backlog' }, assignee: null, labels: { nodes: [] },
+    ...overrides,
+  };
+}
+
 // Mock the Linear SDK
 vi.mock('@linear/sdk', () => ({
   LinearClient: vi.fn().mockImplementation(function () { return {
@@ -177,23 +196,10 @@ describe('LinearTracker', () => {
       const { LinearClient } = await import('@linear/sdk');
       const mockClient = new LinearClient({ apiKey: 'test' });
 
-      const mockState = { type: 'backlog' };
-      const mockIssue = {
-        id: '550e8400-e29b-41d4-a716-446655440000',
-        identifier: 'MIN-42',
-        title: 'Test Issue',
-        description: 'Description',
-        url: 'https://linear.app/issue/MIN-42',
-        priority: 3,
-        dueDate: null,
-        createdAt: new Date('2024-01-01'),
-        updatedAt: new Date('2024-01-02'),
-        state: Promise.resolve(mockState),
-        assignee: Promise.resolve(null),
-        labels: () => Promise.resolve({ nodes: [] }),
-      };
-
-      (mockClient.issue as any).mockResolvedValue(mockIssue);
+      answerGetIssue(mockClient, issueNode({
+        id: '550e8400-e29b-41d4-a716-446655440000', identifier: 'MIN-42', title: 'Test Issue',
+        description: 'Description', url: 'https://linear.app/issue/MIN-42', state: { type: 'backlog' },
+      }));
 
       const tracker: any = wrap(new LinearTracker('test-api-key'));
       (tracker as any).client = mockClient;
@@ -208,33 +214,20 @@ describe('LinearTracker', () => {
       const { LinearClient } = await import('@linear/sdk');
       const mockClient = new LinearClient({ apiKey: 'test' });
 
-      const mockState = { type: 'completed' };
-      const mockIssue = {
-        id: 'issue-uuid',
-        identifier: 'MIN-630',
-        title: 'Issue by Identifier',
-        description: '',
-        url: 'https://linear.app/issue/MIN-630',
-        priority: 1,
-        dueDate: null,
-        createdAt: new Date('2024-01-01'),
-        updatedAt: new Date('2024-01-02'),
-        state: Promise.resolve(mockState),
-        assignee: Promise.resolve(null),
-        labels: () => Promise.resolve({ nodes: [] }),
-      };
-
-      (mockClient.issue as any).mockResolvedValue(mockIssue);
+      const rawRequest = answerGetIssue(mockClient, issueNode({
+        identifier: 'MIN-630', title: 'Issue by Identifier', url: 'https://linear.app/issue/MIN-630',
+        priority: 1, state: { type: 'completed' },
+      }));
 
       const tracker: any = wrap(new LinearTracker('test-api-key'));
       (tracker as any).client = mockClient;
 
       const issue = await tracker.getIssue('MIN-630');
 
-      // Identifiers resolve through client.issue(id), not searchIssues — the
-      // search result nodes lack the labels() relation normalizeIssue needs
-      // (PAN-3337).
-      expect(mockClient.issue).toHaveBeenCalledWith('MIN-630');
+      // Identifiers resolve through issue(id), not searchIssues (PAN-3337);
+      // PAN-6442: in one raw request.
+      expect(rawRequest).toHaveBeenCalledTimes(1);
+      expect(rawRequest).toHaveBeenCalledWith(expect.any(String), { id: 'MIN-630' });
       expect(mockClient.searchIssues).not.toHaveBeenCalled();
       expect(issue.ref).toBe('MIN-630');
       expect(issue.state).toBe('closed');
@@ -244,7 +237,7 @@ describe('LinearTracker', () => {
       const { LinearClient } = await import('@linear/sdk');
       const mockClient = new LinearClient({ apiKey: 'test' });
 
-      (mockClient.issue as any).mockResolvedValue(null);
+      answerGetIssue(mockClient, null);
 
       const tracker: any = wrap(new LinearTracker('test-api-key'));
       (tracker as any).client = mockClient;
@@ -360,23 +353,7 @@ describe('LinearTracker', () => {
       const mockClient = new LinearClient({ apiKey: 'test' });
 
       // Mock getIssue dependency
-      const mockState = { type: 'started' };
-      const mockIssue = {
-        id: 'issue-uuid',
-        identifier: 'MIN-42',
-        title: 'Test',
-        description: '',
-        url: 'https://linear.app/issue/MIN-42',
-        priority: 3,
-        dueDate: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        state: Promise.resolve(mockState),
-        assignee: Promise.resolve(null),
-        labels: () => Promise.resolve({ nodes: [] }),
-      };
-
-      (mockClient.issue as any).mockResolvedValue(mockIssue);
+      answerGetIssue(mockClient, issueNode({ identifier: 'MIN-42', url: 'https://linear.app/issue/MIN-42', state: { type: 'started' } }));
       (mockClient.createAttachment as any).mockResolvedValue({ success: true });
 
       const tracker: any = wrap(new LinearTracker('test-api-key'));
@@ -412,22 +389,7 @@ describe('LinearTracker', () => {
       ];
 
       for (const test of stateTests) {
-        const mockIssue = {
-          id: 'test-id',
-          identifier: 'MIN-1',
-          title: 'Test',
-          description: '',
-          url: 'https://linear.app',
-          priority: 3,
-          dueDate: null,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-          state: Promise.resolve({ type: test.type }),
-          assignee: Promise.resolve(null),
-          labels: () => Promise.resolve({ nodes: [] }),
-        };
-
-        (mockClient.issue as any).mockResolvedValue(mockIssue);
+        answerGetIssue(mockClient, issueNode({ id: 'test-id', state: { type: test.type } }));
 
         const tracker: any = wrap(new LinearTracker('test-api-key'));
         (tracker as any).client = mockClient;
