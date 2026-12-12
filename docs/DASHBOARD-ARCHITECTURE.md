@@ -4014,12 +4014,28 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   single-flight. Both the batch door and the server's single-issue door read
   it, so no route spawns `git` per issue.
 - **Health specialist lifecycles in the background.** `specialistLifecycles`
-  (`services/system-health-service.ts`) answers synchronously from the last
+  (`services/system-health-specialists.ts`) answers synchronously from the last
   completed read and starts at most one background refresh through the batch
-  door with git disabled, for live review/test/uat panes only. Specialist
-  panes count as warm until the first read completes. A collection still
-  running after 5 s logs `[system-health] collection still running after
-  5000ms: …` with each phase's duration or `pending`.
+  door with git disabled, for live review/test/uat panes only. The read gets
+  the collection's panes, so it never re-reads the inventory. Specialist
+  panes count as warm until the first read completes. A read still running
+  after 60 s is abandoned and the next collection starts a new one; a
+  generation counter drops the abandoned read's late result. A collection
+  still running after 5 s logs `[system-health] collection still running
+  after 5000ms: …` with each phase's duration or `pending`.
+- **Bounded health phases (PAN-6177).** `boundCollectionPhase`
+  (`services/system-health-phases.ts`) settles a phase that has not finished
+  in 10 s with a fallback: every host signal unavailable (host sampling is
+  single-flight), the last completed agent inventory at most 2 minutes old
+  or an unknown work-agent count, the last runtime census or no memory
+  attribution, and `[]`/`null` for docker and deploy. The sample stays
+  valid, so a hung phase cannot hold the gate in `measuring`. The sampler
+  cuts a whole collection off at 20 s (`collectTimeoutMs`) as an invalid
+  sample, and publishes transitions without blocking the next collection.
+  Signals the newest collection could not measure are `null` in the
+  compatibility admission at once, whatever the hysteresis state, so the
+  spawn guardrail refuses with 503. Timeouts on the leaf reads (tmux, `ps`,
+  inotify) are [#6476](https://github.com/eltmon/overdeck/issues/6476).
 - **Metrics stuck set is single-flight.** `getStuckIssueIdsCached`
   (`routes/metrics.ts`) shares one in-flight computation across concurrent
   requests and dates its 5 s cache from when the reads settle.
@@ -4046,7 +4062,8 @@ the change (verify `buildCommit` first), never in CI:
    then poll `curl -s --max-time 30 localhost:3011/api/system/health | jq -r .state`
    every 5 s. Target: not `measuring` within 60 s of the restart. If it misses,
    read the `[system-health] collection still running …` / `slow collection …`
-   lines in `~/.overdeck/logs/dashboard.log`; they name the slow phase.
+   lines in `~/.overdeck/logs/dashboard.log`; they name the slow phase. If it
+   misses, a `phase did not finish` line names the phase that fell back.
 2. **Loop delay and spawn counts.** After 5 minutes of uptime, run
    `curl -s --max-time 30 localhost:3011/api/metrics/summary | jq .eventLoop`
    three times, 60 s apart. Target: `p99` under 200 ms. Record `childSpawns`;
