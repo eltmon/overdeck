@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6437",
   "created": "2026-12-12T10:51:45.070Z",
-  "updated": "2026-12-12T10:51:45.070Z",
+  "updated": "2026-12-12T10:54:45.622Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "emb-chunk-counter-v4": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6437",
-      "claimedAt": "2026-12-12T10:51:45.070Z"
+      "claimedAt": "2026-12-12T10:51:45.070Z",
+      "doneAt": "2026-12-12T10:54:45.622Z"
+    },
+    "emb-chunk-counter-v4.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T10:54:45.622Z"
+    },
+    "emb-chunk-counter-v4.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T10:54:45.622Z"
+    },
+    "emb-chunk-counter-v4.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T10:54:45.622Z"
+    },
+    "emb-chunk-counter-v4.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T10:54:45.622Z"
     }
   }
 }
