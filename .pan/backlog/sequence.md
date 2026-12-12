@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T05:36:32Z · model: claude-opus-5-5 · open: 821_
+_Last sequenced: 2026-12-12T06:37:02Z · model: claude-opus-5-5 · open: 822_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -45,6 +45,7 @@ _Last sequenced: 2026-12-12T05:36:32Z · model: claude-opus-5-5 · open: 821_
 | 14 | PAN-5994 | S | high | ok |  |  | Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head. |
 | 14 | PAN-6006 | M | high | ok |  |  | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
 | 14 | PAN-6135 | M | high | ok |  |  | Retried polyrepo workspace creation skips root .gitignore/dev; planning then leaves an empty root git repo that blocks start and pan done. |
+| 14 | PAN-6455 | S | high | ok |  | PAN-6448 | After PAN-6448, a head timing out on 'slots' starts an 11 GiB run unadmitted; treat memoryBlockedSince as a memory timeout. |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
@@ -989,6 +990,10 @@ Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and
 
 New pipeline bug for polyrepo projects (seen on MIN-1211): a half-made workspace is not completed on retry and planning completion leaves a zero-commit root repo, so the work agent cannot start or finish; a manual workaround exists, so it ranks high rather than critical.
 
+### PAN-6455 (rank 14)
+
+New issue found while implementing PAN-6448: once waiters can pass a hopeless head, that head can time out with 'slots' as its last wait reason and then run an oversized gate with no admission, which is the memory blowout admission exists to prevent; the fix is small and concrete (honor memoryBlockedSince in memoryTimeoutOf), so it ranks with the high-value S-sized substrate fixes and follows PAN-6448.
+
 ### PAN-4547 (rank 15)
 
 Operator decision 2026-10-04 after the Flywheel closed 19 deployed issues by hand. With false DoD refusals fixed by PAN-4543, auto close-out only needs a patrol on the existing verify-on-main path and live settings. High because unclosed issues distort every pipeline view.
@@ -1145,10 +1150,6 @@ New substrate-improvement issue on the central event bus: positional issue delta
 
 New follow-up to in-pipeline PAN-5369 from the same main-thread CPU profile: about 40 call sites, several on poll paths, each pay (projects+1) synchronous realpath calls, so it is the next-largest cause of a frozen dashboard after the orphan scan. Small, verified in code, with a mechanical acceptance test, so it ranks directly after PAN-5369.
 
-### PAN-5899 (rank 18)
-
-New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the /trigger route still refuses a follow-up PR that the request route accepts, so it ranks just behind PAN-5868 in the high tier despite its stated Low priority; each fix is small with named tests.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1156,10 +1157,10 @@ New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T05:36:32Z",
+  "generatedAt": "2026-12-12T06:37:02Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 821,
+  "openCount": 822,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1678,6 +1679,21 @@ New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the
       "dependsOn": [],
       "why": "Retried polyrepo workspace creation skips root .gitignore/dev; planning then leaves an empty root git repo that blocks start and pan done.",
       "rationale": "New pipeline bug for polyrepo projects (seen on MIN-1211): a half-made workspace is not completed on retry and planning completion leaves a zero-commit root repo, so the work agent cannot start or finish; a manual workaround exists, so it ranks high rather than critical.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6455",
+      "rank": 14,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6448"
+      ],
+      "why": "After PAN-6448, a head timing out on 'slots' starts an 11 GiB run unadmitted; treat memoryBlockedSince as a memory timeout.",
+      "rationale": "New issue found while implementing PAN-6448: once waiters can pass a hopeless head, that head can time out with 'slots' as its last wait reason and then run an oversized gate with no admission, which is the memory blowout admission exists to prevent; the fix is small and concrete (honor memoryBlockedSince in memoryTimeoutOf), so it ranks with the high-value S-sized substrate fixes and follows PAN-6448.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12267,6 +12283,13 @@ New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the
       "confidence": 0.4
     },
     {
+      "from": "PAN-5312",
+      "to": "PAN-6455",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
       "from": "PAN-5435",
       "to": "PAN-5436",
       "type": "informs",
@@ -13056,6 +13079,13 @@ New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6448",
+      "to": "PAN-6455",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-6449",
