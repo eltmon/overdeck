@@ -4088,6 +4088,66 @@ gates the PR.
 4. A Changes-path caller still above 10 a minute gets a follow-up issue that
    names it.
 
+## Main-thread load, part 4 (PAN-6440)
+
+The dashboard server still blocked its event loop with synchronous file reads
+and child processes on hot paths: `projects.yaml` stat calls inside per-issue
+loops, a sync scan of every agent `state.json` every 10 s, 512 KB transcript
+tail parses every 5 s, sync backlog reads per request, a full sequencer
+transcript re-read per poll, duplicate 2 s pollers per open tab, and
+`execFileSync` at conversation stop. `GET /api/agents` also ran one SQL query
+per agent. PRD: `.pan/drafts/pan-6440.md`.
+
+- **Projects lookups** (`src/lib/projects-lookup-cache.ts`):
+  `loadProjectsConfigSync()` skips its `existsSync` + `statSync` for 2 s after
+  a check (`PROJECTS_STAT_TTL_MS`; 0 under Vitest unless a test opts in with
+  `_setProjectsStatTtlForTests`), and `invalidateProjectsConfigCache()` resets
+  the window. `resolveProjectFromIssueSync()` does one lookup in a prefix index
+  built once per parsed `projects` object (old precedence kept: first project
+  in file order wins), and takes an optional config snapshot, which
+  `GET /api/issues` passes so the whole issue loop reads one config.
+- **Agent states**: `listAgentStatesAsync()` re-lists `~/.overdeck/agents/`
+  only when the directory's mtime changes, reuses each parsed `state.json`
+  while its `(mtimeMs, size)` holds, reads at most 16 files at a time and
+  returns shallow copies (nested objects are shared; never mutate them).
+  `listRunningAgents()` now reads through it instead of the sync scan.
+- **`GET /api/agents`**: reads states through `listAgentStatesAsync()`, builds
+  rows at most 8 at a time, then reads run costs with one `readAgentRunCosts()`
+  call over the visible rows only. Concurrent cold-cache requests share one
+  build (`agentsCache.inFlight`); a build that `invalidateAgentsCache()`
+  superseded never writes the cache.
+- **Pending-input scans**: `scanPendingInputs()` stats the transcript
+  asynchronously and returns a cached result while its `(size, mtimeMs)` holds
+  (`src/lib/pending-inputs-cache.ts`, 512-entry LRU, structured clones). A
+  failed read is never cached.
+- **Needs-You**: `buildNeedsYou()` and the push service share one
+  pending-input conversation read (`readConversationsPendingInputShared()` in
+  `services/needs-you-feed.ts`): one read in flight, a success reused 5 s, a
+  failure never reused and passed on with its status. `wakeNeedsYouPush()`
+  drops the shared read before it scans. The feed also had a bug: it kept a
+  read only when `status === 200`, but a successful `ConversationReadResult`
+  has no status, so `conversations` was always empty. The Needs-You counts
+  (`GET /api/needs-you`, `GET /api/machines/needs-you`, the link heartbeat
+  hash and the live-activity count) now include waiting conversations.
+- **Backlog**: `buildClassifyLookups()` is async and reads disk up front (the
+  main specs dir, `workspaces/`, then workspace spec dirs 8 at a time for the
+  `candidateIssues`, or every `feature-*` workspace when none are given; the
+  issue-state route passes its one issue). The routes read `sequence.md`
+  through a cache keyed by `(mtimeMs, size)` that keeps absent and invalid
+  apart; the POST routes parse their own copy and drop the cache entry after
+  writing. `GET /api/backlog/sequencer-status` caches the manifest total and
+  tails the sequencer transcript: each poll reads only appended bytes, and a
+  new path, replaced file (dev/ino) or truncation starts the count over.
+- **Conversation pollers**: every stream for one parent transcript shares one
+  subagent poller and one background-task poller, keyed by `sessionFile`
+  (see `docs/CONVERSATION-SUBAGENTS.md` and
+  `docs/CONVERSATION-BACKGROUND-TASKS.md`).
+- **Conversation stop**: `stopConversationRuntime()` finds the managed tmux
+  server PID with `findManagedServerPidAsync()` (`src/lib/tmux-server-pid.ts`):
+  an async `systemctl` MainPID on Linux, else the lowest PID in the process
+  table whose args contain `tmux -L <socket>`. The sync
+  `findManagedServerPid()` stays for CLI callers.
+
 ## Work dock (PAN-5289)
 
 The work dock is the right column of the Stage: `.stage` is a row of
