@@ -505,6 +505,11 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `Effect.acquireRelease`). Background work that must react to transcript growth (Session Vault
   auto-settle, PAN-4307) needs its own poller; ended conversations never stream and load over
   HTTP `/messages`.
+- **The first subagent listing after a restart is a cold full read** — `sharedHumanInputScanner`
+  (`conversation/subagents.ts`) starts empty in each server process, so the first
+  `listSubagentSummaries` for a transcript reads every subagent transcript from byte 0 on the
+  main thread (3.29 GB for conversation 4130). `streamClaudeTranscript` does not await it
+  (PAN-6467); anything else that awaits a first listing inherits the stall.
 - **Vault git `casRefs` publishes every untracked object in the clone** — `casRefsSerialized`
   (`src/lib/vault/store/git.ts`) runs `git add -A -- .`, so objects left untracked by an
   earlier failed settle ride along with the next successful ref write. Anything that must
