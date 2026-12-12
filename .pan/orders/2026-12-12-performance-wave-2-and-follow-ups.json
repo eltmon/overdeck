@@ -3,10 +3,10 @@
   "name": "Performance wave 2 and follow-ups",
   "status": "draft",
   "settings": {
-    "laneAConcurrency": 1,
+    "laneAConcurrency": 2,
     "posture": "open"
   },
   "items": [],
   "createdAt": "2026-12-12T22:46:15.905Z",
-  "updatedAt": "2026-12-12T22:46:15.905Z"
+  "updatedAt": "2026-12-12T22:47:02.310Z"
 }
