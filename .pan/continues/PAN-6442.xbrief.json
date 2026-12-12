@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6442",
   "created": "2026-12-12T16:03:41.096Z",
-  "updated": "2026-12-12T16:55:34.482Z",
+  "updated": "2026-12-12T16:58:27.740Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -326,9 +326,22 @@
       "doneAt": "2026-12-12T16:55:30.239Z"
     },
     "pr-branch-probe-short-circuit": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6442",
-      "claimedAt": "2026-12-12T16:55:34.481Z"
+      "claimedAt": "2026-12-12T16:55:34.481Z",
+      "doneAt": "2026-12-12T16:58:27.739Z"
+    },
+    "pr-branch-probe-short-circuit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:58:27.739Z"
+    },
+    "pr-branch-probe-short-circuit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:58:27.739Z"
+    },
+    "pr-branch-probe-short-circuit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:58:27.739Z"
     }
   }
 }
