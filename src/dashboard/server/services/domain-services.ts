@@ -52,20 +52,21 @@ export class EventStoreService extends Context.Service<
   EventStoreServiceShape
 >()('overdeck/dashboard/EventStoreService') {}
 
-/** Map a domain event to a detailed activity log entry. Returns null for uninteresting events. */
-function shouldRefreshSessionContext(type: string): boolean {
-  return type === 'issues.snapshot' || type === 'issues.delta' ||
-    type.startsWith('agent.') ||
-    type.startsWith('review.') ||
-    type.startsWith('pipeline.') ||
-    type.startsWith('planning.') ||
-    type.startsWith('plan.') ||
-    type.startsWith('workspace.') ||
-    type.startsWith('issue.') ||
-    type.startsWith('memory.') ||
-    type.startsWith('cost.') ||
-    type.startsWith('merge.') ||
-    type.startsWith('system.health_');
+/** PAN-6439: events that can change what the live briefing renders (agents' served status, pane liveness, workspace statuses). */
+export const SESSION_CONTEXT_REFRESH_EVENTS: ReadonlySet<string> = new Set([
+  'agent.created',
+  'agent.started',
+  'agent.stopped',
+  'agent.status_changed',
+  'agent.heartbeat_dead',
+  'planning.started',
+  'backend_pane.changed',
+  'backend_pane.removed',
+  'memory.status_updated',
+]);
+
+export function shouldRefreshSessionContext(type: string): boolean {
+  return SESSION_CONTEXT_REFRESH_EVENTS.has(type);
 }
 
 /**
@@ -88,6 +89,7 @@ export function checkpointCaptureTarget(
   return workspace;
 }
 
+/** Map a domain event to a detailed activity log entry. Returns null for uninteresting events. */
 export function mapDomainEventToDetailed(event: StoredEvent): {
   source: string;
   level: 'info' | 'warn' | 'error' | 'success';
