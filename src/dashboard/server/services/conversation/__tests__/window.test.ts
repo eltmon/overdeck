@@ -124,6 +124,21 @@ describe('selectNewest (PAN-6469)', () => {
     const page = selectPageBefore(input, before!, 5);
     expect(page.messages.map((m) => m.id)).toEqual(['m10', 'm11', 'm12', 'm13', 'm14']);
   });
+
+  it('selectNewest.ac4: excludes an older open tool call that selectInitialWindow would pin, and marks a bounded history', () => {
+    const input = alternating(300);
+    const openTool = tool(1, { result: undefined });
+    const workLog = input.workLog.map((w) => (w.id === 't1' ? openTool : w));
+
+    const newest = selectNewest({ messages: input.messages, workLog }, 5);
+    expect(newest.workLog.some((w) => w.id === 't1')).toBe(false);
+
+    const initial = selectInitialWindow({ messages: input.messages, workLog }, undefined, { maxRows: 5, maxBytes: Number.MAX_SAFE_INTEGER });
+    expect(initial.workLog.some((w) => w.id === 't1')).toBe(true);
+
+    const bounded = selectNewest({ messages: input.messages, workLog, historyStartOffset: 1000 }, 5);
+    expect(bounded.window).toMatchObject({ hasOlder: true, bounded: true });
+  });
 });
 
 describe('selectInitialWindow (PAN-4558)', () => {

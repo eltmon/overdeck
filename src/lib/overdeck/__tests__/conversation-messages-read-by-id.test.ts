@@ -3,11 +3,13 @@
  * conversation as its stored name, and a stored name that happens to be
  * all-digits still wins over another row's rowid.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { decodeTimelineCursor } from '@overdeck/contracts';
+import { Effect } from 'effect';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-6469-messages-read-by-id-'));
@@ -130,5 +132,24 @@ describe('getConversationMessagesRead latest mode (PAN-6469 messages-route-lates
     const read = await getConversationMessagesRead(String(conv.id), deps, undefined, { mode: 'window' });
     const body = read.body as { messages: unknown[] };
     expect(body.messages).toHaveLength(20);
+  });
+
+  it('ac4: the route rejects an undecodable cursor with HTTP 400, and conversation-reads.ts stays at or under 1000 lines', async () => {
+    const { conversationsRouteLayer } = await import('../../../dashboard/server/routes/conversations.js');
+    const request = HttpServerRequest.fromWeb(new Request('http://localhost/api/conversations/whatever/messages?before=not-a-cursor', {
+      method: 'GET',
+      headers: { Origin: 'http://localhost:3011' },
+    }));
+    const response = await Effect.runPromise(Effect.scoped(
+      Effect.flatMap(HttpRouter.toHttpEffect(conversationsRouteLayer), (app) =>
+        Effect.provideService(app, HttpServerRequest.HttpServerRequest, request)),
+    ) as unknown as Effect.Effect<{ status: number; body: { body: Uint8Array } | null }>);
+    expect(response.status).toBe(400);
+    const json = JSON.parse(new TextDecoder().decode(response.body!.body)) as Record<string, unknown>;
+    expect(json).toEqual({ error: 'Invalid cursor' });
+
+    const conversationReadsPath = join(import.meta.dirname, '..', 'conversation-reads.ts');
+    const lineCount = readFileSync(conversationReadsPath, 'utf8').split('\n').length;
+    expect(lineCount).toBeLessThanOrEqual(1000);
   });
 });
