@@ -28,6 +28,7 @@ import { CONVERSATION_STARTED_BY_BACKFILL_SQL } from './conversation-started-by.
 import { toCostArchiveEvent } from './cost-archive-event.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
 import { ensureCostSessionRollup } from './cost-session-rollup.js';
+import { OVERDECK_PERFORMANCE_INDEX_DDL } from './performance-indexes.js';
 import { archiveKey, loadCostArchiveKeys } from './cost-archive-keys.js';
 import { getOverdeckDatabasePath, OVERDECK_MIGRATION_PATH } from './paths.js';
 
@@ -122,6 +123,8 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `review_run_records` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `issue_id` text NOT NULL, `run_id` text NOT NULL, `kind` text NOT NULL, `mode` text, `anchor` text, `verdict` text, `unproven` text, `source` text NOT NULL, `recorded_at` integer NOT NULL)');
   runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `review_run_records_issue_idx` ON `review_run_records` (`issue_id`, `id`)');
   ensureWorkspaceTablesSync(db);
+  // PAN-6436: hot-query indexes (conversations, workspaces, events, event_idempotency).
+  for (const ddl of OVERDECK_PERFORMANCE_INDEX_DDL) runSchemaTopUp(db, ddl);
   // PAN-1577: explicit project assignment override for moving a conversation
   // between projects without relying on cwd-derived grouping.
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `project_key` text');
