@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6439",
   "created": "2026-12-12T13:13:25.695Z",
-  "updated": "2026-12-12T14:39:08.501Z",
+  "updated": "2026-12-12T14:41:18.202Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -358,9 +358,22 @@
       "doneAt": "2026-12-12T14:39:00.661Z"
     },
     "docs-and-changelog": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6439",
-      "claimedAt": "2026-12-12T14:39:08.501Z"
+      "claimedAt": "2026-12-12T14:39:08.501Z",
+      "doneAt": "2026-12-12T14:41:18.202Z"
+    },
+    "docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:41:18.202Z"
+    },
+    "docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:41:18.202Z"
+    },
+    "docs-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:41:18.202Z"
     }
   },
   "agentModel": "claude-opus-5-5"
