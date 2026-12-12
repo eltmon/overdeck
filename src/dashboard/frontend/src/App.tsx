@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Toaster, toast } from 'sonner';
 import { capture, capturePageview } from './lib/telemetry';
 import { useVisualViewportVars } from './lib/visualViewport';
@@ -26,20 +26,14 @@ import { LeftColumn } from './components/frame/LeftColumn';
 import { useCodexAutoRetry } from './hooks/useCodexAutoRetry';
 import { CostWarningStyles } from './components/shared/costWarning';
 import { Issue } from './types';
-import { useDashboardStore, selectDashboardLifecycle } from './lib/store';
-import { useConnectionState } from './lib/connectionState';
+import { useDashboardStore } from './lib/store';
 import { usePanesStore } from './lib/panesStore';
 import { fetchExperimentalFeaturesEnabled, isExperimentalTab } from './lib/experimentalFeatures';
 import type { ViewMode as ConversationViewMode } from './components/chat/ConversationPanel';
 import {
   conversationHitNeedsLocator,
   describeConversationHitOpenFailure,
-  fetchBackendHealth,
-  fetchCliproxyStatus,
   fetchConversationMessageLocator,
-  fetchTrackerStatus,
-  getCachedSupervisorUrl,
-  restartCliproxy,
 } from './App/api';
 import {
   buildConversationUrl,
@@ -70,7 +64,6 @@ import {
   StandalonePaneRoute,
   StandaloneTerminalRoute,
   TasksViewerHost,
-  UpdateDialog,
   XBriefViewerHost,
 } from './App/LazyHosts';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
@@ -81,7 +74,8 @@ import { UiCommandsHost } from './components/open/UiCommandsHost';
 import { OpenPathHost } from './components/open/OpenPathHost';
 import { ConversationLinkOpenerProvider } from './components/chat/ConversationLinkOpener';
 import { useUiMode } from './lib/simple/uiMode';
-import { AppLiveStoreHost, countRunningAgents } from './App/AppLiveStoreHost';
+import { AppLiveStoreHost } from './App/AppLiveStoreHost';
+import { BackendHealthPoller, UpdateDialogHost } from './App/AppHealthHosts';
 import { PaneWindowInbox } from './components/Stage/paneWindows/PaneWindowInbox';
 
 export {
@@ -306,58 +300,12 @@ function DesktopApp() {
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [paletteInitialScope, setPaletteInitialScope] = useState<'all' | 'conversations'>('all');
   const [pendingConversationTarget, setPendingConversationTarget] = useState<PendingConversationTarget | null>(null);
-  const [trackerBannerDismissed, setTrackerBannerDismissed] = useState(false);
 
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
   const drawerOpen = drawerIssueId !== null;
   const openIssue = useDashboardStore((state) => state.openIssue);
   const openIssueFromRoute = useDashboardStore((state) => state.openIssueFromRoute);
 
-  // Dashboard lifecycle state from event store (restart events)
-  const dashboardLifecycle = useDashboardStore(selectDashboardLifecycle);
-
-  // Backend health check — poll every 5s so we catch outages quickly
-  const { isError: backendDown, failureCount: backendFailureCount, dataUpdatedAt, errorUpdatedAt } = useQuery({
-    queryKey: ['backend-health'],
-    queryFn: fetchBackendHealth,
-    refetchInterval: 5000,
-    refetchIntervalInBackground: true,
-    retry: 1, // one retry before marking as error
-    retryDelay: 1000,
-    staleTime: 0,
-  });
-  // Feed the connection store (PAN-4279) on every poll: 2 failed polls ⇒
-  // unreachable, one success ⇒ reachable, so a single hiccup never latches it.
-  const backendUnreachable = backendDown && backendFailureCount >= 2;
-  useEffect(() => {
-    useConnectionState.getState().setServerReachable(!backendUnreachable);
-  }, [backendUnreachable, dataUpdatedAt, errorUpdatedAt]);
-  useEffect(() => {
-    useConnectionState.getState().setRestarting(dashboardLifecycle.active);
-  }, [dashboardLifecycle.active]);
-
-  // Check tracker status for missing API keys
-  const { data: trackerStatus } = useQuery({
-    queryKey: ['tracker-status'],
-    queryFn: fetchTrackerStatus,
-    refetchInterval: 60000,
-    retry: false,
-  });
-
-  const missingKeyTrackers = trackerStatus?.configured.filter(t => !t.hasKey) || [];
-
-  // CLIProxy health check — poll every 10s
-  const { data: cliproxyStatus } = useQuery({
-    queryKey: ['cliproxy-status'],
-    queryFn: fetchCliproxyStatus,
-    refetchInterval: 10_000,
-    refetchIntervalInBackground: true,
-    retry: 1,
-    retryDelay: 1000,
-    staleTime: 0,
-  });
-
-  const showCliproxyBanner = cliproxyStatus && !cliproxyStatus.running;
   // `data` is undefined while the settings query is loading (or errored) and
   // a boolean once it settles — fetchExperimentalFeaturesEnabled always returns
   // true/false. We must NOT default to false: doing so makes the redirect
@@ -370,68 +318,6 @@ function DesktopApp() {
     staleTime: 30_000,
   });
   const experimentalFeaturesKnown = experimentalFeaturesEnabled === true || experimentalFeaturesEnabled === false;
-
-  const restartCliproxyMutation = useMutation({
-    mutationFn: restartCliproxy,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['cliproxy-status'] });
-      toast.success('CLIProxy restarted successfully');
-    },
-    onError: (err: Error) => {
-      toast.error('Failed to restart CLIProxy: ' + err.message);
-    },
-  });
-
-  // Force Restart for the dashboard backend. Three-layer fallback chain:
-  // 1. Electron bridge — most direct, available only in desktop app
-  // 2. Dashboard's own endpoint — works when dashboard is wedged but responding
-  // 3. Supervisor sidecar — works even when dashboard is fully dead; URL was
-  //    cached from the last healthy /api/version poll.
-  const restartBackendMutation = useMutation({
-    mutationFn: async () => {
-      const bridge = window.overdeckBridge;
-      if (bridge?.restartDashboard) {
-        await bridge.restartDashboard();
-        return;
-      }
-
-      // Layer 2 — try dashboard endpoint (short timeout since it may hang if wedged)
-      try {
-        const res = await fetch('/api/system/restart-dashboard', {
-          method: 'POST',
-          signal: AbortSignal.timeout(3000),
-        });
-        if (res.ok) return;
-      } catch {
-        // Fall through to supervisor
-      }
-
-      // Layer 3 — supervisor sidecar, independent of dashboard process
-      const supervisorUrl = getCachedSupervisorUrl();
-      if (!supervisorUrl) {
-        throw new Error('Dashboard is unreachable and supervisor URL is unknown — try restarting from the CLI.');
-      }
-      // PAN-5714: the supervisor restarts only for the internal token or this tab's CSRF token.
-      // The session mint behind the headers may hang on a wedged dashboard, so it gets 2 s.
-      let headerTimer: ReturnType<typeof setTimeout> | undefined;
-      const headers = await Promise.race([
-        dashboardMutationJsonHeaders(),
-        new Promise<never>((_, reject) => { headerTimer = setTimeout(() => reject(new Error('CSRF headers timed out')), 2000); }),
-      ]).catch(() => ({})).finally(() => clearTimeout(headerTimer));
-      const res = await fetch(`${supervisorUrl}/restart-dashboard`, {
-        method: 'POST',
-        headers,
-        signal: AbortSignal.timeout(5000),
-      });
-      if (!res.ok) throw new Error(`Supervisor returned ${res.status}`);
-    },
-    onSuccess: () => {
-      toast.success('Restart requested — reconnecting…');
-    },
-    onError: (err: Error) => {
-      toast.error('Restart failed: ' + err.message);
-    },
-  });
 
   // URL-synced tab navigation. Only bounce experimental tabs once the settings
   // query has actually resolved to "off"; during loading we honor the requested
@@ -703,11 +589,6 @@ function DesktopApp() {
     return () => window.removeEventListener('popstate', onPopState);
   }, [applyIssueRoute]);
 
-  // PAN-4560: App subscribes to no agent, issue or activity slice — those
-  // consumers live in AppLiveStoreHost. The running count is a number, and it
-  // feeds only UpdateDialog (PAN-5292 E-D2); the top bar counts in its leaves.
-  const runningAgentCount = useDashboardStore((s) => countRunningAgents(s.agentsById));
-
   // App-level shortcuts go through the shortcut registry (PAN-5287).
   const [shortcutsSheetOpen, setShortcutsSheetOpen] = useState(false);
   const openShortcutsSheet = useCallback(() => setShortcutsSheetOpen(true), []);
@@ -823,6 +704,7 @@ function DesktopApp() {
     <div className="h-[var(--app-height,100dvh)] flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)]">
       {/* Event-sourced state: connects WsTransport → DashboardStore (PAN-428 B4) */}
       <EventRouter />
+      <BackendHealthPoller />
       <DrawerUrlSync />
       {/* Mounts @keyframes for the pulsing extreme-tier cost warning badge */}
       <CostWarningStyles />
@@ -832,17 +714,8 @@ function DesktopApp() {
       <AppChrome
         activeTab={activeTab}
         selectedProjectKey={selectedProjectKey}
-        dashboardLifecycle={dashboardLifecycle}
-        missingKeyTrackers={missingKeyTrackers}
-        trackerBannerDismissed={trackerBannerDismissed}
-        showCliproxyBanner={showCliproxyBanner}
-        isRestartBackendPending={restartBackendMutation.isPending}
-        isRestartCliproxyPending={restartCliproxyMutation.isPending}
         onPaletteOpen={() => { setPaletteInitialScope('all'); setIsPaletteOpen(true); }}
         onOpenSettings={() => setActiveTab('settings')}
-        onDismissTrackerBanner={() => setTrackerBannerDismissed(true)}
-        onRestartBackend={() => restartBackendMutation.mutate()}
-        onRestartCliproxy={() => restartCliproxyMutation.mutate()}
         onProjectCreated={handleProjectCreated}
         onGoHome={() => setActiveTab('home')}
       />
@@ -908,13 +781,7 @@ function DesktopApp() {
           real dialog (Resume / Start fresh) instead of a CLI-text alert. */}
       <ResumableSessionDialog />
 
-      {isUpdateDialogOpen && <Suspense fallback={null}>
-        <UpdateDialog
-          isOpen
-          runningAgentCount={runningAgentCount}
-          onClose={() => setIsUpdateDialogOpen(false)}
-        />
-      </Suspense>}
+      <UpdateDialogHost isOpen={isUpdateDialogOpen} onClose={() => setIsUpdateDialogOpen(false)} />
 
       <AppLiveStoreHost />
 

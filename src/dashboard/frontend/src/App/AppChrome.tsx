@@ -1,6 +1,5 @@
-import { AlertTriangle, Menu, Moon, Search, Sun } from 'lucide-react';
+import { Menu, Moon, Search, Sun } from 'lucide-react';
 import { DeaconFrozenChip, DeaconPauseToggle } from '../components/DeaconPauseToggle';
-import { DegradedModeBanner } from '../components/DegradedModeBanner';
 import { NewBuildBanner } from '../components/NewBuildBanner';
 import { LowCostModePill } from '../components/LowCostModePill';
 import { NeedsYouIndicator } from '../components/flywheel/NeedsYouIndicator';
@@ -17,7 +16,7 @@ import { SetupChecklistBanner } from '../components/SetupChecklistBanner';
 import { ClaudeCodeUpgradeBanner } from '../components/ClaudeCodeUpgradeBanner';
 import { ClaudeAccountBanner } from '../components/ClaudeAccountBanner';
 import { SyncRequiredBanner } from '../components/SyncRequiredBanner';
-import { HiddenWhenShutDown, ShutdownBanner } from '../components/ShutdownBanner';
+import { ShutdownBanner } from '../components/ShutdownBanner';
 import { ShutdownSystemControl } from '../components/ShutdownDialog';
 import { HealthSection, SystemHealthPill } from '../components/SystemHealthPill';
 import { StaleBuildChip } from '../components/StaleBuildChip';
@@ -33,29 +32,14 @@ import { ResumeOfferButton } from './topbar/ResumeOfferButton';
 import { Breadcrumb } from './topbar/Breadcrumb';
 import { AddProjectDialogHost } from '../components/project/new/AddProjectDialog';
 import type { CreatedProject } from '../components/project/new/projectCreateTypes';
-import type { TrackerStatusItem } from './api';
-
-interface DashboardLifecycleView {
-  active: boolean;
-  issueId?: string | null;
-  reason?: string | null;
-}
+import { CliproxyDownBanner, DegradedModeHost, MissingTrackerKeysBanner } from './AppHealthHosts';
 
 interface AppChromeProps {
   activeTab: Tab;
   selectedProjectKey: string | null;
-  dashboardLifecycle: DashboardLifecycleView;
-  missingKeyTrackers: TrackerStatusItem[];
-  trackerBannerDismissed: boolean;
-  showCliproxyBanner: boolean | undefined;
-  isRestartBackendPending: boolean;
-  isRestartCliproxyPending: boolean;
   /** Open the command palette (the top bar's search box, PAN-5292 E-D15). */
   onPaletteOpen: () => void;
   onOpenSettings: () => void;
-  onDismissTrackerBanner: () => void;
-  onRestartBackend: () => void;
-  onRestartCliproxy: () => void;
   /** A project was added through the Add-project modal this chrome hosts. */
   onProjectCreated: (project: CreatedProject) => void;
   /** The brand cell opens Home (PAN-5293 F-D14). */
@@ -65,17 +49,8 @@ interface AppChromeProps {
 export function AppChrome({
   activeTab,
   selectedProjectKey,
-  dashboardLifecycle,
-  missingKeyTrackers,
-  trackerBannerDismissed,
-  showCliproxyBanner,
-  isRestartBackendPending,
-  isRestartCliproxyPending,
   onPaletteOpen,
   onOpenSettings,
-  onDismissTrackerBanner,
-  onRestartBackend,
-  onRestartCliproxy,
   onProjectCreated,
   onGoHome,
 }: AppChromeProps) {
@@ -120,64 +95,16 @@ export function AppChrome({
         <LinearMcpAuthBanner />
       </div>
 
-      {/* Degraded mode (PAN-4279) — the one outage indicator: restarting,
-          unreachable, delayed live updates, then a brief "Reconnected". */}
-      {/* Hidden once a safe shutdown completes, so the reconnect loop never shows (PAN-5342 D-12). */}
-      <HiddenWhenShutDown>
-        <DegradedModeBanner
-          lifecycle={dashboardLifecycle}
-          onRestartBackend={onRestartBackend}
-          isRestartBackendPending={isRestartBackendPending}
-        />
-      </HiddenWhenShutDown>
+      {/* Degraded mode (PAN-4279) and the health/status banners live in leaf
+          components (PAN-6445), so their polls re-render only themselves. */}
+      <DegradedModeHost />
 
       {/* PAN-5236: this tab runs older frontend code than the server — offer Reload. */}
       <NewBuildBanner />
 
-      {/* Missing Tracker API Key Banner */}
-      {missingKeyTrackers.length > 0 && !trackerBannerDismissed && (
-        <div className="bg-warning/10 border-b border-warning/30 px-4 py-2 flex items-center gap-3 shrink-0">
-          <AlertTriangle className="w-4 h-4 text-warning-foreground shrink-0" />
-          <p className="text-warning-foreground text-sm flex-1">
-            <span className="font-semibold">Missing API key{missingKeyTrackers.length > 1 ? 's' : ''}:</span>{' '}
-            {missingKeyTrackers.map(t => (
-              <span key={t.type}>
-                {t.name} (<code className="font-mono text-xs bg-warning/20 px-1 rounded">{t.envVar}</code>)
-              </span>
-            )).reduce((prev, curr, i) => i === 0 ? [curr] : [...prev, ', ', curr], [] as React.ReactNode[])}.{' '}
-            <button
-              onClick={onOpenSettings}
-              className="underline hover:opacity-80 font-semibold"
-            >
-              Configure in Settings
-            </button>
-          </p>
-          <button
-            onClick={onDismissTrackerBanner}
-            className="text-warning-foreground/60 hover:text-warning-foreground shrink-0"
-            title="Dismiss"
-          >
-            ✕
-          </button>
-        </div>
-      )}
+      <MissingTrackerKeysBanner onOpenSettings={onOpenSettings} />
 
-      {/* CLIProxy Down Banner — shown when the GPT subscription sidecar is not running */}
-      {showCliproxyBanner && (
-        <div className="bg-warning/10 border-b-2 border-warning/40 px-4 py-3 flex items-center gap-3 shrink-0">
-          <AlertTriangle className="w-5 h-5 text-warning-foreground shrink-0" />
-          <p className="text-warning-foreground text-sm font-semibold flex-1">
-            CLIProxy is down — GPT subscription agents will fail.
-          </p>
-          <button
-            onClick={onRestartCliproxy}
-            disabled={isRestartCliproxyPending}
-            className="px-3 py-1.5 bg-warning/20 hover:bg-warning/30 text-warning-foreground text-sm font-semibold rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
-          >
-            {isRestartCliproxyPending ? 'Restarting…' : 'Restart CLIProxy'}
-          </button>
-        </div>
-      )}
+      <CliproxyDownBanner />
 
       {/* App bar (PAN-5292) — crumb · search box (opens the palette) · agents
           menu, Needs you, Resume (PAN-6011), exception chips, health dot, theme. AppChrome calls no

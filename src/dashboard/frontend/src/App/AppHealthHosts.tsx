@@ -1,0 +1,218 @@
+/**
+ * Health and status leaves of the desktop shell (PAN-6445).
+ *
+ * Each poll lives in its own component, so a poll result re-renders only that
+ * leaf and never `DesktopApp`, `AppChrome` or the routed page beneath them.
+ */
+import { Suspense, useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle } from 'lucide-react';
+import { toast } from 'sonner';
+import { DegradedModeBanner } from '../components/DegradedModeBanner';
+import { HiddenWhenShutDown } from '../components/ShutdownBanner';
+import { useConnectionState } from '../lib/connectionState';
+import { selectDashboardLifecycle, useDashboardStore } from '../lib/store';
+import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
+import { fetchBackendHealth, fetchCliproxyStatus, fetchTrackerStatus, getCachedSupervisorUrl, restartCliproxy } from './api';
+import { countRunningAgents } from './AppLiveStoreHost';
+import { UpdateDialog } from './LazyHosts';
+
+/** Polls backend health every 5 s and feeds the connection store. Renders nothing. */
+export function BackendHealthPoller() {
+  // Dashboard lifecycle state from event store (restart events)
+  const dashboardLifecycle = useDashboardStore(selectDashboardLifecycle);
+
+  // Backend health check — poll every 5s so we catch outages quickly
+  const { isError: backendDown, failureCount: backendFailureCount, dataUpdatedAt, errorUpdatedAt } = useQuery({
+    queryKey: ['backend-health'],
+    queryFn: fetchBackendHealth,
+    refetchInterval: 5000,
+    refetchIntervalInBackground: true,
+    retry: 1, // one retry before marking as error
+    retryDelay: 1000,
+    staleTime: 0,
+  });
+  // Feed the connection store (PAN-4279) on every poll: 2 failed polls ⇒
+  // unreachable, one success ⇒ reachable, so a single hiccup never latches it.
+  const backendUnreachable = backendDown && backendFailureCount >= 2;
+  useEffect(() => {
+    useConnectionState.getState().setServerReachable(!backendUnreachable);
+  }, [backendUnreachable, dataUpdatedAt, errorUpdatedAt]);
+  useEffect(() => {
+    useConnectionState.getState().setRestarting(dashboardLifecycle.active);
+  }, [dashboardLifecycle.active]);
+  return null;
+}
+
+/**
+ * Degraded mode (PAN-4279) — the one outage indicator: restarting, unreachable,
+ * delayed live updates, then a brief "Reconnected". Hidden once a safe shutdown
+ * completes, so the reconnect loop never shows (PAN-5342 D-12).
+ */
+export function DegradedModeHost() {
+  const dashboardLifecycle = useDashboardStore(selectDashboardLifecycle);
+
+  // Force Restart for the dashboard backend. Three-layer fallback chain:
+  // 1. Electron bridge — most direct, available only in desktop app
+  // 2. Dashboard's own endpoint — works when dashboard is wedged but responding
+  // 3. Supervisor sidecar — works even when dashboard is fully dead; URL was
+  //    cached from the last healthy /api/version poll.
+  const restartBackendMutation = useMutation({
+    mutationFn: async () => {
+      const bridge = window.overdeckBridge;
+      if (bridge?.restartDashboard) {
+        await bridge.restartDashboard();
+        return;
+      }
+
+      // Layer 2 — try dashboard endpoint (short timeout since it may hang if wedged)
+      try {
+        const res = await fetch('/api/system/restart-dashboard', {
+          method: 'POST',
+          signal: AbortSignal.timeout(3000),
+        });
+        if (res.ok) return;
+      } catch {
+        // Fall through to supervisor
+      }
+
+      // Layer 3 — supervisor sidecar, independent of dashboard process
+      const supervisorUrl = getCachedSupervisorUrl();
+      if (!supervisorUrl) {
+        throw new Error('Dashboard is unreachable and supervisor URL is unknown — try restarting from the CLI.');
+      }
+      // PAN-5714: the supervisor restarts only for the internal token or this tab's CSRF token.
+      // The session mint behind the headers may hang on a wedged dashboard, so it gets 2 s.
+      let headerTimer: ReturnType<typeof setTimeout> | undefined;
+      const headers = await Promise.race([
+        dashboardMutationJsonHeaders(),
+        new Promise<never>((_, reject) => { headerTimer = setTimeout(() => reject(new Error('CSRF headers timed out')), 2000); }),
+      ]).catch(() => ({})).finally(() => clearTimeout(headerTimer));
+      const res = await fetch(`${supervisorUrl}/restart-dashboard`, {
+        method: 'POST',
+        headers,
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) throw new Error(`Supervisor returned ${res.status}`);
+    },
+    onSuccess: () => {
+      toast.success('Restart requested — reconnecting…');
+    },
+    onError: (err: Error) => {
+      toast.error('Restart failed: ' + err.message);
+    },
+  });
+
+  return (
+    <HiddenWhenShutDown>
+      <DegradedModeBanner
+        lifecycle={dashboardLifecycle}
+        onRestartBackend={() => restartBackendMutation.mutate()}
+        isRestartBackendPending={restartBackendMutation.isPending}
+      />
+    </HiddenWhenShutDown>
+  );
+}
+
+/** Missing tracker API key banner; polls tracker status every 60 s. */
+export function MissingTrackerKeysBanner({ onOpenSettings }: { onOpenSettings: () => void }) {
+  const [trackerBannerDismissed, setTrackerBannerDismissed] = useState(false);
+  // Check tracker status for missing API keys
+  const { data: trackerStatus } = useQuery({
+    queryKey: ['tracker-status'],
+    queryFn: fetchTrackerStatus,
+    refetchInterval: 60000,
+    retry: false,
+  });
+  const missingKeyTrackers = trackerStatus?.configured.filter(t => !t.hasKey) || [];
+  if (missingKeyTrackers.length === 0 || trackerBannerDismissed) return null;
+  return (
+    <div className="bg-warning/10 border-b border-warning/30 px-4 py-2 flex items-center gap-3 shrink-0">
+      <AlertTriangle className="w-4 h-4 text-warning-foreground shrink-0" />
+      <p className="text-warning-foreground text-sm flex-1">
+        <span className="font-semibold">Missing API key{missingKeyTrackers.length > 1 ? 's' : ''}:</span>{' '}
+        {missingKeyTrackers.map(t => (
+          <span key={t.type}>
+            {t.name} (<code className="font-mono text-xs bg-warning/20 px-1 rounded">{t.envVar}</code>)
+          </span>
+        )).reduce((prev, curr, i) => i === 0 ? [curr] : [...prev, ', ', curr], [] as React.ReactNode[])}.{' '}
+        <button
+          onClick={onOpenSettings}
+          className="underline hover:opacity-80 font-semibold"
+        >
+          Configure in Settings
+        </button>
+      </p>
+      <button
+        onClick={() => setTrackerBannerDismissed(true)}
+        className="text-warning-foreground/60 hover:text-warning-foreground shrink-0"
+        title="Dismiss"
+      >
+        ✕
+      </button>
+    </div>
+  );
+}
+
+/** CLIProxy down banner — shown when the GPT subscription sidecar is not running; polls every 10 s. */
+export function CliproxyDownBanner() {
+  const queryClient = useQueryClient();
+  // CLIProxy health check — poll every 10s
+  const { data: cliproxyStatus } = useQuery({
+    queryKey: ['cliproxy-status'],
+    queryFn: fetchCliproxyStatus,
+    refetchInterval: 10_000,
+    refetchIntervalInBackground: true,
+    retry: 1,
+    retryDelay: 1000,
+    staleTime: 0,
+  });
+  const restartCliproxyMutation = useMutation({
+    mutationFn: restartCliproxy,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['cliproxy-status'] });
+      toast.success('CLIProxy restarted successfully');
+    },
+    onError: (err: Error) => {
+      toast.error('Failed to restart CLIProxy: ' + err.message);
+    },
+  });
+  if (!cliproxyStatus || cliproxyStatus.running) return null;
+  return (
+    <div className="bg-warning/10 border-b-2 border-warning/40 px-4 py-3 flex items-center gap-3 shrink-0">
+      <AlertTriangle className="w-5 h-5 text-warning-foreground shrink-0" />
+      <p className="text-warning-foreground text-sm font-semibold flex-1">
+        CLIProxy is down — GPT subscription agents will fail.
+      </p>
+      <button
+        onClick={() => restartCliproxyMutation.mutate()}
+        disabled={restartCliproxyMutation.isPending}
+        className="px-3 py-1.5 bg-warning/20 hover:bg-warning/30 text-warning-foreground text-sm font-semibold rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+      >
+        {restartCliproxyMutation.isPending ? 'Restarting…' : 'Restart CLIProxy'}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The update dialog. It reads the running-agent count only while open, so the
+ * desktop shell never subscribes to `agentsById` (PAN-5292 E-D2).
+ */
+export function UpdateDialogHost({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  if (!isOpen) return null;
+  return <OpenUpdateDialog onClose={onClose} />;
+}
+
+function OpenUpdateDialog({ onClose }: { onClose: () => void }) {
+  const runningAgentCount = useDashboardStore((s) => countRunningAgents(s.agentsById));
+  return (
+    <Suspense fallback={null}>
+      <UpdateDialog
+        isOpen
+        runningAgentCount={runningAgentCount}
+        onClose={onClose}
+      />
+    </Suspense>
+  );
+}
