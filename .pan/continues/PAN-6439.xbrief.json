@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6439",
   "created": "2026-12-12T13:13:25.695Z",
-  "updated": "2026-12-12T14:05:02.682Z",
+  "updated": "2026-12-12T14:07:21.298Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -312,9 +312,26 @@
       "doneAt": "2026-12-12T14:05:01.442Z"
     },
     "pty-hub-backpressure": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6439",
-      "claimedAt": "2026-12-12T14:05:02.682Z"
+      "claimedAt": "2026-12-12T14:05:02.682Z",
+      "doneAt": "2026-12-12T14:07:21.298Z"
+    },
+    "pty-hub-backpressure.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:07:21.298Z"
+    },
+    "pty-hub-backpressure.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:07:21.298Z"
+    },
+    "pty-hub-backpressure.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:07:21.298Z"
+    },
+    "pty-hub-backpressure.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:07:21.298Z"
     }
   }
 }
