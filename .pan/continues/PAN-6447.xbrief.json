@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6447",
+  "created": "2026-12-12T04:30:30.166Z",
+  "updated": "2026-12-12T04:30:30.166Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "guard-prefilter": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6447",
+      "claimedAt": "2026-12-12T04:30:30.166Z"
+    }
+  }
+}
