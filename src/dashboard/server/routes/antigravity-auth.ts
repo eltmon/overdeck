@@ -14,6 +14,9 @@
  * - `POST /api/settings/antigravity-auth/sign-out` → `agy logout`, then the status body.
  *   Sign-out is machine-wide: it signs out the operator's own agy too (D15).
  * - `PUT /api/settings/antigravity-auth/mode { mode }` → saves the setting, then the status body.
+ * - `GET /api/agents/:id/antigravity-credential` → the method and fallback the agent's last
+ *   Antigravity launch resolved (`readAntigravityLaunchCredential`); 404 when none is
+ *   recorded, 400 for an unsafe id. No credential value is returned.
  *
  * Rule R1: agy writes and keeps its own sign-in; Overdeck only runs `agy login`, `agy logout`,
  * `agy login --status` and, inside agy's data directory, a `stat` of its keyring marker. The
@@ -24,11 +27,13 @@
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
+import { assertSafeAgentId } from '../../../lib/agents/agent-state-read.js';
 import {
   AntigravityCredentialError,
   checkAgySignIn,
   invalidateAgySignInCache,
   readAgyKeyringMarker,
+  readAntigravityLaunchCredential,
   resolveAntigravityCredential,
   runAgyCommand,
   type AgyKeyringMarker,
@@ -147,4 +152,28 @@ const putModeRoute = HttpRouter.add(
   })),
 );
 
-export const antigravityAuthRouteLayer = Layer.mergeAll(getStatusRoute, postSignInRoute, postSignOutRoute, putModeRoute);
+const getLaunchCredentialRoute = HttpRouter.add(
+  'GET',
+  '/api/agents/:id/antigravity-credential',
+  httpHandler(Effect.gen(function* () {
+    const refused = rejectInvalidOrigin(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
+    const id = (yield* HttpRouter.params)['id'] ?? '';
+    try {
+      assertSafeAgentId(id);
+    } catch {
+      return jsonResponse({ error: 'invalid agent id' }, { status: 400 });
+    }
+    const record = yield* Effect.promise(() => readAntigravityLaunchCredential(id));
+    if (!record) return jsonResponse({ error: 'no Antigravity launch recorded' }, { status: 404 });
+    return jsonResponse(record);
+  })),
+);
+
+export const antigravityAuthRouteLayer = Layer.mergeAll(
+  getStatusRoute,
+  postSignInRoute,
+  postSignOutRoute,
+  putModeRoute,
+  getLaunchCredentialRoute,
+);

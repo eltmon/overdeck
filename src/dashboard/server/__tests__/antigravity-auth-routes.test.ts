@@ -14,6 +14,7 @@ const fakes = vi.hoisted(() => ({
   checkAgySignIn: vi.fn(),
   invalidateAgySignInCache: vi.fn(),
   readAgyKeyringMarker: vi.fn(async () => null as { path: string; recordedAt: string; retryAt: string } | null),
+  readAntigravityLaunchCredential: vi.fn(async () => null as { method: string; fallback: unknown; resolvedAt: string } | null),
   invalidateAntigravityServedModels: vi.fn(),
   execFile: vi.fn(),
   startAuthTerminal: vi.fn(async (_command: string) => ({ sessionName: 'reauth-agy', cookie: 'pan_codex_reauth=reauth-agy%3Atok; HttpOnly' })),
@@ -32,6 +33,7 @@ vi.mock('../../../lib/antigravity-auth.js', async (importOriginal) => {
     invalidateAgySignInCache: fakes.invalidateAgySignInCache,
     // Never touch a real marker on the host (PAN-6468 WI-7).
     readAgyKeyringMarker: fakes.readAgyKeyringMarker,
+    readAntigravityLaunchCredential: fakes.readAntigravityLaunchCredential,
     // The real resolver, with the config reads replaced.
     resolveAntigravityCredential: (deps: Parameters<typeof real.resolveAntigravityCredential>[0] = {}) => real.resolveAntigravityCredential({
       ...deps,
@@ -103,6 +105,8 @@ beforeEach(() => {
   fakes.invalidateAgySignInCache.mockReset();
   fakes.readAgyKeyringMarker.mockReset();
   fakes.readAgyKeyringMarker.mockResolvedValue(null);
+  fakes.readAntigravityLaunchCredential.mockReset();
+  fakes.readAntigravityLaunchCredential.mockResolvedValue(null);
   fakes.invalidateAntigravityServedModels.mockReset();
   fakes.execFile.mockReset();
   fakes.execFile.mockImplementation((_bin: string, _args: string[], _opts: unknown, callback: ExecCallback) => {
@@ -235,5 +239,32 @@ describe('Antigravity auth routes (PAN-6434 D12)', () => {
       expect((await call('PUT', '/api/settings/antigravity-auth/mode', body)).status).toBe(400);
     }
     expect(fakes.saveAntigravityAuthSetting).not.toHaveBeenCalled();
+  });
+
+  it('GET /api/agents/:id/antigravity-credential returns 200 with the recorded launch credential (ac1)', async () => {
+    fakes.readAntigravityLaunchCredential.mockResolvedValue({
+      method: 'gemini-api-key',
+      fallback: { reason: 'keyring-unavailable' },
+      resolvedAt: '2026-01-01T09:00:00.000Z',
+    });
+    const response = await call('GET', '/api/agents/conv-1/antigravity-credential');
+    expect(response).toMatchObject({
+      status: 200,
+      body: { method: 'gemini-api-key', fallback: { reason: 'keyring-unavailable' }, resolvedAt: '2026-01-01T09:00:00.000Z' },
+    });
+    expect(fakes.readAntigravityLaunchCredential).toHaveBeenCalledWith('conv-1');
+  });
+
+  it('GET /api/agents/:id/antigravity-credential answers 404 without a record and 400 for an unsafe id (ac2)', async () => {
+    expect(await call('GET', '/api/agents/conv-1/antigravity-credential')).toMatchObject({
+      status: 404,
+      body: { error: 'no Antigravity launch recorded' },
+    });
+    expect((await call('GET', '/api/agents/..%2Fx/antigravity-credential')).status).toBe(400);
+  });
+
+  it('GET /api/agents/:id/antigravity-credential answers 403 for an untrusted origin', async () => {
+    fakes.validateOrigin.mockReturnValue({ ok: false, error: 'Origin not allowed' });
+    expect((await call('GET', '/api/agents/conv-1/antigravity-credential')).status).toBe(403);
   });
 });

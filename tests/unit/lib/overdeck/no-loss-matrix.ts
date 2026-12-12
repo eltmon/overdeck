@@ -228,6 +228,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/settings/antigravity-auth/sign-in',       kind: 'http', disposition: 'WRITE', door: "startAuthTerminal (PAN-6434): a sign-in terminal running agy's own agy login; agy keeps its credential" },
   { surface: 'POST /api/settings/antigravity-auth/sign-out',      kind: 'http', disposition: 'WRITE', door: "agy's own agy logout, then the status body" },
   { surface: 'PUT /api/settings/antigravity-auth/mode',           kind: 'http', disposition: 'WRITE', door: 'saveAntigravityAuthSetting: models.providers.google.antigravity_auth in config.yaml' },
+  { surface: 'GET /api/agents/:id/antigravity-credential',        kind: 'http', disposition: 'READ',  door: 'readAntigravityLaunchCredential: the method and fallback an Antigravity launch used (PAN-6468); no credential value' },
 
   // ── commands.ts ───────────────────────────────────────────────────────────
   { surface: 'GET /api/commands',                                      kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Composer command catalog from generated module state; no canonical state store' },
