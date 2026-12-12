@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6442",
   "created": "2026-12-12T16:03:41.096Z",
-  "updated": "2026-12-12T17:17:30.279Z",
+  "updated": "2026-12-12T17:17:34.221Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -486,6 +486,11 @@
     "docs-changelog-and-map.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T17:17:30.279Z"
+    },
+    "hook-bundle-rebuild": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T17:17:34.221Z"
     }
   }
 }
