@@ -23,6 +23,7 @@ import { isPathInside } from '../../../../lib/disk-breakdown/build.js';
 import { listProtectedRoots } from '../../../../lib/disk-breakdown/sources.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { listProjectsAsync } from '../../../../lib/projects.js';
+import { getDerivedIssueState } from '../../services/derived-issue-state.js';
 import {
   TargetNotShownError,
   type ResolvedActionItem,
@@ -32,7 +33,7 @@ import {
   type ResourceActionRecheck,
 } from './action-door.js';
 import { formatDecimalBytes } from './agent-actions.js';
-import { getLatestDiskBreakdown, requestDiskBreakdownResample } from './disk-breakdown-service.js';
+import { getLatestDiskBreakdown, isDiskClosedStateFresh, requestDiskBreakdownResample } from './disk-breakdown-service.js';
 import type { HeldResources } from './held-by-issue.js';
 
 const DOCKER_PRUNE_TIMEOUT_MS = 300_000;
@@ -49,6 +50,10 @@ export interface DiskActionDeps {
   lstat: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>;
   /** The protected roots (D12), as `listProtectedRoots()` lists them. */
   protectedRoots: () => Promise<Array<{ path: string; reason: string }>>;
+  /** PAN-6438 FR-14: false while the collector's closed-issue answers are too old to authorize a .venv delete. */
+  closedStateFresh: () => boolean;
+  /** PAN-6438 FR-14: the authoritative single-issue read, run once per confirmed .venv delete. */
+  isIssueFinished: (issueId: string) => Promise<boolean>;
 }
 
 async function defaultProtectedRoots(): Promise<Array<{ path: string; reason: string }>> {
@@ -70,6 +75,11 @@ const DEFAULT_DEPS: DiskActionDeps = {
   realpath: (path) => realpath(path),
   lstat: (path) => lstat(path),
   protectedRoots: defaultProtectedRoots,
+  closedStateFresh: () => isDiskClosedStateFresh(),
+  isIssueFinished: async (issueId) => {
+    const derived = await getDerivedIssueState(issueId);
+    return derived.state === 'merged' || derived.state === 'closed';
+  },
 };
 
 let deps: DiskActionDeps = DEFAULT_DEPS;
@@ -216,6 +226,8 @@ function venvSnapshotRefusal(entry: DiskBreakdownEntry, snapshot: DiskBreakdownS
   const issue = entry.issueId ?? 'This workspace';
   if (entry.protected) return `Refused: ${path} is protected (${entry.protectedReason ?? 'Overdeck never deletes it'})`;
   if (entry.kind !== 'venv' || entry.path === null || !entry.path.endsWith('/.venv')) return notWorkspaceVenv(path);
+  // PAN-6438 FR-14: the preview wakes the collector, which re-reads closed state on that tick.
+  if (!deps.closedStateFresh()) return `Refused: ${issue}'s closed state is being re-read; try again in a minute`;
   if (!entry.closedIssue) return `Refused: ${issue} is not merged or closed; its .venv may still be in use`;
   const worktree = dirname(entry.path);
   const inWorkspace = snapshot?.entries.some((candidate) => candidate.kind === 'workspace' && candidate.path === worktree) ?? false;
@@ -283,6 +295,10 @@ const venvHandler: ResourceActionHandler = {
       if (!entry || entry.path === null) return 'gone';
       const refusal = venvSnapshotRefusal(entry, snapshot, held);
       if (refusal !== null) return { refusal };
+      // PAN-6438 FR-14: an issue reopened since the breakdown marked it closed keeps its .venv.
+      if (entry.issueId === null || !(await deps.isIssueFinished(entry.issueId))) {
+        return { refusal: `Refused: ${entry.issueId ?? 'This workspace'} is not merged or closed; its .venv may still be in use` };
+      }
       return venvLiveRefusal(entry.path);
     });
   },

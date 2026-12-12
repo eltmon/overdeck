@@ -8,12 +8,31 @@ vi.mock('../../../../src/dashboard/server/services/dashboard-poll-snapshots.js',
 
 // PAN-3917: derived state comes from its owners; stub the door to stay offline.
 const derivedStates = vi.hoisted(() => new Map<string, { issueId: string; state: string }>());
-vi.mock('../../../../src/dashboard/server/services/derived-issue-state.js', () => ({
-  loadIssueStatesForProject: async (_p: string, issueIds: readonly string[]) =>
-    new Map(issueIds.map((id) => [id, derivedStates.get(id) ?? { issueId: id, state: 'working' }])),
-  getDerivedIssueState: async (issueId: string) =>
-    derivedStates.get(issueId) ?? { issueId, state: 'working' },
-  listReadyIssuesForProject: async () => [],
+const derivedDoors = vi.hoisted(() => ({
+  getDerivedIssueState: vi.fn(async (issueId: string) => ({ issueId, state: 'working' })),
+  loadIssueStatesForIssues: vi.fn(async (issueIds: Iterable<string>) => new Map<string, { issueId: string; state: string }>()),
+}));
+vi.mock('../../../../src/dashboard/server/services/derived-issue-state.js', () => {
+  derivedDoors.getDerivedIssueState.mockImplementation(async (issueId: string) =>
+    derivedStates.get(issueId) ?? { issueId, state: 'working' });
+  derivedDoors.loadIssueStatesForIssues.mockImplementation(async (issueIds: Iterable<string>) =>
+    new Map([...issueIds].map((id) => [id, derivedStates.get(id) ?? { issueId: id, state: 'working' }])));
+  return {
+    loadIssueStatesForProject: async (_p: string, issueIds: readonly string[]) =>
+      new Map(issueIds.map((id) => [id, derivedStates.get(id) ?? { issueId: id, state: 'working' }])),
+    getDerivedIssueState: derivedDoors.getDerivedIssueState,
+    loadIssueStatesForIssues: derivedDoors.loadIssueStatesForIssues,
+    listReadyIssuesForProject: async () => [],
+  };
+});
+
+// PAN-6438: IssueDataService's derived-state cache, the first answer loadClosedIssueIds reads.
+const issueServiceDerived = vi.hoisted(() => new Map<string, { issueId: string; state: string }>());
+vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
+  getSharedIssueService: () => ({
+    getIssues: () => [],
+    getDerivedState: (issueId: string) => issueServiceDerived.get(issueId.toUpperCase()) ?? null,
+  }),
 }));
 
 // PAN-3917 (W6): the stack's state is derived per project, so the issue must
@@ -72,6 +91,83 @@ afterEach(() => {
   resetSpawnGateHealthEvidenceReaderForTests();
   resetReclaimForTests();
   derivedStates.clear();
+  issueServiceDerived.clear();
+  derivedDoors.getDerivedIssueState.mockClear();
+  derivedDoors.loadIssueStatesForIssues.mockClear();
+  vi.useRealTimers();
+});
+
+describe('loadClosedIssueIds is cache-first (PAN-6438)', () => {
+  it('loadClosedIssueIds answers from IssueDataService\'s derived cache without calling getDerivedIssueState or loadIssueStatesForIssues', async () => {
+    issueServiceDerived.set('PAN-1', { issueId: 'PAN-1', state: 'merged' });
+
+    const closed = await loadClosedIssueIds(['pan-1']);
+
+    expect([...closed]).toEqual(['PAN-1']);
+    expect(derivedDoors.getDerivedIssueState).not.toHaveBeenCalled();
+    expect(derivedDoors.loadIssueStatesForIssues).not.toHaveBeenCalled();
+  });
+
+  it('cache misses go to one loadIssueStatesForIssues call, and a second call within 60 s makes no new call; after 60 s it calls again', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-12T12:00:00Z'));
+    derivedStates.set('PAN-2', { issueId: 'PAN-2', state: 'closed' });
+
+    const first = await loadClosedIssueIds(['PAN-1', 'PAN-2', 'PAN-3']);
+    vi.setSystemTime(new Date('2026-12-12T12:00:59Z'));
+    const second = await loadClosedIssueIds(['PAN-1', 'PAN-2', 'PAN-3']);
+
+    expect([...first]).toEqual(['PAN-2']);
+    expect([...second]).toEqual(['PAN-2']);
+    expect(derivedDoors.loadIssueStatesForIssues).toHaveBeenCalledTimes(1);
+    expect(derivedDoors.loadIssueStatesForIssues).toHaveBeenCalledWith(['PAN-1', 'PAN-2', 'PAN-3']);
+
+    vi.setSystemTime(new Date('2026-12-12T12:01:00Z'));
+    await loadClosedIssueIds(['PAN-1', 'PAN-2', 'PAN-3']);
+
+    expect(derivedDoors.loadIssueStatesForIssues).toHaveBeenCalledTimes(2);
+    expect(derivedDoors.loadIssueStatesForIssues).toHaveBeenLastCalledWith(['PAN-1', 'PAN-2', 'PAN-3']);
+    expect(derivedDoors.getDerivedIssueState).not.toHaveBeenCalled();
+  });
+
+  it('a failed batch call marks nothing closed and caches nothing, so the next call retries', async () => {
+    derivedStates.set('PAN-4', { issueId: 'PAN-4', state: 'merged' });
+    derivedDoors.loadIssueStatesForIssues.mockRejectedValueOnce(new Error('forge down'));
+
+    const failed = await loadClosedIssueIds(['PAN-4']);
+    const retried = await loadClosedIssueIds(['PAN-4']);
+
+    expect([...failed]).toEqual([]);
+    expect([...retried]).toEqual(['PAN-4']);
+    expect(derivedDoors.loadIssueStatesForIssues).toHaveBeenCalledTimes(2);
+  });
+
+  it('an id the batch answer leaves out is not cached, so the next call asks for it again', async () => {
+    derivedStates.set('PAN-5', { issueId: 'PAN-5', state: 'closed' });
+    // The project's read failed: the batch resolves without PAN-5.
+    derivedDoors.loadIssueStatesForIssues.mockResolvedValueOnce(new Map());
+
+    const partial = await loadClosedIssueIds(['PAN-5']);
+    const retried = await loadClosedIssueIds(['PAN-5']);
+
+    expect([...partial]).toEqual([]);
+    expect([...retried]).toEqual(['PAN-5']);
+    expect(derivedDoors.loadIssueStatesForIssues).toHaveBeenCalledTimes(2);
+  });
+
+  it('deleteResourceVenvEffect still calls getDerivedIssueState for its issue', async () => {
+    // The cache says merged; the delete must still ask the authoritative door.
+    issueServiceDerived.set('PAN-1', { issueId: 'PAN-1', state: 'merged' });
+    const deleted: string[] = [];
+    setReclaimProjectRootForTests('/repo');
+    setReclaimVenvDeleteForTests(async (path) => { deleted.push(path); });
+
+    const response = await Effect.runPromise(deleteResourceVenvEffect('pan-1'));
+
+    expect(derivedDoors.getDerivedIssueState).toHaveBeenCalledWith('PAN-1');
+    expect(response.status).toBe(409);
+    expect(deleted).toEqual([]);
+  });
 });
 
 describe('resources reclaim payload', () => {

@@ -1,0 +1,282 @@
+{
+  "version": "1",
+  "issueId": "PAN-6438",
+  "created": "2026-12-12T12:26:53.294Z",
+  "updated": "2026-12-12T13:26:10.809Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T13:26Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-12T13:26:10.809Z"
+    }
+  ],
+  "items": {
+    "viewer-activity-module": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:26:53.294Z",
+      "doneAt": "2026-12-12T12:29:33.580Z"
+    },
+    "viewer-activity-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:29:33.580Z"
+    },
+    "viewer-activity-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:29:33.580Z"
+    },
+    "viewer-activity-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:29:33.580Z"
+    },
+    "viewer-activity-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:29:33.580Z"
+    },
+    "snapshot-viewer-cadence": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:29:39.789Z",
+      "doneAt": "2026-12-12T12:33:29.705Z"
+    },
+    "snapshot-viewer-cadence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:33:29.705Z"
+    },
+    "snapshot-viewer-cadence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:33:29.705Z"
+    },
+    "snapshot-viewer-cadence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:33:29.705Z"
+    },
+    "snapshot-viewer-cadence.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:33:29.705Z"
+    },
+    "snapshot-viewer-cadence.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:33:29.705Z"
+    },
+    "snapshot-get-refreshes-stale": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:33:38.797Z",
+      "doneAt": "2026-12-12T12:36:07.222Z"
+    },
+    "snapshot-get-refreshes-stale.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:36:07.222Z"
+    },
+    "snapshot-get-refreshes-stale.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:36:07.222Z"
+    },
+    "snapshot-get-refreshes-stale.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:36:07.222Z"
+    },
+    "snapshot-get-refreshes-stale.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:36:07.222Z"
+    },
+    "action-preview-refreshes-held": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:36:13.155Z",
+      "doneAt": "2026-12-12T12:38:54.579Z"
+    },
+    "action-preview-refreshes-held.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:38:54.579Z"
+    },
+    "action-preview-refreshes-held.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:38:54.579Z"
+    },
+    "action-preview-refreshes-held.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:38:54.579Z"
+    },
+    "reclaim-cache-first-closed-ids": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:39:02.488Z",
+      "doneAt": "2026-12-12T12:42:25.054Z"
+    },
+    "reclaim-cache-first-closed-ids.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:42:25.054Z"
+    },
+    "reclaim-cache-first-closed-ids.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:42:25.054Z"
+    },
+    "reclaim-cache-first-closed-ids.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:42:25.054Z"
+    },
+    "reclaim-cache-first-closed-ids.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:42:25.054Z"
+    },
+    "index-plan-test-supervised-conversation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:42:30.443Z",
+      "doneAt": "2026-12-12T12:44:40.758Z"
+    },
+    "index-plan-test-supervised-conversation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:44:40.758Z"
+    },
+    "index-plan-test-supervised-conversation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:44:40.758Z"
+    },
+    "index-plan-test-supervised-conversation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:44:40.758Z"
+    },
+    "snapshot-single-closed-read": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:44:52.321Z",
+      "doneAt": "2026-12-12T12:48:24.253Z"
+    },
+    "snapshot-single-closed-read.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:48:24.253Z"
+    },
+    "snapshot-single-closed-read.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:48:24.253Z"
+    },
+    "disk-du-throttle": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:48:29.773Z",
+      "doneAt": "2026-12-12T12:52:55.982Z"
+    },
+    "disk-du-throttle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:52:55.982Z"
+    },
+    "disk-du-throttle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:52:55.982Z"
+    },
+    "disk-du-throttle.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:52:55.982Z"
+    },
+    "disk-viewer-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:53:01.629Z",
+      "doneAt": "2026-12-12T12:56:50.409Z"
+    },
+    "disk-viewer-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:56:50.409Z"
+    },
+    "disk-viewer-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:56:50.409Z"
+    },
+    "disk-viewer-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:56:50.409Z"
+    },
+    "disk-viewer-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:56:50.409Z"
+    },
+    "disk-closed-ids-via-reclaim": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:56:56.056Z",
+      "doneAt": "2026-12-12T12:59:23.962Z"
+    },
+    "disk-closed-ids-via-reclaim.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:59:23.962Z"
+    },
+    "disk-closed-ids-via-reclaim.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:59:23.962Z"
+    },
+    "forecast-memory-cache": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:59:29.302Z",
+      "doneAt": "2026-12-12T13:01:57.295Z"
+    },
+    "forecast-memory-cache.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:01:57.295Z"
+    },
+    "forecast-memory-cache.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:01:57.295Z"
+    },
+    "forecast-memory-cache.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:01:57.295Z"
+    },
+    "venv-delete-authoritative-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T13:02:02.621Z",
+      "doneAt": "2026-12-12T13:05:14.007Z"
+    },
+    "venv-delete-authoritative-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:05:14.007Z"
+    },
+    "venv-delete-authoritative-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:05:14.007Z"
+    },
+    "venv-delete-authoritative-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:05:14.007Z"
+    },
+    "venv-delete-authoritative-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:05:14.007Z"
+    },
+    "docs-viewer-aware-resources": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T13:05:19.327Z",
+      "doneAt": "2026-12-12T13:06:11.547Z"
+    },
+    "docs-viewer-aware-resources.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:06:11.547Z"
+    },
+    "docs-viewer-aware-resources.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:06:11.547Z"
+    },
+    "docs-viewer-aware-resources.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:06:11.547Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-12T13:26:10Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6438 (PR #6463)\n\nCodeRabbit posted 7 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4898680073 · src/dashboard/server/routes/resources/actions.ts:87 [Minor]: Refuse action preview when the required refresh fails.\n  https://github.com/eltmon/overdeck/pull/6463#discussion_r4898680073\n- Thread 4898680077 · src/dashboard/server/routes/resources/disk-actions.ts:80 [Minor]: The `.venv` recheck can use a stale closed state after an issue is reopened.\n  https://github.com/eltmon/overdeck/pull/6463#discussion_r4898680077\n- Thread 4898680082 · src/dashboard/server/routes/resources/disk-breakdown-service.ts:411 [Minor]: Preserve the observation time of cached closed-state data.\n  https://github.com/eltmon/overdeck/pull/6463#discussion_r4898680082\n- Thread 4898680086 · src/dashboard/server/routes/resources/forecast.ts:139 [Minor]: Do not cache a failed read as an empty store.\n  https://github.com/eltmon/overdeck/pull/6463#discussion_r4898680086\n- Thread 4898680087 · src/dashboard/server/routes/resources/reclaim.ts:237 [Minor]: Do not cache missing batch entries as open.\n  https://github.com/eltmon/overdeck/pull/6463#discussion_r4898680087\n- Thread 4898680088 · src/dashboard/server/routes/resources/snapshot.ts:340 [Minor]: Apply the tick ownership check before rescheduling.\n  https://github.com/eltmon/overdeck/pull/6463#discussion_r4898680088\n- Thread 4898680090 · src/dashboard/server/routes/resources/snapshot.ts:348 [Minor]: Execute can release a pane using a stale \"finished\" classification.\n  https://github.com/eltmon/overdeck/pull/6463#discussion_r4898680090\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6463/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6438 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6463 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

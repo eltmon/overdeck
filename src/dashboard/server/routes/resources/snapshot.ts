@@ -14,7 +14,13 @@ import { jsonResponse, jsonStringResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
 import { getAgentStatsSnapshotEffect } from './agents-stats.js';
 import { getCoreServicesSnapshot } from './core-services.js';
-import { getLatestDiskBreakdown, startDiskBreakdownCollector, stopDiskBreakdownCollector } from './disk-breakdown-service.js';
+import {
+  DISK_BREAKDOWN_VIEWER_TTL_MS,
+  getLatestDiskBreakdown,
+  notifyDiskBreakdownViewerActive,
+  startDiskBreakdownCollector,
+  stopDiskBreakdownCollector,
+} from './disk-breakdown-service.js';
 import { buildCapacityForecast } from './forecast.js';
 import { buildHeldResources, markPaidOwnersLive, type HeldResources } from './held-by-issue.js';
 import { getHostProcessesSnapshot } from './host-processes.js';
@@ -34,14 +40,32 @@ import {
   getSpawnGatePayloadEffect,
 } from './spawn-gate.js';
 import { buildResourceStacks, loadStackIssueStates } from './stacks.js';
+import {
+  isResourcesViewerActive,
+  markResourcesViewerActive,
+  resetResourcesViewerActivityForTests,
+} from './viewer-activity.js';
 
 export const RESOURCES_SNAPSHOT_INTERVAL_MS = 3_000;
+/** PAN-6438 D2: idle light-tick cadence; fills every 1-minute history slot. */
+export const RESOURCES_IDLE_INTERVAL_MS = 30_000;
+/** PAN-6438 D3: a viewer keeps the 3 s cadence this long; 3× ResourcesPanel's 30 s poll. */
+export const RESOURCES_VIEWER_TTL_MS = 90_000;
 
 let resourcesSnapshotJson: string | null = null;
 /** PAN-5845 D2: the held object of the latest built snapshot — what the page shows. */
 let latestHeld: HeldResources | null = null;
 let resourcesSnapshotRefresh: Promise<void> | null = null;
-let resourcesSnapshotTimer: ReturnType<typeof setInterval> | null = null;
+let resourcesSnapshotTimer: ReturnType<typeof setTimeout> | null = null;
+let resourcesServiceRunning = false;
+/** Bumped on every start, stop and reset, so a tick from an earlier run never schedules the next one. */
+let resourcesServiceGeneration = 0;
+/** The delay of the pending timer; null while a tick runs or the service is stopped. */
+let scheduledDelayMs: number | null = null;
+/** The tick in flight (startup or timer), so tests can wait for it. */
+let resourcesTickInFlight: Promise<void> | null = null;
+/** When the last full build finished (ms epoch); null before the first. */
+let lastSnapshotBuiltAtMs: number | null = null;
 
 /** PAN-5840 D13: issue id (uppercased) → title from the server's issue cache. */
 function readIssueTitles(): Map<string, string> {
@@ -68,14 +92,12 @@ function readConversationForPane(agentId: string): { id: number; name: string; t
   }
 }
 
-/** Build the resources payload from cached collectors and the live backend inventory. */
-export function buildResourcesPayloadEffect() {
+/** PAN-6438: the inputs both the full build and the idle light tick need. */
+function buildHostVitalsInputsEffect() {
   return Effect.gen(function* () {
     const containers = enrichContainersWithLimits(getCurrentDockerStats());
     const agentStats = yield* getAgentStatsSnapshotEffect();
     const healthEvidence = yield* getResourcesHealthEvidenceEffect();
-    const spawnGate = yield* getSpawnGatePayloadEffect(healthEvidence);
-    const stoppedContainers: unknown[] = [];
 
     // PAN-3917 FR-12: the agent inventory is the terminal backend's, read
     // live. There is no agents table and no tmux cross-check — a pane in the
@@ -94,7 +116,6 @@ export function buildResourcesPayloadEffect() {
       terminalId: pane.terminalId,
       lastActivity: pane.stateSince === undefined ? undefined : new Date(pane.stateSince).toISOString(),
     }));
-    const agentStatsById = new Map(agentStats.agents.map((agent) => [agent.id, agent]));
     // PAN-5839: a failed statfs leaves the disk unknown (zeros) for this tick.
     const disk = yield* Effect.promise(() => readHostDiskUsage(getOverdeckHome()).catch(() => undefined));
     const baseHostVitals = buildHostVitalsSnapshot({
@@ -105,6 +126,17 @@ export function buildResourcesPayloadEffect() {
       agents: agents.map((agent) => ({ id: agent.id, state: agent.state })),
       agentFleet: agentStats.hostVitals.agents,
     });
+    return { containers, agentStats, healthEvidence, allPanes, panes, agents, baseHostVitals };
+  });
+}
+
+/** Build the resources payload from cached collectors and the live backend inventory. */
+export function buildResourcesPayloadEffect() {
+  return Effect.gen(function* () {
+    const { containers, agentStats, healthEvidence, allPanes, panes, agents, baseHostVitals } = yield* buildHostVitalsInputsEffect();
+    const spawnGate = yield* getSpawnGatePayloadEffect(healthEvidence);
+    const stoppedContainers: unknown[] = [];
+    const agentStatsById = new Map(agentStats.agents.map((agent) => [agent.id, agent]));
     // PAN-5843: the Deacon and dashboard core-service rows' CPU/memory come
     // from this same host census, not a hardcoded zero — read as a PEEK of
     // the last sample (never forcing a fresh one). getAgentStatsSnapshotEffect
@@ -118,8 +150,13 @@ export function buildResourcesPayloadEffect() {
     // PAN-5840: the Fly read is the paid collector's 60 s cache, never a call on this path.
     const paidSnapshot = getPaidResourcesSnapshot();
     const titles = readIssueTitles();
-    // PAN-5845 D20: Finished lists only sessions of merged or closed issues.
-    const closedHeldIssueIds = yield* Effect.promise(() => loadClosedIssueIds(panes.flatMap((pane) => (pane.issue ? [pane.issue] : []))));
+    // PAN-5845 D20 + reclaim venvs: one closed-issue read per build (PAN-6438).
+    // Finished lists only sessions of merged or closed issues; extra ids are
+    // harmless to both consumers.
+    const closedIssueIds = yield* Effect.promise(() => loadClosedIssueIds([
+      ...panes.flatMap((pane) => (pane.issue ? [pane.issue] : [])),
+      ...listReclaimVenvIssueIds(),
+    ]));
     const held = buildHeldResources({
       panes: allPanes,
       // A row with no process root measured nothing: its memory is "not measured", not 0.
@@ -129,12 +166,9 @@ export function buildResourcesPayloadEffect() {
       remoteAgents: paidSnapshot?.remoteAgents ?? [],
       issueTitle: (issueId) => titles.get(issueId) ?? null,
       conversationFor: readConversationForPane,
-      closedIssueIds: closedHeldIssueIds,
+      closedIssueIds,
     });
     const paid = paidSnapshot ? { ...paidSnapshot, machines: markPaidOwnersLive(paidSnapshot.machines, held) } : null;
-    // Only the venv candidates need a derived read: a stack already carries
-    // its own state.
-    const closedIssueIds = yield* Effect.promise(() => loadClosedIssueIds(listReclaimVenvIssueIds()));
     const reclaim = buildReclaimPayload(
       stacks,
       agents.map((agent) => ({ issueId: agent.issueId, hasLiveTmuxSession: true })),
@@ -185,12 +219,23 @@ export function refreshResourcesSnapshot(): Promise<void> {
     .then(async (payload) => {
       resourcesSnapshotJson = JSON.stringify(payload);
       latestHeld = payload.held;
+      lastSnapshotBuiltAtMs = Date.now();
       await recordHistorySample(payload.hostVitals);
     })
     .finally(() => {
       resourcesSnapshotRefresh = null;
     });
   return resourcesSnapshotRefresh;
+}
+
+/** PAN-6438 D1: idle mode — one history sample, no full build, no serialization. */
+export function recordIdleResourcesSample(): Promise<void> {
+  return Effect.runPromise(buildHostVitalsInputsEffect())
+    .then(({ baseHostVitals }) => {
+      // Fact 18: keep the host-process burst retention fed while nobody looks (pure, no I/O).
+      getHostProcessesSnapshot(getRunawaySnapshot());
+      return recordHistorySample(baseHostVitals);
+    });
 }
 
 /** PAN-5847 NFR-3: `readComputeCostSnapshot` reads files synchronously, so read it at most once a minute. */
@@ -249,10 +294,92 @@ export function getLatestHeldResources(): HeldResources | null {
   return latestHeld;
 }
 
+/** PAN-6438 D5: a snapshot older than this was built while idle; refresh before serving it. */
+export const RESOURCES_STALE_AFTER_MS = 15_000;
+
+/**
+ * PAN-6438 FR-3: mark a viewer; await one full build when the cached snapshot
+ * is stale. Resolves true when the snapshot is fresh (cached or just rebuilt),
+ * false when the refresh failed and only an older snapshot (or none) remains.
+ */
+export async function ensureFreshResourcesSnapshot(nowMs = Date.now()): Promise<boolean> {
+  noteResourcesViewer(nowMs);
+  const fresh = lastSnapshotBuiltAtMs !== null && nowMs - lastSnapshotBuiltAtMs < RESOURCES_STALE_AFTER_MS;
+  if (fresh) return true;
+  try {
+    await refreshResourcesSnapshot(); // shared with any build in flight
+    return true;
+  } catch (error) {
+    console.warn('[resources-snapshot] viewer refresh failed; serving last-good snapshot:', error instanceof Error ? error.message : error);
+    return false;
+  }
+}
+
 export function getResourcesSnapshotEffect(): Effect.Effect<ReturnType<typeof jsonResponse>, never, never> {
-  return Effect.sync(() => resourcesSnapshotJson
-    ? jsonStringResponse(resourcesSnapshotJson)
-    : jsonResponse({ error: 'Resources snapshot is warming' }, 503));
+  return Effect.promise(() => ensureFreshResourcesSnapshot()).pipe(
+    Effect.map(() => (resourcesSnapshotJson
+      ? jsonStringResponse(resourcesSnapshotJson)
+      : jsonResponse({ error: 'Resources snapshot is warming' }, 503))),
+  );
+}
+
+function resourcesViewerActive(nowMs = Date.now()): boolean {
+  return isResourcesViewerActive(RESOURCES_VIEWER_TTL_MS, nowMs);
+}
+
+/** PAN-6438 FR-2: 3 s while a viewer is active, 30 s light ticks otherwise. */
+function scheduleResourcesTick(): void {
+  if (!resourcesServiceRunning) return;
+  if (resourcesSnapshotTimer) clearTimeout(resourcesSnapshotTimer);
+  const delayMs = resourcesViewerActive() ? RESOURCES_SNAPSHOT_INTERVAL_MS : RESOURCES_IDLE_INTERVAL_MS;
+  scheduledDelayMs = delayMs;
+  resourcesSnapshotTimer = setTimeout(() => {
+    resourcesSnapshotTimer = null;
+    scheduledDelayMs = null;
+    startResourcesTick();
+  }, delayMs);
+  resourcesSnapshotTimer.unref?.();
+}
+
+/** Run one tick, then schedule the next one when it settles. */
+function startResourcesTick(): void {
+  const generation = resourcesServiceGeneration;
+  const tick: Promise<void> = runResourcesTick().finally(() => {
+    // A tick that outlived a stop/start or reset belongs to an earlier run: it neither clears nor schedules.
+    if (generation !== resourcesServiceGeneration) return;
+    if (resourcesTickInFlight === tick) resourcesTickInFlight = null;
+    scheduleResourcesTick();
+  });
+  resourcesTickInFlight = tick;
+}
+
+async function runResourcesTick(): Promise<void> {
+  try {
+    if (resourcesViewerActive()) await refreshResourcesSnapshot();
+    else await recordIdleResourcesSample();
+  } catch (error) {
+    console.warn('[resources-snapshot] tick failed; keeping last-good snapshot:', error instanceof Error ? error.message : error);
+  }
+}
+
+/** PAN-6438: a viewer arrived — move an idle 30 s timer onto the 3 s cadence now. */
+function onResourcesViewer(): void {
+  if (resourcesServiceRunning && scheduledDelayMs !== null && scheduledDelayMs !== RESOURCES_SNAPSHOT_INTERVAL_MS) {
+    scheduleResourcesTick();
+  }
+}
+
+/** PAN-6438: record a viewer, move the loop to the active cadence, and wake an idle disk collector. */
+export function noteResourcesViewer(nowMs = Date.now()): void {
+  const diskWasIdle = !isResourcesViewerActive(DISK_BREAKDOWN_VIEWER_TTL_MS, nowMs);
+  markResourcesViewerActive(nowMs);
+  onResourcesViewer();
+  if (diskWasIdle) notifyDiskBreakdownViewerActive();
+}
+
+/** Resolves when the tick in flight (startup or timer) has settled. Tests only. */
+export async function settleResourcesSnapshotForTests(): Promise<void> {
+  while (resourcesTickInFlight) await resourcesTickInFlight;
 }
 
 /**
@@ -260,7 +387,9 @@ export function getResourcesSnapshotEffect(): Effect.Effect<ReturnType<typeof js
  * dashboard measures disk (D14); a peer's payload carries `diskBreakdown: null`.
  */
 export function startResourcesSnapshotService(options: { measureDisk?: boolean } = {}): () => void {
-  if (resourcesSnapshotTimer) return stopResourcesSnapshotService;
+  if (resourcesServiceRunning) return stopResourcesSnapshotService;
+  resourcesServiceRunning = true;
+  resourcesServiceGeneration += 1;
   startPaidResourcesCollector();
   // PAN-5839: the snapshot reads the Docker collector's cache, which stays
   // empty until something starts the collector. Start it here so the page
@@ -270,21 +399,19 @@ export function startResourcesSnapshotService(options: { measureDisk?: boolean }
   void startResourceHistory().catch((error: unknown) => {
     console.warn('[resources-history] start failed:', error instanceof Error ? error.message : error);
   });
-  void refreshResourcesSnapshot().catch((error) => {
-    console.warn('[resources-snapshot] initial refresh failed:', error instanceof Error ? error.message : error);
-  });
-  resourcesSnapshotTimer = setInterval(() => {
-    void refreshResourcesSnapshot().catch((error) => {
-      console.warn('[resources-snapshot] refresh failed; keeping last-good snapshot:', error instanceof Error ? error.message : error);
-    });
-  }, RESOURCES_SNAPSHOT_INTERVAL_MS);
-  resourcesSnapshotTimer.unref?.();
+  // PAN-6438 D4: the first tick is a light tick unless a viewer is already active.
+  startResourcesTick();
   return stopResourcesSnapshotService;
 }
 
 export function stopResourcesSnapshotService(): void {
-  if (resourcesSnapshotTimer) clearInterval(resourcesSnapshotTimer);
+  resourcesServiceRunning = false;
+  resourcesServiceGeneration += 1;
+  // A tick still running belongs to this ended run; it no longer counts as in flight.
+  resourcesTickInFlight = null;
+  if (resourcesSnapshotTimer) clearTimeout(resourcesSnapshotTimer);
   resourcesSnapshotTimer = null;
+  scheduledDelayMs = null;
   stopPaidResourcesCollector();
   stopDiskBreakdownCollector();
 }
@@ -294,6 +421,9 @@ export function resetResourcesSnapshotForTests(): void {
   resourcesSnapshotJson = null;
   latestHeld = null;
   resourcesSnapshotRefresh = null;
+  resourcesTickInFlight = null;
+  lastSnapshotBuiltAtMs = null;
+  resetResourcesViewerActivityForTests();
   resetPaidResourcesForTests();
   resetComputeCostCacheForTests();
 }

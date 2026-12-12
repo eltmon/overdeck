@@ -1,0 +1,998 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T12:13:01Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6438: Resources snapshot 3s poller triggers per-issue gh/pane captures, full table scans, and du storms with zero viewers",
+    "updated": "2026-12-12T12:26:43.218Z"
+  },
+  "plan": {
+    "id": "pan-6438",
+    "title": "Resources snapshot 3s poller triggers per-issue gh/pane captures, full table scans, and du storms with zero viewers",
+    "status": "running",
+    "uid": "d8653fc8-6ff5-4837-b35b-202ab796d498",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-12T12:13:01Z",
+    "updated": "2026-12-12T12:26:43.218Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6438",
+        "label": "PAN-6438",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6438/.pan/drafts/pan-6438.md",
+        "label": "PRD draft (.pan/drafts/pan-6438.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard-server",
+      "resources",
+      "disk-breakdown"
+    ],
+    "narratives": {
+      "Problem": "The Resources snapshot service rebuilds and serializes the full /api/resources payload every 3 s even with no viewer. Each build calls getDerivedIssueState per issue (gh/git/pane reads) twice through loadClosedIssueIds, walks every cached issue for titles, and reads resource-forecast-peaks.json synchronously. The disk breakdown collector runs 15-50 du walks a minute with nobody looking.",
+      "Proposal": "Track /api/resources viewers in a leaf module. With a viewer in the last 90 s, keep 3 s full builds; otherwise record one light host-vitals history sample every 30 s and build nothing else. GET and the action preview await one build when the snapshot is older than 15 s. loadClosedIssueIds answers from IssueDataService caches, a 60 s cache and one batched loadIssueStatesForIssues call, called once per build. Titles are read per held row through getTrackerIssue. The forecast peaks file is cached in memory. The disk collector reads only statfs while no viewer came in 5 minutes, wakes on the next viewer, and runs du one at a time on a 30-minute worktree cycle. A plan test proves the conversation lookup stays index-driven. Docs and changelog describe it.",
+      "NonGoals": "- No change to the /api/resources response schema.\n- No edit to src/dashboard/server/services/issue-data-service.ts.\n- No edit to src/lib/overdeck/conversations.ts unless the PRD D7 checkpoint fires.\n- No new HTTP route and no change to useContainerStats or any frontend file; moving the Command Deck container poll off GET /api/resources is a follow-up.\n- No change to the Docker stats, paid-resources, runaway-patrol or history-store cadences.\n- No removal of the setReclaimIssueClosedReaderForTests or getResourcesEffect test seams.\n- No edit to changelog.mdx."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Idle mode runs a light history tick, not a slower full build.",
+        "rationale": "The issue acceptance says full assembly and serialization run only with active viewers while host-vitals history continues; the first PRD draft ran full builds every 60 s idle."
+      },
+      {
+        "summary": "Idle tick cadence is 30 s (PRD D2), not 60 s.",
+        "rationale": "The 1h history series has one-minute points; a 60 s tick plus build time drifts and leaves empty minutes, 30 s fills every minute."
+      },
+      {
+        "summary": "Viewer TTL is 90 s (PRD D3), not 30 s.",
+        "rationale": "ResourcesPanel polls every 30 s; a 30 s TTL with a strict comparison flaps to idle between polls."
+      },
+      {
+        "summary": "No full build at startup; GET and action preview await one build when the snapshot is older than 15 s.",
+        "rationale": "This keeps idle hosts at zero full builds while the first viewer still gets a current snapshot instead of a stale or 503 one."
+      },
+      {
+        "summary": "Viewer state lives in a new leaf module viewer-activity.ts.",
+        "rationale": "disk-breakdown-service.ts importing snapshot.ts would create an import cycle that lint:circular rejects."
+      },
+      {
+        "summary": "The getSupervisedConversationByTmuxSession UNION rewrite is dropped; a plan regression test is added instead.",
+        "rationale": "EXPLAIN QUERY PLAN on the live overdeck.db shows PAN-6436 already made the OR query a MULTI-INDEX OR seek."
+      },
+      {
+        "summary": "loadClosedIssueIds reads IssueDataService.getDerivedState(id) rather than iterating listDerivedStates().",
+        "rationale": "Both read the same derivedStatesCache; the per-id lookup is O(1) and avoids copying every state per call."
+      },
+      {
+        "summary": "Every GET /api/resources caller, including the Command Deck useContainerStats 5 s poll, counts as a viewer.",
+        "rationale": "It keeps the change server-only and matches the issue wording; moving container stats to their own route is a listed follow-up."
+      },
+      {
+        "summary": "readConversationForPane memoization and the hook-bundle rebuild item are dropped.",
+        "rationale": "The lookup is already indexed, and no bundled hook imports the edited modules (grep of sync-sources/hooks found DISK_CADENCE_MS nowhere)."
+      },
+      {
+        "summary": "DISK_DU_CONCURRENCY 1 and a 30-minute worktree cycle are kept from the first draft.",
+        "rationale": "The issue asks for throttled du walks; the canonical PRD already chose these values and nothing found contradicts them."
+      },
+      {
+        "summary": "The idle light tick also feeds host-process burst retention, and the batch door is used without perIssuePrIds.",
+        "rationale": "retainedBursts only advances when getHostProcessesSnapshot runs; the single and batch doors read the same GitHub PR listing, so answers do not change."
+      },
+      {
+        "summary": "Plan critique round 1: title change and tracker-row step dropped, idle resample scoped to named sources, authoritative closed check added before .venv delete.",
+        "rationale": "getTrackerIssue is a linear scan per call; an idle resample must not drain the whole du backlog; a stale closed flag must never authorize rm. Answers are in the PRD Critique response."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One feature in one route folder: every code file is under src/dashboard/server/routes/resources/ except src/lib/disk-breakdown/sources.ts (one constant). The subsystem count reaches 7 only because the path-prefix rule counts docs/DASHBOARD-ARCHITECTURE.md, features/dashboard-views.mdx and changelog.d/pan-6438.md as three subsystems and tests/lib separately from tests/unit; splitting would ship the viewer gate without its docs.",
+      "canonicalFilename": "2026-12-12-PAN-6438-resources-snapshot-3s-poller-triggers-per-issue-gh-pane-captures-full-table-scans-and-du-storms-with-zero-viewers.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "viewer-activity-module",
+        "title": "Add the viewer-activity leaf module for /api/resources viewers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T12:13:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6438",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/viewer-activity.ts",
+            "tests/unit/dashboard/routes/resources-viewer-activity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-viewer-activity.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "resources-viewer-activity.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/dashboard/server/routes/resources/viewer-activity.ts exactly as the PRD snippet: markResourcesViewerActive(nowMs) returns the previous time, isResourcesViewerActive(ttlMs, nowMs), resetResourcesViewerActivityForTests(). The module imports nothing from snapshot.ts or disk-breakdown-service.ts. Add tests/unit/dashboard/routes/resources-viewer-activity.test.ts."
+        },
+        "items": [
+          {
+            "id": "viewer-activity-module.ac1",
+            "title": "Given no viewer was ever marked, when isResourcesViewerActive(90_000) is called, then it returns false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-activity-module.ac2",
+            "title": "Given markResourcesViewerActive(t), when isResourcesViewerActive(ttl, t + ttl - 1) and isResourcesViewerActive(ttl, t + ttl) are called, then they return true and false respectively.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-activity-module.ac3",
+            "title": "markResourcesViewerActive returns null on the first call and the previous timestamp on the second call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-activity-module.ac4",
+            "title": "viewer-activity.ts contains no import of ./snapshot.js or ./disk-breakdown-service.js, and npm run lint:circular exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "snapshot-viewer-cadence",
+        "title": "Run full snapshot builds only for viewers; record light history ticks when idle",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T12:13:01Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6438",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/snapshot.ts",
+            "src/dashboard/server/routes/resources.ts",
+            "tests/unit/dashboard/routes/resources-snapshot-cadence.test.ts",
+            "tests/unit/dashboard/routes/resources-snapshot-disk-docker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-snapshot-cadence.test.ts tests/unit/dashboard/routes/resources-snapshot-disk-docker.test.ts tests/unit/dashboard/routes/resources-snapshot-history.test.ts tests/unit/dashboard/routes/resources-snapshot-held.test.ts tests/unit/dashboard/routes/resources-no-loss.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all five named test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "snapshot-get-refreshes-stale",
+            "action-preview-refreshes-held",
+            "disk-viewer-gate"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In snapshot.ts: add RESOURCES_IDLE_INTERVAL_MS = 30_000 and RESOURCES_VIEWER_TTL_MS = 90_000; extract buildHostVitalsInputsEffect() from buildResourcesPayloadEffect lines 74-107 so both paths share it; add exported recordIdleResourcesSample() (inputs -> recordHistorySample, no full build, no JSON.stringify); replace the setInterval with the setTimeout loop (runResourcesTick: full refresh when isResourcesViewerActive(RESOURCES_VIEWER_TTL_MS) else light tick; 3 s vs 30 s delay); record lastSnapshotBuiltAtMs in refreshResourcesSnapshot; startup runs runResourcesTick (a light tick with no viewer), not a full build; export noteResourcesViewer(nowMs) that marks the viewer and moves an idle timer onto the 3 s cadence; stop/reset clear the new state and call resetResourcesViewerActivityForTests. Re-export the new names from routes/resources.ts. Write tests/unit/dashboard/routes/resources-snapshot-cadence.test.ts with fake timers. The light tick also calls getHostProcessesSnapshot(getRunawaySnapshot()) to keep burst retention fed (PRD fact 18). Track the in-flight tick and export settleResourcesSnapshotForTests(); reorder the statfs-failure test in resources-snapshot-disk-docker.test.ts per PRD fact 19."
+        },
+        "items": [
+          {
+            "id": "snapshot-viewer-cadence.ac1",
+            "title": "Given the service started with no viewer, when fake timers advance 90 s, then recordResourceHistorySample records one sample at startup and one per 30 s, and no full build runs (no closed-issue read, no title read).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-viewer-cadence.ac2",
+            "title": "Given noteResourcesViewer() was called, when fake timers advance 9 s, then the loop produces a full build every 3 s.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-viewer-cadence.ac3",
+            "title": "Given viewers arrive every 30 s the loop preserves the 3 s cadence; given the last viewer was 90 s ago, the loop falls back to 30 s light ticks.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-viewer-cadence.ac4",
+            "title": "Given an idle light tick sees a runaway sample with a process above 50 % CPU, when the next full build runs, then hostProcesses contains that retained burst row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-viewer-cadence.ac5",
+            "title": "resources-snapshot-disk-docker.test.ts passes with only its statfs mock arming moved after settleResourcesSnapshotForTests(), and no assertion changes in resources-snapshot-disk-docker, -history, -held or resources-no-loss tests.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "snapshot-get-refreshes-stale",
+        "title": "Refresh a stale snapshot before GET /api/resources answers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T12:13:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6438",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/snapshot.ts",
+            "src/dashboard/server/routes/resources.ts",
+            "tests/unit/dashboard/routes/resources-snapshot-cadence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-snapshot-cadence.test.ts tests/unit/dashboard/routes/resources-snapshot-disk-docker.test.ts tests/unit/dashboard/routes/resources-no-loss.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "named test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add RESOURCES_STALE_AFTER_MS = 15_000 and exported ensureFreshResourcesSnapshot(nowMs): noteResourcesViewer(nowMs); if lastSnapshotBuiltAtMs is null or >= 15 s old, await refreshResourcesSnapshot() (shared in-flight promise), logging and swallowing a failure. getResourcesSnapshotEffect becomes Effect.promise(ensureFreshResourcesSnapshot) then serves resourcesSnapshotJson or 503 warming. Re-export both names from routes/resources.ts. Add the four GET tests to resources-snapshot-cadence.test.ts."
+        },
+        "items": [
+          {
+            "id": "snapshot-get-refreshes-stale.ac1",
+            "title": "Given no cached snapshot, when GET /api/resources runs, then it awaits one full build and returns 200 with the built payload (no 503).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-get-refreshes-stale.ac2",
+            "title": "Given a build finished 5 s ago, when GET runs, then it returns the cached JSON and starts no build.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-get-refreshes-stale.ac3",
+            "title": "Given the last build is 15 s or older, when GET runs, then exactly one full build starts and the response carries the new updatedAt.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-get-refreshes-stale.ac4",
+            "title": "Given a previous snapshot exists and the refresh rejects, when GET runs, then it returns 200 with the previous snapshot.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "action-preview-refreshes-held",
+        "title": "Refresh a stale held snapshot before a resource action preview",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:13:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6438",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/actions.ts",
+            "tests/unit/dashboard/routes/resources-actions-fresh.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-actions-fresh.test.ts tests/unit/dashboard/routes/resources-action-door.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "resources-actions-fresh.test.ts and resources-action-door.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In actions.ts postResourceActionPreviewRoute, run yield* Effect.promise(() => ensureFreshResourcesSnapshot()) before previewResourceActions. The execute route and previewResourceActions are unchanged. Add tests/unit/dashboard/routes/resources-actions-fresh.test.ts (fake timers); if driving the HttpRouter route is impractical, drive the handler effect the way resources-action-door.test.ts drives routes."
+        },
+        "items": [
+          {
+            "id": "action-preview-refreshes-held.ac1",
+            "title": "Given the held snapshot was last built 20 minutes ago, when POST /api/resources/actions/preview runs, then one full build completes before targets resolve and the preview reads the rebuilt held.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "action-preview-refreshes-held.ac2",
+            "title": "Given a build finished 2 s ago, when the preview runs, then no new build starts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "action-preview-refreshes-held.ac3",
+            "title": "The preview call marks the viewer active, so isResourcesViewerActive(RESOURCES_VIEWER_TTL_MS) returns true right after it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reclaim-cache-first-closed-ids",
+        "title": "Answer loadClosedIssueIds from IssueDataService caches and one batched read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T12:13:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6438",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/reclaim.ts",
+            "tests/unit/dashboard/routes/resources-reclaim.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-reclaim.test.ts tests/unit/dashboard/routes/resources-snapshot-held.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "resources-reclaim.test.ts and resources-snapshot-held.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In reclaim.ts replace issueClosedReader with customIssueClosedReader (null in production) plus a 60 s closedIssueCache; loadClosedIssueIds uses the custom reader when set, else getSharedIssueService().getDerivedState(id) (merged/closed), then the 60 s cache, then one loadIssueStatesForIssues(missing) call. No getTrackerIssue step (PRD D10 retired). A failed batch caches nothing. deleteResourceVenvEffect keeps the authoritative isIssueFinished (or the custom reader). Never call getDerivedIssueState from loadClosedIssueIds. Do not pass perIssuePrIds (PRD fact 17). Add loadIssueStatesForIssues to the test mock and the PRD tests."
+        },
+        "items": [
+          {
+            "id": "reclaim-cache-first-closed-ids.ac1",
+            "title": "Given getDerivedState returns merged for PAN-1, when loadClosedIssueIds([PAN-1]) runs, then it returns {PAN-1} and neither getDerivedIssueState nor loadIssueStatesForIssues is called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-cache-first-closed-ids.ac2",
+            "title": "Given three ids with no derived state, when loadClosedIssueIds runs twice within 60 s, then loadIssueStatesForIssues receives all three ids in exactly one call; after fake timers pass 60 s a third call sends them again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-cache-first-closed-ids.ac3",
+            "title": "Given loadIssueStatesForIssues rejects, when loadClosedIssueIds runs, then it returns an empty set and the next call retries the batch (nothing cached).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-cache-first-closed-ids.ac4",
+            "title": "Given no custom reader, when deleteResourceVenvEffect(PAN-1) runs, then getDerivedIssueState receives PAN-1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "index-plan-test-supervised-conversation",
+        "title": "Prove the supervised conversation lookup is index-driven",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-12T12:13:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6438",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/lib/overdeck/overdeck-indexes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/overdeck/overdeck-indexes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "overdeck-indexes.test.ts passes including the new plan test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add a test to tests/lib/overdeck/overdeck-indexes.test.ts that runs EXPLAIN QUERY PLAN for the getSupervisedConversationByTmuxSession WHERE/ORDER BY (PRD SQL) on withFreshInitDb with params [conv-x, x]. Implementation checkpoint (PRD D7): if the fresh-DB plan shows SCAN c, rewrite the WHERE in src/lib/overdeck/conversations.ts to the UNION form in the same number of lines and run node scripts/check-hook-bundles.mjs (npm run build:scripts only if it fails)."
+        },
+        "items": [
+          {
+            "id": "index-plan-test-supervised-conversation.ac1",
+            "title": "The new test asserts the joined EXPLAIN QUERY PLAN detail contains conversations_tmux_session_idx and conversations_name_unique.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "index-plan-test-supervised-conversation.ac2",
+            "title": "Given a fresh test database, when the new test runs, then the plan detail contains no SCAN of conversations (no match for /SCAN c\\b/).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "index-plan-test-supervised-conversation.ac3",
+            "title": "Given the plan test passes on the existing query, then src/lib/overdeck/conversations.ts preserves its origin/main content; if the PRD D7 checkpoint fired, its line count stays at or below the origin/main count.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "snapshot-single-closed-read",
+        "title": "Read closed issues once per snapshot build",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:13:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6438",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/snapshot.ts",
+            "tests/unit/dashboard/routes/resources-snapshot-held.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-snapshot-held.test.ts tests/unit/dashboard/routes/resources-reclaim.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "resources-snapshot-held.test.ts and resources-reclaim.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In buildResourcesPayloadEffect replace the two loadClosedIssueIds calls (snapshot.ts lines 122 and 137) with one call over pane issue ids plus listReclaimVenvIssueIds(), before buildHeldResources, and pass the result to both buildHeldResources and buildReclaimPayload. Add the PRD test where PAN-1 is both a pane issue and a venv candidate."
+        },
+        "items": [
+          {
+            "id": "snapshot-single-closed-read.ac1",
+            "title": "Given PAN-1 is both a pane issue and a venv candidate, when one full build runs, then the installed closed-issue reader is called exactly once with PAN-1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-single-closed-read.ac2",
+            "title": "Given PAN-1 is closed and its venv is over 1 GB, when one full build runs, then held lists the PAN-1 idle pane under Finished and reclaimCandidates includes the PAN-1 venv.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "disk-du-throttle",
+        "title": "Run disk du one at a time on a 30-minute worktree cycle",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:13:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6438",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/disk-breakdown/sources.ts",
+            "src/dashboard/server/routes/resources/disk-breakdown-service.ts",
+            "tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "resources-disk-breakdown-service.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Set DISK_CADENCE_MS.worktree to 30 * MINUTE_MS in sources.ts and DISK_DU_CONCURRENCY to 1 in disk-breakdown-service.ts; update every 2-wide / 15-minute / fifteenth / (15) comment. Update the PAN-6174 cycle tests to a 30-minute cycle (CYCLE = 30 * MINUTE, 30 ticks) and the concurrency assertions to 1."
+        },
+        "items": [
+          {
+            "id": "disk-du-throttle.ac1",
+            "title": "Given the module loads, then DISK_DU_CONCURRENCY returns 1 and DISK_CADENCE_MS.worktree returns 30 * 60_000.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disk-du-throttle.ac2",
+            "title": "Given 6 worktrees are due, when one tick runs, then the harness records du.max equal to 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disk-du-throttle.ac3",
+            "title": "Given 30 listed worktrees, when 30 one-minute ticks run, then each worktree is measured exactly once and each tick measures one worktree.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "disk-viewer-gate",
+        "title": "Skip du, Docker and listing in the disk collector while nobody views resources",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T12:13:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6438",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/disk-breakdown-service.ts",
+            "src/dashboard/server/routes/resources/snapshot.ts",
+            "tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts",
+            "tests/unit/dashboard/routes/resources-snapshot-cadence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts tests/unit/dashboard/routes/resources-snapshot-cadence.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "both named test files pass",
+            "lint:changed exits 0",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Add DISK_BREAKDOWN_VIEWER_TTL_MS = 5 * 60_000, optional isViewerActive dep (default isResourcesViewerActive(DISK_BREAKDOWN_VIEWER_TTL_MS) from ./viewer-activity.js; omitted => true), a resampleKeys set filled by requestDiskBreakdownResample with the keys whose nextDue it deletes, and the idle branch in runTick after readFilesystemTotals: measureResampledOnly(current, resampleKeys, tickStart) then publish and return (no listing, tools, closed-state, or other source). Export notifyDiskBreakdownViewerActive() (startTick when the collector runs). In snapshot.ts noteResourcesViewer compute diskWasIdle before marking and call notifyDiskBreakdownViewerActive() only on the idle->active transition. Add one header-comment sentence. disk-breakdown-service.ts must not import snapshot.ts."
+        },
+        "items": [
+          {
+            "id": "disk-viewer-gate.ac1",
+            "title": "Given isViewerActive returns false, when three ticks run, then the measurer records zero du, Docker and worktree-listing calls and the published snapshot carries fresh filesystem totals.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disk-viewer-gate.ac2",
+            "title": "Given the collector idled with sources overdue, when notifyDiskBreakdownViewerActive() runs and isViewerActive now returns true, then a tick starts at once and measures each overdue source once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disk-viewer-gate.ac3",
+            "title": "Given isViewerActive returns false and every source is overdue, when requestDiskBreakdownResample names one worktree, then the measurer records du for exactly that worktree and no Docker read, listing or other du.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disk-viewer-gate.ac4",
+            "title": "Given the disk viewer was active 1 minute ago, when noteResourcesViewer() runs, then notifyDiskBreakdownViewerActive is not called; given it was idle for over 5 minutes, it is called once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "disk-closed-ids-via-reclaim",
+        "title": "Route the disk collector closed-issue read through reclaim loadClosedIssueIds",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-12T12:13:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6438",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/disk-breakdown-service.ts",
+            "tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "resources-disk-breakdown-service.test.ts passes",
+            "lint:changed exits 0",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. In defaultDiskBreakdownCollectorDeps replace the inline loadIssueStatesForIssues block with loadClosedIssueIds: (issueIds) => loadClosedIssueIds(issueIds) imported from ./reclaim.js; remove the unused loadIssueStatesForIssues import. Add the delegation test with ./reclaim.js mocked."
+        },
+        "items": [
+          {
+            "id": "disk-closed-ids-via-reclaim.ac1",
+            "title": "Given ./reclaim.js loadClosedIssueIds is mocked to return {PAN-2}, when defaultDiskBreakdownCollectorDeps().loadClosedIssueIds([PAN-2]) runs, then it returns {PAN-2} and the mock received [PAN-2].",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disk-closed-ids-via-reclaim.ac2",
+            "title": "disk-breakdown-service.ts no longer imports loadIssueStatesForIssues, and npm run lint:circular exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "forecast-memory-cache",
+        "title": "Keep resource-forecast-peaks.json in memory after the first read",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:13:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6438",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/forecast.ts",
+            "tests/unit/dashboard/routes/resources-forecast.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-forecast.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "resources-forecast.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Add cachedForecastStore keyed by file path; loadForecastStore returns it when the path matches; saveForecastStore updates it before writing; setForecastStateFileForTests and resetCapacityForecastForTests clear it. Add the PRD test."
+        },
+        "items": [
+          {
+            "id": "forecast-memory-cache.ac1",
+            "title": "Given buildCapacityForecast ran once, when the peaks file is deleted and buildCapacityForecast runs again, then the forecast still uses the recorded peaks.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forecast-memory-cache.ac2",
+            "title": "Given persistStackForecastPeak records a stack, when buildCapacityForecast runs next, then that stack is predicted from last-run-peak.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forecast-memory-cache.ac3",
+            "title": "Given setForecastStateFileForTests points at a new file, when buildCapacityForecast runs, then it reads the new file rather than the cached store.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "venv-delete-authoritative-check",
+        "title": "Re-check issue state authoritatively before deleting a workspace .venv",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T12:23:20Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6438",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/disk-actions.ts",
+            "src/dashboard/server/routes/resources/disk-breakdown-service.ts",
+            "tests/unit/dashboard/routes/resources-disk-actions.test.ts",
+            "tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-disk-actions.test.ts tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "both named test files pass",
+            "lint:changed exits 0",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14 (critique finding: a reopened issue can lose its virtualenv). In disk-breakdown-service.ts track closedStateReadAt (set after a successful refreshClosedState) and export isDiskClosedStateFresh(maxAgeMs = 2 * DISK_CADENCE_MS.closedState, nowMs). In disk-actions.ts add deps closedStateFresh (default isDiskClosedStateFresh) and isIssueFinished (default: getDerivedIssueState from ../../services/derived-issue-state.js, merged or closed); venvSnapshotRefusal refuses while closed state is stale; venvHandler.recheckTarget refuses unless deps.isIssueFinished(entry.issueId) resolves true, before venvLiveRefusal. Stub both new deps in the existing reclaim-venv describe setup so no existing assertion changes; add the PRD tests."
+        },
+        "items": [
+          {
+            "id": "venv-delete-authoritative-check.ac1",
+            "title": "Given the breakdown marks PAN-1 closed but isIssueFinished(PAN-1) resolves false, when the reclaim-venv token executes, then the item outcome is refused and rm is never called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "venv-delete-authoritative-check.ac2",
+            "title": "Given closedStateFresh returns false, when a reclaim-venv preview runs, then the item carries the refusal that its closed state is being re-read.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "venv-delete-authoritative-check.ac3",
+            "title": "Given the collector has never read closed state, then isDiskClosedStateFresh() returns false; right after a successful closed-state read it returns true, and 10 minutes later it returns false (fake timers).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "venv-delete-authoritative-check.ac4",
+            "title": "Given only the two new deps are stubbed in the reclaim-venv describe setup, the existing reclaim-venv tests in resources-disk-actions.test.ts preserve every assertion and pass.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-viewer-aware-resources",
+        "title": "Document viewer-aware resources cadences and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T12:13:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6438",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-6438.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. Add the \"Resources viewers (PAN-6438).\" paragraph to docs/DASHBOARD-ARCHITECTURE.md after the PAN-5840 paragraph and drop \"3 s\" from that paragraph; update the PAN-6174 du-slots bullet; update features/dashboard-views.mdx \"Disk breakdown and reclaim\" (30 minutes, measured only after a viewer in the last 5 minutes, sizes after a break and the CLI disk action right after a restart); create changelog.d/pan-6438.md with the PRD text."
+        },
+        "items": [
+          {
+            "id": "docs-viewer-aware-resources.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a Resources viewers (PAN-6438) paragraph naming the 3 s active cadence, the 90 s viewer TTL, the 30 s light history tick, the 15 s stale threshold, that the Command Deck container poll counts as a viewer, and that a .venv delete re-checks its issue just before rm.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-viewer-aware-resources.ac2",
+            "title": "features/dashboard-views.mdx says workspaces are measured every 30 minutes, only while /api/resources had a viewer in the last 5 minutes, that sizes after a break date from before it, and that a CLI disk action right after a restart refuses until the entry is measured.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-viewer-aware-resources.ac3",
+            "title": "changelog.d/pan-6438.md exists with one #### Improved heading and one bullet linking issue 6438, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "viewer-activity-module",
+        "to": "snapshot-viewer-cadence",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-activity-module",
+        "to": "disk-viewer-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "snapshot-viewer-cadence",
+        "to": "snapshot-get-refreshes-stale",
+        "type": "blocks"
+      },
+      {
+        "from": "snapshot-get-refreshes-stale",
+        "to": "action-preview-refreshes-held",
+        "type": "blocks"
+      },
+      {
+        "from": "snapshot-get-refreshes-stale",
+        "to": "snapshot-single-closed-read",
+        "type": "blocks"
+      },
+      {
+        "from": "disk-du-throttle",
+        "to": "disk-viewer-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "disk-viewer-gate",
+        "to": "disk-closed-ids-via-reclaim",
+        "type": "blocks"
+      },
+      {
+        "from": "reclaim-cache-first-closed-ids",
+        "to": "disk-closed-ids-via-reclaim",
+        "type": "blocks"
+      },
+      {
+        "from": "snapshot-single-closed-read",
+        "to": "disk-viewer-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "disk-closed-ids-via-reclaim",
+        "to": "venv-delete-authoritative-check",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
