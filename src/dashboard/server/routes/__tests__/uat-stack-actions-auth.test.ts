@@ -17,6 +17,16 @@ const childProcess = vi.hoisted(() => ({
   spawn: vi.fn(),
 }));
 
+const mocks = vi.hoisted(() => ({
+  emitActivityEntry: vi.fn(),
+  existsSync: vi.fn(() => true),
+  resolveProjectFromIssueSync: vi.fn(() => null),
+  getProjectSync: vi.fn(() => null),
+  getProjectPath: vi.fn(() => '/project'),
+  composeProjectNameForWorkspace: vi.fn(() => 'overdeck-feature-pan-1'),
+  requestWorkspaceWake: vi.fn(),
+}));
+
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
   return {
@@ -25,8 +35,33 @@ vi.mock('node:child_process', async (importOriginal) => {
   };
 });
 
+vi.mock('node:fs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:fs')>()),
+  existsSync: mocks.existsSync,
+}));
+
 vi.mock('../../../../lib/activity-logger.js', () => ({
-  emitActivityEntry: vi.fn(),
+  emitActivityEntry: mocks.emitActivityEntry,
+}));
+
+vi.mock('../../../../lib/projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/projects.js')>()),
+  resolveProjectFromIssueSync: mocks.resolveProjectFromIssueSync,
+  getProjectSync: mocks.getProjectSync,
+}));
+
+vi.mock('../workspaces.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../workspaces.js')>()),
+  getProjectPath: mocks.getProjectPath,
+}));
+
+vi.mock('../../../../lib/workspace/rebuild-stack.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/workspace/rebuild-stack.js')>()),
+  composeProjectNameForWorkspace: mocks.composeProjectNameForWorkspace,
+}));
+
+vi.mock('../workspace-wake.js', () => ({
+  requestWorkspaceWake: mocks.requestWorkspaceWake,
 }));
 
 interface RouteResult {
@@ -117,5 +152,60 @@ describe('UAT stack action route auth', () => {
       body: { error: 'Invalid CSRF token' },
     });
     expect(childProcess.spawn).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/workspaces/:issueId/stack/start (PAN-6449)', () => {
+  beforeEach(() => {
+    process.env.OVERDECK_INTERNAL_TOKEN = 'test-dashboard-token';
+    rmSync(join(getOverdeckHome(), 'internal-token'), { force: true });
+    _resetInternalTokenCacheForTests();
+    _resetDashboardSessionTokenForTests();
+    childProcess.spawn.mockReset();
+    mocks.existsSync.mockReturnValue(true);
+    mocks.resolveProjectFromIssueSync.mockReturnValue(null);
+    mocks.getProjectSync.mockReturnValue(null);
+    mocks.getProjectPath.mockReturnValue('/project');
+    mocks.composeProjectNameForWorkspace.mockReturnValue('overdeck-feature-pan-1');
+    mocks.requestWorkspaceWake.mockReset();
+    mocks.emitActivityEntry.mockReset();
+  });
+
+  afterEach(() => {
+    delete process.env.OVERDECK_INTERNAL_TOKEN;
+    _resetInternalTokenCacheForTests();
+    _resetDashboardSessionTokenForTests();
+  });
+
+  function startStack() {
+    return requestUatStackRoute('/api/workspaces/PAN-1/stack/start', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-overdeck-internal-token': 'test-dashboard-token' },
+      body: '{}',
+    });
+  }
+
+  it('ac2: answers 200 with an activityId and wakes with ui via { fresh: true }', async () => {
+    mocks.requestWorkspaceWake.mockResolvedValue({ state: 'started', message: 'ok', appUrl: null, started: [], alreadyRunning: [], issueId: 'PAN-1' });
+
+    const reply = await startStack();
+
+    expect(reply.status).toBe(200);
+    expect(reply.body).toMatchObject({ success: true, activityId: expect.any(String) });
+    expect(mocks.requestWorkspaceWake).toHaveBeenCalledExactlyOnceWith('PAN-1', 'dashboard', { fresh: true });
+    expect(childProcess.spawn).not.toHaveBeenCalled();
+  });
+
+  it('ac3: a failed or no-stack wake status records the background activity as failed', async () => {
+    mocks.requestWorkspaceWake.mockResolvedValue({ state: 'failed', message: 'boom', appUrl: null, started: [], alreadyRunning: [], issueId: 'PAN-1', error: 'boom' });
+
+    await startStack();
+
+    await vi.waitFor(() => {
+      expect(mocks.emitActivityEntry).toHaveBeenCalledWith(expect.objectContaining({
+        level: 'error',
+        message: expect.stringContaining('failed'),
+      }));
+    });
   });
 });

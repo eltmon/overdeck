@@ -571,3 +571,8 @@ export async function startWorkspaceUiProfile(
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
+
+/** argv for `POST /api/workspaces/:issueId/stack/stop|restart` with a known compose file (PAN-6449). */
+export function workspaceStackActionArgs(action: 'stop' | 'restart', composeFile: string, projectName: string): string[] {
+  return [...workspaceComposeArgs([composeFile], projectName, { ui: true }), action];
+}

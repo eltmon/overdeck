@@ -536,6 +536,22 @@ describe('workspaceComposeArgs (PAN-6449 ui-profile-helpers.ac1)', () => {
   });
 });
 
+describe('workspaceStackActionArgs (PAN-6449 stack-action-args.ac1)', () => {
+  it('returns the ui-profile prefix followed by stop', async () => {
+    const { workspaceStackActionArgs } = await import('../docker.js');
+    expect(workspaceStackActionArgs('stop', 'F', 'P')).toEqual([
+      'compose', '-f', 'F', '-p', 'P', '--profile', 'ui', 'stop',
+    ]);
+  });
+
+  it('returns the same prefix followed by restart', async () => {
+    const { workspaceStackActionArgs } = await import('../docker.js');
+    expect(workspaceStackActionArgs('restart', 'F', 'P')).toEqual([
+      'compose', '-f', 'F', '-p', 'P', '--profile', 'ui', 'restart',
+    ]);
+  });
+});
+
 describe('readWorkspaceUiServices (PAN-6449 ui-profile-helpers.ac2)', () => {
   beforeEach(() => {
     mockExecAsync.mockReset();

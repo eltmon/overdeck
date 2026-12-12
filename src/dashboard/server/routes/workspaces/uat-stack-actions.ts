@@ -12,9 +12,11 @@ import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { DEVCONTAINER_DIRNAME } from '../../../../lib/workspace/devcontainer-renderer.js';
 import { composeProjectNameForWorkspace } from '../../../../lib/workspace/rebuild-stack.js';
+import { workspaceStackActionArgs } from '../../../../lib/workspace-manager/docker.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from '../dashboard-auth.js';
 import { httpHandler } from '../http-handler.js';
+import { requestWorkspaceWake } from '../workspace-wake.js';
 import {
   appendActivityOutput,
   completePendingOperation,
@@ -239,19 +241,32 @@ const postWorkspaceStackActionRoute = HttpRouter.add(
       return jsonResponse({ error: context.error }, { status: context.status });
     }
 
-    const pendingOperation = action === 'start'
-      ? 'start-stack'
-      : action === 'stop'
-        ? 'stop-stack'
-        : 'restart-stack';
     const description = `${action[0].toUpperCase()}${action.slice(1)} stack for ${context.issueId}`;
+
+    // `compose start` never creates a container, and an unconditional `up`
+    // would re-run `init` outside the stack lock — go through the wake
+    // coordinator instead, which creates missing ui-profile containers the
+    // same way every other starter does (PAN-6449).
+    if (action === 'start') {
+      const activityId = spawnEffectActivity(description, context.issueId, 'start-stack', async () => {
+        const status = await requestWorkspaceWake(context.issueId, 'dashboard', { fresh: true });
+        if (status.state === 'failed' || status.state === 'no-stack') throw new Error(status.message);
+      });
+      return jsonResponse({
+        success: true,
+        message: `${description} started`,
+        activityId,
+      });
+    }
+
+    const pendingOperation = action === 'stop' ? 'stop-stack' : 'restart-stack';
 
     // Compose file gone (devcontainer dir cleaned) → operate on the existing
     // containers by their compose-project label instead.
     let composeArgs: string[];
     let cwd: string;
     if (context.composeFile) {
-      composeArgs = ['compose', '-f', context.composeFile, '-p', context.composeProjectName, action];
+      composeArgs = workspaceStackActionArgs(action, context.composeFile, context.composeProjectName);
       cwd = dirname(context.composeFile);
     } else {
       const discovered = yield* Effect.promise(() => discoverComposeProjectName(context.issueId));
