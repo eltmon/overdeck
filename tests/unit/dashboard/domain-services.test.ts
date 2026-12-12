@@ -18,6 +18,7 @@ import {
   EventStoreServiceShape,
   mapDomainEventToDetailed,
   shouldRefreshSessionContext,
+  startCheckpointCaptureOnActivity,
 } from '../../../src/dashboard/server/services/domain-services.js';
 import { captureCheckpoint } from '../../../src/lib/checkpoint/checkpoint-manager.js';
 import { mkdtemp, rm } from 'fs/promises';
@@ -350,5 +351,56 @@ describe('shouldRefreshSessionContext', () => {
     ]) {
       expect(shouldRefreshSessionContext(type), type).toBe(true);
     }
+  });
+});
+
+// ─── startCheckpointCaptureOnActivity (PAN-6439) ──────────────────────────────
+
+describe('startCheckpointCaptureOnActivity', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('looks the agent up in memory once per agent per 10 s', async () => {
+    type Listener = (event: import('../../../src/dashboard/server/event-store.js').StoredEvent) => void;
+    let listener: Listener | null = null;
+    const unsubscribe = vi.fn();
+    const store = {
+      subscribe: (next: Listener) => {
+        listener = next;
+        return unsubscribe;
+      },
+      appendAsync: vi.fn(async () => 0),
+    };
+    const getAgentById = vi.fn(async (_agentId: string) => null);
+    const fire = () => listener?.({
+      type: 'agent.activity_changed',
+      sequence: 1,
+      timestamp: new Date().toISOString(),
+      payload: { agentId: 'agent-pan-1' },
+    } as never);
+
+    const stop = startCheckpointCaptureOnActivity(store as never, getAgentById);
+    fire();
+    await Promise.resolve();
+    expect(getAgentById).toHaveBeenCalledTimes(1);
+    expect(getAgentById).toHaveBeenCalledWith('agent-pan-1');
+
+    fire();
+    await Promise.resolve();
+    expect(getAgentById).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(10_001);
+    fire();
+    await Promise.resolve();
+    expect(getAgentById).toHaveBeenCalledTimes(2);
+    expect(store.appendAsync).not.toHaveBeenCalled();
+
+    stop();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 });
