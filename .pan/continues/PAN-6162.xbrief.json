@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6162",
+  "created": "2026-12-12T21:39:59.949Z",
+  "updated": "2026-12-12T21:39:59.949Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "owned-exclude-helper": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6162",
+      "claimedAt": "2026-12-12T21:39:59.949Z"
+    }
+  }
+}
