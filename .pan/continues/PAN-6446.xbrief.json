@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T17:49:39.664Z",
+  "updated": "2026-12-12T17:49:46.212Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -141,6 +141,11 @@
     "use-virtual-list-hook.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T17:49:39.663Z"
+    },
+    "activity-panel-gate-streams": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:49:46.212Z"
     }
   }
 }
