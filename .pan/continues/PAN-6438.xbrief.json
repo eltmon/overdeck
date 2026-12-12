@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6438",
   "created": "2026-12-12T12:26:53.294Z",
-  "updated": "2026-12-12T12:56:50.410Z",
+  "updated": "2026-12-12T12:56:56.056Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -190,6 +190,11 @@
     "disk-viewer-gate.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T12:56:50.409Z"
+    },
+    "disk-closed-ids-via-reclaim": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:56:56.056Z"
     }
   }
 }
