@@ -133,7 +133,7 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
     expect(strikeCmd).toContain('--head strike/pan-830');
   });
 
-  it('returns the single feature PR after probing both convention heads', async () => {
+  it('returns an OPEN feature PR without probing the strike head (PAN-6442)', async () => {
     mockResolveGitHubIssue.mockReturnValue({
       isGitHub: true,
       owner: 'eltmon',
@@ -164,17 +164,15 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
     };
     mockExec
       .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
-      .mockResolvedValueOnce({ stdout: '[]', stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify(prJson), stderr: '' });
 
     const result = await fetchIssuePullRequest('PAN-830');
 
     expect(result.pr?.number).toBe(642);
     expect(result.pr?.title).toBe('feat: command deck');
-    expect(mockExec).toHaveBeenCalledTimes(3);
-    const [featureCmdCall, strikeCmdCall, viewCmdCall] = mockExec.mock.calls;
+    expect(mockExec).toHaveBeenCalledTimes(2);
+    const [featureCmdCall, viewCmdCall] = mockExec.mock.calls;
     expect(featureCmdCall![0]).toContain('--head feature/pan-830');
-    expect(strikeCmdCall![0]).toContain('--head strike/pan-830');
     expect(viewCmdCall![0]).toContain('gh pr view 642');
     expect(viewCmdCall![0]).toContain('eltmon/overdeck');
   });
@@ -188,15 +186,15 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
     });
     mockExec
       .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 900, state: 'OPEN', mergedAt: null }]), stderr: '' })
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify({ number: 900, headRefName: 'strike/pan-830' }), stderr: '' });
 
     const result = await fetchIssuePullRequest('PAN-830', { preferBranch: 'strike/pan-830' });
 
     expect(result.pr?.number).toBe(900);
-    const [firstProbe, secondProbe, viewCmdCall] = mockExec.mock.calls;
+    // PAN-6442: the OPEN strike PR ends the probe; the feature head is not read.
+    const [firstProbe, viewCmdCall] = mockExec.mock.calls;
+    expect(mockExec).toHaveBeenCalledTimes(2);
     expect(firstProbe![0]).toContain('--head strike/pan-830');
-    expect(secondProbe![0]).toContain('--head feature/pan-830');
     expect(viewCmdCall![0]).toContain('gh pr view 900');
   });
 
@@ -246,14 +244,15 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
     };
     mockExec
       .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 3127, state: 'OPEN', mergedAt: null }]), stderr: '' })
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 3152, state: 'MERGED', mergedAt: '2026-07-26T12:00:00Z' }]), stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify(featurePr), stderr: '' });
 
     const result = await fetchIssuePullRequest('PAN-830');
 
     expect(result.pr?.number).toBe(3127);
     expect(result.pr?.state).toBe('OPEN');
-    expect(mockExec.mock.calls[2]![0]).toContain('gh pr view 3127');
+    // PAN-6442: the OPEN feature PR ends the probe before the strike head is read.
+    expect(mockExec).toHaveBeenCalledTimes(2);
+    expect(mockExec.mock.calls[1]![0]).toContain('gh pr view 3127');
   });
 
   it('returns error when gh pr view fails', async () => {
@@ -265,7 +264,6 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
     });
     mockExec
       .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
-      .mockResolvedValueOnce({ stdout: '[]', stderr: '' })
       .mockRejectedValueOnce(new Error('gh: not authenticated'));
 
     const result = await fetchIssuePullRequest('PAN-830');
@@ -284,7 +282,6 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
     });
     mockExec
       .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
-      .mockResolvedValueOnce({ stdout: '[]', stderr: '' })
       .mockRejectedValueOnce(new Error('gh: secondary rate limit'));
 
     const first = await fetchIssuePullRequest('PAN-830');
@@ -292,13 +289,12 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
 
     mockExec
       .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
-      .mockResolvedValueOnce({ stdout: '[]', stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify({ number: 642, state: 'OPEN' }), stderr: '' });
 
     const second = await fetchIssuePullRequest('PAN-830');
     expect(second.pr?.number).toBe(642);
     expect(second.error).toBeUndefined();
-    expect(mockExec).toHaveBeenCalledTimes(6);
+    expect(mockExec).toHaveBeenCalledTimes(4); // PAN-6442: one probe per read for an OPEN feature PR
   });
 
   it('does not cache a failed branch lookup (PAN-4821)', async () => {
@@ -316,7 +312,6 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
 
     mockExec
       .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
-      .mockResolvedValueOnce({ stdout: '[]', stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify({ number: 642, state: 'OPEN' }), stderr: '' });
 
     const second = await fetchIssuePullRequest('PAN-830');
@@ -361,15 +356,14 @@ describe('fetchIssuePullRequestDiff — GET /api/issues/:id/pr/diff', () => {
     });
     mockExec
       .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
-      .mockResolvedValueOnce({ stdout: '[]', stderr: '' })
       .mockResolvedValueOnce({ stdout: 'diff --git a/foo b/foo\n+added\n', stderr: '' });
 
     const result = await fetchIssuePullRequestDiff('PAN-830');
 
     expect(result.diff).toContain('diff --git');
     expect(result.diff).toContain('+added');
-    expect(mockExec).toHaveBeenCalledTimes(3);
-    const [, , diffCmdCall] = mockExec.mock.calls;
+    expect(mockExec).toHaveBeenCalledTimes(2); // PAN-6442: the OPEN feature PR ends the probe
+    const [, diffCmdCall] = mockExec.mock.calls;
     expect(diffCmdCall![0]).toContain('gh pr diff 642');
     expect(diffCmdCall![0]).toContain('eltmon/overdeck');
   });
@@ -383,7 +377,6 @@ describe('fetchIssuePullRequestDiff — GET /api/issues/:id/pr/diff', () => {
     });
     mockExec
       .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
-      .mockResolvedValueOnce({ stdout: '[]', stderr: '' })
       .mockRejectedValueOnce(new Error('diff too large'));
 
     const result = await fetchIssuePullRequestDiff('PAN-830');
@@ -450,7 +443,6 @@ describe('fetchIssueCheckRuns — GET /api/issues/:id/check-runs', () => {
     };
     mockExec
       .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
-      .mockResolvedValueOnce({ stdout: '[]', stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify(prJson), stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify(checksJson), stderr: '' });
 
@@ -460,7 +452,7 @@ describe('fetchIssueCheckRuns — GET /api/issues/:id/check-runs', () => {
     expect(result.checkRuns).toHaveLength(5);
     expect(result.checkRuns[0]).toMatchObject({ name: 'build', status: 'completed', conclusion: 'success', app: 'GitHub Actions' });
     expect(result.summary).toMatchObject({ total: 5, passed: 1, failed: 1, skipped: 1, running: 1, pending: 1 });
-    const [, , , apiCmdCall] = mockExec.mock.calls;
+    const [, , apiCmdCall] = mockExec.mock.calls; // PAN-6442: probe, view, check runs
     expect(apiCmdCall![0]).toContain('gh api');
     expect(apiCmdCall![0]).toContain('repos/eltmon/overdeck/commits/abc123def456/check-runs');
   });
@@ -474,7 +466,6 @@ describe('fetchIssueCheckRuns — GET /api/issues/:id/check-runs', () => {
     });
     mockExec
       .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
-      .mockResolvedValueOnce({ stdout: '[]', stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify({ number: 642, url: 'https://github/pull/642', headRefName: 'feature/pan-830', mergeable: 'UNKNOWN', statusCheckRollup: [] }), stderr: '' })
       .mockRejectedValueOnce(new Error('gh: not authenticated'));
 

@@ -242,16 +242,26 @@ function computeCodexEventCost(input: number, cacheRead: number, output: number,
  * for files where the values do sum (such as the committed test fixture).
  */
 export function parseCodexSessionCostEvents(sessionFile: string): CodexCostEventUsage[] {
-  if (!existsSync(sessionFile)) return [];
+  return parseCodexSessionCostEventsWithMeta(sessionFile).events;
+}
+
+/**
+ * The per-turn cost events plus the session_meta `cwd`, from one read of the file
+ * (PAN-6442: the collector used to parse a codex-global file twice for these).
+ * The cwd follows parseCodexSession: the last session_meta cwd wins.
+ */
+export function parseCodexSessionCostEventsWithMeta(sessionFile: string): { events: CodexCostEventUsage[]; cwd?: string } {
+  if (!existsSync(sessionFile)) return { events: [] };
   let raw: string;
   try {
     raw = readFileSync(sessionFile, 'utf-8');
   } catch {
-    return [];
+    return { events: [] };
   }
 
   let model = '';
   let threadId = '';
+  let cwd: string | undefined;
   const tokenCounts: CodexTokenCountRecord[] = [];
 
   for (const line of raw.split('\n')) {
@@ -273,6 +283,7 @@ export function parseCodexSessionCostEvents(sessionFile: string): CodexCostEvent
 
     if (type === 'session_meta') {
       if (!threadId && typeof data['id'] === 'string') threadId = data['id'];
+      if (typeof data['cwd'] === 'string' && data['cwd']) cwd = data['cwd'];
     } else if (type === 'turn_context') {
       if (typeof data['model'] === 'string' && data['model']) model = data['model'];
     } else if (type === 'task_started') {
@@ -291,7 +302,7 @@ export function parseCodexSessionCostEvents(sessionFile: string): CodexCostEvent
     }
   }
 
-  if (tokenCounts.length === 0) return [];
+  if (tokenCounts.length === 0) return { events: [], cwd };
 
   const finalTotal = tokenCounts[tokenCounts.length - 1]!.total;
   const sumOfLast = tokenCounts.reduce(
@@ -347,5 +358,5 @@ export function parseCodexSessionCostEvents(sessionFile: string): CodexCostEvent
     });
   }
 
-  return events;
+  return { events, cwd };
 }

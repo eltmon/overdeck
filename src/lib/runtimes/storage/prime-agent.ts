@@ -87,20 +87,30 @@ export async function readPrimeAgentSessionFile(agentId: string, agentsRoot?: st
   return info?.isFile() ? sessionFile : null;
 }
 
-/** Every Prime session JSONL under every agent's prime-sessions/ directory. */
-export async function listPrimeAgentSessionFiles(agentsRoot = join(getOverdeckHome(), 'agents')): Promise<Array<{ agentId: string; file: string }>> {
-  const agents = await readdir(agentsRoot, { withFileTypes: true }).catch(() => []);
-  const perAgent = await Promise.all(agents.filter((entry) => entry.isDirectory()).map(async (entry) => {
+/**
+ * Every Prime session JSONL under every agent's prime-sessions/ directory.
+ * With `agentIds`, only those agents' directories are listed and `agentsRoot` is not read (PAN-6442).
+ */
+export async function listPrimeAgentSessionFiles(
+  agentsRoot = join(getOverdeckHome(), 'agents'),
+  agentIds?: readonly string[],
+): Promise<Array<{ agentId: string; file: string }>> {
+  const names = agentIds
+    ? [...agentIds]
+    : (await readdir(agentsRoot, { withFileTypes: true }).catch(() => []))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+  const perAgent = await Promise.all(names.map(async (agentId) => {
     let dir: string;
     try {
-      dir = primeAgentSessionDir(entry.name, agentsRoot);
+      dir = primeAgentSessionDir(agentId, agentsRoot);
     } catch {
       return [];
     }
     const files = await readdir(dir, { withFileTypes: true }).catch(() => []);
     return files
       .filter((file) => file.isFile() && file.name.endsWith('.jsonl'))
-      .map((file) => ({ agentId: entry.name, file: join(dir, file.name) }));
+      .map((file) => ({ agentId, file: join(dir, file.name) }));
   }));
   return perAgent.flat();
 }

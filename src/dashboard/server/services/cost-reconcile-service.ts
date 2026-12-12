@@ -1,7 +1,8 @@
 /**
  * Periodic cost reconciliation delegates transcript walking and parsing to the
  * long DB worker lane. The main thread records returned events through the cost
- * write door and persists exact path/mtime/size skip verdicts for later sweeps.
+ * write door and persists path/mtime/size verdicts and byte-offset cursors for
+ * later sweeps.
  */
 import {
   recordCollectedCostEvents,
@@ -11,7 +12,7 @@ import {
 } from '../../../lib/costs/reconciler.js';
 import type { CostEvent, SkipVerdictEntry } from '../../../lib/overdeck/cost.js';
 import { createCostWritePacer } from '../../../lib/overdeck/cost-batch.js';
-import { recordSkipVerdict } from '../../../lib/costs/skip-cache.js';
+import { recordFileReconcileState } from '../../../lib/costs/skip-cache.js';
 import { runDashboardDbJob } from './dashboard-db-task.js';
 
 const RECONCILE_INTERVAL_MS = 5 * 60_000;
@@ -39,7 +40,7 @@ async function runCostReconcileOnce(reason: 'startup' | 'interval'): Promise<voi
       result.eventsImported += recorded.inserted;
       result.duplicatesSkipped += recorded.duplicates;
       for (const verdict of batch.verdicts) {
-        recordSkipVerdict(verdict.path, verdict.mtimeMs, verdict.size, verdict.verdict);
+        recordFileReconcileState(verdict);
       }
     });
     result.cacheSkipped += piCollected.stats.cacheSkipped;
@@ -79,7 +80,7 @@ async function runCostReconcileOnce(reason: 'startup' | 'interval'): Promise<voi
         );
         imported += recorded.inserted;
         for (const verdict of batch.verdicts) {
-          recordSkipVerdict(verdict.path, verdict.mtimeMs, verdict.size, verdict.verdict);
+          recordFileReconcileState(verdict);
         }
       });
       console.log(

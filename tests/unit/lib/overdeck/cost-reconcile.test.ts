@@ -26,13 +26,20 @@ vi.mock('../../../../src/lib/cost-parsers/ohmypi-parser.js', () => ({
 }));
 
 vi.mock('../../../../src/lib/cost-parsers/codex-parser.js', () => ({
-  parseCodexSessionCostEvents: vi.fn(),
+  parseCodexSessionCostEventsWithMeta: vi.fn(),
 }));
 
-vi.mock('../../../../src/lib/costs/skip-cache.js', () => ({
-  lookupSkipVerdict: vi.fn(() => null),
-  recordSkipVerdict: vi.fn(),
-}));
+vi.mock('../../../../src/lib/costs/skip-cache.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/costs/skip-cache.js')>();
+  return {
+    resolveIncrementalOffset: actual.resolveIncrementalOffset,
+    lookupSkipVerdict: vi.fn(() => null),
+    recordSkipVerdict: vi.fn(),
+    lookupFileReconcileState: vi.fn(() => null),
+    loadAllFileReconcileStates: vi.fn(() => new Map()),
+    recordFileReconcileState: vi.fn(),
+  };
+});
 
 vi.mock('../../../../src/lib/paths.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../src/lib/paths.js')>();
@@ -46,7 +53,7 @@ vi.mock('../../../../src/lib/paths.js', async (importOriginal) => {
 
 import { existsSync, readdirSync } from 'node:fs';
 import { parseOhmypiSessionCostEventsSync, parseOhmypiSessionCostResultSync, parseOhmypiSessionSync } from '../../../../src/lib/cost-parsers/ohmypi-parser.js';
-import { parseCodexSessionCostEvents } from '../../../../src/lib/cost-parsers/codex-parser.js';
+import { parseCodexSessionCostEventsWithMeta } from '../../../../src/lib/cost-parsers/codex-parser.js';
 import { Db, EventBus, CostArchive } from '../../../../src/lib/overdeck/infra.js';
 import { CostWriter, CostWriterLive } from '../../../../src/lib/overdeck/cost.js';
 import { createCostWritePacer } from '../../../../src/lib/overdeck/cost-batch.js';
@@ -410,7 +417,7 @@ describe('CostWriter.reconcile — codex source', () => {
   beforeEach(() => {
     vi.mocked(existsSync).mockReturnValue(true);
     vi.mocked(readdirSync).mockReturnValue([]);
-    vi.mocked(parseCodexSessionCostEvents).mockReturnValue([]);
+    vi.mocked(parseCodexSessionCostEventsWithMeta).mockReturnValue({ events: [] });
   });
 
   afterEach(() => {
@@ -432,7 +439,7 @@ describe('CostWriter.reconcile — codex source', () => {
       return [];
     });
 
-    vi.mocked(parseCodexSessionCostEvents).mockReturnValue(makeCodexCostEvents(rolloutFile));
+    vi.mocked(parseCodexSessionCostEventsWithMeta).mockReturnValue({ events: makeCodexCostEvents(rolloutFile) });
 
     const { dbLayer, busLayer, archiveLayer, costRows } = makeTestLayer();
     const layer = CostWriterLive.pipe(
@@ -480,9 +487,9 @@ describe('CostWriter.reconcile — codex source', () => {
       return [];
     });
 
-    vi.mocked(parseCodexSessionCostEvents)
-      .mockReturnValueOnce(events.slice(0, 1))
-      .mockReturnValueOnce(events);
+    vi.mocked(parseCodexSessionCostEventsWithMeta)
+      .mockReturnValueOnce({ events: events.slice(0, 1) })
+      .mockReturnValueOnce({ events });
 
     const { dbLayer, busLayer, archiveLayer, costRows } = makeTestLayer();
     const layer = CostWriterLive.pipe(
@@ -519,7 +526,7 @@ describe('CostWriter.reconcile — codex source', () => {
         return [makeDirent('rollout-abc.jsonl', false)];
       return [];
     });
-    vi.mocked(parseCodexSessionCostEvents).mockReturnValue([{ ...event!, model: 'unknown', cost: 0 }]);
+    vi.mocked(parseCodexSessionCostEventsWithMeta).mockReturnValue({ events: [{ ...event!, model: 'unknown', cost: 0 }] });
 
     const { dbLayer, busLayer, archiveLayer, costRows } = makeTestLayer();
     const layer = CostWriterLive.pipe(

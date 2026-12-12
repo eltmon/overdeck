@@ -5,8 +5,10 @@
  * subagent scan (WI-6) call: a skip-cache check, then a streaming read
  * (transcript-line-stream.ts) with batched flushes to the caller's record()
  * every CLAUDE_RECONCILE_FLUSH_EVENTS events, so a large transcript never
- * holds more than one batch of extracted events in memory. Must not import
- * reconciler.ts.
+ * holds more than one batch of extracted events in memory. The read starts at
+ * the stored byte-offset cursor (PAN-6442): an append-only transcript is
+ * tailed, and a replaced, rewritten or truncated one is read from byte 0.
+ * Must not import reconciler.ts.
  */
 
 import { statSync } from 'node:fs';
@@ -14,7 +16,8 @@ import { statSync } from 'node:fs';
 import type { CostBatchResult } from '../overdeck/cost.js';
 import type { CostEvent } from './events.js';
 import { extractCostEventFromLine, type ClaudeLineContext } from './claude-cost-lines.js';
-import { lookupSkipVerdict, recordSkipVerdict } from './skip-cache.js';
+import { readCursorPrefixHash, verifiedTailOffset } from './cursor-prefix.js';
+import { lookupFileReconcileState, recordFileReconcileState, resolveIncrementalOffset } from './skip-cache.js';
 import { streamCompleteLines, TRANSCRIPT_STREAM_CHUNK_BYTES } from './transcript-line-stream.js';
 
 export const CLAUDE_RECONCILE_FLUSH_EVENTS = 1000;
@@ -70,10 +73,14 @@ export async function reconcileClaudeTranscriptFile(
   deps: ReconcileClaudeTranscriptFileDeps,
 ): Promise<ClaudeTranscriptFileOutcome> {
   const stat = statSync(transcriptPath);
+  const prev = lookupFileReconcileState(transcriptPath);
+  const plan = resolveIncrementalOffset(prev, stat);
 
-  if (lookupSkipVerdict(transcriptPath, stat.mtimeMs, stat.size) !== null) {
+  if (plan.unchanged) {
     return cacheSkippedOutcome();
   }
+  // A same-inode file rewritten in place no longer matches the cursor's prefix hash: read it whole.
+  const startOffset = await verifiedTailOffset(transcriptPath, prev, plan.startOffset);
 
   const ctx = resolveContext();
   const flushEvents = deps.flushEvents ?? CLAUDE_RECONCILE_FLUSH_EVENTS;
@@ -111,15 +118,25 @@ export async function reconcileClaudeTranscriptFile(
         if (pending.length >= flushEvents) await flush();
       }
     },
-    { startOffset: 0, endExclusive: stat.size, chunkBytes, maxLineBytes: deps.maxLineBytes },
+    { startOffset, endExclusive: stat.size, chunkBytes, maxLineBytes: deps.maxLineBytes },
   );
 
   await flush();
 
   const complete = read.trailingBytes === 0;
 
-  if (!deps.dryRun && complete && read.oversizedLines === 0) {
-    recordSkipVerdict(transcriptPath, stat.mtimeMs, stat.size, extracted > 0 ? 'imported' : 'no-usage');
+  // A trailing partial line stays unread: the cursor stops before it, so the
+  // next growth resumes there. record() was awaited in flush() above (NFR-1).
+  if (!deps.dryRun && read.oversizedLines === 0) {
+    recordFileReconcileState({
+      path: transcriptPath,
+      mtimeMs: stat.mtimeMs,
+      size: stat.size,
+      verdict: extracted > 0 || prev?.verdict === 'imported' ? 'imported' : 'no-usage',
+      inode: stat.ino,
+      byteOffset: read.endOffset,
+      prefixHash: await readCursorPrefixHash(transcriptPath, read.endOffset),
+    });
   }
 
   return {

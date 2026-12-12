@@ -1,0 +1,520 @@
+{
+  "version": "1",
+  "issueId": "PAN-6442",
+  "created": "2026-12-12T16:03:41.096Z",
+  "updated": "2026-12-12T17:44:37.395Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T17:44Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-12T17:44:37.394Z"
+    }
+  ],
+  "items": {
+    "skip-cache-cursor-api": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:03:41.096Z",
+      "doneAt": "2026-12-12T16:08:44.465Z"
+    },
+    "skip-cache-cursor-api.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:08:44.465Z"
+    },
+    "skip-cache-cursor-api.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:08:44.465Z"
+    },
+    "skip-cache-cursor-api.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:08:44.465Z"
+    },
+    "skip-cache-cursor-api.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:08:44.465Z"
+    },
+    "claude-transcript-tail": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:08:50.689Z",
+      "doneAt": "2026-12-12T16:12:41.774Z"
+    },
+    "claude-transcript-tail.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:12:41.774Z"
+    },
+    "claude-transcript-tail.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:12:41.774Z"
+    },
+    "claude-transcript-tail.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:12:41.774Z"
+    },
+    "claude-transcript-tail.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:12:41.774Z"
+    },
+    "pi-transcript-tail": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:12:47.638Z",
+      "doneAt": "2026-12-12T16:16:32.531Z"
+    },
+    "pi-transcript-tail.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:16:32.531Z"
+    },
+    "pi-transcript-tail.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:16:32.531Z"
+    },
+    "pi-transcript-tail.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:16:32.531Z"
+    },
+    "pi-transcript-tail.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:16:32.531Z"
+    },
+    "pi-transcript-tail.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:16:32.531Z"
+    },
+    "acp-transcript-tail": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:16:37.057Z",
+      "doneAt": "2026-12-12T16:19:27.917Z"
+    },
+    "acp-transcript-tail.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:19:27.917Z"
+    },
+    "acp-transcript-tail.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:19:27.917Z"
+    },
+    "acp-transcript-tail.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:19:27.917Z"
+    },
+    "acp-transcript-tail.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:19:27.917Z"
+    },
+    "prime-agent-skip-cache": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:19:34.585Z",
+      "doneAt": "2026-12-12T16:23:42.229Z"
+    },
+    "prime-agent-skip-cache.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:23:42.229Z"
+    },
+    "prime-agent-skip-cache.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:23:42.229Z"
+    },
+    "prime-agent-skip-cache.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:23:42.229Z"
+    },
+    "codex-single-parse-and-scope": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:23:49.158Z",
+      "doneAt": "2026-12-12T16:27:17.750Z"
+    },
+    "codex-single-parse-and-scope.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:27:17.750Z"
+    },
+    "codex-single-parse-and-scope.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:27:17.750Z"
+    },
+    "codex-single-parse-and-scope.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:27:17.750Z"
+    },
+    "codex-single-parse-and-scope.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:27:17.750Z"
+    },
+    "cost-writer-collector-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:27:23.234Z",
+      "doneAt": "2026-12-12T16:30:28.453Z"
+    },
+    "cost-writer-collector-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:30:28.453Z"
+    },
+    "cost-writer-collector-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:30:28.453Z"
+    },
+    "cost-writer-collector-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:30:28.453Z"
+    },
+    "cost-writer-collector-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:30:28.453Z"
+    },
+    "ohmypi-skip-cache": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:30:35.447Z",
+      "doneAt": "2026-12-12T16:34:37.796Z"
+    },
+    "ohmypi-skip-cache.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:34:37.796Z"
+    },
+    "ohmypi-skip-cache.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:34:37.796Z"
+    },
+    "ohmypi-skip-cache.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:34:37.796Z"
+    },
+    "ohmypi-skip-cache.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:34:37.796Z"
+    },
+    "cloister-tick-scoping": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:34:42.863Z",
+      "doneAt": "2026-12-12T16:36:19.178Z"
+    },
+    "cloister-tick-scoping.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:36:19.178Z"
+    },
+    "cloister-tick-scoping.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:36:19.178Z"
+    },
+    "cloister-tick-scoping.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:36:19.178Z"
+    },
+    "cloister-tick-scoping.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:36:19.178Z"
+    },
+    "scanner-bulk-preload": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:36:26.103Z",
+      "doneAt": "2026-12-12T16:38:45.324Z"
+    },
+    "scanner-bulk-preload.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:38:45.324Z"
+    },
+    "scanner-bulk-preload.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:38:45.324Z"
+    },
+    "scanner-bulk-preload.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:38:45.324Z"
+    },
+    "pr-facts-gitlab-readers-extract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:38:52.146Z",
+      "doneAt": "2026-12-12T16:41:14.469Z"
+    },
+    "pr-facts-gitlab-readers-extract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:41:14.469Z"
+    },
+    "pr-facts-gitlab-readers-extract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:41:14.469Z"
+    },
+    "pr-facts-gitlab-readers-extract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:41:14.469Z"
+    },
+    "gitlab-http-client": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:41:19.368Z",
+      "doneAt": "2026-12-12T16:47:53.066Z"
+    },
+    "gitlab-http-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:47:53.066Z"
+    },
+    "gitlab-http-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:47:53.066Z"
+    },
+    "gitlab-http-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:47:53.066Z"
+    },
+    "gitlab-http-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:47:53.066Z"
+    },
+    "gitlab-http-client.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:47:53.066Z"
+    },
+    "gitlab-mr-listing-direct": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:47:58.025Z",
+      "doneAt": "2026-12-12T16:49:47.614Z"
+    },
+    "gitlab-mr-listing-direct.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:49:47.614Z"
+    },
+    "gitlab-mr-listing-direct.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:49:47.614Z"
+    },
+    "gitlab-mr-readers-direct": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:49:51.772Z",
+      "doneAt": "2026-12-12T16:51:40.712Z"
+    },
+    "gitlab-mr-readers-direct.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:51:40.712Z"
+    },
+    "gitlab-mr-readers-direct.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:51:40.712Z"
+    },
+    "github-pr-lookup-rungh": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:51:46.454Z",
+      "doneAt": "2026-12-12T16:53:30.014Z"
+    },
+    "github-pr-lookup-rungh.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:53:30.014Z"
+    },
+    "github-pr-lookup-rungh.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:53:30.014Z"
+    },
+    "pull-requests-rungh": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:53:34.283Z",
+      "doneAt": "2026-12-12T16:55:30.239Z"
+    },
+    "pull-requests-rungh.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:55:30.239Z"
+    },
+    "pull-requests-rungh.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:55:30.239Z"
+    },
+    "pr-branch-probe-short-circuit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:55:34.481Z",
+      "doneAt": "2026-12-12T16:58:27.739Z"
+    },
+    "pr-branch-probe-short-circuit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:58:27.739Z"
+    },
+    "pr-branch-probe-short-circuit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:58:27.739Z"
+    },
+    "pr-branch-probe-short-circuit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:58:27.739Z"
+    },
+    "pr-facts-single-flight": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:58:31.965Z",
+      "doneAt": "2026-12-12T17:01:56.838Z"
+    },
+    "pr-facts-single-flight.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:01:56.838Z"
+    },
+    "pr-facts-single-flight.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:01:56.838Z"
+    },
+    "pr-facts-single-flight.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:01:56.838Z"
+    },
+    "pr-facts-single-flight.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:01:56.838Z"
+    },
+    "pr-facts-single-flight.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:01:56.838Z"
+    },
+    "merged-docker-bounded": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T17:02:01.995Z",
+      "doneAt": "2026-12-12T17:04:01.326Z"
+    },
+    "merged-docker-bounded.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:04:01.326Z"
+    },
+    "merged-docker-bounded.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:04:01.326Z"
+    },
+    "merged-docker-bounded.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:04:01.326Z"
+    },
+    "linear-single-query-get-issue": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T17:04:06.458Z",
+      "doneAt": "2026-12-12T17:07:03.191Z"
+    },
+    "linear-single-query-get-issue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:07:03.191Z"
+    },
+    "linear-single-query-get-issue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:07:03.191Z"
+    },
+    "linear-single-query-get-issue.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:07:03.191Z"
+    },
+    "linear-update-issue-roundtrips": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T17:07:08.345Z",
+      "doneAt": "2026-12-12T17:09:28.759Z"
+    },
+    "linear-update-issue-roundtrips.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:09:28.759Z"
+    },
+    "linear-update-issue-roundtrips.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:09:28.759Z"
+    },
+    "linear-update-issue-roundtrips.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:09:28.759Z"
+    },
+    "issue-closed-linear-state": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T17:09:33.600Z",
+      "doneAt": "2026-12-12T17:11:16.377Z"
+    },
+    "issue-closed-linear-state.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:11:16.377Z"
+    },
+    "issue-closed-linear-state.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:11:16.377Z"
+    },
+    "github-tracker-update-reuse": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T17:11:22.551Z",
+      "doneAt": "2026-12-12T17:13:15.776Z"
+    },
+    "github-tracker-update-reuse.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:13:15.776Z"
+    },
+    "github-tracker-update-reuse.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:13:15.776Z"
+    },
+    "github-tracker-label-memo": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T17:13:23.457Z",
+      "doneAt": "2026-12-12T17:16:12.439Z"
+    },
+    "github-tracker-label-memo.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:16:12.439Z"
+    },
+    "github-tracker-label-memo.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:16:12.439Z"
+    },
+    "docs-changelog-and-map": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T17:16:16.550Z",
+      "doneAt": "2026-12-12T17:17:30.279Z"
+    },
+    "docs-changelog-and-map.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:17:30.279Z"
+    },
+    "docs-changelog-and-map.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:17:30.279Z"
+    },
+    "docs-changelog-and-map.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:17:30.279Z"
+    },
+    "docs-changelog-and-map.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:17:30.279Z"
+    },
+    "hook-bundle-rebuild": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T17:17:34.221Z",
+      "doneAt": "2026-12-12T17:18:49.430Z"
+    },
+    "hook-bundle-rebuild.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:18:49.430Z"
+    },
+    "hook-bundle-rebuild.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:18:49.430Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-12T17:44:37Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6442 (PR #6473)\n\nCodeRabbit posted 13 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4899754745 · .pan/specs/2026-12-12-PAN-6442-incremental-byte-offset-cost-reconciliation-and-direct-bounded-gitlab-github-and-linear-api-reads.xbrief.json:697 [Major]: Include sessions from agents that start and stop between ticks.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754745\n- Thread 4899754748 · .pan/specs/2026-12-12-PAN-6442-incremental-byte-offset-cost-reconciliation-and-direct-bounded-gitlab-github-and-linear-api-reads.xbrief.json:726 [Minor]: Keep a failed initial sweep pending when the last agent stops.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754748\n- Thread 4899754751 · src/lib/cloister/pi-cost-reconciler.ts:31 [Major]: Treat returned collection errors as a failed sweep.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754751\n- Thread 4899754755 · src/lib/cloister/pi-cost-reconciler.ts:59 [Major]: Serialize scope updates for each source.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754755\n- Thread 4899754761 · src/lib/costs/acp-turn-usage-collector.ts:153 [Minor]: Inode identity can collide on Windows and skip the start of a replaced transcript.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754761\n- Thread 4899754765 · src/lib/costs/claude-transcript-file.ts:118 [Major]: Do not treat every same-inode growth as an append.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754765\n- Thread 4899754769 · src/lib/overdeck/gitlab-http-client.ts:74 [Minor]: Use glab's config-file precedence.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754769\n- Thread 4899754774 · src/lib/overdeck/gitlab-http-client.ts:142 [Major]: Match glab's environment-token precedence.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754774\n- Thread 4899754778 · src/lib/overdeck/gitlab-http-client.ts:145 [Major]: Decline direct reads when `GITLAB_API_HOST` overrides the endpoint.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754778\n- Thread 4899754780 · src/lib/overdeck/gitlab-http-client.ts:180 [Major]: Preserve glab's repository selection.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754780\n- Thread 4899754783 · src/lib/overdeck/gitlab-http-client.ts:187 [Minor]: Invalidate successful targets when the remote changes.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754783\n- Thread 4899754784 · src/lib/overdeck/gitlab-http-client.ts:228 [Minor]: Include body transport failures in the fallback path.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754784\n- Thread 4899754788 · src/lib/overdeck/gitlab-http-client.ts:246 [Major]: Preserve the checkout host for slug reads.\n  https://github.com/eltmon/overdeck/pull/6473#discussion_r4899754788\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6473/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6442 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6473 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

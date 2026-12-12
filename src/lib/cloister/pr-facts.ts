@@ -15,10 +15,12 @@
  * Every function takes an optional dep bag so tests inject fixtures instead of
  * running a forge CLI. Nothing here writes anything anywhere.
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
+import { NON_ESSENTIAL_GITHUB_CALLERS } from '@overdeck/contracts';
+import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { isGitHubAppConfigured } from '../github-app.js';
+import { currentGitHubCaller } from '../github-quota/caller-context.js';
+import { runGh } from '../github-quota/run-gh.js';
 import { appCoversRepo } from '../github-app-installations.js';
 import { listOpenGitLabMergeRequests, type GitLabMergeRequestRow } from '../gitlab-merge-requests.js';
 import { bumpIssuePrTabCacheGeneration } from '../../dashboard/server/services/pr-tab-cache.js';
@@ -42,14 +44,13 @@ import {
 } from './forge-identity.js';
 import { listFailedChecks, listFailedTestChecks, type FailedCheck } from './check-failures.js';
 import type { GitLabMrApprovals, GitLabMrView } from './gitlab-mr-types.js';
+import { parseGitLabHost, parseGitLabProjectPath, readGitLabMrApprovals, viewGitLabMr } from './gitlab-mr-readers.js';
 import { readReviewDatabaseIds, verdictOutranks } from './review-order.js';
 import { parseUatVerdict } from './uat-verdict-marker.js';
 import { isCiTestRollupCheck } from './verification-tests-mode.js';
 
 export type { ForgeAuthor, ReadAuthorKinds, TrustedAuthors } from './forge-identity.js';
 export type { GitLabMrApprovals, GitLabMrView } from './gitlab-mr-types.js';
-
-const execFileAsync = promisify(execFile);
 
 /** Aggregate verdict over the head commit's checks. */
 export type ChecksVerdict = 'green' | 'pending' | 'red' | 'none';
@@ -124,6 +125,7 @@ export interface PrFacts {
 
 export { listFailedChecks, listFailedTestChecks, type FailedCheck } from './check-failures.js';
 export { formatUatMarker, parseUatVerdict } from './uat-verdict-marker.js';
+export { parseGitLabProjectPath } from './gitlab-mr-readers.js';
 export {
   approvalProvenAtHead,
   cachedApprovalAtHead,
@@ -457,31 +459,6 @@ function gitHubFacts(
   };
 }
 
-async function defaultReadGitLabApprovals(projectPath: string, iid: number): Promise<GitLabMrApprovals> {
-  const { stdout } = await execFileAsync(
-    'glab',
-    ['api', `projects/${encodeURIComponent(projectPath)}/merge_requests/${iid}/approvals`],
-    { encoding: 'utf-8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
-  );
-  return JSON.parse(stdout) as GitLabMrApprovals;
-}
-
-async function defaultViewGitLabMr(projectPath: string, iid: number): Promise<GitLabMrView> {
-  const { stdout } = await execFileAsync(
-    'glab',
-    ['mr', 'view', String(iid), '-R', projectPath, '-F', 'json'],
-    { encoding: 'utf-8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
-  );
-  return JSON.parse(stdout) as GitLabMrView;
-}
-
-/** Derive `projectPath` (group/subgroup/repo) from a GitLab MR web URL. */
-export function parseGitLabProjectPath(url: string | undefined | null): string | null {
-  if (!url) return null;
-  const match = url.match(/:\/\/[^/]+\/(.+?)\/-\/merge_requests\/\d+/);
-  return match ? match[1] : null;
-}
-
 function gitLabChecks(view: GitLabMrView): ChecksVerdict {
   const status = (view.head_pipeline?.status ?? view.pipeline?.status ?? '').toLowerCase();
   if (!status) return 'none';
@@ -551,13 +528,18 @@ function gitLabFacts(
  * it just stops one sweep from running `gh pr view` a dozen times for the same
  * issue. Callers with injected deps bypass it — those are tests and callers
  * that want a specific forge reader.
+ * PAN-6442: concurrent callers share one in-flight read (single-flight), keyed
+ * by caller tier so an essential caller never waits on a deferrable one that
+ * the quota pause gate may hold. An error result is never served from cache.
  */
 const PR_FACTS_TTL_MS = 60_000;
-const prFactsCache = new Map<string, { at: number; facts: PrFacts }>();
+const prFactsCache = createSettledTtlPromiseCache<string, PrFacts>(
+  PR_FACTS_TTL_MS, () => Date.now(), (facts) => (facts.error ? 0 : PR_FACTS_TTL_MS),
+);
 
 /** Drop the cached forge reads. Exported for tests and for `pan reload`. */
 export function resetPrFactsCache(): void {
-  prFactsCache.clear();
+  prFactsCache.invalidate(undefined, { includeInFlight: true });
 }
 
 export async function getPrFacts(
@@ -566,20 +548,19 @@ export async function getPrFacts(
   options: PrFactsOptions = {},
 ): Promise<PrFacts> {
   const cacheable = Object.keys(deps).length === 0 && !options.preferBranch;
-  const key = issueId.toUpperCase();
-  if (cacheable && !options.fresh) {
-    const hit = prFactsCache.get(key);
-    if (hit && Date.now() - hit.at < PR_FACTS_TTL_MS) return hit.facts;
+  if (!cacheable) return readPrFacts(issueId, deps, options);
+  const issue = issueId.toUpperCase();
+  const tier = NON_ESSENTIAL_GITHUB_CALLERS.has(currentGitHubCaller() ?? 'other') ? 'deferrable' : 'essential';
+  if (options.fresh) {
+    for (const t of ['essential', 'deferrable']) prFactsCache.invalidate(`${t}:${issue}`, { includeInFlight: true });
   }
-  const facts = await readPrFacts(issueId, deps, options);
-  // An error is a lookup failure, not an answer — never cache it.
-  if (cacheable && !facts.error) {
-    prFactsCache.set(key, { at: Date.now(), facts });
+  return prFactsCache(`${tier}:${issue}`, async () => {
+    const facts = await readPrFacts(issueId, deps, options);
     // #4066 review: a trusted marker naming the head, read here by any
     // caller, also answers the board's `ready` for that head.
-    recordReadApprovalAtHead(facts);
-  }
-  return facts;
+    if (!facts.error) recordReadApprovalAtHead(facts);
+    return facts;
+  });
 }
 
 let warnedMarkerApprovalTrust = false;
@@ -691,9 +672,11 @@ export async function readGitLabMrFacts(
 ): Promise<PrFacts> {
   const projectPath = parseGitLabProjectPath(row.web_url);
   if (!projectPath || !row.iid) return gitLabFacts(issueId, row, null);
+  // PAN-6442 review: direct reads go to the MR URL's own host.
+  const host = parseGitLabHost(row.web_url);
   let view: GitLabMrView;
   try {
-    view = await (deps.viewGitLabMr ?? defaultViewGitLabMr)(projectPath, row.iid);
+    view = await (deps.viewGitLabMr ?? ((path, iid) => viewGitLabMr(path, iid, host)))(projectPath, row.iid);
   } catch (cause) {
     // Without the MR view there is no approval, pipeline or mergeability to
     // judge. Keep the row's identity but say why, so a refusal names the
@@ -704,7 +687,7 @@ export async function readGitLabMrFacts(
     };
   }
   try {
-    return gitLabFacts(issueId, row, view, await (deps.readGitLabApprovals ?? defaultReadGitLabApprovals)(projectPath, row.iid));
+    return gitLabFacts(issueId, row, view, await (deps.readGitLabApprovals ?? ((path, iid) => readGitLabMrApprovals(path, iid, host)))(projectPath, row.iid));
   } catch (cause) {
     // No approvals read is no approval: the refusal names the failed read.
     return {
@@ -752,14 +735,13 @@ async function defaultReadGitHubReviews(
   number: number,
   readAuthorKinds: ReadAuthorKinds = defaultReadAuthorKinds,
 ): Promise<GitHubReviewsAtHead> {
-  const { stdout } = await execFileAsync(
-    'gh',
+  const { stdout } = await runGh(
     [
       'pr', 'view', String(number), '--repo', repo, '--json', 'headRefOid,reviews',
       '--jq',
       '{headRefOid, reviews: [.reviews[] | {id, state, submittedAt, authorAssociation, author: {login: .author.login}, commit: {oid: .commit.oid}}]}',
     ],
-    { encoding: 'utf-8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
+    { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
   );
   const read = JSON.parse(stdout) as GitHubReviewsAtHead;
   const ids = await readReviewDatabaseIds(repo, number);

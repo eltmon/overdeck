@@ -42,7 +42,15 @@ import { findConversationForCostSession } from '../overdeck/conversations.js';
 import type { IssueId } from '../overdeck/issues.js';
 import { classifySessionBucket, type ConversationSessionLookup } from './attribution.js';
 import type { CostEvent } from './events.js';
-import { lookupSkipVerdict, recordSkipVerdict } from './skip-cache.js';
+import {
+  loadAllFileReconcileStates,
+  recordFileReconcileState,
+  resolveIncrementalOffset,
+  type FileReconcileState,
+  type FileReconcileStateInput,
+} from './skip-cache.js';
+import { streamCompleteLines } from './transcript-line-stream.js';
+import { readCursorPrefixHash, verifiedTailOffset } from './cursor-prefix.js';
 import { readLaunchEfforts, readSessionIndexWithLegacy } from '../session-history.js';
 import type { EffortLevel } from '@overdeck/contracts';
 import { claudeProjectsRoot, listClaudeSubagentTranscripts } from '../runtimes/storage/claude-code.js';
@@ -65,7 +73,7 @@ export interface ReconcileResult {
 export type PiCollectedEvent = { event: CostEvent; sourceFile: string };
 export type PiCollectResult = {
   events: PiCollectedEvent[];
-  verdicts: Array<{ path: string; mtimeMs: number; size: number; verdict: 'imported' | 'no-usage' }>;
+  verdicts: FileReconcileStateInput[];
   stats: { scanned: number; cacheSkipped: number; sessionsWithData: number };
   errors: Array<{ path: string; error: string }>;
 };
@@ -250,24 +258,6 @@ function inferIssueId(agentDir: string): string | null {
   return null;
 }
 
-// ============== Offset Tracking ==============
-
-function saveSessionOffset(
-  sessionId: string,
-  byteOffset: number,
-  newEvents: number,
-  agentId: string,
-  issueId: string,
-  transcriptPath: string,
-): void {
-  void sessionId;
-  void byteOffset;
-  void newEvents;
-  void agentId;
-  void issueId;
-  void transcriptPath;
-}
-
 // ============== Transcript Processing ==============
 
 export { extractCostEvents };
@@ -348,10 +338,12 @@ export function extractPiCostEvents(
  * Pi session transcripts in an agent dir. Pi transcripts begin with a
  * `{"type":"session","version":3,...}` header; we detect that and skip the
  * sibling non-transcripts (activity.jsonl, cost-events.jsonl, pending-events).
+ * A file whose stored state matches its mtime and size is pushed without the
+ * header read: only transcripts ever get a state row (PAN-6442).
  */
-type TranscriptFileStat = { path: string; mtimeMs: number; size: number };
+type TranscriptFileStat = { path: string; mtimeMs: number; size: number; ino: number };
 
-function findPiTranscriptFiles(agentDir: string): TranscriptFileStat[] {
+function findPiTranscriptFiles(agentDir: string, known: Map<string, FileReconcileState>): TranscriptFileStat[] {
   let files: string[];
   try {
     files = readdirSync(agentDir).filter((f) => f.endsWith('.jsonl'));
@@ -364,13 +356,18 @@ function findPiTranscriptFiles(agentDir: string): TranscriptFileStat[] {
     const full = join(agentDir, f);
     try {
       const stat = statSync(full);
+      const state = known.get(full);
+      if (state && state.mtimeMs === stat.mtimeMs && state.size === stat.size) {
+        transcripts.push({ path: full, mtimeMs: stat.mtimeMs, size: stat.size, ino: stat.ino });
+        continue;
+      }
       const fd = openSync(full, 'r');
       const buf = Buffer.alloc(128);
       const bytesRead = readSync(fd, buf, 0, 128, 0);
       closeSync(fd);
       const head = buf.toString('utf-8', 0, bytesRead);
       if (/"type"\s*:\s*"session"/.test(head)) {
-        transcripts.push({ path: full, mtimeMs: stat.mtimeMs, size: stat.size });
+        transcripts.push({ path: full, mtimeMs: stat.mtimeMs, size: stat.size, ino: stat.ino });
       }
     } catch {
       // skip unreadable
@@ -403,6 +400,7 @@ export async function collectPiCostEvents(opts: {
     return result;
   }
 
+  const known = loadAllFileReconcileStates();
   const candidates: Array<TranscriptFileStat & {
     agentDirName: string;
     issueId: string | null;
@@ -427,7 +425,7 @@ export async function collectPiCostEvents(opts: {
     }
     if (agentDirName.startsWith('planning-')) sessionType = 'planning';
 
-    candidates.push(...findPiTranscriptFiles(agentPath).map(transcript => ({
+    candidates.push(...findPiTranscriptFiles(agentPath, known).map(transcript => ({
       ...transcript, agentDirName, issueId, sessionType,
     })));
   }
@@ -455,20 +453,36 @@ export async function collectPiCostEvents(opts: {
     const sessionId = basename(transcriptPath, '.jsonl');
     const resolvedIssueId = transcript.issueId ?? resolveUnmappedSessionIssueId({ sessionId, agentId: transcript.agentDirName });
     result.stats.scanned++;
-    if (lookupSkipVerdict(transcriptPath, transcript.mtimeMs, transcript.size)) {
+    const prev = known.get(transcriptPath) ?? null;
+    const plan = resolveIncrementalOffset(prev, transcript);
+    if (plan.unchanged) {
       result.stats.cacheSkipped++;
       continue;
     }
     try {
-      const content = readFileSync(transcriptPath, 'utf-8');
-      const events = extractPiCostEvents(content, transcript.agentDirName, resolvedIssueId, transcript.sessionType, sessionId);
+      // PAN-6442: read only complete lines past the stored cursor; a trailing
+      // partial line stays unread until a later sweep sees it completed.
+      const lines: string[] = [];
+      const startOffset = await verifiedTailOffset(transcriptPath, prev, plan.startOffset);
+      const read = await streamCompleteLines(transcriptPath, (line) => { lines.push(line); }, {
+        startOffset, endExclusive: transcript.size,
+      });
+      const events = extractPiCostEvents(lines.join('\n'), transcript.agentDirName, resolvedIssueId, transcript.sessionType, sessionId);
+      const cursor = {
+        inode: transcript.ino,
+        byteOffset: read.endOffset,
+        prefixHash: await readCursorPrefixHash(transcriptPath, read.endOffset),
+      };
       const effortFor = effortForAgent(transcript.agentDirName);
       for (const event of events) {
         const effort = effortFor(event.sessionId);
         if (effort) event.effort = effort;
       }
       if (events.length === 0) {
-        result.verdicts.push({ path: transcriptPath, mtimeMs: transcript.mtimeMs, size: transcript.size, verdict: 'no-usage' });
+        result.verdicts.push({
+          path: transcriptPath, mtimeMs: transcript.mtimeMs, size: transcript.size,
+          verdict: prev?.verdict === 'imported' ? 'imported' : 'no-usage', ...cursor,
+        });
         await flush();
         continue;
       }
@@ -477,7 +491,7 @@ export async function collectPiCostEvents(opts: {
         result.events.push({ event, sourceFile: `reconciler:${transcriptPath}` });
         if (result.events.length >= maxEvents) await flush();
       }
-      result.verdicts.push({ path: transcriptPath, mtimeMs: transcript.mtimeMs, size: transcript.size, verdict: 'imported' });
+      result.verdicts.push({ path: transcriptPath, mtimeMs: transcript.mtimeMs, size: transcript.size, verdict: 'imported', ...cursor });
       await flush();
     } catch (err) {
       result.errors.push({
@@ -504,7 +518,7 @@ export async function reconcilePiTranscripts(opts: { pacer?: CostWritePacer } = 
   result.duplicatesSkipped += recorded.duplicates;
   mergeCoverage(result, recorded);
   for (const verdict of collected.verdicts) {
-    recordSkipVerdict(verdict.path, verdict.mtimeMs, verdict.size, verdict.verdict);
+    recordFileReconcileState(verdict);
   }
   return result;
 }
@@ -674,8 +688,6 @@ export async function reconcile(
           { dryRun: opts.dryRun, record: recordInto(result, transcriptPath, opts.dryRun, pacer) },
         );
         applyFileOutcome(result, transcriptPath, outcome);
-        const ctx = outcome.context;
-        if (!opts.dryRun && ctx) saveSessionOffset(sessionId, outcome.endOffset, outcome.inserted, ctx.agentId, ctx.issueId, transcriptPath);
       } catch (err) {
         result.errors.push({
           path: transcriptPath,

@@ -19,6 +19,7 @@ import { findProjectByPath } from '../projects.js';
 import { gitLabReposInOrder, resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
 import { PR_CACHE_TTL_MS } from './pr-listing.js';
 import { readCachedGitLabMrFacts, type GitLabMrFactsReader } from './gitlab-mr-facts-cache.js';
+import { tryGitLabRepoApi } from './gitlab-http-client.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -111,8 +112,11 @@ export type GlabMrListingApi = (projectPath: string, query: string) => Promise<r
  * to look the project up, so every listing page cost two requests against
  * GitLab.com's per-user burst limit (100 a minute on the free plan, shared
  * with every agent's glab). `:fullpath` comes from the git remote, at no cost.
+ * PAN-6442: one direct REST request first (gitlab-http-client.ts); glab runs only when it is not used.
  */
 const defaultGlabMrListingApi: GlabMrListingApi = async (projectPath, query) => {
+  const direct = await tryGitLabRepoApi<GlabMrRow[]>(projectPath, (p) => `projects/${p}/merge_requests?${query}`);
+  if (direct.used) return direct.data;
   const { stdout } = await execFileAsync('glab', ['api', `projects/:fullpath/merge_requests?${query}`], {
     cwd: projectPath, encoding: 'utf-8', timeout: 20_000, maxBuffer: 16 * 1024 * 1024,
   });

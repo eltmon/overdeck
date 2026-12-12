@@ -221,11 +221,13 @@ describe('CostWriter.reconcile — pi extra roots', () => {
         earliestEventTs: '2026-06-18T12:00:02.000Z',
         latestEventTs: '2026-06-18T12:00:02.000Z',
       });
+      // PAN-6442: the unchanged session files are cache-skipped, not re-parsed.
       expect(second).toMatchObject({
         imported: 0,
         sessionsScanned: 2,
         eventsImported: 0,
-        duplicatesSkipped: 2,
+        duplicatesSkipped: 0,
+        cacheSkipped: 2,
       });
       expect(insertedRows()).toHaveLength(2);
       expect(insertedRows()).toEqual(expect.arrayContaining([

@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -31,8 +31,13 @@ async function loadModule(home: string) {
   process.env.OVERDECK_HOME = join(home, '.overdeck');
   const infra = await import('../../overdeck/infra.js');
   const mod = await import('../claude-transcript-file.js');
+  const skipCache = await import('../skip-cache.js');
   infra.getOverdeckDatabase();
-  return { ...mod, closeOverdeckDatabase: infra.closeOverdeckDatabase };
+  return {
+    ...mod,
+    lookupFileReconcileState: skipCache.lookupFileReconcileState,
+    closeOverdeckDatabase: infra.closeOverdeckDatabase,
+  };
 }
 
 function assistantLine(requestId: string, i: number): string {
@@ -114,25 +119,33 @@ describe('reconcileClaudeTranscriptFile (PAN-6212 WI-4)', () => {
     closeOverdeckDatabase();
   });
 
-  it('does not record an event for an unterminated last line and stores no skip verdict', async () => {
+  it('does not consume a trailing partial line; once completed it is read on the next sweep', async () => {
     home = makeHome();
     dir = mkdtempSync(join(tmpdir(), 'pan-claude-transcript-file-src-'));
-    const path = writeTranscript(dir, [assistantLine('req-a', 0), assistantLine('req-b', 1)], false);
+    const first = assistantLine('req-a', 0);
+    const partial = assistantLine('req-b', 1);
+    const path = writeTranscript(dir, [first, partial], false);
 
-    const { reconcileClaudeTranscriptFile, closeOverdeckDatabase } = await loadModule(home);
+    const { reconcileClaudeTranscriptFile, lookupFileReconcileState, closeOverdeckDatabase } = await loadModule(home);
     const { record, batches } = recordStub();
-    const { resolveContext, calls } = fixedContext();
+    const { resolveContext } = fixedContext();
 
     const outcome = await reconcileClaudeTranscriptFile(path, resolveContext, { record });
 
     expect(outcome.extracted).toBe(1);
     expect(outcome.complete).toBe(false);
+    expect(batches.map((b) => b.map((e) => e.requestId))).toEqual([['req-a']]);
+    expect(lookupFileReconcileState(path)?.byteOffset).toBe(Buffer.byteLength(first) + 1);
 
-    const second = await reconcileClaudeTranscriptFile(path, resolveContext, { record });
+    const unchanged = await reconcileClaudeTranscriptFile(path, resolveContext, { record });
+    expect(unchanged.cacheSkipped).toBe(true);
 
-    expect(second.cacheSkipped).toBe(false); // no verdict was stored, so the file is read again
-    expect(calls()).toBe(2);
-    expect(batches).toHaveLength(2);
+    appendFileSync(path, '\n');
+    const completed = await reconcileClaudeTranscriptFile(path, resolveContext, { record });
+
+    expect(completed.cacheSkipped).toBe(false);
+    expect(completed.complete).toBe(true);
+    expect(batches.map((b) => b.map((e) => e.requestId))).toEqual([['req-a'], ['req-b']]);
 
     closeOverdeckDatabase();
   });
@@ -217,5 +230,121 @@ describe('reconcileClaudeTranscriptFile (PAN-6212 WI-4)', () => {
     expect(second.cacheSkipped).toBe(false);
 
     closeOverdeckDatabase();
+  });
+
+  it('second sweep of an unchanged transcript is cache-skipped', async () => {
+    home = makeHome();
+    dir = mkdtempSync(join(tmpdir(), 'pan-claude-transcript-file-src-'));
+    const path = writeTranscript(dir, [assistantLine('req-a', 0)]);
+
+    const { reconcileClaudeTranscriptFile, closeOverdeckDatabase } = await loadModule(home);
+    const { record, batches } = recordStub();
+    const { resolveContext } = fixedContext();
+
+    await reconcileClaudeTranscriptFile(path, resolveContext, { record });
+    const second = await reconcileClaudeTranscriptFile(path, resolveContext, { record });
+
+    expect(second.cacheSkipped).toBe(true);
+    expect(batches).toHaveLength(1);
+
+    closeOverdeckDatabase();
+  });
+
+  it('appended lines are read from the stored cursor and earlier lines are not passed to the extractor', async () => {
+    home = makeHome();
+    dir = mkdtempSync(join(tmpdir(), 'pan-claude-transcript-file-src-'));
+    const path = writeTranscript(dir, [assistantLine('req-a', 0), assistantLine('req-b', 1)]);
+
+    const { reconcileClaudeTranscriptFile, lookupFileReconcileState, closeOverdeckDatabase } = await loadModule(home);
+    const { record, batches } = recordStub();
+    const { resolveContext } = fixedContext();
+
+    await reconcileClaudeTranscriptFile(path, resolveContext, { record });
+    appendFileSync(path, `${assistantLine('req-c', 2)}\n${assistantLine('req-d', 3)}\n`);
+    const second = await reconcileClaudeTranscriptFile(path, resolveContext, { record });
+
+    expect(second.extracted).toBe(2);
+    expect(second.endOffset).toBe(statSync(path).size);
+    expect(batches.map((b) => b.map((e) => e.requestId))).toEqual([['req-a', 'req-b'], ['req-c', 'req-d']]);
+    expect(lookupFileReconcileState(path)).toMatchObject({
+      verdict: 'imported',
+      inode: statSync(path).ino,
+      byteOffset: statSync(path).size,
+    });
+
+    closeOverdeckDatabase();
+  });
+
+  describe('reads from byte 0 when the file is not a pure append', () => {
+    const FIXED_TIME = new Date(Date.UTC(2026, 11, 1, 12, 0, 0));
+
+    async function reconcileOnceThen(
+      change: (path: string) => void,
+    ): Promise<string[][]> {
+      home = makeHome();
+      dir = mkdtempSync(join(tmpdir(), 'pan-claude-transcript-file-src-'));
+      const path = writeTranscript(dir, [assistantLine('req-a', 0), assistantLine('req-b', 1)]);
+      utimesSync(path, FIXED_TIME, FIXED_TIME);
+
+      const { reconcileClaudeTranscriptFile, closeOverdeckDatabase } = await loadModule(home);
+      const { record, batches } = recordStub();
+      const { resolveContext } = fixedContext();
+
+      await reconcileClaudeTranscriptFile(path, resolveContext, { record });
+      change(path);
+      const second = await reconcileClaudeTranscriptFile(path, resolveContext, { record });
+      expect(second.cacheSkipped).toBe(false);
+
+      closeOverdeckDatabase();
+      return batches.map((b) => b.map((e) => e.requestId!));
+    }
+
+    it('a replaced file with a new inode and the same mtime and size', async () => {
+      const batches = await reconcileOnceThen((path) => {
+        const before = statSync(path);
+        const replacement = `${path}.new`;
+        writeFileSync(replacement, `${assistantLine('req-x', 0)}\n${assistantLine('req-y', 1)}\n`);
+        utimesSync(replacement, FIXED_TIME, FIXED_TIME);
+        renameSync(replacement, path);
+        const after = statSync(path);
+        expect(after.ino).not.toBe(before.ino);
+        expect([after.mtimeMs, after.size]).toEqual([before.mtimeMs, before.size]);
+      });
+
+      expect(batches).toEqual([['req-a', 'req-b'], ['req-x', 'req-y']]);
+    });
+
+    it('a same-size rewrite with a new mtime', async () => {
+      const batches = await reconcileOnceThen((path) => {
+        const before = statSync(path);
+        writeFileSync(path, `${assistantLine('req-x', 0)}\n${assistantLine('req-y', 1)}\n`);
+        utimesSync(path, FIXED_TIME, new Date(FIXED_TIME.getTime() + 5000));
+        const after = statSync(path);
+        expect(after.ino).toBe(before.ino);
+        expect(after.size).toBe(before.size);
+      });
+
+      expect(batches).toEqual([['req-a', 'req-b'], ['req-x', 'req-y']]);
+    });
+
+    it('a same-inode in-place rewrite that grows past the old size (CodeRabbit 4899754765)', async () => {
+      const batches = await reconcileOnceThen((path) => {
+        const before = statSync(path);
+        writeFileSync(path, `${assistantLine('req-x', 0)}\n${assistantLine('req-y', 1)}\n${assistantLine('req-z', 2)}\n`);
+        const after = statSync(path);
+        expect(after.ino).toBe(before.ino);
+        expect(after.size).toBeGreaterThan(before.size);
+      });
+
+      expect(batches).toEqual([['req-a', 'req-b'], ['req-x', 'req-y', 'req-z']]);
+    });
+
+    it('a truncated file', async () => {
+      const batches = await reconcileOnceThen((path) => {
+        writeFileSync(path, `${assistantLine('req-x', 0)}\n`);
+      });
+
+      expect(batches).toEqual([['req-a', 'req-b'], ['req-x']]);
+    });
   });
 });

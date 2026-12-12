@@ -145,6 +145,7 @@ Switched from `gh` CLI (GraphQL) to `@octokit/rest` (REST API). GitHub REST supp
 - Subsequent requests send `If-None-Match: <etag>`
 - If nothing changed, GitHub returns `304 Not Modified` which is **FREE** (doesn't count against rate limit)
 - This means ~95% of polls cost zero rate limit points
+- `updateIssue` returns the update response; label existence is checked once per process (PAN-6442).
 
 #### Linear: Incremental `updatedAt`
 
@@ -152,6 +153,7 @@ Switched from `gh` CLI (GraphQL) to `@octokit/rest` (REST API). GitHub REST supp
 - Subsequent polls add `updatedAt: { gt: lastUpdatedAt }` filter to only fetch changed issues
 - Merges incremental results into the full cached list by identifier
 - Full refresh every 5 minutes as a safety net
+- `getIssue` is one GraphQL request; `isLinearIssueClosed` uses a state-only request (PAN-6442).
 
 #### Rally: TTL Caching
 

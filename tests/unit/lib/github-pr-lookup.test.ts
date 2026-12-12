@@ -1,18 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { appCoversRepoMock, execFileMock, isGitHubAppConfiguredMock, listPullRequestsForHeadMock } = vi.hoisted(() => ({
+const { appCoversRepoMock, runGhMock, isGitHubAppConfiguredMock, listPullRequestsForHeadMock } = vi.hoisted(() => ({
   appCoversRepoMock: vi.fn<(owner: string, repo: string) => Promise<boolean | undefined>>(),
-  execFileMock: vi.fn<[string, string[], any?], Promise<{ stdout: string; stderr: string }>>(),
+  runGhMock: vi.fn<(args: string[], opts?: { timeout?: number }) => Promise<{ stdout: string }>>(),
   isGitHubAppConfiguredMock: vi.fn(),
   listPullRequestsForHeadMock: vi.fn(),
 }));
 
-vi.mock('node:child_process', () => {
-  const kCustom = Symbol.for('nodejs.util.promisify.custom');
-  const execFile = vi.fn();
-  (execFile as any)[kCustom] = execFileMock;
-  return { execFile };
-});
+// PAN-6442: gh reads go through the metered runGh door.
+vi.mock('../../../src/lib/github-quota/run-gh.js', () => ({ runGh: runGhMock }));
 
 vi.mock('../../../src/lib/github-app-installations.js', () => ({
   // PAN-5153: coverage follows isGitHubAppConfigured() unless a test overrides it.
@@ -52,15 +48,19 @@ describe('lookupPullRequestForBranch (PAN-4263)', () => {
   it('lists through gh with --repo on a repository the App does not cover (PAN-5153)', async () => {
     isGitHubAppConfiguredMock.mockReturnValue(true);
     appCoversRepoMock.mockResolvedValue(false);
-    execFileMock.mockResolvedValue({
+    runGhMock.mockResolvedValue({
       stdout: JSON.stringify([{ number: 7, state: 'OPEN', mergedAt: null, updatedAt: '2026-11-11T00:00:00Z' }]),
-      stderr: '',
     });
 
     await expect(lookupPullRequestForBranch('o', 'r', 'feature/x'))
       .resolves.toEqual({ number: 7, state: 'OPEN', mergedAt: null });
     expect(appCoversRepoMock).toHaveBeenCalledWith('o', 'r');
-    expect(execFileMock).toHaveBeenCalledWith('gh', expect.arrayContaining(['pr', 'list', '--repo', 'o/r', '--head', 'feature/x']), expect.anything());
+    // PAN-6442: lists branch PRs through runGh with the same arguments.
+    expect(runGhMock).toHaveBeenCalledTimes(1);
+    expect(runGhMock).toHaveBeenCalledWith(
+      ['pr', 'list', '--repo', 'o/r', '--head', 'feature/x', '--state', 'all', '--json', 'number,state,mergedAt,updatedAt', '--limit', '20'],
+      { timeout: 15_000 },
+    );
     expect(listPullRequestsForHeadMock).not.toHaveBeenCalled();
   });
 
@@ -71,7 +71,7 @@ describe('lookupPullRequestForBranch (PAN-4263)', () => {
     await expect(lookupPullRequestForBranch('o', 'r', 'feature/x'))
       .resolves.toEqual({ number: 4251, state: 'OPEN', mergedAt: null });
     expect(listPullRequestsForHeadMock).toHaveBeenCalledWith('o', 'r', 'feature/x', 'all');
-    expect(execFileMock).not.toHaveBeenCalled();
+    expect(runGhMock).not.toHaveBeenCalled();
   });
 
   it('returns the open PR on the App path when a newer closed PR is listed first', async () => {
@@ -84,18 +84,16 @@ describe('lookupPullRequestForBranch (PAN-4263)', () => {
 
   it('returns the open PR on the gh path when a newer closed PR is listed first', async () => {
     isGitHubAppConfiguredMock.mockReturnValue(false);
-    execFileMock.mockResolvedValue({
+    runGhMock.mockResolvedValue({
       stdout: JSON.stringify([
         { number: 3670, state: 'CLOSED', mergedAt: null, updatedAt: '2026-09-26T00:00:00Z' },
         { number: 4251, state: 'OPEN', mergedAt: null, updatedAt: '2026-09-20T00:00:00Z' },
       ]),
-      stderr: '',
     });
 
     await expect(lookupPullRequestForBranch('eltmon', 'overdeck', 'feature/pan-3668'))
       .resolves.toEqual({ number: 4251, state: 'OPEN', mergedAt: null });
-    expect(execFileMock).toHaveBeenCalledWith(
-      'gh',
+    expect(runGhMock).toHaveBeenCalledWith(
       expect.arrayContaining(['--json', 'number,state,mergedAt,updatedAt', '--limit', '20']),
       expect.anything(),
     );
@@ -103,12 +101,11 @@ describe('lookupPullRequestForBranch (PAN-4263)', () => {
 
   it('reports MERGED for a merged-only branch', async () => {
     isGitHubAppConfiguredMock.mockReturnValue(false);
-    execFileMock.mockResolvedValue({
+    runGhMock.mockResolvedValue({
       stdout: JSON.stringify([
         { number: 3670, state: 'CLOSED', mergedAt: null, updatedAt: '2026-09-26T00:00:00Z' },
         { number: 3900, state: 'MERGED', mergedAt: '2026-09-25T00:00:00Z', updatedAt: '2026-09-25T00:00:00Z' },
       ]),
-      stderr: '',
     });
 
     await expect(lookupPullRequestForBranch('eltmon', 'overdeck', 'feature/pan-3668'))
@@ -117,7 +114,7 @@ describe('lookupPullRequestForBranch (PAN-4263)', () => {
 
   it('returns null when gh lists no PRs', async () => {
     isGitHubAppConfiguredMock.mockReturnValue(false);
-    execFileMock.mockResolvedValue({ stdout: '[]', stderr: '' });
+    runGhMock.mockResolvedValue({ stdout: '[]' });
 
     await expect(lookupPullRequestForBranch('eltmon', 'overdeck', 'feature/none')).resolves.toBeNull();
   });

@@ -1,7 +1,12 @@
 /**
  * The dashboard cost sweep writes one batched call per collected batch
- * (PAN-6109), never one commit per event, and still persists skip verdicts.
+ * (PAN-6109), never one commit per event, and still persists skip verdicts
+ * and byte-offset cursors (PAN-6442) into a real temp overdeck.db.
  */
+
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,7 +18,6 @@ const mocks = vi.hoisted(() => ({
   recordOverdeckCostEvents: vi.fn(async (events: unknown[]) => ({
     inserted: events.length, duplicates: 0, earliestEventTs: null, latestEventTs: null,
   })),
-  recordSkipVerdict: vi.fn(),
 }));
 
 vi.mock('../dashboard-db-task.js', () => ({ runDashboardDbJob: mocks.runDashboardDbJob }));
@@ -21,8 +25,9 @@ vi.mock('../../../../lib/costs/reconciler.js', () => ({
   recordCollectedCostEvents: mocks.recordCollectedCostEvents,
   recordOverdeckCostEvents: mocks.recordOverdeckCostEvents,
 }));
-vi.mock('../../../../lib/costs/skip-cache.js', () => ({ recordSkipVerdict: mocks.recordSkipVerdict }));
 
+import { lookupFileReconcileState } from '../../../../lib/costs/skip-cache.js';
+import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { startCostReconcileService, stopCostReconcileService } from '../cost-reconcile-service.js';
 
 const BATCH = 250;
@@ -43,7 +48,11 @@ function codexEvent(i: number) {
 }
 
 describe('cost reconcile service (PAN-6109)', () => {
+  let home: string;
+
   beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'pan-cost-reconcile-service-'));
+    process.env.OVERDECK_HOME = home;
     vi.useFakeTimers();
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     mocks.runDashboardDbJob.mockImplementation(async (op: string, payload: { source: string }, onProgress: (p: unknown) => Promise<void>) => {
@@ -51,7 +60,7 @@ describe('cost reconcile service (PAN-6109)', () => {
       if (payload.source === 'pi') {
         await onProgress({
           events: Array.from({ length: BATCH }, (_, i) => piEvent(i)),
-          verdicts: [{ path: '/fixture/pi.jsonl', mtimeMs: 1, size: 2, verdict: 'imported' }],
+          verdicts: [{ path: '/fixture/pi.jsonl', mtimeMs: 1, size: 2, verdict: 'imported', inode: 11, byteOffset: 2 }],
         });
         return { events: [], verdicts: [], stats: { scanned: 1, cacheSkipped: 0, sessionsWithData: 1 }, errors: [] };
       }
@@ -70,7 +79,9 @@ describe('cost reconcile service (PAN-6109)', () => {
     mocks.runDashboardDbJob.mockReset();
     mocks.recordCollectedCostEvents.mockClear();
     mocks.recordOverdeckCostEvents.mockClear();
-    mocks.recordSkipVerdict.mockClear();
+    closeOverdeckDatabase();
+    delete process.env.OVERDECK_HOME;
+    rmSync(home, { recursive: true, force: true });
   });
 
   it('writes each pi and codex batch with one call and persists the skip verdicts', async () => {
@@ -85,9 +96,20 @@ describe('cost reconcile service (PAN-6109)', () => {
     expect(codexEvents).toHaveLength(BATCH);
     expect(codexEvents.every((event) => event.ts instanceof Date)).toBe(true);
 
-    expect(mocks.recordSkipVerdict).toHaveBeenCalledWith('/fixture/pi.jsonl', 1, 2, 'imported');
-    expect(mocks.recordSkipVerdict).toHaveBeenCalledWith('/fixture/rollout.jsonl', 3, 4, 'imported');
+    expect(lookupFileReconcileState('/fixture/pi.jsonl')).toMatchObject({ mtimeMs: 1, size: 2, verdict: 'imported' });
+    expect(lookupFileReconcileState('/fixture/rollout.jsonl')).toEqual({
+      path: '/fixture/rollout.jsonl', mtimeMs: 3, size: 4, verdict: 'imported', inode: null, byteOffset: null, prefixHash: null,
+    });
     // PAN-6436: the UNKNOWN backfill runs through the DB worker job surface, not on the main thread.
     expect(mocks.runDashboardDbJob).toHaveBeenCalledWith('reclassifyUnknownCostEvents');
+  });
+
+  it('persists inode and byte_offset from pi sweep batches', async () => {
+    startCostReconcileService();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(lookupFileReconcileState('/fixture/pi.jsonl')).toEqual({
+      path: '/fixture/pi.jsonl', mtimeMs: 1, size: 2, verdict: 'imported', inode: 11, byteOffset: 2, prefixHash: null,
+    });
   });
 });

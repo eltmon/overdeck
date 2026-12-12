@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   createTracker: vi.fn(),
   getLinearApiKey: vi.fn(),
   linearGetIssue: vi.fn(),
+  linearGetIssueState: vi.fn(),
 }));
 
 vi.mock('child_process', () => {
@@ -67,6 +68,15 @@ import {
   readLiveTrackerIssueState,
   TRACKER_CLOSED_CACHE_TTL_MS,
 } from '../issue-closed.js';
+import { LinearTracker } from '../../../lib/tracker/linear.js';
+
+/** A tracker that passes `instanceof LinearTracker` (the mocked class) with mocked reads. */
+function linearTrackerInstance(): unknown {
+  return Object.assign(Object.create(LinearTracker.prototype), {
+    getIssue: mocks.linearGetIssue,
+    getIssueState: mocks.linearGetIssueState,
+  });
+}
 
 describe('issue closed detection', () => {
   beforeEach(() => {
@@ -230,6 +240,23 @@ describe('linear closed detection', () => {
     );
     await expect(isTrackerIssueClosed('MIN-729')).resolves.toBe(false);
     expect(mocks.linearGetIssue).toHaveBeenCalledTimes(1);
+  });
+
+  it('a Linear issue is checked through getIssueState (PAN-6442)', async () => {
+    mocks.createTracker.mockReturnValue(linearTrackerInstance());
+    mocks.linearGetIssueState.mockReturnValue(Effect.succeed({ ref: 'MIN-1', state: 'closed' }));
+
+    await expect(isTrackerIssueClosed('MIN-1')).resolves.toBe(true);
+    expect(mocks.linearGetIssueState).toHaveBeenCalledWith('MIN-1');
+    expect(mocks.linearGetIssue).not.toHaveBeenCalled();
+  });
+
+  it('a ref mismatch reads as not closed (PAN-6442)', async () => {
+    mocks.createTracker.mockReturnValue(linearTrackerInstance());
+    mocks.linearGetIssueState.mockReturnValue(Effect.succeed({ ref: 'MIN-2', state: 'closed' }));
+
+    await expect(isTrackerIssueClosed('MIN-1')).resolves.toBe(false);
+    expect(mocks.linearGetIssue).not.toHaveBeenCalled();
   });
 
   it('returns false when the returned ref does not match the requested id (FR-6)', async () => {
