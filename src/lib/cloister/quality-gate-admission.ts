@@ -1,20 +1,19 @@
 import { mkdir, readdir } from 'node:fs/promises'
-import { cpus, loadavg } from 'node:os'
 import { join } from 'node:path'
 
 import { getOverdeckHome } from '../paths.js'
-import { readCpuPsi, type CpuPsi } from '../system-health/cpu-psi.js'
+import { readCpuPsi } from '../system-health/cpu-psi.js'
 import { readProcessTreeRssBytes } from '../system-health/process-tree-rss.js'
 import { fileAgeMs, isErrnoException, publishExclusive, readJson, replaceFile, unlinkIfExists } from './quality-gate-admission-files.js'
 import { currentPidNamespace, recordLiveness, type RecordLiveness } from './quality-gate-admission-pidns.js'
 import {
   clearQueueCpuBlock,
-  DEFAULT_QUALITY_GATE_PSI_START_AVG10,
-  isQualityGateCpuPressured,
   markQueueCpuBlocked,
   readQueueCpuBlockedSince,
   resolveQualityGateCpuSettings,
+  sampleQualityGatePressure,
   type QualityGateCpuSettings,
+  type QualityGatePressureSample,
 } from './quality-gate-cpu.js'
 import {
   evaluateMemoryHeadroom,
@@ -94,14 +93,6 @@ const QUALITY_GATE_WAIT_REPORT_MS = 60 * 1_000
 export const DEFAULT_QUALITY_GATE_SLOTS = 2
 /** PAN-5621: when a gate was last admitted, for the starvation module's episode rule. */
 export const QUALITY_GATE_LAST_ADMITTED_FILE = 'last-admitted.json'
-
-export interface QualityGatePressureSample {
-  cpuUtilization: number
-  loadPerCore: number
-  /** CPU PSI `some avg10`, percent; null when unavailable (PAN-4311). */
-  psiSomeAvg10: number | null
-  pressured: boolean
-}
 
 export interface QualityGateAdmissionRequest {
   issueId?: string
@@ -248,38 +239,6 @@ function processIsAlive(pid: number): boolean {
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-function cpuTotals() {
-  const records = cpus()
-  let idle = 0
-  let total = 0
-  for (const cpu of records) {
-    idle += cpu.times.idle
-    total += Object.values(cpu.times).reduce((sum, value) => sum + value, 0)
-  }
-  return { idle, total, cores: Math.max(1, records.length) }
-}
-
-export async function sampleQualityGatePressure(
-  sleep: (ms: number) => Promise<void> = delay,
-  readPsi: () => Promise<CpuPsi> = readCpuPsi,
-  psiStartAvg10: number = DEFAULT_QUALITY_GATE_PSI_START_AVG10,
-): Promise<QualityGatePressureSample> {
-  const before = cpuTotals()
-  await sleep(250)
-  const after = cpuTotals()
-  const totalDelta = after.total - before.total
-  const idleDelta = after.idle - before.idle
-  const cpuUtilization = totalDelta > 0 ? (totalDelta - idleDelta) / totalDelta : 0
-  const loadPerCore = loadavg()[0] / after.cores
-  const psiSomeAvg10 = (await readPsi()).someAvg10
-  return {
-    cpuUtilization,
-    loadPerCore,
-    psiSomeAvg10,
-    pressured: isQualityGateCpuPressured({ cpuUtilization, loadPerCore, psiSomeAvg10 }, psiStartAvg10),
-  }
 }
 
 function admissionRoot(rootDir?: string): string {

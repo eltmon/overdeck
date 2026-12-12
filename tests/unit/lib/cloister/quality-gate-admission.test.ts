@@ -30,11 +30,14 @@ import {
   QualityGateAdmissionTimeoutError,
   readQualityGateAdmissionOwnerPids,
   readQualityGateQueue,
-  sampleQualityGatePressure,
   type QualityGateAdmissionDeps,
-  type QualityGatePressureSample,
 } from '../../../../src/lib/cloister/quality-gate-admission.js'
-import { QUEUE_CPU_MARKER_FILE, resolveQualityGateCpuSettings } from '../../../../src/lib/cloister/quality-gate-cpu.js'
+import {
+  QUEUE_CPU_MARKER_FILE,
+  resolveQualityGateCpuSettings,
+  sampleQualityGatePressure,
+  type QualityGatePressureSample,
+} from '../../../../src/lib/cloister/quality-gate-cpu.js'
 import { recordGateFootprintPeak } from '../../../../src/lib/cloister/quality-gate-memory.js'
 
 const homes: string[] = []
