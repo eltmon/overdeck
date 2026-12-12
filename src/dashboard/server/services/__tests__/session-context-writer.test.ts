@@ -85,6 +85,29 @@ describe('session context writer', () => {
     expect(unsubscribe).toHaveBeenCalledTimes(1)
   })
 
+  it('renders the briefing from an agents + memory snapshot only (PAN-6439)', async () => {
+    const writeFile = vi.fn(async () => undefined)
+    const { agents, memory } = makeSnapshot(1)
+
+    const writer = startSessionContextWriter({
+      path: '/tmp/pan-home/session-context.md',
+      readSnapshot: async () => ({ agents, memory }),
+      listRegistryEntries: async () => [],
+      mkdir: vi.fn(async () => undefined) as unknown as typeof import('node:fs/promises').mkdir,
+      writeFile: writeFile as unknown as typeof import('node:fs/promises').writeFile,
+      subscribe: () => vi.fn(),
+      now: () => new Date('2026-05-25T12:00:00.000Z'),
+    })
+
+    await flushPromises()
+
+    expect(writeFile).toHaveBeenCalledTimes(1)
+    expect(writeFile.mock.calls[0]?.[1]).toContain('Running agents: 1')
+    expect(writeFile.mock.calls[0]?.[1]).toContain('running 1')
+
+    writer.stop()
+  })
+
   it('debounces rapid read-model changes into one latest-state write', async () => {
     let listener: (() => void) | null = null
     let snapshot = makeSnapshot(1)
