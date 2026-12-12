@@ -596,7 +596,7 @@ async function resolveConversationTranscript(
   deps: Pick<ConversationReadDependencies, 'resolveSessionFile'>,
   agentId: string | undefined,
 ): Promise<ConversationTranscriptTarget> {
-  const conv = getConversationByName(name);
+  const conv = getConversationByName(name) ?? (/^\d+$/.test(name) ? getConversationById(Number(name)) : null);
   const parentSessionFile = conv
     ? await deps.resolveSessionFile(conv)
     : await resolveUnregisteredClaudeSessionFile(name);
@@ -646,7 +646,7 @@ export async function getConversationMessagesRead(
         return result(await selectHistoryPageBefore(parsed, sessionFile, options.before, options.limit, transcript));
       }
       if (agentId === undefined && conv && !browseCopy && (parsed.totalCost > 0 || parsed.totalTokens > 0)) {
-        updateConversationCost(name, parsed.totalCost, parsed.totalTokens);
+        updateConversationCost(conv.name, parsed.totalCost, parsed.totalTokens);
       }
 
       const contextUsage = conv ? contextUsageFromParseResult(parsed, conv.model) : null;
