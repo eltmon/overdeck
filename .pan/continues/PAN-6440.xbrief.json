@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6440",
   "created": "2026-12-12T11:03:48.058Z",
-  "updated": "2026-12-12T11:46:55.902Z",
+  "updated": "2026-12-12T11:50:12.713Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -318,9 +318,26 @@
       "doneAt": "2026-12-12T11:46:51.214Z"
     },
     "subagent-poller-dedup": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6440",
-      "claimedAt": "2026-12-12T11:46:55.901Z"
+      "claimedAt": "2026-12-12T11:46:55.901Z",
+      "doneAt": "2026-12-12T11:50:12.713Z"
+    },
+    "subagent-poller-dedup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T11:50:12.713Z"
+    },
+    "subagent-poller-dedup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T11:50:12.713Z"
+    },
+    "subagent-poller-dedup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T11:50:12.713Z"
+    },
+    "subagent-poller-dedup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T11:50:12.713Z"
     }
   }
 }
