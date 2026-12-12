@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T17:37:49.151Z",
+  "updated": "2026-12-12T17:37:55.692Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "store-index-selectors.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T17:37:49.151Z"
+    },
+    "issue-action-menu-lazy-overflow": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:37:55.691Z"
     }
   }
 }
