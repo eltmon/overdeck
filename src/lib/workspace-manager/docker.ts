@@ -213,11 +213,13 @@ export async function stopWorkspaceDocker(
       // (a compose `name:` field or dev-script declaration) — pass it and the
       // compose file paths as argv entries via execFile, never interpolate
       // into a shell string, so no declared value can reach a shell.
-      const fileArgs = composeFiles.flatMap((f) => ['-f', f]);
-      await execFileAsync('docker', ['compose', ...fileArgs, '-p', composeProjectName, ...downArgs], {
-        cwd,
-        timeout: 60000,
-      });
+      // The `ui` profile is included so compose down also tears down any
+      // on-demand frontend/server containers (PAN-6449).
+      await execFileAsync(
+        'docker',
+        [...workspaceComposeArgs(composeFiles, composeProjectName, { ui: true }), ...downArgs],
+        { cwd, timeout: 60000 },
+      );
       result.steps.push(`Stopped Docker containers (${composeFiles.length} compose files)`);
     } catch (error: any) {
       // Log but don't fail — containers might not be running

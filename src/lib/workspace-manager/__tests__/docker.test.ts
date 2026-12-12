@@ -463,7 +463,7 @@ describe('stopWorkspaceDocker keeps volumes unless wipeVolumes is set (PAN-5956)
       .filter((command) => command.includes('find /workspace -user root -delete'));
   }
 
-  it('compose files present, default: runs down without -v and keeps the workspace files', async () => {
+  it('compose files present, default: runs down without -v, with --profile ui before down, and keeps the workspace files', async () => {
     withComposeFile();
     const stop = await loadStop();
     await stop(workspacePath, 'pan-9999');
@@ -473,10 +473,13 @@ describe('stopWorkspaceDocker keeps volumes unless wipeVolumes is set (PAN-5956)
     expect(calls[0]).toContain('--remove-orphans');
     expect(calls[0]).not.toContain('-v');
     expect(calls[0]).not.toContain('--volumes');
+    expect(calls[0].indexOf('--profile')).toBeGreaterThanOrEqual(0);
+    expect(calls[0][calls[0].indexOf('--profile') + 1]).toBe('ui');
+    expect(calls[0].indexOf('--profile')).toBeLessThan(calls[0].indexOf('down'));
     expect(rootFileSweeps()).toEqual([]);
   });
 
-  it('compose files present, wipeVolumes: runs down -v and sweeps root-owned files', async () => {
+  it('compose files present, wipeVolumes: runs down -v, with --profile ui before down, and sweeps root-owned files', async () => {
     withComposeFile();
     const stop = await loadStop();
     await stop(workspacePath, 'pan-9999', { wipeVolumes: true });
@@ -484,6 +487,9 @@ describe('stopWorkspaceDocker keeps volumes unless wipeVolumes is set (PAN-5956)
     const calls = composeDownCalls();
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual(expect.arrayContaining(['down', '-v', '--remove-orphans']));
+    expect(calls[0].indexOf('--profile')).toBeGreaterThanOrEqual(0);
+    expect(calls[0][calls[0].indexOf('--profile') + 1]).toBe('ui');
+    expect(calls[0].indexOf('--profile')).toBeLessThan(calls[0].indexOf('down'));
     expect(rootFileSweeps()).toHaveLength(1);
   });
 
