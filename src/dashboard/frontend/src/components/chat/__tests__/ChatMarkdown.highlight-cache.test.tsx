@@ -77,4 +77,21 @@ describe('ChatMarkdown highlightCache (PAN-6445)', () => {
     await shikiOutput(second.container);
     expect(syntaxMocks.highlight).toHaveBeenCalledTimes(2);
   });
+
+  it('keeps a code block mounted when a parent passes a new docLocation object with the same fields', async () => {
+    const code = `const docLocated = ${Date.now()};`;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    const view = (rootId: string, path: string) => (
+      <QueryClientProvider client={queryClient}>
+        <ChatMarkdown text={fenced(code)} docLocation={{ rootId, path }} />
+      </QueryClientProvider>
+    );
+    const { container, rerender } = render(view('root-1', 'docs/a.md'));
+    const before = await shikiOutput(container);
+
+    rerender(view('root-1', 'docs/a.md'));
+
+    expect(container.querySelector('pre.shiki')?.parentElement).toBe(before);
+    expect(syntaxMocks.highlight).toHaveBeenCalledTimes(1);
+  });
 });

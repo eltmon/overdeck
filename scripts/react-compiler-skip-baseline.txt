@@ -73,7 +73,6 @@
 1 src/dashboard/frontend/src/components/Stage/ProjectHome.tsx
 3 src/dashboard/frontend/src/components/UpdateDialog.tsx
 7 src/dashboard/frontend/src/components/XTerminal.tsx
-1 src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx
 5 src/dashboard/frontend/src/components/chat/ComposerFooter.tsx
 1 src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx
 1 src/dashboard/frontend/src/components/chat/ConversationMachineBanner.tsx

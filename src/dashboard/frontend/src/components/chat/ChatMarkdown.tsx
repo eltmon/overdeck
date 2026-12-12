@@ -594,9 +594,13 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
   ownerConversation,
   variant = 'chat',
 }: ChatMarkdownBodyProps) {
+  // PAN-6445: primitive deps keep `components` (and every custom renderer) stable
+  // when a caller passes a fresh docLocation object with the same fields.
+  const docRootId = docLocation?.rootId;
+  const docPath = docLocation?.path;
   const components = useMemo(
-    () => makeComponents(isStreaming, cwd, issueId, conversationRefs, docLocation, ownerConversation),
-    [isStreaming, cwd, issueId, conversationRefs, docLocation?.rootId, docLocation?.path, ownerConversation],
+    () => makeComponents(isStreaming, cwd, issueId, conversationRefs, docRootId !== undefined && docPath !== undefined ? { rootId: docRootId, path: docPath } : undefined, ownerConversation),
+    [isStreaming, cwd, issueId, conversationRefs, docRootId, docPath, ownerConversation],
   );
   // Streamdown's internal processor cache keys a plugin's options via
   // JSON.stringify, and JSON.stringify(Map) always serializes to "{}" — so
