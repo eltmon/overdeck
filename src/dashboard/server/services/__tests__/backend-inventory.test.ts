@@ -10,8 +10,10 @@ import {
   getBackendPanesForIssue,
   isBackendInventoryDegraded,
   listBackendPanes,
+  onBackendPanesChanged,
   parseAgentSessionName,
   tmuxProbesFromPaneRows,
+  type BackendPaneDelta,
   type TmuxPaneProbe,
 } from '../backend-inventory.js';
 import { unsupported, type TerminalBackend } from '../../../../lib/terminal-backends/types.js';
@@ -385,5 +387,56 @@ describe('getBackendPanes — stateSince survives a refresh', () => {
     const [second] = await getBackendPanes(deps);
     expect(second?.state).toBe('idle');
     expect(second?.stateSince).toBe(NOW + 6_000);
+  });
+});
+
+describe('getBackendPanes — TTL refresh deltas compare panes shallowly (PAN-6439)', () => {
+  function refreshingBackend() {
+    let snapshot: readonly BackendAgentSnapshot[] = HERDR_SNAPSHOT;
+    let clock = NOW;
+    const deps = {
+      backend: {
+        name: 'herdr',
+        // New objects on every read, so only a structural compare can find them equal.
+        list: () => Effect.succeed(structuredClone(snapshot)),
+      } as unknown as TerminalBackend,
+      now: () => clock,
+    };
+    const deltas: BackendPaneDelta[] = [];
+    onBackendPanesChanged((delta) => deltas.push(delta));
+    return {
+      deps,
+      deltas,
+      refresh(next: readonly BackendAgentSnapshot[]) {
+        snapshot = next;
+        clock += 6_000; // past INVENTORY_TTL_MS
+        return getBackendPanes(deps);
+      },
+    };
+  }
+
+  it('publishes nothing when a refresh returns equal panes as new objects', async () => {
+    const r = refreshingBackend();
+    await getBackendPanes(r.deps);
+    r.deltas.length = 0;
+
+    await r.refresh(HERDR_SNAPSHOT);
+
+    expect(r.deltas).toEqual([]);
+  });
+
+  it('publishes exactly the changed pane and the vanished pane id', async () => {
+    const r = refreshingBackend();
+    await getBackendPanes(r.deps);
+    r.deltas.length = 0;
+
+    await r.refresh([
+      HERDR_SNAPSHOT[0]!,
+      { ...HERDR_SNAPSHOT[1]!, tokens: { ...HERDR_SNAPSHOT[1]!.tokens, model: 'gpt-5.6' } },
+    ]);
+
+    expect(r.deltas).toHaveLength(1);
+    expect(r.deltas[0]!.changed.map((pane) => [pane.id, pane.model])).toEqual([['w1:p2', 'gpt-5.6']]);
+    expect(r.deltas[0]!.removed).toEqual(['w9:p1']);
   });
 });

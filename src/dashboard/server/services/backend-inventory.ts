@@ -406,7 +406,7 @@ function publishDelta(previous: BackendPaneCache | null, next: BackendPaneCache)
   for (const pane of next.list()) {
     const prior = before.get(pane.id);
     before.delete(pane.id);
-    if (!prior || JSON.stringify(prior) !== JSON.stringify(pane)) changed.push(pane);
+    if (!prior || !panesEqual(prior, pane)) changed.push(pane); // PAN-6439: no JSON diff
   }
   emitPaneDelta(changed, [...before.keys()]);
 }
