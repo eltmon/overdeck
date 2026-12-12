@@ -43,29 +43,32 @@ function eventKey(issueId: string, e: { ts: string; provider: string; model: str
   return `${issueId}|${e.ts}|${e.provider}|${e.model}|${e.cost}`;
 }
 
-function eventIssueId(e: CostEvent): string {
-  return (e as { issueId?: string }).issueId ?? '';
+function byTimestamp(a: CostEvent, b: CostEvent): number {
+  return a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0;
 }
 
 /**
  * Exported for tests. Merges one /api/costs/stream response into the rolling
- * window. The server's `since` is inclusive and caps `events` at 50, so the
- * cursor is the largest `ts` across every `byIssue` event and repeats are
- * dropped by an identity key.
+ * window. The server's `since` is inclusive and caps `events` at 50 while
+ * `byIssue` carries every returned record, so the window is built from
+ * `byIssue` alone: the cursor is its largest `ts`, repeats are dropped by an
+ * identity key, and the global `events` list (each tagged with its
+ * `issueId`) holds every record before the cursor moves past it.
  */
 export function mergeCostStream(previous: CostStreamWindow, incoming: CostStreamResponse, limit: number): CostStreamWindow {
   let cursor = previous.cursor;
   const byIssue: Record<string, CostEvent[]> = { ...previous.byIssue };
+  const newEvents: CostEvent[] = [];
   for (const [issueId, events] of Object.entries(incoming.byIssue)) {
     const existing = byIssue[issueId] ?? [];
     const seen = new Set(existing.map((e) => eventKey(issueId, e)));
     const added = events.filter((e) => !seen.has(eventKey(issueId, e)));
     for (const e of events) if (!cursor || e.ts > cursor) cursor = e.ts;
     if (added.length > 0) byIssue[issueId] = [...existing, ...added].slice(-limit);
+    for (const e of added) newEvents.push({ ...e, issueId } as CostEvent);
   }
-  const seenEvents = new Set(previous.events.map((e) => eventKey(eventIssueId(e), e)));
-  const newEvents = incoming.events.filter((e) => !seenEvents.has(eventKey(eventIssueId(e), e)));
-  const events = [...previous.events, ...newEvents].slice(-limit);
+  if (newEvents.length === 0) return { ...previous, byIssue, cursor };
+  const events = [...previous.events, ...newEvents].sort(byTimestamp).slice(-limit);
   return { events, byIssue, count: events.length, cursor };
 }
 

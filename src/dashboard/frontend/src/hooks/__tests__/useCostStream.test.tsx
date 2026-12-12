@@ -67,7 +67,8 @@ describe('useCostStream (PAN-6446)', () => {
     const firstPAN2 = result.current.eventsByIssue['PAN-2'];
     expect(firstPAN2).toHaveLength(1);
     const totalAfterFirst = result.current.totalCost;
-    expect(totalAfterFirst).toBe(1);
+    // byIssue carries both records even though the capped `events` list holds one.
+    expect(totalAfterFirst).toBe(1 + 2);
 
     await flush(5000);
     expect(urls).toHaveLength(2);
@@ -89,6 +90,32 @@ describe('useCostStream (PAN-6446)', () => {
     const entries = client.getQueryCache().findAll({ queryKey: ['cost-stream'] });
     expect(entries).toHaveLength(1);
     expect(entries[0]!.queryKey).toEqual(['cost-stream', 500]);
+  });
+
+  it('keeps every record past the server\'s 50-event cap (52 chronological records)', async () => {
+    const all = Array.from({ length: 52 }, (_, i) => ({ ...ev(new Date(Date.UTC(2026, 11, 12, 0, 0, i)).toISOString(), 1), issueId: 'PAN-1' }));
+    // Real server shape: `events` is the first 50 of the batch, `byIssue` all 52.
+    const first = { events: all.slice(0, 50), byIssue: { 'PAN-1': all.map(({ issueId: _issueId, ...e }) => e) }, count: 52 };
+    // Inclusive `since` replays the cursor record.
+    const second = { events: [all[51]!], byIssue: { 'PAN-1': [all[51]!].map(({ issueId: _issueId, ...e }) => e) }, count: 1 };
+    const bodies = [first, second];
+    let calls = 0;
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      const body = bodies[Math.min(calls, bodies.length - 1)];
+      calls += 1;
+      return new Response(JSON.stringify(body), { status: 200 });
+    }));
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useCostStream({ pollInterval: 5000, limit: 500 }), { wrapper: wrapper(client) });
+    await flush();
+    await flush(5000);
+
+    expect(calls).toBe(2);
+    expect(result.current.recentEvents).toHaveLength(52);
+    expect(result.current.recentEvents.map((e) => e.ts)).toEqual(all.map((e) => e.ts));
+    expect(result.current.totalCost).toBe(52);
+    expect(result.current.eventsByIssue['PAN-1']).toHaveLength(52);
   });
 
   it('caps events and every byIssue list at limit, keeping the newest', () => {
