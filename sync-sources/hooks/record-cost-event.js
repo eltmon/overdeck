@@ -18046,7 +18046,6 @@ const BrowserEngineFailureReason = Literals([
 	"missing_libraries",
 	"running_as_root",
 	"profile_in_use",
-	"resource_pressure",
 	"launch_failed",
 	"engine_installing"
 ]);
