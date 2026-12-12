@@ -6,7 +6,7 @@
  * shim (`buildGitGuardLines`) and `Overdeck-Conversation: <session name>`
  * from the conversation shim (`buildConversationShimLines`), both in
  * `src/lib/launcher-git-guard.ts`. `listAttributedCommits` reads those
- * trailers back from the commits reachable from `HEAD`.
+ * trailers back from the commits reachable from `HEAD` (or the caller's head sha).
  *
  * Merge commits are excluded: a merge's diff against its first parent shows
  * everything the merge brought in, not what the session wrote.
@@ -102,6 +102,8 @@ export async function listAttributedCommits(opts: {
   value: string;
   since?: string;
   maxCount?: number;
+  /** The caller's `HEAD` sha; skips `git rev-parse`. '' means the repository has no commits. */
+  head?: string;
 }): Promise<AttributedCommit[]> {
   const { repoPath, key, value } = opts;
   if (value.trim() === '') return [];
@@ -115,17 +117,25 @@ export async function listAttributedCommits(opts: {
   };
 
   let head: string;
-  try {
-    head = (await git(['rev-parse', '--verify', '--quiet', 'HEAD'])).trim();
-  } catch (error) {
-    // No HEAD: an empty repository returns []; anything that is not a repository rejects.
-    await git(['rev-parse', '--git-dir']).catch(() => {
-      throw error;
-    });
-    return [];
+  if (opts.head !== undefined) {
+    if (opts.head === '') return [];
+    head = opts.head;
+  } else {
+    try {
+      head = (await git(['rev-parse', '--verify', '--quiet', 'HEAD'])).trim();
+    } catch (error) {
+      // No HEAD: an empty repository returns []; anything that is not a repository rejects.
+      await git(['rev-parse', '--git-dir']).catch(() => {
+        throw error;
+      });
+      return [];
+    }
   }
 
-  const cacheKey = [repoPath, head, key, value, opts.since ?? '', opts.maxCount ?? DEFAULT_MAX_COUNT].join('\0');
+  // PAN-6185: `git log <head>` depends only on the objects, so worktrees of
+  // one repository at the same head share the entry.
+  const commonDir = await resolveGitCommonDir(repoPath);
+  const cacheKey = [commonDir, head, key, value, opts.since ?? '', opts.maxCount ?? DEFAULT_MAX_COUNT].join('\0');
   const cached = attributedCache.get(cacheKey);
   if (cached) return copyCommits(cached);
 
@@ -135,7 +145,7 @@ export async function listAttributedCommits(opts: {
   // colon, so the prefilter does too (`-i`); the exact value check stays below.
   const grep = `^${escapeRegExp(key)}[[:space:]]*:[[:space:]]*${escapeRegExp(value)}[[:space:]]*$`;
   const logArgs = [
-    'log', 'HEAD', '--no-merges', '--no-color', '-E', '-i', `--grep=${grep}`,
+    'log', head, '--no-merges', '--no-color', '-E', '-i', `--grep=${grep}`,
     ...(opts.since ? [`--since=${opts.since}`] : []),
     `--format=%H%x1f%s%x1f%aI%x1f%(trailers:key=${key},valueonly,separator=%x1d)`,
   ];
@@ -150,10 +160,10 @@ export async function listAttributedCommits(opts: {
     .filter((commit) => commit.trailers.includes(value))
     .slice(0, opts.maxCount ?? DEFAULT_MAX_COUNT);
 
-  const commits: AttributedCommit[] = [];
-  for (const { sha, subject, authoredAt } of matches) {
-    commits.push({ sha, subject, authoredAt, files: await listCommitFilesAt(repoPath, sha) });
-  }
+  const filesBySha = await listCommitFilesBatch(repoPath, matches.map((m) => m.sha));
+  const commits: AttributedCommit[] = matches.map(({ sha, subject, authoredAt }) => ({
+    sha, subject, authoredAt, files: filesBySha.get(sha) ?? [],
+  }));
   remember(attributedCache, ATTRIBUTED_CACHE_MAX, cacheKey, copyCommits(commits));
   return commits;
 }

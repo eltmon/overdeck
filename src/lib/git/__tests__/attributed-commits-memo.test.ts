@@ -209,3 +209,46 @@ describe('listCommitFilesBatch (PAN-6185)', () => {
     expect(gitSpawns()).toBe(0);
   });
 });
+
+describe('listAttributedCommits with an explicit head (PAN-6185)', () => {
+  const gitSpawns = () => ledger.count({ programs: ['git'] });
+  const withHead = (repoPath: string, head: string) =>
+    listAttributedCommits({ repoPath, key: 'Overdeck-Conversation', value: 'conv-head', head });
+
+  it('spawns one log and one diff-tree cold, nothing on a repeat call', async () => {
+    const shas = [
+      commitFile('head-1.txt', '1\n', 'head one', 'Overdeck-Conversation: conv-head'),
+      commitFile('head-2.txt', '2\n', 'head two', 'Overdeck-Conversation: conv-head'),
+      commitFile('head-3.txt', '3\n', 'head three', 'Overdeck-Conversation: conv-head'),
+    ];
+    const head = shas[2]!;
+
+    ledger.reset();
+    const first = await withHead(repo, head);
+    expect(gitSpawns()).toBe(2);
+    expect(first.map((c) => c.sha)).toEqual([...shas].reverse());
+    expect(first[0]?.files).toEqual([{ path: 'head-3.txt', status: 'A', additions: 1, deletions: 0 }]);
+
+    ledger.reset();
+    expect(await withHead(repo, head)).toEqual(first);
+    expect(gitSpawns()).toBe(0);
+  });
+
+  it("returns [] without spawning for head ''", async () => {
+    ledger.reset();
+    expect(await withHead(repo, '')).toEqual([]);
+    expect(gitSpawns()).toBe(0);
+  });
+
+  it('serves a linked worktree at the same head from the primary checkout entry', async () => {
+    const head = git(['rev-parse', 'HEAD']);
+    const worktree = join(home, 'wt-head');
+    git(['worktree', 'add', '--quiet', '--detach', worktree, head]);
+    const primary = await withHead(repo, head);
+    expect(primary.length).toBeGreaterThan(0);
+
+    ledger.reset();
+    expect(await withHead(worktree, head)).toEqual(primary);
+    expect(gitSpawns()).toBe(0);
+  });
+});
