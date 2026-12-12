@@ -111,7 +111,7 @@ describe('CommandDeck root subscriptions', () => {
     applyStoreEvents([event('agent.status_changed', { agentId: 'agent-pan-1', issueId: 'PAN-1', status: 'stopped' }, 2)]);
     expect(counter.count('deck')).toBe(0);
 
-    applyStoreEvents([event('issues.delta', { length: 2, changes: [{ index: 0, issue: issue(1, 1) }] }, 3)]);
+    applyStoreEvents([event('issues.delta', { upserts: [issue(1, 1)], removed: [] }, 3)]);
     expect(counter.count('deck')).toBe(0);
   });
 

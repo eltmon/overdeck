@@ -16864,17 +16864,23 @@ const IssuesSnapshotEvent = Struct({
 	timestamp: String$1,
 	payload: Struct({ issues: ArraySchema(Unknown) })
 });
-/** Complete changed rows since the initial snapshot; preserves tracker ordering. */
+/**
+* Complete changed rows since the initial snapshot, keyed by issue identifier
+* (PAN-6439): upserts, removed keys, the key order when it changed, and rows
+* with no usable key at their index. Preserves tracker ordering.
+*/
 const IssuesDeltaEvent = Struct({
 	type: Literal("issues.delta"),
 	sequence: SequenceNumber,
 	timestamp: String$1,
 	payload: Struct({
-		length: Number$1,
-		changes: ArraySchema(Struct({
+		upserts: ArraySchema(Unknown),
+		removed: ArraySchema(String$1),
+		order: optional(ArraySchema(String$1)),
+		unkeyed: optional(ArraySchema(Struct({
 			index: Number$1,
 			issue: Unknown
-		}))
+		})))
 	})
 });
 /** Replaces socket.io `issues:updated` */
