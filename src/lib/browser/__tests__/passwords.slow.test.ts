@@ -92,7 +92,7 @@ describe('saved passwords against real Chromium (PAN-6046, WI-25)', () => {
         return yield* ServerBrowser;
       }).pipe(Effect.provide(Layer.effect(ServerBrowser, make(deps())).pipe(Layer.provide(tabManagerLayer)))),
     );
-    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6046' }, url: `${site.base}/login`, force: true }));
+    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6046' }, url: `${site.base}/login` }));
     const status = async () => (await Effect.runPromise(host.getTab(tab.tabId))).navStatus;
     const loaded = (url: string) =>
       vi.waitFor(async () => expect(await status()).toMatchObject({ _tag: 'Success', url }), { timeout: 20_000, interval: 100 });

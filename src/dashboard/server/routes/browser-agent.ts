@@ -86,7 +86,6 @@ import { getOverdeckHome } from '../../../lib/paths.js';
 import { jsonResponse } from '../http-helpers.js';
 import { agentRequestOwnerDir } from '../services/agent-requests.js';
 import { publishUiCommand } from '../services/ui-commands.js';
-import { BrowserUnavailableError } from '../../../lib/browser/host-errors.js';
 import { readUploadFiles } from '../../../lib/browser/agent-upload.js';
 import { BRIDGE_UNSUPPORTED_MESSAGE, NO_BRIDGE_SENTENCE, type BridgeRequest } from '../../../lib/browser/bridge/bridge-protocol.js';
 import { chooseBridge, sharedBridgeRegistry, type BridgeRegistry } from '../../../lib/browser/bridge/bridge-registry.js';
@@ -291,16 +290,6 @@ export interface AgentAnswer {
 export function agentErrorAnswer(error: unknown): AgentAnswer {
   if (error instanceof BrowserAgentError) {
     return { status: BROWSER_AGENT_ERROR_STATUS[error.code], body: { error: error.code, message: error.message, ...(error.detail ?? {}) } };
-  }
-  if (error instanceof BrowserUnavailableError && error.reason === 'resource_pressure') {
-    // The engine's text tells the operator to force the launch; agents cannot force it.
-    return browserErrorAnswer(
-      new BrowserUnavailableError({
-        reason: error.reason,
-        detail: `${error.detail.replace(/,? or force the launch \(--force, or force: true\)\.$/, '.')} Agents cannot force the launch; ask the operator to open the tab if it cannot wait.`,
-        fixCommand: null,
-      }),
-    );
   }
   if (error !== null && typeof error === 'object' && '_tag' in error) {
     const tagged = error as { _tag: string };

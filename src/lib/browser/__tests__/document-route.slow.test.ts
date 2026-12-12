@@ -133,7 +133,7 @@ describe('document route in the real host (PAN-6052, CP-16A)', () => {
     const snapshot = async (tabId: string) => Effect.runPromise(host.getTab(tabId));
 
     // The document and its CSS load.
-    const tab = await Effect.runPromise(host.openTab({ owner, url: `${documentUrl}?leave`, force: true }));
+    const tab = await Effect.runPromise(host.openTab({ owner, url: `${documentUrl}?leave` }));
     await vi.waitFor(async () => expect((await snapshot(tab.tabId)).navStatus).toMatchObject({ _tag: 'Success', title: 'Doc rgb(1, 2, 3)' }), {
       timeout: 20_000,
       interval: 100,
@@ -175,13 +175,13 @@ describe('document route in the real host (PAN-6052, CP-16A)', () => {
     // A blob: hop out of the document is blocked too: the fixture gets no request.
     // In the real host P3's external-app guard already refuses the page's top-level blob: navigation;
     // the document route's origin check is the second layer (document-route.test.ts proves it alone).
-    await Effect.runPromise(host.openTab({ owner, url: `${documentUrl}?blob`, force: true }));
+    await Effect.runPromise(host.openTab({ owner, url: `${documentUrl}?blob` }));
     await new Promise((resolve) => setTimeout(resolve, 2_500));
     expect(hits.filter((hit) => hit.includes('/blob-leak'))).toEqual([]);
 
     // Recorded, not asserted: preconnect and STUN (PRD D-12 residual risks).
     const before = { connections, stunPackets };
-    const probe = await Effect.runPromise(host.openTab({ owner, url: `${documentUrl}?stun`, force: true }));
+    const probe = await Effect.runPromise(host.openTab({ owner, url: `${documentUrl}?stun` }));
     await vi.waitFor(async () => expect((await snapshot(probe.tabId)).navStatus).toMatchObject({ _tag: 'Success' }), { timeout: 20_000, interval: 100 });
     await new Promise((resolve) => setTimeout(resolve, 2_000));
     process.stderr.write(`[CP-16A] preconnect TCP connections: ${connections - before.connections}; STUN UDP packets: ${stunPackets - before.stunPackets}\n`);

@@ -50,7 +50,6 @@ installs libraries and fonts with `apt-get`. It never downloads as root.
   also click **Install browser engine**)
 - `sandbox_blocked`, `missing_libraries` → the printed `sudo ... browser setup` command
 - `running_as_root` → run Overdeck as a normal user, or set `browser.sandbox: false`
-- `resource_pressure` → retry later, or `pan browser open --force`
 
 See `configuration/browser.mdx` for every reason and the `browser:` config keys.
 

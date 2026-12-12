@@ -187,7 +187,7 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
 
     // (a) A Playwright goto through the gate resolves and the page loads; standard mode has no
     //     Google Chrome brand, and the stored appearance of the site applies.
-    const plain = await Effect.runPromise(browser.openTab({ owner, url: `http://localhost:${port}/report`, force: true }));
+    const plain = await Effect.runPromise(browser.openTab({ owner, url: `http://localhost:${port}/report` }));
     await vi.waitFor(async () => {
       const report = await reportOf(browser, plain.tabId);
       expect(report).not.toBeNull();
@@ -200,7 +200,7 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
     //     Chromium delivers Emulation sent during a navigation around the new document's first
     //     scripts, so a first-script read may still see the previous site's (light) value (it did
     //     in most runs); the page itself, CSS and later reads, gets the site's own (dark) value.
-    const linked = await Effect.runPromise(browser.openTab({ owner, url: `http://127.0.0.1:${port}/link`, force: true }));
+    const linked = await Effect.runPromise(browser.openTab({ owner, url: `http://127.0.0.1:${port}/link` }));
     await vi.waitFor(async () => {
       const report = await reportOf(browser, linked.tabId);
       expect(report?.url).toBe(`http://localhost:${port}/report`);
@@ -208,7 +208,7 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
     }, { timeout: 20_000, interval: 100 });
 
     // (c) A redirect chain across sites completes and ends in the destination site's display.
-    const redirected = await Effect.runPromise(browser.openTab({ owner, url: `http://127.0.0.1:${port}/redirect-1`, force: true }));
+    const redirected = await Effect.runPromise(browser.openTab({ owner, url: `http://127.0.0.1:${port}/redirect-1` }));
     await vi.waitFor(async () => {
       const report = await reportOf(browser, redirected.tabId);
       expect(report?.url).toBe(`http://localhost:${port}/report`);
@@ -217,7 +217,7 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
 
     // Chrome-compatible mode adds the Google Chrome brand to tabs opened afterwards.
     config = { ...config, identity: 'chrome' };
-    const chrome = await Effect.runPromise(browser.openTab({ owner, url: `http://localhost:${port}/report`, force: true }));
+    const chrome = await Effect.runPromise(browser.openTab({ owner, url: `http://localhost:${port}/report` }));
     await vi.waitFor(async () => {
       expect((await reportOf(browser, chrome.tabId))?.brands).toContain('Google Chrome');
     }, { timeout: 20_000, interval: 100 });
@@ -227,7 +227,7 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
   it('permission shim asks the host and applies the answer (CP-B)', async () => {
     const browser = await host();
     const owner = { kind: 'issue', issueId: 'PAN-6044' } as const;
-    const opened = await Effect.runPromise(browser.openTab({ owner, url: `http://localhost:${port}/perm`, force: true }));
+    const opened = await Effect.runPromise(browser.openTab({ owner, url: `http://localhost:${port}/perm` }));
     await vi.waitFor(async () => {
       expect((await tabOf(browser, opened.tabId)).navStatus).toMatchObject({ _tag: 'Success', title: 'perm' });
     }, { timeout: 20_000, interval: 100 });
@@ -268,7 +268,7 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
     const url = `https://localhost:${httpsPort}/`;
 
     // The load fails with the certificate error, the probe's fingerprint and SPKI hash.
-    const opened = await Effect.runPromise(browser.openTab({ owner, profileId: 'p-cert', url, force: true }));
+    const opened = await Effect.runPromise(browser.openTab({ owner, profileId: 'p-cert', url }));
     await vi.waitFor(async () => {
       const snapshot = await tabOf(browser, opened.tabId);
       expect(snapshot.navStatus).toMatchObject({ _tag: 'LoadFailed', description: 'net::ERR_CERT_AUTHORITY_INVALID' });

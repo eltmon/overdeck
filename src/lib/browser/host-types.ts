@@ -272,8 +272,6 @@ export interface BrowserHostInternals {
       readonly adopted?: Page;
       readonly crashedUrl?: string;
       readonly previous?: ServerTab;
-      /** Launch a cold partition even under CPU or memory pressure (D-13). */
-      readonly force?: boolean;
     },
   ) => Promise<ServerTab>;
   readonly updateStored: (tabId: string, patch: StoredTabPatch) => void;

@@ -146,7 +146,7 @@ describe('agent observe and environment against real Chromium (PAN-6043)', () =>
     const host: AgentBrowserHost = {
       listTabs: async () => (await run(service.listTabs({ includeHidden: true }))).tabs,
       viewerCounts: () => run(service.viewerCounts),
-      openTab: (input) => run(service.openTab({ ...input, force: true })),
+      openTab: (input) => run(service.openTab(input)),
       closeTab: (tabId) => run(service.closeTab(tabId)),
       withLiveTab: (tabId, work) => run(service.withLiveTab(tabId, work)),
       adjust: (tabId, adjustment) => run(service.adjustTab(tabId, adjustment)),
@@ -261,14 +261,14 @@ describe('agent observe and environment against real Chromium (PAN-6043)', () =>
     await sleep(300);
     expect(await onTab<number>(agentLed, async (tab) => blockedPrints(tab))).toBe(1);
 
-    const person = (await run(service.openTab({ owner: ISSUE, url: fixture.url('/'), force: true }))).tabId;
+    const person = (await run(service.openTab({ owner: ISSUE, url: fixture.url('/') }))).tabId;
     await sleep(1_000);
     await shimmed(person);
     await onTab(person, async (tab) => void tab.control.take('viewer-test'));
     await onTab(person, (tab) => tab.page.evaluate('window.print()'));
     await expect.poll(() => listTabDownloads(person).map((item) => [item.state, item.fileName]), { timeout: 20_000 }).toEqual([['completed', 'Observe.pdf']]);
 
-    const unwatched = (await run(service.openTab({ owner: ISSUE, url: fixture.url('/'), force: true }))).tabId;
+    const unwatched = (await run(service.openTab({ owner: ISSUE, url: fixture.url('/') }))).tabId;
     await shimmed(unwatched);
     await onTab(unwatched, (tab) => tab.page.evaluate('window.print()'));
     await sleep(1_000);

@@ -211,8 +211,7 @@ describe('agent browser control against real Chromium (PAN-6042)', () => {
     for (const [name, url] of PATHS) {
       const before = blocked.hits.length;
       const apexBefore = fixture.hits.filter((hit) => hit.host.startsWith(APEX)).length;
-      // force: a busy host must not refuse the launch and pass a path as "blocked".
-      await run(service.openTab({ owner: ISSUE, url: url(), force: true })).catch(() => undefined);
+      await run(service.openTab({ owner: ISSUE, url: url() })).catch(() => undefined);
       await sleep(2_000);
       const apexReached = fixture.hits.filter((hit) => hit.host.startsWith(APEX)).length > apexBefore;
       const heard = blocked.hits.length > before || apexReached;
@@ -265,7 +264,7 @@ describe('agent browser control against real Chromium (PAN-6042)', () => {
 
   it('blocks the loopback fixture under private_network none while an agent drives the tab, and loads it after release', async () => {
     const service = await buildHost('all', mkdtempSync(join(root, 'private-')), 'none');
-    const tab = await run(service.openTab({ owner: ISSUE, force: true }));
+    const tab = await run(service.openTab({ owner: ISSUE }));
     const release = await run(service.claimForAgent(tab.tabId, { agentId: 'agent-pan-1', label: 'PAN-1 · work' }));
     await sleep(300);
     const before = fixture.hits.length;
@@ -282,7 +281,7 @@ describe('agent browser control against real Chromium (PAN-6042)', () => {
     const service = await buildHost('all', mkdtempSync(join(root, 'foreign-')));
     const viewers = new Map<string, number>();
     const { pages } = agentRuntime(service, viewers);
-    const tab = await run(service.openTab({ owner: ISSUE, url: fixture.url('/'), force: true }));
+    const tab = await run(service.openTab({ owner: ISSUE, url: fixture.url('/') }));
     expect(tab.profileId).toBe('default');
     await sleep(1_000);
     await expect(pages.snapshot(agent, { tabId: tab.tabId })).rejects.toMatchObject({ code: 'browser_profile_unattended' });

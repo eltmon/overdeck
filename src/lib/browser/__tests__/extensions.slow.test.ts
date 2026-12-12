@@ -119,7 +119,7 @@ describe('browser extensions against real Chromium (PAN-6048)', () => {
 
   /** Opens a tab on `path` and waits for it to load. */
   const openTab = async (path: string) => {
-    const tab = await run(host.openTab({ owner: OWNER, url: `${base}${path}`, force: true }));
+    const tab = await run(host.openTab({ owner: OWNER, url: `${base}${path}` }));
     await vi.waitFor(async () => expect((await run(host.getTab(tab.tabId))).navStatus).toMatchObject({ _tag: 'Success', url: `${base}${path}` }), WAIT);
     return tab;
   };

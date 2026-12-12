@@ -23,8 +23,6 @@ import { Effect } from 'effect';
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
 import type { BrowserEngineFailureReason } from '@overdeck/contracts';
 
-import { assessCpuPressure } from '../cloister/cpu-pressure.js';
-import { assessMemoryPressure } from '../cloister/memory-governor.js';
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import * as HostProcess from './host-process.js';
 import {
@@ -111,8 +109,6 @@ export interface BrowserEngineDeps {
   readonly arch: NodeJS.Architecture;
   readonly libc: () => 'gnu' | 'musl';
   readonly uid: number | undefined;
-  readonly cpuPressure: () => Promise<{ readonly saturated: boolean }>;
-  readonly memoryPressure: () => Promise<{ readonly band: string }>;
   /** playwright-core's browsers.json text. */
   readonly readBrowsersJson: () => Promise<string>;
   /** Output of `<executable> --version`; rejects on failure or after 5 s. */
@@ -175,8 +171,6 @@ export function defaultEngineDeps(
     arch: process.arch,
     libc: linuxLibc,
     uid,
-    cpuPressure: assessCpuPressure,
-    memoryPressure: assessMemoryPressure,
     // The exports map blocks a direct require of browsers.json, so read it beside package.json.
     readBrowsersJson: () => readFile(join(playwrightPackageDir(), 'browsers.json'), 'utf8'),
     execVersion: (executable) => cachedExecVersion(executable),
@@ -284,26 +278,6 @@ function unsupportedPlatform(deps: BrowserEngineDeps): BrowserEngineFailure {
   return failure(
     'unsupported_platform',
     `Playwright has no Chromium build for ${where}. Install Chromium yourself, then set browser.engine: external and browser.executable in ~/.overdeck/config.yaml.`,
-  );
-}
-
-/**
- * D-13: refuse a cold engine launch under CPU saturation or hard memory pressure unless
- * forced. Opening a tab in a running engine never calls this.
- */
-export async function assertLaunchHeadroom(
-  options: { readonly force?: boolean },
-  deps: Pick<BrowserEngineDeps, 'cpuPressure' | 'memoryPressure'>,
-): Promise<void> {
-  if (options.force === true) return;
-  const [cpu, memory] = await Promise.all([deps.cpuPressure(), deps.memoryPressure()]);
-  if (!cpu.saturated && memory.band !== 'hard') return;
-  const what = cpu.saturated ? 'the CPU is saturated' : 'memory is under hard pressure';
-  throw new BrowserEngineError(
-    failure(
-      'resource_pressure',
-      `Overdeck did not start the browser engine because ${what}. Try again when the machine is less busy, or force the launch (--force, or force: true).`,
-    ),
   );
 }
 

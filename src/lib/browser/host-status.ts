@@ -58,9 +58,8 @@ export async function readHostStatus(input: {
   if (install?._tag === 'Running' && (failure === null || failure.reason === 'engine_not_installed')) {
     failure = installingFailure(install);
   }
-  // A launch that failed after resolution says more than resolution does, unless it was only load
-  // or an install in progress.
-  if (failure === null && lastFailure !== null && lastFailure.reason !== 'resource_pressure' && lastFailure.reason !== 'engine_installing') failure = lastFailure;
+  // A launch that failed after resolution says more than resolution does, unless an install is in progress.
+  if (failure === null && lastFailure !== null && lastFailure.reason !== 'engine_installing') failure = lastFailure;
   if (failure !== null) {
     return {
       ...common,
