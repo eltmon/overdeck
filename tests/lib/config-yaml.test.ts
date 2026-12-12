@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { existsSync, writeFileSync, unlinkSync, mkdirSync, rmSync, readFileSync } from 'fs';
+import { existsSync, writeFileSync, unlinkSync, mkdirSync, rmSync, readFileSync, utimesSync } from 'fs';
 import { join } from 'path';
 import {
   loadConfigSync,
@@ -77,6 +77,42 @@ models:
         delete process.env.QUANTUMLLAMA_API_KEY;
         if (prevHome === undefined) delete process.env.HOME;
         else process.env.HOME = prevHome;
+        vi.resetModules();
+      }
+    });
+
+    it('PAN-6441: loadConfigSync skips mtime stat checks within the stat cooldown window and invalidates on clearConfigCache', async () => {
+      const prevOverdeckHome = process.env.OVERDECK_HOME;
+      const overdeckHome = join(testDir, 'cooldown-home');
+      mkdirSync(overdeckHome, { recursive: true });
+      const configPath = join(overdeckHome, 'config.yaml');
+      writeFileSync(configPath, 'resources:\n  quality_gate_slots: 3\n', 'utf-8');
+      process.env.OVERDECK_HOME = overdeckHome;
+      vi.useFakeTimers();
+      try {
+        vi.resetModules();
+        const isolated = await import('../../src/lib/config-yaml.js');
+        isolated.__setConfigStatCooldownMsForTests(1_000);
+        expect(isolated.loadConfigSync().config.resources.qualityGateSlots).toBe(3);
+
+        // A write inside the window is not seen: the mtimes are not re-checked.
+        writeFileSync(configPath, 'resources:\n  quality_gate_slots: 4\n', 'utf-8');
+        vi.advanceTimersByTime(999);
+        expect(isolated.loadConfigSync().config.resources.qualityGateSlots).toBe(3);
+
+        // clearConfigCache() invalidates at once.
+        isolated.clearConfigCache();
+        expect(isolated.loadConfigSync().config.resources.qualityGateSlots).toBe(4);
+
+        // After the window, the mtime check runs again and sees a new write.
+        writeFileSync(configPath, 'resources:\n  quality_gate_slots: 12\n', 'utf-8');
+        utimesSync(configPath, 2_000_000_000, 2_000_000_000); // a distinct mtime, whatever the fs resolution
+        vi.advanceTimersByTime(1_000);
+        expect(isolated.loadConfigSync().config.resources.qualityGateSlots).toBe(12);
+      } finally {
+        vi.useRealTimers();
+        if (prevOverdeckHome === undefined) delete process.env.OVERDECK_HOME;
+        else process.env.OVERDECK_HOME = prevOverdeckHome;
         vi.resetModules();
       }
     });

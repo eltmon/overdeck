@@ -11,7 +11,12 @@ import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from 'no
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-import { getWorkspaceGitState, pullWorkspaceFastForward } from '../../../../src/lib/workspaces/git-state.js';
+import {
+  countUnpushedCommits,
+  getWorkspaceGitState,
+  parsePorcelainV2Status,
+  pullWorkspaceFastForward,
+} from '../../../../src/lib/workspaces/git-state.js';
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf-8' }).trim();
@@ -155,6 +160,46 @@ describe('git-state', () => {
       expect(Number.isNaN(Date.parse(newest.date))).toBe(false);
     });
 
+    it('PAN-6441: an upstream that is configured but gone falls back to origin/HEAD', async () => {
+      git(ws, 'checkout', '-q', '-b', 'feature/gone');
+      git(ws, 'push', '-q', '-u', 'origin', 'feature/gone');
+      commit(ws, 'local.txt', 'local\n', 'local work');
+      git(seed, 'push', '-q', 'origin', '--delete', 'feature/gone');
+      git(ws, 'fetch', '-q', '--prune', 'origin');
+
+      const state = await getWorkspaceGitState(ws);
+
+      expect(state.branch).toBe('feature/gone');
+      expect(state.hasUpstream).toBe(false);
+      expect(state.upstreamRef).toBe('origin/HEAD');
+      expect(state.ahead).toBe(1);
+      expect(state.behind).toBe(0);
+      await expect(countUnpushedCommits(ws)).resolves.toBe(1);
+    });
+
+    it('PAN-6441: reads no remote log when the checkout is not behind', async () => {
+      git(ws, 'checkout', '-q', '-b', 'feature/even');
+      git(ws, 'push', '-q', '-u', 'origin', 'feature/even');
+
+      const state = await getWorkspaceGitState(ws);
+
+      expect(state.behind).toBe(0);
+      expect(state.recentRemoteCommits).toEqual([]);
+    });
+
+    it('PAN-6441: an unborn branch reads as detached, as rev-parse reported it', async () => {
+      const empty = join(root, 'empty');
+      execFileSync('git', ['init', '-q', '-b', 'main', empty], { encoding: 'utf-8' });
+      writeFileSync(join(empty, 'new.txt'), 'x\n');
+
+      const state = await getWorkspaceGitState(empty);
+
+      expect(state.detached).toBe(true);
+      expect(state.branch).toBeNull();
+      expect(state.dirtyFiles).toBe(1);
+      expect(state.ahead).toBeNull();
+    });
+
     it('does not execute shell metacharacters in branch names or paths', async () => {
       // A branch name that would run a command if any git call were assembled as
       // a shell string. Argument-vector spawning makes it inert.
@@ -170,6 +215,37 @@ describe('git-state', () => {
       expect(state.branch).toBe(branch);
       expect(state.hasUpstream).toBe(true);
       expect(existsSync(marker)).toBe(false);
+    });
+  });
+
+  describe('countUnpushedCommits (PAN-6441)', () => {
+    it('reports unpushed commits against the tracked upstream', async () => {
+      git(ws, 'checkout', '-q', '-b', 'feature/unpushed');
+      git(ws, 'push', '-q', '-u', 'origin', 'feature/unpushed');
+      commit(ws, 'one.txt', '1\n', 'one');
+      commit(ws, 'two.txt', '2\n', 'two');
+
+      await expect(countUnpushedCommits(ws)).resolves.toBe(2);
+    });
+
+    it('falls back to origin/HEAD when the branch tracks nothing', async () => {
+      git(ws, 'checkout', '-q', '-b', 'local-only');
+      commit(ws, 'one.txt', '1\n', 'one');
+
+      await expect(countUnpushedCommits(ws)).resolves.toBe(1);
+    });
+
+    it('returns 0 when even with the upstream', async () => {
+      await expect(countUnpushedCommits(ws)).resolves.toBe(0);
+    });
+
+    it('returns null on a repo with no remote', async () => {
+      const lonely = join(root, 'lonely');
+      execFileSync('git', ['init', '-q', '-b', 'main', lonely], { encoding: 'utf-8' });
+      configureIdentity(lonely);
+      commit(lonely, 'a.txt', 'a\n', 'a');
+
+      await expect(countUnpushedCommits(lonely)).resolves.toBeNull();
     });
   });
 
@@ -334,5 +410,35 @@ describe('dirty-status failures fail closed', () => {
     const state = await getWorkspaceGitState(repo);
 
     expect(state.dirtyFiles).toBe(0);
+  });
+
+});
+
+describe('parsePorcelainV2Status (PAN-6441)', () => {
+  it('reads branch, upstream, ahead/behind and counts every entry line', () => {
+    const parsed = parsePorcelainV2Status([
+      '# branch.oid 0123456789abcdef0123456789abcdef01234567',
+      '# branch.head feature/x',
+      '# branch.upstream origin/feature/x',
+      '# branch.ab +2 -3',
+      '1 .M N... 100644 100644 100644 abc abc src/a.ts',
+      '2 R. N... 100644 100644 100644 abc abc R100 new.ts\told.ts',
+      'u UU N... 100644 100644 100644 100644 a b c conflict.ts',
+      '? untracked.txt',
+    ].join('\n'));
+
+    expect(parsed).toEqual({
+      branch: 'feature/x',
+      detached: false,
+      upstreamRef: 'origin/feature/x',
+      ab: { ahead: 2, behind: 3 },
+      dirtyFiles: 4,
+    });
+  });
+
+  it('reads a detached head with no upstream', () => {
+    expect(parsePorcelainV2Status('# branch.oid 0123\n# branch.head (detached)\n')).toEqual({
+      branch: null, detached: true, upstreamRef: null, ab: null, dirtyFiles: 0,
+    });
   });
 });

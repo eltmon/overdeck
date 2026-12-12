@@ -19,7 +19,7 @@ import {
   getCostForIssue as getCostForIssueFromDb,
   getAgentDailyCost,
 } from '../../src/lib/overdeck/cost-sync.js';
-import { checkCostLimits } from '../../src/lib/cloister/cost-monitor.js';
+import { checkCostLimits, checkDailyTotalCostLimit } from '../../src/lib/cloister/cost-monitor.js';
 
 describe('cost-monitor', () => {
   beforeEach(() => {
@@ -140,6 +140,38 @@ describe('cost-monitor', () => {
       });
 
       expect(alerts).toHaveLength(0);
+    });
+  });
+
+  describe('daily total split (PAN-6441)', () => {
+    const limits = { per_agent_usd: 10.0, daily_total_usd: 100.0, alert_threshold: 0.8 };
+
+    it('skipDailyTotal leaves the daily total out and does not query it', () => {
+      vi.mocked(getDailyTrends).mockReturnValue([
+        { date: '2026-07-06', totalCost: 150.0, eventCount: 5, totalTokens: 5000 },
+      ]);
+      const alerts = checkCostLimits('agent-1', undefined, limits, { skipDailyTotal: true });
+
+      expect(alerts.find((a) => a.type === 'daily_total')).toBeUndefined();
+      expect(getDailyTrends).not.toHaveBeenCalled();
+    });
+
+    it('checkDailyTotalCostLimit returns exactly the daily alert checkCostLimits would', () => {
+      vi.mocked(getDailyTrends).mockReturnValue([
+        { date: '2026-07-06', totalCost: 90.0, eventCount: 5, totalTokens: 5000 },
+      ]);
+      const combined = checkCostLimits('agent-1', undefined, limits).filter((a) => a.type === 'daily_total');
+      const alone = checkDailyTotalCostLimit(limits);
+
+      expect(alone).toHaveLength(1);
+      expect(alone.map(({ timestamp: _t, ...rest }) => rest)).toEqual(combined.map(({ timestamp: _t, ...rest }) => rest));
+      expect(alone[0]).toMatchObject({ level: 'warning', currentCost: 90 });
+    });
+
+    it('checkDailyTotalCostLimit is empty with no config or no daily limit', () => {
+      expect(checkDailyTotalCostLimit(undefined)).toEqual([]);
+      expect(checkDailyTotalCostLimit({ per_agent_usd: 10 })).toEqual([]);
+      expect(getDailyTrends).not.toHaveBeenCalled();
     });
   });
 

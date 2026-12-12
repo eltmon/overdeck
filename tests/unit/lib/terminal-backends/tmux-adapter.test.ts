@@ -16,22 +16,43 @@ let idle = false;
 let sessions: Array<{ name: string; created: Date; attached: boolean; windows: number }> = [];
 let agentState: Record<string, unknown> | null = null;
 const sent: Array<{ session: string; text: string; options?: { submit?: string } }> = [];
+// PAN-6441: list() reads every pane in one `list-panes -a` and every process in one `ps`.
+let paneListError: unknown = null;
+let processSnapshot: object | null = { commByPid: new Map(), argsByPid: new Map(), childrenByPpid: new Map() };
+const counts = { listAllPaneRecords: 0, readProcessTreeSnapshot: 0 };
+const evaluated: Array<{ name: string; panes: unknown; snapshot: unknown }> = [];
 
 vi.mock('../../../../src/lib/tmux.js', () => ({
   createSession: (name: string, cwd: string, command?: string, options?: { env?: Record<string, string> }) =>
     Effect.sync(() => { created.push({ name, cwd, command, env: options?.env }); }),
   killSession: (name: string) => Effect.sync(() => { killed.push(name); }),
-  listSessions: () => Effect.succeed(sessions),
+  listAllPaneRecords: () => Effect.suspend(() => {
+    counts.listAllPaneRecords += 1;
+    if (paneListError !== null) return Effect.fail(paneListError);
+    return Effect.succeed(sessions.map((session, index) => (
+      { sessionName: session.name, panePid: 1000 + index, paneDead: false, paneDeadStatus: null }
+    )));
+  }),
   sendKeys: (session: string, text: string, _caller?: string, options?: { submit?: string }) =>
     Effect.sync(() => { sent.push({ session, text, options }); }),
   sessionExists: () => Effect.succeed(true),
 }));
 
-// PAN-3917 W12: the tmux adapter's inventory probes TMUX (isAliveOnTmux), not
+// PAN-3917 W12: the tmux adapter's inventory probes TMUX (the tmux pane verdict), not
 // the host's selected backend — a Herdr host still lists its tmux sessions.
 vi.mock('../../../../src/lib/agents/liveness.js', () => ({
-  isAliveOnTmux: async () => aliveVerdict,
+  evaluateTmuxSessionPanes: (name: string, panes: unknown, snapshot: unknown) => {
+    evaluated.push({ name, panes, snapshot });
+    return aliveVerdict;
+  },
   isIdle: () => idle,
+}));
+
+vi.mock('../../../../src/lib/agents/runtime-pid-probe.js', () => ({
+  readProcessTreeSnapshot: async () => {
+    counts.readProcessTreeSnapshot += 1;
+    return processSnapshot;
+  },
 }));
 
 // PAN-3917/lint:circular: tmux.ts imports the read-only leaf, not agent-state.ts.
@@ -49,6 +70,11 @@ beforeEach(() => {
   idle = false;
   sessions = [];
   agentState = null;
+  paneListError = null;
+  processSnapshot = { commByPid: new Map(), argsByPid: new Map(), childrenByPpid: new Map() };
+  counts.listAllPaneRecords = 0;
+  counts.readProcessTreeSnapshot = 0;
+  evaluated.length = 0;
 });
 
 afterEach(() => {
@@ -132,6 +158,50 @@ describe('tmux adapter — states', () => {
 
     aliveVerdict = { alive: false, reason: 'runtime-missing' };
     expect(await Effect.runPromise(backend.list())).toMatchObject([{ state: 'exited' }]);
+  });
+
+  it('PAN-6441: reads panes and processes once each, whatever the session count', async () => {
+    sessions = ['agent-pan-1', 'agent-pan-2', 'agent-pan-3', 'conv-x'].map((name) => (
+      { name, created: new Date(), attached: false, windows: 1 }
+    ));
+    const result = await Effect.runPromise(new TmuxBackend().list());
+
+    expect(result).toHaveLength(4);
+    expect(counts).toEqual({ listAllPaneRecords: 1, readProcessTreeSnapshot: 1 });
+    expect(evaluated.map((call) => call.name)).toEqual(['agent-pan-1', 'agent-pan-2', 'agent-pan-3', 'conv-x']);
+    expect(evaluated[1]).toMatchObject({ panes: [{ pid: '1001', dead: false }], snapshot: processSnapshot });
+  });
+
+  it('PAN-6441: a failed ps snapshot reaches the oracle as null (unknown), never as an empty process table', async () => {
+    sessions = [{ name: 'agent-pan-1', created: new Date(), attached: false, windows: 1 }];
+    processSnapshot = null;
+    aliveVerdict = { alive: false, reason: 'runtime-indeterminate' };
+
+    expect(await Effect.runPromise(new TmuxBackend().list())).toMatchObject([{ state: 'unknown' }]);
+    expect(evaluated[0]!.snapshot).toBeNull();
+  });
+
+  it('PAN-6441: no tmux server is an empty inventory, and no ps runs', async () => {
+    paneListError = Object.assign(new Error('list-all-pane-records failed'), {
+      cause: Object.assign(new Error('Command failed'), { stderr: 'no server running on /tmp/tmux-1000/overdeck\n' }),
+    });
+    expect(await Effect.runPromise(new TmuxBackend().list())).toEqual([]);
+    expect(counts.readProcessTreeSnapshot).toBe(0);
+  });
+
+  it('PAN-6441: a running server with zero sessions (list-panes -a: "no current target") is an empty inventory', async () => {
+    paneListError = Object.assign(new Error('list-all-pane-records failed'), {
+      cause: Object.assign(new Error('Command failed: tmux list-panes -a'), { code: 1, stderr: 'no current target\n' }),
+    });
+    expect(await Effect.runPromise(new TmuxBackend().list())).toEqual([]);
+  });
+
+  it('PAN-6441: any other list-panes failure fails list(), so the inventory is unreadable, not empty', async () => {
+    paneListError = Object.assign(new Error('list-all-pane-records failed'), {
+      cause: Object.assign(new Error('Command failed'), { stderr: 'tmux: timed out\n' }),
+    });
+    const outcome = await Effect.runPromise(Effect.result(new TmuxBackend().list()));
+    expect(outcome._tag).toBe('Failure');
   });
 
   it('maps Overdeck roles onto the pane-token roles', () => {

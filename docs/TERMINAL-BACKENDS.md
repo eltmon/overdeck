@@ -709,8 +709,21 @@ whether it acts:
   `running` row, through `stopAgent` (which closes Herdr panes), and reports a stop whose pane is
   not confirmed gone as `unconfirmedAgents`, apart from `killedAgents`.
 
-The tmux adapter's inventory reports a failed ps/pgrep probe (`runtime-indeterminate`) as
+The tmux adapter's inventory reports a failed ps probe (`runtime-indeterminate`) as
 `unknown`, never `exited`, so a live agent does not drop out of a readable inventory.
+
+**Inventory cost (PAN-6441).** The tmux adapter's `list()` runs two subprocesses whatever the
+session count: one `tmux -u list-panes -a` for every pane, then one
+`ps -eo pid=,ppid=,comm=,args=` (`readProcessTreeSnapshot`, no shell) for every process. It walks
+each pane's subtree in memory with `evaluateTmuxSessionPanes`, which applies `isAliveOnTmux`'s
+rules. Panes are read before the process table, so a pane created mid-sweep never reads as dead.
+No tmux server (or no tmux binary) is an empty list; any other `list-panes` failure fails `list()`,
+so the inventory is unreadable (`null`), never empty. `liveAgentInventory()` shares one read across
+concurrent callers and keeps a readable result for 2.5 s (`OVERDECK_INVENTORY_CACHE_MS`; `0` turns
+it off). An unreadable result is never kept. The cache lives in the import-free
+`src/lib/terminal-backends/inventory-cache.ts`: `createSession`, `killSession`,
+`launchAgentPane` and the backend `close` path invalidate it, which also discards a read already in
+flight. The cache is per process, so a spawn in another process shows within 2.5 s.
 - **Displays and read-only feeds fall back to the `running` rows** (`isListedOrRunning`): the
   Cloister agent-health lists, the memory transcript sources and the boot telemetry count. The
   all-output feed discovers nothing and still captures explicit subscriptions; it reads panes

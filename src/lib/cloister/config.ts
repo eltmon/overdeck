@@ -12,13 +12,13 @@
  *   lib/cloister/concurrency.ts, lib/cloister/config.ts, lib/cloister/cost-monitor.ts,
  *   lib/cloister/deacon-swarm-completion.ts, lib/cloister/patrol-budget.ts, lib/cloister/service.ts,
  *   lib/cloister/triggers.ts.
- * - `saveCloisterConfigSync` (async: `saveCloisterConfig`): src/lib/cloister/config.ts:613.
+ * - `saveCloisterConfigSync` (async: `saveCloisterConfig`): src/lib/cloister/config.ts:643.
  * Long lists name files under src/; `node scripts/audit-effect-boundary.mjs --json --usage` has the lines.
  * Do not add new synchronous callers; server-reachable code uses the async variants.
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
-import { mkdir, readFile, writeFile } from 'fs/promises';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync } from 'fs';
+import { mkdir, readFile, stat, writeFile } from 'fs/promises';
 import { parse, stringify } from '@iarna/toml';
 import { join } from 'path';
 import { Effect } from 'effect';
@@ -583,6 +583,61 @@ function deepMerge<T extends object>(defaults: T, overrides: Partial<T>): T {
 }
 
 /**
+ * The parsed cloister.toml, kept while the file's mtime and size hold
+ * (PAN-6441 FR-6): health checks read it once per agent per tick. Both savers
+ * drop it, and every read gets its own copy, so a caller that mutates its
+ * config can never change another caller's. Off under Vitest unless a test
+ * opts in, since suites rewrite the file faster than mtime resolution.
+ */
+interface CloisterConfigCache {
+  readonly mtimeMs: number;
+  readonly size: number;
+  readonly config: CloisterConfig;
+}
+let cloisterConfigCache: CloisterConfigCache | null = null;
+let cloisterConfigCacheEnabled = !process.env.VITEST;
+
+export function clearCloisterConfigCache(): void {
+  cloisterConfigCache = null;
+}
+
+/** @internal Test seam: turn the cloister.toml cache on or off. */
+export function __setCloisterConfigCacheEnabledForTests(enabled: boolean): void {
+  cloisterConfigCacheEnabled = enabled;
+  cloisterConfigCache = null;
+}
+
+/** The file's stat when the cache is on and the stat succeeds; otherwise the read is uncached, as before. */
+function cloisterConfigStatSync(): { mtimeMs: number; size: number } | null {
+  if (!cloisterConfigCacheEnabled) return null;
+  try {
+    return statSync(CLOISTER_CONFIG_FILE);
+  } catch {
+    return null;
+  }
+}
+
+async function cloisterConfigStat(): Promise<{ mtimeMs: number; size: number } | null> {
+  if (!cloisterConfigCacheEnabled) return null;
+  return stat(CLOISTER_CONFIG_FILE).catch(() => null);
+}
+
+function cachedCloisterConfig(fileStat: { mtimeMs: number; size: number }): CloisterConfig | null {
+  const cached = cloisterConfigCache;
+  if (!cloisterConfigCacheEnabled || !cached) return null;
+  if (cached.mtimeMs !== fileStat.mtimeMs || cached.size !== fileStat.size) return null;
+  return structuredClone(cached.config);
+}
+
+function storeCloisterConfig(fileStat: { mtimeMs: number; size: number }, config: CloisterConfig): void {
+  try {
+    cloisterConfigCache = { mtimeMs: fileStat.mtimeMs, size: fileStat.size, config: structuredClone(config) };
+  } catch {
+    cloisterConfigCache = null; // an uncloneable value: serve this config uncached
+  }
+}
+
+/**
  * Load Cloister configuration
  *
  * Reads from ~/.overdeck/cloister.toml and merges with defaults.
@@ -601,11 +656,15 @@ export function loadCloisterConfigSync(): CloisterConfig {
     saveCloisterConfigSync(DEFAULT_CLOISTER_CONFIG);
   } else {
     try {
+      const fileStat = cloisterConfigStatSync();
+      const cached = fileStat ? cachedCloisterConfig(fileStat) : null;
+      if (cached) return cached;
       const content = readFileSync(CLOISTER_CONFIG_FILE, 'utf-8');
       const parsed = parse(content) as unknown as Partial<CloisterConfig>;
 
       // Deep merge with defaults
       config = deepMerge(DEFAULT_CLOISTER_CONFIG, parsed);
+      if (fileStat) storeCloisterConfig(fileStat, config);
     } catch (error) {
       console.error('Failed to load Cloister config:', error);
       console.error('Using default configuration');
@@ -631,6 +690,7 @@ export function saveCloisterConfigSync(config: CloisterConfig): void {
   try {
     const content = stringify(config as any);
     writeFileSync(CLOISTER_CONFIG_FILE, content, 'utf-8');
+    clearCloisterConfigCache();
   } catch (error) {
     console.error('Failed to save Cloister config:', error);
     throw error;
@@ -679,6 +739,9 @@ export const loadCloisterConfig = (): Effect.Effect<CloisterConfig, FsError | Co
     if (!existsSync(CLOISTER_CONFIG_FILE)) {
       yield* saveCloisterConfig(DEFAULT_CLOISTER_CONFIG);
     } else {
+      const fileStat = yield* Effect.promise(cloisterConfigStat);
+      const cached = fileStat ? cachedCloisterConfig(fileStat) : null;
+      if (cached) return cached;
       const content: string | null = yield* Effect.tryPromise({
         try: () => readFile(CLOISTER_CONFIG_FILE, 'utf-8'),
         catch: (cause) => new FsError({ path: CLOISTER_CONFIG_FILE, operation: 'readFile', cause }),
@@ -694,6 +757,7 @@ export const loadCloisterConfig = (): Effect.Effect<CloisterConfig, FsError | Co
         try {
           const parsed = parse(content) as unknown as Partial<CloisterConfig>;
           config = deepMerge(DEFAULT_CLOISTER_CONFIG, parsed);
+          if (fileStat) storeCloisterConfig(fileStat, config);
         } catch (error) {
           console.error('Failed to parse Cloister config:', error);
           console.error('Using default configuration');
@@ -722,4 +786,5 @@ export const saveCloisterConfig = (config: CloisterConfig): Effect.Effect<void, 
       try: () => writeFile(CLOISTER_CONFIG_FILE, content, 'utf-8'),
       catch: (cause) => new FsError({ path: CLOISTER_CONFIG_FILE, operation: 'writeFile', cause }),
     });
+    clearCloisterConfigCache();
   });

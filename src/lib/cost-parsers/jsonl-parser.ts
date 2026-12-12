@@ -95,42 +95,48 @@ export function getProjectDirs(): string[] {
 }
 
 /**
- * Get session JSONL files for a project directory
+ * A project directory's `.jsonl` files with each file's mtime, statted once
+ * (PAN-6441 FR-5). A file that vanished mid-scan sorts as oldest.
  */
-export function getSessionFiles(projectDir: string): string[] {
+function listSessionFilesWithMtime(projectDir: string): Array<{ path: string; mtimeMs: number }> {
   if (!existsSync(projectDir)) {
     return [];
   }
+  const entries: Array<{ path: string; mtimeMs: number }> = [];
+  for (const name of readdirSync(projectDir)) {
+    if (!name.endsWith('.jsonl')) continue;
+    const path = join(projectDir, name);
+    let mtimeMs = 0;
+    try {
+      mtimeMs = statSync(path).mtimeMs;
+    } catch {
+      // Vanished mid-scan.
+    }
+    entries.push({ path, mtimeMs });
+  }
+  return entries;
+}
 
-  return readdirSync(projectDir)
-    .filter(name => name.endsWith('.jsonl'))
-    .map(name => join(projectDir, name))
-    .sort((a, b) => {
-      try {
-        return statSync(b).mtime.getTime() - statSync(a).mtime.getTime();
-      } catch {
-        return 0;
-      }
-    });
+function newestFirst(entries: Array<{ path: string; mtimeMs: number }>): string[] {
+  return entries.sort((a, b) => b.mtimeMs - a.mtimeMs).map((entry) => entry.path);
 }
 
 /**
- * Get all session files across all projects
+ * Get session JSONL files for a project directory, newest first
+ */
+export function getSessionFiles(projectDir: string): string[] {
+  return newestFirst(listSessionFilesWithMtime(projectDir));
+}
+
+/**
+ * Get all session files across all projects, newest first
  */
 export function getAllSessionFiles(): string[] {
-  const files: string[] = [];
-
+  const entries: Array<{ path: string; mtimeMs: number }> = [];
   for (const projectDir of getProjectDirs()) {
-    files.push(...getSessionFiles(projectDir));
+    entries.push(...listSessionFilesWithMtime(projectDir));
   }
-
-  return files.sort((a, b) => {
-    try {
-      return statSync(b).mtime.getTime() - statSync(a).mtime.getTime();
-    } catch {
-      return 0;
-    }
-  });
+  return newestFirst(entries);
 }
 
 /**

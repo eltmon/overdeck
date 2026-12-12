@@ -4,10 +4,11 @@ import type { CloisterConfig } from '../../../src/lib/cloister/config.js';
 import { DEFAULT_CLOISTER_CONFIG } from '../../../src/lib/cloister/config.js';
 
 vi.mock('../../../src/lib/cloister/cost-monitor.js', () => ({
-  checkCostLimits: vi.fn(),
+  checkCostLimits: vi.fn(() => []),
+  checkDailyTotalCostLimit: vi.fn(() => []),
 }));
 
-import { checkCostLimits } from '../../../src/lib/cloister/cost-monitor.js';
+import { checkCostLimits, checkDailyTotalCostLimit } from '../../../src/lib/cloister/cost-monitor.js';
 
 const testConfig: CloisterConfig = {
   ...DEFAULT_CLOISTER_CONFIG,
@@ -26,6 +27,8 @@ describe('CloisterService cost alert logging', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(checkCostLimits).mockReturnValue([]);
+    vi.mocked(checkDailyTotalCostLimit).mockReturnValue([]);
     service = new CloisterService(testConfig);
   });
 
@@ -34,7 +37,7 @@ describe('CloisterService cost alert logging', () => {
   });
 
   it('logs daily_total alerts with explicit (unattributed) bucket, not undefined', () => {
-    vi.mocked(checkCostLimits).mockReturnValue([
+    vi.mocked(checkDailyTotalCostLimit).mockReturnValue([
       {
         type: 'daily_total',
         level: 'limit_reached',
@@ -55,7 +58,7 @@ describe('CloisterService cost alert logging', () => {
   });
 
   it('logs warning-level daily_total alerts with explicit (unattributed) bucket', () => {
-    vi.mocked(checkCostLimits).mockReturnValue([
+    vi.mocked(checkDailyTotalCostLimit).mockReturnValue([
       {
         type: 'daily_total',
         level: 'warning',
@@ -102,5 +105,21 @@ describe('CloisterService cost alert logging', () => {
     const logs = warnSpy.mock.calls.map((call) => String(call[0]));
     expect(logs.some((l) => l.includes('for flywheel-orchestrator'))).toBe(true);
     expect(logs.some((l) => l.includes('for PAN-2402'))).toBe(true);
+  });
+
+  it('PAN-6441: checkCostAlerts queries daily_total once across multiple running agents', () => {
+    (service as any).checkCostAlerts(['agent-pan-1', 'agent-pan-2', 'agent-pan-3']);
+
+    expect(checkCostLimits).toHaveBeenCalledTimes(3);
+    for (const call of vi.mocked(checkCostLimits).mock.calls) {
+      expect(call[3]).toEqual({ skipDailyTotal: true });
+    }
+    expect(checkDailyTotalCostLimit).toHaveBeenCalledTimes(1);
+  });
+
+  it('PAN-6441: checks no daily total when no agent is running', () => {
+    (service as any).checkCostAlerts([]);
+
+    expect(checkDailyTotalCostLimit).not.toHaveBeenCalled();
   });
 });

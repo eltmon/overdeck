@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   isIdle: vi.fn(),
   isAlive: vi.fn(),
   deliverAgentMessage: vi.fn(async () => ({ ok: true })),
-  getWorkspaceGitState: vi.fn(),
+  countUnpushedCommits: vi.fn(),
   liveAgentInventory: vi.fn(),
   capturePaneText: vi.fn(() => ''),
   reconcileClosedIssueAgents: vi.fn(async () => [] as string[]),
@@ -59,8 +59,14 @@ vi.mock('../../../../src/lib/agents/delivery.js', () => ({
   deliverAgentMessage: mocks.deliverAgentMessage,
 }));
 
+// PAN-6441: the real resolver, counted, so a test can see how often a tick lists workspaces.
+vi.mock('../../../../src/lib/workspaces/resolver.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/workspaces/resolver.js')>();
+  return { ...actual, listWorkspaces: vi.fn(actual.listWorkspaces) };
+});
+
 vi.mock('../../../../src/lib/workspaces/git-state.js', () => ({
-  getWorkspaceGitState: mocks.getWorkspaceGitState,
+  countUnpushedCommits: mocks.countUnpushedCommits,
 }));
 
 // PAN-3917 FR-3/FR-11: liveness and pane text come from the SELECTED terminal
@@ -153,6 +159,7 @@ const {
   __resetClosedIssueReapForTests,
 } = await import('../../../../src/lib/cloister/deacon-lite.js');
 const { checkApiErrorAgents, __resetApiErrorRecoveryStateForTests } = await import('../../../../src/lib/cloister/deacon-api-recovery.js');
+const { listWorkspaces: listWorkspacesMock } = await import('../../../../src/lib/workspaces/resolver.js');
 
 function workAgent(overrides: Partial<Record<string, unknown>> = {}) {
   return {
@@ -207,7 +214,7 @@ describe('deacon-lite', () => {
     it('nudges exactly once when idle 20+ minutes with unpushed commits', async () => {
       mocks.listAgentStates.mockReturnValue([workAgent()]);
       mocks.isIdle.mockReturnValue(true);
-      mocks.getWorkspaceGitState.mockResolvedValue({ ahead: 3, behind: 0, dirtyFiles: 0, branch: 'feature/pan-1', detached: false, hasUpstream: true });
+      mocks.countUnpushedCommits.mockResolvedValue(3);
 
       const actions = await checkStuckWorkAgents();
 
@@ -223,7 +230,7 @@ describe('deacon-lite', () => {
     it('does not nudge an idle agent with nothing unpushed', async () => {
       mocks.listAgentStates.mockReturnValue([workAgent()]);
       mocks.isIdle.mockReturnValue(true);
-      mocks.getWorkspaceGitState.mockResolvedValue({ ahead: 0, behind: 0, dirtyFiles: 0, branch: 'feature/pan-1', detached: false, hasUpstream: true });
+      mocks.countUnpushedCommits.mockResolvedValue(0);
 
       const actions = await checkStuckWorkAgents();
 
@@ -234,7 +241,7 @@ describe('deacon-lite', () => {
     it('does not re-nudge the same agent within the hour cooldown', async () => {
       mocks.listAgentStates.mockReturnValue([workAgent()]);
       mocks.isIdle.mockReturnValue(true);
-      mocks.getWorkspaceGitState.mockResolvedValue({ ahead: 1, behind: 0, dirtyFiles: 0, branch: 'feature/pan-1', detached: false, hasUpstream: true });
+      mocks.countUnpushedCommits.mockResolvedValue(1);
 
       await checkStuckWorkAgents();
       const second = await checkStuckWorkAgents();
@@ -687,6 +694,76 @@ describe('deacon-lite', () => {
       await runClosedIssueReapPass();
 
       expect(mocks.logDeaconEvent).toHaveBeenCalledWith('[deacon-lite] reapClosedIssueAgents failed: tracker unavailable');
+    });
+
+    it('runDeaconLite shares one listAgentStates, liveAgentInventory, and listWorkspaces call across routines in a single tick (PAN-6441)', async () => {
+      type Deps = Record<string, (() => unknown) | undefined>;
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      vi.mocked(listWorkspacesMock).mockClear();
+      // Each mocked routine reads through the seams runDeaconLite hands it.
+      mocks.resumeCrashedWorkAgents.mockImplementationOnce((async (_now: number, deps: Deps) => {
+        await deps.liveAgentInventory!();
+        deps.listRunningAgents!();
+        return [];
+      }) as never);
+      mocks.settleDeadAgentStates.mockImplementationOnce(async (_now?: number, deps?: Record<string, unknown>) => {
+        await (deps!.liveAgentInventory as () => Promise<unknown>)();
+        (deps!.listAgents as () => unknown)();
+        return [];
+      });
+      const readsTickWorkspaces = (async (_now: number, tick: { getWorkspaces(): unknown }) => {
+        tick.getWorkspaces();
+        return [];
+      }) as never;
+      mocks.surfaceVerificationDeferrals.mockImplementationOnce(readsTickWorkspaces);
+      mocks.surfaceVerificationFailures.mockImplementationOnce(readsTickWorkspaces);
+      mocks.recoverUndispatchedReviews.mockImplementationOnce((async (_now: number, tick: { getInventory(): Promise<unknown>; getWorkspaces(): unknown }) => {
+        await tick.getInventory();
+        tick.getWorkspaces();
+        return [];
+      }) as never);
+      mocks.recoverSilentReviewers.mockImplementationOnce((async (_now: number, deps: Deps) => {
+        deps.listReviewStates!();
+        return [];
+      }) as never);
+      mocks.retryDeferredHandoffs.mockImplementationOnce((async (_now: number, deps: Deps) => {
+        await deps.liveAgentInventory!();
+        deps.listWorkspaces!();
+        return [];
+      }) as never);
+      mocks.recoverAdvisoryFollowups.mockImplementationOnce((async (_now: number, deps: Deps) => {
+        deps.listWorkspaces!();
+        return [];
+      }) as never);
+
+      await runDeaconLite();
+
+      // One workspace list for the whole tick (six routines read it).
+      expect(listWorkspacesMock).toHaveBeenCalledTimes(1);
+      // Agent states: once for stuck/liveness/resume, then re-read after each
+      // routine that writes state: settle, then the silent-reviewer pass.
+      expect(mocks.listAgentStates).toHaveBeenCalledTimes(3);
+      // Inventory: stuck/api-error/liveness/resume share one read; settle, the
+      // stalled-review pass, the undispatched pass and the hand-off retry each
+      // follow a routine that may start agents, so each reads fresh.
+      expect(mocks.liveAgentInventory).toHaveBeenCalledTimes(5);
+    });
+
+    it('re-reads agent states after a routine that writes them (PAN-6441)', async () => {
+      mocks.listAgentStates
+        .mockReturnValueOnce([workAgent({ status: 'running' })])
+        .mockReturnValue([workAgent({ status: 'stopped' })]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory(['agent-pan-1']));
+      let seenBySettle: unknown[] = [];
+      mocks.settleDeadAgentStates.mockImplementationOnce(async (_now?: number, deps?: Record<string, unknown>) => {
+        seenBySettle = (deps!.listAgents as () => unknown[])();
+        return [];
+      });
+
+      await runDeaconLite();
+
+      expect(seenBySettle).toEqual([expect.objectContaining({ status: 'stopped' })]);
     });
 
     it('runs recoverSilentReviewers right after recoverUndispatchedReviews (PAN-4433)', async () => {

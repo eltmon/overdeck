@@ -28,7 +28,9 @@ vi.mock('../../../../src/lib/tmux.js', () => ({
   exactSession: (id: string) => `=${id}`,
 }));
 
+import { parseProcessTreeSnapshot } from '../../../../src/lib/agents/runtime-pid-probe.js';
 import {
+  evaluateTmuxSessionPanes,
   isAtTurnBoundary,
   getAgentEffectiveLastActivityMs,
   idleAgeMs,
@@ -372,6 +374,41 @@ describe('isAlive on the Herdr backend', () => {
     const deps = aliveDeps({ backend: 'tmux' as const, probeHerdr });
     await expect(isAlive('agent-x', deps)).resolves.toEqual({ alive: true, paneAlive: true, runtimePid: 100 });
     expect(probeHerdr).not.toHaveBeenCalled();
+  });
+});
+
+describe('evaluateTmuxSessionPanes: the tmux verdict from one pane list and one ps (PAN-6441)', () => {
+  const snapshot = parseProcessTreeSnapshot([
+    '    100       1 bash            bash launcher.sh',
+    '    101     100 claude          claude --model x',
+    '    200       1 bash            bash',
+  ].join('\n'));
+  const claude = () => 'claude-code' as const;
+
+  it('is alive when a live pane holds the harness', () => {
+    expect(evaluateTmuxSessionPanes('agent-x', [{ pid: '100', dead: false }], snapshot, claude))
+      .toEqual({ alive: true, paneAlive: true, runtimePid: 101 });
+  });
+
+  it('is runtime-missing when the live panes hold no harness', () => {
+    expect(evaluateTmuxSessionPanes('agent-x', [{ pid: '200', dead: false }], snapshot, claude))
+      .toEqual({ alive: false, reason: 'runtime-missing' });
+  });
+
+  it('is pane-dead when every pane is dead, even without a ps snapshot', () => {
+    expect(evaluateTmuxSessionPanes('agent-x', [{ pid: '100', dead: true }], null, claude))
+      .toEqual({ alive: false, reason: 'pane-dead' });
+  });
+
+  it('is indeterminate, never dead, when the ps snapshot failed', () => {
+    const verdict = evaluateTmuxSessionPanes('agent-x', [{ pid: '200', dead: false }], null, claude);
+    expect(verdict).toEqual({ alive: false, reason: 'runtime-indeterminate' });
+    expect(isConfirmedDead(verdict)).toBe(false);
+  });
+
+  it('is indeterminate for a garbage pane pid', () => {
+    expect(evaluateTmuxSessionPanes('agent-x', [{ pid: 'x', dead: false }], snapshot, claude))
+      .toEqual({ alive: false, reason: 'runtime-indeterminate' });
   });
 });
 

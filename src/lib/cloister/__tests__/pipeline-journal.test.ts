@@ -4,7 +4,8 @@
  * The contract under test is narrow on purpose: append, read, last-by-prefix,
  * one event per append, and a write failure that never reaches the caller.
  */
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -17,6 +18,7 @@ vi.mock('../../pipeline-notifier.js', () => ({
 
 const {
   appendPipelineEntry,
+  clearPipelineJournalCache,
   isPipelineStepEntry,
   lastPipelineEntry,
   lastPipelineStep,
@@ -162,6 +164,85 @@ describe('lastPipelineEntry', () => {
     expect(lastPipelineEntry(workspace)?.type).toBe('review.dispatched');
     expect(lastPipelineStep(readPipelineJournal(workspace))?.type).toBe('review.dispatched');
     expect(lastPipelineEntry(workspace, 'planning.')?.type).toBe('planning.finalized');
+  });
+});
+
+describe('journal read cache (PAN-6441 FR-2)', () => {
+  const step = (type: string, i: number) => ({ type, issueId: 'PAN-1', source: 'test', data: { i } });
+
+  it('caches parsed entries when mtime/size/ino are unchanged and invalidates on appendPipelineEntry', () => {
+    appendPipelineEntry(workspace, step('review.dispatched', 1));
+    const readSpy = vi.spyOn(fs, 'readFileSync');
+    try {
+      expect(readPipelineJournal(workspace)).toHaveLength(1);
+      expect(readPipelineJournal(workspace)).toHaveLength(1);
+      expect(lastPipelineEntry(workspace)?.type).toBe('review.dispatched');
+      const journalReads = () => readSpy.mock.calls.filter((call) => call[0] === pipelineJournalPath(workspace)).length;
+      expect(journalReads()).toBe(1);
+
+      appendPipelineEntry(workspace, step('review.verdict', 2));
+      expect(readPipelineJournal(workspace).map((entry) => entry.type)).toEqual(['review.dispatched', 'review.verdict']);
+    } finally {
+      readSpy.mockRestore();
+    }
+  });
+
+  it('sees an append written by another process (size and mtime change)', () => {
+    appendPipelineEntry(workspace, step('review.dispatched', 1));
+    expect(readPipelineJournal(workspace)).toHaveLength(1);
+    appendFileSync(pipelineJournalPath(workspace), `${JSON.stringify({ at: new Date().toISOString(), ...step('review.verdict', 2) })}\n`);
+    expect(readPipelineJournal(workspace).map((entry) => entry.type)).toEqual(['review.dispatched', 'review.verdict']);
+  });
+
+  it('returns fresh array copies so caller mutation does not corrupt cache', () => {
+    appendPipelineEntry(workspace, step('review.dispatched', 1));
+    appendPipelineEntry(workspace, step('review.verdict', 2));
+    const first = readPipelineJournal(workspace);
+    first.length = 0;
+    first.push({ at: 'x', type: 'bogus', issueId: 'PAN-9' });
+    expect(readPipelineJournal(workspace).map((entry) => entry.type)).toEqual(['review.dispatched', 'review.verdict']);
+    expect(readPipelineJournal(workspace, { limit: 1 }).map((entry) => entry.type)).toEqual(['review.verdict']);
+  });
+
+  it('forgets a deleted journal', () => {
+    appendPipelineEntry(workspace, step('review.dispatched', 1));
+    expect(readPipelineJournal(workspace)).toHaveLength(1);
+    rmSync(pipelineJournalPath(workspace));
+    expect(readPipelineJournal(workspace)).toEqual([]);
+    clearPipelineJournalCache();
+  });
+
+  it('lastPipelineEntry reads from tail chunk on a >16KB journal without parsing early lines', () => {
+    const lines: string[] = [];
+    for (let i = 0; i < 400; i += 1) {
+      lines.push(JSON.stringify({ at: new Date(i * 1000).toISOString(), ...step('review.dispatched', i) }));
+    }
+    lines.push(JSON.stringify({ at: new Date().toISOString(), ...step('review.verdict', 400) }));
+    mkdirSync(join(workspace, '.overdeck'), { recursive: true });
+    writeFileSync(pipelineJournalPath(workspace), `${lines.join('\n')}\n`);
+    clearPipelineJournalCache(workspace);
+
+    const readSpy = vi.spyOn(fs, 'readFileSync');
+    try {
+      expect(lastPipelineEntry(workspace)?.type).toBe('review.verdict');
+      expect(lastPipelineEntry(workspace, 'review.dispatched')?.data).toEqual({ i: 399 });
+      expect(readSpy.mock.calls.filter((call) => call[0] === pipelineJournalPath(workspace))).toHaveLength(0);
+      // A prefix that only an early line carries falls back to the full read.
+      expect(lastPipelineEntry(workspace, 'nothing.')).toBeNull();
+    } finally {
+      readSpy.mockRestore();
+    }
+  });
+
+  it('lastPipelineEntry falls back to the full journal when the tail holds no match', () => {
+    const lines = [JSON.stringify({ at: new Date().toISOString(), ...step('review.dispatched', 0) })];
+    for (let i = 1; i < 400; i += 1) {
+      lines.push(JSON.stringify({ at: new Date().toISOString(), ...step('stack.reclaimed', i) }));
+    }
+    mkdirSync(join(workspace, '.overdeck'), { recursive: true });
+    writeFileSync(pipelineJournalPath(workspace), `${lines.join('\n')}\n`);
+
+    expect(lastPipelineEntry(workspace)?.type).toBe('review.dispatched');
   });
 });
 

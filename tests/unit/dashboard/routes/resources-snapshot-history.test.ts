@@ -17,6 +17,7 @@ vi.mock('../../../../src/lib/tmux.js', () => ({
   listSessionsSync: () => [],
   listPaneValuesSync: () => [],
   listSessions: () => Effect.succeed([]),
+  listAllPaneRecords: () => Effect.succeed([]), // PAN-6441: the tmux adapter's one list-panes -a
   listPaneValues: async () => [],
 }));
 vi.mock('../../../../src/lib/runtime-census.js', () => ({

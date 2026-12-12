@@ -249,6 +249,27 @@ describe('hygiene-scheduler', () => {
     log.mockRestore();
   });
 
+  it('PAN-6441: skips overlapping ticks for any slow hygiene routine via singleFlight', async () => {
+    let finish!: () => void;
+    mocks.reconcileIdleWorkspaceStacks.mockImplementationOnce(() => new Promise<string[]>((resolve) => { finish = () => resolve([]); }));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    startHygieneScheduler();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.reconcileIdleWorkspaceStacks).toHaveBeenCalledTimes(1);
+
+    // Two 60 s ticks while the first pass is still running: neither starts a second pass.
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(mocks.reconcileIdleWorkspaceStacks).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith('[hygiene-scheduler] reconcileIdleWorkspaceStacks: skipped: the previous pass is still running');
+    // Other routines keep their own cadence.
+    expect(mocks.patrolDockerBridgePool.mock.calls.length).toBeGreaterThan(1);
+
+    finish();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mocks.reconcileIdleWorkspaceStacks).toHaveBeenCalledTimes(2);
+    log.mockRestore();
+  });
+
   it('starting twice does not double-schedule', async () => {
     startHygieneScheduler();
     startHygieneScheduler();

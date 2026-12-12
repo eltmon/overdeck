@@ -28,6 +28,20 @@ vi.mock('../../../../src/lib/agents/liveness.js', () => ({
     !verdict.alive && verdict.reason !== 'runtime-indeterminate',
 }));
 
+// PAN-6441: count cloister.toml threshold reads and see what each agent's health check receives.
+const thresholds = { stale: 1, warning: 2, stuck: 3 };
+const getHealthThresholdsMsMock = vi.fn(() => thresholds);
+vi.mock('../../../../src/lib/cloister/config.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../../src/lib/cloister/config.js')>(),
+  getHealthThresholdsMs: () => getHealthThresholdsMsMock(),
+}));
+const getAgentHealthMock = vi.fn((agentId: string, _runtime: unknown, _thresholds?: unknown) => ({ agentId, state: 'active' }));
+vi.mock('../../../../src/lib/cloister/health.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../../src/lib/cloister/health.js')>(),
+  getAgentHealth: (agentId: string, runtime: unknown, t?: unknown) => getAgentHealthMock(agentId, runtime, t),
+  getAgentsNeedingAttention: () => [],
+}));
+
 vi.mock('../../../../src/lib/cloister/pi-cost-reconciler.js', () => ({
   reconcilePiCostEventsForRunningAgents: vi.fn(async () => undefined),
 }));
@@ -110,6 +124,26 @@ describe('performHealthCheck liveness (#4109)', () => {
     expect(host.handleAgentCrash).not.toHaveBeenCalled();
     expect([...host.previousRunningAgents]).toEqual(['agent-pan-1']);
     expect(host.lastCheck).not.toBeNull();
+  });
+});
+
+describe('performHealthCheck thresholds (PAN-6441)', () => {
+  it('performHealthCheck passes precomputed thresholds to getAgentHealth without re-reading cloister.toml per agent', async () => {
+    const ids = ['agent-pan-1', 'agent-pan-2', 'agent-pan-3'];
+    listRunningAgentsMock.mockReturnValue(ids.map((id) => ({ id, status: 'running', tmuxActive: false })));
+    listLiveAgentIdsMock.mockResolvedValue(new Set(ids));
+    getRuntimeForAgentMock.mockImplementation(() => ({}));
+    getHealthThresholdsMsMock.mockClear();
+    getAgentHealthMock.mockClear();
+
+    try {
+      await performHealthCheck(makeHost([]));
+    } finally {
+      getRuntimeForAgentMock.mockImplementation(() => null);
+    }
+
+    expect(getHealthThresholdsMsMock).toHaveBeenCalledTimes(1);
+    expect(getAgentHealthMock.mock.calls.map(([id, , t]) => [id, t])).toEqual(ids.map((id) => [id, thresholds]));
   });
 });
 

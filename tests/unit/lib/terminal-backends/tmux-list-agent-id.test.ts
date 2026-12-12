@@ -14,11 +14,16 @@ const sessions = ['agent-pan-1', 'conv-flywheel', 'scratch', 'custom-with-state'
 ));
 
 vi.mock('../../../../src/lib/tmux.js', () => ({
-  listSessions: () => Effect.succeed(sessions),
+  listAllPaneRecords: () => Effect.succeed(sessions.map((session, index) => (
+    { sessionName: session.name, panePid: 100 + index, paneDead: false, paneDeadStatus: null }
+  ))),
 }));
 vi.mock('../../../../src/lib/agents/liveness.js', () => ({
-  isAliveOnTmux: async () => ({ alive: true, paneAlive: true }),
+  evaluateTmuxSessionPanes: () => ({ alive: true, paneAlive: true }),
   isIdle: () => false,
+}));
+vi.mock('../../../../src/lib/agents/runtime-pid-probe.js', () => ({
+  readProcessTreeSnapshot: async () => ({ commByPid: new Map(), argsByPid: new Map(), childrenByPpid: new Map() }),
 }));
 vi.mock('../../../../src/lib/agents/agent-state-read.js', () => ({
   getAgentState: (name: string) => (name === 'custom-with-state'

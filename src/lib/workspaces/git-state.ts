@@ -155,26 +155,70 @@ async function listRemoteCommits(cwd: string, ref: string): Promise<RemoteCommit
     .slice(0, REMOTE_COMMIT_LIMIT);
 }
 
+/** What one `git status --porcelain=v2 --branch` says (PAN-6441 FR-4). */
+export interface PorcelainV2Status {
+  /** The branch name; null when detached or the branch is unborn (as `rev-parse --abbrev-ref HEAD` reads it). */
+  branch: string | null;
+  detached: boolean;
+  /** The tracking ref (`origin/feature/x`), when the branch has one configured. */
+  upstreamRef: string | null;
+  /** Ahead/behind against the upstream; null when it has none or it is gone. */
+  ab: { ahead: number; behind: number } | null;
+  /** Changed, unmerged and untracked entries: one line each, as `--porcelain` counts them. */
+  dirtyFiles: number;
+}
+
+/** Parse `git status --porcelain=v2 --branch` output (no `-z`). */
+export function parsePorcelainV2Status(stdout: string): PorcelainV2Status {
+  let head: string | null = null;
+  let unborn = false;
+  let upstreamRef: string | null = null;
+  let ab: { ahead: number; behind: number } | null = null;
+  let dirtyFiles = 0;
+  for (const line of stdout.split('\n')) {
+    if (line.length === 0) continue;
+    if (!line.startsWith('# ')) {
+      dirtyFiles += 1;
+      continue;
+    }
+    const [key, ...rest] = line.slice(2).split(' ');
+    const value = rest.join(' ');
+    if (key === 'branch.oid') unborn = value === '(initial)';
+    else if (key === 'branch.head') head = value;
+    else if (key === 'branch.upstream') upstreamRef = value || null;
+    else if (key === 'branch.ab') {
+      const match = /^\+(\d+) -(\d+)$/.exec(value);
+      if (match) ab = { ahead: Number.parseInt(match[1]!, 10), behind: Number.parseInt(match[2]!, 10) };
+    }
+  }
+  // An unborn branch has no HEAD commit: `rev-parse --abbrev-ref HEAD` fails
+  // there, which this module has always reported as detached.
+  const detached = head === null || head === '(detached)' || unborn;
+  return { branch: detached ? null : head, detached, upstreamRef, ab, dirtyFiles };
+}
+
 /**
  * Read the checkout's git state. Pass `{ fetch: true }` to refresh remote-tracking
  * refs first — callers are responsible for rate-limiting that (the dashboard route
  * holds a per-path last-fetch map).
+ *
+ * PAN-6441: one `git status --porcelain=v2 --branch` gives the branch, the
+ * upstream, ahead/behind and the dirty count. `origin/HEAD` is resolved only
+ * when the branch tracks nothing (or its upstream is gone), and the remote log
+ * is read only when the checkout is behind.
  */
 export async function getWorkspaceGitState(
   workspacePath: string,
   options: { fetch?: boolean } = {},
 ): Promise<WorkspaceGitState> {
-  const headRef = await git(workspacePath, ['rev-parse', '--abbrev-ref', 'HEAD']);
-  const detached = !headRef.ok || headRef.stdout === 'HEAD' || headRef.stdout === '';
-  const branch = detached ? null : headRef.stdout;
-
-  const upstream = branch ? await resolveUpstream(workspacePath, branch) : null;
-
   let fetchedAt: number | null = null;
   let fetchFailed = false;
   if (options.fetch) {
-    const args = upstream
-      ? ['fetch', upstream.remote, upstream.remoteBranch]
+    const headRef = await git(workspacePath, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    const fetchBranch = !headRef.ok || headRef.stdout === 'HEAD' || headRef.stdout === '' ? null : headRef.stdout;
+    const fetchUpstream = fetchBranch ? await resolveUpstream(workspacePath, fetchBranch) : null;
+    const args = fetchUpstream
+      ? ['fetch', fetchUpstream.remote, fetchUpstream.remoteBranch]
       : ['fetch', 'origin'];
     const fetched = await git(workspacePath, args, FETCH_TIMEOUT_MS);
     if (fetched.ok) fetchedAt = Date.now();
@@ -183,16 +227,36 @@ export async function getWorkspaceGitState(
     else fetchFailed = true;
   }
 
-  const comparisonRef = upstream?.ref ?? (await originHeadRef(workspacePath));
+  const status = await git(workspacePath, ['status', '--porcelain=v2', '--branch']);
+  const parsed = status.ok ? parsePorcelainV2Status(status.stdout) : null;
 
-  const [dirtyFiles, counts, recentRemoteCommits] = await Promise.all([
-    countDirtyFiles(workspacePath),
-    // Null with no comparison ref as well as on a failed probe: a checkout with
-    // no remote to compare against is not "up to date" with anything, and 0/0
-    // is exactly how the card renders that claim.
-    comparisonRef ? countAheadBehind(workspacePath, comparisonRef) : Promise.resolve(null),
-    comparisonRef ? listRemoteCommits(workspacePath, comparisonRef) : Promise.resolve([]),
-  ]);
+  let branch: string | null;
+  let detached: boolean;
+  let upstreamRef: string | null;
+  let counts: { ahead: number; behind: number } | null = null;
+  if (parsed) {
+    ({ branch, detached } = parsed);
+    // A configured upstream whose ref is gone prints no `branch.ab` and fails
+    // `@{u}`, so, as before, it counts as no upstream.
+    upstreamRef = parsed.ab ? parsed.upstreamRef : null;
+    counts = upstreamRef ? parsed.ab : null;
+  } else {
+    // git could not report status (an overflowed buffer, a broken index): ask
+    // the old questions one by one, and leave the dirty count unknown.
+    const headRef = await git(workspacePath, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    detached = !headRef.ok || headRef.stdout === 'HEAD' || headRef.stdout === '';
+    branch = detached ? null : headRef.stdout;
+    upstreamRef = branch ? (await resolveUpstream(workspacePath, branch))?.ref ?? null : null;
+  }
+
+  const comparisonRef = upstreamRef ?? (await originHeadRef(workspacePath));
+  // Null with no comparison ref as well as on a failed probe: a checkout with
+  // no remote to compare against is not "up to date" with anything, and 0/0
+  // is exactly how the card renders that claim.
+  if (comparisonRef && !counts) counts = await countAheadBehind(workspacePath, comparisonRef);
+  const recentRemoteCommits = comparisonRef && (counts === null || counts.behind > 0)
+    ? await listRemoteCommits(workspacePath, comparisonRef)
+    : [];
 
   return {
     branch,
@@ -200,15 +264,30 @@ export async function getWorkspaceGitState(
     // Passed through as null when git could not tell us. Projecting it to zero
     // here would make the card say "clean" about a tree whose cleanliness was
     // never established.
-    dirtyFiles,
+    dirtyFiles: parsed ? parsed.dirtyFiles : null,
     ahead: counts?.ahead ?? null,
     behind: counts?.behind ?? null,
-    hasUpstream: upstream !== null,
+    hasUpstream: upstreamRef !== null,
     upstreamRef: comparisonRef,
     recentRemoteCommits,
     fetchedAt,
     fetchFailed,
   };
+}
+
+/**
+ * Lightweight unpushed-commit count for patrol checks (PAN-6441 FR-4).
+ * Compares HEAD against its tracked upstream `@{u}`, falling back to
+ * `origin/HEAD` when untracked (or the upstream is gone), exactly as
+ * `getWorkspaceGitState(...).ahead` does. Never runs `git status` or
+ * `git log`. Null when neither ref resolves.
+ */
+export async function countUnpushedCommits(workspacePath: string): Promise<number | null> {
+  for (const range of ['@{u}..HEAD', 'origin/HEAD..HEAD']) {
+    const result = await git(workspacePath, ['rev-list', '--count', range]);
+    if (result.ok && /^\d+$/.test(result.stdout)) return Number.parseInt(result.stdout, 10);
+  }
+  return null;
 }
 
 const NOT_FAST_FORWARD = /not possible to fast-forward|non-fast-forward|diverging branches|need to specify how to reconcile/i;
