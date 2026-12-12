@@ -1,6 +1,6 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { execFileMock, resolveHarnessBinaryMock } = vi.hoisted(() => ({
@@ -18,6 +18,8 @@ vi.mock('../../../src/lib/harness-binary.js', () => ({
 }));
 
 import {
+  AGY_KEYRING_MARKER,
+  AGY_KEYRING_MARKER_TTL_MS,
   AGY_SIGN_IN_TTL_MS,
   ANTIGRAVITY_AGENT_PLATFORM_REQUIRED,
   ANTIGRAVITY_API_KEY_REQUIRED,
@@ -26,8 +28,11 @@ import {
   ANTIGRAVITY_SIGN_IN_REQUIRED,
   AntigravityCredentialError,
   antigravityGeminiDir,
+  antigravityKeyringUnavailableMessage,
+  type AgyKeyringMarker,
   checkAgySignIn,
   invalidateAgySignInCache,
+  readAgyKeyringMarker,
   readAntigravityAuthStatus,
   resetAgySignInCacheForTests,
   resolveAntigravityCredential,
@@ -60,12 +65,14 @@ function deps(overrides: {
   setting?: AntigravityAuthSetting;
   signedIn?: boolean;
   checkSignIn?: () => Promise<boolean>;
+  keyringMarker?: () => Promise<AgyKeyringMarker | null>;
 } = {}): AntigravityAuthDeps {
   return {
     env: overrides.env ?? {},
     loadApiKeys: async () => (overrides.google === undefined ? {} : { google: overrides.google }),
     loadSetting: async () => overrides.setting,
     checkSignIn: overrides.checkSignIn ?? (async () => overrides.signedIn ?? false),
+    keyringMarker: overrides.keyringMarker ?? (async () => null),
     geminiDir,
     home,
   };
@@ -84,12 +91,23 @@ async function writeGcpSettings(gcp: Record<string, unknown>): Promise<void> {
   await writeFile(join(geminiDir, 'antigravity-cli', 'settings.json'), JSON.stringify({ gcp }));
 }
 
+/** Writes the agy keyring-unavailable marker under `<baseHome>/.gemini/...`, `ageMs` old. */
+async function writeKeyringMarker(baseHome: string, ageMs: number): Promise<string> {
+  const path = join(baseHome, '.gemini', AGY_KEYRING_MARKER);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, '');
+  const mtime = new Date(Date.now() - ageMs);
+  await utimes(path, mtime, mtime);
+  return path;
+}
+
 describe('resolveAntigravityCredential (PAN-5587 D4)', () => {
   it('uses the Overdeck settings key as gemini-api-key', async () => {
     await expect(resolveAntigravityCredential(deps({ google: TEST_KEY }))).resolves.toEqual({
       method: 'gemini-api-key',
       env: { GEMINI_API_KEY: TEST_KEY },
       source: 'settings',
+      fallback: { reason: 'not-signed-in' },
     });
   });
 
@@ -122,6 +140,7 @@ describe('resolveAntigravityCredential (PAN-5587 D4)', () => {
       method: 'agent-platform',
       env: { GOOGLE_CLOUD_PROJECT: 'test-project', GOOGLE_CLOUD_LOCATION: 'us-central1' },
       source: 'agent-platform',
+      fallback: { reason: 'not-signed-in' },
     });
   });
 
@@ -133,6 +152,7 @@ describe('resolveAntigravityCredential (PAN-5587 D4)', () => {
       method: 'agent-platform',
       env: {},
       source: 'agent-platform',
+      fallback: { reason: 'not-signed-in' },
     });
   });
 
@@ -253,6 +273,93 @@ describe('resolveAntigravityCredential resolution order (PAN-6434 D3)', () => {
 
   it('reports google-sign-in from readAntigravityAuthStatus', async () => {
     await expect(readAntigravityAuthStatus(deps({ signedIn: true }))).resolves.toEqual({ ready: true, method: 'google-sign-in' });
+  });
+});
+
+describe('readAgyKeyringMarker (PAN-6468 D8)', () => {
+  it('is active for a marker under an hour old at the CLI path', async () => {
+    const path = await writeKeyringMarker(home, 10 * 60_000);
+    expect(await readAgyKeyringMarker({ home })).toMatchObject({ path });
+  });
+
+  it('is null for a marker over an hour old', async () => {
+    await writeKeyringMarker(home, AGY_KEYRING_MARKER_TTL_MS + 60_000);
+    expect(await readAgyKeyringMarker({ home })).toBeNull();
+  });
+
+  it('is null without a marker file', async () => {
+    expect(await readAgyKeyringMarker({ home })).toBeNull();
+  });
+
+  it('ignores a marker only under the isolated --gemini-dir, never home/.gemini', async () => {
+    const isolatedMarkerPath = join(geminiDir, 'antigravity-cli', 'cache', 'antigravity-keyring-unavailable');
+    await mkdir(dirname(isolatedMarkerPath), { recursive: true });
+    await writeFile(isolatedMarkerPath, '');
+    expect(await readAgyKeyringMarker({ home })).toBeNull();
+  });
+});
+
+describe('antigravityKeyringUnavailableMessage (PAN-6468 D9)', () => {
+  it('states agy could not reach the system keyring', () => {
+    const marker: AgyKeyringMarker = {
+      path: join(home, '.gemini', AGY_KEYRING_MARKER),
+      recordedAt: '2026-01-01T09:02:00.000Z',
+      retryAt: '2026-01-01T10:02:00.000Z',
+    };
+    expect(antigravityKeyringUnavailableMessage(marker)).toContain('agy could not reach the system keyring');
+    expect(antigravityKeyringUnavailableMessage(marker)).toContain('Unlock the keyring');
+  });
+});
+
+describe('resolveAntigravityCredential keyring marker (PAN-6468 D8-D10)', () => {
+  it('explicit google-sign-in fails with the keyring message for a marker 10 minutes old (ac1)', async () => {
+    await writeKeyringMarker(home, 10 * 60_000);
+    const error = await resolveAntigravityCredential(deps({
+      setting: 'google-sign-in',
+      signedIn: false,
+      keyringMarker: () => readAgyKeyringMarker({ home }),
+    })).catch((caught: unknown) => caught as Error);
+    expect(error).toBeInstanceOf(AntigravityCredentialError);
+    expect(error.message).toContain('agy could not reach the system keyring');
+  });
+
+  it('explicit google-sign-in ignores a marker 61 minutes old (ac2)', async () => {
+    await writeKeyringMarker(home, AGY_KEYRING_MARKER_TTL_MS + 60_000);
+    const error = await resolveAntigravityCredential(deps({
+      setting: 'google-sign-in',
+      signedIn: false,
+      keyringMarker: () => readAgyKeyringMarker({ home }),
+    })).catch((caught: unknown) => caught as Error);
+    expect(error.message).toBe(ANTIGRAVITY_SIGN_IN_REQUIRED);
+  });
+
+  it('automatic + API key: fallback reason is keyring-unavailable with an active marker, not-signed-in without (ac3)', async () => {
+    await writeKeyringMarker(home, 10 * 60_000);
+    const withMarker = await resolveAntigravityCredential(deps({
+      google: TEST_KEY,
+      keyringMarker: () => readAgyKeyringMarker({ home }),
+    }));
+    expect(withMarker).toMatchObject({ method: 'gemini-api-key', fallback: { reason: 'keyring-unavailable' } });
+
+    const withoutMarker = await resolveAntigravityCredential(deps({ google: TEST_KEY }));
+    expect(withoutMarker).toMatchObject({ method: 'gemini-api-key', fallback: { reason: 'not-signed-in' } });
+  });
+
+  it('carries no fallback field when automatic is signed in, or the setting is explicit api-key (ac4)', async () => {
+    await writeKeyringMarker(home, 10 * 60_000);
+    const signedIn = await resolveAntigravityCredential(deps({
+      signedIn: true,
+      google: TEST_KEY,
+      keyringMarker: () => readAgyKeyringMarker({ home }),
+    }));
+    expect(signedIn).not.toHaveProperty('fallback');
+
+    const explicitApiKey = await resolveAntigravityCredential(deps({
+      setting: 'api-key',
+      google: TEST_KEY,
+      keyringMarker: () => readAgyKeyringMarker({ home }),
+    }));
+    expect(explicitApiKey).not.toHaveProperty('fallback');
   });
 });
 
