@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6436",
   "created": "2026-12-12T03:25:10.855Z",
-  "updated": "2026-12-12T04:13:12.209Z",
+  "updated": "2026-12-12T04:18:31.364Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "sqlite-pragmas-and-stmt-cache.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T04:13:12.209Z"
+    },
+    "event-store-compaction-and-retention": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6436",
+      "claimedAt": "2026-12-12T04:18:31.364Z"
     }
   }
 }
