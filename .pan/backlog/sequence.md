@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T11:06:38Z · model: claude-opus-5-5 · open: 814_
+_Last sequenced: 2026-12-12T11:36:35Z · model: claude-opus-5-5 · open: 813_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -31,7 +31,6 @@ _Last sequenced: 2026-12-12T11:06:38Z · model: claude-opus-5-5 · open: 814_
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
 | 12 | PAN-6344 | M | high | ok |  |  | No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row. |
-| 12 | PAN-6449 | M | high | ok |  |  | Merged via PR #6458 (UI containers start on demand); verifying-on-main, no work left to pick up. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 13 | PAN-6346 | XS | high | ok |  |  | Skill ends idle loops with phase=idle but the watchdog stands down only on phase=stopping, so it re-sends /pan-flywheel every 20 min. |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -926,10 +925,6 @@ New issue, ranked beside PAN-6338: four dashboard route guards and the committed
 
 Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate row now exists on main and this issue is unblocked; rank held at 12 beside sibling PAN-6341.
 
-### PAN-6449 (rank 12)
-
-Rank unchanged at 12: PR #6458 merged on 2026-12-12 and the issue is in verifying-on-main with its close-out ceremony recorded, so there is nothing left to pick up; it stays in the substrate performance band until verification closes it.
-
 ### PAN-4710 (rank 13)
 
 New issue, ranked into the rank-10 slot beside PAN-4554. When pan start --plan auto finishes planning while the pipeline is busy, the deferred hand-off retries without the agent_count_high/memory_tight acknowledgement the first attempt sends, so it is refused below the ceiling until the attempt cap gives up with no operator signal; PAN-4663 and PAN-4670 sat three hours without work agents. It is substrate work with a precise root cause and testable ACs, but it carries needs-handoff (TENET-10), so it lands through a supervised handoff, and a manual second pan start is a working fallback, so it ranks high rather than critical.
@@ -1142,6 +1137,10 @@ PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside P
 
 PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PAN-6237 (tool titles and hints), so rank stays at 18.
 
+### PAN-6423 (rank 18)
+
+New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1149,10 +1148,10 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T11:06:38Z",
+  "generatedAt": "2026-12-12T11:36:35Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 814,
+  "openCount": 813,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1489,19 +1488,6 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "dependsOn": [],
       "why": "No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row.",
       "rationale": "Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate row now exists on main and this issue is unblocked; rank held at 12 beside sibling PAN-6341.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6449",
-      "rank": 12,
-      "size": "M",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged via PR #6458 (UI containers start on demand); verifying-on-main, no work left to pick up.",
-      "rationale": "Rank unchanged at 12: PR #6458 merged on 2026-12-12 and the issue is in verifying-on-main with its close-out ceremony recorded, so there is nothing left to pick up; it stays in the substrate performance band until verification closes it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12363,13 +12349,6 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-5864",
-      "to": "PAN-6449",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
     },
     {
       "from": "PAN-5897",
