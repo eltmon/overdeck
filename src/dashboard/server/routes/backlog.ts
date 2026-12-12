@@ -113,7 +113,7 @@ const getBacklogSequenceRoute = HttpRouter.add(
         // so the editor drawer can read/toggle ready / parked / vetoed / blocks-main.
         // issuesWithTasks passed in: without it the lookup builder blocks the
         // event loop with per-workspace process calls.
-        const lookups = buildClassifyLookups(projectRoot);
+        const lookups = await buildClassifyLookups(projectRoot);
 
         // PAN-3969: `inPipeline` comes from the classifier's workspace-exists
         // lookup — the same oracle the forecast route uses. Deriving the full
@@ -304,8 +304,8 @@ const getBacklogForecastRoute = HttpRouter.add(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const url = new URL(request.url, 'http://localhost');
     const n = Math.max(1, Math.min(20, Number.parseInt(url.searchParams.get('n') ?? '5', 10) || 5));
-    return yield* Effect.try({
-      try: () => {
+    return yield* Effect.tryPromise({
+      try: async () => {
         const projectRoot = process.cwd();
         const seqPath = join(projectRoot, '.pan', 'backlog', 'sequence.md');
         if (!existsSync(seqPath)) {
@@ -314,7 +314,7 @@ const getBacklogForecastRoute = HttpRouter.add(
         const parsed = parseSequenceMd(readFileSync(seqPath, 'utf-8'));
         if (!parsed.ok) throw new Error(`parse error: ${parsed.error}`);
         const nodes = parsed.doc.nodes;
-        const lk = buildClassifyLookups(projectRoot);
+        const lk = await buildClassifyLookups(projectRoot);
 
         // Per-issue display meta (title/importance/score/why) to enrich the module's
         // ForecastNode (which only carries issue/rank/size/state).
@@ -422,12 +422,12 @@ const getBacklogIssueStateRoute = HttpRouter.add(
       const root = project?.projectPath && existsSync(project.projectPath) ? project.projectPath : process.cwd();
       try { return (await activeOrderBookIssues(root)).has(issueId.toUpperCase()); } catch { return false; }
     });
-    return yield* Effect.try({
-      try: () => {
+    return yield* Effect.tryPromise({
+      try: async () => {
         const cwdRoot = process.cwd();
         const resolved = project?.projectPath;
         const classifyRoot = resolved && existsSync(resolved) ? resolved : cwdRoot;
-        const lookups = buildClassifyLookups(classifyRoot);
+        const lookups = await buildClassifyLookups(classifyRoot, { candidateIssues: [issueId] });
 
         // Pull the operator gate + planning mode from sequence.md when the issue is
         // ranked there; otherwise leave them at defaults and flag inSequence=false.

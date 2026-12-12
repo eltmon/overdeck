@@ -42,7 +42,7 @@ function tempRoot(): string {
 }
 
 describe('buildClassifyLookups isPlanned workspace fallback (PAN-5928)', () => {
-  it('reads a monorepo workspace-only spec, case-insensitively', () => {
+  it('reads a monorepo workspace-only spec, case-insensitively', async () => {
     const root = tempRoot();
     mkdirSync(join(root, 'workspaces', 'feature-pan-7', '.pan', 'specs'), { recursive: true });
     writeFileSync(
@@ -50,13 +50,13 @@ describe('buildClassifyLookups isPlanned workspace fallback (PAN-5928)', () => {
       '{}',
     );
 
-    const lk = buildClassifyLookups(root, { labels: () => [] });
+    const lk = await buildClassifyLookups(root, { labels: () => [] });
 
     expect(lk.isPlanned('PAN-7')).toBe(true);
     expect(lk.isPlanned('pan-7')).toBe(true);
   });
 
-  it('resolves a polyrepo workspace spec through its pan_records.repo sub-repo', () => {
+  it('resolves a polyrepo workspace spec through its pan_records.repo sub-repo', async () => {
     const root = tempRoot();
     findProject = () => ({
       name: 'Mind Your Now',
@@ -70,34 +70,34 @@ describe('buildClassifyLookups isPlanned workspace fallback (PAN-5928)', () => {
       '{}',
     );
 
-    const lk = buildClassifyLookups(root, { labels: () => [] });
+    const lk = await buildClassifyLookups(root, { labels: () => [] });
 
     expect(lk.isPlanned('MIN-1')).toBe(true);
   });
 
-  it('returns false for a workspace with no spec, and for no workspace at all', () => {
+  it('returns false for a workspace with no spec, and for no workspace at all', async () => {
     const root = tempRoot();
     mkdirSync(join(root, 'workspaces', 'feature-pan-8', '.overdeck'), { recursive: true });
 
-    const lk = buildClassifyLookups(root, { labels: () => [] });
+    const lk = await buildClassifyLookups(root, { labels: () => [] });
 
     expect(lk.isPlanned('PAN-8')).toBe(false);
     expect(lk.isPlanned('PAN-9')).toBe(false);
   });
 
-  it('rejects a stray .tmp or .txt file in the workspace specs dir (FR-3)', () => {
+  it('rejects a stray .tmp or .txt file in the workspace specs dir (FR-3)', async () => {
     const root = tempRoot();
     const specsDir = join(root, 'workspaces', 'feature-pan-10', '.pan', 'specs');
     mkdirSync(specsDir, { recursive: true });
     writeFileSync(join(specsDir, '2026-12-03-PAN-10-plan.xbrief.json.tmp'), '{}');
     writeFileSync(join(specsDir, '2026-12-03-PAN-10-notes.txt'), 'notes');
 
-    const lk = buildClassifyLookups(root, { labels: () => [] });
+    const lk = await buildClassifyLookups(root, { labels: () => [] });
 
     expect(lk.isPlanned('PAN-10')).toBe(false);
   });
 
-  it('keeps a workspace-only-planned issue out of needs-planning and auto-pickup (still in-pipeline)', () => {
+  it('keeps a workspace-only-planned issue out of needs-planning and auto-pickup (still in-pipeline)', async () => {
     const root = tempRoot();
     mkdirSync(join(root, 'workspaces', 'feature-pan-7', '.pan', 'specs'), { recursive: true });
     writeFileSync(
@@ -105,7 +105,7 @@ describe('buildClassifyLookups isPlanned workspace fallback (PAN-5928)', () => {
       '{}',
     );
 
-    const lk = buildClassifyLookups(root, { labels: () => ['ready'] });
+    const lk = await buildClassifyLookups(root, { labels: () => ['ready'] });
     const n = node({ issue: 'PAN-7', rank: 1 });
     const state = classifyIssue(n, lk);
 
@@ -113,5 +113,24 @@ describe('buildClassifyLookups isPlanned workspace fallback (PAN-5928)', () => {
     expect(state.inPipeline).toBe(true);
     expect(isAutoPickable(state, true)).toBe(false);
     expect(selectNeedsPlanning([n], lk)).toEqual([]);
+  });
+
+  it('reads workspace specs only for the candidate issues when given (PAN-6440)', async () => {
+    const root = tempRoot();
+    for (const id of ['pan-1', 'pan-2']) {
+      mkdirSync(join(root, 'workspaces', `feature-${id}`, '.pan', 'specs'), { recursive: true });
+      writeFileSync(
+        join(root, 'workspaces', `feature-${id}`, '.pan', 'specs', `2026-12-03-${id.toUpperCase()}-x.xbrief.json`),
+        '{}',
+      );
+    }
+
+    const scoped = await buildClassifyLookups(root, { labels: () => [], candidateIssues: ['PAN-1'] });
+    expect(scoped.isPlanned('PAN-1')).toBe(true);
+    expect(scoped.isPlanned('PAN-2')).toBe(false);
+
+    const all = await buildClassifyLookups(root, { labels: () => [] });
+    expect(all.isPlanned('PAN-1')).toBe(true);
+    expect(all.isPlanned('PAN-2')).toBe(true);
   });
 });
