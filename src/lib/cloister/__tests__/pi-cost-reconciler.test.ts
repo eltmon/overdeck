@@ -173,4 +173,62 @@ describe('cost reconcile tick scoping (PAN-6442)', () => {
 
     expect(mocks.reconcile).not.toHaveBeenCalled();
   });
+
+  it('a failed first sweep is retried unscoped even after the last agent stopped', async () => {
+    mocks.reconcile.mockReturnValueOnce(Effect.fail(new Error('boom')));
+
+    await tick(['agent-a']);
+    await tick([]);
+
+    expect(calls()).toEqual([{ source: 'ohmypi' }, { source: 'ohmypi' }]);
+  });
+
+  it('a scoped sweep that returned collection errors keeps the stopped agent in scope', async () => {
+    await tick(['agent-a']);
+    mocks.reconcile.mockReturnValueOnce(Effect.succeed({ imported: 0, errors: ['transcript.jsonl: EIO'] }));
+    await tick([]);
+    await tick([]);
+
+    expect(calls()).toEqual([
+      { source: 'ohmypi' },
+      { source: 'ohmypi', agentIds: ['agent-a'] },
+      { source: 'ohmypi', agentIds: ['agent-a'] },
+    ]);
+  });
+
+  it('repeats an unscoped sweep every 10 minutes while an agent runs', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await tick(['agent-b']);
+      vi.advanceTimersByTime(9 * 60_000);
+      await tick(['agent-b']);
+      vi.advanceTimersByTime(60_000);
+      await tick(['agent-b']);
+
+      // The last sweep is unscoped again, so an agent that started and stopped between ticks is swept.
+      expect(calls()).toEqual([
+        { source: 'ohmypi' },
+        { source: 'ohmypi', agentIds: ['agent-b'] },
+        { source: 'ohmypi' },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('overlapping ticks for one source commit their scope in order', async () => {
+    await tick(['agent-a']);
+    let release!: () => void;
+    mocks.reconcile.mockReturnValueOnce(Effect.promise(() => new Promise((resolve) => { release = () => resolve({ imported: 0 }); })));
+
+    const older = tick(['agent-a']);
+    const newer = tick(['agent-a', 'agent-b']);
+    await Promise.resolve();
+    expect(mocks.reconcile).toHaveBeenCalledTimes(2); // the newer tick waits for the older one
+    release();
+    await Promise.all([older, newer]);
+    await tick([]);
+
+    expect(calls().at(-1)).toEqual({ source: 'ohmypi', agentIds: ['agent-a', 'agent-b'] });
+  });
 });
