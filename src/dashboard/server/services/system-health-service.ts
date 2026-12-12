@@ -15,8 +15,8 @@ import { isAgentPane, type BackendPane } from '@overdeck/contracts';
 import { getBackendPanes, isBackendInventoryDegraded } from './backend-inventory.js';
 import {
   boundCollectionPhase,
+  HEALTH_COLLECTION_TIMEOUT_MS,
   HEALTH_PHASE_TIMEOUT_MS,
-  trackCollectionPhase,
   watchSlowCollection,
   type CollectionPhases,
 } from './system-health-phases.js';
@@ -723,8 +723,10 @@ export async function collectSystemHealth(): Promise<CollectedSystemHealthBundle
     }),
     boundCollectionPhase(phases, 'agents', readAgentInventory(), startedAt, { onTimeout: () => agentInventoryFallback() }),
     boundCollectionPhase(phases, 'census', getRuntimeCensus(), startedAt, { onTimeout: () => getRuntimeCensusSnapshot() }),
-    trackCollectionPhase(phases, 'docker', Promise.resolve(getDockerStatsCollector().getStats()), startedAt),
-    trackCollectionPhase(phases, 'deploy', getDeployStaleness(), startedAt),
+    boundCollectionPhase(phases, 'docker', Promise.resolve(getDockerStatsCollector().getStats()), startedAt, {
+      onTimeout: () => [],
+    }),
+    boundCollectionPhase(phases, 'deploy', getDeployStaleness(), startedAt, { onTimeout: () => null }),
   ]).finally(finish);
   const agentProcesses = buildAgentProcesses(panes, census);
 
@@ -865,6 +867,7 @@ function getSystemHealthSampler(): SystemHealthSampler<CollectedSystemHealthBund
       collect: collectRawSystemHealth,
       measuringMetrics: createMeasuringSnapshot,
       pollIntervalMs: config.pollSeconds * 1000,
+      collectTimeoutMs: HEALTH_COLLECTION_TIMEOUT_MS,
       onTransition: publishSystemHealthTransition,
     });
   }

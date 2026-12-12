@@ -10,7 +10,6 @@ import {
   type CollectionPhases,
   formatCollectionPhases,
   HEALTH_PHASE_TIMEOUT_MS,
-  trackCollectionPhase,
   watchSlowCollection,
 } from '../system-health-phases.js';
 
@@ -23,6 +22,11 @@ describe('watchSlowCollection', () => {
   let clock: number;
   let warn: ReturnType<typeof vi.fn<(message: string) => void>>;
   const now = () => clock;
+
+  /** A bounded phase with the default bound; its own timeout warning is not under test here. */
+  function phase<T>(phases: CollectionPhases, name: string, work: Promise<T>): Promise<T | undefined> {
+    return boundCollectionPhase<T | undefined>(phases, name, work, 0, { onTimeout: () => undefined, now, warn: () => {} });
+  }
 
   function deferred() {
     let resolve!: () => void;
@@ -44,8 +48,8 @@ describe('watchSlowCollection', () => {
     const phases: CollectionPhases = new Map();
     const host = deferred();
     watchSlowCollection(phases, 0, { now, warn });
-    const tracked = trackCollectionPhase(phases, 'host', host.promise, 0, now);
-    trackCollectionPhase(phases, 'agents', new Promise<void>(() => {}), 0, now);
+    const tracked = phase(phases, 'host', host.promise);
+    void phase(phases, 'agents', new Promise<void>(() => {}));
 
     clock = 12;
     host.resolve();
@@ -65,8 +69,8 @@ describe('watchSlowCollection', () => {
     const host = deferred();
     const agents = deferred();
     const finish = watchSlowCollection(phases, 0, { now, warn });
-    trackCollectionPhase(phases, 'host', host.promise, 0, now);
-    trackCollectionPhase(phases, 'agents', agents.promise, 0, now);
+    void phase(phases, 'host', host.promise);
+    void phase(phases, 'agents', agents.promise);
 
     clock = 12;
     host.resolve();
@@ -88,7 +92,7 @@ describe('watchSlowCollection', () => {
   it('stays silent for a collection under 5 s and clears its timer (ac3)', async () => {
     const phases: CollectionPhases = new Map();
     const finish = watchSlowCollection(phases, 0, { now, warn });
-    trackCollectionPhase(phases, 'host', Promise.resolve(), 0, now);
+    void phase(phases, 'host', Promise.resolve());
 
     clock = 4_999;
     await vi.advanceTimersByTimeAsync(4_999);

@@ -15,18 +15,6 @@ export function formatCollectionPhases(phases: CollectionPhases): string {
   return [...phases].map(([name, value]) => `${name}=${typeof value === 'string' ? value : `${Math.round(value)}ms`}`).join(' ');
 }
 
-/** Marks `name` pending, then records its duration since `startedAt` when `work` settles. */
-export function trackCollectionPhase<T>(
-  phases: CollectionPhases,
-  name: string,
-  work: Promise<T>,
-  startedAt: number,
-  now: () => number = () => performance.now(),
-): Promise<T> {
-  phases.set(name, 'pending');
-  return work.finally(() => { phases.set(name, now() - startedAt); });
-}
-
 export interface BoundPhaseOptions<T> {
   /** The value the phase reports when `work` has not settled in time. */
   readonly onTimeout: () => T;
