@@ -573,7 +573,7 @@ Work agents run only the tests they touched (the work prompt names
 CI" only in a CI-mode project); reviewers never run the suite — they read the
 CI result on the head (`gh pr checks <pr>`) where tests run on CI.
 
-### CPU and memory admission (PAN-4311, PAN-4546, PAN-5248, PAN-5285, PAN-5520, PAN-5621, PAN-5623)
+### CPU and memory admission (PAN-4311, PAN-4546, PAN-5248, PAN-5285, PAN-5520, PAN-5621, PAN-5623, PAN-6448)
 
 Before each local gate starts, it waits in a machine-wide FIFO queue under
 `~/.overdeck/verification-workers/admission/`. Direct local Vitest runs and
@@ -610,11 +610,13 @@ already queued, without killing them:
   tree's peak, which is its largest lane's, because its lanes run in series;
   lanes inside a chain record no peaks of their own.
   Placeholders such as `{{CHANGED_BASE}}` stay literal in the key. A Vitest run
-  is `files` only when it names at most 10 filters and every one is an
-  existing file (Vitest's `<file>:<line>` location form counts). Vitest matches filters as path substrings, so anything else
-  counts as `suite`: no filters, a directory (`vitest run tests/unit`), a
-  pattern such as `.test.ts` or `admission`, or the frontend subset's long
-  list. The two shapes never share peaks, so a full-suite peak
+  is `files` when every filter is an existing file (Vitest's `<file>:<line>`
+  location form counts), however many there are, because `maxWorkers` bounds
+  how many files run at once (PAN-6448). Vitest matches filters as path
+  substrings, so anything else counts as `suite`: no filters, a directory
+  (`vitest run tests/unit`), or a pattern such as `.test.ts` or `admission`.
+  The frontend subset (about 960 named files) is therefore a `files` run.
+  The two shapes never share peaks, so a full-suite peak
   from `npm test` no longer becomes the estimate for `vitest run <file>`
   (PAN-5285). Peaks stored under the old shapeless `vitest:.` key are no
   longer read.
@@ -653,16 +655,27 @@ already queued, without killing them:
   memory; each waiter judges the ones ahead from their tickets with the same
   memory reading, so the first waiter that fits starts and the rest keep their
   places. A waiter ahead that fits, or that waits on a slot or on CPU, keeps
-  everyone behind it in place.
+  everyone behind it in place. A waiter ahead that is hopeless (memory-blocked
+  and unable to start alone even once the running gates finish, see below)
+  never keeps anyone in place, and the first waiter behind only hopeless
+  waiters takes the head's role: memory clock, run-alone admission and the CPU
+  clock (PAN-6448).
 - **Admitted alone (PAN-5285).** Later gates may pass the head for 5 minutes,
   counted from the first poll where the head failed the memory rule as head.
   Time the head spent waiting on a slot or on CPU before that poll does not
   count. Once started, the clock keeps running through later slot or CPU
   waits, and it clears only when the head fits. The head writes that moment into its ticket
   (`memoryBlockedSince`) so the waiters behind it see it. After that the head
-  is due to run alone: nobody passes it while any slot is held, the slots drain, and
-  once none is held the head starts even though it fails the soft-reserve
-  rule. The safety floor is the governor's hard reserve: the head starts alone
+  is due to run alone only if it would leave the hard reserve free once the
+  running gates finish (PAN-6448). For that check, each running gate's
+  observed process-tree RSS is added back to MemAvailable; container gates and
+  unreadable trees count nothing, so such a head may be passed while a
+  container gate runs and becomes due once the check fits. While it is due,
+  nobody passes it, the slots drain, and once none is held the head starts
+  even though it fails the soft-reserve rule. A head that would not fit even
+  then is passed like any memory-blocked waiter, keeps waiting, and times out
+  after its 30 minutes; it is not refused early, because stack reclaim
+  (PAN-5623) may still free memory for it. The safety floor is the governor's hard reserve: the head starts alone
   only while `MemAvailable − footprint ≥ resources.governor_hard_reserve_gb`,
   where the footprint is clamped to `memTotal − hard reserve` (not the soft
   reserve, which would under-count a large estimate). After the settle it
