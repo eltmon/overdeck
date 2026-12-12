@@ -2,11 +2,12 @@
  * PAN-5754 D-7 (FR-7): in an isolated agent, forward verbs that need the operator's rights or a
  * terminal socket to `POST /api/self/cli`, which runs them as self jobs for this agent.
  *
- * Outside an isolated context this returns null at once. Inside one it posts the argv; a 404
- * `verb-not-forwarded` returns null so the verb runs locally with the agent token, and so does an
- * unreachable dashboard, a 401/503, or a dashboard without the route. Otherwise it
- * follows the job's `next` waits until the job ends, writes its stdout and stderr, and returns its
- * exit code. A job the dashboard lost (404 `unknown-job`, e.g. after a restart) exits 75.
+ * Outside an isolated context this returns null at once. A help request (`--help` or `-h` before
+ * any `--`) also returns null at once, so Commander prints the help locally (PAN-6197). Inside one
+ * it posts the argv; a 404 `verb-not-forwarded` returns null so the verb runs locally with the
+ * agent token, and so does an unreachable dashboard, a 401/503, or a dashboard without the route.
+ * Otherwise it follows the job's `next` waits until the job ends, writes its stdout and stderr, and
+ * returns its exit code. A job the dashboard lost (404 `unknown-job`, e.g. after a restart) exits 75.
  *
  * `worker report` and `lane report` read their report from stdin on the dashboard side, so a
  * `--file <path>` here is read locally (with this agent's own sandboxed rights) and sent as stdin.
@@ -18,6 +19,15 @@ import { dashboardFetch, isIsolatedAgentContext } from '../lib/dashboard-client/
 export const FORWARDED_JOB_LOST_EXIT = 75;
 
 const STDIN_VERBS: ReadonlyArray<readonly string[]> = [['worker', 'report'], ['lane', 'report']];
+
+/** True when argv asks for help (`--help` or `-h` before any `--`): Commander prints help locally. */
+export function isHelpRequest(argv: readonly string[]): boolean {
+  for (const token of argv) {
+    if (token === '--') return false;
+    if (token === '--help' || token === '-h') return true;
+  }
+  return false;
+}
 
 export interface IsolatedForwardDeps {
   env?: NodeJS.ProcessEnv;
@@ -65,7 +75,8 @@ async function requestBody(argv: readonly string[], deps: Required<Pick<Isolated
 
 export async function maybeForwardIsolatedVerb(argv: readonly string[] = process.argv.slice(2), deps: IsolatedForwardDeps = {}): Promise<number | null> {
   const env = deps.env ?? process.env;
-  if (!isIsolatedAgentContext(env) || argv.length === 0 || argv[0]!.startsWith('-')) return null;
+  // Help needs no operator rights, and the dashboard's argv policy refuses `--help` (PAN-6197).
+  if (!isIsolatedAgentContext(env) || argv.length === 0 || argv[0]!.startsWith('-') || isHelpRequest(argv)) return null;
   const call = deps.fetch ?? ((path: string, init?: RequestInit) => dashboardFetch(path, init, env));
   const out = deps.stdout ?? ((text: string) => void process.stdout.write(text));
   const err = deps.stderr ?? ((text: string) => void process.stderr.write(text));
