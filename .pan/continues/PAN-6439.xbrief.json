@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6439",
   "created": "2026-12-12T13:13:25.695Z",
-  "updated": "2026-12-12T14:02:52.801Z",
+  "updated": "2026-12-12T14:02:54.279Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -296,6 +296,11 @@
     "backend-pane-apply-returns-changed.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T14:02:52.800Z"
+    },
+    "backend-pane-shallow-delta": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T14:02:54.279Z"
     }
   }
 }
