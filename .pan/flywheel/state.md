@@ -1069,3 +1069,8 @@ Order lives in `.pan/drafts/pan-6387-6390-strategy.md`. Start each only after it
 - Seen on PAN-6435: three `npm run lint` runs, one per item, each 30-45 min. PAN-6434 and PAN-6436 waited 10+ min per typecheck at the same time. Agents look idle ("low activity") while they wait. That's a slow gate, not a stall, so don't send recovery verbs. Check `pstree` on the agent's `npm run lint` first.
 - Cause: `lint` chains `lint:effect-diagnostics` (a second full tsc chain) behind the 2-slot gate admission queue, and agents run it per item even though the verification gate runs it again. PAN-6447 adds a cheap per-item `lint:changed`.
 - Also: the browser engine launch gate (CPU and memory headroom) was removed on the operator's call (PAN-6435). Busy-machine checks must never block an operator-opened browser.
+
+## 2026-12-12: gate admission head blocks the queue (PAN-6448)
+- PAN-6434's `vitest run <17 files>` was keyed `vitest:.:suite` (more than 10 filters means "suite", `FILES_SHAPE_MAX_FILTERS` in `tests/vitest-cpu-admission.ts`), so it was sized at 11.7 GB. With 14.7 GB free, it could pass neither the soft reserve nor the hard-reserve head-alone path. It held the queue head for 30 min, twice, and blocked PAN-6436's Vitest run and PAN-6447's typecheck.
+- How to check: `~/.overdeck/verification-workers/admission/waiter-*.json` shows each waiter's `reason` (memory or queue) and `blocker`. Read that before calling an agent stuck.
+- Told PAN-6434 to batch Vitest at 10 files or fewer until PAN-6448 lands.
