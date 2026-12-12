@@ -1,0 +1,967 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T06:51:37Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6185: Conversation Changes path spawns ~580 git processes a minute; cache by commit sha across worktrees and batch",
+    "updated": "2026-12-12T07:01:32.100Z"
+  },
+  "plan": {
+    "id": "pan-6185",
+    "title": "Conversation Changes path spawns ~580 git processes a minute; cache by commit sha across worktrees and batch",
+    "status": "proposed",
+    "uid": "7224e2cc-d922-4d40-a1d2-bed524e6fd66",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-12T06:51:37Z",
+    "updated": "2026-12-12T07:01:32.100Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6185",
+        "label": "PAN-6185",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6185/.pan/drafts/pan-6185.md",
+        "label": "PRD draft (.pan/drafts/pan-6185.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "performance",
+      "git",
+      "dashboard-server",
+      "conversation-changes",
+      "spawn-budget"
+    ],
+    "narratives": {
+      "Problem": "The conversation Changes path (GET /api/conversations/:name/changes and conversation row git chips) spawned about 580 git processes a minute on a live dashboard: two diff-tree per commit keyed per worktree path (so worktrees of one repo miss and evict each other's entries), a rev-parse HEAD on every trailer-log read, three git processes per repo-state read even on warm cache hits, two rev-parse per git-info cache miss, and one for-each-ref per turn-evidence computation.",
+      "Proposal": "Add one spawn-free .git reader (src/lib/git/git-dir-fs.ts). Key immutable commit facts by git common dir and read missed commits in one `git diff-tree --stdin --always --raw --numstat`. Pass the caller's head sha so the trailer log runs `git log <head>` with no rev-parse. Collapse repo state to one `git status --porcelain=v2 --branch`. Answer warm fullResult reads from a disk HEAD read. Read git-info from disk with a one-call fallback. Memoize the turn snapshot listing by snapshot generation. Short-circuit the deterministic feature-branch failure. Prove it with a 10-conversation spawn-budget test (under 30 a minute) and a documented post-merge live check.",
+      "NonGoals": "- No change to listUncommittedFiles' git diff HEAD calls, readLocalShas, or repoRootForDir's 60 s TTL\n- No change to readRepoState's notBefore semantics or its 5 s TTL\n- No change to the frontend refetch cadence (CHANGES_REFETCH_MS) or stampChangeTotals\n- No change to which commits or files any scope returns, or their status and counts\n- No caching inside listTurnSnapshots itself; prune, delete and rewind keep fresh reads\n- No work on spawners outside the Changes path other than the feature-branch-cache short-circuit (no gitWorktreeList, readExact, forge listings)\n- No reftable or nested-symref parsing beyond falling back to git\n- No raised file-size allowlist rows and no raised spawn-budget threshold"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep work item 9 (feature-branch-cache deterministic short-circuit) as an isolated leaf even though it is off the Changes path",
+        "rationale": "The canonical PRD carried it, it is one behavior-preserving line (readLegacy lists against origin/main too and fails the same way), and the live counter shows 24 wasted for-each-ref a minute."
+      },
+      {
+        "summary": "Move the existing spawn-free resolveGitCommonDir from src/lib/stashes.ts into a new src/lib/git/git-dir-fs.ts (re-exported from stashes.ts) and add readGitDirs/readHeadFs there, instead of the draft's three separate .git parsers",
+        "rationale": "The draft would have added a second exported resolveGitCommonDir plus two more parsers of the same layout; one module keeps worktree semantics in one tested place."
+      },
+      {
+        "summary": "Feed diff-tree --stdin through promisified execFile plus run.child.stdin.end(input), not a custom spawn helper",
+        "rationale": "conversation-turn-evidence.ts already uses this pattern in production, and the spawn ledger counts it."
+      },
+      {
+        "summary": "Add --always to the batched diff-tree and never cache a sha that produced no output section",
+        "rationale": "Probed on git 2.43.0: without --always empty and merge commits print nothing, and an unknown sha prints nothing with exit 0, so a missing section must not be cached as an empty file list forever."
+      },
+      {
+        "summary": "Add a turn-snapshot listing memo (work item 7) that the canonical draft did not have, keyed by snapshot generation and the transcript's last turn window with a 60 s TTL, and skip the listing when the transcript has no turn windows",
+        "rationale": "The live counter showed `git for-each-ref listTurnSnapshots<conversationTurnEvidence` at 21 a minute; src/lib/lanes imports the message path, so snapshots can be written in a CLI process the generation counter never sees, which the transcript key covers."
+      },
+      {
+        "summary": "State FR-7's per-root bound (about 5-9 git spawns a minute per distinct worktree root at idle) and pin it with a 10-root test, instead of widening scope to readLocalShas and repoRootForDir",
+        "rationale": "The issue names four existing spawners; the per-root status/local-shas/toplevel cost is outside them, the under-30 target holds for conversations in 3-5 roots, and the documented live check files a follow-up for any remaining caller above 10 a minute."
+      },
+      {
+        "summary": "Widen FULL_SHA to 40 or 64 hex",
+        "rationale": "Batching only 40-hex shas would return [] for SHA-256 repositories, which today are read uncached."
+      },
+      {
+        "summary": "Measure FR-7 with a deterministic unit proxy (10 idle conversations, 5 s polls, 60 s) and document the live childSpawnCallers check as a post-merge step",
+        "rationale": "The live target depends on host load and needs pan reload, so like PAN-6174 it is measured after shipping; the unit proxy fails on main (over 70 spawns) and passes after the plan (about 14)."
+      },
+      {
+        "summary": "Rewrite git-info.test.ts on real temp repos with the spawn ledger",
+        "rationale": "Its call-order mocks of node:fs/promises cannot survive git-info reading files through git-dir-fs.ts; real repos test the actual on-disk layouts."
+      },
+      {
+        "summary": "Per-item gates are npm run lint:changed plus named Vitest files; npm run typecheck runs once in the docs item",
+        "rationale": "Repo CLAUDE.md quality-gate rule (PAN-6447) replaced the per-item full lint the draft named."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-12-PAN-6185-conversation-changes-path-spawns-580-git-processes-a-minute-cache-by-commit-sha-across-worktrees-and-batch.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "git-dir-fs",
+        "title": "Add src/lib/git/git-dir-fs.ts, the spawn-free .git layout reader",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T06:51:37Z",
+        "metadata": {
+          "issueLabel": "pan-6185",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "batched-commit-files",
+            "single-call-repo-state",
+            "zero-spawn-git-info"
+          ],
+          "files_scope": [
+            "src/lib/git/git-dir-fs.ts",
+            "src/lib/git/__tests__/git-dir-fs.test.ts",
+            "src/lib/stashes.ts"
+          ],
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/git/__tests__/git-dir-fs.test.ts src/lib/__tests__/stashes.test.ts"
+          ],
+          "expected_outputs": [
+            "git-dir-fs.test.ts and stashes.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 1. Create src/lib/git/git-dir-fs.ts exporting resolveGitCommonDir (moved verbatim from src/lib/stashes.ts lines 195-211; stashes.ts imports it and re-exports it with `export { resolveGitCommonDir } from './git/git-dir-fs.js'`), readGitDirs(repoPath) -> {gitDir, commonDir, linked} | null, and readHeadFs(repoPath) -> {symref, sha} | null per PRD Decision 3 (loose ref in gitDir, then commonDir, then packed-refs; sha null when unresolvable; null for unreadable or unrecognized HEAD). Only node:fs/promises and node:path; no cache in this module. Add src/lib/git/__tests__/git-dir-fs.test.ts on real temp repos with the spawn ledger installed in vi.hoisted."
+        },
+        "items": [
+          {
+            "id": "git-dir-fs.ac1",
+            "title": "Given a primary checkout, a linked worktree (git worktree add), a repo after git pack-refs --all, and a detached HEAD, when readHeadFs runs, then it returns the same sha as git rev-parse HEAD and the spawn ledger records 0 git spawns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-dir-fs.ac2",
+            "title": "Given an unborn repository (git init, no commit), when readHeadFs runs, then it returns { symref: 'refs/heads/main', sha: null }; given a HEAD file containing 'garbage', it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-dir-fs.ac3",
+            "title": "Given a linked worktree, when readGitDirs runs, then it returns linked: true and a commonDir equal to resolve(<primary>/.git); for a primary checkout it returns linked: false with gitDir === commonDir",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-dir-fs.ac4",
+            "title": "Given src/lib/stashes.ts after the change, when grep searches it for 'export async function resolveGitCommonDir', then nothing matches, and stashes.test.ts passes unchanged through the re-export",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "batched-commit-files",
+        "title": "Key commit files by git common dir and read missed shas in one diff-tree --stdin",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T06:51:37Z",
+        "metadata": {
+          "issueLabel": "pan-6185",
+          "inspectionDepth": "deep",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "attributed-log-explicit-head",
+            "conversation-commits-batch",
+            "changes-warm-path-and-main-batch"
+          ],
+          "files_scope": [
+            "src/lib/git/attributed-commits.ts",
+            "src/lib/git/__tests__/attributed-commits-memo.test.ts"
+          ],
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/git/__tests__/attributed-commits-memo.test.ts src/lib/git/__tests__/attributed-commits.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass; attributed-commits.test.ts unchanged",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2. In src/lib/git/attributed-commits.ts add parseBatchedDiffTree (PRD Decision 2), a private readCommitFilesBatch that feeds shas to `git diff-tree --stdin --always --root -r -M -z --raw --numstat --format=%x1e%H` through promisified execFile plus run.child?.stdin?.end(input) (Decision 1), widen FULL_SHA (line 47) to /^[0-9a-f]{40}([0-9a-f]{24})?$/ so SHA-256 shas are cached too, and export listCommitFilesBatch(repoPath, shas) caching per `${commonDir}\\0${sha}` (commonDir from resolveGitCommonDir in git-dir-fs.ts). A sha with no output section maps to [] and is NOT cached. Rewrite listCommitFilesAt on top of it (non-sha refs: one uncached diff-tree with the ref as argument). Delete listCommitFiles and readCommitFiles. Do not change listAttributedCommits' key or rev-parse in this item. Update attributed-commits-memo.test.ts spawn counts (2->1 at ~line 124-125, 4->2 at ~line 146) and add the worktree, three-sha, missing-sha and empty-commit tests from the PRD."
+        },
+        "items": [
+          {
+            "id": "batched-commit-files.ac1",
+            "title": "Given commits already read with listCommitFilesBatch from the primary checkout, when the same shas are read from a linked worktree of the same repository through listCommitFilesBatch and listCommitFilesAt, then the spawn ledger records 0 git spawns and the file lists are equal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batched-commit-files.ac2",
+            "title": "Given three uncached full shas, when listCommitFilesBatch reads them, then exactly 1 git process is spawned and each sha returns its own path, status, additions and deletions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batched-commit-files.ac3",
+            "title": "Given an unknown full sha batched with a real one, when it is read twice, then it returns [] both times and the second read spawns 1 git process while the real sha comes from the cache",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batched-commit-files.ac4",
+            "title": "Given the unchanged attributed-commits.test.ts (renames, root commit, empty repo, not-a-repo rejection), when it runs against the new reader, then every test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "attributed-log-explicit-head",
+        "title": "listAttributedCommits takes the caller's head sha and batches matched files",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T06:51:37Z",
+        "metadata": {
+          "issueLabel": "pan-6185",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/git/attributed-commits.ts",
+            "src/lib/git/__tests__/attributed-commits-memo.test.ts"
+          ],
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/git/__tests__/attributed-commits-memo.test.ts src/lib/git/__tests__/attributed-commits.test.ts tests/unit/lib/overdeck/conversation-change-commits-memo.test.ts"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 3. In src/lib/git/attributed-commits.ts add optional `head?: string` to listAttributedCommits opts: head '' returns [] with no spawn; a supplied head skips rev-parse; absent head keeps lines 112-121. Key attributedCache by [commonDir, head, key, value, since, maxCount]; replace the literal 'HEAD' in logArgs (line 133) with the head sha (PRD Decision 4); replace the per-commit loop (lines 148-151) with one listCommitFilesBatch call. Add the PRD's three new tests to attributed-commits-memo.test.ts."
+        },
+        "items": [
+          {
+            "id": "attributed-log-explicit-head.ac1",
+            "title": "Given three new trailer commits and an explicit head sha, when listAttributedCommits runs cold, then the ledger records exactly 2 git spawns (log and diff-tree), and a repeat call records 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attributed-log-explicit-head.ac2",
+            "title": "Given head: '', when listAttributedCommits runs, then it returns [] and spawns 0 git processes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attributed-log-explicit-head.ac3",
+            "title": "Given a call already made from the primary checkout, when a linked worktree at the same head sha calls with the same key and value, then it returns the same commits with 0 git spawns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attributed-log-explicit-head.ac4",
+            "title": "Given the source after the change, when grep searches listAttributedCommits' logArgs, then the log reads the head variable and not the literal string 'HEAD'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "single-call-repo-state",
+        "title": "readRepoState runs one git status --porcelain=v2 --branch; add readRepoHeadFast",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T06:51:37Z",
+        "metadata": {
+          "issueLabel": "pan-6185",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/conversation-change-repo-state.ts",
+            "tests/unit/lib/overdeck/conversation-change-repo-state.test.ts",
+            "tests/unit/lib/overdeck/conversation-change-uncommitted-shared.test.ts"
+          ],
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/lib/overdeck/conversation-change-repo-state.test.ts tests/unit/lib/overdeck/conversation-change-uncommitted.test.ts tests/unit/lib/overdeck/conversation-change-uncommitted-shared.test.ts tests/unit/lib/overdeck/conversation-change-commits-memo.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass; conversation-change-uncommitted.test.ts unchanged",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 4. In src/lib/overdeck/conversation-change-repo-state.ts add and export parsePorcelainV2BranchStatus (PRD snippet), replace readState (lines 53-65) with one `git -c core.quotePath=false status --porcelain=v2 --branch -z --untracked-files=all`, and export readRepoHeadFast(repoRoot) = (await readHeadFs(repoRoot))?.sha ?? null. Update tests/unit/lib/overdeck/conversation-change-repo-state.test.ts: counts 3->1 at lines 95, 96, 113, 122 and 6->2 at lines 107, 125; add detached, unborn, space-in-filename and readRepoHeadFast tests. In tests/unit/lib/overdeck/conversation-change-uncommitted-shared.test.ts change the first conversation's count 5->3 at lines 107-108 and retitle line 105 'spawns 3 git calls'."
+        },
+        "items": [
+          {
+            "id": "single-call-repo-state.ac1",
+            "title": "Given a repository on a branch with a modified and an untracked file, when readRepoState runs, then the ledger records exactly 1 git spawn and the result has the full head sha, the branch name and a status string with no record starting with '# '",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "single-call-repo-state.ac2",
+            "title": "Given a detached HEAD, when readRepoState runs, then branch is null and head is the full sha; given an unborn repository, it returns head '' and branch null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "single-call-repo-state.ac3",
+            "title": "Given a branch checkout and a linked worktree, when readRepoHeadFast runs, then it returns git rev-parse HEAD's sha with 0 git spawns, and it returns null for an unborn repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "single-call-repo-state.ac4",
+            "title": "Given the unchanged conversation-change-uncommitted.test.ts, and conversation-change-uncommitted-shared.test.ts with its first count changed from 5 to 3, when both run, then every test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-commits-batch",
+        "title": "listConversationCommits forwards head, shares caches by common dir, batches tool-output files",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T06:51:37Z",
+        "metadata": {
+          "issueLabel": "pan-6185",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/conversation-change-commits.ts",
+            "tests/unit/lib/overdeck/conversation-change-commits-memo.test.ts"
+          ],
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/lib/overdeck/conversation-change-commits-memo.test.ts tests/unit/lib/overdeck/conversation-change-commits.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 5. In src/lib/overdeck/conversation-change-commits.ts: import listCommitFilesBatch (drop listCommitFilesAt) and resolveGitCommonDir; key reachableCache and commitSummaryCache by commonDir (keep localShasCache per repoRoot, PRD Decision 5); pass `head` to listAttributedCommits (lines 225-230); collect new tool-output commits and read their files with one listCommitFilesBatch call after the loop (lines 238-255); change listLocalShas(repoRoot, head?) to skip readRepoState when head is given. In tests/unit/lib/overdeck/conversation-change-commits-memo.test.ts change the existing repeat-call test (lines 125-136) from toBeLessThanOrEqual(1) to toBe(0) and retitle it, and add the PRD's new tests."
+        },
+        "items": [
+          {
+            "id": "conversation-commits-batch.ac1",
+            "title": "Given the existing repeat-call test (ac1) in conversation-change-commits-memo.test.ts, when a second listConversationCommits runs with HEAD unchanged, then it asserts toBe(0) git spawns (no longer toBeLessThanOrEqual(1)) and the commits are equal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-commits-batch.ac2",
+            "title": "Given three new tool-output commits, when listConversationCommits reads them cold, then their files come from exactly 1 diff-tree spawn and the total spawn count equals the expected value written in the test comment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-commits-batch.ac3",
+            "title": "Given listLocalShas(repo, head) with an explicit head, when it runs, then it spawns no git status and returns the same shas as listLocalShas(repo)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-commits-batch.ac4",
+            "title": "Given the unchanged conversation-change-commits.test.ts, when it runs, then every test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changes-warm-path-and-main-batch",
+        "title": "fullResult answers warm reads with no git; mainResult batches file reads",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T06:51:37Z",
+        "metadata": {
+          "issueLabel": "pan-6185",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/conversation-changes.ts",
+            "tests/unit/lib/overdeck/conversation-changes.test.ts"
+          ],
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/lib/overdeck/conversation-changes.test.ts"
+          ],
+          "expected_outputs": [
+            "conversation-changes.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-4",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 6. In src/lib/overdeck/conversation-changes.ts: replace the fullResult cache check (lines 185-195) with the PRD 'After' snippet (readRepoHeadFast first, readRepoState only on a miss, second fresh() check after it); in mainResult pass entry.head to listLocalShas, read listBranchCommits once, then one listCommitFilesBatch for all shas, and use filesBySha.get(sha) ?? [] in the loop. Update the module header. Add the PRD's tests to tests/unit/lib/overdeck/conversation-changes.test.ts (no spawn ledger in that file)."
+        },
+        "items": [
+          {
+            "id": "changes-warm-path-and-main-batch.ac1",
+            "title": "Given a conversation computed once, when getConversationChanges is called again within 30 s with the same transcript and HEAD, then it returns a body equal to the first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changes-warm-path-and-main-batch.ac2",
+            "title": "Given a new commit that moves HEAD after a cached read, when getConversationChanges is called again within 30 s, then the body includes the new commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changes-warm-path-and-main-batch.ac3",
+            "title": "Given scope=main on the fixture, when getConversationChanges runs, then each commit's files equal what git show --numstat reports for that commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changes-warm-path-and-main-batch.ac4",
+            "title": "Given the source after the change, when grep searches conversation-changes.ts, then listCommitFilesAt is no longer imported and readRepoHeadFast is called before readRepoState in fullResult",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "turn-snapshot-list-memo",
+        "title": "Memoize the turn snapshot listing per conversation by snapshot generation",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T06:51:37Z",
+        "metadata": {
+          "issueLabel": "pan-6185",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/conversation-turn-evidence.ts",
+            "src/lib/conversations/turn-snapshots.ts",
+            "tests/unit/lib/overdeck/conversation-turn-evidence.test.ts",
+            "tests/unit/lib/conversations/turn-snapshots.test.ts"
+          ],
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/lib/overdeck/conversation-turn-evidence.test.ts tests/unit/lib/conversations/turn-snapshots.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 7. In src/lib/overdeck/conversation-turn-evidence.ts return new Map() before listing when turnWindows(input.parsed) is empty, and add listTurnSnapshotsMemo per PRD Decision 7 (key cwd\\0tmuxSession; reuse while generation === turnSnapshotGeneration(tmuxSession), transcriptMark `${windows.length}:${last.anchorId}:${last.lastActivityMs}` is unchanged, and under SNAPSHOT_LIST_TTL_MS = 60_000; max 512 entries; rejected listings dropped) and use it at line 326; clear it in resetTurnEvidenceCacheForTests. In src/lib/conversations/turn-snapshots.ts make pruneTurnSnapshots and deleteTurnSnapshots bump the session generation after deleting at least one ref, and update the module header. listTurnSnapshots itself stays uncached."
+        },
+        "items": [
+          {
+            "id": "turn-snapshot-list-memo.ac1",
+            "title": "Given an unchanged snapshot generation and an unchanged parse result, when conversationTurnEvidence runs twice for one conversation, then git for-each-ref runs once; given a parse result with no messages, it runs for-each-ref zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-snapshot-list-memo.ac2",
+            "title": "Given a cached listing, when captureTurnSnapshot or noteTurnBegin bumps the generation, then the next conversationTurnEvidence call lists the refs again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-snapshot-list-memo.ac3",
+            "title": "Given a cached listing, when the parse result gains a new assistant message or fake Date advances by 60_000 ms, then the next conversationTurnEvidence call lists the refs again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-snapshot-list-memo.ac4",
+            "title": "Given pruneTurnSnapshots that deletes a ref, or deleteTurnSnapshots, when it finishes, then turnSnapshotGeneration has increased; a prune that deletes nothing leaves it unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "zero-spawn-git-info",
+        "title": "git-info reads branch and worktree from disk, falls back to one rev-parse, dedupes cold reads",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T06:51:37Z",
+        "metadata": {
+          "issueLabel": "pan-6185",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/git-info.ts",
+            "src/dashboard/server/services/__tests__/git-info.test.ts"
+          ],
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/dashboard/server/services/__tests__/git-info.test.ts src/dashboard/server/routes/__tests__/agents-git-info-fallback.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 8. In src/dashboard/server/services/git-info.ts: delete locateHeadPath and use readGitDirs for the HEAD mtime; add readGitInfoDirect (PRD snippet) on readGitDirs + readHeadFs; collapse readGitInfoFresh to one `git rev-parse --abbrev-ref HEAD --git-common-dir --git-dir` comparing resolve()d paths; add an inFlight Map so concurrent cold reads share one read; remove resolveAgentGitInfo's own readHeadMtimeMs pre-check (info.branch === null covers it). Rewrite src/dashboard/server/services/__tests__/git-info.test.ts on real temp repos with the spawn ledger (remove its vi.mock of node:fs/promises, node:child_process and node:util)."
+        },
+        "items": [
+          {
+            "id": "zero-spawn-git-info.ac1",
+            "title": "Given a primary checkout on main, a linked worktree on feature/pan-1234 and a detached HEAD, when resolveConversationGitInfo runs cold, then it returns { branch: 'main', isWorktree: false }, { branch: 'feature/pan-1234', isWorktree: true } and { branch: 'HEAD', isWorktree: false } with 0 git spawns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zero-spawn-git-info.ac2",
+            "title": "Given an unborn repository or a HEAD file containing 'garbage', when resolveConversationGitInfo runs, then exactly 1 git process is spawned; for garbage HEAD it returns branch null and resolveAgentGitInfo returns workspaceMissing: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zero-spawn-git-info.ac3",
+            "title": "Given two concurrent cold calls for the same unborn repository path, when both resolve, then exactly 1 git process was spawned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zero-spawn-git-info.ac4",
+            "title": "Given a cached result, when git checkout -b other changes HEAD (mtime set with utimes), then the next call returns branch 'other', and agents-git-info-fallback.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "feature-branch-deterministic-short-circuit",
+        "title": "Skip the legacy branch listing after a deterministic exact failure",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T06:51:37Z",
+        "metadata": {
+          "issueLabel": "pan-6185",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/feature-branch-cache.ts",
+            "tests/unit/lib/overdeck/derived-issue-state-batch.test.ts"
+          ],
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/lib/overdeck/derived-issue-state-batch.test.ts"
+          ],
+          "expected_outputs": [
+            "derived-issue-state-batch.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 9. In src/lib/overdeck/feature-branch-cache.ts readFeatureBranchesRead (lines 161-174) return { branches: new Map(), cacheable: true } when readExact fails deterministically, before any readLegacy call (PRD before/after snippet), and rewrite the doc sentence at lines 153-155. Add the PRD's test to tests/unit/lib/overdeck/derived-issue-state-batch.test.ts. Off the Changes path but carried by the canonical PRD (Decision 9)."
+        },
+        "items": [
+          {
+            "id": "feature-branch-deterministic-short-circuit.ac1",
+            "title": "Given git version 2.43.0 and an exact listing that fails deterministically, when readFeatureBranchesCached runs, then it returns an empty map and the mock records 0 legacy listing calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feature-branch-deterministic-short-circuit.ac2",
+            "title": "Given that cached empty answer, when readFeatureBranchesCached runs again at clock + FEATURE_BRANCH_TRANSIENT_RETRY_MS, then no new exact listing is recorded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feature-branch-deterministic-short-circuit.ac3",
+            "title": "Given the existing tests at lines 258 (transient failure) and 347 (git 2.40.1), when the file runs, then they pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changes-spawn-budget-test",
+        "title": "End-to-end spawn budget test: 10 conversations under 30 git spawns a minute",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T06:51:37Z",
+        "metadata": {
+          "issueLabel": "pan-6185",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "complex",
+          "kind": "test",
+          "requiresInspection": false,
+          "files_scope": [
+            "tests/unit/lib/overdeck/conversation-changes-spawn-budget.test.ts"
+          ],
+          "acJustification": "Four criteria: the under-30 proxy, the changed-transcript recompute, the 10-root stated bound, and the pinned threshold.",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/lib/overdeck/conversation-changes-spawn-budget.test.ts"
+          ],
+          "expected_outputs": [
+            "conversation-changes-spawn-budget.test.ts passes with both tests",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 10. Create tests/unit/lib/overdeck/conversation-changes-spawn-budget.test.ts exactly as the PRD's setup describes (isolated OVERDECK_HOME, git-guard PATH removal, spawn ledger in vi.hoisted, repo plus linked worktree, 10 conversations via createConversation split 5/5, one Overdeck-Conversation trailer commit each, injected deps with stub parse results, fake Date, caches reset in beforeEach, closeOverdeckDatabase in afterAll). Test A: warm-up at t=0, ledger.reset(), 12 rounds 5 s apart, assert fewer than 30 git spawns, with the PRD's arithmetic (about 14) in a comment and ledger.records in the assertion message. Test B: changed transcript (append a line first, then utimesSync) recomputes with exactly 1 git spawn. Test C: 10 conversations in 10 distinct linked worktrees, same loop, at most 70 git spawns (the FR-7 stated per-root bound, about 7 per root). If Test A reaches 30 because of a caller in NonGoals, do not change it: stop and pan ask PAN-6185 with the ledger records. Never raise the threshold; if it fails, fix the uncached caller."
+        },
+        "items": [
+          {
+            "id": "changes-spawn-budget-test.ac1",
+            "title": "Given 10 conversations (5 in the primary checkout, 5 in a linked worktree) warmed once, when each is polled with scope=conversation every 5 s for 60 s of fake time, then the spawn ledger records fewer than 30 git spawns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changes-spawn-budget-test.ac2",
+            "title": "Given a warmed conversation whose transcript mtime and size change at t=32 s, when getConversationChanges runs for it once, then the ledger records exactly 1 git spawn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changes-spawn-budget-test.ac3",
+            "title": "Given 10 conversations each in its own linked worktree, when the same 60 s polling loop runs, then the spawn ledger records at most 70 git spawns (the stated per-root bound)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changes-spawn-budget-test.ac4",
+            "title": "Given the committed test, when grep searches it, then Test A's threshold is the literal 30 and a comment lists the expected per-round spawns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog-hook-bundle",
+        "title": "Document the Changes git budget, add the changelog fragment, rebuild hook bundles",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T06:51:37Z",
+        "metadata": {
+          "issueLabel": "pan-6185",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "medium",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6185.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run build:scripts",
+            "node scripts/check-hook-bundles.mjs",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "check-hook-bundles.mjs exits 0",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "NFR-3",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 11 (documentation work item). In docs/DASHBOARD-ARCHITECTURE.md rewrite the bullets of '### Cache and list totals' (line ~3705) exactly as the PRD lists, update the PAN-5812 expected-counts sentence (~line 3806), add the git-info sentence, and add '### Live check: Conversation Changes (PAN-6185)' after the PAN-6174 live check. Add changelog.d/pan-6185.md with the PRD text (`&lt;30`). Then run npm run build:scripts, commit any changed sync-sources/hooks/* files, and run node scripts/check-hook-bundles.mjs."
+        },
+        "items": [
+          {
+            "id": "docs-changelog-hook-bundle.ac1",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when grep searches the '### Cache and list totals' section, then it names `git status --porcelain=v2 --branch`, the git common dir key, `git diff-tree --stdin` and the turn snapshot memo, and no longer says the trailer log 'runs only its rev-parse'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-hook-bundle.ac2",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when grep searches for 'Live check: Conversation Changes (PAN-6185)', then the subsection exists and lists the childSpawnCallers command and the under-30 target",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-hook-bundle.ac3",
+            "title": "Given changelog.d/pan-6185.md, when npm run lint:docs runs, then it exits 0 and the file has one '#### Improved' bullet linking issue 6185",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-hook-bundle.ac4",
+            "title": "Given the final branch, when node scripts/check-hook-bundles.mjs runs after npm run build:scripts, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "git-dir-fs",
+        "to": "batched-commit-files",
+        "type": "blocks"
+      },
+      {
+        "from": "git-dir-fs",
+        "to": "single-call-repo-state",
+        "type": "blocks"
+      },
+      {
+        "from": "git-dir-fs",
+        "to": "zero-spawn-git-info",
+        "type": "blocks"
+      },
+      {
+        "from": "batched-commit-files",
+        "to": "attributed-log-explicit-head",
+        "type": "blocks"
+      },
+      {
+        "from": "batched-commit-files",
+        "to": "conversation-commits-batch",
+        "type": "blocks"
+      },
+      {
+        "from": "attributed-log-explicit-head",
+        "to": "conversation-commits-batch",
+        "type": "blocks"
+      },
+      {
+        "from": "single-call-repo-state",
+        "to": "changes-warm-path-and-main-batch",
+        "type": "blocks"
+      },
+      {
+        "from": "batched-commit-files",
+        "to": "changes-warm-path-and-main-batch",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-commits-batch",
+        "to": "changes-warm-path-and-main-batch",
+        "type": "blocks"
+      },
+      {
+        "from": "changes-warm-path-and-main-batch",
+        "to": "changes-spawn-budget-test",
+        "type": "blocks"
+      },
+      {
+        "from": "turn-snapshot-list-memo",
+        "to": "changes-spawn-budget-test",
+        "type": "blocks"
+      },
+      {
+        "from": "git-dir-fs",
+        "to": "docs-changelog-hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "batched-commit-files",
+        "to": "docs-changelog-hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "attributed-log-explicit-head",
+        "to": "docs-changelog-hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "single-call-repo-state",
+        "to": "docs-changelog-hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-commits-batch",
+        "to": "docs-changelog-hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "changes-warm-path-and-main-batch",
+        "to": "docs-changelog-hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "turn-snapshot-list-memo",
+        "to": "docs-changelog-hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "zero-spawn-git-info",
+        "to": "docs-changelog-hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "feature-branch-deterministic-short-circuit",
+        "to": "docs-changelog-hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "changes-spawn-budget-test",
+        "to": "docs-changelog-hook-bundle",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
