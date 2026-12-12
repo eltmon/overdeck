@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Effect, Stream } from 'effect';
+import { Effect, Schema, Stream } from 'effect';
 import { buildEnrichSessionsJobPayload, conversationDiscoveringStream, filterDomainEventForIssue } from '../ws-rpc.js';
 import { shouldBroadcastDashboardEvent } from '../services/agent-output-stream.js';
+import { DomainEvent as DomainEventSchema } from '@overdeck/contracts';
 import type { DomainEvent } from '@overdeck/contracts';
 import type { RuntimeConversationsConfig } from '../../../lib/config-yaml.js';
 
@@ -77,6 +78,16 @@ describe('dashboard domain event routing', () => {
   it('routes ephemeral output only through subscribeAgentOutput', () => {
     expect(shouldBroadcastDashboardEvent({ type: 'agent.output_received' })).toBe(false);
     expect(shouldBroadcastDashboardEvent({ type: 'agent.status_changed' })).toBe(true);
+  });
+
+  it('keeps server-only pipeline.journal out of the dashboard streams while the union accepts it (PAN-6439)', () => {
+    expect(shouldBroadcastDashboardEvent({ type: 'pipeline.journal' })).toBe(false);
+    expect(Schema.is(DomainEventSchema)({
+      type: 'pipeline.journal',
+      sequence: 1,
+      timestamp: '2026-12-12T00:00:00.000Z',
+      payload: { issueId: 'PAN-1', entry: { type: 'merge.failed' } },
+    })).toBe(true);
   });
 });
 

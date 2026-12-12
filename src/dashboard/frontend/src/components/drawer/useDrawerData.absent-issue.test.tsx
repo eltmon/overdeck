@@ -90,21 +90,18 @@ describe('useIssueData absent-issue hydration (PAN-4717)', () => {
         sequence: 2,
         timestamp: '2026-11-01T00:00:00.000Z',
         payload: {
-          length: 2,
-          changes: [{
-            index: 1,
-            issue: {
-              id: 'PAN-3659',
-              identifier: 'PAN-3659',
-              title: 'Backfilled title',
-              status: 'Done',
-              priority: 3,
-              labels: [],
-              url: 'https://github.com/eltmon/overdeck/issues/3659',
-              createdAt: '2026-05-18T00:00:00.000Z',
-              updatedAt: '2026-05-18T00:00:00.000Z',
-            },
+          upserts: [{
+            id: 'PAN-3659',
+            identifier: 'PAN-3659',
+            title: 'Backfilled title',
+            status: 'Done',
+            priority: 3,
+            labels: [],
+            url: 'https://github.com/eltmon/overdeck/issues/3659',
+            createdAt: '2026-05-18T00:00:00.000Z',
+            updatedAt: '2026-05-18T00:00:00.000Z',
           }],
+          removed: [],
         },
       } as DomainEvent);
     });

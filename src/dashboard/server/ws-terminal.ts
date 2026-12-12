@@ -25,7 +25,7 @@ import http from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Effect } from 'effect';
 import type * as pty from '@lydell/node-pty';
-import { activePtyHubs, addClientToHub, notifyHubSize, removeClientFromHub, setClientReady, type PtyHub } from './pty-hub.js';
+import { activePtyHubs, addClientToHub, maxClientBufferedAmount, notifyHubSize, ptyDiagEnabled, removeClientFromHub, setClientReady, type PtyHub } from './pty-hub.js';
 import { attachHubPty, spawnTmuxAttachPty } from './pty-hub-attach.js';
 import { capturePane, getWindowDimensions, listSessionNames, resizeWindow, sessionExists } from '../../lib/tmux.js';
 import { consumeReauthTerminalToken } from './routes/codex-auth.js';
@@ -444,6 +444,22 @@ export function setupTerminalWebSocket(server: http.Server): void {
         preAttachTerminalClients.delete(ws);
         existingHub.inputClient = ws;
 
+        // PAN-6439: register cleanup before the snapshot await — a client the
+        // hub closes for backlog (or one that disconnects) meanwhile must
+        // still leave clients/clientStates.
+        ws.on('close', () => {
+          console.log(`[ws-terminal] WebSocket closed for session: ${sessionName} (hub client removed)`);
+          const lastClient = removeClientFromHub(activePtyHubs, sessionName, ws);
+          if (lastClient) {
+            console.log(`[ws-terminal] Last client disconnected for ${sessionName}, tearing down hub`);
+          }
+        });
+
+        ws.on('error', (err) => {
+          console.error(`[ws-terminal] WebSocket error for ${sessionName}:`, err);
+          removeClientFromHub(activePtyHubs, sessionName, ws);
+        });
+
         const dimsMatchHub = existingHub.cols === requestedCols && existingHub.rows === requestedRows;
 
         if (dimsMatchHub) {
@@ -532,19 +548,6 @@ export function setupTerminalWebSocket(server: http.Server): void {
           handleJoinMessage(msg);
         }
 
-        ws.on('close', () => {
-          console.log(`[ws-terminal] WebSocket closed for session: ${sessionName} (hub client removed)`);
-          const lastClient = removeClientFromHub(activePtyHubs, sessionName, ws);
-          if (lastClient) {
-            console.log(`[ws-terminal] Last client disconnected for ${sessionName}, tearing down hub`);
-          }
-        });
-
-        ws.on('error', (err) => {
-          console.error(`[ws-terminal] WebSocket error for ${sessionName}:`, err);
-          removeClientFromHub(activePtyHubs, sessionName, ws);
-        });
-
         return;
       }
 
@@ -598,24 +601,28 @@ export function setupTerminalWebSocket(server: http.Server): void {
         ptyProcess = spawnTmuxAttachPty(sessionName, hub.cols, hub.rows);
         attachHubPty(activePtyHubs, sessionName, hub, ptyProcess);
 
-        let ptyChunks = 0;
-        let ptyBytes = 0;
-        const ptyDiagInterval = setInterval(() => {
-          if (ptyChunks === 0) return;
-          const maxBuf = Math.max(...[...hub.clients].map(c => c.bufferedAmount));
-          console.log(`[ws-terminal] PTY ${sessionName}: ${ptyChunks} chunks, ${ptyBytes}B in last 5s, ws-buf=${maxBuf}`);
-          ptyChunks = 0;
-          ptyBytes = 0;
-        }, 5000);
+        // PAN-6439: per-PTY throughput logging is opt-in (OVERDECK_PTY_DIAG=1).
+        let ptyDiagInterval: ReturnType<typeof setInterval> | undefined;
+        if (ptyDiagEnabled()) {
+          let ptyChunks = 0;
+          let ptyBytes = 0;
+          ptyDiagInterval = setInterval(() => {
+            if (ptyChunks === 0) return;
+            const maxBuf = maxClientBufferedAmount(hub);
+            console.log(`[ws-terminal] PTY ${sessionName}: ${ptyChunks} chunks, ${ptyBytes}B in last 5s, ws-buf=${maxBuf}`);
+            ptyChunks = 0;
+            ptyBytes = 0;
+          }, 5000);
 
-        ptyProcess.onData((data) => {
-          ptyChunks++;
-          ptyBytes += data.length;
-        });
+          ptyProcess.onData((data) => {
+            ptyChunks++;
+            ptyBytes += data.length;
+          });
+        }
 
         ptyProcess.onExit(({ exitCode }) => {
           console.log(`[ws-terminal] PTY for ${sessionName} exited with code ${exitCode}`);
-          clearInterval(ptyDiagInterval);
+          if (ptyDiagInterval) clearInterval(ptyDiagInterval);
         });
 
         for (const input of hub.pendingInput) {

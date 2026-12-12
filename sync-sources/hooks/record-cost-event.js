@@ -16570,6 +16570,17 @@ const PipelineVerificationFailedEvent = Struct({
 		message: optional(String$1)
 	})
 });
+/** A pipeline-journal entry projected into the event stream (server-only; never broadcast to the dashboard, PAN-6439). */
+const PipelineJournalEvent = Struct({
+	type: Literal("pipeline.journal"),
+	sequence: SequenceNumber,
+	timestamp: String$1,
+	payload: Struct({
+		issueId: IssueId,
+		workspaceId: optional(String$1),
+		entry: Unknown
+	})
+});
 /** New — issue lifecycle transition (single source: IssueLifecycle.transitionTo).
 * `state` stays an open string so new server-side lifecycle states can never
 * poison the domain-event stream (the failure mode behind this event's addition). */
@@ -16864,17 +16875,23 @@ const IssuesSnapshotEvent = Struct({
 	timestamp: String$1,
 	payload: Struct({ issues: ArraySchema(Unknown) })
 });
-/** Complete changed rows since the initial snapshot; preserves tracker ordering. */
+/**
+* Complete changed rows since the initial snapshot, keyed by issue identifier
+* (PAN-6439): upserts, removed keys, the key order when it changed, and rows
+* with no usable key at their index. Preserves tracker ordering.
+*/
 const IssuesDeltaEvent = Struct({
 	type: Literal("issues.delta"),
 	sequence: SequenceNumber,
 	timestamp: String$1,
 	payload: Struct({
-		length: Number$1,
-		changes: ArraySchema(Struct({
+		upserts: ArraySchema(Unknown),
+		removed: ArraySchema(String$1),
+		order: optional(ArraySchema(String$1)),
+		unkeyed: optional(ArraySchema(Struct({
 			index: Number$1,
 			issue: Unknown
-		}))
+		})))
 	})
 });
 /** Replaces socket.io `issues:updated` */
@@ -17120,6 +17137,7 @@ const DomainEvent = Union([
 	PipelineTestCompletedEvent,
 	PipelineVerificationStartedEvent,
 	PipelineVerificationFailedEvent,
+	PipelineJournalEvent,
 	IssueTransitionedEvent,
 	OperatorInterventionEvent,
 	LinearMcpAuthRequiredEvent,
