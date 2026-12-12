@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6442",
   "created": "2026-12-12T16:03:41.096Z",
-  "updated": "2026-12-12T16:58:31.965Z",
+  "updated": "2026-12-12T17:01:56.838Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -344,9 +344,30 @@
       "doneAt": "2026-12-12T16:58:27.739Z"
     },
     "pr-facts-single-flight": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6442",
-      "claimedAt": "2026-12-12T16:58:31.965Z"
+      "claimedAt": "2026-12-12T16:58:31.965Z",
+      "doneAt": "2026-12-12T17:01:56.838Z"
+    },
+    "pr-facts-single-flight.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:01:56.838Z"
+    },
+    "pr-facts-single-flight.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:01:56.838Z"
+    },
+    "pr-facts-single-flight.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:01:56.838Z"
+    },
+    "pr-facts-single-flight.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:01:56.838Z"
+    },
+    "pr-facts-single-flight.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:01:56.838Z"
     }
   }
 }
