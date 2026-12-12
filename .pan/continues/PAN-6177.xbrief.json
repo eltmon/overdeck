@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6177",
   "created": "2026-12-12T21:47:39.351Z",
-  "updated": "2026-12-12T22:44:24.106Z",
+  "updated": "2026-12-12T22:44:36.922Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -190,6 +190,11 @@
     "gate-gap-overlay.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T22:44:24.105Z"
+    },
+    "bound-remaining-phases": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6177",
+      "claimedAt": "2026-12-12T22:44:36.922Z"
     }
   }
 }
