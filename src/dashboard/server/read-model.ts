@@ -204,6 +204,17 @@ export function toSpecialistLifecycleState(v: unknown): SpecialistLifecycleState
 }
 // ─── ReadModelService ────────────────────────────────────────────────────────
 
+/**
+ * PAN-6439 review: pane trust can flip with no pane event (an inventory that
+ * recovers with zero panes), so readers that cache served statuses — the live
+ * briefing writer — subscribe here to re-read. Returns the unsubscribe.
+ */
+const paneTrustListeners = new Set<() => void>();
+export function onPaneInventoryTrusted(listener: () => void): () => void {
+  paneTrustListeners.add(listener);
+  return () => paneTrustListeners.delete(listener);
+}
+
 /** PAN-6439: the snapshot fields the live session-context briefing renders. */
 export type BriefingSnapshot = Pick<DashboardSnapshot, 'agents' | 'memory'>;
 
@@ -359,15 +370,25 @@ export const ReadModelServiceLive = Layer.effect(
       isBackendInventoryDegraded(): boolean;
       getBackendPanes(): Promise<readonly BackendPane[]>;
     } | null = null;
+    function markInventoryTrusted(): void {
+      if (paneInventory === 'trusted') return;
+      paneInventory = 'trusted';
+      for (const listener of [...paneTrustListeners]) {
+        try { listener(); } catch { /* a listener failure must not break the read */ }
+      }
+    }
     function refreshInventoryTrust(): void {
       if (paneInventory !== 'unavailable' || !answeredInventory) return;
-      if (!answeredInventory.isBackendInventoryDegraded()) {
-        paneInventory = 'trusted';
+      const inventory = answeredInventory;
+      if (!inventory.isBackendInventoryDegraded()) {
+        markInventoryTrusted();
         return;
       }
       // Degraded: the enrichment poller skips its cycle, so nudge a TTL-gated, coalesced re-read.
-      // Never awaited; the next accessor read sees the result.
-      void answeredInventory.getBackendPanes().catch(() => undefined);
+      // Never awaited; when it recovers, trust flips and trust listeners re-read.
+      void inventory.getBackendPanes()
+        .then(() => { if (!inventory.isBackendInventoryDegraded()) markInventoryTrusted(); })
+        .catch(() => undefined);
     }
 
     function cloneTurnDiffSummaries(summaries: TurnDiffSummary[] | undefined): TurnDiffSummary[] {
@@ -759,7 +780,7 @@ export const ReadModelServiceLive = Layer.effect(
         const inventory = await import('./services/backend-inventory.js');
         inventory.onBackendPanesChanged(({ changed, removed }) => {
           // PAN-6439: this fires during a real inventory read, so its answer counts.
-          if (!inventory.isBackendInventoryDegraded()) paneInventory = 'trusted';
+          if (!inventory.isBackendInventoryDegraded()) markInventoryTrusted();
           const next = { ...state.backendPanesById };
           for (const pane of changed) next[pane.id] = pane;
           for (const paneId of removed) delete next[paneId];
@@ -772,6 +793,13 @@ export const ReadModelServiceLive = Layer.effect(
           }
         });
         await inventory.startBackendInventory();
+        // PAN-6439 review: the listener only carries changes, and a read made
+        // before it registered (e.g. the usage-limit hold's boot tick) filled
+        // the inventory cache without publishing. Seed the whole map once, as
+        // getSnapshot does, so a steady live pane is never served as stopped.
+        const seeded: Record<string, BackendPane> = {};
+        for (const pane of await inventory.getBackendPanes()) seeded[pane.id] = pane;
+        state = { ...state, backendPanesById: seeded };
         answeredInventory = inventory;
         refreshInventoryTrust();
       } catch (err) {

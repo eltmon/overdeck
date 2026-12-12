@@ -444,6 +444,22 @@ export function setupTerminalWebSocket(server: http.Server): void {
         preAttachTerminalClients.delete(ws);
         existingHub.inputClient = ws;
 
+        // PAN-6439: register cleanup before the snapshot await — a client the
+        // hub closes for backlog (or one that disconnects) meanwhile must
+        // still leave clients/clientStates.
+        ws.on('close', () => {
+          console.log(`[ws-terminal] WebSocket closed for session: ${sessionName} (hub client removed)`);
+          const lastClient = removeClientFromHub(activePtyHubs, sessionName, ws);
+          if (lastClient) {
+            console.log(`[ws-terminal] Last client disconnected for ${sessionName}, tearing down hub`);
+          }
+        });
+
+        ws.on('error', (err) => {
+          console.error(`[ws-terminal] WebSocket error for ${sessionName}:`, err);
+          removeClientFromHub(activePtyHubs, sessionName, ws);
+        });
+
         const dimsMatchHub = existingHub.cols === requestedCols && existingHub.rows === requestedRows;
 
         if (dimsMatchHub) {
@@ -531,19 +547,6 @@ export function setupTerminalWebSocket(server: http.Server): void {
         for (const msg of remainingMessages) {
           handleJoinMessage(msg);
         }
-
-        ws.on('close', () => {
-          console.log(`[ws-terminal] WebSocket closed for session: ${sessionName} (hub client removed)`);
-          const lastClient = removeClientFromHub(activePtyHubs, sessionName, ws);
-          if (lastClient) {
-            console.log(`[ws-terminal] Last client disconnected for ${sessionName}, tearing down hub`);
-          }
-        });
-
-        ws.on('error', (err) => {
-          console.error(`[ws-terminal] WebSocket error for ${sessionName}:`, err);
-          removeClientFromHub(activePtyHubs, sessionName, ws);
-        });
 
         return;
       }

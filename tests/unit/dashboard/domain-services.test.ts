@@ -348,6 +348,9 @@ describe('shouldRefreshSessionContext', () => {
       'planning.started',
       'backend_pane.changed',
       'memory.status_updated',
+      'workspace.deleted',
+      'workspace.destroyed',
+      'workspace.aborted',
     ]) {
       expect(shouldRefreshSessionContext(type), type).toBe(true);
     }

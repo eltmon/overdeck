@@ -195,6 +195,44 @@ describe('session context writer', () => {
     writer.stop()
   })
 
+  it('keeps the burst deadline while an earlier write is still running (PAN-6439 review)', async () => {
+    let listener: (() => void) | null = null
+    let finishWrite: (() => void) | null = null
+    const writeFile = vi.fn(() => new Promise<void>((resolve) => { finishWrite = resolve }))
+
+    const writer = startSessionContextWriter({
+      path: '/tmp/pan-home/session-context.md',
+      readSnapshot: async () => makeSnapshot(1),
+      listRegistryEntries: async () => [],
+      mkdir: vi.fn(async () => undefined) as unknown as typeof import('node:fs/promises').mkdir,
+      writeFile: writeFile as unknown as typeof import('node:fs/promises').writeFile,
+      subscribe: (next) => {
+        listener = next
+        return vi.fn()
+      },
+      debounceMs: 2_000,
+      maxWaitMs: 10_000,
+      now: () => new Date('2026-05-25T12:00:00.000Z'),
+    })
+
+    // The startup write is in flight and stays there until t = 10.5 s.
+    await flushPromises()
+    expect(writeFile).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    listener?.() // t = 1 s: burst starts, deadline t = 11 s
+    await vi.advanceTimersByTimeAsync(9_500)
+    finishWrite?.() // t = 10.5 s
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(500) // t = 11 s
+    await flushPromises()
+    expect(writeFile).toHaveBeenCalledTimes(2)
+    finishWrite?.()
+    await flushPromises()
+
+    writer.stop()
+  })
+
   it('keeps the pure trailing debounce when maxWaitMs is absent', async () => {
     let listener: (() => void) | null = null
     const writeFile = vi.fn(async () => undefined)

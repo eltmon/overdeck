@@ -12,7 +12,7 @@
 import { Effect, Layer, Queue, Context, Stream } from 'effect';
 import { initEventStore } from '../event-store.js';
 import type { EventStore, QueryByTypeSinceOptions, StoredEvent, ReplayWindow } from '../event-store.js';
-import { ReadModelService } from '../read-model.js';
+import { onPaneInventoryTrusted, ReadModelService } from '../read-model.js';
 import { startSessionContextWriter } from './session-context-writer.js';
 import { markEventStoreProjectionReady } from './project-ci-refill-startup.js';
 import { emitActivityDetailed } from '../../../lib/activity-logger.js';
@@ -52,7 +52,7 @@ export class EventStoreService extends Context.Service<
   EventStoreServiceShape
 >()('overdeck/dashboard/EventStoreService') {}
 
-/** PAN-6439: events that can change what the live briefing renders (agents' served status, pane liveness, workspace statuses). */
+/** PAN-6439: events that can change what the live briefing renders (agents' served status, pane liveness, workspace statuses, removed agent rows). */
 export const SESSION_CONTEXT_REFRESH_EVENTS: ReadonlySet<string> = new Set([
   'agent.created',
   'agent.started',
@@ -63,6 +63,10 @@ export const SESSION_CONTEXT_REFRESH_EVENTS: ReadonlySet<string> = new Set([
   'backend_pane.changed',
   'backend_pane.removed',
   'memory.status_updated',
+  // Their reducers remove the issue's agent rows.
+  'workspace.deleted',
+  'workspace.destroyed',
+  'workspace.aborted',
 ]);
 
 export function shouldRefreshSessionContext(type: string): boolean {
@@ -286,9 +290,17 @@ export const EventStoreServiceLive = Layer.effect(
       readSnapshot: () => Effect.runPromise(readModel.getBriefingSnapshot),
       debounceMs: 2_000,
       maxWaitMs: 10_000,
-      subscribe: (listener) => store.subscribe((event) => {
-        if (shouldRefreshSessionContext(event.type)) listener();
-      }),
+      subscribe: (listener) => {
+        const unsubscribeEvents = store.subscribe((event) => {
+          if (shouldRefreshSessionContext(event.type)) listener();
+        });
+        // Pane trust can flip with no event (inventory recovered with zero panes).
+        const unsubscribeTrust = onPaneInventoryTrusted(listener);
+        return () => {
+          unsubscribeEvents();
+          unsubscribeTrust();
+        };
+      },
     });
 
     // Auto-emit detailed activity entries for state-change domain events.

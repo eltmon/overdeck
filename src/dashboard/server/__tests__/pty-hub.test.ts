@@ -440,6 +440,18 @@ describe('terminal client backpressure (PAN-6439)', () => {
     expect(hub.clientStates.get(loading)?.pendingSize).toBe(0);
   });
 
+  it('counts UTF-8 bytes, not string length, against the limit', () => {
+    const loading = backloggedWs(0);
+    const hub = makeHub(loading);
+    addClientToHub(hub, loading, false);
+
+    // 3 Mi characters, 9 MiB of UTF-8.
+    broadcastToHub(hub, '界'.repeat(3 * MiB));
+    vi.advanceTimersByTime(4);
+
+    expect(loading.terminate).toHaveBeenCalledTimes(1);
+  });
+
   it('merges the queue at the chunk cap instead of dropping output', () => {
     const loading = backloggedWs(0);
     const hub = makeHub(loading);

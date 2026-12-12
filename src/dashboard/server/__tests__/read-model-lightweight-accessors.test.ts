@@ -22,6 +22,7 @@ interface Harness {
   getBackendPanes: ReturnType<typeof vi.fn>;
   inventory: InventoryState;
   readAgentSnapshots: () => Promise<ReadonlyArray<unknown>>;
+  onPaneInventoryTrusted: (listener: () => void) => () => void;
 }
 
 let tmpHome: string | null = null;
@@ -62,7 +63,7 @@ async function buildReadModel(initial: InventoryState): Promise<Harness> {
       scheduleDerivedStateRefreshForIssues: () => {},
     }),
   }));
-  const { ReadModelService, ReadModelServiceLive } = await import('../read-model.js');
+  const { ReadModelService, ReadModelServiceLive, onPaneInventoryTrusted } = await import('../read-model.js');
   const { readAgentSnapshots } = await import('../services/agent-snapshots-access.js');
   const { AgentsResolver: AR } = await import('../../../lib/overdeck/agents.js');
   const { Layer: L } = await import('effect');
@@ -79,7 +80,7 @@ async function buildReadModel(initial: InventoryState): Promise<Harness> {
   // Bootstrap reads issues and (while degraded) nudges the pane read; count only accessor calls.
   getIssues.mockClear();
   getBackendPanes.mockClear();
-  return { svc, getIssues, getBackendPanes, inventory, readAgentSnapshots };
+  return { svc, getIssues, getBackendPanes, inventory, readAgentSnapshots, onPaneInventoryTrusted };
 }
 
 let sequence = 0;
@@ -154,6 +155,18 @@ describe('ReadModel lightweight accessors (PAN-6439)', () => {
     expect(h.getBackendPanes).not.toHaveBeenCalled();
   });
 
+  it('seeds panes the inventory read before the read model listened: a steady live agent reads running (PAN-6439 review)', async () => {
+    // The listener mock never publishes, like a pane cached before registration whose state never changes.
+    const steady = { id: 'w1:p7', terminalId: 'term-w1p7', agentId: 'agent-pan-7', harness: 'claude-code', model: 'm', state: 'idle' } as BackendPane;
+    const h = await buildReadModel({ degraded: false, panes: [steady] });
+    h.svc.applyEvent(created(agent('agent-pan-7', 'PAN-7', 'running')));
+    h.svc.applyEvent(created(agent('agent-pan-8', 'PAN-8', 'running')));
+
+    const served = await Effect.runPromise(h.svc.getAgentSnapshots);
+    expect(Object.fromEntries(served.map((a) => [a.id, a.status]))).toEqual({ 'agent-pan-7': 'running', 'agent-pan-8': 'stopped' });
+    expect(h.getBackendPanes).not.toHaveBeenCalled();
+  });
+
   it('nudges a degraded inventory without awaiting it and trusts it once it recovers with no panes', async () => {
     const h = await buildReadModel({ degraded: true, panes: [] });
     h.svc.applyEvent(created(agent('agent-pan-9', 'PAN-9', 'running')));
@@ -163,9 +176,17 @@ describe('ReadModel lightweight accessors (PAN-6439)', () => {
       return [];
     }));
 
+    const trusted = vi.fn();
+    h.onPaneInventoryTrusted(trusted);
+
     const [before] = await Effect.runPromise(h.svc.getAgentSnapshots);
     expect(before?.status).toBe('unknown');
     expect(h.getBackendPanes).toHaveBeenCalledTimes(1);
+
+    // The recovery itself tells trust listeners (the briefing writer) to re-read,
+    // even though an empty-to-empty read publishes no pane event.
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(trusted).toHaveBeenCalledTimes(1);
 
     await Promise.resolve();
     const [after] = await Effect.runPromise(h.svc.getAgentSnapshots);

@@ -81,7 +81,8 @@ export function startSessionContextWriter(options: StartSessionContextWriterOpti
     if (timer) {
       if (maxWaitMs !== undefined && burstStartedAt !== null && nowMs - burstStartedAt >= maxWaitMs) return;
       clearTimeoutFn(timer);
-    } else {
+    } else if (burstStartedAt === null) {
+      // A burst deferred by an active write keeps its original start (PAN-6439 review).
       burstStartedAt = nowMs;
     }
     const untilMaxWait = maxWaitMs === undefined
@@ -89,6 +90,11 @@ export function startSessionContextWriter(options: StartSessionContextWriterOpti
       : Math.max(0, maxWaitMs - (nowMs - (burstStartedAt ?? nowMs)));
     timer = setTimeoutFn(() => {
       timer = null;
+      if (writing) {
+        // writeLatest would only defer; keep the burst deadline for the follow-up.
+        pendingAfterWrite = true;
+        return;
+      }
       burstStartedAt = null;
       void writeLatest();
     }, Math.min(debounceMs, untilMaxWait));

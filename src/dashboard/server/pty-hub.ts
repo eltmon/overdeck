@@ -29,7 +29,7 @@ export interface PtyHub {
    */
   inputClient: WebSocket | null;
   /** Per-client bootstrap state used to gate live PTY output until the client is ready. */
-  /** `pendingSize` is the queued output's length in UTF-16 code units (PAN-6439); optional so hand-built test states still type-check. */
+  /** `pendingSize` is the queued output's size in UTF-8 bytes (PAN-6439); optional so hand-built test states still type-check. */
   clientStates: Map<WebSocket, { ready: boolean; pending: string[]; pendingSize?: number }>;
 }
 
@@ -95,12 +95,14 @@ function flushHubOutput(hub: PtyHub): void {
   hubOutputBuffer.delete(hub);
   if (!chunks || chunks.length === 0) return;
   const combined = chunks.join('');
+  // bufferedAmount counts bytes, so the budget does too (string length counts UTF-16 units).
+  const combinedBytes = Buffer.byteLength(combined, 'utf8');
 
   for (const client of hub.clients) {
     if (client.readyState !== WebSocket.OPEN) continue;
     const state = hub.clientStates.get(client);
     if (state && !state.ready) {
-      const queued = (state.pendingSize ?? 0) + combined.length;
+      const queued = (state.pendingSize ?? 0) + combinedBytes;
       if (queued > PTY_WS_HIGH_WATER_BYTES) {
         closeBackloggedClient(client, queued);
         continue;
@@ -116,7 +118,7 @@ function flushHubOutput(hub: PtyHub): void {
       continue;
     }
     // Count the frame about to be sent too, so a client never ends a send past the limit.
-    const backlog = client.bufferedAmount + combined.length;
+    const backlog = client.bufferedAmount + combinedBytes;
     if (backlog > PTY_WS_HIGH_WATER_BYTES) {
       closeBackloggedClient(client, backlog);
       continue;

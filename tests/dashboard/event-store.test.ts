@@ -936,8 +936,11 @@ describe('EventStore workspace-id cache (PAN-6439)', () => {
     expect(resolveWorkspaceId).toHaveBeenCalledTimes(1)
     emitFor(store, 'PAN-1', 'workspace.created')
     expect(resolveWorkspaceId).toHaveBeenCalledTimes(2)
+    // The answer read for the lifecycle event itself is not kept: the row may change right after it.
     emitFor(store, 'PAN-1')
-    expect(resolveWorkspaceId).toHaveBeenCalledTimes(2)
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(3)
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(3)
   })
 
   it('re-queries a "no workspace" answer after 1 s', () => {
@@ -1033,5 +1036,23 @@ describe('EventStore appendAsync batch window (PAN-6439)', () => {
     expect(sequences.every((seq, i) => i === 0 || seq === sequences[i - 1]! + 1)).toBe(true)
     expect(received).toEqual(Array.from({ length: ASYNC_FLUSH_MAX_BATCH }, (_, i) => i))
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('reports the row id SQLite assigned after the highest row was purged', async () => {
+    const store = quietStore(makeDb())
+    store.append(event(1))
+    store.append({ type: 'activity.detailed', timestamp: ts(), payload: { id: 'gone' } } as any)
+    expect(store.purgeType('activity.detailed')).toBe(1)
+    const received: number[] = []
+    store.subscribe((e) => received.push(e.sequence))
+
+    const pending = store.appendAsync(event(3))
+    await vi.advanceTimersByTimeAsync(25)
+    const sequence = await pending
+
+    // AUTOINCREMENT never reuses 2, so MAX(sequence) + 1 would have said 2.
+    expect(sequence).toBe(3)
+    expect(received).toEqual([3])
+    expect(store.readFrom(2).map((e) => e.sequence)).toEqual([3])
   })
 })

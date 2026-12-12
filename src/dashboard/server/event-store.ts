@@ -299,13 +299,18 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   function stampWorkspaceId(event: Omit<DomainEvent, 'sequence'>): Omit<DomainEvent, 'sequence'> {
-    if (WORKSPACE_INVALIDATING_TYPES.has(event.type)) {
-      const payload = (event as Record<string, unknown>)['payload'];
-      const issueId = payload && typeof payload === 'object' ? (payload as Record<string, unknown>)['issueId'] : undefined;
+    if (!WORKSPACE_INVALIDATING_TYPES.has(event.type)) return withWorkspaceId(event, cachedResolveWorkspaceId);
+    const payload = (event as Record<string, unknown>)['payload'];
+    const issueId = payload && typeof payload === 'object' ? (payload as Record<string, unknown>)['issueId'] : undefined;
+    const invalidate = () => {
       if (typeof issueId === 'string') workspaceIdCache.delete(issueId);
       else workspaceIdCache.clear();
-    }
-    return withWorkspaceId(event, cachedResolveWorkspaceId);
+    };
+    invalidate();
+    const stamped = withWorkspaceId(event, cachedResolveWorkspaceId);
+    // The workspace row may change right after this event; never keep the answer read for it.
+    invalidate();
+    return stamped;
   }
   const emitter = new EventEmitter();
   // Allow many subscribers (one per WebSocket connection)
@@ -432,15 +437,15 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     const batch = writeQueue;
     writeQueue = [];
 
-    // Get current max sequence for in-memory numbering
-    const latestRow = latestSeqStmt.get();
-    let nextSeq = (latestRow?.seq ?? 0) + 1;
-
-    // Batch insert all events in a single transaction
+    // Batch insert all events in a single transaction. Each event takes the
+    // row id SQLite actually assigned: with AUTOINCREMENT, MAX(sequence) + 1
+    // is wrong once the highest row has been purged (PAN-6439 review).
+    const sequences: number[] = [];
     try {
       db.exec('BEGIN IMMEDIATE');
       for (const q of batch) {
         insertStmt.run([q.type, q.timestamp, q.payload]);
+        sequences.push(lastRowIdStmt.get()?.sequence ?? 0);
       }
       db.exec('COMMIT');
     } catch (err) {
@@ -460,17 +465,17 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     }
 
     // Emit events and resolve promises with sequence numbers
-    for (const q of batch) {
+    batch.forEach((q, index) => {
+      const sequence = sequences[index]!;
       const stored: StoredEvent = {
-        sequence: nextSeq,
+        sequence,
         type: q.type,
         timestamp: new Date(q.timestamp).toISOString(),
         payload: q.rawPayload,
       };
       emitter.emit('event', stored);
-      q.resolve(nextSeq);
-      nextSeq++;
-    }
+      q.resolve(sequence);
+    });
   }
 
   function append(event: Omit<DomainEvent, 'sequence'>): number {
