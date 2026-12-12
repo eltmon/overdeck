@@ -14,7 +14,7 @@ import { jsonResponse } from "../http-helpers.js";
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { EventStoreService } from '../services/domain-services.js';
-import { activityEntriesFromStoredEvents } from '../read-model.js';
+import { activityEntriesFromStoredEvents, ReadModelService } from '../read-model.js';
 
 import { getCloisterService } from '../../../lib/cloister/service.js';
 import { getBackendPanes } from '../services/backend-inventory.js';
@@ -239,22 +239,31 @@ const getActivityRoute = HttpRouter.add(
 
 // ─── Route: GET /api/activity/detailed ────────────────────────────────────────
 
+/** Oldest-first, same fields as the persisted-row response it replaces (PAN-6439). */
+export function detailedActivityResponse(entries: readonly unknown[]) {
+  return [...entries].reverse().map((raw) => {
+    const e = (raw ?? {}) as Record<string, unknown>;
+    return {
+      id: e['id'] as string,
+      timestamp: e['timestamp'] as string,
+      source: e['source'] as string,
+      level: e['level'] as string,
+      message: e['message'] as string,
+      details: (e['details'] as string | null | undefined) ?? null,
+      issueId: (e['issueId'] as string | null | undefined) ?? null,
+      triggeringEvent: (e['triggeringEvent'] as string | null | undefined) ?? null,
+    };
+  });
+}
+
+// PAN-6439: activity.detailed is emitOnly; the read model holds the last 200 (newest-first).
 const getActivityDetailedRoute = HttpRouter.add(
   'GET',
   '/api/activity/detailed',
   httpHandler(Effect.gen(function* () {
-    const eventStore = yield* EventStoreService;
-    const events = yield* eventStore.queryByType('activity.detailed', 200);
-    return jsonResponse(events.map((e) => ({
-      id: (e.payload as Record<string, unknown>)['id'] as string,
-      timestamp: e.timestamp,
-      source: (e.payload as Record<string, unknown>)['source'] as string,
-      level: (e.payload as Record<string, unknown>)['level'] as string,
-      message: (e.payload as Record<string, unknown>)['message'] as string,
-      details: (e.payload as Record<string, unknown>)['details'] as string | null,
-      issueId: (e.payload as Record<string, unknown>)['issueId'] as string | null,
-      triggeringEvent: (e.payload as Record<string, unknown>)['triggeringEvent'] as string | null,
-    })));
+    const readModel = yield* ReadModelService;
+    const entries = yield* readModel.getDetailedActivity;
+    return jsonResponse(detailedActivityResponse(entries));
   })),
 );
 
