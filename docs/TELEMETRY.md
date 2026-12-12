@@ -55,6 +55,11 @@ configuration:
   included) inside `os.tmpdir()`, `/tmp`, or `~/.overdeck/tmp` — the homes test
   harnesses and throwaway scripts create per run.
 
+Metadata invocations send nothing either. `pan --version`, `pan -V`,
+`pan --help`, `pan -h` and `pan help` load no telemetry code at all
+(PAN-6443): `src/cli/cli-run.ts` classifies them before the command runs and
+never imports `src/cli/telemetry.ts` for them.
+
 `detectTelemetryAutoExclusion()` (`src/lib/telemetry/environment.ts`) makes
 this decision from injectable inputs only, so it is unit-tested without
 touching the real filesystem or environment. The reason it returns —
@@ -509,7 +514,13 @@ No production feature is controlled by a PostHog flag yet.
   on first load.
 - Node product events, exception capture, and flag evaluation use
   `src/lib/telemetry/service.ts`; no other production module imports
-  `posthog-node` or sends directly to PostHog.
+  `posthog-node` or sends directly to PostHog, except
+  `src/lib/telemetry/detached-fetch.ts`, the SDK `fetch` that service passes to
+  the CLI's client (PAN-6443). Once a CLI command has finished, it writes each
+  SDK-built capture batch to `<OVERDECK_HOME>/telemetry-outbox/` (directory
+  0700, file 0600) and hands it to a detached child process that sends it, so
+  the command exits without waiting for PostHog. Before exit, and for every
+  other request, it uses the real `fetch`.
 - `src/lib/telemetry/mcp.ts` is the only MCP telemetry door: every surface
   and the `tools/call` handler record through it.
 - `src/lib/telemetry/posthog-read.ts` is the only PostHog read door (the
