@@ -4,17 +4,17 @@
     "created": "2026-12-12T03:08:52Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6436: SQLite performance: trigger-maintained cost_session_rollup, missing indexes, PRAGMAs, and main-thread offload",
-    "updated": "2026-12-12T03:23:23.981Z"
+    "updated": "2026-12-12T03:24:52.553Z"
   },
   "plan": {
     "id": "pan-6436",
     "title": "SQLite performance: trigger-maintained cost_session_rollup, missing indexes, PRAGMAs, and main-thread offload",
-    "status": "proposed",
+    "status": "running",
     "uid": "ebc07665-d812-4700-9828-4be6bf7ba266",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T03:08:52Z",
-    "updated": "2026-12-12T03:23:23.981Z",
+    "updated": "2026-12-12T03:24:52.553Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6436",
@@ -743,5 +743,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
