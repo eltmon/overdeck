@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6443",
   "created": "2026-12-12T08:53:28.016Z",
-  "updated": "2026-12-12T09:09:40.871Z",
+  "updated": "2026-12-12T09:09:50.476Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "detached-posthog-fetch.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T09:09:40.871Z"
+    },
+    "detached-send-retry-and-replay": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T09:09:50.476Z"
     }
   }
 }
