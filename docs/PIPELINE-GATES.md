@@ -1104,7 +1104,7 @@ dashboard's read path, and reports the same result as a GitHub check run
 where the App is installed. Failure feedback references the per-run file,
 so the evidence a later run cannot overwrite is what the agent reads.
 Per-run files older than 30 days are pruned by host-hygiene's scheduled
-sweep. No `verificationStatus` field is written anywhere — the artifact and
+sweep (the idle-stack reaper, at most once an hour since PAN-6441). No `verificationStatus` field is written anywhere — the artifact and
 the check run are the whole answer.
 
 ## Test-skip gate (PAN-3847, PAN-3906)
@@ -2694,6 +2694,13 @@ One piece of stored pipeline state came back, and it is not a status.
   issue's containers, not a pipeline step: `lastPipelineEntry` without a
   prefix, `lastPipelineStep`, and the Flywheel board's journal tail skip them,
   so a reclaim never hides the pipeline step before it.
+- **Cached reads (PAN-6441).** `tryReadPipelineJournal` keeps each parsed
+  journal in memory (at most 512 paths) and serves it while the file's mtime,
+  size and inode are unchanged, so an append by any process is read fresh;
+  `appendPipelineEntry` also drops its own path. Every read returns a fresh
+  array. `lastPipelineEntry` answers a large (over 16 KB) uncached journal
+  from its last 8 KB when the match is there, and otherwise reads the whole
+  file.
 
 **Entry types and who writes them**
 
@@ -3009,7 +3016,23 @@ status: it settles an issue agent's `state.json` once the liveness oracle
 confirms its harness gone. Every
 action line a routine returns is written to `~/.overdeck/logs/deacon.log`
 with a `[deacon-lite]` prefix (PAN-5354), so a confirmed death or a recovery
-leaves a trace:
+leaves a trace.
+
+**Shared reads per tick (PAN-6441).** Each tick builds one
+`DeaconTickContext` (`src/lib/cloister/deacon-tick-context.ts`) and hands it,
+or seams built from it, to the routines. The workspace list is read once per
+tick. The agent states and the live inventory are read once, then again after
+each routine that may write agent state or start agents
+(`resumeCrashedWorkAgents`, `settleDeadAgentStates`, `recoverStalledReviews`,
+`recoverUndispatchedReviews`), so no routine acts on a view older than an
+action the patrol itself took. An in-process spawn or kill also drops the
+shared inventory. Every routine called without a tick (tests, `pan` verbs)
+reads as before.
+
+The host-hygiene timers (`startHygieneScheduler` in
+`src/lib/cloister/hygiene-scheduler.ts`, outside the patrol) each run under
+`singleFlight`: a tick that fires while that routine's previous pass is still
+running is skipped and logged, never stacked.
 
 1. `checkStuckWorkAgents` — one nudge per hour to an idle work agent with
    unpushed commits.
