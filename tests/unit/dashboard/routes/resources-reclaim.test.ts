@@ -142,6 +142,19 @@ describe('loadClosedIssueIds is cache-first (PAN-6438)', () => {
     expect(derivedDoors.loadIssueStatesForIssues).toHaveBeenCalledTimes(2);
   });
 
+  it('an id the batch answer leaves out is not cached, so the next call asks for it again', async () => {
+    derivedStates.set('PAN-5', { issueId: 'PAN-5', state: 'closed' });
+    // The project's read failed: the batch resolves without PAN-5.
+    derivedDoors.loadIssueStatesForIssues.mockResolvedValueOnce(new Map());
+
+    const partial = await loadClosedIssueIds(['PAN-5']);
+    const retried = await loadClosedIssueIds(['PAN-5']);
+
+    expect([...partial]).toEqual([]);
+    expect([...retried]).toEqual(['PAN-5']);
+    expect(derivedDoors.loadIssueStatesForIssues).toHaveBeenCalledTimes(2);
+  });
+
   it('deleteResourceVenvEffect still calls getDerivedIssueState for its issue', async () => {
     // The cache says merged; the delete must still ask the authoritative door.
     issueServiceDerived.set('PAN-1', { issueId: 'PAN-1', state: 'merged' });

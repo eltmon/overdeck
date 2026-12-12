@@ -133,7 +133,8 @@ function loadForecastStore(): ForecastStore {
       const parsed = JSON.parse(readFileSync(file, 'utf8')) as Partial<ForecastStore>;
       store = { peaks: parsed.peaks ?? {} };
     } catch {
-      store = { peaks: {} };
+      // An unreadable or corrupt file is not cached: the next forecast reads it again.
+      return { peaks: {} };
     }
   }
   cachedForecastStore = { file, store };

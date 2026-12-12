@@ -64,6 +64,26 @@ describe('capacity forecast resources payload', () => {
     expect(third.stacks[0]).toMatchObject({ stackId: 'PAN-2', predictedRamBytes: 4 * 1024 ** 3, source: 'last-run-peak' });
   });
 
+  it('does not cache an unreadable peaks file: the next forecast reads it again (PAN-6438)', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'forecast-test-')), 'peaks.json');
+    writeFileSync(file, '{ not json');
+    setForecastStateFileForTests(file);
+    const first = buildCapacityForecast([stack('PAN-1', { status: 'stopped' })], { hostVitals: hostVitals() });
+    expect(first.stacks[0]?.source).not.toBe('last-run-peak');
+
+    writeFileSync(file, JSON.stringify({
+      peaks: {
+        'PAN-1': {
+          stackId: 'PAN-1', issueId: 'PAN-1', composeProject: 'feature-pan-1',
+          peakRamBytes: 2 * 1024 ** 3, peakCpuPercent: 10, updatedAt: '2026-12-01T00:00:00.000Z',
+        },
+      },
+    }));
+    const second = buildCapacityForecast([stack('PAN-1', { status: 'stopped' })], { hostVitals: hostVitals() });
+
+    expect(second.stacks[0]).toMatchObject({ predictedRamBytes: 2 * 1024 ** 3, source: 'last-run-peak' });
+  });
+
   it('reads the new file after setForecastStateFileForTests points somewhere else (PAN-6438)', () => {
     useTempForecastStore();
     persistStackForecastPeak(stack('PAN-1', { status: 'stopped', memoryBytes: 3 * 1024 ** 3 }));

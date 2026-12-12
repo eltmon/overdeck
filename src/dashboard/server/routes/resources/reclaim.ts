@@ -232,6 +232,8 @@ export async function loadClosedIssueIds(issueIds: Iterable<string>): Promise<Re
     const states = await loadIssueStatesForIssues(missing);
     const expiresAt = Date.now() + CLOSED_ISSUE_CACHE_TTL_MS;
     for (const id of missing) {
+      // An id the batch left out (its project's read failed, or no project) is retried next call.
+      if (!states.has(id)) continue;
       const state = states.get(id)?.state;
       const isClosed = state === 'merged' || state === 'closed';
       closedIssueCache.set(id, { closed: isClosed, expiresAt });
