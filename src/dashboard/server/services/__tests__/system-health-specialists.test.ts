@@ -3,8 +3,7 @@
  *
  * `specialistLifecycles` answers synchronously from the last completed
  * background read, starts at most one refresh at a time, and reads through
- * the git-free batch door for live specialist panes only. The slow-collection
- * phase log is tested in system-health-phases.test.ts.
+ * the git-free batch door for live specialist panes only.
  */
 import type { BackendPane, DerivedIssueState } from '@overdeck/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,7 +22,7 @@ vi.mock('../derived-issue-state.js', async (importOriginal) => {
 import {
   _resetSpecialistLifecycleCacheForTests,
   specialistLifecycles,
-} from '../system-health-service.js';
+} from '../system-health-specialists.js';
 
 type Loader = NonNullable<Parameters<typeof specialistLifecycles>[1]>;
 
