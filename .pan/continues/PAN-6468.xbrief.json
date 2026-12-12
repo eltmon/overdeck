@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6468",
   "created": "2026-12-12T21:13:23.174Z",
-  "updated": "2026-12-12T22:44:57.137Z",
+  "updated": "2026-12-12T22:45:06.181Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -232,6 +232,11 @@
     "composer-chip-detail.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T22:44:57.137Z"
+    },
+    "picker-keeps-antigravity-selection": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6468",
+      "claimedAt": "2026-12-12T22:45:06.180Z"
     }
   }
 }
