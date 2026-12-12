@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6438",
   "created": "2026-12-12T12:26:53.294Z",
-  "updated": "2026-12-12T12:52:55.982Z",
+  "updated": "2026-12-12T12:53:01.629Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -168,6 +168,11 @@
     "disk-du-throttle.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T12:52:55.982Z"
+    },
+    "disk-viewer-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:53:01.629Z"
     }
   }
 }
