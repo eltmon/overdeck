@@ -130,6 +130,20 @@ describe('merged Docker cleanup worker', () => {
     expect(getMergedDockerCleanupStateForTests('PAN-5559')).toBeNull();
   });
 
+  it('preserveIssueIds keeps a queued entry (PAN-6442)', async () => {
+    mocks.teardownWorkspaceDockerByName.mockResolvedValue({
+      networkRemoved: false,
+      steps: ['Network still present'],
+    });
+
+    enqueueMergedDockerCleanup('PAN-5559');
+    await waitForMergedDockerCleanupIdleForTests();
+    expect(getMergedDockerCleanupStateForTests('PAN-5559')).not.toBeNull();
+
+    expect(reconcileMergedDockerCleanupQueue([], [' pan-5559 '])).toEqual([]);
+    expect(getMergedDockerCleanupStateForTests('PAN-5559')).not.toBeNull();
+  });
+
   it('cancels a reopened issue before a later worker wake-up', async () => {
     mocks.teardownWorkspaceDockerByName
       .mockResolvedValueOnce({ networkRemoved: false, steps: ['Network still present'] })

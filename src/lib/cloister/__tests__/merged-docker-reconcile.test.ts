@@ -24,6 +24,7 @@ vi.mock('../merged-docker-cleanup-worker.js', () => ({
   reconcileMergedDockerCleanupQueue: mocks.reconcileMergedDockerCleanupQueue,
 }));
 
+import { currentGitHubCaller } from '../../github-quota/caller-context.js';
 import { reconcileMergedIssueDocker } from '../merged-docker-reconcile.js';
 
 function dockerNetworks(stdout: string | Error) {
@@ -55,7 +56,7 @@ describe('reconcileMergedIssueDocker', () => {
       'Queued merged-issue Docker cleanup for PAN-5559',
     ]);
     expect(mocks.getPrFacts).toHaveBeenCalledWith('PAN-5559');
-    expect(mocks.reconcileMergedDockerCleanupQueue).toHaveBeenCalledWith(['PAN-5559']);
+    expect(mocks.reconcileMergedDockerCleanupQueue).toHaveBeenCalledWith(['PAN-5559'], []);
   });
 
   it('ignores a leaked devnet whose PR the forge does not call merged', async () => {
@@ -63,7 +64,7 @@ describe('reconcileMergedIssueDocker', () => {
     mocks.getPrFacts.mockResolvedValue({ merged: false });
 
     await expect(reconcileMergedIssueDocker()).resolves.toEqual([]);
-    expect(mocks.reconcileMergedDockerCleanupQueue).toHaveBeenCalledWith([]);
+    expect(mocks.reconcileMergedDockerCleanupQueue).toHaveBeenCalledWith([], []);
   });
 
   it('preserves the queue when Docker network discovery is unavailable', async () => {
@@ -81,5 +82,47 @@ describe('reconcileMergedIssueDocker', () => {
 
     expect(actions[0]).toContain('Failed to resolve merged-issue Docker cleanup status');
     expect(mocks.reconcileMergedDockerCleanupQueue).not.toHaveBeenCalled();
+  });
+
+  it('at most 4 getPrFacts reads run at once', async () => {
+    dockerNetworks(Array.from({ length: 10 }, (_, i) => `overdeck-feature-pan-${i + 1}_devnet`).join('\n'));
+    let inFlight = 0;
+    let maxInFlight = 0;
+    mocks.getPrFacts.mockImplementation(async () => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setImmediate(resolve));
+      inFlight--;
+      return { merged: false };
+    });
+
+    await reconcileMergedIssueDocker();
+
+    expect(mocks.getPrFacts).toHaveBeenCalledTimes(10);
+    expect(maxInFlight).toBe(4);
+  });
+
+  it('reads run under the close-out caller', async () => {
+    dockerNetworks('overdeck-feature-pan-5559_devnet\n');
+    const callers: unknown[] = [];
+    mocks.getPrFacts.mockImplementation(async () => {
+      callers.push(currentGitHubCaller());
+      return { merged: false };
+    });
+
+    await reconcileMergedIssueDocker();
+
+    expect(callers).toEqual(['close-out']);
+  });
+
+  it('an issue whose read errored keeps its queued cleanup', async () => {
+    dockerNetworks('overdeck-feature-pan-1_devnet\noverdeck-feature-pan-2_devnet\n');
+    mocks.getPrFacts.mockImplementation(async (issueId: string) => (
+      issueId === 'PAN-1' ? { merged: false, error: 'gh pr list failed' } : { merged: true }
+    ));
+
+    await reconcileMergedIssueDocker();
+
+    expect(mocks.reconcileMergedDockerCleanupQueue).toHaveBeenCalledWith(['PAN-2'], ['PAN-1']);
   });
 });

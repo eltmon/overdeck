@@ -10,10 +10,15 @@
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { createPromiseConcurrencyLimiter } from '../concurrency.js';
+import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { getPrFacts } from './pr-facts.js';
 import { reconcileMergedDockerCleanupQueue } from './merged-docker-cleanup-worker.js';
 
 const execAsync = promisify(exec);
+
+/** PAN-6442: forge reads in flight at once during one reconcile pass. */
+const MERGED_DOCKER_CONCURRENCY = 4;
 
 /**
  * Issue ids with a leftover `*-feature-<issue>_devnet` bridge network, or
@@ -42,12 +47,15 @@ export async function reconcileMergedIssueDocker(): Promise<string[]> {
   if (!devnetIssueIds) return [];
 
   let mergedIssueIds: string[];
+  let unreadIssueIds: string[];
   try {
-    const merged = await Promise.all(devnetIssueIds.map(async (issueId) => ({
-      issueId,
-      merged: (await getPrFacts(issueId)).merged,
-    })));
-    mergedIssueIds = merged.filter((entry) => entry.merged).map((entry) => entry.issueId);
+    // PAN-6442: bounded, and metered as close-out (deferrable under the quota pause gate).
+    const limit = createPromiseConcurrencyLimiter(MERGED_DOCKER_CONCURRENCY);
+    const read = await withGitHubCaller('close-out', () => Promise.all(devnetIssueIds.map((issueId) =>
+      limit(async () => ({ issueId, facts: await getPrFacts(issueId) })))));
+    mergedIssueIds = read.filter((entry) => entry.facts.merged).map((entry) => entry.issueId);
+    // A failed read is not evidence the issue is unmerged: keep its queued cleanup.
+    unreadIssueIds = read.filter((entry) => entry.facts.error).map((entry) => entry.issueId);
   } catch (error) {
     // An unreadable forge is not evidence that nothing merged: leave the queue
     // exactly as it is rather than pruning live entries out of it.
@@ -55,7 +63,7 @@ export async function reconcileMergedIssueDocker(): Promise<string[]> {
   }
 
   try {
-    return reconcileMergedDockerCleanupQueue(mergedIssueIds);
+    return reconcileMergedDockerCleanupQueue(mergedIssueIds, unreadIssueIds);
   } catch (error) {
     return [`Failed to reconcile merged-issue Docker cleanup queue: ${error}`];
   }
