@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6467",
   "created": "2026-12-12T21:39:49.575Z",
-  "updated": "2026-12-12T21:45:14.932Z",
+  "updated": "2026-12-12T21:45:23.885Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "watcher-before-subagent-listing.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T21:45:14.931Z"
+    },
+    "ws-rpc-subscribe-log": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6467",
+      "claimedAt": "2026-12-12T21:45:23.884Z"
     }
   }
 }
