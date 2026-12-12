@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6445",
   "created": "2026-12-12T15:01:33.707Z",
-  "updated": "2026-12-12T15:26:37.544Z",
+  "updated": "2026-12-12T15:26:43.011Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,11 @@
     "chat-markdown-compiler-skip.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T15:26:37.543Z"
+    },
+    "transcript-pr-name-context": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:26:43.011Z"
     }
   }
 }
