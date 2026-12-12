@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5685",
   "created": "2026-12-12T21:22:56.899Z",
-  "updated": "2026-12-12T21:34:56.276Z",
+  "updated": "2026-12-12T21:35:09.870Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "tree-helper.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T21:34:56.275Z"
+    },
+    "command-deck-tree": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5685",
+      "claimedAt": "2026-12-12T21:35:09.870Z"
     }
   }
 }
