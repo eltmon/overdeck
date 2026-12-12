@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6438",
   "created": "2026-12-12T12:26:53.294Z",
-  "updated": "2026-12-12T12:33:29.705Z",
+  "updated": "2026-12-12T12:33:38.797Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "snapshot-viewer-cadence.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T12:33:29.705Z"
+    },
+    "snapshot-get-refreshes-stale": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:33:38.797Z"
     }
   }
 }
