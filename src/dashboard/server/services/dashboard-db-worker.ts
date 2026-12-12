@@ -2,6 +2,7 @@ import { getCostsByIssueSnapshot } from './dashboard-cost-snapshot.js';
 import { getAgentCostStats } from '../../../lib/overdeck/cost-sync.js';
 import { reclassifyUnknownCostEvents } from '../../../lib/costs/attribution.js';
 import {
+  closeChunkSearchHandles,
   filterLiveConversationSessionsJob,
   getConversationSearchStatsJob,
   indexConversationFileJob,
@@ -15,6 +16,7 @@ import {
 import { parseMuseConversationMessages } from './muse-conversation-parser.js';
 import { parsePrimeAgentConversationMessages } from './prime-agent-conversation-parser.js';
 import { parentPort } from 'node:worker_threads';
+import { closeOverdeckDatabase } from '../../../lib/overdeck/infra.js';
 import {
   aggregateDiscoveredSessionCost,
   aggregateDiscoveredSessionCostBy,
@@ -98,6 +100,10 @@ interface DashboardDbRequest {
   id: string;
   operation: DashboardDbOperation;
   payload: unknown;
+}
+
+interface DashboardDbControl {
+  control: 'shutdown';
 }
 
 interface DashboardDbAck {
@@ -259,7 +265,17 @@ function drainQueue(): void {
   }
 }
 
-parentPort?.on('message', (message: DashboardDbRequest | DashboardDbAck) => {
+parentPort?.on('message', (message: DashboardDbRequest | DashboardDbAck | DashboardDbControl) => {
+  if ('control' in message) {
+    // PAN-6437: idle reap. Exit only when nothing is queued or running; the main
+    // thread terminates a worker that does not exit within 2 s.
+    if (message.control === 'shutdown' && activeJobs === 0 && queue.length === 0) {
+      try { closeChunkSearchHandles(); } catch { /* best effort */ }
+      try { closeOverdeckDatabase(); } catch { /* best effort */ }
+      process.exit(0);
+    }
+    return;
+  }
   if ('ack' in message) {
     const resolve = progressAcks.get(`${message.id}:${message.ack}`);
     progressAcks.delete(`${message.id}:${message.ack}`);
