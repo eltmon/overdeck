@@ -1,0 +1,1269 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T01:05:54Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6434: Antigravity harness: Google sign-in mode so agents run on the Google AI plan quota",
+    "updated": "2026-12-12T01:21:54.628Z"
+  },
+  "plan": {
+    "id": "pan-6434",
+    "title": "Antigravity harness: Google sign-in mode so agents run on the Google AI plan quota",
+    "status": "proposed",
+    "uid": "9d36042a-252c-4684-bde1-b59e4bcd6664",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-12T01:05:54Z",
+    "updated": "2026-12-12T01:21:54.628Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6434",
+        "label": "PAN-6434",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6434.md",
+        "label": "PRD",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5587.md",
+        "label": "PAN-5587 PRD (decisions D3, D4, D12, D13 superseded; D6 kept)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "antigravity",
+      "auth",
+      "harness",
+      "plan-usage",
+      "cost",
+      "settings"
+    ],
+    "metadata": {
+      "sizeJustification": "The issue has one acceptance list that spans launch on Google sign-in, auth precedence, pan doctor, the Usage sidebar pools, the credential-isolation test and docs; every slice consumes the resolved auth method from one foundation item (auth-core). Splitting into sibling issues would leave PAN-6434's own acceptance unmet. The work is decomposed into 16 small vertical items with real dependency edges, most of which run in parallel after auth-core.",
+      "prd": ".pan/drafts/PAN-6434.md",
+      "canonicalFilename": "2026-12-12-PAN-6434-antigravity-harness-google-sign-in-mode-so-agents-run-on-the-google-ai-plan-quota.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Every antigravity turn is billed per token to the Google API key because PAN-5587 refused agy's Google sign-in on an older clause 6 of the Antigravity terms. The live clause 6 permits wrapping the unmodified harness over ACP, so Overdeck can run agy on the operator's Google AI plan quota if it keeps three rules: R1 never read, copy or forward agy's sign-in; R2 agy keeps its own agent loop; R3 one operator's sign-in is never used for another person's agents.",
+      "Proposal": "Add a third auth method google-sign-in (ACP id oauth-personal) chosen by an explicit setting models.providers.google.antigravity_auth (google-sign-in | api-key | agent-platform) or, when unset, automatically: sign-in when `agy login --status` exits 0, then the API key, then Agent Platform. Keep the isolated --gemini-dir (probed: agy keeps the sign-in in the OS keyring, and isolated-dir authenticate with oauth-personal succeeds). Cache the status check for 60 s. Let key-less antigravity launches through recovery and resume. pan doctor, readiness and the picker report the method. Settings -> Google gets a method selector and Sign in with Google (agy login in a sign-in terminal) / Sign out (agy logout). The plan-usage collector runs `agy usage --json` in sign-in mode and shows the Gemini pool as 5-hour/weekly windows and the Claude-and-GPT pool as two pool windows. Sign-in turns are stamped at turn time with plan account key antigravity:native. Machine-link work doors refuse antigravity launches that would run on this machine's sign-in (409 antigravity-sign-in-local-only). Remove the old refusal everywhere and document the new rules.",
+      "NonGoals": "- Offering Claude or GPT models through the antigravity harness, even though agy lists them in sign-in mode\n- Running agy acp against the operator's normal agy data directory (the issue's isolation fallback)\n- Copying, syncing or refreshing agy's sign-in into containers, remote VMs, Fly machines or other linked machines\n- Gating messages (tell scope) sent over a machine link to an antigravity conversation that is already running\n- Automatic fallback from an exhausted plan pool to the Gemini API key\n- Showing or storing the signed-in Google email anywhere in Overdeck\n- Changing canUseHarness or the harness ToS gate in src/lib/harness-policy.ts\n- Passing --login to agy acp or selecting oauth-business or terminal-login\n- Signing out of agy, signing in, or changing antigravity_auth on a live operator dashboard during review, test or UAT; component and route tests cover those actions with mocks"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The auth setting lives at models.providers.google.antigravity_auth with values google-sign-in | api-key | agent-platform; unset means automatic.",
+        "rationale": "The issue suggests this key and its acceptance names `antigravity_auth: api-key`. Reusing the existing `auth: subscription` field would change getProviderAuthMode/canUseHarness for every Google harness and cannot hold three values."
+      },
+      {
+        "summary": "Sign-in mode keeps the isolated --gemini-dir; the issue's fallback to the operator's normal agy data directory is not implemented.",
+        "rationale": "Probed on agy 1.5.29: `agy acp --gemini-dir <empty dir>` + authenticate oauth-personal succeeded and opened nothing under ~/.gemini; agy keeps the sign-in in the OS keyring via the session bus."
+      },
+      {
+        "summary": "An explicit antigravity_auth value never falls back to another method; a missing credential fails the launch with a message naming the setting.",
+        "rationale": "Overdeck's no-silent-fallback rule: an operator's explicit choice must fail loudly rather than bill a different account."
+      },
+      {
+        "summary": "`agy login --status` results are cached in-process for 60 s (both outcomes); the Settings status route always checks fresh.",
+        "rationale": "The command takes 0.5-2 s and calls Google; readAntigravityAuthStatus runs on every model-catalog request."
+      },
+      {
+        "summary": "R3 is enforced by refusing antigravity launches at the three /api/machines/work/* doors (409 antigravity-sign-in-local-only) when this machine resolves to google-sign-in.",
+        "rationale": "Overdeck has no verified same-owner fact on machine links; a door check runs before launch so it has no race with the ACP host, and setting antigravity_auth: api-key re-enables linked work."
+      },
+      {
+        "summary": "Usage windows: Gemini pool as kinds session/weekly (ids session, weekly); Claude-and-GPT pool as two kind 'pool' windows (ids pool:claude-gpt-5h, pool:claude-gpt-weekly).",
+        "rationale": "The antigravity harness runs only Gemini models, so the Gemini pool is the one LimitsReadout/usageTemplate should pick; windowName prints '5h' for every session window, so the second pool needs pool-kind labels."
+      },
+      {
+        "summary": "Sign-in turns are priced at Gemini list price and stamped with new plan account key antigravity:native at turn time by the ACP host; API-key and Agent Platform turns get 'api'.",
+        "rationale": "The issue asks for Claude Code subscription handling, which is plan-account classification in the usage rollups; the collector runs later and cannot know which credential served a turn."
+      },
+      {
+        "summary": "No automatic fallback to the API key when a plan pool is exhausted.",
+        "rationale": "Silent switching to per-token billing is a money decision the operator makes with antigravity_auth: api-key."
+      },
+      {
+        "summary": "The dashboard status route reports signed-in state and the method only, never the Google email.",
+        "rationale": "The issue says status comes from `agy login --status` only; the plan-usage snapshot already avoids emails (D-16), and showing it adds no needed function."
+      },
+      {
+        "summary": "getProviderEnvForModel returns {} for harness antigravity, and resume-on-message passes the agent's harness.",
+        "rationale": "Recovery and resume call the Google API-key gate for every harness; a signed-in, key-less operator would otherwise fail there although fresh spawns already skip it."
+      },
+      {
+        "summary": "Scope stays one issue with plan.metadata.sizeJustification.",
+        "rationale": "The issue's single acceptance list spans all slices and every slice depends on the auth-core foundation, as PAN-5587 D17 did for the original harness."
+      },
+      {
+        "summary": "R3 covers six linked-machine launch paths: work doors conversations, workers, issues/:id/start and lanes, plus forwarded switch-model and resume with a machine credential; the guard fails closed when harness resolution throws on a sign-in machine.",
+        "rationale": "Machine credentials carry the operate scope, which reaches switch-model and resume, and the lanes door launches agents; a guard that duplicates launch-path resolution must not fail open."
+      },
+      {
+        "summary": "Sign-in mode needs the Google provider turned on (no API key); docs and the Settings panel say so instead of changing provider enablement.",
+        "rationale": "A disabled Google provider makes role resolution substitute an Anthropic model (model-fallback.ts), and the Settings toggle already enables Google without a key."
+      }
+    ],
+    "items": [
+      {
+        "id": "config-setting",
+        "title": "Parse and preserve models.providers.google.antigravity_auth",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/schema.ts",
+            "src/lib/config-yaml/merge.ts",
+            "src/lib/settings-api.ts",
+            "src/lib/config-yaml/__tests__/merge.test.ts",
+            "src/lib/__tests__/settings-api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/merge.test.ts src/lib/__tests__/settings-api.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "merge.test.ts and settings-api.test.ts pass including the new antigravity_auth cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In schema.ts export `type AntigravityAuthSetting = 'google-sign-in' | 'api-key' | 'agent-platform'`, add `antigravity_auth?: AntigravityAuthSetting` to ProviderConfig and `antigravityAuth?: AntigravityAuthSetting` to NormalizedConfig (schema.ts must stay <= 1114 lines). In merge.ts's Google block read `providers.google.antigravity_auth` whenever providers.google is an object, regardless of `enabled`; any other value throws 'config.yaml: models.providers.google.antigravity_auth must be google-sign-in, api-key or agent-platform'. In settings-api.ts providerConfigForSave (line ~827), for provider 'google' carry `antigravity_auth: currentConfig.antigravityAuth` and return an object (not a boolean) while it is set, because line ~745 replaces the whole models.providers map on every Settings save."
+        },
+        "items": [
+          {
+            "id": "config-setting.ac1",
+            "title": "Given config.yaml with models.providers.google.antigravity_auth: api-key, when the config loads, then NormalizedConfig.antigravityAuth equals 'api-key' (also when google.enabled is false)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-setting.ac2",
+            "title": "Given antigravity_auth: oauth, when the config loads, then loading throws the message naming google-sign-in, api-key and agent-platform",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-setting.ac3",
+            "title": "Given a current config with antigravityAuth 'google-sign-in', when a Settings save writes config.yaml, then the written models.providers.google block persists antigravity_auth: google-sign-in and its enabled value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "auth-core",
+        "title": "Add the google-sign-in method, the setting-aware resolution order and the cached agy status check",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6434",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "acp-sign-in",
+            "doctor-report",
+            "readiness-report",
+            "link-door-guard",
+            "usage-collector",
+            "cost-plan-account",
+            "settings-routes",
+            "credential-isolation-test"
+          ],
+          "files_scope": [
+            "src/lib/antigravity-auth.ts",
+            "tests/unit/lib/antigravity-auth.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/antigravity-auth.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "antigravity-auth.test.ts passes with the new resolution-order and cache cases",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-10",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "It edits only src/lib/antigravity-auth.ts and its own test; dependents wait on it through blocks edges, and doctor-report touches the same file only after it completes."
+        },
+        "narrative": {
+          "Action": "PRD WI-2. AntigravityAuthMethod becomes 'google-sign-in' | 'gemini-api-key' | 'agent-platform'; keep the ANTIGRAVITY_OAUTH_NOT_OFFERED export (doctor-report deletes it with its last importer so every commit typechecks) but stop appending it to ANTIGRAVITY_AUTH_REQUIRED; set ANTIGRAVITY_AUTH_REQUIRED and add ANTIGRAVITY_SIGN_IN_REQUIRED, ANTIGRAVITY_API_KEY_REQUIRED, ANTIGRAVITY_AGENT_PLATFORM_REQUIRED with the exact PRD texts. Add `checkAgySignIn({ binaryPath?, fresh? })`: resolve agy via resolveHarnessBinary('antigravity') unless binaryPath is given, run async execFile(bin, ['login','--status'], timeout 10 s), true only on exit 0, cache 60 s per binary path with a shared in-flight promise; export invalidateAgySignInCache and resetAgySignInCacheForTests. Deps gain loadSetting, checkSignIn, binaryPath. Resolution order per PRD D3: explicit google-sign-in/api-key/agent-platform use only that method and throw the matching message; unset tries sign-in, then the literal API key, then Agent Platform, then ANTIGRAVITY_AUTH_REQUIRED. The sign-in credential is { method: 'google-sign-in', env: {}, source: 'google-sign-in' }. Rewrite the module header with the three methods, the order and rules R1-R3. Never execSync; cache tests use vi.useFakeTimers()."
+        },
+        "items": [
+          {
+            "id": "auth-core.ac1",
+            "title": "Given the setting is unset, agy login --status exits 0 and a Google API key exists, when resolveAntigravityCredential runs, then it returns method google-sign-in with an empty env",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auth-core.ac2",
+            "title": "Given antigravity_auth is api-key and a key exists, when resolveAntigravityCredential runs, then it returns gemini-api-key and the checkSignIn dependency is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auth-core.ac3",
+            "title": "Given antigravity_auth is google-sign-in and agy login --status exits 1, when resolveAntigravityCredential runs, then it rejects with ANTIGRAVITY_SIGN_IN_REQUIRED and does not fall back to the API key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auth-core.ac4",
+            "title": "Given checkAgySignIn ran once, when it is called again within 60 s (fake timers) it returns the cached value without running execFile, and after advancing 60_001 ms or with fresh: true it runs execFile again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auth-core.ac5",
+            "title": "Given agy is missing, times out or exits non-zero, when checkAgySignIn runs, then it returns false and the unset order falls back to the API key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "acp-sign-in",
+        "title": "Authenticate sign-in launches with ACP method oauth-personal",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/acp/antigravity.ts",
+            "src/lib/acp/providers.ts",
+            "src/lib/acp/host.ts",
+            "src/lib/acp/__tests__/antigravity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/acp/__tests__/antigravity.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "antigravity.test.ts passes with the oauth-personal mapping cases and without the old 'never OAuth' cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-10",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In acp/antigravity.ts map methods to ACP ids ('google-sign-in' -> 'oauth-personal', the other two to themselves) in resolveAntigravityAuthMethodId and throw when the id is not advertised; replace the 'Never inspects or returns an OAuth method id' comment and update the buildAntigravityAcpSpawnInput comment per the PRD. In providers.ts change resolveCredential to `(input: { binaryPath?: string }) => Promise<AntigravityCredential>` and pass binaryPath to resolveAntigravityCredential. In host.ts main() call `support.resolveCredential({ binaryPath: args.binaryPath })`. Never pass --login; host.ts stays <= 1000 lines. Implementation checkpoint IC-2 (PRD D21): run one real Antigravity turn through Overdeck's ACP runtime with the protocol recorder (src/lib/protocol-capture/record.ts, docs/PROTOCOL-REPLAY-TESTS.md) in a throwaway OVERDECK_HOME whose config.yaml sets models.providers.google { enabled: true, antigravity_auth: google-sign-in } with no API key, and paste the outcome into the PR description. Fallback: if agy is not signed in where you run, write 'Google sign-in mode not verified live' in the PR and tell docs-update."
+        },
+        "items": [
+          {
+            "id": "acp-sign-in.ac1",
+            "title": "Given initialize advertises oauth-personal, when resolveAntigravityAuthMethodId runs for google-sign-in, then it returns 'oauth-personal'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acp-sign-in.ac2",
+            "title": "Given initialize does not advertise oauth-personal, when resolveAntigravityAuthMethodId runs for google-sign-in, then it throws an error containing ANTIGRAVITY_AUTH_REQUIRED",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acp-sign-in.ac3",
+            "title": "Given a google-sign-in credential, when buildAntigravityAcpSpawnInput runs, then args equal ['acp','--gemini-dir',<OVERDECK_HOME>/antigravity] and env contains no GEMINI_API_KEY or GOOGLE_API_KEY",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acp-sign-in.ac4",
+            "title": "The PR description records the IC-2 outcome: either a real sign-in turn that completed through the protocol recorder with no Google API key configured, or the statement 'Google sign-in mode not verified live'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "provider-env-shortcircuit",
+        "title": "Let key-less antigravity agents pass recovery and resume-on-message",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/provider-env.ts",
+            "src/lib/agents/messaging.ts",
+            "tests/unit/lib/agents/provider-env-antigravity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/agents/provider-env-antigravity.test.ts tests/unit/lib/agents/message-agent.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "provider-env-antigravity.test.ts and message-agent.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In getProviderEnvForModel (src/lib/agents/provider-env.ts line ~28), right after the meta+muse short-circuit, add `if (harness === 'antigravity') return {};` with a comment that agy owns its credential and the ACP host resolves it. In messaging.ts (line ~451) pass `agentState.harness ?? undefined` as the second argument of getProviderEnvForModel. New test file covers both harness outcomes with a mocked config that has no Google key."
+        },
+        "items": [
+          {
+            "id": "provider-env-shortcircuit.ac1",
+            "title": "Given no Google API key in config, when getProviderEnvForModel('gemini-4-argon', 'antigravity') runs, then it resolves to an empty object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provider-env-shortcircuit.ac2",
+            "title": "Given no Google API key in config, when getProviderEnvForModel('gemini-4-argon', 'pi') runs, then it still rejects with 'Google API key not configured'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-report",
+        "title": "pan doctor reports the Antigravity method in use without the old refusal text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-antigravity.ts",
+            "tests/unit/cli/doctor-antigravity.test.ts",
+            "src/lib/antigravity-auth.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/doctor-antigravity.test.ts",
+            "npm run typecheck",
+            "test -z \"$(git grep -n ANTIGRAVITY_OAUTH_NOT_OFFERED -- . ':!.pan')\""
+          ],
+          "expected_outputs": [
+            "doctor-antigravity.test.ts passes",
+            "typecheck completes without errors",
+            "the git grep for ANTIGRAVITY_OAUTH_NOT_OFFERED outside .pan/ prints nothing and the test exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Remove every use of ANTIGRAVITY_OAUTH_NOT_OFFERED from doctor-antigravity.ts and its header sentence. Not installed: warn 'Not installed (optional ACP harness)', fix `Install: ${agy.install.linux}, then sign in with agy login or set a Gemini API key.`. Not ready: warn 'No Google sign-in, API key or Agent Platform credentials', fix ANTIGRAVITY_AUTH_REQUIRED. Ready: ok `${version}, auth ${status.method}`. Update the three tests to the new texts. Then delete the ANTIGRAVITY_OAUTH_NOT_OFFERED export from src/lib/antigravity-auth.ts (its last importers are this file and its test)."
+        },
+        "items": [
+          {
+            "id": "doctor-report.ac1",
+            "title": "Given a stub status { ready: true, method: 'google-sign-in' } and agy 1.5.29, when checkAntigravity runs, then the result is ok with message '1.5.29, auth google-sign-in'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-report.ac2",
+            "title": "Given each of the three outcomes (missing, not ready, ready), when checkAntigravity runs, then no returned message or fix contains 'clause 6'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-report.ac3",
+            "title": "After this item, `git grep -n ANTIGRAVITY_OAUTH_NOT_OFFERED -- . ':!.pan'` returns no match and npm run typecheck passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "readiness-report",
+        "title": "Coding-agent readiness names the Antigravity method and offers agy login",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/coding-agent-readiness.ts",
+            "src/lib/settings-model-catalog.ts",
+            "tests/unit/lib/coding-agent-readiness.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/coding-agent-readiness.test.ts src/lib/__tests__/settings-model-catalog.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "coding-agent-readiness.test.ts and settings-model-catalog.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. CodingAgentDeps.readAntigravityAuth returns { ready, method }. The antigravity signIn returns detail 'Signed in with Google' / 'Gemini API key' / 'Agent Platform credentials' / 'No credentials' by method, commands ['agy login'], hint ANTIGRAVITY_AUTH_REQUIRED. Update the antigravityRows comment in settings-model-catalog.ts (line ~152) to name Google sign-in as a ready credential."
+        },
+        "items": [
+          {
+            "id": "readiness-report.ac1",
+            "title": "Given readAntigravityAuth returns { ready: true, method: 'google-sign-in' }, when the readiness report builds, then the antigravity row has signInDetail 'Signed in with Google' and signInCommands ['agy login']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readiness-report.ac2",
+            "title": "Given readAntigravityAuth returns { ready: false, method: null }, when the readiness report builds, then the antigravity row is not ready and its hint equals ANTIGRAVITY_AUTH_REQUIRED",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-door-guard",
+        "title": "R3 guard module and refusals on the conversation, worker and issue-start work doors",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6434",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "link-lanes-guard",
+            "link-conversation-routes-guard",
+            "docs-update"
+          ],
+          "files_scope": [
+            "src/lib/antigravity-link-guard.ts",
+            "src/dashboard/server/routes/machines-work.ts",
+            "tests/unit/lib/antigravity-link-guard.test.ts",
+            "src/dashboard/server/__tests__/machines-work-conversations.test.ts",
+            "src/dashboard/server/__tests__/machines-work-workers.test.ts",
+            "src/dashboard/server/__tests__/machines-work-issue-start.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/antigravity-link-guard.test.ts src/dashboard/server/__tests__/machines-work-conversations.test.ts src/dashboard/server/__tests__/machines-work-workers.test.ts src/dashboard/server/__tests__/machines-work-issue-start.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "the guard test and the three machines-work door tests pass",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle (import resolveRoutedSpawnModel and resolveHarness lazily with await import() if a cycle appears)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 (rule R3, decision D11). New src/lib/antigravity-link-guard.ts exports ANTIGRAVITY_LINKED_SIGN_IN_REFUSED (exact PRD text), ANTIGRAVITY_LINKED_SIGN_IN_CODE = 'antigravity-sign-in-local-only', the LinkedLaunch type and linkedAntigravitySignInRefusal(launch, deps) implementing D11's ordered steps: (1) readAntigravityAuthStatus().method !== 'google-sign-in' -> null without resolving anything; (2) explicit harness 'antigravity' -> refusal; (3) model = launch.model, else resolveRoutedSpawnModel({ role, issueId }) for worker/issue/lane, else config.defaultConversationModel for the conversation door, harness = await resolveHarness({ explicit, role, model }) from src/lib/harness-resolve.ts; 'antigravity' -> refusal, other -> null; (4) any throw in step 3 on a sign-in machine -> refusal (fail closed). In machines-work.ts add `antigravitySignInRefusal` to the conversation, worker and issue-start door deps (default the new function) and call it after the work-door preflight and before create/start/spawn; non-null returns 409 { error, code: ANTIGRAVITY_LINKED_SIGN_IN_CODE }. Add one header line. Use await import() for resolveHarness/resolveRoutedSpawnModel if lint:circular reports a cycle."
+        },
+        "items": [
+          {
+            "id": "link-door-guard.ac1",
+            "title": "Given a status with method gemini-api-key, when linkedAntigravitySignInRefusal runs for any launch, then it returns null and never calls resolveHarness",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-door-guard.ac2",
+            "title": "Given method google-sign-in, when the launch has explicit harness 'antigravity' or resolveHarness returns 'antigravity' or model/harness resolution throws, then it returns ANTIGRAVITY_LINKED_SIGN_IN_REFUSED; when resolveHarness returns 'claude-code' it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-door-guard.ac3",
+            "title": "Given a fake refusal string, when each of the conversation, worker and issue-start work doors handles a machine-credential request, then it responds 409 with code 'antigravity-sign-in-local-only' and never calls create, start or spawn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-door-guard.ac4",
+            "title": "Given the refusal dependency returns null, when each of those three doors handles a valid request, then it proceeds to create, start or spawn exactly as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-lanes-guard",
+        "title": "R3 refusal on the lanes work door",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/machines-work-lanes.ts",
+            "src/dashboard/server/__tests__/machines-work-lanes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/machines-work-lanes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "machines-work-lanes.test.ts passes including the refusal cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7b. In the POST /api/machines/work/lanes handler (src/dashboard/server/routes/machines-work-lanes.ts, line ~252), after workDoorPreflight and before launchOwnedLane, call linkedAntigravitySignInRefusal({ door: 'lane', harness: spec.harness, model: spec.model, role: spec.role }) through an injectable dep; non-null returns 409 { error, code: ANTIGRAVITY_LINKED_SIGN_IN_CODE }."
+        },
+        "items": [
+          {
+            "id": "link-lanes-guard.ac1",
+            "title": "Given a fake refusal string, when POST /api/machines/work/lanes handles a machine-credential request, then it responds 409 with code 'antigravity-sign-in-local-only' and launchOwnedLane is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-lanes-guard.ac2",
+            "title": "Given the refusal dependency returns null, when the lanes door handles a valid request, then it launches the lane exactly as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-conversation-routes-guard",
+        "title": "R3 refusal on forwarded switch-model and resume requests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/conversations.ts",
+            "src/lib/antigravity-link-guard.ts",
+            "src/dashboard/server/__tests__/conversations-linked-antigravity.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/conversations-linked-antigravity.test.ts",
+            "bash scripts/lint-file-size.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversations-linked-antigravity.test.ts passes",
+            "lint-file-size passes with src/dashboard/server/routes/conversations.ts under its allowlist cap",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7c. Add helper linkedConversationRefusal(name, body, door) to src/lib/antigravity-link-guard.ts: switch-model uses { door: 'switch-model', harness: body.harness, model: body.model }; resume uses { door: 'resume', harness: resolveConversationKey(name)?.harness } (the conversation row's stored harness). In src/dashboard/server/routes/conversations.ts postConversationResumeRoute (line ~370) and postConversationSwitchModelRoute (line ~391): `const credential = resolveRequestCredential(request)`; only when credential?.kind === 'machine' call the helper; non-null returns 409 { error, code: ANTIGRAVITY_LINKED_SIGN_IN_CODE } before handleConversationResume / handleConversationSwitchModel. conversations.ts is 1020 lines and must stay under its allowlist cap (1072); keep the route change to about 12 lines."
+        },
+        "items": [
+          {
+            "id": "link-conversation-routes-guard.ac1",
+            "title": "Given a machine credential and a refusal, when POST /api/conversations/:name/switch-model or /resume is called, then it responds 409 with code 'antigravity-sign-in-local-only' and handleConversationSwitchModel / handleConversationResume are not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-conversation-routes-guard.ac2",
+            "title": "Given a local (non-machine) request, when either route is called, then the guard is never consulted and the route behaves exactly as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "usage-collector",
+        "title": "Show both agy plan pools from agy usage --json in sign-in mode",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/antigravity.ts",
+            "src/lib/plan-usage/__tests__/antigravity.test.ts",
+            "src/lib/plan-usage/providers.ts",
+            "src/lib/plan-usage/__tests__/providers.test.ts",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/fixtures.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/antigravity.test.ts src/lib/plan-usage/__tests__/providers.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "plan-usage antigravity.test.ts passes with the structured, TSV, api-key and error cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 (decisions D8, D9). Add parseAntigravityUsage(body): read command.data.groups[].buckets[] (window '5h' | 'weekly', remaining_fraction, reset_time), else the TSV response rows; usedPercent = (1 - remaining_fraction) * 100; empty reset_time -> resetsAt null. Windows: Gemini 5h -> id 'session' kind session label '5-hour' short '5h' 300 min; Gemini weekly -> id 'weekly' kind weekly 'Weekly' 'Wk' 10080; Claude and GPT 5h -> id 'pool:claude-gpt-5h' kind pool label 'Claude and GPT · 5-hour' short 'C+G 5h' 300; Claude and GPT weekly -> id 'pool:claude-gpt-weekly' kind pool 'Claude and GPT · Weekly' 'C+G Wk' 10080. collectAntigravity: binary missing -> notConfigured; status via readAntigravityAuthStatus({ binaryPath, checkSignIn: ctx.execFile(bin, ['login','--status']) exit 0 }); method other than google-sign-in -> unavailableAccount with the new ANTIGRAVITY_NO_LIMITS text; else ctx.execFile(bin, ['usage','--json']) -> okAccount { key 'antigravity:native', label 'Antigravity sign-in', source 'cli' } or errors 'agy usage failed' / 'unreadable usage response'. Update the header and the frontend fixture constant text. In src/lib/plan-usage/providers.ts set the antigravity row to localRead: true and reads: 'Runs agy login --status and agy usage' (defaultAccess stays 'allowed'), and update providers.test.ts lines 30-31."
+        },
+        "items": [
+          {
+            "id": "usage-collector.ac1",
+            "title": "Given the agy usage --json body from PRD finding 8 and a signed-in status, when the collector runs, then the account antigravity:native returns windows with ids session, weekly, pool:claude-gpt-5h and pool:claude-gpt-weekly and the PRD labels and kinds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-collector.ac2",
+            "title": "Given a bucket with remaining_fraction 0.25 and reset_time '', when parseAntigravityUsage runs, then that window has usedPercent 75 and resetsAt null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-collector.ac3",
+            "title": "Given a body with only the TSV response field, when parseAntigravityUsage runs, then it produces the same four windows as the structured body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-collector.ac4",
+            "title": "Given the resolved method is gemini-api-key, when the collector runs, then it returns the unavailable no-plan-limits row and execFile is never called with ['usage','--json']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-collector.ac5",
+            "title": "providerInfo('antigravity') returns localRead true, reads 'Runs agy login --status and agy usage' and defaultAccess 'allowed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cost-plan-account",
+        "title": "Stamp sign-in turns with plan account key antigravity:native",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/account-key.ts",
+            "src/lib/acp/transcript.ts",
+            "src/lib/acp/host.ts",
+            "src/lib/costs/acp-turn-usage-collector.ts",
+            "src/lib/costs/antigravity-collector.ts",
+            "src/lib/costs/__tests__/collector-account-key.test.ts",
+            "src/lib/costs/__tests__/acp-turn-usage-collector.test.ts",
+            "sync-sources/hooks/record-cost-event.js",
+            "src/lib/acp/__tests__/host.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/collector-account-key.test.ts src/lib/costs/__tests__/acp-turn-usage-collector.test.ts src/lib/acp/__tests__/host.test.ts",
+            "node scripts/check-hook-bundles.mjs",
+            "bash scripts/lint-file-size.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both cost test files pass",
+            "check-hook-bundles reports the committed bundles match a fresh build",
+            "lint-file-size passes with src/lib/acp/host.ts at or under 1000 lines",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 (decision D10). account-key.ts: add 'antigravity:native' to ACCOUNT_KEYS and PLAN_ACCOUNT_KEYS, update the header, add accountKeyForAntigravityMethod(method) ('google-sign-in' -> 'antigravity:native', else 'api'). transcript.ts: AcpTurnUsage gains optional `accountKey?: AccountKey`. host.ts: AcpHostOptions gains usageAccountKey; main() passes accountKeyForAntigravityMethod(credential.method) when a credential exists; the turn_completed append spreads accountKey into a non-empty usage. acp-turn-usage-collector.ts: `accountKey: usage.accountKey ?? 'unknown'`. antigravity-collector.ts header: sign-in turns count as plan usage. Then run node scripts/check-hook-bundles.mjs; if it fails run npm run build:scripts and commit the regenerated sync-sources/hooks bundle. Add a host.test.ts case next to the existing 'agent-antigravity-usage' test (line ~727) asserting the stamped accountKey."
+        },
+        "items": [
+          {
+            "id": "cost-plan-account.ac1",
+            "title": "Given an acp-session.jsonl turn_completed entry with usage.source 'antigravity' and usage.accountKey 'antigravity:native', when collectAntigravityCostEvents runs, then the event's accountKey equals 'antigravity:native'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-plan-account.ac2",
+            "title": "Given a turn_completed entry without usage.accountKey, when the ACP collector runs, then the event's accountKey equals 'unknown'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-plan-account.ac3",
+            "title": "isPlanAccountKey('antigravity:native') returns true, accountKeyForAntigravityMethod('gemini-api-key') returns 'api' and accountKeyForAntigravityMethod('google-sign-in') returns 'antigravity:native'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-plan-account.ac4",
+            "title": "Given an AcpHost with provider antigravity and usageAccountKey 'antigravity:native', when a prompt completes with usage, then the turn_completed transcript entry's usage carries accountKey 'antigravity:native'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-writer",
+        "title": "Write models.providers.google.antigravity_auth through the settings write queue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/antigravity-auth-setting.ts",
+            "tests/unit/lib/antigravity-auth-setting.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/antigravity-auth-setting.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "antigravity-auth-setting.test.ts passes",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10 (decision D13). saveAntigravityAuthSetting(mode: 'auto' | AntigravityAuthSetting) runs inside runSettingsWriteSerialized, re-reads config.yaml (getGlobalConfigPath + readConfigText) with yaml parseDocument, turns a scalar models.providers.google boolean into { enabled: <bool> }, sets antigravity_auth (or deletes it for 'auto'), and writes with writeConfigTextAtomic from src/lib/plan-usage/config-write.ts. settings-api.ts must never import this module."
+        },
+        "items": [
+          {
+            "id": "setting-writer.ac1",
+            "title": "Given config.yaml with models.providers.google: true, when saveAntigravityAuthSetting('google-sign-in') runs, then config.yaml contains models.providers.google { enabled: true, antigravity_auth: google-sign-in }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setting-writer.ac2",
+            "title": "Given a google block with api_key, harness and antigravity_auth, when saveAntigravityAuthSetting('auto') runs, then antigravity_auth is removed and api_key, harness and unrelated keys and comments are preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-routes",
+        "title": "Add the Antigravity status, sign-in, sign-out and mode routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/antigravity-auth.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/antigravity-auth-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/antigravity-auth-routes.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "antigravity-auth-routes.test.ts passes",
+            "the http-route-lists contract tests pass with four new no-loss matrix rows",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 (decision D12). New routes in src/dashboard/server/routes/antigravity-auth.ts: GET /api/settings/antigravity-auth -> { installed, signedIn, setting, method, ready, error } using checkAgySignIn({ fresh: true }); POST /api/settings/antigravity-auth/sign-in -> startAuthTerminal(`'<bin>' login` or `'<bin>' login --no-browser` when isHeadlessAuthHost()) returning { sessionName } and its Set-Cookie, 409 'agy is not installed' when the binary is missing, 500 when the path holds a quote; POST .../sign-out -> async execFile(bin, ['logout'], 10 s), invalidateAgySignInCache(), then the GET body; PUT .../mode { mode } -> saveAntigravityAuthSetting then the GET body, 400 for other values. Every route validates the origin like codex-auth.ts. Register the layer in server.ts beside codexAuthRouteLayer. Add four NO_LOSS_MATRIX rows (GET READ; POST/PUT WRITE) with a door naming agy's own login. Add no route-scopes.ts row (admin-only by default). No request text reaches the command."
+        },
+        "items": [
+          {
+            "id": "settings-routes.ac1",
+            "title": "Given a request with an invalid origin, when any of the four routes is called, then it responds 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-routes.ac2",
+            "title": "Given agy resolves to /home/u/.local/bin/agy on a desktop host, when POST /api/settings/antigravity-auth/sign-in is called, then startAuthTerminal receives \"'/home/u/.local/bin/agy' login\" and the response returns the sessionName",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-routes.ac3",
+            "title": "When POST /api/settings/antigravity-auth/sign-out is called, then execFile runs agy with ['logout'], the sign-in cache is invalidated and the response returns the status body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-routes.ac4",
+            "title": "Given body { mode: 'bogus' }, when PUT /api/settings/antigravity-auth/mode is called, then it responds 400 and writes nothing; given { mode: 'api-key' } it calls saveAntigravityAuthSetting('api-key')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-panel",
+        "title": "Settings -> Google: Antigravity method selector and sign-in/sign-out panel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/AntigravityAuthPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ProviderManagementSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/AntigravityAuthPanel.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/sections/__tests__/AntigravityAuthPanel.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "AntigravityAuthPanel.test.tsx passes",
+            "the React Compiler coverage check passes with no new skip",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12 (decision D15). New AntigravityAuthPanel.tsx rendered inside the expanded Google provider row in ProviderManagementSection.tsx after the API key input (at most 3 added lines there). It fetches GET /api/settings/antigravity-auth, shows the signed-in state and the method in use (warning text with the error when not ready), a select 'Antigravity credential' (Automatic / Google sign-in / Gemini API key / Agent Platform) that PUTs /mode, a 'Sign in with Google (Antigravity)' button that POSTs /sign-in and calls popoutTerminal(sessionName, 'Antigravity sign-in') and then refetches every 3 s until signed in or 10 minutes, and a 'Sign out' button whose confirmation (components/shared/Modal.tsx) says it also signs out the operator's own agy CLI and stops sign-in conversations. Follow pan-style-guide; no new useMemo/useCallback; add the test path to scripts/frontend-test-subset.txt in sorted position. The panel takes a googleEnabled prop and, while it is false, shows 'Turn on the Google provider to use Antigravity models. No API key is needed with Google sign-in.' Verification is the component test only (fetch and popoutTerminal mocked): review, test and UAT never click Sign out, Sign in or the credential select on a live dashboard."
+        },
+        "items": [
+          {
+            "id": "settings-panel.ac1",
+            "title": "In AntigravityAuthPanel.test.tsx with fetch mocked, given the status body { installed: true, signedIn: true, method: 'google-sign-in' }, the panel renders 'signed in with Google' and a Sign out button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-panel.ac2",
+            "title": "In AntigravityAuthPanel.test.tsx with fetch and popoutTerminal mocked, given a signed-out status, clicking 'Sign in with Google (Antigravity)' posts to /api/settings/antigravity-auth/sign-in and calls popoutTerminal with the returned sessionName",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-panel.ac3",
+            "title": "In AntigravityAuthPanel.test.tsx with fetch mocked, selecting 'Gemini API key' in the Antigravity credential select sends PUT /api/settings/antigravity-auth/mode with { mode: 'api-key' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-panel.ac4",
+            "title": "In AntigravityAuthPanel.test.tsx with fetch mocked, confirming Sign out in the Modal posts to /api/settings/antigravity-auth/sign-out and renders the returned signed-out state; with googleEnabled false the panel renders the 'Turn on the Google provider' hint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "credential-isolation-test",
+        "title": "Behavioral test: auth and usage modules never open agy credential files",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/antigravity-credential-isolation.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/antigravity-credential-isolation.test.ts",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "antigravity-credential-isolation.test.ts passes",
+            "lint passes (no source-grep test pattern)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. vi.mock node:fs/promises and node:fs with pass-through spies that record every path given to readFile, open, access, stat, readdir and readFileSync. Run resolveAntigravityCredential under each setting (fake checkSignIn, fake loadApiKeys, temp home and geminiDir), readAntigravityAuthStatus, and antigravityCollector.collect with a fake context whose execFile records argv. Assert no recorded path is under <home>/.gemini, only <geminiDir>/antigravity-cli/settings.json is read under the isolated dir, and every execFile argv equals ['login','--status'] or ['usage','--json']. Behavioral only: the test must not read source files."
+        },
+        "items": [
+          {
+            "id": "credential-isolation-test.ac1",
+            "title": "Given spied fs functions, when the auth resolver runs in automatic, google-sign-in, api-key and agent-platform settings, then no recorded path lies under <home>/.gemini and only antigravity-cli/settings.json is read under the isolated gemini dir",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "credential-isolation-test.ac2",
+            "title": "Given a fake collector context, when antigravityCollector.collect runs in sign-in mode, then every execFile argv equals ['login','--status'] or ['usage','--json'] and no file under <home>/.gemini is opened",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-update",
+        "title": "Document Google sign-in mode, the setting, R1-R3 and the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T01:05:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/harnesses.mdx",
+            "reference/harness-landscape.mdx",
+            "docs/PROTOCOL-REPLAY-TESTS.md",
+            "changelog.d/pan-6434.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -z \"$(grep -n -i -e 'never uses Antigravity' -e 'Why Google sign-in is not offered' -e 'never selects Antigravity' configuration/harnesses.mdx reference/harness-landscape.mdx docs/PROTOCOL-REPLAY-TESTS.md changelog.d/pan-6434.md)\""
+          ],
+          "expected_outputs": [
+            "the grep over the four doc files prints nothing and the test exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. configuration/harnesses.mdx: harness table row (line ~34) auth column 'Google sign-in (agy login), Gemini API key or Agent Platform (ADC)'; Antigravity 'Credentials' (line ~945) lists the three methods, the automatic order, the antigravity_auth YAML example, the explicit-setting errors, the Settings -> Google panel (Sign in runs agy login; Sign out runs agy logout machine-wide), that sign-in keeps ~/.overdeck/antigravity isolated because agy stores the sign-in in the OS keyring, and that sign-in turns count as plan usage at Gemini list price; replace 'Why Google sign-in is not offered' (line ~965) with 'Google sign-in and Antigravity's terms' stating clause 6 permits ACP wrapping, rules R1-R3, the 409 antigravity-sign-in-local-only refusal for linked machines, and no quota fallback; fix the ToS-gate paragraph (line ~1371). reference/harness-landscape.mdx Auth bullet (line ~298): three methods plus R1-R3. docs/PROTOCOL-REPLAY-TESTS.md line ~134: tell recorders to set antigravity_auth: api-key. New changelog.d/pan-6434.md per changelog.d/README.md, stating the default order now prefers sign-in and antigravity_auth: api-key keeps per-token billing. Also say the Google provider must be turned on (no API key is needed with Google sign-in, D20) and state the IC-2 live-verification outcome (D21)."
+        },
+        "items": [
+          {
+            "id": "docs-update.ac1",
+            "title": "configuration/harnesses.mdx contains an Antigravity credentials section that shows the antigravity_auth YAML example, the automatic order google-sign-in -> api-key -> agent-platform, and the Settings -> Google sign-in and sign-out actions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-update.ac2",
+            "title": "configuration/harnesses.mdx and reference/harness-landscape.mdx state rules R1-R3, the 409 antigravity-sign-in-local-only refusal for linked machines, and that the Google provider must be turned on (no API key needed); none of the four doc files contains \"never uses Antigravity's Google sign-in\", \"Why Google sign-in is not offered\" or \"never selects Antigravity's\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-update.ac3",
+            "title": "changelog.d/pan-6434.md contains an entry in the changelog.d/README.md format that says operators with both a key and a sign-in move to plan quota unless they set antigravity_auth: api-key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-update.ac4",
+            "title": "configuration/harnesses.mdx contains a sentence that records whether Google sign-in mode was verified live, matching the IC-2 outcome in the PR",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "config-setting",
+        "to": "auth-core",
+        "type": "blocks"
+      },
+      {
+        "from": "config-setting",
+        "to": "setting-writer",
+        "type": "blocks"
+      },
+      {
+        "from": "auth-core",
+        "to": "acp-sign-in",
+        "type": "blocks"
+      },
+      {
+        "from": "auth-core",
+        "to": "doctor-report",
+        "type": "blocks"
+      },
+      {
+        "from": "auth-core",
+        "to": "readiness-report",
+        "type": "blocks"
+      },
+      {
+        "from": "auth-core",
+        "to": "link-door-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "auth-core",
+        "to": "usage-collector",
+        "type": "blocks"
+      },
+      {
+        "from": "auth-core",
+        "to": "settings-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "auth-core",
+        "to": "credential-isolation-test",
+        "type": "blocks"
+      },
+      {
+        "from": "acp-sign-in",
+        "to": "cost-plan-account",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-collector",
+        "to": "credential-isolation-test",
+        "type": "blocks"
+      },
+      {
+        "from": "setting-writer",
+        "to": "settings-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-routes",
+        "to": "settings-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "auth-core",
+        "to": "docs-update",
+        "type": "informs"
+      },
+      {
+        "from": "link-door-guard",
+        "to": "docs-update",
+        "type": "informs"
+      },
+      {
+        "from": "link-door-guard",
+        "to": "link-lanes-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "link-door-guard",
+        "to": "link-conversation-routes-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "acp-sign-in",
+        "to": "docs-update",
+        "type": "informs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
