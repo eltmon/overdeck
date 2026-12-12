@@ -337,17 +337,21 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
   )
   // PAN-5186: panes opened from inside a pane (explorer files) land in the grid
   // too. A pane outside the split replaces a region other than the opener's.
+  // PAN-6445: deck actions read the layout and active pane from the stores at
+  // call time, so they stay stable across pane switches and conversation polls.
   const revealPane = useCallback(
     (paneId: string, besidePaneId?: string) => {
-      if (layout && leafCount(layout) > 1 && !hasLeaf(layout, paneId)) {
-        const leaves = collectLeafIds(layout)
+      const currentLayout = selectDeckLayout(deckKey)(useDeckLayoutStore.getState())
+      const currentActiveId = selectActivePaneId(deckKey)(usePanesStore.getState()) ?? ''
+      if (currentLayout && leafCount(currentLayout) > 1 && !hasLeaf(currentLayout, paneId)) {
+        const leaves = collectLeafIds(currentLayout)
         const others = leaves.filter((id) => id !== besidePaneId)
-        const target = others.includes(activeId) ? activeId : others[0] ?? leaves[0]
-        if (target) setLayout(replaceLeaf(layout, target, paneId))
+        const target = others.includes(currentActiveId) ? currentActiveId : others[0] ?? leaves[0]
+        if (target) setLayout(replaceLeaf(currentLayout, target, paneId))
       }
       setActivePane(deckKey, paneId)
     },
-    [layout, activeId, deckKey, setActivePane, setLayout],
+    [deckKey, setActivePane, setLayout],
   )
   const handleClosePane = useCallback(
     (paneId: string) => closePane(deckKey, paneId),
@@ -513,33 +517,39 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
   // pane is read before openCodePane, which makes the new pane active.
   const openBeside = useCallback(
     (input: OpenBesideInput): string => {
-      const beside = input.besidePaneId ?? activeId
+      const currentLayout = selectDeckLayout(deckKey)(useDeckLayoutStore.getState())
+      const currentActiveId = selectActivePaneId(deckKey)(usePanesStore.getState()) ?? ''
+      const panes = selectPanesForWorkspace(deckKey)(usePanesStore.getState())
+      const beside = input.besidePaneId ?? currentActiveId
       const id = openCodePane(deckKey, { rootId: input.rootId, path: input.path, line: input.line, preview: input.preview, view: input.view, fragment: input.fragment })
       // A region already showing a code pane is reused before any other, so the chat keeps its region.
       // With no explicit beside pane, an active code pane is that region (the next file replaces it).
       const next = layoutBeside({
-        layout,
+        layout: currentLayout,
         beside,
         id,
-        prefer: (leafId) => panesById.get(leafId)?.paneType === 'code',
+        prefer: (leafId) => panes.find((p) => p.paneId === leafId)?.paneType === 'code',
         besideExplicit: input.besidePaneId !== undefined,
       })
       if (next) setLayout(next)
       setActivePane(deckKey, id)
       return id
     },
-    [deckKey, activeId, layout, panesById, setActivePane, setLayout],
+    [deckKey, setActivePane, setLayout],
   )
   // PAN-6038 D-11, D-13: a conversation's or issue's browser pane beside the pane that opened it;
   // a second open focuses the same pane.
   const openBrowserBeside = (input: OpenBrowserBesideInput): string => {
-    const beside = input.besidePaneId ?? activeId
+    const currentLayout = selectDeckLayout(deckKey)(useDeckLayoutStore.getState())
+    const currentActiveId = selectActivePaneId(deckKey)(usePanesStore.getState()) ?? ''
+    const panes = selectPanesForWorkspace(deckKey)(usePanesStore.getState())
+    const beside = input.besidePaneId ?? currentActiveId
     const id = openBrowserPane(deckKey, input.owner, input.url, input.tabId)
     const next = layoutBeside({
-      layout,
+      layout: currentLayout,
       beside,
       id,
-      prefer: (leafId) => panesById.get(leafId)?.paneType === 'browser',
+      prefer: (leafId) => panes.find((p) => p.paneId === leafId)?.paneType === 'browser',
       besideExplicit: input.besidePaneId !== undefined,
     })
     if (next) setLayout(next)

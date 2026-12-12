@@ -12,7 +12,7 @@ import {
 } from '../shared/ContextMenu';
 import { TranscriptIssueLink } from './TranscriptIssueLink';
 import { isNativeShell } from '../../lib/nativeShell';
-import { useStageDeck } from '../Stage/StageDeckContext';
+import { useStageDeckActions } from '../Stage/StageDeckContext';
 import { routeBrowserLink } from '../../lib/browserLinkRouting';
 import { isLoopbackUrl, LINK_LONG_PRESS_MS, MobileBrowserLinkContext } from '../mobile/browser/mobileLinkContext';
 
@@ -62,7 +62,7 @@ export function TranscriptLink({ href, className, children, ownerConversation }:
   useEffect(() => () => {
     if (pressTimer.current !== null) clearTimeout(pressTimer.current);
   }, []);
-  const deck = useStageDeck();
+  const deck = useStageDeckActions();
   const browserDeck = deck?.openBrowserBeside
     ? { deckKey: deck.deckKey, openBrowserBeside: deck.openBrowserBeside, revealPane: deck.revealPane }
     : null;

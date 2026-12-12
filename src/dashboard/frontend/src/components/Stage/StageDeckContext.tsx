@@ -1,5 +1,5 @@
 import type { BrowserTabOwner } from '@overdeck/contracts'
-import { createContext, useContext } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import type { OpenDockInput } from '../dock/workDockStore'
 import type { Conversation } from '../CommandDeck/ConversationList'
 
@@ -61,7 +61,35 @@ export interface StageDeckContextValue {
 
 const StageDeckContext = createContext<StageDeckContextValue | null>(null)
 
-export const StageDeckProvider = StageDeckContext.Provider
+export type StageDeckActionsContextValue = Omit<StageDeckContextValue, 'conversationBeside'>
+
+const StageDeckActionsContext = createContext<StageDeckActionsContextValue | null>(null)
+
+/** Provides the full deck value and an action-only value that changes only with its fields (PAN-6445). */
+export function StageDeckProvider({ value, children }: { value: StageDeckContextValue | null; children?: ReactNode }) {
+  // Read each field first: the compiler then caches `actions` per field, not per `value` object.
+  const deckKey = value?.deckKey
+  const openOrFocusEditorPane = value?.openOrFocusEditorPane
+  const openOrFocusAgentPane = value?.openOrFocusAgentPane
+  const revealPane = value?.revealPane
+  const openBeside = value?.openBeside
+  const openBrowserBeside = value?.openBrowserBeside
+  const openDock = value?.openDock
+  const actions: StageDeckActionsContextValue | null =
+    deckKey !== undefined && openOrFocusEditorPane && openOrFocusAgentPane
+      ? { deckKey, openOrFocusEditorPane, openOrFocusAgentPane, revealPane, openBeside, openBrowserBeside, openDock }
+      : null
+  return (
+    <StageDeckContext.Provider value={value}>
+      <StageDeckActionsContext.Provider value={actions}>{children}</StageDeckActionsContext.Provider>
+    </StageDeckContext.Provider>
+  )
+}
+
+/** The deck's actions without `conversationBeside`; stable across conversation polls and pane switches. Null outside a Stage. */
+export function useStageDeckActions(): StageDeckActionsContextValue | null {
+  return useContext(StageDeckActionsContext)
+}
 
 /** Returns the enclosing Stage deck's context, or null when rendered outside a Stage. */
 export function useStageDeck(): StageDeckContextValue | null {
