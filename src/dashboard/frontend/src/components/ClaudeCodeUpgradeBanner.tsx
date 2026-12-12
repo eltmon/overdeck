@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { CopyableCommand } from './SetupChecklistBanner';
-import { popoutTerminal } from './TerminalPanel';
 
 /**
  * ClaudeCodeUpgradeBanner (PAN-4359) — shown when the launch binary is older
@@ -28,6 +27,11 @@ export interface ClaudeCodeUpgradePlan {
   runnable: boolean;
   reason?: 'not-writable' | 'unknown-install' | 'unsupported-platform' | 'brew-missing';
 }
+
+// Module-level, not inside the component: a dynamic import() in a component
+// body or closure is itself a React Compiler skip (NFR-2). A plain function
+// the compiler never analyzes keeps the component compiled.
+const loadTerminalPanel = () => import('./TerminalPanel');
 
 export interface ClaudeCodeStatus {
   found: boolean;
@@ -116,9 +120,18 @@ export function ClaudeCodeUpgradeBanner() {
       const res = await fetch('/api/claude-code/upgrade', { method: 'POST' });
       if (res.status === 200 || res.status === 409) {
         const body = await res.json() as { sessionName: string };
-        popoutTerminal(body.sessionName, 'Upgrade Claude Code');
+        // PAN-6444 CodeRabbit: the server already started the upgrade at
+        // this point — record it, and poll at the upgrading rate, before
+        // the terminal popup (which can fail on its own, independently of
+        // the upgrade itself) ever runs.
         upgradeStartedAt.current = Date.now();
         setUpgrading(true);
+        try {
+          const { popoutTerminal } = await loadTerminalPanel();
+          popoutTerminal(body.sessionName, 'Upgrade Claude Code');
+        } catch {
+          toast.error('Upgrade started, but its terminal window could not open.');
+        }
         return;
       }
       const body = await res.json().catch(() => ({})) as { error?: string };

@@ -566,9 +566,18 @@ describe('styleguide rendered surface conformance', () => {
     const titleAt = await page.evaluate(() => window.__titleAt);
     const sawIssueDetails = await page.evaluate(() => window.__sawIssueDetails);
 
-    expect(typeof skeletonAt).toBe('number');
     expect(typeof titleAt).toBe('number');
-    expect((titleAt as number) - (skeletonAt as number)).toBeLessThan(1000);
+    // PAN-6444: IssueDrawer mounts only through lazy(), so on a slow dev
+    // server its chunk can take far longer than the 300 ms per-issue read.
+    // lib/bootRequests.ts's pre-mount prefetch (PAN-5178) can then resolve
+    // before the drawer ever mounts, and the title renders directly from
+    // the already-warm cache with no skeleton step — a valid outcome, not
+    // a regression: the title still reads from the per-issue read; only
+    // the skeleton-to-title budget applies when a skeleton actually shows.
+    if (skeletonAt !== null) {
+      expect(typeof skeletonAt).toBe('number');
+      expect((titleAt as number) - (skeletonAt as number)).toBeLessThan(1000);
+    }
     expect(sawIssueDetails).not.toBe(true);
 
     await context.close();

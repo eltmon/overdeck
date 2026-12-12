@@ -9,15 +9,12 @@ import { EmergencyStopOverlay } from './components/EmergencyStopOverlay';
 import { ShutdownDialog } from './components/ShutdownDialog';
 import { EventRouter } from './components/EventRouter';
 import { sharedRouteCode } from './components/chat/sharing/joinApi';
-import { SharedConversationRoute } from './components/chat/sharing/SharedConversationView';
-import { SearchModal } from './components/search/SearchModal';
-import { CommandPalette, type ConversationPaletteOpenRequest } from './components/CommandPalette';
+import type { ConversationPaletteOpenRequest } from './components/palette-conversation-hits';
 import { CookieImportWizardHost } from './components/browser-import/CookieImportWizardHost';
 import { DesktopWebviewHost } from './components/Stage/panes/browser/native/DesktopWebviewHost'
 import { useDesktopWebLinks } from './lib/desktopWebLinks';
 import { NO_PROJECT_KEY } from './components/CommandDeck/projectsData';
 import { clearLastProjectKey, initialProjectKey, isKnownProjectKey, readAllProjectsDeck, readLastProjectKey, rememberDeckSelection } from './lib/lastProject';
-import { IssueDrawer } from './components/drawer/IssueDrawer';
 import { IssueDrawerAvailableContext } from './components/drawer/issueDrawerAvailableContext';
 import { ResumableSessionDialog } from './components/ResumableSessionDialog';
 import type { CreatedProject } from './components/project/new/useProjectCreateIntent';
@@ -25,10 +22,6 @@ import { takeAddProjectReturnTo, useAddProjectDialog } from './components/projec
 import { requestLauncherFocusAfterCreate } from './components/Stage/launcherFocusStore';
 import { Tab } from './components/Header';
 import { LeftColumn } from './components/frame/LeftColumn';
-import { UpdateDialog } from './components/UpdateDialog';
-import { TasksDialog } from './components/TasksDialog';
-import { PrdViewer } from './components/PrdViewer';
-import { XBriefFullscreen } from './components/xbrief';
 
 import { useCodexAutoRetry } from './hooks/useCodexAutoRetry';
 import { CostWarningStyles } from './components/shared/costWarning';
@@ -65,15 +58,23 @@ import {
   type ConversationViewModeMap,
 } from './App/routes';
 import {
+  CommandPalette,
+  IssueDrawer,
+  PrdViewerHost,
+  SearchModal,
+  SharedConversationRoute,
+  ShortcutsSheet,
   StandaloneConversationPopoutRoute,
   StandaloneDiffPopoutRoute,
   StandaloneFlywheelPopoutRoute,
+  StandalonePaneRoute,
   StandaloneTerminalRoute,
-} from './App/StandaloneRoutes';
-import { StandalonePaneRoute } from './App/StandalonePaneRoute';
+  TasksViewerHost,
+  UpdateDialog,
+  XBriefViewerHost,
+} from './App/LazyHosts';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
 import { useAppShortcuts } from './App/hooks/useAppShortcuts';
-import { ShortcutsSheet } from './lib/shortcuts/ShortcutsSheet';
 import { AppChrome } from './App/AppChrome';
 import { DeckNavigationProvider, deckNavigationActions, type DeckNavigation, type DeckTarget } from './components/frame/deck/deckNavigation';
 import { UiCommandsHost } from './components/open/UiCommandsHost';
@@ -102,20 +103,6 @@ export type { ConversationViewModeMap } from './App/routes';
 // carries only this lazy import.
 const MobileApp = lazy(() => import('./components/mobile/MobileApp'));
 
-function TasksViewerHost() {
-  const issueId = useDashboardStore((state) => state.tasksViewerIssueId);
-  const closeTasksViewer = useDashboardStore((state) => state.closeTasksViewer);
-  if (!issueId) return null;
-  return <TasksDialog issueId={issueId} isOpen onClose={closeTasksViewer} />;
-}
-
-function PrdViewerHost() {
-  const issueId = useDashboardStore((state) => state.prdViewerIssueId);
-  const closePrdViewer = useDashboardStore((state) => state.closePrdViewer);
-  if (!issueId) return null;
-  return <PrdViewer issueId={issueId} onClose={closePrdViewer} />;
-}
-
 export default function App() {
   useVisualViewportVars();
   useEffect(() => {
@@ -126,7 +113,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   const sharedCode = sharedRouteCode(window.location.hash);
-  if (sharedCode) return <SharedConversationRoute code={sharedCode} />;
+  if (sharedCode) return <Suspense fallback={null}><SharedConversationRoute code={sharedCode} /></Suspense>;
   const terminalPath = window.location.pathname;
   const terminalSession = new URLSearchParams(window.location.search).get('terminal');
   if (terminalPath.startsWith('/terminal/') || terminalSession) {
@@ -134,7 +121,7 @@ export default function App() {
       ? terminalPath.replace('/terminal/', '')
       : terminalSession!;
     const token = new URLSearchParams(window.location.search).get('token') ?? undefined;
-    return <StandaloneTerminalRoute sessionName={sessionName} token={token} />;
+    return <Suspense fallback={null}><StandaloneTerminalRoute sessionName={sessionName} token={token} /></Suspense>;
   }
 
   // /popout/conversation/<id> — bare conversation window, no dashboard chrome.
@@ -142,15 +129,15 @@ export default function App() {
   // a numeric segment.
   const conversationPopoutMatch = terminalPath.match(/^\/popout\/conversation\/([^/]+)$/);
   if (conversationPopoutMatch) {
-    return <StandaloneConversationPopoutRoute conversationId={conversationPopoutMatch[1]!} />;
+    return <Suspense fallback={null}><StandaloneConversationPopoutRoute conversationId={conversationPopoutMatch[1]!} /></Suspense>;
   }
 
-  if (terminalPath === '/popout/flywheel-conversation') return <StandaloneFlywheelPopoutRoute />;
+  if (terminalPath === '/popout/flywheel-conversation') return <Suspense fallback={null}><StandaloneFlywheelPopoutRoute /></Suspense>;
 
   if (terminalPath === '/popout/diff') {
-    return <StandaloneDiffPopoutRoute />;
+    return <Suspense fallback={null}><StandaloneDiffPopoutRoute /></Suspense>;
   }
-  if (terminalPath === '/popout/pane') return <StandalonePaneRoute />;
+  if (terminalPath === '/popout/pane') return <Suspense fallback={null}><StandalonePaneRoute /></Suspense>;
 
   // PAN-6051: /m/browser is the phone browser (D-3).
   if (
@@ -301,7 +288,6 @@ export default function App() {
   const drawerOpen = drawerIssueId !== null;
   const openIssue = useDashboardStore((state) => state.openIssue);
   const openIssueFromRoute = useDashboardStore((state) => state.openIssueFromRoute);
-  const syncDrawerFromUrl = useDashboardStore((state) => state.syncDrawerFromUrl);
 
   // Dashboard lifecycle state from event store (restart events)
   const dashboardLifecycle = useDashboardStore(selectDashboardLifecycle);
@@ -684,14 +670,14 @@ export default function App() {
       } else if (window.location.pathname === '/command-deck') {
         setSelectedProjectKey(null);
       }
-      syncDrawerFromUrl();
+      useDashboardStore.getState().syncDrawerFromUrl();
       // PAN-1234: /issues/:id must open the drawer even though the URL carries no
       // ?issue= query param. This runs after syncDrawerFromUrl so it wins.
       applyIssueRoute();
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [syncDrawerFromUrl, applyIssueRoute]);
+  }, [applyIssueRoute]);
 
   // PAN-4560: App subscribes to no agent, issue or activity slice — those
   // consumers live in AppLiveStoreHost. The running count is a number, and it
@@ -833,7 +819,7 @@ export default function App() {
     <div className="h-[var(--app-height,100dvh)] flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)]">
       {/* Event-sourced state: connects WsTransport → DashboardStore (PAN-428 B4) */}
       <EventRouter />
-
+      <DrawerUrlSync />
       {/* Mounts @keyframes for the pulsing extreme-tier cost warning badge */}
       <CostWarningStyles />
 
@@ -910,31 +896,35 @@ export default function App() {
         </DeckNavigationProvider>
       </div>
 
-      <IssueDrawer />
-      <XBriefFullscreen />
+      {drawerOpen && <Suspense fallback={null}><IssueDrawer /></Suspense>}
+      <XBriefViewerHost />
       <TasksViewerHost />
       <PrdViewerHost />
       {/* Resume-session recovery: the 409 "has a resumable session" becomes a
           real dialog (Resume / Start fresh) instead of a CLI-text alert. */}
       <ResumableSessionDialog />
 
-      <UpdateDialog
-        isOpen={isUpdateDialogOpen}
-        runningAgentCount={runningAgentCount}
-        onClose={() => setIsUpdateDialogOpen(false)}
-      />
+      {isUpdateDialogOpen && <Suspense fallback={null}>
+        <UpdateDialog
+          isOpen
+          runningAgentCount={runningAgentCount}
+          onClose={() => setIsUpdateDialogOpen(false)}
+        />
+      </Suspense>}
 
       <AppLiveStoreHost />
 
       {/* Search Modal */}
-      <SearchModal
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        onSelectIssue={handleSelectIssueFromSearch}
-        cycleFilter="current"
-        includeCompletedFilter={false}
-        projectPrefix={activeTab === 'command-deck' ? searchProjectPrefix : null}
-      />
+      {isSearchOpen && <Suspense fallback={null}>
+        <SearchModal
+          isOpen
+          onClose={() => setIsSearchOpen(false)}
+          onSelectIssue={handleSelectIssueFromSearch}
+          cycleFilter="current"
+          includeCompletedFilter={false}
+          projectPrefix={activeTab === 'command-deck' ? searchProjectPrefix : null}
+        />
+      </Suspense>}
 
       {/* PAN-6045: the cookie-import wizard, opened from Settings, the palette, the new-tab page and New profile. */}
       <CookieImportWizardHost onNavigate={(tab) => setActiveTab(tab as Tab)} />
@@ -944,29 +934,39 @@ export default function App() {
       <DesktopWebLinks />
 
       {/* Command Palette — Cmd+K / Ctrl+K */}
-      <CommandPalette
-        isOpen={isPaletteOpen}
-        initialScope={paletteInitialScope}
-        onClose={() => setIsPaletteOpen(false)}
-        onNavigate={(tab, issueId) => {
-          setActiveTab(tab as Tab);
-          if (issueId) openIssue(issueId);
-        }}
-        onOpenConversationHit={handleOpenConversationHit}
-        onSelectWorkspace={onSelectWorkspace}
-        onNewWorkspace={() => onNewWorkspace()}
-      />
+      {isPaletteOpen && <Suspense fallback={null}>
+        <CommandPalette
+          isOpen
+          initialScope={paletteInitialScope}
+          onClose={() => setIsPaletteOpen(false)}
+          onNavigate={(tab, issueId) => {
+            setActiveTab(tab as Tab);
+            if (issueId) openIssue(issueId);
+          }}
+          onOpenConversationHit={handleOpenConversationHit}
+          onSelectWorkspace={onSelectWorkspace}
+          onNewWorkspace={() => onNewWorkspace()}
+        />
+      </Suspense>}
 
       {/* Emergency STOP hotkey (Cmd/Ctrl+Shift+.) — kills all agents, freezes auto-resume */}
       <EmergencyStopOverlay />
       <ShutdownDialog />
-      {shortcutsSheetOpen && <ShortcutsSheet onClose={() => setShortcutsSheetOpen(false)} />}
+      {shortcutsSheetOpen && (
+        <Suspense fallback={null}>
+          <ShortcutsSheet onClose={() => setShortcutsSheetOpen(false)} />
+        </Suspense>
+      )}
 
       {/* Toast Notifications */}
       <Toaster />
     </div>
     </IssueDrawerAvailableContext.Provider>
   );
+}
+
+function DrawerUrlSync() {
+  useEffect(() => useDashboardStore.getState().syncDrawerFromUrl(), []); return null;
 }
 
 /** PAN-6050 D-17: links macOS opens with the desktop app become host tabs. */
