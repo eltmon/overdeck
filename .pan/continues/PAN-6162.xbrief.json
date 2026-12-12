@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6162",
   "created": "2026-12-12T21:39:59.949Z",
-  "updated": "2026-12-12T21:48:07.585Z",
+  "updated": "2026-12-12T21:48:36.780Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "owned-exclude-helper.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T21:48:07.584Z"
+    },
+    "mount-point-patterns": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6162",
+      "claimedAt": "2026-12-12T21:48:36.779Z"
     }
   }
 }
