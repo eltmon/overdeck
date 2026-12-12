@@ -204,6 +204,55 @@ describe('ActivityPanel stream queries (PAN-6446)', () => {
   });
 });
 
+describe('ActivityPanel virtualized lists (PAN-6446)', () => {
+  beforeEach(() => {
+    dashboardState.recentActivity = [];
+    dashboardState.detailedActivity = [];
+    dashboardState.ttsActivity = [];
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('mounts fewer than 40 activity items for 200 entries on the Activity Log stream', () => {
+    dashboardState.recentActivity = Array.from({ length: 200 }, (_, i) => ({
+      id: `act-${i}`,
+      timestamp: new Date(Date.UTC(2026, 11, 12, 0, 0, i)).toISOString(),
+      source: 'agent',
+      level: 'info',
+      message: `Event ${i}`,
+    }) as ActivityEntry);
+    const { container } = renderPanel();
+
+    const items = container.querySelectorAll('[data-component="activity-item"]');
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.length).toBeLessThan(40);
+  });
+
+  it('mounts fewer than 40 TTS items for 200 utterances', () => {
+    dashboardState.ttsActivity = Array.from({ length: 200 }, (_, i) => ({
+      id: `tts-${i}`,
+      timestamp: new Date(Date.UTC(2026, 11, 12, 0, 0, i)).toISOString(),
+      utterance: `Utterance ${i}`,
+    }));
+    const { container } = renderPanel(undefined, 'tts');
+
+    const items = container.querySelectorAll('[data-component="tts-item"]');
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.length).toBeLessThan(40);
+  });
+
+  it('keeps the empty and loading messages', async () => {
+    const { unmount } = renderPanel(vi.fn().mockResolvedValue({ ok: true, json: async () => [] }), 'tts');
+    expect(await screen.findByText('No TTS utterances yet')).toBeInTheDocument();
+    unmount();
+
+    renderPanel(vi.fn(() => new Promise(() => {})), 'normal');
+    expect(document.querySelector('.animate-spin')).not.toBeNull();
+  });
+});
+
 function makeEntry(partial: Partial<ActivityEntry> & { id: string }): ActivityEntry {
   return {
     timestamp: '2026-04-01T00:00:00.000Z',
