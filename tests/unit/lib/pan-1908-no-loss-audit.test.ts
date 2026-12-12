@@ -191,7 +191,7 @@ describe('PAN-1908 no-loss audit', () => {
     expect(end).toBeGreaterThan(start);
 
     const routeSource = source.slice(start, end);
-    expect(routeSource).toContain('listAgentStates()');
+    expect(routeSource).toContain('listAgentStatesAsync(');
     expect(routeSource).not.toContain('readdir(agentsDir)');
     expect(routeSource).not.toContain("join(agentsDir, dir, 'state.json')");
   });
