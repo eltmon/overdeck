@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6468",
   "created": "2026-12-12T21:13:23.174Z",
-  "updated": "2026-12-12T21:54:02.957Z",
+  "updated": "2026-12-12T21:54:12.071Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,6 +134,11 @@
     "keyring-marker-resolver.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T21:54:02.957Z"
+    },
+    "status-route-fields": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6468",
+      "claimedAt": "2026-12-12T21:54:12.070Z"
     }
   }
 }
