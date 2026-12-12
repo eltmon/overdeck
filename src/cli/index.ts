@@ -3,11 +3,14 @@ import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
 import { ensureCompatibleNode } from './node-preflight.js';
+import { maybeForwardIsolatedVerbEarly, maybePrintVersionAndExit, preparseYoloFlag } from './cli-preflight.js';
 
 // Relaunch under a compatible Node (>=22) before anything else runs. If the
 // current runtime is already Node 22+ this is a no-op; otherwise it re-execs the
 // CLI under an installed Node 22+, or exits with a specific fix command.
 await ensureCompatibleNode();
+// PAN-6443: `pan --version` answers before the program is built.
+maybePrintVersionAndExit(join(import.meta.dirname, '../../package.json'));
 
 // Load ~/.overdeck.env before any other imports
 // This makes API keys and other env vars available to all commands
@@ -46,44 +49,14 @@ import { CommandGroupLoader, resolveGroupDemand } from './command-group-loader.j
 import { COMMAND_GROUPS } from './command-groups.js';
 import { exitCli, runCliWithTelemetry } from './telemetry.js';
 
-// Pre-parse --yolo from argv so it works regardless of position relative to the
-// subcommand. Commander's enablePositionalOptions() routes post-subcommand options
-// to the subcommand, which would either swallow --yolo or error on unknown flag.
-// Doing this here lets `pan --yolo=false up`, `pan up --yolo=false`, and even
-// `pan up agent-foo --yolo=false` all work identically.
-(() => {
-  const argv = process.argv;
-  for (let i = 2; i < argv.length; i++) {
-    const arg = argv[i];
-    let value: string | undefined;
-    if (arg === '--yolo') {
-      // Bare flag means true. Only consume an explicit boolean-ish value;
-      // otherwise `pan --yolo up` would swallow `up` as the flag value.
-      const next = argv[i + 1];
-      const hasExplicitValue = next !== undefined && /^(true|false|1|0|yes|no)$/i.test(next);
-      value = hasExplicitValue ? next : 'true';
-      argv.splice(i, hasExplicitValue ? 2 : 1);
-      i--;
-    } else if (arg.startsWith('--yolo=')) {
-      value = arg.slice('--yolo='.length);
-      argv.splice(i, 1);
-      i--;
-    } else if (arg === '--no-yolo') {
-      value = 'false';
-      argv.splice(i, 1);
-      i--;
-    } else {
-      continue;
-    }
-    process.env.PAN_YOLO = value.trim().toLowerCase();
-  }
-})();
+preparseYoloFlag();
 
 // Default action: no args → serve (npx overdeck). Decided before group
 // registration so the loader sees the command that will actually run.
 if (process.argv.length === 2) {
   process.argv.push('serve');
 }
+await maybeForwardIsolatedVerbEarly();
 
 const program = new Command();
 program.enablePositionalOptions();
@@ -1085,9 +1058,6 @@ await groups.finish();
 // PAN-3917: durable-write-drain.ts (journal writes plus the state worktree's
 // commit flush) is gone with the state layer — there is nothing left to drain
 // before exit, so runCliWithTelemetry's drain hook is a no-op.
-// PAN-5754 D-7: an isolated agent forwards verbs that need operator rights to the dashboard.
-const forwardedExit = await import('./isolated-forward.js').then((m) => m.maybeForwardIsolatedVerb());
-if (forwardedExit !== null) process.exit(forwardedExit);
 // PAN-5151: decide the Claude permission default once per home before any verb can launch Claude Code.
 await import('../lib/claude-permission-mode-pin.js').then(async (m) => { const r = await m.pinClaudePermissionModeOnce(); if (r.notice) process.stderr.write(`${r.notice}\n`); }).catch(() => undefined);
 await runCliWithTelemetry(() => program.parseAsync(process.argv, { from: 'node' }), async () => {});
