@@ -731,6 +731,26 @@ describe('XTerminal - Auto-copy toggle (PAN-6445)', () => {
     expect((Terminal as unknown as { instances: unknown[] }).instances).toHaveLength(1);
   });
 
+  it('drops a pending copy when Auto-copy is turned off before its timer runs', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText, readText: vi.fn() }, configurable: true });
+    render(<XTerminal sessionName="test-session" />);
+    await waitFor(() => {
+      expect(MockWebSocket.instances).toHaveLength(1);
+    });
+    const term = (Terminal as unknown as { instances: Array<{ selection: string; selectionHandler: (() => void) | null }> }).instances[0]!;
+
+    vi.useFakeTimers();
+    term.selection = 'first selection';
+    term.selectionHandler?.();
+    fireEvent.click(screen.getByTitle('Terminal settings'));
+    fireEvent.click(screen.getByLabelText('Auto-copy on selection'));
+    term.selection = 'second selection';
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
   it('does not copy a selection once Auto-copy is turned off after connect', async () => {
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText, readText: vi.fn() }, configurable: true });

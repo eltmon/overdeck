@@ -508,7 +508,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
         // Debounce to avoid copying during drag
         if (selectionTimeout) clearTimeout(selectionTimeout);
         selectionTimeout = setTimeout(() => {
-          if (term && term.hasSelection()) {
+          if (autoCopyOnSelectRef.current && term && term.hasSelection()) {
             const selection = term.getSelection();
             if (selection) {
               navigator.clipboard.writeText(selection).catch(err => {
