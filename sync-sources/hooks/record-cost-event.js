@@ -37753,6 +37753,12 @@ function mergeConfigs(...configs) {
 				if (google.auth) result.providerAuth.google = google.auth;
 				if (google.plan) result.providerPlan.google = google.plan;
 			} else if (providers.google !== void 0) explicitlyDisabled.add("google");
+			const rawGoogle = providers.google;
+			const antigravityAuth = typeof rawGoogle === "object" && rawGoogle !== null ? rawGoogle.antigravity_auth : void 0;
+			if (antigravityAuth !== void 0) {
+				if (antigravityAuth !== "google-sign-in" && antigravityAuth !== "api-key" && antigravityAuth !== "agent-platform") throw new Error("config.yaml: models.providers.google.antigravity_auth must be google-sign-in, api-key or agent-platform");
+				result.antigravityAuth = antigravityAuth;
+			}
 			for (const provider of KEY_ONLY_PROVIDERS) {
 				const normalized = normalizeProviderConfig(providers[provider], legacyKeys[provider]);
 				applyProviderHarness(result, provider, normalized.harness);
@@ -46869,8 +46875,9 @@ const CLIPROXY_PORT = 8317;
 * `claude:*` and `codex:*` keys are plan accounts, whose usage a subscription
 * covers; `api` is pay-as-you-go; `unknown` means the recorder could not tell.
 * `native` is the harness's own login; `pool` is the local CLIProxy sidecar's
-* account pool. This module stays a leaf: it imports only the CLIProxy
-* endpoint constants.
+* account pool. `antigravity:native` is agy's Google sign-in (PAN-6434), a plan
+* account. This module stays a leaf: it imports only the CLIProxy endpoint
+* constants.
 */
 const CLIPROXY_HOST_PORTS = new Set([`127.0.0.1:${CLIPROXY_PORT}`, `localhost:${CLIPROXY_PORT}`]);
 function isCliproxyUrl(value) {

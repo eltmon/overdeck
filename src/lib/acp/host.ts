@@ -40,7 +40,8 @@ import {
   type AcpSessionRuntimeEvent,
   type AcpSessionRuntimeStartResult,
 } from "./session-runtime.js";
-import { AcpTranscriptWriter, readOwedAcpPrompts } from "./transcript.js";
+import { AcpTranscriptWriter, readOwedAcpPrompts, withUsageAccountKey } from "./transcript.js";
+import { accountKeyForAntigravityMethod, type AccountKey } from "../costs/account-key.js";
 import { ACP_TRANSCRIPT_FILE } from "../runtimes/storage/acp.js";
 import { acpCaptureProtocolLogging } from "../protocol-capture/acp-logging.js";
 import { protocolCaptureFromEnv } from "../protocol-capture/capture.js";
@@ -89,6 +90,8 @@ export interface AcpHostOptions {
   readonly fetch?: typeof fetch;
   /** Turn inactivity timeout in ms; 0 disables it. Defaults to DEFAULT_ACP_TURN_STALL_TIMEOUT_MS. */
   readonly turnStallTimeoutMs?: number;
+  /** Stamped on each turn's usage: the account the launch credential bills (PAN-6434 D10). */
+  readonly usageAccountKey?: AccountKey;
 }
 
 interface HostOpResult {
@@ -329,7 +332,7 @@ export class AcpHost {
           promptId,
           event: "turn_completed",
           stopReason: promptResult.stopReason,
-          usage: resolveAcpProviderSupport(this.options.provider).extractTurnUsage?.(promptResult, this.options.model ?? ""),
+          usage: withUsageAccountKey(resolveAcpProviderSupport(this.options.provider).extractTurnUsage?.(promptResult, this.options.model ?? ""), this.options.usageAccountKey),
         });
       } catch (error) {
         const message = errorMessage(error);
@@ -942,6 +945,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       disposeRuntime: closeScope,
       openCodePort,
       turnStallTimeoutMs: parseTurnStallTimeoutMs(process.env.OVERDECK_ACP_TURN_STALL_MS),
+      usageAccountKey: credential ? accountKeyForAntigravityMethod(credential.method) : undefined,
     });
     hostStarted = true;
     await host.start();

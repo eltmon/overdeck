@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_KEYS, accountKeyFromEnv, isPlanAccountKey } from '../account-key.js';
+import { ACCOUNT_KEYS, accountKeyForAntigravityMethod, accountKeyFromEnv, isAccountKey, isPlanAccountKey } from '../account-key.js';
 
 describe('accountKeyFromEnv', () => {
   it('maps the CLIProxy base URL to the pool keys by provider', () => {
@@ -36,12 +36,30 @@ describe('accountKeyFromEnv', () => {
 });
 
 describe('isPlanAccountKey', () => {
-  it('is true exactly for the four claude:* and codex:* keys', () => {
+  it('is true exactly for the claude:*, codex:* and antigravity:native keys', () => {
     const plan = ACCOUNT_KEYS.filter((key) => isPlanAccountKey(key));
-    expect(plan).toEqual(['claude:native', 'claude:pool', 'codex:native', 'codex:pool']);
+    expect(plan).toEqual(['claude:native', 'claude:pool', 'codex:native', 'codex:pool', 'antigravity:native']);
     expect(isPlanAccountKey('api')).toBe(false);
     expect(isPlanAccountKey('unknown')).toBe(false);
     expect(isPlanAccountKey(null)).toBe(false);
     expect(isPlanAccountKey(undefined)).toBe(false);
+  });
+});
+
+describe('accountKeyForAntigravityMethod (PAN-6434 D10)', () => {
+  it('bills Google sign-in to the antigravity:native plan account and the rest to api', () => {
+    expect(accountKeyForAntigravityMethod('google-sign-in')).toBe('antigravity:native');
+    expect(accountKeyForAntigravityMethod('gemini-api-key')).toBe('api');
+    expect(accountKeyForAntigravityMethod('agent-platform')).toBe('api');
+    expect(isPlanAccountKey('antigravity:native')).toBe(true);
+  });
+});
+
+describe('isAccountKey', () => {
+  it('accepts only the known keys', () => {
+    for (const key of ACCOUNT_KEYS) expect(isAccountKey(key)).toBe(true);
+    expect(isAccountKey('antigravity:pool')).toBe(false);
+    expect(isAccountKey(7)).toBe(false);
+    expect(isAccountKey(undefined)).toBe(false);
   });
 });

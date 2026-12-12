@@ -1,6 +1,8 @@
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
+import type { AccountKey } from "../costs/account-key.js";
+
 /** `thought` carries ACP `agent_thought_chunk` reasoning, kept apart from assistant text. */
 export type AcpTranscriptRole = "user" | "assistant" | "thought" | "tool" | "system";
 export type AcpTranscriptStopReason =
@@ -34,6 +36,13 @@ export interface AcpTurnUsage {
   readonly reasoningTokens?: number;
   /** Vendor-reported turn cost in USD, when the agent reports one. */
   readonly costUsd?: number;
+  /** The account that served the turn, stamped by the ACP host from the launch credential (PAN-6434 D10); absent ⇒ unknown. */
+  readonly accountKey?: AccountKey;
+}
+
+/** The turn usage with the host's launch account stamped on it, when both exist. */
+export function withUsageAccountKey(usage: AcpTurnUsage | undefined, accountKey: AccountKey | undefined): AcpTurnUsage | undefined {
+  return usage && accountKey ? { ...usage, accountKey } : usage;
 }
 
 export interface AcpTranscriptEntry {
