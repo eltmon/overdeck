@@ -16,6 +16,7 @@ import { statSync } from 'node:fs';
 import type { CostBatchResult } from '../overdeck/cost.js';
 import type { CostEvent } from './events.js';
 import { extractCostEventFromLine, type ClaudeLineContext } from './claude-cost-lines.js';
+import { readCursorPrefixHash, verifiedTailOffset } from './cursor-prefix.js';
 import { lookupFileReconcileState, recordFileReconcileState, resolveIncrementalOffset } from './skip-cache.js';
 import { streamCompleteLines, TRANSCRIPT_STREAM_CHUNK_BYTES } from './transcript-line-stream.js';
 
@@ -78,6 +79,8 @@ export async function reconcileClaudeTranscriptFile(
   if (plan.unchanged) {
     return cacheSkippedOutcome();
   }
+  // A same-inode file rewritten in place no longer matches the cursor's prefix hash: read it whole.
+  const startOffset = await verifiedTailOffset(transcriptPath, prev, plan.startOffset);
 
   const ctx = resolveContext();
   const flushEvents = deps.flushEvents ?? CLAUDE_RECONCILE_FLUSH_EVENTS;
@@ -115,7 +118,7 @@ export async function reconcileClaudeTranscriptFile(
         if (pending.length >= flushEvents) await flush();
       }
     },
-    { startOffset: plan.startOffset, endExclusive: stat.size, chunkBytes, maxLineBytes: deps.maxLineBytes },
+    { startOffset, endExclusive: stat.size, chunkBytes, maxLineBytes: deps.maxLineBytes },
   );
 
   await flush();
@@ -132,6 +135,7 @@ export async function reconcileClaudeTranscriptFile(
       verdict: extracted > 0 || prev?.verdict === 'imported' ? 'imported' : 'no-usage',
       inode: stat.ino,
       byteOffset: read.endOffset,
+      prefixHash: await readCursorPrefixHash(transcriptPath, read.endOffset),
     });
   }
 

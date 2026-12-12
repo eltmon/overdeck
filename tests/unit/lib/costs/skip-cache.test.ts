@@ -38,7 +38,7 @@ describe('cost reconcile skip cache', () => {
       .prepare('PRAGMA table_info(cost_reconcile_file_state)')
       .all() as Array<{ name: string }>;
 
-    expect(columns.map(({ name }) => name)).toEqual(['path', 'mtime_ms', 'size', 'verdict', 'inode', 'byte_offset']);
+    expect(columns.map(({ name }) => name)).toEqual(['path', 'mtime_ms', 'size', 'verdict', 'inode', 'byte_offset', 'prefix_hash']);
   });
 
   it('returns a recorded verdict for an exact file stat match', () => {
@@ -88,7 +88,7 @@ describe('cost reconcile skip cache', () => {
         .prepare('PRAGMA table_info(cost_reconcile_file_state)')
         .all() as Array<{ name: string }>;
 
-      expect(columns.map(({ name }) => name)).toEqual(['path', 'mtime_ms', 'size', 'verdict', 'inode', 'byte_offset']);
+      expect(columns.map(({ name }) => name)).toEqual(['path', 'mtime_ms', 'size', 'verdict', 'inode', 'byte_offset', 'prefix_hash']);
       const topUpFailures = errorSpy.mock.calls.filter(([message]) =>
         String(message).includes('cost_reconcile_file_state'));
       expect(topUpFailures).toEqual([]);
@@ -105,6 +105,7 @@ describe('cost reconcile skip cache', () => {
       verdict: 'imported',
       inode: 7,
       byteOffset: 120,
+      prefixHash: 'abc123',
     });
 
     expect(lookupFileReconcileState('/sessions/a.jsonl')).toEqual({
@@ -114,6 +115,7 @@ describe('cost reconcile skip cache', () => {
       verdict: 'imported',
       inode: 7,
       byteOffset: 120,
+      prefixHash: 'abc123',
     });
     expect(lookupFileReconcileState('/sessions/missing.jsonl')).toBeNull();
   });
@@ -136,6 +138,7 @@ describe('cost reconcile skip cache', () => {
       verdict: 'no-usage',
       inode: null,
       byteOffset: null,
+      prefixHash: null,
     });
   });
 
@@ -147,10 +150,10 @@ describe('cost reconcile skip cache', () => {
 
     expect(states.size).toBe(2);
     expect(states.get('/sessions/a.jsonl')).toEqual({
-      path: '/sessions/a.jsonl', mtimeMs: 1_000, size: 200, verdict: 'imported', inode: 7, byteOffset: 120,
+      path: '/sessions/a.jsonl', mtimeMs: 1_000, size: 200, verdict: 'imported', inode: 7, byteOffset: 120, prefixHash: null,
     });
     expect(states.get('/sessions/b.jsonl')).toEqual({
-      path: '/sessions/b.jsonl', mtimeMs: 2_000, size: 300, verdict: 'no-usage', inode: null, byteOffset: null,
+      path: '/sessions/b.jsonl', mtimeMs: 2_000, size: 300, verdict: 'no-usage', inode: null, byteOffset: null, prefixHash: null,
     });
   });
 });
@@ -163,6 +166,7 @@ describe('resolveIncrementalOffset', () => {
     verdict: 'imported',
     inode: 7,
     byteOffset: 200,
+    prefixHash: 'hash',
     ...overrides,
   });
 
@@ -197,6 +201,12 @@ describe('resolveIncrementalOffset', () => {
 
   it('reads from 0 when the stored inode is 0', () => {
     expect(resolveIncrementalOffset(prev({ inode: 0 }), { mtimeMs: 2_000, size: 260, ino: 0 }))
+      .toEqual({ unchanged: false, startOffset: 0 });
+  });
+
+  it('never tails on an inode past Number.MAX_SAFE_INTEGER (precision lost)', () => {
+    const lossy = 2 ** 60;
+    expect(resolveIncrementalOffset(prev({ inode: lossy, byteOffset: 180 }), { mtimeMs: 2_000, size: 260, ino: lossy }))
       .toEqual({ unchanged: false, startOffset: 0 });
   });
 

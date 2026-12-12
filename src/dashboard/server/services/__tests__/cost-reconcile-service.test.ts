@@ -98,7 +98,7 @@ describe('cost reconcile service (PAN-6109)', () => {
 
     expect(lookupFileReconcileState('/fixture/pi.jsonl')).toMatchObject({ mtimeMs: 1, size: 2, verdict: 'imported' });
     expect(lookupFileReconcileState('/fixture/rollout.jsonl')).toEqual({
-      path: '/fixture/rollout.jsonl', mtimeMs: 3, size: 4, verdict: 'imported', inode: null, byteOffset: null,
+      path: '/fixture/rollout.jsonl', mtimeMs: 3, size: 4, verdict: 'imported', inode: null, byteOffset: null, prefixHash: null,
     });
     // PAN-6436: the UNKNOWN backfill runs through the DB worker job surface, not on the main thread.
     expect(mocks.runDashboardDbJob).toHaveBeenCalledWith('reclassifyUnknownCostEvents');
@@ -109,7 +109,7 @@ describe('cost reconcile service (PAN-6109)', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(lookupFileReconcileState('/fixture/pi.jsonl')).toEqual({
-      path: '/fixture/pi.jsonl', mtimeMs: 1, size: 2, verdict: 'imported', inode: 11, byteOffset: 2,
+      path: '/fixture/pi.jsonl', mtimeMs: 1, size: 2, verdict: 'imported', inode: 11, byteOffset: 2, prefixHash: null,
     });
   });
 });

@@ -238,7 +238,7 @@ describe('PAN-6442: collectPiCostEvents tails pi transcripts from the stored cur
     expect(responseIds(second)).toEqual(['resp-m2']);
     expect(second.verdicts).toEqual([{
       path, mtimeMs: statSync(path).mtimeMs, size: statSync(path).size, verdict: 'imported',
-      inode: statSync(path).ino, byteOffset: statSync(path).size,
+      inode: statSync(path).ino, byteOffset: statSync(path).size, prefixHash: expect.any(String),
     }]);
   });
 
@@ -274,6 +274,20 @@ describe('PAN-6442: collectPiCostEvents tails pi transcripts from the stored cur
     expect(after.size).toBe(before.size);
 
     expect(responseIds(await sweep())).toEqual(['resp-x1', 'resp-x2']);
+  });
+
+  it('re-reads a same-inode pi transcript rewritten in place and grown from byte 0', async () => {
+    const path = join(agentDir, 'session.jsonl');
+    writeFileSync(path, transcriptContent(['m1', 'm2']));
+    await sweep();
+
+    const before = statSync(path);
+    writeFileSync(path, transcriptContent(['x1', 'x2', 'x3']));
+    const after = statSync(path);
+    expect(after.ino).toBe(before.ino);
+    expect(after.size).toBeGreaterThan(before.size);
+
+    expect(responseIds(await sweep())).toEqual(['resp-x1', 'resp-x2', 'resp-x3']);
   });
 
   it('skips the header read for a known unchanged transcript', async () => {

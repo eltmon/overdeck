@@ -50,6 +50,7 @@ import {
   type FileReconcileStateInput,
 } from './skip-cache.js';
 import { streamCompleteLines } from './transcript-line-stream.js';
+import { readCursorPrefixHash, verifiedTailOffset } from './cursor-prefix.js';
 import { readLaunchEfforts, readSessionIndexWithLegacy } from '../session-history.js';
 import type { EffortLevel } from '@overdeck/contracts';
 import { claudeProjectsRoot, listClaudeSubagentTranscripts } from '../runtimes/storage/claude-code.js';
@@ -462,11 +463,16 @@ export async function collectPiCostEvents(opts: {
       // PAN-6442: read only complete lines past the stored cursor; a trailing
       // partial line stays unread until a later sweep sees it completed.
       const lines: string[] = [];
+      const startOffset = await verifiedTailOffset(transcriptPath, prev, plan.startOffset);
       const read = await streamCompleteLines(transcriptPath, (line) => { lines.push(line); }, {
-        startOffset: plan.startOffset, endExclusive: transcript.size,
+        startOffset, endExclusive: transcript.size,
       });
       const events = extractPiCostEvents(lines.join('\n'), transcript.agentDirName, resolvedIssueId, transcript.sessionType, sessionId);
-      const cursor = { inode: transcript.ino, byteOffset: read.endOffset };
+      const cursor = {
+        inode: transcript.ino,
+        byteOffset: read.endOffset,
+        prefixHash: await readCursorPrefixHash(transcriptPath, read.endOffset),
+      };
       const effortFor = effortForAgent(transcript.agentDirName);
       for (const event of events) {
         const effort = effortFor(event.sessionId);

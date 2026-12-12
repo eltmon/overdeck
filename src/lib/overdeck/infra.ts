@@ -127,6 +127,8 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   // PAN-6442: byte-offset cursors for append-only transcript tailing (nullable: older rows re-read once).
   runSchemaTopUp(db, 'ALTER TABLE `cost_reconcile_file_state` ADD COLUMN `inode` integer');
   runSchemaTopUp(db, 'ALTER TABLE `cost_reconcile_file_state` ADD COLUMN `byte_offset` integer');
+  // PAN-6442 review: hash of the bytes just before byte_offset, checked before tailing.
+  runSchemaTopUp(db, 'ALTER TABLE `cost_reconcile_file_state` ADD COLUMN `prefix_hash` text');
   // PAN-5786: review dispatches and verdicts the server records (`review-run-records.ts`).
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `review_run_records` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `issue_id` text NOT NULL, `run_id` text NOT NULL, `kind` text NOT NULL, `mode` text, `anchor` text, `verdict` text, `unproven` text, `source` text NOT NULL, `recorded_at` integer NOT NULL)');
   runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `review_run_records_issue_idx` ON `review_run_records` (`issue_id`, `id`)');

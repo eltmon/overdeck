@@ -3,7 +3,10 @@
  *
  * One row per source file: the (mtime, size) a terminal verdict was recorded
  * for, plus an optional byte-offset cursor (inode + byte_offset, PAN-6442) so
- * append-only transcripts can be tailed instead of re-read from byte 0.
+ * append-only transcripts can be tailed instead of re-read from byte 0. The
+ * cursor also stores `prefix_hash`, a hash of the bytes just before it
+ * (cursor-prefix.ts): a file rewritten in place on the same inode no longer
+ * matches it, so it is read from byte 0 even when it grew.
  */
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 
@@ -16,12 +19,14 @@ export interface FileReconcileState {
   verdict: SkipVerdict;
   inode: number | null;
   byteOffset: number | null;
+  prefixHash: string | null;
 }
 
 /** What callers pass to record: cursor fields optional (null = no cursor). */
-export type FileReconcileStateInput = Omit<FileReconcileState, 'inode' | 'byteOffset'> & {
+export type FileReconcileStateInput = Omit<FileReconcileState, 'inode' | 'byteOffset' | 'prefixHash'> & {
   inode?: number | null;
   byteOffset?: number | null;
+  prefixHash?: string | null;
 };
 
 export type IncrementalPlan = { unchanged: true } | { unchanged: false; startOffset: number };
@@ -37,9 +42,10 @@ type FileReconcileStateRow = {
   verdict: SkipVerdict;
   inode: number | null;
   byte_offset: number | null;
+  prefix_hash: string | null;
 };
 
-const SELECT_STATE_COLUMNS = 'SELECT path, mtime_ms, size, verdict, inode, byte_offset FROM cost_reconcile_file_state';
+const SELECT_STATE_COLUMNS = 'SELECT path, mtime_ms, size, verdict, inode, byte_offset, prefix_hash FROM cost_reconcile_file_state';
 
 function toState(row: FileReconcileStateRow): FileReconcileState {
   return {
@@ -49,6 +55,7 @@ function toState(row: FileReconcileStateRow): FileReconcileState {
     verdict: row.verdict,
     inode: row.inode,
     byteOffset: row.byte_offset,
+    prefixHash: row.prefix_hash,
   };
 }
 
@@ -88,14 +95,15 @@ export function loadAllFileReconcileStates(): Map<string, FileReconcileState> {
 export function recordFileReconcileState(state: FileReconcileStateInput): void {
   getOverdeckDatabase()
     .prepare(`
-      INSERT INTO cost_reconcile_file_state (path, mtime_ms, size, verdict, inode, byte_offset)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO cost_reconcile_file_state (path, mtime_ms, size, verdict, inode, byte_offset, prefix_hash)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(path) DO UPDATE SET
         mtime_ms = excluded.mtime_ms,
         size = excluded.size,
         verdict = excluded.verdict,
         inode = excluded.inode,
-        byte_offset = excluded.byte_offset
+        byte_offset = excluded.byte_offset,
+        prefix_hash = excluded.prefix_hash
     `)
     .run(
       state.path,
@@ -104,6 +112,7 @@ export function recordFileReconcileState(state: FileReconcileStateInput): void {
       state.verdict,
       state.inode ?? null,
       state.byteOffset ?? null,
+      state.prefixHash ?? null,
     );
 }
 
@@ -122,12 +131,14 @@ export function recordSkipVerdict(
  * Unchanged only when (mtime, size) match on a compatible inode (stored null, 0 or equal).
  * Tail from the cursor only on the same nonzero inode with strict growth over the recorded size;
  * every other case (new inode, same-size rewrite, shrink, inode 0, null cursor) reads from byte 0.
+ * An inode past Number.MAX_SAFE_INTEGER (NTFS file ids) lost precision, so it never proves
+ * "same file" for tailing. Callers that tail also confirm the prefix hash (cursor-prefix.ts).
  */
 export function resolveIncrementalOffset(
   prev: FileReconcileState | null,
   stat: { mtimeMs: number; size: number; ino?: number },
 ): IncrementalPlan {
-  const sameInode = prev?.inode != null && prev.inode !== 0 && stat.ino === prev.inode;
+  const sameInode = prev?.inode != null && prev.inode !== 0 && Number.isSafeInteger(prev.inode) && stat.ino === prev.inode;
   const inodeCompatible = prev?.inode == null || prev.inode === 0 || sameInode;
   if (prev && inodeCompatible && prev.mtimeMs === stat.mtimeMs && prev.size === stat.size) return { unchanged: true };
   if (prev && sameInode && prev.byteOffset != null && prev.byteOffset > 0 && prev.byteOffset <= prev.size && stat.size > prev.size) {

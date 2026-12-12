@@ -26,6 +26,7 @@ import {
   type FileReconcileStateInput,
 } from './skip-cache.js';
 import { streamCompleteLines } from './transcript-line-stream.js';
+import { readCursorPrefixHash, verifiedTailOffset } from './cursor-prefix.js';
 
 export interface AcpCollectedCostEvent<SessionType extends string, Provider extends string> {
   ts: Date;
@@ -159,7 +160,8 @@ export async function collectAcpTurnUsageCostEvents<SessionType extends string, 
         cacheSkipped++;
         continue;
       }
-      const read = await streamCompleteLines(file, onLine, { startOffset: plan.startOffset, endExclusive: st.size });
+      const startOffset = await verifiedTailOffset(file, prev, plan.startOffset);
+      const read = await streamCompleteLines(file, onLine, { startOffset, endExclusive: st.size });
       verdicts.push({
         path: key,
         mtimeMs: st.mtimeMs,
@@ -167,6 +169,7 @@ export async function collectAcpTurnUsageCostEvents<SessionType extends string, 
         verdict: matched > 0 || prev?.verdict === 'imported' ? 'imported' : 'no-usage',
         inode: st.ino,
         byteOffset: read.endOffset,
+        prefixHash: await readCursorPrefixHash(file, read.endOffset),
       });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;

@@ -327,6 +327,18 @@ describe('reconcileClaudeTranscriptFile (PAN-6212 WI-4)', () => {
       expect(batches).toEqual([['req-a', 'req-b'], ['req-x', 'req-y']]);
     });
 
+    it('a same-inode in-place rewrite that grows past the old size (CodeRabbit 4899754765)', async () => {
+      const batches = await reconcileOnceThen((path) => {
+        const before = statSync(path);
+        writeFileSync(path, `${assistantLine('req-x', 0)}\n${assistantLine('req-y', 1)}\n${assistantLine('req-z', 2)}\n`);
+        const after = statSync(path);
+        expect(after.ino).toBe(before.ino);
+        expect(after.size).toBeGreaterThan(before.size);
+      });
+
+      expect(batches).toEqual([['req-a', 'req-b'], ['req-x', 'req-y', 'req-z']]);
+    });
+
     it('a truncated file', async () => {
       const batches = await reconcileOnceThen((path) => {
         writeFileSync(path, `${assistantLine('req-x', 0)}\n`);
