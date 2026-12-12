@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5685",
   "created": "2026-12-12T21:22:56.899Z",
-  "updated": "2026-12-12T21:51:56.858Z",
+  "updated": "2026-12-12T21:52:02.667Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,6 +98,11 @@
     "recovery-guard-presence.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T21:51:56.857Z"
+    },
+    "codex-approval-keys": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5685",
+      "claimedAt": "2026-12-12T21:52:02.667Z"
     }
   }
 }
