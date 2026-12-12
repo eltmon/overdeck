@@ -135,7 +135,7 @@ describe('messageAgent relaunch fallback runs the Ollama preflight first (PAN-16
     const resultPromise = messageAgent('agent-pan-1641-preflight', 'continue');
 
     await vi.waitFor(() =>
-      expect(mocks.getProviderEnvForModel).toHaveBeenCalledWith('ollama:gemma4:12b'),
+      expect(mocks.getProviderEnvForModel).toHaveBeenCalledWith('ollama:gemma4:12b', 'claude-code'),
     );
     expect(mocks.launchAgentPane).not.toHaveBeenCalled();
 

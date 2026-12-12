@@ -90,7 +90,7 @@ them.
 | `kimi-code` | **Supported** (native, Kimi only; default for Kimi models) | `src/lib/runtimes/kimi-code.ts` |
 | `opencode` | **Supported** (Go and Zen) | `src/lib/acp/opencode.ts` + shared ACP runtime |
 | `grok` | **Supported** (Grok Build sign-in) | `src/lib/acp/grok.ts` + shared ACP runtime |
-| `antigravity` | **Supported** (Gemini API key or Agent Platform; never Google sign-in) | `src/lib/acp/antigravity.ts` + shared ACP runtime |
+| `antigravity` | **Supported** (Google sign-in, Gemini API key or Agent Platform) | `src/lib/acp/antigravity.ts` + shared ACP runtime |
 | `muse` | **Supported** (Meta Muse models only) | `src/lib/runtimes/muse.ts` |
 | `prime-agent` | **Supported** (alternative; Anthropic models need API-key auth) | `src/lib/runtimes/prime-agent.ts` |
 
@@ -117,7 +117,7 @@ compatibility as automatic support.
 | **OpenCode** | **Wired now** through `opencode acp` | Go and Zen; sign in with `opencode auth login`. |
 | **Cursor CLI** | ACP-reachable next | Register its executable, launch arguments, and authentication mapping. |
 | **Grok Build CLI** | **Wired now** through `grok agent stdio` | Four `grok/*` models; sign in with `grok login`. |
-| **Antigravity CLI** (Google) | **Wired now** through `agy acp` | Gemini models; Gemini API key or Agent Platform only (no Google sign-in). |
+| **Antigravity CLI** (Google) | **Wired now** through `agy acp` | Gemini models; Google sign-in (plan quota), Gemini API key or Agent Platform. |
 
 Kimi K3 and K3.1 Pro (`k3.1-pro`, `k3.1-pro-highspeed`) support Low, High, and
 Max effort through both native CLI and ACP. Overdeck initializes managed K3
@@ -295,11 +295,18 @@ credentials, models, effort, cost and known behavior.
 - **Distribution:** `curl -fsSL https://antigravity.google/cli/install.sh | bash`
   installs `~/.local/bin/agy`; `agy update` updates it, and it also updates
   itself in the background.
-- **Auth:** a Gemini API key or Agent Platform (formerly Vertex AI) with
-  Application Default Credentials. Overdeck never uses Antigravity's Google
-  sign-in (OAuth): clause 6 of Antigravity's
-  [terms](https://antigravity.google/terms/) calls accessing the service with
-  it through third-party software a breach, and users report account bans.
+- **Auth:** `agy`'s own Google sign-in (`agy login`, runs on the Google AI plan
+  quota), a Gemini API key, or Agent Platform (formerly Vertex AI) with
+  Application Default Credentials. Automatic order: sign-in, then key, then
+  Agent Platform; `models.providers.google.antigravity_auth` picks one. The
+  Google provider must be turned on; no API key is needed with Google sign-in.
+  Clause 6 of Antigravity's [terms](https://antigravity.google/terms/) permits
+  wrapping the unmodified harness over ACP, and Overdeck keeps three rules:
+  R1, it never reads, copies or forwards `agy`'s sign-in; R2, `agy` keeps its
+  own agent loop; R3, one operator's sign-in is never used for another
+  person's agents, so Antigravity work a linked machine starts on a sign-in
+  machine is refused with `409` `antigravity-sign-in-local-only`. Google
+  sign-in mode was verified live with `agy 1.5.29`.
 - **ACP capabilities** (from `initialize`): `loadSession`; session resume,
   close, load, list and additional directories; image and embedded-context
   prompts; stdio MCP servers passed over ACP; config options `model`,

@@ -1,0 +1,330 @@
+{
+  "version": "1",
+  "issueId": "PAN-6434",
+  "created": "2026-12-12T01:24:38.918Z",
+  "updated": "2026-12-12T06:09:13.773Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T06:09Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-12T06:09:13.772Z"
+    }
+  ],
+  "items": {
+    "config-setting": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T01:24:38.918Z",
+      "doneAt": "2026-12-12T01:31:03.458Z"
+    },
+    "config-setting.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:31:03.458Z"
+    },
+    "config-setting.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:31:03.458Z"
+    },
+    "config-setting.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:31:03.458Z"
+    },
+    "auth-core": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:38:29.672Z"
+    },
+    "auth-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:38:29.672Z"
+    },
+    "auth-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:38:29.672Z"
+    },
+    "auth-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:38:29.672Z"
+    },
+    "auth-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:38:29.672Z"
+    },
+    "auth-core.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:38:29.672Z"
+    },
+    "acp-sign-in": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T01:38:38.016Z",
+      "doneAt": "2026-12-12T01:45:35.582Z"
+    },
+    "acp-sign-in.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:45:35.582Z"
+    },
+    "acp-sign-in.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:45:35.582Z"
+    },
+    "acp-sign-in.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:45:35.582Z"
+    },
+    "acp-sign-in.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:45:35.582Z"
+    },
+    "provider-env-shortcircuit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T01:45:41.818Z",
+      "doneAt": "2026-12-12T01:47:56.002Z"
+    },
+    "provider-env-shortcircuit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:47:56.002Z"
+    },
+    "provider-env-shortcircuit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:47:56.002Z"
+    },
+    "doctor-report": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T01:47:58.707Z",
+      "doneAt": "2026-12-12T01:57:06.743Z"
+    },
+    "doctor-report.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:57:06.743Z"
+    },
+    "doctor-report.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:57:06.743Z"
+    },
+    "doctor-report.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:57:06.743Z"
+    },
+    "readiness-report": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T01:57:09.697Z",
+      "doneAt": "2026-12-12T02:02:56.062Z"
+    },
+    "readiness-report.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:02:56.062Z"
+    },
+    "readiness-report.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:02:56.062Z"
+    },
+    "link-door-guard": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T02:03:01.854Z",
+      "doneAt": "2026-12-12T02:23:16.564Z"
+    },
+    "link-door-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:23:16.564Z"
+    },
+    "link-door-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:23:16.564Z"
+    },
+    "link-door-guard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:23:16.564Z"
+    },
+    "link-door-guard.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:23:16.564Z"
+    },
+    "link-lanes-guard": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T02:23:19.050Z",
+      "doneAt": "2026-12-12T02:29:27.135Z"
+    },
+    "link-lanes-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:29:27.135Z"
+    },
+    "link-lanes-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:29:27.135Z"
+    },
+    "link-conversation-routes-guard": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T02:29:28.680Z",
+      "doneAt": "2026-12-12T02:34:05.243Z"
+    },
+    "link-conversation-routes-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:34:05.243Z"
+    },
+    "link-conversation-routes-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:34:05.243Z"
+    },
+    "usage-collector": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T02:34:13.001Z",
+      "doneAt": "2026-12-12T02:54:49.006Z"
+    },
+    "usage-collector.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:54:49.006Z"
+    },
+    "usage-collector.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:54:49.006Z"
+    },
+    "usage-collector.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:54:49.006Z"
+    },
+    "usage-collector.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:54:49.006Z"
+    },
+    "usage-collector.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:54:49.006Z"
+    },
+    "cost-plan-account": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T02:54:59.740Z",
+      "doneAt": "2026-12-12T02:59:10.432Z"
+    },
+    "cost-plan-account.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:59:10.432Z"
+    },
+    "cost-plan-account.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:59:10.432Z"
+    },
+    "cost-plan-account.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:59:10.432Z"
+    },
+    "cost-plan-account.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T02:59:10.432Z"
+    },
+    "setting-writer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T02:59:16.243Z",
+      "doneAt": "2026-12-12T03:16:23.109Z"
+    },
+    "setting-writer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:16:23.109Z"
+    },
+    "setting-writer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:16:23.109Z"
+    },
+    "settings-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T03:16:38.432Z",
+      "doneAt": "2026-12-12T03:18:24.165Z"
+    },
+    "settings-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:18:24.165Z"
+    },
+    "settings-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:18:24.165Z"
+    },
+    "settings-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:18:24.165Z"
+    },
+    "settings-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:18:24.165Z"
+    },
+    "settings-panel": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T03:18:31.147Z",
+      "doneAt": "2026-12-12T03:23:38.358Z"
+    },
+    "settings-panel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:23:38.358Z"
+    },
+    "settings-panel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:23:38.358Z"
+    },
+    "settings-panel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:23:38.358Z"
+    },
+    "settings-panel.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:23:38.358Z"
+    },
+    "credential-isolation-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T03:23:48.528Z",
+      "doneAt": "2026-12-12T03:25:14.385Z"
+    },
+    "credential-isolation-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:25:14.385Z"
+    },
+    "credential-isolation-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:25:14.385Z"
+    },
+    "docs-update": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T03:25:22.372Z",
+      "doneAt": "2026-12-12T03:27:28.322Z"
+    },
+    "docs-update.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:27:28.322Z"
+    },
+    "docs-update.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:27:28.322Z"
+    },
+    "docs-update.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:27:28.322Z"
+    },
+    "docs-update.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:27:28.322Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-12T06:09:13Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6434\n\n# Review — PAN-6434\n## Verdict: CHANGES REQUESTED — the issue-start work door's R3 guard re-derives the work model without tier staffing, so a tier that staffs Antigravity launches on this machine's Google sign-in from a linked machine\n\n## Context\n- Run ID: agent-pan-6434-review-fdeb262a\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6434/.pan/review/agent-pan-6434-review-fdeb262a/context.json\n- Branch / workspace: feature/pan-6434 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6434\n- PR: https://github.com/eltmon/overdeck/pull/6452\n- HEAD reviewed: fdeb262aae20260e24b1018ff111363ce702b975\n- Base (merge-base with origin/main): 37b0ffe372f0c3936cae675b19da8a6ff3f06dfa. Prior cycle: none (first review of this branch).\n\n## Blocking Findings\n\n### [correctness/security] Issue-start R3 guard does not see the tier-staffed work model or harness — `src/lib/antigravity-link-guard.ts:63` (with `src/dashboard/server/routes/machines-work.ts:276`)\n- Severity: ! (MUST)\n- Classification / requirement scope: specification defect plus the implementation that follows it; in_pr_scope. PRD D11 step 3 prescribes `resolveRoutedSpawnModel({ role, issueId })` for the worker, issue and lane doors. That call omits the workspace, so it skips tier staffing for the `work` role. The PRD's AC-6 still requires that \"a machine-credential request on any of the six launch paths that would run Antigravity on this machine's sign-in returns 409 … and starts nothing\". The PR docs make the same claim (`configuration/harnesses.mdx`, R3 bullet).\n- Trigger and changed-code connection:\n  1. A linked machine sends `POST /api/machines/work/issues/:id/start` with no `model`. `handleWorkIssueStart` calls `linkedAntigravitySignInRefusal({ door: 'issue', role: 'work', issueId, harness: undefined, model: undefined })`.\n  2. The guard's `launchModel` returns `deps.resolveRoutedSpawnModel({ role: 'work', issueId })` without a `workspace`. In `src/lib/agents/recovery.ts:77`, `resolveSingleWorkTierSpawnParams` runs only when `workspace` is set, so the guard gets the plain `roles.work` model. It then calls `resolveHarness({ role, model })` with no explicit harness.\n  3. The real launch is `spawnIssueAgentForRoute` → `pan start` → `spawnAgent`. In `src/lib/agents/spawn.ts:674-679` it runs `resolveSingleWorkTierSpawnParams(options.workspace, options.model, …)` and uses `singleTierParams.model`. At `spawn.ts:704` it uses `explicit: options.harness ?? singleTierParams.harness`. A work spawn always has an xBRIEF (`spawn.ts:668` throws otherwise), so tier staffing is active whenever tiered execution is on.\n  4. The real path can also take a different model from the auto-start consent work model (`src/dashboard/server/routes/agents/spawn-issue.ts:435-439`). The guard does not read that model either.\n- Expected / observed / impact: Take a machine on Google sign-in (automatic mode with `agy` signed in, or `antigravity_auth: google-sign-in`) whose tier table staffs a tier with a Gemini model on `antigravity`. Either the tier sets `harness: antigravity` or `providerHarnesses.google` is `antigravity`. If `roles.work.model` is a Claude model, the guard resolves `claude-code` and allows the request. `pan start` then launches the work agent on `antigravity` with the operator's Google sign-in, for work another person started. This breaks R3, the rule that the PR's own terms analysis depends on. This PR makes Antigravity plan-quota cheap, so routing a tier to it becomes an obvious configuration.\n- Evidence: Static trace of `antigravity-link-guard.ts:55-64`, `recovery.ts:77-91`, `spawn-prep.ts:492-544` and `spawn.ts:668-704`. The guard tests (`tests/unit/lib/antigravity-link-guard.test.ts:54`) check only that `resolveRoutedSpawnModel` is called with `{ role, issueId }`. No test covers a tier-staffed model or harness. This trace did not cover the slot/foreman path, which runs per-slot tier params: those agents are spawned locally by the work agent, not directly by the door. Not reproduced at runtime, because that would need a live linked machine and a tier change on the operator's config.\n- Fix: For the `issue` door, make the guard compute what `spawnAgent` computes.\n  1. Resolve the issue's workspace path and call `resolveSingleWorkTierSpawnParams(workspace, body.model, 'work:<issueId>')`.\n  2. Use the tier's `model` (else `body.model`, else the consent work model, else `resolveRoutedSpawnModel`) as the model. Pass `body.harness ?? tier.harness` as `explicit` to `resolveHarness`.\n  3. Keep fail-closed on any throw.\n  4. Inject this through `LinkGuardDeps` and add a test where the tier staffs `{ model: 'gemini-4-neon', harness: 'antigravity' }` while `roles.work` is a Claude model. The guard must refuse.\n  5. Correct PRD D11 step 3 to say \"the model and harness `spawnAgent` would staff, including single-work tier staffing and the auto-start consent model\".\n\n## Non-blocking Findings\n\n1. **~ [requirements] Automatic order moves existing key users onto sign-in, where four listed models do not launch** — `src/lib/antigravity-auth.ts:215`. Specification consequence of D3/D17, not an implementation defect. The work agent's IC-2 live run found that sign-in mode on agy 1.5.29 serves `gemini-4-neon/carbon/hydrogen` but not `gemini-4-argon`, `gemini-3.8-flash`, `gemini-3.6-flash` or `gemini-3.1-pro-preview`, which fail with agy's \"Invalid value\". Take an operator with a Google key and a signed-in `agy` who runs `gemini-4-argon` on `antigravity`. After upgrade, automatic mode picks sign-in and those launches fail. The picker still lists all seven \"— Antigravity\" rows as ready. The PR body (\"Known hazard\") and `configuration/harnesses.mdx` disclose this, but `changelog.d/pan-6434.md` mentions only the billing move. Suggested: add one changelog sentence naming the models that fail in sign-in mode and the `antigravity_auth: api-key` remedy. A follow-up could filter the picker rows by the models `session/new` reports.\n2. **~ [correctness] Forwarded resume/switch-model of a conversation with no stored model is refused on a sign-in machine** — `src/lib/antigravity-link-guard.ts:56-63`, `:111-116`. For the `resume`/`switch-model` doors with no stored or body model, `launchModel` throws (\"cannot resolve the model … without a role and issue\"), and the catch refuses. `handleConversationResume` would launch `conv.harness ?? 'claude-code'` and never Antigravity. Rows with `harness` `claude-code`/null and a null model exist when a conversation is created without a model (`resolveAllowedHarness` returns `claude-code` for no model). On this host that is 10 of 4,808 rows (read-only `sqlite3` count). Result: a misleading 409 for non-Antigravity work. Fix: when the stored harness is a known non-`antigravity` harness, resume/switch-model with no model change should allow without resolving.\n3. **~ [correctness] Conversation door over-refuses when no model is sent** — `src/lib/antigravity-link-guard.ts:57-60`. The guard uses `config.defaultConversationModel`, as D11 prescribes, but `handleConversationCreate` launches `claude-code` whenever the body has no model (`conversation-runtime.ts:224-225`). So a sign-in machine refuses a model-less linked conversation when that default is unset or routes to Antigravity, although the launch would be `claude-code`. Fail-closed and bounded; spec correction: for the conversation door, no model means `claude-code`.\n4. **? [security] Downstream pipeline agents for linked-started work are not covered by R3.** Once a linked machine starts issue work, this machine's pipeline spawns review/test/worker agents locally for that issue. A role routed to an Antigravity model would run on the sign-in. D11 scopes R3 to the six launch doors, so this is a spec-level question for the operator, not a defect in this diff. It would be established by a role config that routes a specialist role to `gemini-4-*` on `antigravity`.\n5. **? [correctness] Guard and launch read sign-in separately.** In automatic mode, a timed-out or stale (60 s cache) `agy login --status` reads as signed out, so the guard allows. The ACP host then resolves the credential fresh in its own process and may pick sign-in. D11 chose this pre-launch design; the window is at most 60 s or one status timeout.\n6. **≉ [UX] Plan-usage row label in API-key mode.** The \"no plan limits\" row now carries the label \"Antigravity sign-in\" even when the method is the API key (`src/lib/plan-usage/antigravity.ts:35`, `BASE` used for both). Cosmetic.\n7. **Stub-UI flag disposed:** `confirmSignOut` in `AntigravityAuthPanel.tsx:67` has a writer (the Sign out button's `onClick`, and `onClose`/Cancel/`signOut`). It is a real confirmation flow, not a stub.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n|---|---|\n| src/lib/antigravity-auth.ts | Reviewed: D3 order, explicit-setting no-fallback, cache (per-binary, shared in-flight promise, `fresh`), async `execFile` with 10 s timeout, stdout ignored (R1) |\n| src/lib/antigravity-auth-setting.ts | Reviewed: serialized write, scalar→map, `auto` deletes, atomic write, cache cleared |\n| src/lib/antigravity-link-guard.ts | Reviewed: blocking finding 1; advisories 2, 3, 5 |\n| src/dashboard/server/routes/antigravity-auth.ts | Reviewed: origin check on all 4 routes, not in route-scopes (admin for remote), command built from the quoted binary path only, logout timeout, 400 on a bad mode |\n| src/dashboard/server/routes/machines-work.ts | Reviewed: guard after preflight, before create/start/spawn on 3 doors |\n| src/dashboard/server/routes/machines-work-lanes.ts | Reviewed: guard before `launchOwnedLane`; lane spec model/harness match `owner-launch.ts:133` (`resolveAllowedHarness(spec.harness, spec.model)`) |\n| src/dashboard/server/routes/conversations.ts | Reviewed: machine-only guard on resume/switch-model before the handlers |\n| src/dashboard/server/server.ts | Reviewed: layer registered |\n| src/dashboard/frontend/…/AntigravityAuthPanel.tsx | Reviewed: Modal confirm, polling bounded to 10 min, no new memo hooks, muted text |\n| src/dashboard/frontend/…/ProviderManagementSection.tsx, UsageAccessList.tsx | Reviewed |\n| src/lib/acp/antigravity.ts, providers.ts, host.ts, transcript.ts | Reviewed: oauth-personal mapping only when advertised; `--gemini-dir` kept; usage account stamped at turn time |\n| src/lib/agents/provider-env.ts, messaging.ts | Reviewed: antigravity short-circuit; recovery already passes the harness (`recovery.ts:583`) |\n| src/lib/config-yaml/merge.ts, schema.ts | Reviewed: read when disabled, throws on an unknown value |\n| src/lib/settings-api.ts | Reviewed: `antigravity_auth` carried for google; `currentConfig` loaded inside the write queue |\n| src/lib/settings-model-catalog.ts, coding-agent-readiness.ts, src/cli/commands/doctor-antigravity.ts | Reviewed |\n| src/lib/costs/account-key.ts, acp-turn-usage-collector.ts, antigravity-collector.ts | Reviewed: `antigravity:native` in plan keys; invalid stamp → `unknown`; no other account-key enumeration or DB CHECK found |\n| src/lib/plan-usage/antigravity.ts, providers.ts | Reviewed: structured then TSV parse, D8 ids/kinds, error rows |\n| sync-sources/hooks/record-cost-event.js | Reviewed: regenerated bundle matches the source changes |\n| configuration/harnesses.mdx, reference/harness-landscape.mdx, features/usage.mdx, docs/PROTOCOL-REPLAY-TESTS.md, changelog.d/pan-6434.md | Reviewed (advisory 1) |\n| scripts/frontend-test-subset.txt, tests/unit/lib/overdeck/no-loss-matrix.ts | Reviewed: sorted entry; 4 route rows |\n| All changed tests (26 files) | Reviewed for the AC assertions below |\n| .pan/** (drafts, continues, xbrief) | Not applicable: planning artifacts |\n\n### Dimensions\n- **Correctness:** blocking 1; advisories 2, 3, 5. Input normalization probed: a whitespace-padded model makes `getProviderForModel` throw (\"Unknown model\"), so the guard refuses (fail-closed). An unrecognized explicit harness reaches the `never` branch of `canUseHarness` and throws, which also refuses. Harness names have no aliases (`normalizeHarnessName` matches exact names only).\n- **Security:** R1 holds: only `login --status`, `usage --json`, `login`, `logout` run, and stdout is never parsed for identity; the behavioral isolation test asserts no `~/.gemini` path. The routes are origin-checked and admin-only remotely. No request text reaches the `startAuthTerminal` command. R3 has the gap in blocking finding 1.\n- **Performance:** async `execFile` everywhere, with 60 s cache and shared in-flight promise on the launch/guard path. The Settings GET runs fresh (bounded 3 s polling for at most 10 min while the panel shows). No `execSync`.\n- **Requirements/UX:** the AC matrix is below; the panel journey covers loading, error, not-installed and disabled-provider states.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n|---|---|---|\n| 1, 2 | Met | `merge.ts:385-393`; merge.test.ts (passed locally) |\n| 3 | Met | settings-api.test.ts:597-611 asserts `{ enabled: true, antigravity_auth: 'google-sign-in' }` |\n| 4–6, 8 | Met | antigravity-auth.test.ts D3 branches (passed) |\n| 7 | Met | fake timers: `AGY_SIGN_IN_TTL_MS - 1` then +2 ms (test lines 275-299); fresh re-run test 304 |\n| 9, 10 | Met | antigravity.ts mapping; ACP tests |\n| 11 | Met | src/lib/acp/__tests__/antigravity.test.ts:58-68 |\n| 12, 52 | Met | PR body IC-2 section \"verified live\"; harnesses.mdx records it |\n| 13, 14 | Met | provider-env.ts:33; provider-env-antigravity.test.ts |\n| 15, 16, 17 | Met | doctor diff; `git grep ANTIGRAVITY_OAUTH_NOT_OFFERED` → no match |\n| 18, 19 | Met | coding-agent-readiness.ts diff + test |\n| 20, 21 | Met as written | guard tests; **but** the issue-door model resolution under-covers tier staffing (blocking 1) |\n| 22, 23 | Met as written | door tests with a fake refusal and null; the real-refusal correctness gap is blocking 1 (PRD AC-6 unmet for tier-staffed issue starts) |\n| 24–27 | Met | lanes and conversation-route tests (passed) |\n| 28–32 | Met | plan-usage antigravity tests (passed); providers row |\n| 33–36 | Met | collector-account-key.test.ts:95-104; account-key.test.ts:39-46; host.test.ts:741-757 |\n| 37, 38 | Met | antigravity-auth-setting.test.ts (passed) |\n| 39–42 | Met | antigravity-auth-routes.test.ts (passed) |\n| 43–46 | Met | AntigravityAuthPanel.test.tsx cases 64-127; in frontend subset; CI test shards green |\n| 47, 48 | Met | antigravity-credential-isolation.test.ts:96-140 (spied fs paths, argv allowlist) |\n| 49, 50 | Met | harnesses.mdx / harness-landscape.mdx diff; removed-phrase grep → no match |\n| 51 | Met (advisory 1) | changelog states the billing move and `api-key` remedy |\n\n## Verification\n- CI on exact HEAD fdeb262 (run 48938370074): test-shard 1–4 pass; build, lint, lint-groups (core, effect, skills, state), integrations, bare-host, clean-install smoke pass. **test-e2e pending: unverified.**\n- `overdeck/test` status on HEAD: \"Verification gate passed (typecheck+lint; tests run on CI)\". `npm run lint` chains `lint:effect-diagnostics`, so that gate covers effect diagnostics for this HEAD; not re-run.\n- Local focused run: `npx vitest run` on 8 files (link guard, auth, auth-setting, credential isolation, auth routes, linked conversations, plan-usage antigravity, config merge): 117/117 passed.\n- Probe (scratch, `npx tsx`): `getProviderForModel(' gemini-4-neon ')` throws \"Unknown model\", so the guard fails closed on unnormalized model ids.\n- Read-only `sqlite3 -readonly ~/.overdeck/overdeck.db` count of null-model conversation rows (advisory 2).\n- Not run: live sign-in/sign-out/mode changes (non-goal: never on a live dashboard); live linked-machine reproduction of blocking 1 (needs a second machine and a tier change on operator config).\n\n## Scope Note\nBlocking 1 is partly a PRD D11 defect: the spec named `resolveRoutedSpawnModel({ role, issueId })`. The work agent should fix both the guard and D11's wording. Advisory 4 (downstream pipeline agents for linked-started work) is a product question for the operator about R3's boundary, not something this PR should silently expand.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6434/.pan/review/agent-pan-6434-review-fdeb262a/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6434 -m \"Fixed review issues\"`"
+    }
+  ]
+}

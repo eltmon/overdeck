@@ -166,7 +166,8 @@ describe('UsageSection S2 (PAN-6055)', () => {
     render(<UsageSection formData={settings()} onSettingsChange={vi.fn()} />);
     expect(within(screen.getByTestId('usage-widget-providers')).getAllByRole('checkbox')).toHaveLength(12);
     const access = await screen.findByTestId('usage-access-list');
-    expect(within(access).getAllByRole('radiogroup')).toHaveLength(11);
+    // Every provider has an access row, Antigravity included since PAN-6434.
+    expect(within(access).getAllByRole('radiogroup')).toHaveLength(12);
   });
 
   it('saves the z.ai host through onSettingsChange', async () => {

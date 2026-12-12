@@ -382,6 +382,15 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
       } else if (providers.google !== undefined) {
         explicitlyDisabled.add('google');
       }
+      // PAN-6434 D2: the antigravity credential configures the harness, so it is read even when Google is disabled.
+      const rawGoogle = providers.google;
+      const antigravityAuth = typeof rawGoogle === 'object' && rawGoogle !== null ? rawGoogle.antigravity_auth : undefined;
+      if (antigravityAuth !== undefined) {
+        if (antigravityAuth !== 'google-sign-in' && antigravityAuth !== 'api-key' && antigravityAuth !== 'agent-platform') {
+          throw new Error('config.yaml: models.providers.google.antigravity_auth must be google-sign-in, api-key or agent-platform');
+        }
+        result.antigravityAuth = antigravityAuth;
+      }
 
       // Key-only providers (PAN-6367): enabled, harness and api_key, nothing else.
       for (const provider of KEY_ONLY_PROVIDERS) {

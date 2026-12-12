@@ -10,7 +10,6 @@ import type * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/schema";
 
 import {
-  ANTIGRAVITY_AUTH_METHODS,
   ANTIGRAVITY_AUTH_REQUIRED,
   antigravityGeminiDir,
   type AntigravityAuthMethod,
@@ -46,6 +45,8 @@ const INHERITED_CREDENTIAL_ENV = ["GOOGLE_API_KEY", "GEMINI_API_KEY", "GOOGLE_CL
  * `agy acp` is Antigravity's persistent ACP agent. `--gemini-dir` isolates it from
  * the operator's ~/.gemini (Gemini CLI OAuth credentials, `selectedType: oauth-personal`,
  * agy MCP servers, hooks and skills), so it can only use the credential Overdeck hands it.
+ * The isolation also holds in Google sign-in mode: agy keeps the sign-in in the OS keyring,
+ * shared by every --gemini-dir, so no sign-in file is copied in (PAN-6434 finding 5).
  * Tool calls arrive as `session/request_permission`, so no skip-permissions flag is passed.
  */
 export function buildAntigravityAcpSpawnInput(
@@ -65,18 +66,27 @@ export function buildAntigravityAcpSpawnInput(
   };
 }
 
+/** agy's ACP auth method id for each Overdeck method (PAN-6434 D1). */
+const ACP_AUTH_METHOD_IDS: Readonly<Record<AntigravityAuthMethod, string>> = {
+  "google-sign-in": "oauth-personal",
+  "gemini-api-key": "gemini-api-key",
+  "agent-platform": "agent-platform",
+};
+
 /**
- * Select the credential's auth method, and only when agy advertises it. Never
- * inspects or returns an OAuth method id (PAN-5587 D3).
+ * Select the credential's auth method, and only when agy advertises it. Returns the ACP id
+ * for the resolved method only; `google-sign-in` maps to agy's `oauth-personal`, chosen only
+ * after `agy login --status` succeeded (PAN-6434 D4). Never `oauth-business`, `terminal-login`
+ * or `--login`.
  */
 export function resolveAntigravityAuthMethodId(
   result: EffectAcpSchema.InitializeResponse,
   method: AntigravityAuthMethod,
 ): string {
-  const offered = ANTIGRAVITY_AUTH_METHODS.includes(method)
-    && (result.authMethods ?? []).some((candidate) => candidate.id === method);
+  const id = ACP_AUTH_METHOD_IDS[method];
+  const offered = id !== undefined && (result.authMethods ?? []).some((candidate) => candidate.id === id);
   if (!offered) throw new Error(`Antigravity CLI does not offer ${method} auth. ${ANTIGRAVITY_AUTH_REQUIRED}`);
-  return method;
+  return id;
 }
 
 /**

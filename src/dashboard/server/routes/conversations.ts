@@ -13,6 +13,7 @@ import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import { validateOrigin, validateOriginHeaders, getHeaderFromMap, type HeaderMap } from './origin-validation.js';
 import { resolveRequestCredential } from './dashboard-auth.js';
+import { ANTIGRAVITY_LINKED_SIGN_IN_CODE, linkedConversationRefusal } from '../../../lib/antigravity-link-guard.js';
 import { isolatedCallerOf, stripPendingQuestionForIsolated } from '../isolated-agent-fence.js';
 import { authorizeControlAck } from './self-or-internal.js';
 import * as self from './conversations.js';
@@ -378,6 +379,9 @@ const postConversationResumeRoute = HttpRouter.add(
     const key = params['name'] ?? '';
     const name = resolveConversationKey(key)?.name ?? key;
     const body = yield* readJsonBody;
+    // PAN-6434 R3: a linked machine never resumes Antigravity on this machine's Google sign-in.
+    const refusal = resolveRequestCredential(request)?.kind === 'machine' ? yield* Effect.promise(() => linkedConversationRefusal(name, body, 'resume')) : null;
+    if (refusal) return jsonResponse({ error: refusal, code: ANTIGRAVITY_LINKED_SIGN_IN_CODE }, { status: 409 });
     // PAN-4242: a failed handoff's held, never-delivered kickoff goes out in place of the resume notice.
     return yield* Effect.promise(async () => handleConversationResume(name, body, { resolveSessionFile, deliverKickoff: deliverForkSeed }));
   }),
@@ -398,6 +402,9 @@ const postConversationSwitchModelRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const name = params['name'] ?? '';
     const body = yield* readJsonBody;
+    // PAN-6434 R3: a linked machine never switches a conversation onto this machine's Google sign-in.
+    const refusal = resolveRequestCredential(request)?.kind === 'machine' ? yield* Effect.promise(() => linkedConversationRefusal(name, body, 'switch-model')) : null;
+    if (refusal) return jsonResponse({ error: refusal, code: ANTIGRAVITY_LINKED_SIGN_IN_CODE }, { status: 409 });
     return yield* Effect.promise(async () => {
       try {
         return await handleConversationSwitchModel(name, body);

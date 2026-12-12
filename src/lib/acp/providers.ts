@@ -71,7 +71,7 @@ const ACP_PROVIDER_SUPPORT = {
     harness: "antigravity",
     extractTurnUsage: extractAntigravityTurnUsage,
     displayName: "Antigravity",
-    resolveCredential: () => resolveAntigravityCredential(),
+    resolveCredential: ({ binaryPath }: { binaryPath?: string }) => resolveAntigravityCredential({ binaryPath }),
   },
 } as const;
 
@@ -91,7 +91,7 @@ interface AcpProviderSupportOptions {
   /** Operator-facing agent name used in host error messages. */
   readonly displayName?: string;
   /** Resolve the agent's credential in the host before the runtime is built (PAN-5587 D5). */
-  readonly resolveCredential?: () => Promise<AntigravityCredential>;
+  readonly resolveCredential?: (input: { binaryPath?: string }) => Promise<AntigravityCredential>;
 }
 
 export type AcpProviderName = keyof typeof ACP_PROVIDER_SUPPORT;

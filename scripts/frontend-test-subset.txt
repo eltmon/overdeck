@@ -276,6 +276,7 @@ src/components/Settings/primitives/__tests__/SettingsSection.test.tsx
 src/components/Settings/sections/TrackerKeysSection.test.tsx
 src/components/Settings/sections/__tests__/AccessTokensSection.test.tsx
 src/components/Settings/sections/__tests__/AgentIsolationSection.test.tsx
+src/components/Settings/sections/__tests__/AntigravityAuthPanel.test.tsx
 src/components/Settings/sections/__tests__/AutoSettleIdleRow.test.tsx
 src/components/Settings/sections/__tests__/AutoSettleOnMergeRow.test.tsx
 src/components/Settings/sections/__tests__/CliproxyAccountsPanel.test.tsx

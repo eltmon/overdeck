@@ -150,7 +150,8 @@ async function availableGrokModels(): Promise<AvailableModel[]> {
 
 /**
  * One "— Antigravity" row per Google row agy serves, only when the agy CLI is installed and a
- * Gemini API key or Agent Platform credential is ready (PAN-5587 D13). Plain Google rows stay.
+ * Google sign-in, Gemini API key or Agent Platform credential is ready (PAN-5587 D13, PAN-6434).
+ * Plain Google rows stay.
  */
 async function antigravityRows(google: readonly AvailableModel[]): Promise<AvailableModel[]> {
   try {
