@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6442",
   "created": "2026-12-12T16:03:41.096Z",
-  "updated": "2026-12-12T17:09:28.759Z",
+  "updated": "2026-12-12T17:09:33.600Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -422,6 +422,11 @@
     "linear-update-issue-roundtrips.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T17:09:28.759Z"
+    },
+    "issue-closed-linear-state": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T17:09:33.600Z"
     }
   }
 }
