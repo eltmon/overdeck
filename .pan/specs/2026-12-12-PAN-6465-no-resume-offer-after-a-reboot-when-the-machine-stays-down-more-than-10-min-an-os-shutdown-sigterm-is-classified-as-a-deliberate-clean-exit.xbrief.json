@@ -4,17 +4,17 @@
     "created": "2026-12-12T14:49:36Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6465: No resume offer after a reboot when the machine stays down more than 10 min: an OS-shutdown SIGTERM is classified as a deliberate clean exit",
-    "updated": "2026-12-12T14:55:56.711Z"
+    "updated": "2026-12-12T14:56:47.857Z"
   },
   "plan": {
     "id": "pan-6465",
     "title": "No resume offer after a reboot when the machine stays down more than 10 min: an OS-shutdown SIGTERM is classified as a deliberate clean exit",
-    "status": "proposed",
+    "status": "running",
     "uid": "f6cf4233-301e-49bd-9fe1-c5608ec686f8",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T14:49:36Z",
-    "updated": "2026-12-12T14:55:56.711Z",
+    "updated": "2026-12-12T14:56:47.857Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6465",
@@ -427,5 +427,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
