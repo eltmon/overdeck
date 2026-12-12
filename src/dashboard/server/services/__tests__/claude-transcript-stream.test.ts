@@ -23,6 +23,12 @@ const mocks = vi.hoisted(() => ({
     forceReplay: vi.fn(async () => undefined),
     stop: vi.fn(),
   })),
+  /** PAN-6467: the mocked subagent-list poller start, reconfigured per test. */
+  subagentPollerStart: vi.fn(async (
+    _sessionFile: string,
+    _pending: () => ReadonlySet<string>,
+    _emit: (event: ConversationEvent) => void,
+  ) => ({ refresh: vi.fn(async () => undefined), stop: vi.fn() })),
 }));
 
 vi.mock('../shared-transcript-parser.js', () => ({
@@ -30,7 +36,7 @@ vi.mock('../shared-transcript-parser.js', () => ({
   parseStateFromSnapshot: () => ({}),
 }));
 vi.mock('../conversation/subagents.js', () => ({
-  startSubagentListPolling: vi.fn(async () => ({ refresh: vi.fn(async () => undefined), stop: vi.fn() })),
+  startSubagentListPolling: mocks.subagentPollerStart,
 }));
 vi.mock('../conversation/background-tasks.js', () => ({
   startBackgroundTaskPolling: mocks.backgroundPollerStart,
@@ -103,6 +109,8 @@ beforeEach(() => {
     forceReplay: vi.fn(async () => undefined),
     stop: vi.fn(),
   }));
+  mocks.subagentPollerStart.mockReset();
+  mocks.subagentPollerStart.mockImplementation(async () => ({ refresh: vi.fn(async () => undefined), stop: vi.fn() }));
 });
 
 afterAll(() => {
@@ -271,5 +279,64 @@ describe('background task polling (PAN-6386)', () => {
     );
     const [, echoed] = [...events] as ConversationEvent[];
     expect(echoed).toEqual(backgroundEvent);
+  });
+});
+
+describe('subagent listing does not block deltas (PAN-6467)', () => {
+  type SubagentPoller = { refresh: () => Promise<void>; stop: () => void };
+
+  function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => { resolve = r; });
+    return { promise, resolve };
+  }
+
+  it('emits a watcher delta while the first subagent listing has not finished (PAN-6467)', async () => {
+    mocks.subagentPollerStart.mockImplementation(() => new Promise<SubagentPoller>(() => undefined));
+    mocks.initialParse.mockResolvedValue(parse(10));
+    mocks.watchResults = [parse(0, 2000, [{ id: 't11', createdAt: at(11), label: 'Bash', tone: 'tool', result: 'x', sequence: 11 }])];
+
+    const [first, delta] = await firstEvents(2);
+    expect(first!.snapshot).toBe(true);
+    expect(delta!.snapshot).toBe(false);
+    expect(delta!.workLog.map((w) => w.id)).toEqual(['t11']);
+    expect(mocks.subagentPollerStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops a subagent poller that becomes ready after the stream closed (PAN-6467)', async () => {
+    const pending = deferred<SubagentPoller>();
+    mocks.subagentPollerStart.mockImplementation(() => pending.promise);
+    mocks.initialParse.mockResolvedValue(parse(10));
+
+    await firstEvents(1);
+    const stop = vi.fn();
+    pending.resolve({ refresh: vi.fn(async () => undefined), stop });
+    await pending.promise;
+    await Promise.resolve();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('forwards the subagents event once the first listing finishes', async () => {
+    const subagentsEvent: ConversationEvent = {
+      kind: 'subagents',
+      subagents: [{ agentId: 'a1', agentType: 'general-purpose', description: 'scan', toolUseId: 'toolu_a1', spawnDepth: 1, status: 'running' }],
+    };
+    let emit: ((event: ConversationEvent) => void) | undefined;
+    const listing = deferred<SubagentPoller>();
+    mocks.subagentPollerStart.mockImplementation((_file, _pending, captured) => {
+      emit = captured;
+      return listing.promise;
+    });
+    mocks.initialParse.mockResolvedValue(parse(10));
+
+    const events = Effect.runPromise(
+      streamClaudeTranscript(sessionFile, 'conv', null, undefined).pipe(Stream.take(2), Stream.runCollect),
+    );
+    await vi.waitFor(() => expect(emit).toBeDefined());
+    emit!(subagentsEvent);
+    listing.resolve({ refresh: vi.fn(async () => undefined), stop: vi.fn() });
+    const [first, second] = [...(await events)] as ConversationEvent[];
+    expect(first!.kind).toBe('messages');
+    expect(second).toEqual(subagentsEvent);
   });
 });

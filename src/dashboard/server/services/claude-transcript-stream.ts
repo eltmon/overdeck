@@ -3,7 +3,7 @@ import { stat } from 'node:fs/promises';
 import type { ConversationEvent, ConversationResume, PanRpcError } from '@overdeck/contracts';
 import { contextUsageFromParseResult, gateSnapshotEmission, watchConversation } from './conversation-service.js';
 import { startBackgroundTaskPolling } from './conversation/background-tasks.js';
-import { startSubagentListPolling } from './conversation/subagents.js';
+import { startSubagentListPolling, type SubagentListPoller } from './conversation/subagents.js';
 import { projectWorkLog } from './conversation/wire-projection.js';
 import { selectInitialWindow, selectResumeDelta, transcriptIdOf } from './conversation/window.js';
 import { parseStateFromSnapshot, sharedTranscriptParser } from './shared-transcript-parser.js';
@@ -72,11 +72,19 @@ export function streamClaudeTranscript(
           });
         }
         let pendingSubagentToolUseIds = new Set(initial.pendingToolUse.keys());
-        const subagentPoller = agentId ? null : await startSubagentListPolling(
-          sessionFile,
-          () => pendingSubagentToolUseIds,
-          offer,
-        );
+        // PAN-6467: deltas must not wait for the first subagent listing. A cold listing
+        // (a new server process) reads every subagent transcript from byte 0 and can take minutes.
+        let stopped = false;
+        let subagentPoller: SubagentListPoller | null = null;
+        if (!agentId) {
+          void startSubagentListPolling(sessionFile, () => pendingSubagentToolUseIds, offer).then(
+            (poller) => {
+              if (stopped) poller.stop();
+              else subagentPoller = poller;
+            },
+            (error) => console.warn(`[conv-stream] ${conversationName}: subagent polling failed to start:`, error),
+          );
+        }
         // PAN-6386: background Bash output tails for the main transcript only.
         const backgroundPoller = agentId ? null : await startBackgroundTaskPolling(sessionFile, offer);
         const handle = watchConversation(sessionFile, async (result) => {
@@ -112,7 +120,14 @@ export function streamClaudeTranscript(
           offer({ kind: 'messages', messages: result.messages, workLog: projectWorkLog(result.workLog), ...metadata, snapshot: false });
           void backgroundPoller?.refresh();
         }, { byteOffset: initial.byteOffset, priorState });
-        return { stop() { handle.stop(); subagentPoller?.stop(); backgroundPoller?.stop(); } };
+        return {
+          stop() {
+            stopped = true;
+            handle.stop();
+            subagentPoller?.stop();
+            backgroundPoller?.stop();
+          },
+        };
       }),
       (handle) => Effect.sync(() => handle.stop()),
     ),
