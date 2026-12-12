@@ -7,11 +7,14 @@
  * under a module-tracing preload and fail when a static import drags a command
  * implementation back into startup.
  *
- * What still loads on `--version` is the entry, Commander, chalk and the CLI
- * telemetry lifecycle (config loader + PostHog). If a change must raise the
- * budget, find the new eager import first: `PAN_MODULE_TRACE=/tmp/t.txt
- * PAN_MODULE_TRACE_PARENTS=1 node --import ./tests/helpers/module-trace.mjs
- * dist/cli/index.js --version` prints `<parent> -> <module>` lines.
+ * PAN-6443: `--version` and root help (`--help`, `help`) now load only the
+ * entry, Commander, chalk and small Overdeck chunks: `--version` returns
+ * before the program is built, root help registers groups from generated
+ * stubs, and telemetry (PostHog, the config loader, `effect`) loads only after
+ * a command finishes. If a change must raise a budget, find the new eager
+ * import first: `PAN_MODULE_TRACE=<file> PAN_MODULE_TRACE_PARENTS=1 node
+ * --import ./tests/helpers/module-trace.mjs dist/cli/index.js --version`
+ * prints `<parent> -> <module>` lines.
  */
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
@@ -30,6 +33,12 @@ const CLI_SPAWN_TIMEOUT_MS = 30_000;
 
 /** ~360 today (was ~1160); headroom for small growth, not for a command graph. */
 const STARTUP_MODULE_BUDGET = 500;
+
+/** Metadata invocations (`--version`, `--help`, `help`) load 19 modules today (PAN-6443). */
+const METADATA_MODULE_BUDGET = 60;
+
+/** Packages a metadata invocation must never load: they are the telemetry and config graph. */
+const METADATA_BANNED_PACKAGES = ['effect', 'posthog-node', 'yaml'];
 
 /** Packages only command implementations use. None may load before a command runs. */
 const COMMAND_ONLY_PACKAGES = [
@@ -53,7 +62,8 @@ function traceModules(args: string[]): string[] {
       encoding: 'utf-8',
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: CLI_SPAWN_TIMEOUT_MS,
-      env: { ...process.env, PAN_MODULE_TRACE: traceFile, OVERDECK_TELEMETRY: '0' },
+      // An empty agent token file keeps a run inside an isolated agent from forwarding the verb.
+      env: { ...process.env, PAN_MODULE_TRACE: traceFile, OVERDECK_TELEMETRY: '0', OVERDECK_AGENT_TOKEN_FILE: '' },
     });
     return readFileSync(traceFile, 'utf-8').split('\n').filter(Boolean);
   } finally {
@@ -71,10 +81,12 @@ function loadedPackages(modules: string[]): Set<string> {
 }
 
 describe.each([
-  { label: '--version', args: ['--version'] },
-  { label: 'tell --help', args: ['tell', '--help'] },
-  { label: 'review request --help', args: ['review', 'request', '--help'] },
-])('pan $label startup', ({ args }) => {
+  { label: '--version', args: ['--version'], metadata: true },
+  { label: '--help', args: ['--help'], metadata: true },
+  { label: 'help', args: ['help'], metadata: true },
+  { label: 'tell --help', args: ['tell', '--help'], metadata: false },
+  { label: 'review request --help', args: ['review', 'request', '--help'], metadata: false },
+])('pan $label startup', ({ label, args, metadata }) => {
   it('stays within the module budget and loads no command-only package', () => {
     const modules = traceModules(args);
 
@@ -85,5 +97,15 @@ describe.each([
 
     expect(COMMAND_ONLY_PACKAGES.filter((name) => packages.has(name))).toEqual([]);
     expect(modules.length).toBeLessThanOrEqual(STARTUP_MODULE_BUDGET);
+
+    if (metadata) {
+      // PAN-6443: no telemetry, config or Effect code before a metadata invocation answers.
+      expect(METADATA_BANNED_PACKAGES.filter((name) => packages.has(name))).toEqual([]);
+      expect(modules.length).toBeLessThanOrEqual(METADATA_MODULE_BUDGET);
+    }
+    if (label === 'tell --help') {
+      // PAN-6443: subcommand help runs no command, so telemetry has not loaded yet.
+      expect(packages.has('posthog-node')).toBe(false);
+    }
   }, CLI_SPAWN_TIMEOUT_MS);
 });
