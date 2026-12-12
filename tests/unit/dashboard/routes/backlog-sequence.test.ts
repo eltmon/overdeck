@@ -60,6 +60,11 @@ vi.mock('node:child_process', async (importOriginal) => ({
   execFile: mocks.execFile,
 }));
 
+vi.mock('../../../../src/dashboard/server/routes/dashboard-auth.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/dashboard/server/routes/dashboard-auth.js')>()),
+  rejectUnsafeDashboardMutationRequest: () => null,
+}));
+
 // PAN-6440: count parses to prove the route reuses an unchanged sequence.md.
 vi.mock('../../../../src/lib/backlog/sequence-io.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../src/lib/backlog/sequence-io.js')>();
@@ -101,8 +106,8 @@ function writeSequence(root: string, issues: string[]): void {
   );
 }
 
-async function requestSequence(path = '/api/backlog/sequence'): Promise<{ status: number; body: { nodes: Array<Record<string, unknown>>; autoPickupBacklog?: unknown } }> {
-  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`));
+async function requestSequence(path = '/api/backlog/sequence', init?: RequestInit): Promise<{ status: number; body: { nodes: Array<Record<string, unknown>>; autoPickupBacklog?: unknown } }> {
+  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, init));
   const response = await Effect.runPromise(
     Effect.scoped(
       Effect.flatMap(HttpRouter.toHttpEffect(backlogRouteLayer), (app) =>
@@ -218,5 +223,15 @@ describe('GET /api/backlog/sequence', () => {
     const forecast = await requestSequence('/api/backlog/forecast');
     expect(forecast.status).toBeGreaterThanOrEqual(400);
     expect(JSON.stringify(forecast.body)).toContain('parse error');
+  });
+
+  it('still refuses a gate change when sequence.md is missing (PAN-6440)', async () => {
+    const result = await requestSequence('/api/backlog/sequence/gate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ issueId: 'PAN-1', gate: 'auto' }),
+    }).catch((error: unknown) => ({ status: 500, body: { error: String(error) } }));
+    expect(result.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(result.body)).toContain('sequence.md not found');
   });
 });
