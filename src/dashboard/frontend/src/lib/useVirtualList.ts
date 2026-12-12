@@ -27,7 +27,6 @@ import { useLayoutEffect, useState } from 'react';
 import {
   Virtualizer,
   defaultRangeExtractor,
-  elementScroll,
   measureElement as defaultMeasureElement,
   observeElementOffset,
   observeElementRect,
@@ -101,6 +100,25 @@ function observeOffset(instance: ListVirtualizer, cb: (offset: number, isScrolli
   });
 }
 
+/**
+ * The list's top in the scroll element's content coordinates (0 without
+ * getListElement): what a list-relative offset must be shifted by to become
+ * the scroll element's scrollTop.
+ */
+function listOrigin(instance: ListVirtualizer): number {
+  const list = (instance.options as { getListElement?: () => HTMLElement | null }).getListElement?.();
+  const scroller = instance.scrollElement;
+  if (!list || !scroller) return 0;
+  return list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+}
+
+// Writes (scrollToIndex, and virtual-core's measurement corrections, which
+// add `adjustments` to the offset it read) go back in the scroll element's
+// coordinates, so they agree with observeOffset's list-relative reads.
+function scrollTo(offset: number, options: { adjustments?: number; behavior?: ScrollBehavior }, instance: ListVirtualizer) {
+  instance.scrollElement?.scrollTo?.({ top: listOrigin(instance) + offset + (options.adjustments ?? 0), behavior: options.behavior });
+}
+
 // A 0 px measurement keeps the estimate, so an unlaid-out row never collapses the window.
 function measureRow(el: Element, entry: ResizeObserverEntry | undefined, instance: ListVirtualizer): number {
   const size = defaultMeasureElement(el, entry, instance);
@@ -126,7 +144,7 @@ export function useVirtualList(options: UseVirtualListOptions): VirtualListHandl
   const fullOptions = {
     observeElementRect: observeRect,
     observeElementOffset: observeOffset,
-    scrollToFn: elementScroll,
+    scrollToFn: scrollTo,
     measureElement: measureRow,
     rangeExtractor: defaultRangeExtractor,
     initialRect: DEFAULT_INITIAL_RECT,
