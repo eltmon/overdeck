@@ -16570,6 +16570,17 @@ const PipelineVerificationFailedEvent = Struct({
 		message: optional(String$1)
 	})
 });
+/** A pipeline-journal entry projected into the event stream (server-only; never broadcast to the dashboard, PAN-6439). */
+const PipelineJournalEvent = Struct({
+	type: Literal("pipeline.journal"),
+	sequence: SequenceNumber,
+	timestamp: String$1,
+	payload: Struct({
+		issueId: IssueId,
+		workspaceId: optional(String$1),
+		entry: Unknown
+	})
+});
 /** New — issue lifecycle transition (single source: IssueLifecycle.transitionTo).
 * `state` stays an open string so new server-side lifecycle states can never
 * poison the domain-event stream (the failure mode behind this event's addition). */
@@ -17126,6 +17137,7 @@ const DomainEvent = Union([
 	PipelineTestCompletedEvent,
 	PipelineVerificationStartedEvent,
 	PipelineVerificationFailedEvent,
+	PipelineJournalEvent,
 	IssueTransitionedEvent,
 	OperatorInterventionEvent,
 	LinearMcpAuthRequiredEvent,
