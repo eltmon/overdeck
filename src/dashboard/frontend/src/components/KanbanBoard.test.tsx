@@ -876,6 +876,9 @@ describe('IssueCard', () => {
   }
 
   function inlineBoardActionIds() {
+    // PAN-6446: happy-dom reports (hover: hover), so a non-pinned card mounts
+    // its action menu on first hover.
+    fireEvent.pointerEnter(screen.getByTestId('issue-card-TEST-123'));
     return Array.from(boardActionRow().querySelectorAll('button[data-testid^="issue-action-"]'))
       .map((button) => button.getAttribute('data-testid'))
       .filter((testId) => testId !== 'issue-action-overflow-button');
@@ -900,6 +903,9 @@ describe('IssueCard', () => {
     expect(row).toHaveAttribute('data-visible-mode', 'hover');
     expect(row).toHaveClass('border-t', 'border-border');
     expect(row.className).toContain('group-hover:opacity-100');
+    // PAN-6446: on a hover device the menu mounts on first hover.
+    expect(screen.queryByTestId('issue-action-overflow-button')).not.toBeInTheDocument();
+    fireEvent.pointerEnter(screen.getByTestId('issue-card-TEST-123'));
     expect(screen.getByTestId('issue-action-overflow-button')).toBeInTheDocument();
   });
 
