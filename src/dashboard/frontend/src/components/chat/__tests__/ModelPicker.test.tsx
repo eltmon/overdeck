@@ -439,6 +439,22 @@ describe('chat ModelPicker keeps an Antigravity selection whose row is gone (PAN
     expect(await screen.findByTitle('Antigravity harness active')).toBeInTheDocument();
     expect(screen.queryByLabelText('not served')).not.toBeInTheDocument();
   });
+
+  it('never shows "not served" before the catalog fetch lands (FALLBACK_GROUPS has no Antigravity rows)', async () => {
+    localStorage.clear();
+    let releaseAvailableModels!: () => void;
+    const availableModelsGate = new Promise<void>((resolve) => {
+      releaseAvailableModels = resolve;
+    });
+    installFetchMock({ antigravityArgonRowOnlyPlain: true, showHarnessModelPermutations: false, availableModelsGate });
+
+    render(<ModelPicker value="gemini-4-argon" onChange={vi.fn()} harness="antigravity" onHarnessChange={vi.fn()} followProviderDefault />);
+    // Still on FALLBACK_GROUPS: no "not served" icon while the real catalog fetch is pending.
+    expect(screen.queryByLabelText('not served')).not.toBeInTheDocument();
+
+    releaseAvailableModels();
+    await screen.findByLabelText('not served');
+  });
 });
 
 describe('chat ModelPicker Grok Build group (PAN-5078)', () => {

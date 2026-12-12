@@ -77,13 +77,29 @@ describe('antigravityChipDetail (PAN-6468 D12, ac1)', () => {
 describe('AntigravityModelPicker (PAN-6468 D12, ac4)', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
+  function json(body: unknown): Response {
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }
+
   beforeEach(() => {
+    // The full ModelPicker catalog fetch set: a real "Antigravity" row for gemini-4-neon,
+    // so antigravityRowMissing (PAN-6468 D4) stays false and the launch-credential chip shows.
     fetchMock = vi.fn(async (url: string) => {
-      expect(url).toBe('/api/agents/conv-1/antigravity-credential');
-      return new Response(JSON.stringify({ method: 'google-sign-in', fallback: null, resolvedAt: '2026-01-01T00:00:00.000Z' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      if (url === '/api/agents/conv-1/antigravity-credential') {
+        return json({ method: 'google-sign-in', fallback: null, resolvedAt: '2026-01-01T00:00:00.000Z' });
+      }
+      if (url === '/api/settings/available-models') {
+        return json({
+          google: [
+            { id: 'gemini-4-neon', name: 'Gemini 4 Neon (1M context)', costPer1MTokens: 9 },
+            { id: 'gemini-4-neon', name: 'Gemini 4 Neon (1M context) — Antigravity', baseName: 'Gemini 4 Neon (1M context)', costPer1MTokens: 9, harness: 'antigravity' },
+          ],
+        });
+      }
+      if (url === '/api/settings/openrouter/models') return json({ models: [], favorites: [] });
+      if (url === '/api/settings') return json({ models: { provider_harnesses: {}, provider_default_harnesses: {} } });
+      if (url.startsWith('/api/settings/harness-policy')) return json({ decisions: {} });
+      throw new Error(`unexpected fetch: ${url}`);
     });
     vi.stubGlobal('fetch', fetchMock);
   });

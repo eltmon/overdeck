@@ -259,6 +259,8 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
     openai: 'codex',
   });
   const [providerHarnessesLoaded, setProviderHarnessesLoaded] = useState(false);
+  /** True once the available-models fetch has settled (success or failure): gates antigravityRowMissing so the pre-fetch FALLBACK_GROUPS state never reads as "not served" (PAN-6468 D4). */
+  const [modelsLoaded, setModelsLoaded] = useState(false);
   const [showHarnessModelPermutations, setShowHarnessModelPermutations] = useState(false);
   const [search, setSearch] = useState('');
   const [providerFilter, setProviderFilter] = useState<string | null>(null);
@@ -379,8 +381,10 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
             .then((r) => r.json()) as { decisions?: HarnessPolicyDecisions };
           setHarnessPolicy(policy.decisions ?? {});
         }
+        setModelsLoaded(true);
       } catch {
         syncKnownModels(FALLBACK_GROUPS);
+        setModelsLoaded(true);
       }
     }
     void loadModels();
@@ -433,7 +437,9 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
   // A model agy no longer serves for the current credential (PAN-6468 D4): the picker still
   // launches Antigravity, since reverting to the provider default would launch a different
   // harness the operator did not choose and silently change what "— Antigravity" meant.
-  const antigravityRowMissing = harness === 'antigravity' && allModels.length > 0
+  // Gated on modelsLoaded: FALLBACK_GROUPS (before the catalog fetch lands) has no Antigravity
+  // rows at all, which must never read as "not served".
+  const antigravityRowMissing = harness === 'antigravity' && modelsLoaded && allModels.length > 0
     && !allModels.some((m) => m.id === value && m.harness === 'antigravity');
   const effectiveHarness = selectedModel?.harness
     ?? (antigravityRowMissing ? 'antigravity' : showHarnessModelPermutations ? harness : selectedProviderHarness ?? harness);
