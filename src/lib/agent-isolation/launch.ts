@@ -7,7 +7,8 @@
  * `checkIsolatedLaunch` runs every step that can refuse the launch before `finishIsolatedLaunch`
  * mints anything; `prepareAgentLaunchAccess` runs the check before the MCP token too. A Claude
  * Code launch gets a PATH without agent-writable entries and with the sandbox binaries first
- * (`prerequisites.ts`).
+ * (`prerequisites.ts`). PAN-6162: a Claude Code launch also hides bubblewrap's mount-point
+ * placeholders from git (`mount-point-exclude.ts`).
  */
 import { join } from 'node:path';
 
@@ -23,6 +24,7 @@ import type { LaunchIsolation } from './launcher-lines.js';
 import { workspaceEnvForLaunch } from '../workspace-env.js';
 import { agentCacheEnv } from './cache-env.js';
 import { assertSharedGitDirsSafe } from './commondir-check.js';
+import { ensureSandboxMountPointExclude } from './mount-point-exclude.js';
 import { agentApiSocketPath, agentCacheDir, isolationOwnerDir, isolationRootsDir, OVERDECK_AGENT_TOKEN_FILE, OVERDECK_DASHBOARD_SOCKET, OVERDECK_ISOLATED } from './paths.js';
 import { buildIsolationPolicy, type IsolationPolicy } from './policy.js';
 import { resolveIsolationPolicyInput } from './policy-input.js';
@@ -97,6 +99,14 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
       ...agentCacheEnv(agentCacheDir(owner.agentKind, id)),
     })
     : undefined;
+
+  // PAN-6162: hide the sandbox's mount-point files from git (forwarded pan done / sync-main run git
+  // on the host while a sandbox command is open). Hygiene only: a failure warns and the launch continues.
+  if (isClaudeCode) {
+    const excluded = await ensureSandboxMountPointExclude(owner.cwd, policy.denyWrite);
+    if (excluded.warning) console.warn(`[agent-isolation] sandbox mount points not hidden from git for ${id}: ${excluded.warning}`);
+  }
+
   const settingsFile = written?.settingsFile;
 
   return {

@@ -3,7 +3,7 @@
  * registration, D-15 post-exit prefix) and prepareAgentIsolation's fail-closed paths.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,11 +18,14 @@ import { listAccessTokens } from '../../access-tokens.js';
 import { agentMcpTokenPathFor, ensureIsolationToken } from '../../mcp/agent-token.js';
 import { prepareAgentLaunchAccess, type OverdeckMcpLaunchOwner } from '../../mcp/agent-injection.js';
 import { prepareAgentIsolation } from '../launch.js';
+import { CLAUDE_SANDBOX_MANDATORY_DENY_NAMES } from '../mount-point-exclude.js';
 import { buildIsolationPolicy } from '../policy.js';
 import { resolveIsolationPolicyInput } from '../policy-input.js';
 import { isolationLauncherLines, isolationSettingsArg, type LaunchIsolation } from '../launcher-lines.js';
 import { wrapCommandWithIsolation } from '../runtime-launch.js';
 import { socatPathEntry } from '../../isolation-prereqs/socat.js';
+import { readExcludeBlock } from '../../git/worktree-exclude.js';
+import { filterUncommittedPorcelainLines } from '../../work/done-preflight.js';
 import { homeOutsideTmp, installManagedSocat, removeDir, SOCAT_BYTES, socatDeps, trustedBinDir, writeBinaries } from './sandbox-fixtures.js';
 import { setSandboxFinderForTests } from '../prerequisites.js';
 import { invalidateProjectsConfigCache, PROJECTS_CONFIG_FILE } from '../../projects.js';
@@ -323,6 +326,48 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
     expect(isolation?.env.OVERDECK_ISOLATED).toBe('1');
     expect(isolation?.env.CLAUDE_ENV_FILE).toBeUndefined();
     expect(isolation?.touchFiles).toBeUndefined();
+  });
+
+  it('hides the sandbox mount-point placeholders from git for a claude-code work agent (PAN-6162)', async () => {
+    const repo = join(home, 'mount-repo');
+    const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } });
+    git(home, 'init', '-q', '-b', 'main', repo);
+    git(repo, '-c', 'user.email=a@b', '-c', 'user.name=n', 'commit', '-q', '--allow-empty', '-m', 'init');
+    const wt = join(home, 'mount-wt');
+    git(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
+
+    await prepareAgentIsolation(owner({ cwd: wt }), present());
+
+    for (const name of CLAUDE_SANDBOX_MANDATORY_DENY_NAMES) {
+      writeFileSync(join(wt, name), '');
+      chmodSync(join(wt, name), 0o444);
+    }
+    const porcelain = git(wt, 'status', '--porcelain', '-uall').stdout;
+    expect(filterUncommittedPorcelainLines(porcelain)).toEqual([]);
+    expect(await readExcludeBlock(wt, 'isolation')).toContain('/.bashrc');
+  });
+
+  it('writes no isolation block for a codex launch (PAN-6162)', async () => {
+    const repo = join(home, 'mount-repo-codex');
+    const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } });
+    git(home, 'init', '-q', '-b', 'main', repo);
+    git(repo, '-c', 'user.email=a@b', '-c', 'user.name=n', 'commit', '-q', '--allow-empty', '-m', 'init');
+    const wt = join(home, 'mount-wt-codex');
+    git(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
+
+    await prepareAgentIsolation(owner({ cwd: wt, harness: 'codex' }), { ...present(), searchPath: '' });
+
+    expect(await readExcludeBlock(wt, 'isolation')).toBeNull();
+  });
+
+  it('logs no sandbox-mount-points warning for a work agent whose workspace is not a repository (PAN-6162)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      await expect(prepareAgentIsolation(owner(), present())).resolves.toHaveProperty('isolation');
+      expect(warn.mock.calls.some(([message]) => typeof message === 'string' && message.includes('sandbox mount points'))).toBe(false);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 
