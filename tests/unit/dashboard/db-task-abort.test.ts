@@ -17,6 +17,10 @@ class FakeWorker extends EventEmitter {
   answer(id: string, result: unknown): void {
     this.emit('message', { id, ok: true, result });
   }
+
+  fail(id: string, error: { name?: string; message: string; code?: string }): void {
+    this.emit('message', { id, ok: false, error });
+  }
 }
 
 const spawned = vi.hoisted(() => ({ workers: [] as unknown[] }));
@@ -116,6 +120,36 @@ describe('dashboard DB jobs: abort and serial conversation lanes (PAN-5447)', ()
     await expect(inFlight).rejects.toThrow('in-flight gone');
 
     expect(worker.terminate).not.toHaveBeenCalled();
+  });
+
+  it('an aborted conversation-index waiter is never posted (PAN-6437)', async () => {
+    const config = { enabled: true, provider: 'openai', model: 'text-embedding-3-small', dbPath: '/tmp/embeddings.db' };
+    const first = runDashboardDbJob('indexConversationFile', { filePath: '/a.jsonl', config });
+    const controller = new AbortController();
+    const waiter = runDashboardDbJob('indexConversationFile', { filePath: '/b.jsonl', config }, undefined, { signal: controller.signal });
+    const third = runDashboardDbJob('removeConversationSearchFile', { filePath: '/c.jsonl', config });
+    const worker = onlyWorker();
+    expect(worker.posted.map((job) => (job.payload as { filePath: string }).filePath)).toEqual(['/a.jsonl']);
+
+    const reason = new Error('watcher stopped');
+    controller.abort(reason);
+    await expect(waiter).rejects.toBe(reason);
+
+    worker.answer(worker.posted[0]!.id, 'a-result');
+    await expect(first).resolves.toBe('a-result');
+    expect(worker.posted.map((job) => (job.payload as { filePath: string }).filePath)).toEqual(['/a.jsonl', '/c.jsonl']);
+
+    worker.answer(worker.posted[1]!.id, null);
+    await expect(third).resolves.toBeNull();
+  });
+
+  it('a worker error with code ENOENT rejects with err.code === ENOENT (PAN-6437)', async () => {
+    const job = runDashboardDbJob('indexConversationFile', { filePath: '/gone.jsonl' });
+    const worker = onlyWorker();
+
+    worker.fail(worker.posted[0]!.id, { name: 'Error', message: "ENOENT: no such file or directory, open '/gone.jsonl'", code: 'ENOENT' });
+
+    await expect(job).rejects.toMatchObject({ code: 'ENOENT', message: expect.stringContaining('ENOENT') });
   });
 
   it('an already-aborted signal rejects without posting', async () => {

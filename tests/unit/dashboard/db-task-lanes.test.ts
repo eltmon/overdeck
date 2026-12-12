@@ -64,6 +64,14 @@ describe('dashboard database worker lanes', () => {
     expect(workerLane(operation)).toBe('conversation-text');
   });
 
+  it.each([
+    'indexConversationFile',
+    'pruneConversationSearchSessions',
+    'removeConversationSearchFile',
+  ] satisfies DashboardDbOperation[])('routes the conversation-search watcher jobs to conversation-index (%s) (PAN-6437)', operation => {
+    expect(workerLane(operation)).toBe('conversation-index');
+  });
+
   it('dispatches transcript parsing through the job surface', async () => {
     const expected = await parsePiConversationMessages(piFixture.pathname);
 

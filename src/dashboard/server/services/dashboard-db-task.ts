@@ -63,10 +63,14 @@ export type DashboardDbOperation =
   | 'searchConversationBm25'
   | 'searchConversationVector'
   | 'filterLiveConversationSessions'
-  | 'upgradeConversationSearchIndex';
+  | 'upgradeConversationSearchIndex'
+  | 'indexConversationFile'
+  | 'pruneConversationSearchSessions'
+  | 'removeConversationSearchFile';
 
 type ProgressHandler = (progress: unknown) => void | Promise<void>;
-export type WorkerLane = 'read' | 'long' | 'semantic' | 'parse' | 'poll' | 'conversation-text' | 'conversation-vector';
+export type WorkerLane =
+  | 'read' | 'long' | 'semantic' | 'parse' | 'poll' | 'conversation-text' | 'conversation-vector' | 'conversation-index';
 
 type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial';
 type TranscriptParser = (sessionFile: string) => Promise<ParseResult>;
@@ -115,6 +119,7 @@ interface WorkerResponse {
     estimatedCost?: number;
     threshold?: number;
     sessionCount?: number;
+    code?: string;
   };
 }
 
@@ -141,6 +146,7 @@ const workers: Record<WorkerLane, Worker | null> = {
   poll: null,
   'conversation-text': null,
   'conversation-vector': null,
+  'conversation-index': null,
 };
 const pending = new Map<string, PendingJob>();
 const sharedJobs = new Map<string, SharedJob>();
@@ -155,7 +161,7 @@ let latestSemanticJobId: string | null = null;
  * caller aborted. The worker is never terminated to cancel (node:sqlite cannot
  * interrupt a running query, and a replacement would reopen the DB).
  */
-const SERIAL_LANES: ReadonlySet<WorkerLane> = new Set<WorkerLane>(['conversation-text', 'conversation-vector']);
+const SERIAL_LANES: ReadonlySet<WorkerLane> = new Set<WorkerLane>(['conversation-text', 'conversation-vector', 'conversation-index']);
 /** lane → id of the job posted to that lane's worker and not yet answered. */
 const laneInFlight = new Map<WorkerLane, string>();
 const laneWaiters = new Map<WorkerLane, Array<{ id: string; post: () => void }>>();
@@ -262,6 +268,11 @@ export function workerLane(operation: DashboardDbOperation): WorkerLane {
   // started, so it gets its own lane and never delays the next query's BM25.
   if (operation === 'searchConversationVector') return 'conversation-vector';
   if (operation === 'searchConversationBm25' || operation === 'filterLiveConversationSessions') return 'conversation-text';
+  // PAN-6437: the conversation-search watcher's embeddings writes. An index job
+  // waits on embedding API calls, so it gets its own serial lane, off `long`.
+  if (operation === 'indexConversationFile' || operation === 'pruneConversationSearchSessions' || operation === 'removeConversationSearchFile') {
+    return 'conversation-index';
+  }
   return COALESCED_OPERATIONS.has(operation) ? 'long' : 'read';
 }
 
@@ -337,6 +348,7 @@ function getWorker(lane: WorkerLane): Worker {
       : new Error(message.error?.message ?? 'Dashboard database worker failed');
     err.name = message.error?.name ?? 'DashboardDatabaseWorkerError';
     err.stack = message.error?.stack;
+    if (message.error?.code) (err as NodeJS.ErrnoException).code = message.error.code;
     job.progressChain.then(() => job.reject(err), job.reject);
   });
 
@@ -437,6 +449,18 @@ async function executeInline(
     case 'upgradeConversationSearchIndex': {
       const { upgradeConversationSearchIndexJob } = await import('../../../lib/conversation-search/chunk-search-jobs.js');
       return upgradeConversationSearchIndexJob(payload as Parameters<typeof upgradeConversationSearchIndexJob>[0]);
+    }
+    case 'indexConversationFile': {
+      const { indexConversationFileJob } = await import('../../../lib/conversation-search/chunk-search-jobs.js');
+      return indexConversationFileJob(payload as Parameters<typeof indexConversationFileJob>[0]);
+    }
+    case 'pruneConversationSearchSessions': {
+      const { pruneConversationSearchSessionsJob } = await import('../../../lib/conversation-search/chunk-search-jobs.js');
+      return pruneConversationSearchSessionsJob(payload as Parameters<typeof pruneConversationSearchSessionsJob>[0]);
+    }
+    case 'removeConversationSearchFile': {
+      const { removeConversationSearchFileJob } = await import('../../../lib/conversation-search/chunk-search-jobs.js');
+      return removeConversationSearchFileJob(payload as Parameters<typeof removeConversationSearchFileJob>[0]);
     }
   }
 }

@@ -4,6 +4,9 @@ import { reclassifyUnknownCostEvents } from '../../../lib/costs/attribution.js';
 import {
   filterLiveConversationSessionsJob,
   getConversationSearchStatsJob,
+  indexConversationFileJob,
+  pruneConversationSearchSessionsJob,
+  removeConversationSearchFileJob,
   searchConversationBm25Job,
   searchConversationVectorJob,
   upgradeConversationSearchIndexJob,
@@ -72,7 +75,10 @@ type DashboardDbOperation =
   | 'searchConversationBm25'
   | 'searchConversationVector'
   | 'filterLiveConversationSessions'
-  | 'upgradeConversationSearchIndex';
+  | 'upgradeConversationSearchIndex'
+  | 'indexConversationFile'
+  | 'pruneConversationSearchSessions'
+  | 'removeConversationSearchFile';
 
 type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial';
 type TranscriptParser = (sessionFile: string) => Promise<ParseResult>;
@@ -201,6 +207,12 @@ async function runJob(
       return filterLiveConversationSessionsJob(payload as Parameters<typeof filterLiveConversationSessionsJob>[0]);
     case 'upgradeConversationSearchIndex':
       return upgradeConversationSearchIndexJob(payload as Parameters<typeof upgradeConversationSearchIndexJob>[0]);
+    case 'indexConversationFile':
+      return indexConversationFileJob(payload as Parameters<typeof indexConversationFileJob>[0]);
+    case 'pruneConversationSearchSessions':
+      return pruneConversationSearchSessionsJob(payload as Parameters<typeof pruneConversationSearchSessionsJob>[0]);
+    case 'removeConversationSearchFile':
+      return removeConversationSearchFileJob(payload as Parameters<typeof removeConversationSearchFileJob>[0]);
   }
 }
 
@@ -229,6 +241,7 @@ async function execute(message: DashboardDbRequest): Promise<void> {
         estimatedCost: err instanceof CostThresholdError ? err.estimatedCost : undefined,
         threshold: err instanceof CostThresholdError ? err.threshold : undefined,
         sessionCount: err instanceof CostThresholdError ? err.sessionCount : undefined,
+        code: (err as NodeJS.ErrnoException | undefined)?.code,
       },
     });
   }
