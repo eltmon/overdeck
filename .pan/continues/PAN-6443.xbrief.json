@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6443",
+  "created": "2026-12-12T08:53:28.016Z",
+  "updated": "2026-12-12T08:53:28.016Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "contracts-cli-verbs-subpath": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T08:53:28.015Z"
+    }
+  }
+}
