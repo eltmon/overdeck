@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6442",
   "created": "2026-12-12T16:03:41.096Z",
-  "updated": "2026-12-12T16:16:32.531Z",
+  "updated": "2026-12-12T16:16:37.057Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "pi-transcript-tail.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T16:16:32.531Z"
+    },
+    "acp-transcript-tail": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:16:37.057Z"
     }
   }
 }
