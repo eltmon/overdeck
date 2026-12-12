@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 
 import { Cause, Effect, Exit } from 'effect';
 
+import { sandboxMountPointPaths } from '../agent-isolation/mount-point-shape.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
 import { isOverdeckOwnedOnlyStatus } from '../state-plane.js';
 import { readWorkspacePlan } from '../xbrief/io.js';
@@ -62,13 +63,19 @@ export function filterUncommittedPorcelainLines(porcelain: string): string[] {
     .filter((line) => !isGeneratedHarnessStatus(line));
 }
 
+/** PAN-6162: drop `pan done` lines for sandbox mount points (`sandboxMountPointPaths`). */
+export async function dropSandboxMountPointLines(lines: readonly string[], repoRoot: string): Promise<string[]> {
+  const drop = new Set(await sandboxMountPointPaths(lines.join('\n'), repoRoot));
+  return lines.filter((line) => !(line.startsWith('?? ') && drop.has(line.slice(3).trim())));
+}
+
 async function checkUncommittedChanges(workspacePath: string): Promise<string[]> {
   if (existsSync(join(workspacePath, '.git'))) {
     try {
       // -uall: list untracked files individually instead of collapsing dirs, so
       // state-plane paths (.pan/review/ etc.) inside an untracked .pan/ dir are
       // still matched and filtered — a collapsed `?? .pan/` line is not.
-      const lines = filterUncommittedPorcelainLines((await execAsync('git status --porcelain -uall', { cwd: workspacePath })).stdout);
+      const lines = await dropSandboxMountPointLines(filterUncommittedPorcelainLines((await execAsync('git status --porcelain -uall', { cwd: workspacePath })).stdout), workspacePath);
       return lines.length === 0 ? [] : ['  Uncommitted changes:', ...lines.map((line) => `    ${line}`)];
     } catch { return []; }
   }
@@ -79,7 +86,7 @@ async function checkUncommittedChanges(workspacePath: string): Promise<string[]>
       const path = join(workspacePath, entry.name);
       if (!existsSync(join(path, '.git'))) continue;
       try {
-        const lines = filterUncommittedPorcelainLines((await execAsync('git status --porcelain -uall', { cwd: path })).stdout);
+        const lines = await dropSandboxMountPointLines(filterUncommittedPorcelainLines((await execAsync('git status --porcelain -uall', { cwd: path })).stdout), path);
         if (lines.length > 0) failures.push(`  Uncommitted changes in ${entry.name}/:`, ...lines.map((line) => `    ${line}`));
       } catch { /* ignore unreadable sub-repositories */ }
     }
