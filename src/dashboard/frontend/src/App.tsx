@@ -103,6 +103,26 @@ export type { ConversationViewModeMap } from './App/routes';
 // carries only this lazy import.
 const MobileApp = lazy(() => import('./components/mobile/MobileApp'));
 
+// Auto-start nag toast for desktop app (launched 2-5 times without enabling)
+function showAutoStartNag(count: number, max: number): void {
+  const messages = [
+    "Auto-start means never missing an agent asking for help.",
+    "Your agents could be waiting for you right now.",
+    "Overdeck works best when it's always watching.",
+    "One click enables auto-start. You can disable it anytime.",
+  ];
+  const msg = messages[(count - 2) % messages.length] ?? messages[0];
+  toast(`Reminder ${count} of ${max} — ${msg}`, {
+    duration: 8_000,
+    action: {
+      label: 'Enable',
+      onClick: () => {
+        void window.overdeckBridge?.updateDesktopSetting('autoStart.enabled', true);
+      },
+    },
+  });
+}
+
 export default function App() {
   useVisualViewportVars();
   useEffect(() => {
@@ -147,6 +167,10 @@ export default function App() {
     return <Suspense fallback={null}><MobileApp /></Suspense>;
   }
 
+  return <DesktopApp />;
+}
+
+function DesktopApp() {
   const [activeTab, setActiveTabState] = useState<Tab>(() => getConversationRouteState().tab);
   const [, setSelectedAgentState] = useState<string | null>(() => {
     const hash = window.location.hash;
@@ -714,26 +738,6 @@ export default function App() {
     });
     return unsub;
   }, [openIssue, setActiveTab]);
-
-  // Auto-start nag toast for desktop app (launched 2-5 times without enabling)
-  function showAutoStartNag(count: number, max: number): void {
-    const messages = [
-      "Auto-start means never missing an agent asking for help.",
-      "Your agents could be waiting for you right now.",
-      "Overdeck works best when it's always watching.",
-      "One click enables auto-start. You can disable it anytime.",
-    ];
-    const msg = messages[(count - 2) % messages.length] ?? messages[0];
-    toast(`Reminder ${count} of ${max} — ${msg}`, {
-      duration: 8_000,
-      action: {
-        label: 'Enable',
-        onClick: () => {
-          void window.overdeckBridge?.updateDesktopSetting('autoStart.enabled', true);
-        },
-      },
-    });
-  }
 
   const handleSelectIssueFromSearch = useCallback((issueId: string) => {
     setActiveTab('kanban');
