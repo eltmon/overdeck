@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6444",
+  "created": "2026-12-12T06:48:41.851Z",
+  "updated": "2026-12-12T06:48:41.851Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "lazy-app-routes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6444",
+      "claimedAt": "2026-12-12T06:48:41.851Z"
+    }
+  }
+}
