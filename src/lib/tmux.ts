@@ -55,7 +55,7 @@ export function validateSessionName(name: string): void {
   }
 }
 
-const MANAGED_TMUX_SERVER_UNIT = 'overdeck-tmux-server';
+export const MANAGED_TMUX_SERVER_UNIT = 'overdeck-tmux-server';
 const SERVER_ALIVE_POLL_MS = 50;
 const SERVER_ALIVE_TIMEOUT_MS = 5000;
 const MANAGED_TMUX_CONFIG_CONTENT = [

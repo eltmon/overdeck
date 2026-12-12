@@ -45312,7 +45312,7 @@ function ensureOverdeckTmuxServerSync(cleanEnv) {
 			execFileSync("systemd-run", [
 				"--user",
 				"--unit",
-				MANAGED_TMUX_SERVER_UNIT,
+				"overdeck-tmux-server",
 				"--collect",
 				"--quiet",
 				"--service-type=forking",

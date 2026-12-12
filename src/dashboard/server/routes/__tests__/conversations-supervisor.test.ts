@@ -101,6 +101,7 @@ vi.mock('../../event-store.js', () => ({
   getEventStore: vi.fn(() => ({ emitOnly: vi.fn() })),
 }));
 
+vi.mock('../../../../lib/tmux-server-pid.js', () => ({ findManagedServerPidAsync: vi.fn(async () => undefined) }));
 vi.mock('../../../../lib/tmux.js', () => ({
   // PAN-3917 (W6): the backend inventory's tmux fallback reads the pane list
   // synchronously; these tests have no tmux server, so it reads as empty.
