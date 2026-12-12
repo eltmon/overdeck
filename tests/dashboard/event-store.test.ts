@@ -850,6 +850,41 @@ describe('initEventStore starts no compaction timer (PAN-6436)', () => {
     vi.resetModules()
   })
 
+  async function seedEvents(types: string[], trigger?: string): Promise<void> {
+    const { getOverdeckDatabase } = await import('../../src/lib/overdeck/infra.js')
+    const { getOverdeckDatabasePath } = await import('../../src/lib/overdeck/paths.js')
+    const db = getOverdeckDatabase(getOverdeckDatabasePath())
+    for (const type of types) {
+      db.prepare('INSERT INTO events (type, timestamp, payload) VALUES (?, ?, ?)').run(type, Date.now(), '{"id":"x"}')
+    }
+    if (trigger) db.exec(trigger)
+  }
+
+  it('purges persisted activity.detailed rows at boot and keeps other types (PAN-6439)', async () => {
+    await seedEvents(['activity.detailed', 'activity.entry', 'activity.detailed'])
+    const { initEventStore } = await import('../../src/dashboard/server/event-store.js')
+    const store = await initEventStore()
+
+    expect(store.queryByType('activity.detailed', 10)).toHaveLength(0)
+    expect(store.queryByType('activity.entry', 10)).toHaveLength(1)
+  })
+
+  it('logs a failed activity.detailed purge and still boots (PAN-6439)', async () => {
+    await seedEvents(
+      ['activity.detailed'],
+      `CREATE TRIGGER pan6439_block_detailed BEFORE DELETE ON events WHEN old.type = 'activity.detailed'
+       BEGIN SELECT RAISE(ABORT, 'blocked for test'); END`,
+    )
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { initEventStore } = await import('../../src/dashboard/server/event-store.js')
+
+    const store = await initEventStore()
+
+    expect(store).toBeDefined()
+    expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('[event-store] activity.detailed purge failed (non-fatal)'))).toBe(true)
+    errorSpy.mockRestore()
+  })
+
   it('advancing EVENT_COMPACT_INTERVAL_MS after initEventStore() triggers no periodic compaction', async () => {
     const { EVENT_COMPACT_INTERVAL_MS, initEventStore } = await import('../../src/dashboard/server/event-store.js')
     const store = await initEventStore()
