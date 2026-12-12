@@ -89,6 +89,11 @@ src/components/CommandDeck/__tests__/useDefaultDeckSelection.test.ts
 src/components/CommandPalette.test.tsx
 src/components/DeaconPauseToggle.test.tsx
 src/components/DialogProvider.test.tsx
+src/components/GodView/AgentCard.output-interest.test.tsx
+src/components/GodView/__tests__/AgentCard.render-count.test.tsx
+src/components/KanbanBoard/cards/__tests__/KanbanCards.lazy-actions.test.tsx
+src/components/KanbanBoard/columns/__tests__/ColumnContent.test.tsx
+src/components/KanbanBoard/views/__tests__/VirtualizedIssueList.test.tsx
 src/components/Pipeline/PipelineView.test.tsx
 src/components/PlanDialog.test.tsx
 src/components/PrdViewer.test.tsx
@@ -826,6 +831,7 @@ src/components/workspace-rail-filter.test.tsx
 src/components/workspace/new/__tests__/smartField.test.ts
 src/components/workspace/new/__tests__/useWorkspaceCreateIntent.test.ts
 src/hooks/__tests__/useColorTheme.test.ts
+src/hooks/__tests__/useCostStream.test.tsx
 src/hooks/__tests__/useRollingSpend.test.tsx
 src/hooks/__tests__/useTheme.test.ts
 src/lib/__tests__/agentPendingInputGate.test.ts
@@ -889,6 +895,7 @@ src/lib/__tests__/pendingInput.test.ts
 src/lib/__tests__/pendingInputAnswer.test.ts
 src/lib/__tests__/permissionPromptView.test.ts
 src/lib/__tests__/planAction.test.ts
+src/lib/__tests__/queryClientOptions.test.ts
 src/lib/__tests__/remarkHeadingSlugs.test.ts
 src/lib/__tests__/requestFailures.test.ts
 src/lib/__tests__/restartRecoveryDialogStore.test.ts
@@ -896,6 +903,7 @@ src/lib/__tests__/selectBackendPanes.render-count.test.tsx
 src/lib/__tests__/settingsSection.test.ts
 src/lib/__tests__/simple-derive.test.ts
 src/lib/__tests__/simple-feed.test.ts
+src/lib/__tests__/snapshotCache.test.ts
 src/lib/__tests__/syntaxTheme.test.ts
 src/lib/__tests__/telemetry.test.ts
 src/lib/__tests__/uiTokenStyles.test.ts
@@ -903,6 +911,8 @@ src/lib/__tests__/useChannelMediaSrc.test.tsx
 src/lib/__tests__/useDecisions-permission.test.ts
 src/lib/__tests__/useDecisions.fleet.test.tsx
 src/lib/__tests__/useDecisions.test.ts
+src/lib/__tests__/useSharedTick.test.tsx
+src/lib/__tests__/useVirtualList.test.tsx
 src/lib/__tests__/wsTransport-native.test.ts
 src/lib/__tests__/wsTransport-pairing.test.ts
 src/lib/decisionContext.test.ts
