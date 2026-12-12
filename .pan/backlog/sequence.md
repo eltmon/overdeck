@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T04:05:52Z · model: claude-opus-5-5 · open: 819_
+_Last sequenced: 2026-12-12T05:06:15Z · model: claude-opus-5-5 · open: 820_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,6 +9,7 @@ _Last sequenced: 2026-12-12T04:05:52Z · model: claude-opus-5-5 · open: 819_
 | 1 | PAN-6434 | M | medium | ok |  |  | Antigravity harness gains a Google sign-in auth mode so agents bill to the Google AI plan quota, not the per-token API key. |
 | 1 | PAN-6435 | S | high | ok |  |  | Browser engine refuses cold launch while CPU PSI is above 50, so the pane cannot open; remove the CPU and memory launch gate. |
 | 1 | PAN-6447 | S | high | ok |  |  | Local npm run lint costs 30-45 min per item; add lint:changed for per-item checks and leave full lint to the verification gate. |
+| 1 | PAN-6448 | M | critical | ok |  |  | A 17-file Vitest run is sized as the full suite (11.7 GB), can never be admitted, and holds the gate queue for 30 min. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -843,6 +844,10 @@ New in-pipeline substrate-improvement issue with no prior rank, so it is pinned 
 
 New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; it removes repeated 30-45 minute local lint runs that slow every work agent, with a concrete script, guidance change and measurable acceptance criteria.
 
+### PAN-6448 (rank 1)
+
+New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; a head that can never be admitted stalls every typecheck, lint and Vitest gate behind it for 30 minutes, which slows every work agent, and the fix (size named-file runs as files, let smaller waiters pass) is concrete with checkable acceptance criteria.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1143,10 +1148,6 @@ New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the
 
 New. MIN-1201 left an open merge attempt in its journal because the no-changes-only exit is refused by the lifecycle's merged-evidence check. The body leaves open what that exit should journal, so it needs that decision before work starts.
 
-### PAN-6009 (rank 18)
-
-New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1154,10 +1155,10 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T04:05:52Z",
+  "generatedAt": "2026-12-12T05:06:15Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 819,
+  "openCount": 820,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1208,6 +1209,19 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
       "dependsOn": [],
       "why": "Local npm run lint costs 30-45 min per item; add lint:changed for per-item checks and leave full lint to the verification gate.",
       "rationale": "New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; it removes repeated 30-45 minute local lint runs that slow every work agent, with a concrete script, guidance change and measurable acceptance criteria.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6448",
+      "rank": 1,
+      "size": "M",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "A 17-file Vitest run is sized as the full suite (11.7 GB), can never be admitted, and holds the gate queue for 30 min.",
+      "rationale": "New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; a head that can never be admitted stalls every typecheck, lint and Vitest gate behind it for 30 minutes, which slows every work agent, and the fix (size named-file runs as files, let smaller waiters pass) is concrete with checkable acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13014,6 +13028,13 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6448",
+      "to": "PAN-6447",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",
