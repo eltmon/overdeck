@@ -1,7 +1,7 @@
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { existsSync, readFileSync } from 'node:fs';
-import { readFile, readdir, rm, stat } from 'node:fs/promises';
+import { open, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { StringDecoder } from 'node:string_decoder';
 import { join } from 'node:path';
 
 import { httpHandler } from './http-handler.js';
@@ -506,6 +506,81 @@ const postBacklogClearRoute = HttpRouter.add(
 // best-effort count of distinct issue ids the agent has emitted in its OUTPUT (assistant
 // messages) so far — the input manifest (which lists all ids) is excluded. total = the
 // manifest the pass is ranking. Lets the UI show a live "ranking X of Y" indicator.
+//
+// PAN-6440: every open tab polls this route. The manifest's total is cached by
+// (mtimeMs, size), and the transcript is read incrementally: only the bytes appended
+// since the last poll are parsed.
+
+let manifestTotalCache: { path: string; mtimeMs: number; size: number; total: number } | null = null;
+
+/** The number of issues the manifest lists; 0 when it is missing or unreadable. */
+async function manifestTotal(manifestPath: string): Promise<number> {
+  let info;
+  try { info = await stat(manifestPath); } catch { manifestTotalCache = null; return 0; }
+  const hit = manifestTotalCache;
+  if (hit && hit.path === manifestPath && hit.mtimeMs === info.mtimeMs && hit.size === info.size) return hit.total;
+  let total = 0;
+  try {
+    const m = JSON.parse(await readFile(manifestPath, 'utf-8')) as unknown;
+    const arr = Array.isArray(m) ? m : ((m as { issues?: unknown[]; nodes?: unknown[] })?.issues ?? (m as { nodes?: unknown[] })?.nodes ?? []);
+    total = Array.isArray(arr) ? arr.length : 0;
+  } catch { return 0; /* manifest unreadable: not cached, so a retry reads it again */ }
+  manifestTotalCache = { path: manifestPath, mtimeMs: info.mtimeMs, size: info.size, total };
+  return total;
+}
+
+/** Add the issue ids an assistant transcript record mentions; skips empty and non-JSON lines. */
+function collectAssistantIssueIds(line: string, ids: Set<string>): void {
+  if (!line) return;
+  try {
+    const j = JSON.parse(line) as { message?: { role?: string; content?: unknown } };
+    if (j.message?.role !== 'assistant') return;
+    const c = typeof j.message.content === 'string' ? j.message.content : JSON.stringify(j.message.content);
+    for (const id of c.match(/[A-Z]{2,}-\d+/g) ?? []) ids.add(id);
+  } catch { /* skip non-JSON line */ }
+}
+
+interface SequencerTail { path: string; dev: number; ino: number; offset: number; remainder: string; decoder: StringDecoder; ids: Set<string> }
+let sequencerTail: SequencerTail | null = null;
+let sequencerRead: Promise<Set<string>> | null = null;
+const freshTail = (path: string, dev: number, ino: number): SequencerTail =>
+  ({ path, dev, ino, offset: 0, remainder: '', decoder: new StringDecoder('utf8'), ids: new Set() });
+
+async function sequencerProcessedIds(tx: string): Promise<Set<string>> {
+  const handle = await open(tx, 'r');
+  try {
+    const { size, dev, ino } = await handle.stat();
+    // A new path, a replaced file (dev/ino changed, as full-parse-stream.ts checks) or a
+    // truncation all start the count from scratch.
+    if (!sequencerTail || sequencerTail.path !== tx || sequencerTail.dev !== dev
+      || sequencerTail.ino !== ino || size < sequencerTail.offset) {
+      sequencerTail = freshTail(tx, dev, ino);
+    }
+    const tail = sequencerTail;
+    if (size > tail.offset) {
+      const buf = Buffer.alloc(size - tail.offset);
+      const { bytesRead } = await handle.read(buf, 0, buf.length, tail.offset);
+      tail.offset += bytesRead;
+      const lines = (tail.remainder + tail.decoder.write(buf.subarray(0, bytesRead))).split('\n');
+      tail.remainder = lines.pop() ?? '';
+      for (const line of lines) collectAssistantIssueIds(line, tail.ids);
+    }
+    // A complete final record with no trailing newline counts now and stays the remainder;
+    // counting it again once more bytes arrive is harmless because `ids` is a Set. A partial
+    // record does not parse, so it is skipped.
+    if (tail.remainder) collectAssistantIssueIds(tail.remainder, tail.ids);
+    return tail.ids;
+  } finally {
+    await handle.close();
+  }
+}
+
+/** Test seam: forget the incremental transcript and manifest state. */
+export function _resetSequencerStatusForTests(): void {
+  sequencerTail = null;
+  sequencerRead = null;
+  manifestTotalCache = null;
+}
 
 const getSequencerStatusRoute = HttpRouter.add(
   'GET',
@@ -518,34 +593,19 @@ const getSequencerStatusRoute = HttpRouter.add(
       // sequence.md (mtime >= startedAt) or its runtime is idle.
       const { running, startedAt } = await getSequencerRunStatus(projectRoot);
 
-      let total = 0;
-      const manifestPath = join(projectRoot, '.pan', 'backlog', 'manifest.json');
-      if (existsSync(manifestPath)) {
-        try {
-          const m = JSON.parse(readFileSync(manifestPath, 'utf-8')) as unknown;
-          const arr = Array.isArray(m) ? m : ((m as { issues?: unknown[]; nodes?: unknown[] })?.issues ?? (m as { nodes?: unknown[] })?.nodes ?? []);
-          total = Array.isArray(arr) ? arr.length : 0;
-        } catch { /* manifest unreadable */ }
-      }
+      const total = await manifestTotal(join(projectRoot, '.pan', 'backlog', 'manifest.json'));
 
       let processed = 0;
       if (running) {
         try {
           const tx = await resolvePiSessionPath(SEQUENCER_AGENT_ID);
-          if (tx && existsSync(tx)) {
-            const ids = new Set<string>();
-            for (const line of readFileSync(tx, 'utf-8').split('\n')) {
-              if (!line) continue;
-              try {
-                const j = JSON.parse(line) as { message?: { role?: string; content?: unknown } };
-                if (j.message?.role !== 'assistant') continue;
-                const c = typeof j.message.content === 'string' ? j.message.content : JSON.stringify(j.message.content);
-                for (const id of c.match(/[A-Z]{2,}-\d+/g) ?? []) ids.add(id);
-              } catch { /* skip non-JSON line */ }
-            }
+          if (tx) {
+            // Overlapping polls share one read, set before any await, so no byte range is read twice.
+            sequencerRead ??= sequencerProcessedIds(tx).finally(() => { sequencerRead = null; });
+            const ids = await sequencerRead;
             processed = total > 0 ? Math.min(ids.size, total) : ids.size;
           }
-        } catch { /* transcript not resolvable — leave processed at 0 */ }
+        } catch { /* transcript not resolvable or unreadable — leave processed at 0 */ }
       }
 
       return jsonResponse({ running, total, processed, startedAt });
