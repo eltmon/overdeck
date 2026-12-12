@@ -33,7 +33,7 @@ import {
   applyEvent as applyEventShared,
   applyEvents as applyEventsShared,
 } from '@overdeck/contracts'
-import { saveSnapshotToCache } from './snapshotCache'
+import { scheduleSnapshotCacheSave } from './snapshotCache'
 import type { PermissionPromptView } from './permissionPromptView'
 import { openingIssueTab, resolveIssueTab, type OpeningTabInput } from '../components/issue-detail/issueTabs'
 
@@ -211,7 +211,7 @@ export const useDashboardStore = create<DashboardStore>((set, get) => ({
   ...initialState,
 
   syncSnapshot: (snapshot) => {
-    saveSnapshotToCache(snapshot)
+    scheduleSnapshotCacheSave(snapshot)
     set((state) => syncSnapshot(state, snapshot))
   },
 
