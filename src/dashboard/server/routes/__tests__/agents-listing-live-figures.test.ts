@@ -8,7 +8,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  listAgentStates: vi.fn(),
+  listAgentStatesAsync: vi.fn(),
   getBackendPanes: vi.fn(),
   getAgentRuntimeState: vi.fn(),
   readAgentRunCosts: vi.fn(),
@@ -18,7 +18,7 @@ vi.mock('../../../../lib/agents.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../lib/agents.js')>();
   return {
     ...actual,
-    listAgentStates: mocks.listAgentStates,
+    listAgentStatesAsync: mocks.listAgentStatesAsync,
     getAgentRuntimeState: mocks.getAgentRuntimeState,
   };
 });
@@ -96,7 +96,7 @@ describe('GET /api/agents live figures (PAN-832)', () => {
   });
 
   it('returns the ledger run cost and its newer timestamp for a live agent', async () => {
-    mocks.listAgentStates.mockReturnValue([agent('agent-pan-832')]);
+    mocks.listAgentStatesAsync.mockResolvedValue([agent('agent-pan-832')]);
     mocks.getBackendPanes.mockResolvedValue([
       { id: 'w1:p1', terminalId: 'agent-pan-832', issue: 'PAN-832', role: 'work', state: 'working', harness: 'claude-code', model: 'unknown' },
     ]);
@@ -110,7 +110,7 @@ describe('GET /api/agents live figures (PAN-832)', () => {
   });
 
   it('omits costSoFar and keeps the stored lastActivity when there is no run cost', async () => {
-    mocks.listAgentStates.mockReturnValue([agent('agent-pan-832')]);
+    mocks.listAgentStatesAsync.mockResolvedValue([agent('agent-pan-832')]);
     mocks.getBackendPanes.mockResolvedValue([
       { id: 'w1:p1', terminalId: 'agent-pan-832', issue: 'PAN-832', role: 'work', state: 'working', harness: 'claude-code', model: 'unknown' },
     ]);
@@ -128,7 +128,7 @@ describe('GET /api/agents live figures (PAN-832)', () => {
     // Fresh lastActivity: the stopped branch filters out any row whose
     // stoppedAt is more than an hour old when no PR keeps it visible.
     const freshNow = new Date().toISOString();
-    mocks.listAgentStates.mockReturnValue([{ ...agent('agent-pan-832'), lastActivity: freshNow }]);
+    mocks.listAgentStatesAsync.mockResolvedValue([{ ...agent('agent-pan-832'), lastActivity: freshNow }]);
     mocks.getBackendPanes.mockResolvedValue([]);
     mocks.readAgentRunCosts.mockReturnValue(
       new Map([['agent-pan-832', { costUsd: 1, lastEventAt: freshNow }]]),

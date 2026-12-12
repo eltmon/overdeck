@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -12,7 +11,7 @@ import { httpHandler } from '../http-handler.js';
 import {
   getAgentState,
   getAgentRuntimeState,
-  listAgentStates,
+  listAgentStatesAsync,
   type AgentState,
 } from '../../../../lib/agents.js';
 import { readAgentRunCosts, resolveAgentLiveFigures } from '../../../../lib/agents/agent-live-figures.js';
@@ -72,7 +71,7 @@ export const getAgentsRoute = HttpRouter.add(
           return jsonResponse(agentsCache.data);
         }
 
-        // PAN-3917 (FR-12): the terminal backend is the inventory. `listAgentStates`
+        // PAN-3917 (FR-12): the terminal backend is the inventory. `listAgentStatesAsync`
         // still supplies the PERMANENT facts stamped at spawn (issue, workspace,
         // role, harness, model, branch); every liveness and state answer below
         // comes from the pane.
@@ -85,8 +84,11 @@ export const getAgentsRoute = HttpRouter.add(
             .filter((issue): issue is string => Boolean(issue)),
         );
 
-        const registeredStates = listAgentStates()
-          .filter((state) => state.id.startsWith('agent-') || state.id.startsWith('planning-') || state.id.startsWith('strike-'));
+        // PAN-6440: the cached async read skips non-agent dirs (conv-*, …) before reading them; the
+        // second filter keeps the old check for a dir whose state.id differs from its name.
+        const isListedAgent = (name: string) => name.startsWith('agent-') || name.startsWith('planning-') || name.startsWith('strike-');
+        const registeredStates = (yield* Effect.promise(() => listAgentStatesAsync({ skip: (name) => !isListedAgent(name) })))
+          .filter((state) => isListedAgent(state.id));
 
         // PAN-3925: every stopped agent's issue derives in one batch per
         // project, started by the first stopped agent that needs it, instead
@@ -116,8 +118,9 @@ export const getAgentsRoute = HttpRouter.add(
               || (pane?.stateSince ? new Date(pane.stateSince).toISOString() : new Date().toISOString());
             const healthFile = join(homedir(), '.overdeck', 'agents', name, 'health.json');
             let health: any = { killCount: 0 };
-            if (existsSync(healthFile)) {
-              try { health = { ...health, ...JSON.parse(await readFile(healthFile, 'utf-8')) }; } catch {}
+            const healthRaw = await readFile(healthFile, 'utf-8').catch(() => null);
+            if (healthRaw) {
+              try { health = { ...health, ...JSON.parse(healthRaw) }; } catch {}
             }
             const role = pane?.role ?? state.role ?? (isStrike ? 'strike' : isPlanning ? 'plan' : 'work');
             const runtime = (pane?.harness && pane.harness !== 'unknown' ? pane.harness : state.harness) ?? 'claude-code';
