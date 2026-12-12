@@ -143,10 +143,10 @@ export async function fullReindexConversationSearch(
         unavailableReason: db.unavailableReason ?? 'embeddings DB unavailable',
       };
     }
-    for (const filePath of files) {
-      throwIfAborted(options.signal);
-      db.setCursor(filePath, 0);
-    }
+    throwIfAborted(options.signal);
+    db.runInTransaction(() => {
+      for (const filePath of files) db.setCursor(filePath, 0);
+    });
   } finally {
     if (!options.db) db.close();
   }
@@ -380,16 +380,19 @@ async function indexBatch(input: {
   const texts = input.batch.map((chunk) => chunk.text);
   const embedded = input.signal ? await input.provider.embed(texts, { signal: input.signal }) : await input.provider.embed(texts);
   const indexedAt = input.now?.() ?? new Date().toISOString();
-  input.batch.forEach((chunk, index) => {
-    const { sourceLineEndOffset: _sourceLineEndOffset, ...insert } = chunk;
-    const rowid = input.db.upsertChunk({ ...insert, origin: chunk.origin, indexedAt });
-    const embedding = embedded.embeddings[index];
-    if (embedding) input.db.upsertEmbedding(rowid, embedding, chunk.origin);
+  // PAN-6437: one transaction per batch (was 385 autocommits per 64 chunks). No await inside.
+  input.db.runInTransaction(() => {
+    input.batch.forEach((chunk, index) => {
+      const { sourceLineEndOffset: _sourceLineEndOffset, ...insert } = chunk;
+      const rowid = input.db.upsertChunk({ ...insert, origin: chunk.origin, indexedAt });
+      const embedding = embedded.embeddings[index];
+      if (embedding) input.db.upsertEmbedding(rowid, embedding, chunk.origin);
+    });
+    if (input.advanceCursor !== false) {
+      const lastBatchOffset = Math.max(...input.batch.map((chunk) => chunk.sourceLineEndOffset));
+      input.db.setCursor(input.filePath, lastBatchOffset);
+    }
   });
-  if (input.advanceCursor !== false) {
-    const lastBatchOffset = Math.max(...input.batch.map((chunk) => chunk.sourceLineEndOffset));
-    input.db.setCursor(input.filePath, lastBatchOffset);
-  }
   input.result.chunksIndexed += input.batch.length;
 }
 

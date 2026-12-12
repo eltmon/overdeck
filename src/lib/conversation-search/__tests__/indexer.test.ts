@@ -10,6 +10,7 @@ import {
   indexConversationSearch,
   scanConversationFileForUpgrade,
 } from '../indexer.js';
+import { openEmbeddingsDb } from '../../database/conversation-embeddings-db.js';
 import type { ChunkInsert, EmbeddingsDbHandle } from '../../database/conversation-embeddings-db.js';
 import type { ConversationEmbeddingProvider } from '../embedding-provider.js';
 import type { NormalizedConversationSearchConfig } from '../../config-yaml.js';
@@ -62,6 +63,7 @@ function fakeDb(): EmbeddingsDbHandle & { chunks: ChunkInsert[]; cursors: Map<st
     }),
     listFileCursors: vi.fn(() => [...cursors.keys()]),
     deleteCursor: vi.fn((filePath: string) => { cursors.delete(filePath); }),
+    runInTransaction: <T>(fn: () => T): T => fn(),
     close: vi.fn(),
   };
 }
@@ -307,6 +309,99 @@ describe('conversation search indexer', () => {
     expect(provider.embed).toHaveBeenNthCalledWith(1, ['batch 0', 'batch 1']);
     expect(provider.embed).toHaveBeenNthCalledWith(2, ['batch 2']);
     expect(db.getCursor(filePath)).toBe(Buffer.byteLength(readFileSync(filePath), 'utf8'));
+  });
+
+  describe('batch transactions (PAN-6437)', () => {
+    /** Wraps a fake so every write records whether it ran inside runInTransaction. */
+    function trackTransactions(db: ReturnType<typeof fakeDb>) {
+      let depth = 0;
+      const outside: string[] = [];
+      const transactions = vi.fn(<T>(fn: () => T): T => {
+        depth += 1;
+        try { return fn(); } finally { depth -= 1; }
+      });
+      const upsertChunk = db.upsertChunk.bind(db);
+      const setCursor = db.setCursor.bind(db);
+      const upsertEmbedding = db.upsertEmbedding;
+      db.runInTransaction = transactions;
+      db.upsertChunk = (chunk) => { if (depth === 0) outside.push('upsertChunk'); return upsertChunk(chunk); };
+      db.upsertEmbedding = (...args) => { if (depth === 0) outside.push('upsertEmbedding'); return upsertEmbedding(...args); };
+      db.setCursor = (filePath, offset) => { if (depth === 0) outside.push(`setCursor:${offset}`); setCursor(filePath, offset); };
+      return { transactions, outside };
+    }
+
+    it('commits one embed batch (chunks, embeddings, cursor) inside a single runInTransaction call', async () => {
+      const dir = makeTmpDir();
+      const filePath = join(dir, 'session-tx.jsonl');
+      writeFileSync(filePath, Array.from({ length: 64 }, (_, i) => line(message('user', `tx chunk ${i}`))).join(''));
+      const db = fakeDb();
+      const { transactions, outside } = trackTransactions(db);
+
+      const result = await indexConversationFile({ filePath, config: config(), db, provider: fakeProvider() });
+
+      expect(result.chunksIndexed).toBe(64);
+      expect(result.errors).toEqual([]);
+      expect(transactions).toHaveBeenCalledTimes(1);
+      // Every chunk and embedding write of the batch, and the batch cursor, ran inside it;
+      // only the end-of-file cursor commit after all batches runs on its own.
+      expect(outside).toEqual([`setCursor:${Buffer.byteLength(readFileSync(filePath))}`]);
+    });
+
+    it('does not advance the cursor when a write in the batch throws', async () => {
+      const dir = makeTmpDir();
+      const filePath = join(dir, 'session-tx-fail.jsonl');
+      writeFileSync(filePath, Array.from({ length: 5 }, (_, i) => line(message('user', `failing chunk ${i}`))).join(''));
+      const db = openEmbeddingsDb(join(dir, 'embeddings.db'), 2);
+      try {
+        expect(db.available).toBe(true);
+        const upsertEmbedding = db.upsertEmbedding.bind(db);
+        let calls = 0;
+        db.upsertEmbedding = (...args) => {
+          calls += 1;
+          if (calls === 3) throw new Error('embedding write failed');
+          upsertEmbedding(...args);
+        };
+
+        const result = await indexConversationFile({ filePath, config: config(), db, provider: fakeProvider() });
+
+        expect(result.errors).toEqual([{ filePath, message: 'embedding write failed' }]);
+        expect(db.getCursor(filePath)).toBe(0);
+        expect(db.getStats().chunkCount).toBe(0);
+        expect(db.searchBm25('failing', 10)).toEqual([]);
+      } finally {
+        db.close();
+      }
+    });
+
+    it('fullReindexConversationSearch resets every cursor inside one runInTransaction call', async () => {
+      const dir = makeTmpDir();
+      const files = [0, 1, 2, 3, 4].map((i) => join(dir, `session-reset-${i}.jsonl`));
+      for (const filePath of files) writeFileSync(filePath, line(message('user', 'reset me')));
+      const db = fakeDb();
+      for (const filePath of files) db.cursors.set(filePath, 999);
+      const resets: Array<{ filePath: string; transaction: number }> = [];
+      let current = 0;
+      let started = 0;
+      const setCursor = db.setCursor.bind(db);
+      db.setCursor = (filePath, offset) => {
+        if (offset === 0) resets.push({ filePath, transaction: current });
+        setCursor(filePath, offset);
+      };
+      const transactions = vi.fn(<T>(fn: () => T): T => {
+        started += 1;
+        current = started;
+        try { return fn(); } finally { current = 0; }
+      });
+      db.runInTransaction = transactions;
+      // Embedding fails, so no batch transaction follows the reset.
+      const provider = { ...fakeProvider(), embed: vi.fn(async () => { throw new Error('stop after reset'); }) };
+
+      await fullReindexConversationSearch({ config: config(), roots: [dir], db, provider });
+
+      expect(transactions).toHaveBeenCalledTimes(1);
+      expect(resets.map((reset) => reset.transaction)).toEqual([1, 1, 1, 1, 1]);
+      expect(new Set(resets.map((reset) => reset.filePath))).toEqual(new Set(files));
+    });
   });
 
   it('estimates full reindex cost without embedding chunks', async () => {

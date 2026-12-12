@@ -114,6 +114,7 @@ function memoryDb() {
     deleteSession: vi.fn(),
     listFileCursors: vi.fn(() => [...cursors.keys()]),
     deleteCursor: vi.fn((filePath: string) => { cursors.delete(filePath); }),
+    runInTransaction: <T>(fn: () => T): T => fn(),
     close: vi.fn(),
   };
   return { db: db as unknown as EmbeddingsDbHandle, getCursor: db.getCursor, cursors };
