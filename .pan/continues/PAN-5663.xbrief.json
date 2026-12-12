@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5663",
   "created": "2026-12-12T21:28:06.974Z",
-  "updated": "2026-12-12T21:40:30.495Z",
+  "updated": "2026-12-12T21:40:40.627Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "later-green-rule.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T21:40:30.495Z"
+    },
+    "row6-all-checks-mode": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5663",
+      "claimedAt": "2026-12-12T21:40:40.626Z"
     }
   }
 }
