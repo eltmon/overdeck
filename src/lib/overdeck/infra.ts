@@ -27,6 +27,7 @@ import { sessionExists as tmuxSessionExists, killSession as tmuxKillSession, get
 import { CONVERSATION_STARTED_BY_BACKFILL_SQL } from './conversation-started-by.js';
 import { toCostArchiveEvent } from './cost-archive-event.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
+import { ensureCostSessionRollup } from './cost-session-rollup.js';
 import { archiveKey, loadCostArchiveKeys } from './cost-archive-keys.js';
 import { getOverdeckDatabasePath, OVERDECK_MIGRATION_PATH } from './paths.js';
 
@@ -115,6 +116,7 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `conv_files_locator_idx` ON `conversation_files` (`locator`)');
   // PAN-4724: trigger-maintained per-issue cost rollup (installed once, atomically with its backfill).
   ensureCostIssueRollup(db);
+  ensureCostSessionRollup(db); // PAN-6436: per-session rollup for getConversationLedgerCosts.
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `cost_reconcile_file_state` (`path` text PRIMARY KEY NOT NULL, `mtime_ms` integer NOT NULL, `size` integer NOT NULL, `verdict` text NOT NULL)');
   // PAN-5786: review dispatches and verdicts the server records (`review-run-records.ts`).
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `review_run_records` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `issue_id` text NOT NULL, `run_id` text NOT NULL, `kind` text NOT NULL, `mode` text, `anchor` text, `verdict` text, `unproven` text, `source` text NOT NULL, `recorded_at` integer NOT NULL)');
