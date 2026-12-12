@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6177",
   "created": "2026-12-12T21:47:39.351Z",
-  "updated": "2026-12-12T22:39:11.938Z",
+  "updated": "2026-12-12T22:39:23.218Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -172,6 +172,11 @@
     "specialist-refresh-timeout.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T22:39:11.937Z"
+    },
+    "gate-gap-overlay": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6177",
+      "claimedAt": "2026-12-12T22:39:23.218Z"
     }
   }
 }
