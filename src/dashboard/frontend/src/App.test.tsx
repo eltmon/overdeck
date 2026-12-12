@@ -864,13 +864,13 @@ describe('App global lens chord shortcuts', () => {
     document.body.removeChild(input);
   });
 
-  it('toggles the command palette with Ctrl+K on Linux (PAN-5287)', () => {
+  it('toggles the command palette with Ctrl+K on Linux (PAN-5287)', async () => {
     const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux x86_64');
     try {
       renderApp();
       expect(screen.queryByTestId('command-palette')).toBeNull();
       fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
-      expect(screen.getByTestId('command-palette')).toBeTruthy();
+      expect(await screen.findByTestId('command-palette')).toBeTruthy();
       fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
       expect(screen.queryByTestId('command-palette')).toBeNull();
     } finally {
@@ -878,11 +878,11 @@ describe('App global lens chord shortcuts', () => {
     }
   });
 
-  it('opens the keyboard shortcuts sheet with ? (PAN-5287)', () => {
+  it('opens the keyboard shortcuts sheet with ? (PAN-5287)', async () => {
     renderApp();
     expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull();
     fireEvent.keyDown(document, { key: '?', shiftKey: true });
-    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
   });
 
   it('leaves ? to God View on the god-view tab (PAN-5287 S-D8)', () => {

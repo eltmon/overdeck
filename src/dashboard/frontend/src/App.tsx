@@ -9,8 +9,7 @@ import { EmergencyStopOverlay } from './components/EmergencyStopOverlay';
 import { ShutdownDialog } from './components/ShutdownDialog';
 import { EventRouter } from './components/EventRouter';
 import { sharedRouteCode } from './components/chat/sharing/joinApi';
-import { SearchModal } from './components/search/SearchModal';
-import { CommandPalette, type ConversationPaletteOpenRequest } from './components/CommandPalette';
+import type { ConversationPaletteOpenRequest } from './components/palette-conversation-hits';
 import { CookieImportWizardHost } from './components/browser-import/CookieImportWizardHost';
 import { DesktopWebviewHost } from './components/Stage/panes/browser/native/DesktopWebviewHost'
 import { useDesktopWebLinks } from './lib/desktopWebLinks';
@@ -24,10 +23,6 @@ import { takeAddProjectReturnTo, useAddProjectDialog } from './components/projec
 import { requestLauncherFocusAfterCreate } from './components/Stage/launcherFocusStore';
 import { Tab } from './components/Header';
 import { LeftColumn } from './components/frame/LeftColumn';
-import { UpdateDialog } from './components/UpdateDialog';
-import { TasksDialog } from './components/TasksDialog';
-import { PrdViewer } from './components/PrdViewer';
-import { XBriefFullscreen } from './components/xbrief';
 
 import { useCodexAutoRetry } from './hooks/useCodexAutoRetry';
 import { CostWarningStyles } from './components/shared/costWarning';
@@ -64,16 +59,22 @@ import {
   type ConversationViewModeMap,
 } from './App/routes';
 import {
+  CommandPalette,
+  PrdViewerHost,
+  SearchModal,
   SharedConversationRoute,
+  ShortcutsSheet,
   StandaloneConversationPopoutRoute,
   StandaloneDiffPopoutRoute,
   StandaloneFlywheelPopoutRoute,
   StandalonePaneRoute,
   StandaloneTerminalRoute,
+  TasksViewerHost,
+  UpdateDialog,
+  XBriefViewerHost,
 } from './App/LazyHosts';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
 import { useAppShortcuts } from './App/hooks/useAppShortcuts';
-import { ShortcutsSheet } from './lib/shortcuts/ShortcutsSheet';
 import { AppChrome } from './App/AppChrome';
 import { DeckNavigationProvider, deckNavigationActions, type DeckNavigation, type DeckTarget } from './components/frame/deck/deckNavigation';
 import { UiCommandsHost } from './components/open/UiCommandsHost';
@@ -101,20 +102,6 @@ export type { ConversationViewModeMap } from './App/routes';
 // PAN-2355 (D-4) — the phone shell loads in its own chunk; the desktop bundle
 // carries only this lazy import.
 const MobileApp = lazy(() => import('./components/mobile/MobileApp'));
-
-function TasksViewerHost() {
-  const issueId = useDashboardStore((state) => state.tasksViewerIssueId);
-  const closeTasksViewer = useDashboardStore((state) => state.closeTasksViewer);
-  if (!issueId) return null;
-  return <TasksDialog issueId={issueId} isOpen onClose={closeTasksViewer} />;
-}
-
-function PrdViewerHost() {
-  const issueId = useDashboardStore((state) => state.prdViewerIssueId);
-  const closePrdViewer = useDashboardStore((state) => state.closePrdViewer);
-  if (!issueId) return null;
-  return <PrdViewer issueId={issueId} onClose={closePrdViewer} />;
-}
 
 export default function App() {
   useVisualViewportVars();
@@ -911,30 +898,34 @@ export default function App() {
       </div>
 
       <IssueDrawer />
-      <XBriefFullscreen />
+      <XBriefViewerHost />
       <TasksViewerHost />
       <PrdViewerHost />
       {/* Resume-session recovery: the 409 "has a resumable session" becomes a
           real dialog (Resume / Start fresh) instead of a CLI-text alert. */}
       <ResumableSessionDialog />
 
-      <UpdateDialog
-        isOpen={isUpdateDialogOpen}
-        runningAgentCount={runningAgentCount}
-        onClose={() => setIsUpdateDialogOpen(false)}
-      />
+      {isUpdateDialogOpen && <Suspense fallback={null}>
+        <UpdateDialog
+          isOpen
+          runningAgentCount={runningAgentCount}
+          onClose={() => setIsUpdateDialogOpen(false)}
+        />
+      </Suspense>}
 
       <AppLiveStoreHost />
 
       {/* Search Modal */}
-      <SearchModal
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        onSelectIssue={handleSelectIssueFromSearch}
-        cycleFilter="current"
-        includeCompletedFilter={false}
-        projectPrefix={activeTab === 'command-deck' ? searchProjectPrefix : null}
-      />
+      {isSearchOpen && <Suspense fallback={null}>
+        <SearchModal
+          isOpen
+          onClose={() => setIsSearchOpen(false)}
+          onSelectIssue={handleSelectIssueFromSearch}
+          cycleFilter="current"
+          includeCompletedFilter={false}
+          projectPrefix={activeTab === 'command-deck' ? searchProjectPrefix : null}
+        />
+      </Suspense>}
 
       {/* PAN-6045: the cookie-import wizard, opened from Settings, the palette, the new-tab page and New profile. */}
       <CookieImportWizardHost onNavigate={(tab) => setActiveTab(tab as Tab)} />
@@ -944,23 +935,29 @@ export default function App() {
       <DesktopWebLinks />
 
       {/* Command Palette — Cmd+K / Ctrl+K */}
-      <CommandPalette
-        isOpen={isPaletteOpen}
-        initialScope={paletteInitialScope}
-        onClose={() => setIsPaletteOpen(false)}
-        onNavigate={(tab, issueId) => {
-          setActiveTab(tab as Tab);
-          if (issueId) openIssue(issueId);
-        }}
-        onOpenConversationHit={handleOpenConversationHit}
-        onSelectWorkspace={onSelectWorkspace}
-        onNewWorkspace={() => onNewWorkspace()}
-      />
+      {isPaletteOpen && <Suspense fallback={null}>
+        <CommandPalette
+          isOpen
+          initialScope={paletteInitialScope}
+          onClose={() => setIsPaletteOpen(false)}
+          onNavigate={(tab, issueId) => {
+            setActiveTab(tab as Tab);
+            if (issueId) openIssue(issueId);
+          }}
+          onOpenConversationHit={handleOpenConversationHit}
+          onSelectWorkspace={onSelectWorkspace}
+          onNewWorkspace={() => onNewWorkspace()}
+        />
+      </Suspense>}
 
       {/* Emergency STOP hotkey (Cmd/Ctrl+Shift+.) — kills all agents, freezes auto-resume */}
       <EmergencyStopOverlay />
       <ShutdownDialog />
-      {shortcutsSheetOpen && <ShortcutsSheet onClose={() => setShortcutsSheetOpen(false)} />}
+      {shortcutsSheetOpen && (
+        <Suspense fallback={null}>
+          <ShortcutsSheet onClose={() => setShortcutsSheetOpen(false)} />
+        </Suspense>
+      )}
 
       {/* Toast Notifications */}
       <Toaster />

@@ -1,7 +1,10 @@
 // PAN-6444: lazy() wrappers for the standalone popout routes App.tsx returns
 // early for, so their chunks (and the chat-sharing stack they pull in) load
-// only on the window that actually hits one of these routes.
-import { lazy } from 'react';
+// only on the window that actually hits one of these routes; and for the
+// App.tsx overlays that mount only while open, so their chunks load only
+// once an operator actually opens them.
+import { lazy, Suspense } from 'react';
+import { useDashboardStore } from '../lib/store';
 
 export const SharedConversationRoute = lazy(() =>
   import('../components/chat/sharing/SharedConversationView').then((m) => ({ default: m.SharedConversationRoute })),
@@ -26,3 +29,53 @@ export const StandaloneFlywheelPopoutRoute = lazy(() =>
 export const StandalonePaneRoute = lazy(() =>
   import('./StandalonePaneRoute').then((m) => ({ default: m.StandalonePaneRoute })),
 );
+
+export const SearchModal = lazy(() =>
+  import('../components/search/SearchModal').then((m) => ({ default: m.SearchModal })),
+);
+
+export const CommandPalette = lazy(() =>
+  import('../components/CommandPalette').then((m) => ({ default: m.CommandPalette })),
+);
+
+export const UpdateDialog = lazy(() =>
+  import('../components/UpdateDialog').then((m) => ({ default: m.UpdateDialog })),
+);
+
+export const ShortcutsSheet = lazy(() =>
+  import('../lib/shortcuts/ShortcutsSheet').then((m) => ({ default: m.ShortcutsSheet })),
+);
+
+const TasksDialog = lazy(() =>
+  import('../components/TasksDialog').then((m) => ({ default: m.TasksDialog })),
+);
+
+const PrdViewer = lazy(() =>
+  import('../components/PrdViewer').then((m) => ({ default: m.PrdViewer })),
+);
+
+// Import the concrete module, not the './xbrief' barrel — the barrel re-exports
+// the rest of the xbrief viewer stack, which would pull it into this chunk too.
+const XBriefFullscreen = lazy(() =>
+  import('../components/xbrief/XBriefFullscreen').then((m) => ({ default: m.XBriefFullscreen })),
+);
+
+export function TasksViewerHost() {
+  const issueId = useDashboardStore((state) => state.tasksViewerIssueId);
+  const closeTasksViewer = useDashboardStore((state) => state.closeTasksViewer);
+  if (!issueId) return null;
+  return <Suspense fallback={null}><TasksDialog issueId={issueId} isOpen onClose={closeTasksViewer} /></Suspense>;
+}
+
+export function PrdViewerHost() {
+  const issueId = useDashboardStore((state) => state.prdViewerIssueId);
+  const closePrdViewer = useDashboardStore((state) => state.closePrdViewer);
+  if (!issueId) return null;
+  return <Suspense fallback={null}><PrdViewer issueId={issueId} onClose={closePrdViewer} /></Suspense>;
+}
+
+export function XBriefViewerHost() {
+  const issueId = useDashboardStore((state) => state.xbriefViewerIssueId);
+  if (!issueId) return null;
+  return <Suspense fallback={null}><XBriefFullscreen /></Suspense>;
+}
