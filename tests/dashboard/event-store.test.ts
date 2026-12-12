@@ -712,3 +712,128 @@ describe('EventStore.queryByTypeSince (PAN-5847)', () => {
     })
   })
 })
+
+// ─── git_operations retention and periodic compaction (PAN-6436) ─────────────
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function makeDbWithGitOperations(): DbAdapter {
+  const db = makeDb()
+  db.exec(`
+    CREATE TABLE git_operations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+      operation TEXT NOT NULL,
+      branch TEXT,
+      issue_id TEXT,
+      before_sha TEXT,
+      after_sha TEXT,
+      remote_sha TEXT,
+      status TEXT NOT NULL,
+      error TEXT,
+      ts INTEGER NOT NULL
+    )
+  `)
+  return db
+}
+
+describe('EventStore.compact git_operations retention (PAN-6436)', () => {
+  it('compact() deletes git_operations rows older than 30 days and keeps newer rows', () => {
+    const db = makeDbWithGitOperations()
+    const insert = db.prepare<void>("INSERT INTO git_operations (operation, status, ts) VALUES (?, 'ok', ?)")
+    insert.run(['old', Date.now() - 31 * DAY_MS])
+    insert.run(['new', Date.now() - 1 * DAY_MS])
+
+    createEventStore(db).compact()
+
+    const rows = db.prepare<{ operation: string }>('SELECT operation FROM git_operations ORDER BY id').all([])
+    expect(rows.map((row) => row.operation)).toEqual(['new'])
+  })
+
+  it('compact() succeeds on a schema without git_operations', () => {
+    const store = createEventStore(makeDb())
+    store.append({ type: 'agent.started', timestamp: ts(), payload: {} } as any)
+    expect(() => store.compact()).not.toThrow()
+    expect(store.readFrom(0)).toHaveLength(1)
+  })
+})
+
+describe('startEventStoreCompaction (PAN-6436)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(async () => {
+    const { stopEventStoreCompaction } = await import('../../src/dashboard/server/event-store.js')
+    stopEventStoreCompaction()
+    vi.useRealTimers()
+  })
+
+  it('runs compact every 6 hours and stopEventStoreCompaction stops it', async () => {
+    const { EVENT_COMPACT_INTERVAL_MS, startEventStoreCompaction, stopEventStoreCompaction } = await import(
+      '../../src/dashboard/server/event-store.js'
+    )
+    const stub = { compact: vi.fn() } as unknown as ReturnType<typeof createEventStore>
+
+    expect(startEventStoreCompaction(stub)).toBe(stub)
+    startEventStoreCompaction(stub)
+    await vi.advanceTimersByTimeAsync(EVENT_COMPACT_INTERVAL_MS)
+    expect(stub.compact).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(EVENT_COMPACT_INTERVAL_MS)
+    expect(stub.compact).toHaveBeenCalledTimes(2)
+
+    stopEventStoreCompaction()
+    await vi.advanceTimersByTimeAsync(EVENT_COMPACT_INTERVAL_MS)
+    expect(stub.compact).toHaveBeenCalledTimes(2)
+  })
+
+  it('a throwing compact() is logged and the timer keeps running', async () => {
+    const { EVENT_COMPACT_INTERVAL_MS, startEventStoreCompaction } = await import(
+      '../../src/dashboard/server/event-store.js'
+    )
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const compact = vi.fn(() => {
+      throw new Error('disk I/O error')
+    })
+    startEventStoreCompaction({ compact } as unknown as ReturnType<typeof createEventStore>)
+
+    await vi.advanceTimersByTimeAsync(EVENT_COMPACT_INTERVAL_MS * 2)
+    expect(compact).toHaveBeenCalledTimes(2)
+    expect(errorSpy).toHaveBeenCalledWith('[event-store] Periodic compaction failed (non-fatal):', expect.any(Error))
+    errorSpy.mockRestore()
+  })
+})
+
+describe('initEventStore starts no compaction timer (PAN-6436)', () => {
+  let home: string
+
+  beforeEach(async () => {
+    const { mkdtempSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    home = mkdtempSync(join(tmpdir(), 'pan-6436-event-store-init-'))
+    vi.stubEnv('OVERDECK_HOME', home)
+    vi.resetModules()
+    // Only interval timers are faked, so the real async open still completes.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  })
+
+  afterEach(async () => {
+    vi.useRealTimers()
+    const { closeOverdeckDatabase } = await import('../../src/lib/overdeck/infra.js')
+    closeOverdeckDatabase()
+    vi.unstubAllEnvs()
+    const { rmSync } = await import('node:fs')
+    rmSync(home, { recursive: true, force: true })
+    vi.resetModules()
+  })
+
+  it('advancing EVENT_COMPACT_INTERVAL_MS after initEventStore() triggers no periodic compaction', async () => {
+    const { EVENT_COMPACT_INTERVAL_MS, initEventStore } = await import('../../src/dashboard/server/event-store.js')
+    const store = await initEventStore()
+    const compactSpy = vi.spyOn(store, 'compact')
+
+    await vi.advanceTimersByTimeAsync(EVENT_COMPACT_INTERVAL_MS * 2)
+
+    expect(compactSpy).not.toHaveBeenCalled()
+  })
+})

@@ -21,9 +21,6 @@ vi.mock('../../../../lib/costs/reconciler.js', () => ({
   recordCollectedCostEvents: mocks.recordCollectedCostEvents,
   recordOverdeckCostEvents: mocks.recordOverdeckCostEvents,
 }));
-vi.mock('../../../../lib/costs/attribution.js', () => ({
-  reclassifyUnknownCostEvents: () => ({ updated: 0 }),
-}));
 vi.mock('../../../../lib/costs/skip-cache.js', () => ({ recordSkipVerdict: mocks.recordSkipVerdict }));
 
 import { startCostReconcileService, stopCostReconcileService } from '../cost-reconcile-service.js';
@@ -49,7 +46,8 @@ describe('cost reconcile service (PAN-6109)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    mocks.runDashboardDbJob.mockImplementation(async (_op: string, payload: { source: string }, onProgress: (p: unknown) => Promise<void>) => {
+    mocks.runDashboardDbJob.mockImplementation(async (op: string, payload: { source: string }, onProgress: (p: unknown) => Promise<void>) => {
+      if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
       if (payload.source === 'pi') {
         await onProgress({
           events: Array.from({ length: BATCH }, (_, i) => piEvent(i)),
@@ -89,5 +87,7 @@ describe('cost reconcile service (PAN-6109)', () => {
 
     expect(mocks.recordSkipVerdict).toHaveBeenCalledWith('/fixture/pi.jsonl', 1, 2, 'imported');
     expect(mocks.recordSkipVerdict).toHaveBeenCalledWith('/fixture/rollout.jsonl', 3, 4, 'imported');
+    // PAN-6436: the UNKNOWN backfill runs through the DB worker job surface, not on the main thread.
+    expect(mocks.runDashboardDbJob).toHaveBeenCalledWith('reclassifyUnknownCostEvents');
   });
 });

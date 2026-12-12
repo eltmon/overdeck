@@ -37,7 +37,14 @@ export function reclassifyUnknownCostEvents(): { updated: number } {
      FROM cost_events
      WHERE issue_id = 'UNKNOWN'`,
   ).all() as UnknownCostSessionRow[];
-  let updated = 0;
+  // PAN-6436: no UNKNOWN rows (the common case) takes no write lock.
+  if (rows.length === 0) return { updated: 0 };
+
+  // Classify before taking the write lock; the lookups only read.
+  const classified = rows.map((row) => ({
+    row,
+    bucket: classifySessionBucket(row, findConversationForCostSession),
+  }));
   const update = db.prepare(
     `UPDATE cost_events
      SET issue_id = ?
@@ -45,10 +52,17 @@ export function reclassifyUnknownCostEvents(): { updated: number } {
        AND session_id IS ?
        AND agent_id IS ?`,
   );
-  for (const row of rows) {
-    const bucket = classifySessionBucket(row, findConversationForCostSession);
-    const result = update.run(bucket, row.sessionId, row.agentId);
-    updated += result.changes;
+  let updated = 0;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const { row, bucket } of classified) {
+      const result = update.run(bucket, row.sessionId, row.agentId);
+      updated += result.changes;
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    try { db.exec('ROLLBACK'); } catch { /* no active transaction */ }
+    throw err;
   }
   return { updated };
 }

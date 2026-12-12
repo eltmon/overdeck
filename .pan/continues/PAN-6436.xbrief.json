@@ -1,0 +1,189 @@
+{
+  "version": "1",
+  "issueId": "PAN-6436",
+  "created": "2026-12-12T03:25:10.855Z",
+  "updated": "2026-12-12T05:53:58.578Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "cost-session-rollup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6436",
+      "claimedAt": "2026-12-12T03:25:10.855Z",
+      "doneAt": "2026-12-12T03:46:38.928Z"
+    },
+    "cost-session-rollup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:46:38.928Z"
+    },
+    "cost-session-rollup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:46:38.928Z"
+    },
+    "cost-session-rollup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:46:38.928Z"
+    },
+    "cost-session-rollup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:46:38.928Z"
+    },
+    "cost-session-rollup.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T03:46:38.928Z"
+    },
+    "missing-indexes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6436",
+      "claimedAt": "2026-12-12T03:46:46.191Z",
+      "doneAt": "2026-12-12T04:06:16.311Z"
+    },
+    "missing-indexes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:06:16.311Z"
+    },
+    "missing-indexes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:06:16.311Z"
+    },
+    "missing-indexes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:06:16.311Z"
+    },
+    "missing-indexes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:06:16.311Z"
+    },
+    "sqlite-pragmas-and-stmt-cache": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6436",
+      "claimedAt": "2026-12-12T04:06:22.797Z",
+      "doneAt": "2026-12-12T04:13:12.209Z"
+    },
+    "sqlite-pragmas-and-stmt-cache.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:13:12.209Z"
+    },
+    "sqlite-pragmas-and-stmt-cache.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:13:12.209Z"
+    },
+    "sqlite-pragmas-and-stmt-cache.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:13:12.209Z"
+    },
+    "sqlite-pragmas-and-stmt-cache.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:13:12.209Z"
+    },
+    "event-store-compaction-and-retention": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6436",
+      "claimedAt": "2026-12-12T04:18:31.364Z",
+      "doneAt": "2026-12-12T04:19:04.297Z"
+    },
+    "event-store-compaction-and-retention.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:19:04.297Z"
+    },
+    "event-store-compaction-and-retention.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:19:04.297Z"
+    },
+    "event-store-compaction-and-retention.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:19:04.297Z"
+    },
+    "event-store-compaction-and-retention.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:19:04.297Z"
+    },
+    "offload-reclassify-unknown": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6436",
+      "claimedAt": "2026-12-12T04:19:05.807Z",
+      "doneAt": "2026-12-12T04:24:42.835Z"
+    },
+    "offload-reclassify-unknown.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:24:42.835Z"
+    },
+    "offload-reclassify-unknown.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:24:42.835Z"
+    },
+    "offload-reclassify-unknown.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:24:42.835Z"
+    },
+    "offload-reclassify-unknown.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T04:24:42.835Z"
+    },
+    "driver-bind-fast-path": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6436",
+      "claimedAt": "2026-12-12T04:24:44.692Z",
+      "doneAt": "2026-12-12T05:33:48.899Z"
+    },
+    "driver-bind-fast-path.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:33:48.899Z"
+    },
+    "driver-bind-fast-path.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:33:48.899Z"
+    },
+    "driver-bind-fast-path.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:33:48.899Z"
+    },
+    "driver-bind-fast-path.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:33:48.899Z"
+    },
+    "driver-bind-fast-path.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:33:48.899Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6436",
+      "claimedAt": "2026-12-12T05:33:51.012Z",
+      "doneAt": "2026-12-12T05:34:35.364Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:34:35.364Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:34:35.364Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:34:35.364Z"
+    },
+    "docs-changelog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:34:35.364Z"
+    },
+    "hook-bundle": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6436",
+      "claimedAt": "2026-12-12T05:34:37.278Z",
+      "doneAt": "2026-12-12T05:53:58.577Z"
+    },
+    "hook-bundle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:53:58.577Z"
+    },
+    "hook-bundle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:53:58.577Z"
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import { getCostsByIssueSnapshot } from './dashboard-cost-snapshot.js';
 import { getAgentCostStats } from '../../../lib/overdeck/cost-sync.js';
+import { reclassifyUnknownCostEvents } from '../../../lib/costs/attribution.js';
 import { getConversationSearchStats } from '../../../lib/overdeck/conversations-search.js';
 import {
   filterLiveConversationSessionsJob,
@@ -66,6 +67,7 @@ type DashboardDbOperation =
   | 'unshareArtifactBySlug'
   | 'parseTranscriptSnapshot'
   | 'costReconcileSweep'
+  | 'reclassifyUnknownCostEvents'
   | 'searchConversationBm25'
   | 'searchConversationVector'
   | 'filterLiveConversationSessions'
@@ -188,6 +190,8 @@ async function runJob(
       return (payload as { source: 'codex' | 'pi' }).source === 'pi'
         ? collectPiCostEvents({ ...(payload as { maxEvents?: number }), onBatch: emitProgress })
         : collectCodexCostEvents({ ...(payload as { maxEvents?: number }), onBatch: emitProgress });
+    case 'reclassifyUnknownCostEvents':
+      return reclassifyUnknownCostEvents();
     case 'searchConversationBm25':
       return searchConversationBm25Job(payload as Parameters<typeof searchConversationBm25Job>[0]);
     case 'searchConversationVector':

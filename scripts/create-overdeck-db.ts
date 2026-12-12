@@ -52,6 +52,8 @@ function assertEmptyTables(db: SqliteDatabase, tableNames: string[]): void {
 }
 
 function applyMigration(db: SqliteDatabase, migrationPath: string): void {
+  // PAN-6436: only takes effect before the first table and before WAL.
+  db.exec('PRAGMA auto_vacuum = INCREMENTAL');
   db.exec('PRAGMA foreign_keys = ON');
 
   for (const statement of migrationStatements(migrationPath)) {

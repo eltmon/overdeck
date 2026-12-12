@@ -4,7 +4,7 @@
  * - Persists domain events to overdeck.db `events` table
  * - In-memory PubSub for live streaming to WebSocket clients
  * - Monotonic, gap-free sequence numbers (SQLite AUTOINCREMENT)
- * - 7-day retention with startup compaction
+ * - 7-day retention with startup compaction, every 6 h in the dashboard (PAN-6436)
  * - Shared SQLite driver adapter (bun:sqlite on Bun, node:sqlite on Node)
  *
  * Usage:
@@ -75,6 +75,10 @@ export interface StoredEvent {
 
 /** PAN-4559: the most stored rows / payload bytes one replayEvents call may return. */
 export const REPLAY_MAX_EVENTS = 500;
+/** Dashboard compaction cadence (PAN-6436); see startEventStoreCompaction. */
+export const EVENT_COMPACT_INTERVAL_MS = 6 * 60 * 60 * 1000;
+/** git_operations retention, compared against its epoch-millisecond ts (PAN-6436). */
+export const GIT_OPERATIONS_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 export const REPLAY_MAX_PAYLOAD_BYTES = 1024 * 1024;
 
 export interface ReplayLimits {
@@ -162,7 +166,7 @@ export interface EventStore {
   queryRuntimeHistory(types: readonly string[], agentIds: readonly string[]): StoredEvent[];
   /** Subscribe to live events. Returns an unsubscribe function. */
   subscribe(fn: EventSubscriber): Unsubscribe;
-  /** Run 7-day retention compaction. Called at startup. */
+  /** Run retention compaction (7-day events, 30-day git_operations). At startup and every 6 h in the dashboard. */
   compact(): void;
   /**
    * Purge all rows of a given event type. Used at startup to clean up
@@ -506,6 +510,21 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     } catch {
       // The table is absent on narrower schemas (tests, fixtures) — nothing to compact.
     }
+    // PAN-6436: cap git_operations growth (ts is epoch ms; idx_git_ops_ts serves the range).
+    try {
+      const gitOps = db.prepare<void>('DELETE FROM git_operations WHERE ts < ?').run([Date.now() - GIT_OPERATIONS_RETENTION_MS]);
+      if (gitOps.changes > 0) {
+        console.log(`[event-store] Compacted ${gitOps.changes} git_operations older than 30 days`);
+      }
+    } catch {
+      // Narrower schemas (tests, fixtures) omit git_operations.
+    }
+    try {
+      // Bounded: frees at most 500 pages. A no-op while auto_vacuum = NONE (existing databases).
+      db.exec('PRAGMA incremental_vacuum(500)');
+    } catch {
+      // Best-effort maintenance; never fail compaction.
+    }
   }
 
   function purgeType(type: string): number {
@@ -641,6 +660,29 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
 let _store: EventStore | null = null;
 let _db: DbAdapter | null = null;
 let _initPromise: Promise<EventStore> | null = null;
+let _compactTimer: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Dashboard-only: compact every 6 h (PAN-6436). CLI and library callers of
+ * initEventStore() never start it. Returns the store so main.ts adds no lines.
+ */
+export function startEventStoreCompaction(store: EventStore): EventStore {
+  if (_compactTimer) return store;
+  _compactTimer = setInterval(() => {
+    try {
+      store.compact();
+    } catch (err) {
+      console.error('[event-store] Periodic compaction failed (non-fatal):', err);
+    }
+  }, EVENT_COMPACT_INTERVAL_MS);
+  _compactTimer.unref?.();
+  return store;
+}
+
+export function stopEventStoreCompaction(): void {
+  if (_compactTimer) clearInterval(_compactTimer);
+  _compactTimer = null;
+}
 
 /**
  * Initialize and return the process-singleton EventStore (async, Bun-compatible).
@@ -669,10 +711,8 @@ export async function initEventStore(): Promise<EventStore> {
     if (purgedOutput > 0) {
       console.log(`[event-store] Purged ${purgedOutput} agent.output_received events from persistent store`);
       try {
-        db.exec('PRAGMA incremental_vacuum');
+        db.exec('PRAGMA incremental_vacuum(500)');
       } catch (err) {
-        // Non-fatal: the 15-minute periodic reclaimer in src/lib/database/index.ts
-        // is the backstop for returning freed pages to the OS.
         console.error('[event-store] incremental_vacuum failed (non-fatal):', err);
       }
     }
@@ -684,7 +724,7 @@ export async function initEventStore(): Promise<EventStore> {
         + store.purgeType('pipeline.status_changed');
       if (purgedStatuses > 0) {
         console.log(`[event-store] Purged ${purgedStatuses} review-status events — pipeline state is derived, never stored`);
-        db.exec('PRAGMA incremental_vacuum');
+        db.exec('PRAGMA incremental_vacuum(500)');
       }
     } catch (err) {
       console.error('[event-store] review-status purge failed (non-fatal):', err);

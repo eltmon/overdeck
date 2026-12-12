@@ -125,55 +125,92 @@ function isBindRecord(value: unknown): value is Record<string, unknown> {
 
 const DOLLAR_PARAM_PREFIX = '$';
 
-function normalizeNamedBindRecord(sql: string, record: Record<string, unknown>): Record<string, unknown> {
+// SQLite named parameters may start with a digit (`:1`, `@1`, `$1`), so the
+// name class allows a leading digit. Matches inside string literals (`'12:30'`)
+// are harmless: the map is only a lookup for record keys the caller passes.
+const NAMED_PARAM_RE = /([:@$])([A-Za-z0-9_]+)/g;
+
+/**
+ * Every named placeholder in `sql`, extracted once per prepared statement (PAN-6436).
+ * Maps each full placeholder (`@id`) to itself and each bare name (`id`) to its
+ * placeholder, preferring `@` over `:` over `$` when one name has several prefixes.
+ */
+function extractNamedParamMap(sql: string): Map<string, string> | null {
+  let map: Map<string, string> | null = null;
+  for (const match of sql.matchAll(NAMED_PARAM_RE)) {
+    const full = match[0];
+    const prefix = match[1]!;
+    const bare = match[2]!;
+    map ??= new Map<string, string>();
+    map.set(full, full);
+    const existing = map.get(bare);
+    if (
+      !existing
+      || (prefix === '@' && existing[0] !== '@')
+      || (prefix === ':' && existing[0] === DOLLAR_PARAM_PREFIX)
+    ) {
+      map.set(bare, full);
+    }
+  }
+  return map;
+}
+
+/**
+ * Rewrite a named-bind record to the statement's placeholders. Keys with no
+ * placeholder are dropped (a null map drops every key), because node:sqlite
+ * rejects unknown named parameters. Returns the record itself when unchanged.
+ */
+function normalizeNamedBindRecord(
+  paramMap: Map<string, string> | null,
+  record: Record<string, unknown>,
+): Record<string, unknown> {
   const normalized: Record<string, unknown> = {};
   let changed = false;
-
-  for (const [key, value] of Object.entries(record)) {
-    if (/^[:@$]/.test(key)) {
-      if (sql.includes(key)) {
-        normalized[key] = value;
-      } else {
-        changed = true;
-      }
-      continue;
-    }
-
-    const prefixedKey = [`@${key}`, `:${key}`, `${DOLLAR_PARAM_PREFIX}${key}`].find((candidate) => sql.includes(candidate));
-    if (!prefixedKey) {
+  for (const key in record) {
+    if (!Object.prototype.hasOwnProperty.call(record, key)) continue;
+    const mapped = paramMap?.get(key);
+    if (!mapped) {
       changed = true;
       continue;
     }
-
-    normalized[prefixedKey] = value;
-    changed = true;
+    normalized[mapped] = record[key];
+    if (mapped !== key) changed = true;
   }
-
   return changed ? normalized : record;
 }
 
-function normalizeBindParams(sql: string, params: SqliteBindParams[]): unknown[] {
-  const positionalParams = params.length === 1 && Array.isArray(params[0]) ? params[0] : params;
-  return positionalParams.map((param) => (isBindRecord(param) ? normalizeNamedBindRecord(sql, param) : param));
+function normalizeBindParams(paramMap: Map<string, string> | null, params: SqliteBindParams[]): unknown[] {
+  const positional = params.length === 1 && Array.isArray(params[0]) ? params[0] as unknown[] : params;
+  // Positional-only calls (the common case) pass straight through without a copy.
+  let hasRecord = false;
+  for (const param of positional) {
+    if (isBindRecord(param)) {
+      hasRecord = true;
+      break;
+    }
+  }
+  if (!hasRecord) return positional;
+  return positional.map((param) => (isBindRecord(param) ? normalizeNamedBindRecord(paramMap, param) : param));
 }
 
 function wrapStatement(sql: string, statement: RawStatement): SqliteStatement {
+  const paramMap = extractNamedParamMap(sql);
   return {
     run: (...params: SqliteBindParams[]) => {
       validateBindParams(params);
-      return statement.run(...normalizeBindParams(sql, params));
+      return statement.run(...normalizeBindParams(paramMap, params));
     },
     get: <TRow = SqliteRow>(...params: SqliteBindParams[]) => {
       validateBindParams(params);
-      return statement.get(...normalizeBindParams(sql, params)) as TRow | undefined;
+      return statement.get(...normalizeBindParams(paramMap, params)) as TRow | undefined;
     },
     all: <TRow = SqliteRow>(...params: SqliteBindParams[]) => {
       validateBindParams(params);
-      return statement.all(...normalizeBindParams(sql, params)) as TRow[];
+      return statement.all(...normalizeBindParams(paramMap, params)) as TRow[];
     },
     iterate: <TRow = SqliteRow>(...params: SqliteBindParams[]) => {
       validateBindParams(params);
-      return statement.iterate(...normalizeBindParams(sql, params)) as IterableIterator<TRow>;
+      return statement.iterate(...normalizeBindParams(paramMap, params)) as IterableIterator<TRow>;
     },
   };
 }
@@ -306,4 +343,50 @@ export function openDatabase(path: string, options: OpenDatabaseOptions = {}): S
 
   const { DatabaseSync } = loadNodeSqlite();
   return wrapDatabase(withBusyTimeout(new DatabaseSync(path, options)));
+}
+
+export interface ConnectionPragmaOptions {
+  readonly readOnly?: boolean;
+  /** Page cache size in KiB, passed as a negative PRAGMA cache_size. */
+  readonly cacheSizeKiB: number;
+  /** Memory-mapped I/O cap in bytes; 0 disables mmap. */
+  readonly mmapSizeBytes: number;
+  readonly foreignKeys: boolean;
+  /**
+   * Set auto_vacuum = INCREMENTAL before journal_mode = WAL. It takes effect only on a
+   * database with no tables yet and is a silent no-op on a populated one (PAN-6436).
+   */
+  readonly incrementalAutoVacuum?: boolean;
+}
+
+/** Standard PRAGMAs for a long-lived SQLite connection (PAN-6436). Order matters: auto_vacuum before WAL. */
+export function applyConnectionPragmas(db: SqliteDatabase, options: ConnectionPragmaOptions): void {
+  if (options.readOnly) {
+    db.pragma('query_only = ON');
+  } else {
+    if (options.incrementalAutoVacuum) db.pragma('auto_vacuum = INCREMENTAL');
+    db.pragma('journal_mode = WAL');
+    db.pragma('synchronous = NORMAL');
+    db.pragma('journal_size_limit = 67108864');
+  }
+  if (options.foreignKeys) db.pragma('foreign_keys = ON');
+  db.pragma(`cache_size = -${options.cacheSizeKiB}`);
+  db.pragma(`mmap_size = ${options.mmapSizeBytes}`);
+  db.pragma('temp_store = MEMORY');
+}
+
+/** A per-connection prepared-statement cache with FIFO eviction at `max` entries (PAN-6436). */
+export function createStatementCache(db: SqliteDatabase, max: number): (sql: string) => SqliteStatement {
+  const cache = new Map<string, SqliteStatement>();
+  return (sql: string) => {
+    const cached = cache.get(sql);
+    if (cached) return cached;
+    if (cache.size >= max) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    const statement = db.prepare(sql);
+    cache.set(sql, statement);
+    return statement;
+  };
 }

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { openDatabase } from '../driver.js';
+import { applyConnectionPragmas, createStatementCache, openDatabase } from '../driver.js';
 
 function drainWarnings(): Promise<void> {
   return new Promise((resolve) => process.nextTick(resolve));
@@ -199,6 +199,108 @@ describe('PAN-3674: busy_timeout', () => {
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('handles prefixed (@, :, $) and unprefixed named parameters and drops extra unused object keys', () => {
+    const db = openDatabase(':memory:');
+    try {
+      const stmt = db.prepare('SELECT @a AS a, :b AS b, $c AS c');
+      expect(stmt.get({ a: 1, b: 2, c: 3, unused: 4 })).toEqual({ a: 1, b: 2, c: 3 });
+      expect(stmt.get({ '@a': 5, ':b': 6, $c: 7, '@unused': 8 })).toEqual({ a: 5, b: 6, c: 7 });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('prefers @ over : over $ when one bare key matches several prefixes', () => {
+    const db = openDatabase(':memory:');
+    try {
+      // node:sqlite rejects one name under two real prefixes, so each decoy sits in a
+      // string literal ahead of the real placeholder; the preferred prefix still wins.
+      expect(db.prepare("SELECT '$v' AS lit, :v AS c").get({ v: 4 })).toEqual({ lit: '$v', c: 4 });
+      expect(db.prepare("SELECT ':w' AS lit, @w AS a").get({ w: 9 })).toEqual({ lit: ':w', a: 9 });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('matches whole placeholder names only', () => {
+    const db = openDatabase(':memory:');
+    try {
+      expect(db.prepare('SELECT @id2 AS second, @id AS first').get({ id: 1, id2: 2 })).toEqual({ second: 2, first: 1 });
+      // A prefixed key whose name is only a prefix of a placeholder is dropped, not bound.
+      expect(db.prepare('SELECT @id2 AS second').get({ '@id': 1, id2: 2 })).toEqual({ second: 2 });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('binds numeric named parameters', () => {
+    const db = openDatabase(':memory:');
+    try {
+      const stmt = db.prepare('SELECT :1 AS value');
+      expect(stmt.get({ ':1': 42 })).toEqual({ value: 42 });
+      expect(stmt.get({ '1': 42 })).toEqual({ value: 42 });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('drops every key of a record bound to SQL with no named placeholders', () => {
+    const db = openDatabase(':memory:');
+    try {
+      expect(db.prepare('SELECT 1 AS one').get({ stray: 5 })).toEqual({ one: 1 });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('passes positional-only queries directly without mutating caller arrays', () => {
+    const db = openDatabase(':memory:');
+    try {
+      const params = ['x', 2];
+      expect(db.prepare('SELECT ? AS a, ? AS b').get(params)).toEqual({ a: 'x', b: 2 });
+      expect(params).toEqual(['x', 2]);
+      expect(db.prepare('SELECT ? AS a, ? AS b').get('y', 3)).toEqual({ a: 'y', b: 3 });
+      const record = { n: 8 };
+      expect(db.prepare('SELECT @n AS n').get(record)).toEqual({ n: 8 });
+      expect(record).toEqual({ n: 8 });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('applyConnectionPragmas sets auto_vacuum before WAL on a fresh file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pan-6436-driver-pragmas-'));
+    const db = openDatabase(join(dir, 'fresh.db'));
+    try {
+      applyConnectionPragmas(db, { foreignKeys: true, cacheSizeKiB: 1_000, mmapSizeBytes: 0, incrementalAutoVacuum: true });
+      expect(db.pragma('auto_vacuum', { simple: true })).toBe(2);
+      expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
+      expect(db.pragma('synchronous', { simple: true })).toBe(1);
+      expect(db.pragma('journal_size_limit', { simple: true })).toBe(67_108_864);
+      expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
+      expect(db.pragma('cache_size', { simple: true })).toBe(-1_000);
+      expect(db.pragma('temp_store', { simple: true })).toBe(2);
+    } finally {
+      db.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('createStatementCache returns the same statement object for the same SQL and evicts the oldest entry at max', () => {
+    const db = openDatabase(':memory:');
+    try {
+      const prepare = createStatementCache(db, 2);
+      const a = prepare('SELECT 1');
+      expect(prepare('SELECT 1')).toBe(a);
+      const b = prepare('SELECT 2');
+      prepare('SELECT 3');
+      expect(prepare('SELECT 2')).toBe(b);
+      expect(prepare('SELECT 1')).not.toBe(a);
+    } finally {
+      db.close();
     }
   });
 });

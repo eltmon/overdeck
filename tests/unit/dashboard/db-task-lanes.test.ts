@@ -40,6 +40,7 @@ describe('dashboard database worker lanes', () => {
     'enrichSessions',
     'embedSessions',
     'costReconcileSweep',
+    'reclassifyUnknownCostEvents',
   ] satisfies DashboardDbOperation[])('routes bulk operation %s to long', operation => {
     expect(workerLane(operation)).toBe('long');
   });

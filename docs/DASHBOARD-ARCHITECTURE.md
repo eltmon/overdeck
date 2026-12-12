@@ -447,6 +447,19 @@ door that does not exist; a real record read door would be a separate change.
   discarded; the lane posts its next waiter only when the worker answers. The worker is
   never terminated to cancel a job: termination cannot stop a native SQLite call, and a
   replacement worker would reopen the multi-gigabyte DB and scan alongside the dying one.
+- `getConversationLedgerCosts` reads the trigger-maintained `cost_session_rollup`, one
+  pre-aggregated row per session, so the `poll` lane never scans `cost_events` (PAN-6436;
+  before this it averaged 3.1 s on a 2.1M-row ledger and stalled the other polling
+  aggregates behind it). `reclassifyUnknownCostEvents` runs on the `long` lane, writing
+  every update in one `BEGIN IMMEDIATE` transaction and taking no lock when no row is
+  `UNKNOWN`.
+- Connection settings (PAN-6436): `overdeck.db` and `cache.db` connections apply
+  `applyConnectionPragmas` (`src/lib/database/driver.ts`): WAL, `synchronous = NORMAL`,
+  `journal_size_limit` 64 MiB, `temp_store = MEMORY`, and a 64,000 KiB page cache on the
+  main thread or 16,000 KiB in worker lanes (read-only opens use 32,000 KiB and
+  `query_only`). The dashboard runs `EventStore.compact()` every 6 hours
+  (`startEventStoreCompaction`, dashboard only; CLI callers of `initEventStore()` start
+  no timer), which also prunes `git_operations` older than 30 days.
 - Worker implementations live in `src/dashboard/server/services/dashboard-db-worker.ts`.
   Add each new operation to both `dashboard-db-task.ts` and the worker dispatch table so
   the main thread and worker remain type-safe.
