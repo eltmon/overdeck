@@ -1074,3 +1074,11 @@ Order lives in `.pan/drafts/pan-6387-6390-strategy.md`. Start each only after it
 - PAN-6434's `vitest run <17 files>` was keyed `vitest:.:suite` (more than 10 filters means "suite", `FILES_SHAPE_MAX_FILTERS` in `tests/vitest-cpu-admission.ts`), so it was sized at 11.7 GB. With 14.7 GB free, it could pass neither the soft reserve nor the hard-reserve head-alone path. It held the queue head for 30 min, twice, and blocked PAN-6436's Vitest run and PAN-6447's typecheck.
 - How to check: `~/.overdeck/verification-workers/admission/waiter-*.json` shows each waiter's `reason` (memory or queue) and `blocker`. Read that before calling an agent stuck.
 - Told PAN-6434 to batch Vitest at 10 files or fewer until PAN-6448 lands.
+
+## 2026-12-12: a planning agent died during a pan reload restart (PAN-6442, one instance)
+- At 16:00:33 UTC, right when `pan restart approve` restarted the dashboard for a deploy, `planning-pan-6442`'s `pan plan finalize` exited 137 and its Herdr pane disappeared (`settleDeadAgentStates: absent from the herdr inventory`). The PAN-6445 work agent survived the same restart. Hypothesis: the reload kills processes tied to the replaced deployment generation (the reload log lists "stray processes" in `.pan-reload-generation-b`), and a long `pan plan finalize` run from an agent pane is one of them. If it happens again, file the class with the reload's kill list as evidence.
+- Recovery: `pan start <id> --plan auto` again. The spec written in the workspace survives.
+
+## 2026-12-12: unclean reboot, DF stream and resuming conversations
+- A message to a stopped conversation resumes it. Resuming one DFAI conversation (20261207-9529, the stream coordinator) woke the Overseer through `pan tell`, and the pair restarted the whole DF stream stack. Before bulk-resuming conversations, leave out every conversation that coordinates others. The DF stream's off switches are `runs/live/df_off` and `runs/live/offair` in ~/Projects/dfai. Its 29 `dfai-*` user units are mostly not enabled at boot.
+- A 15 GB-per-call ffmpeg loop in a video conversation caused the 14:01 UTC global OOM. Runaway processes are surfaced, not killed: `pan tell` the owner with the fix.
