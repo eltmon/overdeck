@@ -32,6 +32,7 @@ import {
   type ThinkingLevel,
 } from '../runtimes/conversation-control.js';
 import { sendRawKeystroke, sendKeysAsync } from '../tmux.js';
+import { resolveAgentPaneIo } from '../terminal-backends/agent-pane-io.js';
 import { deliverAgentMessage } from '../agents.js';
 import { tmuxSessionExists } from './conversation-runtime.js';
 import { answerPiAskModal, type PiAskModalDeps } from '../pi-ask-modal.js';
@@ -557,12 +558,17 @@ export async function codexConversationPendingInput(
   }
 }
 
+/** PAN-5685: a Herdr-held conversation answers through its Herdr pane; otherwise the tmux keystroke. */
 async function deliverCodexApprovalChoice(tmuxSession: string, optionNumber: number): Promise<void> {
+  const io = await resolveAgentPaneIo(tmuxSession);
+  const press = io.backend === 'herdr'
+    ? (key: 'Down' | 'Enter') => io.sendKey(key)
+    : (key: 'Down' | 'Enter') => Effect.runPromise(sendRawKeystroke(tmuxSession, key, 'codex-approval'));
   for (let i = 1; i < optionNumber; i += 1) {
-    await Effect.runPromise(sendRawKeystroke(tmuxSession, 'Down', 'codex-approval'));
+    await press('Down');
     await new Promise((r) => setTimeout(r, 60));
   }
-  await Effect.runPromise(sendRawKeystroke(tmuxSession, 'Enter', 'codex-approval'));
+  await press('Enter');
 }
 
 function codexUsesAppServerTransport(): boolean {
