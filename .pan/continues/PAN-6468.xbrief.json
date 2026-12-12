@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6468",
   "created": "2026-12-12T21:13:23.174Z",
-  "updated": "2026-12-12T21:23:32.563Z",
+  "updated": "2026-12-12T21:23:42.166Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,11 @@
     "served-models-discovery.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T21:23:32.562Z"
+    },
+    "static-claude-ids": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6468",
+      "claimedAt": "2026-12-12T21:23:42.166Z"
     }
   }
 }
