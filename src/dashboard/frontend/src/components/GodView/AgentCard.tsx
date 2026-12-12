@@ -5,7 +5,6 @@ import { describePendingInput, isAwaitingInput } from '../../lib/pendingInput';
 import { motion } from 'framer-motion';
 import { Clock, GitBranch, Cpu, AlertTriangle, CheckCircle, XCircle, Minus, Radio } from 'lucide-react';
 import { CanvasTerminal } from './CanvasTerminal';
-import { selectGodViewAgentStatuses } from '../../hooks/useGodViewSocket';
 import { useDashboardStore, selectAgentOutput, selectPendingPermissionAgentIds } from '../../lib/store';
 import { useAgentOutputSubscription } from '../../hooks/useAgentOutputSubscription';
 import type { Agent } from '../../types';
@@ -43,20 +42,14 @@ const ROLE_COLORS: Record<string, string> = {
   ship: 'var(--gv-orange)',
 };
 
+// PAN-6446: every card's uptime shares one 1 s timer.
 function UptimeCounter({ startedAt }: { startedAt: string }) {
-  const [elapsed, setElapsed] = useState('');
-  useEffect(() => {
-    const update = () => {
-      const ms = Date.now() - new Date(startedAt).getTime();
-      const h = Math.floor(ms / 3600000);
-      const m = Math.floor((ms % 3600000) / 60000);
-      const s = Math.floor((ms % 60000) / 1000);
-      setElapsed(h > 0 ? `${h}h ${m}m` : m > 0 ? `${m}m ${s}s` : `${s}s`);
-    };
-    update();
-    const t = setInterval(update, 1000);
-    return () => clearInterval(t);
-  }, [startedAt]);
+  const now = useSharedTick(1000);
+  const ms = Math.max(0, now.getTime() - new Date(startedAt).getTime());
+  const h = Math.floor(ms / 3600000);
+  const m = Math.floor((ms % 3600000) / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  const elapsed = h > 0 ? `${h}h ${m}m` : m > 0 ? `${m}m ${s}s` : `${s}s`;
   return <span className="gv-mono text-[10px]" style={{ color: 'var(--gv-text-secondary)' }}>{elapsed}</span>;
 }
 
@@ -74,17 +67,18 @@ function LastHeardCounter({ lastActivity }: { lastActivity?: string }) {
   if (ms < 1000) return null;
   const label = formatRelativeTime(lastActivity, now);
   return (
-    <span className="gv-mono text-[10px]" style={{ color: stalenessColor(ms) }}>
+    <span className="gv-mono text-[10px]" style={{ color: stalenessColor(ms) }} title={`Last heard: ${label}`}>
       {label}
     </span>
   );
 }
 
 export function AgentCard({ agent, onClick, 'data-agent-id': dataAgentId }: AgentCardProps) {
-  const agentStatuses = useDashboardStore(selectGodViewAgentStatuses);
-  const pendingPermissionAgentIds = useDashboardStore(selectPendingPermissionAgentIds);
+  // PAN-6446: primitive per-agent selections, so another agent's status or
+  // permission change does not re-render this card.
+  const liveStatus = useDashboardStore((s) => s.agentsById[agent.id]?.status) || agent.status;
+  const hasPendingPermission = useDashboardStore((s) => selectPendingPermissionAgentIds(s).has(agent.id));
   const terminalLines = useDashboardStore(selectAgentOutput(agent.id));
-  const liveStatus = agentStatuses[agent.id] || agent.status;
   const cardRef = useRef<HTMLDivElement>(null);
   const [isOutputVisible, setIsOutputVisible] = useState(false);
 
@@ -109,17 +103,11 @@ export function AgentCard({ agent, onClick, 'data-agent-id': dataAgentId }: Agen
 
   const roleColor = agent.role ? ROLE_COLORS[agent.role] || 'var(--gv-blue)' : 'var(--gv-blue)';
 
-  const now = useSharedTick();
-  const lastHeardTooltip = (() => {
-    if (!agent.lastActivity) return '';
-    const ms = now.getTime() - new Date(agent.lastActivity).getTime();
-    if (ms < 1000) return '';
-    return `Last heard: ${formatRelativeTime(agent.lastActivity, now)}`;
-  })();
+  // The last-heard time lives on LastHeardCounter's own title, so the card
+  // itself needs no tick.
   const cardTooltip = [
     agent.issueId || agent.id,
     agent.role ? `Role: ${agent.role}` : '',
-    lastHeardTooltip,
   ].filter(Boolean).join(' · ');
 
   return (
@@ -209,7 +197,7 @@ export function AgentCard({ agent, onClick, 'data-agent-id': dataAgentId }: Agen
             <UptimeCounter startedAt={agent.startedAt} />
           </div>
           {agent.lastActivity && (
-            <div className="flex items-center gap-1" title={lastHeardTooltip}>
+            <div className="flex items-center gap-1">
               <Radio className="w-3 h-3" style={{ color: 'var(--gv-text-dim)' }} />
               <LastHeardCounter lastActivity={agent.lastActivity} />
             </div>
@@ -219,12 +207,12 @@ export function AgentCard({ agent, onClick, 'data-agent-id': dataAgentId }: Agen
 
       {/* PAN-1520 — unified pending-input indicator (covers AskUserQuestion,
           PermissionRequest, ExitPlanMode, EnterPlanMode in one pulse). */}
-      {isAwaitingInput(agent, pendingPermissionAgentIds) && (
+      {(isAwaitingInput(agent) || hasPendingPermission) && (
         <div
           className="absolute top-1 right-1 w-2 h-2 rounded-full"
           style={{ backgroundColor: 'var(--gv-amber)', animation: 'gv-pulse 1s ease-in-out infinite' }}
           title={describePendingInput(
-            pendingPermissionAgentIds.has(agent.id) && !agent.pendingInputKinds?.includes('permissionRequest')
+            hasPendingPermission && !agent.pendingInputKinds?.includes('permissionRequest')
               ? [...(agent.pendingInputKinds ?? []), 'permissionRequest']
               : agent.pendingInputKinds,
           )}
