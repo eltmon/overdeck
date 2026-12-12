@@ -1,11 +1,10 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T16:03:14Z · model: claude-opus-5-5 · open: 810_
+_Last sequenced: 2026-12-12T16:33:04Z · model: claude-opus-5-5 · open: 809_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6465 | S | high | ok |  |  | OS-shutdown SIGTERM stamped as clean exit, so a reboot after >10 min down offers no session resume; stamp exit cause. |
 | 1 | PAN-6468 | M | medium | ok |  |  | Antigravity sign-in: picker lists models agy won't serve; a keyring-timeout marker makes agy look signed out and auto falls back silently. |
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -818,10 +817,6 @@ _Last sequenced: 2026-12-12T16:03:14Z · model: claude-opus-5-5 · open: 810_
 
 ## Rationale detail
 
-### PAN-6465 (rank 1)
-
-New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; it fixes boot-time restart recovery missing 23 conversations after a reboot, with a concrete marker change and tests.
-
 ### PAN-6468 (rank 1)
 
 New in-pipeline follow-up to merged PAN-6434 with a live workspace and no prior rank, so it is pinned at rank 1; two harness-auth fixes with a known reproduction.
@@ -1138,6 +1133,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 
 New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
+### PAN-5971 (rank 19)
+
+New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1145,24 +1144,11 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T16:03:14Z",
+  "generatedAt": "2026-12-12T16:33:04Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 810,
+  "openCount": 809,
   "nodes": [
-    {
-      "issue": "PAN-6465",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "OS-shutdown SIGTERM stamped as clean exit, so a reboot after >10 min down offers no session resume; stamp exit cause.",
-      "rationale": "New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; it fixes boot-time restart recovery missing 23 conversations after a reboot, with a concrete marker change and tests.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-6468",
       "rank": 1,
