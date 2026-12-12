@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T12:06:47Z · model: claude-opus-5-5 · open: 814_
+_Last sequenced: 2026-12-12T12:45:49Z · model: claude-opus-5-5 · open: 813_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -108,7 +108,6 @@ _Last sequenced: 2026-12-12T12:06:47Z · model: claude-opus-5-5 · open: 814_
 | 20 | PAN-6287 | XS | high | ok |  |  | Memory hook routes take project/workspace/issue from the body, letting an agent read or write another workspace's memory. |
 | 20 | PAN-6332 | S | high | ok |  |  | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
 | 20 | PAN-6334 | S | high | ok |  |  | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
-| 20 | PAN-6437 | M | high | ok |  |  | Dashboard RSS hits 2.28 GB in 11 min; embeddings stats take 1.5 s a minute and indexing is untransacted on the main thread. |
 | 21 | PAN-6461 | M | high | ok |  |  | 9 CodeRabbit findings (7 Major) on merged PAN-6437 PR #6460: cost archive key generation races, reindex vs worker ordering. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
@@ -1149,10 +1148,10 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T12:06:47Z",
+  "generatedAt": "2026-12-12T12:45:49Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 814,
+  "openCount": 813,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -2492,19 +2491,6 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "dependsOn": [],
       "why": "resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm.",
       "rationale": "New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and open-signup admission), a correctness and abuse gap that sits with the other PAN-6231 audit fixes at rank 20.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6437",
-      "rank": 20,
-      "size": "M",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Dashboard RSS hits 2.28 GB in 11 min; embeddings stats take 1.5 s a minute and indexing is untransacted on the main thread.",
-      "rationale": "New substrate-improvement issue: memory growth and main-thread embeddings indexing degrade the long-running dashboard server; scoped to embeddings.db, DB worker lanes and the CostArchiveLive requestId set. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12846,13 +12832,6 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-6437",
-      "to": "PAN-6461",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6439",
