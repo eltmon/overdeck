@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6442",
   "created": "2026-12-12T16:03:41.096Z",
-  "updated": "2026-12-12T16:58:27.740Z",
+  "updated": "2026-12-12T16:58:31.965Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -342,6 +342,11 @@
     "pr-branch-probe-short-circuit.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T16:58:27.739Z"
+    },
+    "pr-facts-single-flight": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:58:31.965Z"
     }
   }
 }
