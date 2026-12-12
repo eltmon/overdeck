@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Effect, Layer } from 'effect'
 import { openDatabase, type SqliteDatabase } from '../../src/lib/database/driver.js'
-import { createEventStore, DbAdapter } from '../../src/dashboard/server/event-store.js'
+import { ASYNC_FLUSH_MAX_BATCH, createEventStore, DbAdapter } from '../../src/dashboard/server/event-store.js'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -929,5 +929,74 @@ describe('EventStore workspace-id cache (PAN-6439)', () => {
     emitFor(store, 'PAN-1')
     expect(resolveWorkspaceId).toHaveBeenCalledTimes(2)
     expect(received.map((e) => 'workspaceId' in e.payload)).toEqual([false, false])
+  })
+})
+
+// ─── appendAsync batch window (PAN-6439) ─────────────────────────────────────
+
+describe('EventStore appendAsync batch window (PAN-6439)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** A DbAdapter that counts BEGIN IMMEDIATE transactions. */
+  function countingDb(): { db: DbAdapter; begins: () => number } {
+    const db = makeDb()
+    let count = 0
+    const exec = db.exec.bind(db)
+    ;(db as { exec: (sql: string) => void }).exec = (sql: string) => {
+      if (sql === 'BEGIN IMMEDIATE') count++
+      exec(sql)
+    }
+    return { db, begins: () => count }
+  }
+
+  function quietStore(db: DbAdapter) {
+    return createEventStore(db, { resolveWorkspaceId: () => undefined, resolveIssueTitle: () => undefined })
+  }
+
+  function event(n: number) {
+    return { type: 'review.status_changed', timestamp: ts(), payload: { n } } as any
+  }
+
+  it('commits appends made inside 25 ms in one transaction with consecutive sequences', async () => {
+    const { db, begins } = countingDb()
+    const store = quietStore(db)
+    const received: number[] = []
+    store.subscribe((e) => received.push((e.payload as { n: number }).n))
+
+    const first = store.appendAsync(event(1))
+    vi.advanceTimersByTime(5)
+    const second = store.appendAsync(event(2))
+    vi.advanceTimersByTime(5)
+    const third = store.appendAsync(event(3))
+    expect(begins()).toBe(0)
+
+    await vi.advanceTimersByTimeAsync(25)
+    expect(begins()).toBe(1)
+    const sequences = await Promise.all([first, second, third])
+    expect(sequences[1]).toBe(sequences[0] + 1)
+    expect(sequences[2]).toBe(sequences[0] + 2)
+    expect(received).toEqual([1, 2, 3])
+  })
+
+  it('flushes a full batch on a microtask without a timer advance', async () => {
+    const { db, begins } = countingDb()
+    const store = quietStore(db)
+    const received: number[] = []
+    store.subscribe((e) => received.push((e.payload as { n: number }).n))
+
+    const pending = Array.from({ length: ASYNC_FLUSH_MAX_BATCH }, (_, i) => store.appendAsync(event(i)))
+    expect(begins()).toBe(0)
+    await Promise.resolve()
+    expect(begins()).toBe(1)
+    const sequences = await Promise.all(pending)
+    expect(sequences.every((seq, i) => i === 0 || seq === sequences[i - 1]! + 1)).toBe(true)
+    expect(received).toEqual(Array.from({ length: ASYNC_FLUSH_MAX_BATCH }, (_, i) => i))
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

@@ -81,6 +81,10 @@ export const EVENT_COMPACT_INTERVAL_MS = 6 * 60 * 60 * 1000;
 /** git_operations retention, compared against its epoch-millisecond ts (PAN-6436). */
 export const GIT_OPERATIONS_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 export const REPLAY_MAX_PAYLOAD_BYTES = 1024 * 1024;
+/** PAN-6439: appendAsync batches writes over this window (ms). */
+export const ASYNC_FLUSH_WINDOW_MS = 25;
+/** PAN-6439: a queue this long flushes on the next microtask instead of waiting for the window. */
+export const ASYNC_FLUSH_MAX_BATCH = 100;
 
 export interface ReplayLimits {
   maxEvents?: number;
@@ -260,6 +264,8 @@ export interface CreateEventStoreOptions {
   resolveIssueTitle?: (issueId: string) => string | null | undefined;
   /** Hit TTL for the issueId → workspaceId cache; default 30 s (PAN-6439). */
   workspaceCacheTtlMs?: number;
+  /** appendAsync batch window; default ASYNC_FLUSH_WINDOW_MS (PAN-6439). */
+  asyncFlushMs?: number;
 }
 
 export function createEventStore(db: DbAdapter, options?: CreateEventStoreOptions): EventStore {
@@ -387,7 +393,8 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   // ─── Async write queue ───────────────────────────────────────────────────────
-  // Batches events and flushes them in a single transaction on the next tick.
+  // Batches events and flushes them in a single transaction after a 25 ms
+  // window (PAN-6439), or on the next microtask once ASYNC_FLUSH_MAX_BATCH queue.
   // This prevents individual SQLite INSERTs from blocking the event loop
   // when high-frequency callers (e.g. enrichment poller) emit many events.
   interface QueuedEvent {
@@ -398,57 +405,72 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     resolve: (seq: number) => void;
   }
   let writeQueue: QueuedEvent[] = [];
-  let flushScheduled = false;
+  const asyncFlushMs = options?.asyncFlushMs ?? ASYNC_FLUSH_WINDOW_MS;
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+  let flushQueued = false;
 
   function scheduleFlush(): void {
-    if (flushScheduled) return;
-    flushScheduled = true;
-    setTimeout(() => {
-      flushScheduled = false;
-      if (writeQueue.length === 0) return;
-      const batch = writeQueue;
-      writeQueue = [];
-
-      // Get current max sequence for in-memory numbering
-      const latestRow = latestSeqStmt.get();
-      let nextSeq = (latestRow?.seq ?? 0) + 1;
-
-      // Batch insert all events in a single transaction
-      try {
-        db.exec('BEGIN IMMEDIATE');
-        for (const q of batch) {
-          insertStmt.run([q.type, q.timestamp, q.payload]);
-        }
-        db.exec('COMMIT');
-      } catch (err) {
-        // Best-effort rollback. If BEGIN IMMEDIATE itself failed (e.g. the DB
-        // was busy/locked), no transaction is active and an unconditional
-        // ROLLBACK throws "cannot rollback - no transaction is active". Because
-        // this runs inside a setTimeout, that throw is uncaught and crashes the
-        // whole dashboard. A failed batch flush must only reject + log, never
-        // take the process down. Mirrors the guard in agent-projection.ts.
-        try { db.exec('ROLLBACK'); } catch { /* no active transaction — nothing to roll back */ }
-        // Reject all pending promises
-        for (const q of batch) {
-          q.resolve(0);
-        }
-        console.error('[event-store] Batch write failed:', err);
-        return;
+    if (flushQueued) return;
+    if (writeQueue.length >= ASYNC_FLUSH_MAX_BATCH) {
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
       }
+      flushQueued = true;
+      queueMicrotask(flushWriteQueue);
+      return;
+    }
+    if (flushTimer) return;
+    // Not unref'd: a process that does not await appendAsync must still drain the queue before exit.
+    flushTimer = setTimeout(flushWriteQueue, asyncFlushMs);
+  }
 
-      // Emit events and resolve promises with sequence numbers
+  function flushWriteQueue(): void {
+    flushTimer = null;
+    flushQueued = false;
+    if (writeQueue.length === 0) return;
+    const batch = writeQueue;
+    writeQueue = [];
+
+    // Get current max sequence for in-memory numbering
+    const latestRow = latestSeqStmt.get();
+    let nextSeq = (latestRow?.seq ?? 0) + 1;
+
+    // Batch insert all events in a single transaction
+    try {
+      db.exec('BEGIN IMMEDIATE');
       for (const q of batch) {
-        const stored: StoredEvent = {
-          sequence: nextSeq,
-          type: q.type,
-          timestamp: new Date(q.timestamp).toISOString(),
-          payload: q.rawPayload,
-        };
-        emitter.emit('event', stored);
-        q.resolve(nextSeq);
-        nextSeq++;
+        insertStmt.run([q.type, q.timestamp, q.payload]);
       }
-    }, 0);
+      db.exec('COMMIT');
+    } catch (err) {
+      // Best-effort rollback. If BEGIN IMMEDIATE itself failed (e.g. the DB
+      // was busy/locked), no transaction is active and an unconditional
+      // ROLLBACK throws "cannot rollback - no transaction is active". Because
+      // this runs inside a setTimeout, that throw is uncaught and crashes the
+      // whole dashboard. A failed batch flush must only reject + log, never
+      // take the process down. Mirrors the guard in agent-projection.ts.
+      try { db.exec('ROLLBACK'); } catch { /* no active transaction — nothing to roll back */ }
+      // Reject all pending promises
+      for (const q of batch) {
+        q.resolve(0);
+      }
+      console.error('[event-store] Batch write failed:', err);
+      return;
+    }
+
+    // Emit events and resolve promises with sequence numbers
+    for (const q of batch) {
+      const stored: StoredEvent = {
+        sequence: nextSeq,
+        type: q.type,
+        timestamp: new Date(q.timestamp).toISOString(),
+        payload: q.rawPayload,
+      };
+      emitter.emit('event', stored);
+      q.resolve(nextSeq);
+      nextSeq++;
+    }
   }
 
   function append(event: Omit<DomainEvent, 'sequence'>): number {
