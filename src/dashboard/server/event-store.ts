@@ -24,6 +24,7 @@ import { getOverdeckDatabasePath } from '../../lib/overdeck/paths.js';
 import { getOverdeckDatabase } from '../../lib/overdeck/infra.js';
 import { getWorkspaceForIssue } from '../../lib/workspaces/resolver.js';
 import { cachedIssueTitle, withActivityIssueTitle } from './services/cached-issue-title.js';
+import { toJsonSafe } from './json-safe.js';
 import type { DomainEvent } from '@overdeck/contracts';
 
 /** Default workspace-id resolver: the real workspaces resolver against the global overdeck.db. */
@@ -502,7 +503,8 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
       timestamp: new Date(timestamp).toISOString(),
       // PAN-2225: same JSON normalization as the persisted paths, so no
       // undefined-valued keys reach RPC encode via in-memory-only events.
-      payload: JSON.parse(JSON.stringify((event as Record<string, unknown>)['payload'] ?? {})),
+      // PAN-6439: toJsonSafe copies structurally instead of a string round trip.
+      payload: toJsonSafe((event as Record<string, unknown>)['payload'] ?? {}) ?? {},
     };
     emitter.emit('event', stored);
   }
