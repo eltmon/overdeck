@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T18:07:08.438Z",
+  "updated": "2026-12-12T18:11:00.147Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -252,9 +252,26 @@
       "doneAt": "2026-12-12T18:07:01.946Z"
     },
     "kanban-list-views-virtualized": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6446",
-      "claimedAt": "2026-12-12T18:07:08.437Z"
+      "claimedAt": "2026-12-12T18:07:08.437Z",
+      "doneAt": "2026-12-12T18:11:00.146Z"
+    },
+    "kanban-list-views-virtualized.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:11:00.146Z"
+    },
+    "kanban-list-views-virtualized.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:11:00.146Z"
+    },
+    "kanban-list-views-virtualized.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:11:00.146Z"
+    },
+    "kanban-list-views-virtualized.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T18:11:00.146Z"
     }
   }
 }
