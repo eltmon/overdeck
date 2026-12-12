@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6434",
   "created": "2026-12-12T01:24:38.918Z",
-  "updated": "2026-12-12T02:34:05.243Z",
+  "updated": "2026-12-12T02:34:13.002Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -168,6 +168,11 @@
     "link-conversation-routes-guard.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T02:34:05.243Z"
+    },
+    "usage-collector": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T02:34:13.001Z"
     }
   }
 }
