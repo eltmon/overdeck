@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T18:03:41.745Z",
+  "updated": "2026-12-12T18:03:43.280Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -232,6 +232,11 @@
     "god-view-agent-card-narrow.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T18:03:41.745Z"
+    },
+    "agents-menu-lazy-popover": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T18:03:43.280Z"
     }
   }
 }
