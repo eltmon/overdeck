@@ -17,7 +17,7 @@ function setup(failure?: BrowserEngineError) {
     return page;
   });
   const pool = { scratchPage } as unknown as BrowserContextsPool;
-  const ensureEngine = vi.fn(async (_force: boolean) => {
+  const ensureEngine = vi.fn(async () => {
     order.push('ensureEngine');
     if (failure) throw failure;
     return pool;
@@ -32,6 +32,7 @@ describe('makeDevToolsSeams', () => {
     const page = await Effect.runPromise(env.seams.devToolsReaderPage);
     expect(page).toBe(env.page);
     expect(env.order).toEqual(['ensureEngine', 'scratchPage']);
+    expect(env.ensureEngine).toHaveBeenCalledTimes(1);
     expect(env.scratchPage).toHaveBeenCalledWith({ javaScriptEnabled: false });
   });
 

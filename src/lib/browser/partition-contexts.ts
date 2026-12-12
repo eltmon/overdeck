@@ -58,7 +58,7 @@ export interface PartitionContexts {
   };
   readonly openContext: (contexts: BrowserContextsPool, profileId: string, host?: BrowserExecutionHost) => Promise<BrowserContext>;
   /** `openContext` for a partition; a cold partition is a Chromium launch, never gated on load (PAN-6435). */
-  readonly openPartition: (contexts: BrowserContextsPool, profileId: string, force: boolean, host?: BrowserExecutionHost) => Promise<BrowserContext>;
+  readonly openPartition: (contexts: BrowserContextsPool, profileId: string, host?: BrowserExecutionHost) => Promise<BrowserContext>;
   /** The profile's open local partition context, or null. */
   readonly openedContext: (profileId: string) => BrowserContext | null;
   readonly liveTabs: (profileId: string) => ServerTab[];
@@ -142,7 +142,6 @@ export function createPartitionContexts(deps: PartitionContextsDeps): PartitionC
   const openPartition = async (
     contexts: BrowserContextsPool,
     profileId: string,
-    force: boolean,
     host: BrowserExecutionHost = LOCAL_BROWSER_EXECUTION_HOST,
   ) => {
     return openContext(contexts, profileId, host);

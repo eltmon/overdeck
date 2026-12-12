@@ -17,11 +17,11 @@ export interface ServerBrowserDevToolsSeams {
 }
 
 export const makeDevToolsSeams = (input: {
-  readonly ensureEngine: (force: boolean) => Promise<BrowserContextsPool>;
+  readonly ensureEngine: () => Promise<BrowserContextsPool>;
 }): ServerBrowserDevToolsSeams => ({
   devToolsReaderPage: Effect.tryPromise({
     try: async () => {
-      return (await input.ensureEngine(false)).scratchPage({ javaScriptEnabled: false });
+      return (await input.ensureEngine()).scratchPage({ javaScriptEnabled: false });
     },
     catch: toServerBrowserError,
   }),
