@@ -15,7 +15,9 @@ vi.mock('../../../../src/lib/cloister/issue-closed.js', () => ({
 }));
 
 import type { VerificationArtifact } from '../../../../src/lib/cloister/verification-artifact.js';
-import type { IssuePullRequestData } from '../../../../src/lib/overdeck/pull-requests.js';
+import type { CommitCheckRuns, IssuePullRequestData } from '../../../../src/lib/overdeck/pull-requests.js';
+import type { ProjectConfig } from '../../../../src/lib/projects.js';
+import { resolveMainVerifyChecks } from '../../../../src/lib/lifecycle/dod-main-verify-checks.js';
 import { PullRequestReadError } from '../../../../src/lib/lifecycle/dod-pr-read.js';
 import {
   checkMergedRow,
@@ -1167,6 +1169,104 @@ describe('Definition-of-Done main-verification row', () => {
     });
     expect(row).toMatchObject({ status: 'pass' });
     expect(row.observed).toContain('verified on main by later green CI run bkTip containing the merge');
+  });
+
+  // PAN-5663: a project with no main_verify_required_checks and no branch
+  // protection resolves to all-checks mode, so row 6 no longer demands
+  // Overdeck's own job names from every other project.
+  const unsetProjectReadRequiredChecks = async () =>
+    resolveMainVerifyChecks({ name: 'botstogether', path: '/tmp/bt' } as ProjectConfig, 'eltmon/botstogether');
+
+  it('T1: all-checks mode passes when the only check run on the merge commit succeeded', async () => {
+    const row = await checkMainVerifyRow(ctx, 'abc123', {
+      readCheckRuns: async () => runs(['test']),
+      readRequiredChecks: unsetProjectReadRequiredChecks,
+      readContainingDefaultBranchCommits: async () => { throw new Error('must not run'); },
+    });
+
+    expect(row).toMatchObject({ status: 'pass' });
+    expect(row.observed).toContain('all 1 check run(s) on abc123 passed');
+  });
+
+  it('T2: all-checks mode misses a failed check run on the merge commit with no later commits', async () => {
+    const row = await checkMainVerifyRow(ctx, 'abc123', {
+      readCheckRuns: async () => runs(['test'], []),
+      readRequiredChecks: unsetProjectReadRequiredChecks,
+      readContainingDefaultBranchCommits: async () => [],
+    });
+
+    expect(row).toMatchObject({ status: 'miss' });
+    expect(row.observed).toContain('check runs not successful on abc123: test');
+    expect(row.observed).toContain('main_verify_required_checks');
+  });
+
+  it('T3: all-checks mode misses zero check runs on the merge commit with no later commits', async () => {
+    const readContainingDefaultBranchCommits = vi.fn(async () => []);
+    const row = await checkMainVerifyRow(ctx, 'abc123', {
+      readCheckRuns: async () => runs([]),
+      readRequiredChecks: unsetProjectReadRequiredChecks,
+      readContainingDefaultBranchCommits,
+    });
+
+    expect(row).toMatchObject({ status: 'miss' });
+    expect(row.observed).toContain('no check runs reported on abc123');
+    expect(row.observed).toContain('no later default-branch commit contains the merge');
+    expect(readContainingDefaultBranchCommits).toHaveBeenCalledTimes(1);
+  });
+
+  it('T4: all-checks mode passes via a later candidate once a bookkeeping candidate is skipped', async () => {
+    const checkRuns = new Map([
+      ['mergecommit', runs(['test'], [])],
+      ['bk', runs(['reject-planning-paths'])],
+      ['green', runs(['test'])],
+    ]);
+    const row = await checkMainVerifyRow(ctx, 'mergecommit', {
+      readCheckRuns: async (_ctx, commit) => checkRuns.get(commit) ?? runs([]),
+      readRequiredChecks: unsetProjectReadRequiredChecks,
+      readContainingDefaultBranchCommits: async () => ['bk', 'green'],
+    });
+
+    expect(row).toMatchObject({ status: 'pass' });
+    expect(row.observed).toContain('verified on main by later green CI run green containing the merge');
+  });
+
+  it('T5: all-checks mode misses a still-pending check run on the merge commit', async () => {
+    const pending: CommitCheckRuns = { total: 1, names: ['test'], successful: [], failed: [], pending: ['test'] };
+    const row = await checkMainVerifyRow(ctx, 'abc123', {
+      readCheckRuns: async () => pending,
+      readRequiredChecks: unsetProjectReadRequiredChecks,
+      readContainingDefaultBranchCommits: async () => [],
+    });
+
+    expect(row).toMatchObject({ status: 'miss' });
+    expect(row.observed).toContain('check runs still running on abc123: test');
+  });
+
+  it('T6: a named-mode miss now also names the main_verify_required_checks setting', async () => {
+    const row = await checkMainVerifyRow(ctx, 'abc123', {
+      readCheckRuns: async () => runs(required, required.filter(check => check !== 'test')),
+      readRequiredChecks: async () => required,
+      readContainingDefaultBranchCommits: async () => [],
+    });
+
+    expect(row).toMatchObject({ status: 'miss' });
+    expect(row.observed).toContain('main_verify_required_checks');
+  });
+
+  it('T7: all-checks mode passes through a later commit when the merge carried zero check runs', async () => {
+    const checkRuns = new Map([
+      ['mergecommit', runs([])],
+      ['empty', runs([])],
+      ['tip', runs(['test'])],
+    ]);
+    const row = await checkMainVerifyRow(ctx, 'mergecommit', {
+      readCheckRuns: async (_ctx, commit) => checkRuns.get(commit) ?? runs([]),
+      readRequiredChecks: unsetProjectReadRequiredChecks,
+      readContainingDefaultBranchCommits: async () => ['empty', 'tip'],
+    });
+
+    expect(row).toMatchObject({ status: 'pass' });
+    expect(row.observed).toContain('later green CI run tip');
   });
 });
 

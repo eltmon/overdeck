@@ -7,7 +7,7 @@
  */
 import type { CommitCheckRuns } from '../overdeck/pull-requests.js';
 import type { LifecycleContext } from './types.js';
-import { allChecksGreen, ranCheckNames } from './dod-main-verify-checks.js';
+import { allChecksGreen, allChecksPrimaryObserved, MAIN_VERIFY_SETTING_HINT, ranCheckNames } from './dod-main-verify-checks.js';
 
 /**
  * PAN-3202: how many CI-bearing default-branch heads above the merge commit are
@@ -109,4 +109,28 @@ export async function findLaterGreenDefaultBranchRun(
       ? 'no later default-branch commit contains the merge'
       : `no green CI run among the ${probed} newest default-branch commit(s) with a CI run containing the merge`,
   };
+}
+
+/** PAN-5663: row 6 with no required list — every check run on the merge commit counts. */
+export async function evaluateAllChecksMainVerify(
+  ctx: LifecycleContext,
+  mergeCommit: string,
+  checks: CommitCheckRuns,
+  deps: LaterGreenDeps,
+): Promise<{ status: 'pass' | 'miss'; observed: string }> {
+  if (allChecksGreen(checks)) {
+    return {
+      status: 'pass',
+      observed: `no main_verify_required_checks set; all ${checks.total} check run(s) on ${mergeCommit} passed (${checks.successful.length} successful)`,
+    };
+  }
+  const primary = allChecksPrimaryObserved(checks, mergeCommit);
+  const later = await findLaterGreenDefaultBranchRun(ctx, mergeCommit, { mode: 'all', ranOnMerge: ranCheckNames(checks) }, deps);
+  if (later.run) {
+    return {
+      status: 'pass',
+      observed: `${primary}; verified on main by later green CI run ${later.run.sha} containing the merge (every check run passed)`,
+    };
+  }
+  return { status: 'miss', observed: `${primary}; ${later.note}; ${MAIN_VERIFY_SETTING_HINT}` };
 }

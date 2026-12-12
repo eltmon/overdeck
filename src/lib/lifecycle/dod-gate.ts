@@ -14,10 +14,12 @@ import type { ProjectConfig } from '../projects.js';
 import { DEPLOY_PROBE_TIMEOUT_MS, readHealthWithRetry } from './dod-deploy-probe.js';
 import { PullRequestReadError, readPullRequestWithRetry } from './dod-pr-read.js';
 import {
+  evaluateAllChecksMainVerify,
   findLaterGreenDefaultBranchRun,
   hasRequiredChecksGreen,
   requiredChecksOutcome,
 } from './dod-later-green.js';
+import { MAIN_VERIFY_SETTING_HINT, resolveMainVerifyChecks } from './dod-main-verify-checks.js';
 import { hasEpicLabel } from '../backlog/pickup.js';
 import { isTrackerIssueClosed } from '../cloister/issue-closed.js';
 import { readVerificationArtifact, type VerificationArtifact } from '../cloister/verification-artifact.js';
@@ -149,10 +151,6 @@ const defaultMergedRowDeps: MergedRowDeps = {
   },
 };
 
-// The fourth check is the no-planning-on-main workflow's job; it was renamed from
-// 'guard' to 'reject-planning-paths' and the stale name blocked every close-out.
-export const DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS = ['test', 'lint', 'build (22)', 'reject-planning-paths'];
-
 interface MainVerifyRowDeps {
   readCheckRuns: (ctx: LifecycleContext, commit: string) => Promise<CommitCheckRuns>;
   readRequiredChecks?: (ctx: LifecycleContext) => Promise<string[]>;
@@ -165,9 +163,7 @@ interface MainVerifyRowDeps {
 
 function configuredMainVerifyChecks(ctx: LifecycleContext): string[] {
   const project = resolveProjectForIssue(ctx.issueId) ?? getProjectConfigFromWorkspacePath(ctx.projectPath);
-  return project?.main_verify_required_checks?.length
-    ? project.main_verify_required_checks
-    : DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS;
+  return resolveMainVerifyChecks(project, ctx.github ? `${ctx.github.owner}/${ctx.github.repo}` : undefined);
 }
 
 export async function readContainingDefaultBranchCommits(
@@ -704,6 +700,16 @@ export async function checkMainVerifyRow(
   try {
     const requiredChecks = await (deps.readRequiredChecks ?? defaultMainVerifyRowDeps.readRequiredChecks!)(ctx);
     const checks = await deps.readCheckRuns(ctx, mergeCommit);
+    const laterDeps = {
+      readCheckRuns: deps.readCheckRuns,
+      readContainingDefaultBranchCommits:
+        deps.readContainingDefaultBranchCommits ?? defaultMainVerifyRowDeps.readContainingDefaultBranchCommits!,
+    };
+    if (requiredChecks.length === 0) {
+      const all = await evaluateAllChecksMainVerify(ctx, mergeCommit, checks, laterDeps);
+      return result('main-verify', all.status, all.observed);
+    }
+
     const outcome = requiredChecksOutcome(checks, requiredChecks);
     if (hasRequiredChecksGreen(checks, requiredChecks)) {
       return result('main-verify', 'pass', `required checks concluded successfully on ${mergeCommit}: ${requiredChecks.join(', ')}`);
@@ -717,11 +723,7 @@ export async function checkMainVerifyRow(
     ];
     const primary = parts.join('; ');
 
-    const later = await findLaterGreenDefaultBranchRun(ctx, mergeCommit, { mode: 'named', required: requiredChecks }, {
-      readCheckRuns: deps.readCheckRuns,
-      readContainingDefaultBranchCommits:
-        deps.readContainingDefaultBranchCommits ?? defaultMainVerifyRowDeps.readContainingDefaultBranchCommits!,
-    });
+    const later = await findLaterGreenDefaultBranchRun(ctx, mergeCommit, { mode: 'named', required: requiredChecks }, laterDeps);
     if (later.run) {
       return result(
         'main-verify',
@@ -729,7 +731,7 @@ export async function checkMainVerifyRow(
         `${primary}; verified on main by later green CI run ${later.run.sha} containing the merge (required checks concluded successfully: ${requiredChecks.join(', ')})`,
       );
     }
-    return result('main-verify', 'miss', `${primary}; ${later.note}`);
+    return result('main-verify', 'miss', `${primary}; ${later.note}; ${MAIN_VERIFY_SETTING_HINT}`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return result('main-verify', 'miss', `could not read merge-commit check-runs: ${message}`);
