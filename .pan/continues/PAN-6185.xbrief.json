@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6185",
   "created": "2026-12-12T07:03:37.222Z",
-  "updated": "2026-12-12T07:03:37.222Z",
+  "updated": "2026-12-12T07:08:03.511Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "git-dir-fs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6185",
-      "claimedAt": "2026-12-12T07:03:37.222Z"
+      "claimedAt": "2026-12-12T07:03:37.222Z",
+      "doneAt": "2026-12-12T07:08:03.511Z"
+    },
+    "git-dir-fs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:08:03.511Z"
+    },
+    "git-dir-fs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:08:03.511Z"
+    },
+    "git-dir-fs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:08:03.511Z"
+    },
+    "git-dir-fs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:08:03.511Z"
     }
   }
 }
