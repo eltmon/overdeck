@@ -9,7 +9,7 @@
  * Also polls GET /api/activity/* as fallback for bootstrap.
  */
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Terminal, XCircle, Loader2, X, Info, AlertTriangle, CheckCircle2, Volume2, Play } from 'lucide-react';
 import { toast } from 'sonner';
@@ -17,6 +17,7 @@ import { useDashboardStore } from '../lib/store';
 import { NotificationClassBadge } from './NotificationClassBadge';
 import { ActivityFeedTab } from './ActivityFeedTab';
 import { fetchExperimentalFeaturesEnabled } from '../lib/experimentalFeatures';
+import { useVirtualList } from '../lib/useVirtualList';
 
 export interface ActivityEntry {
   id: string;
@@ -203,7 +204,7 @@ export function applyPinWarnings(matched: ActivityEntry[], pinWarnings: boolean)
 
 function ActivityItem({ activity }: { activity: ActivityEntry }) {
   return (
-    <div className="p-3 hover:bg-card/50 transition-colors">
+    <div data-component="activity-item" className="p-3 hover:bg-card/50 transition-colors">
       {/* Header row */}
       <div className="flex items-start gap-2 mb-1">
         <LevelIcon level={activity.level} />
@@ -260,6 +261,39 @@ function ActivityItem({ activity }: { activity: ActivityEntry }) {
   );
 }
 
+/**
+ * PAN-6446: a stream list rendered through useVirtualList inside the panel's
+ * scroll container, so a long log mounts only the entries in view.
+ */
+function VirtualActivityList<T extends { id: string }>({ items, scrollRef, estimate, render }: {
+  items: T[];
+  scrollRef: RefObject<HTMLDivElement | null>;
+  estimate: number;
+  render: (item: T) => ReactNode;
+}) {
+  const list = useVirtualList({
+    count: items.length,
+    getScrollElement: () => scrollRef.current,
+    getItemKey: (index) => items[index]!.id,
+    estimateSize: () => estimate,
+  });
+  return (
+    <div className="relative w-full" style={{ height: list.totalSize }}>
+      {list.virtualItems.map((item) => (
+        <div
+          key={item.key}
+          ref={list.measureElement}
+          data-index={item.index}
+          className="border-b border-border"
+          style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${item.start}px)` }}
+        >
+          {render(items[item.index]!)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function TtsItem({ entry }: { entry: TtsEntry }) {
   const replayMutation = useMutation({
     mutationFn: replayTtsUtterance,
@@ -267,7 +301,7 @@ function TtsItem({ entry }: { entry: TtsEntry }) {
   });
 
   return (
-    <div className="p-3 hover:bg-card/50 transition-colors">
+    <div data-component="tts-item" className="p-3 hover:bg-card/50 transition-colors">
       <div className="flex items-start gap-2">
         <Volume2 className="w-4 h-4 text-primary shrink-0 mt-0.5" />
         <div className="flex-1 min-w-0">
@@ -333,16 +367,19 @@ export function ActivityPanel({ onClose, selectedProjectKey = null }: ActivityPa
     pinWarnings: true,
   });
   const [showFilters, setShowFilters] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   // Real-time data from Zustand store
   const recentActivityRaw = useDashboardStore((s) => s.recentActivity) as unknown as ActivityEntry[];
   const detailedActivityRaw = useDashboardStore((s) => s.detailedActivity) as unknown as ActivityEntry[];
   const ttsActivityRaw = useDashboardStore((s) => s.ttsActivity) as unknown as TtsEntry[];
 
-  // REST fallback polling
+  // REST fallback polling. PAN-6446: each stream polls only while it is the
+  // active tab; the default Feed uses none of them.
   const { data: restActivities = [], isLoading: restLoading } = useQuery({
     queryKey: ['activity'],
     queryFn: fetchActivityREST,
+    enabled: activeStream === 'normal',
     refetchInterval: 30_000,
     staleTime: 5_000,
   });
@@ -350,6 +387,7 @@ export function ActivityPanel({ onClose, selectedProjectKey = null }: ActivityPa
   const { data: restDetailed = [], isLoading: detailedLoading } = useQuery({
     queryKey: ['activity-detailed'],
     queryFn: fetchDetailedActivityREST,
+    enabled: activeStream === 'detailed',
     refetchInterval: 15_000,
     staleTime: 5_000,
   });
@@ -357,6 +395,7 @@ export function ActivityPanel({ onClose, selectedProjectKey = null }: ActivityPa
   const { data: restTts = [], isLoading: ttsLoading } = useQuery({
     queryKey: ['activity-tts'],
     queryFn: fetchTtsActivityREST,
+    enabled: activeStream === 'tts',
     refetchInterval: 15_000,
     staleTime: 5_000,
   });
@@ -364,6 +403,7 @@ export function ActivityPanel({ onClose, selectedProjectKey = null }: ActivityPa
   const { data: gitActivities = [] } = useQuery({
     queryKey: ['git-activity'],
     queryFn: fetchGitActivity,
+    enabled: activeStream === 'normal',
     refetchInterval: 15_000,
     staleTime: 5_000,
   });
@@ -549,7 +589,7 @@ export function ActivityPanel({ onClose, selectedProjectKey = null }: ActivityPa
       )}
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto">
+      <div ref={contentRef} className="flex-1 overflow-y-auto">
         {activeStream === 'feed' ? (
           <ActivityFeedTab selectedProjectKey={selectedProjectKey} />
         ) : isLoading ? (
@@ -564,11 +604,7 @@ export function ActivityPanel({ onClose, selectedProjectKey = null }: ActivityPa
               <p className="text-xs mt-1">Major milestones will be spoken aloud</p>
             </div>
           ) : (
-            <div className="divide-y divide-border">
-              {ttsActivities.map((entry) => (
-                <TtsItem key={entry.id} entry={entry} />
-              ))}
-            </div>
+            <VirtualActivityList items={ttsActivities} scrollRef={contentRef} estimate={72} render={(entry) => <TtsItem entry={entry} />} />
           )
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-32 text-muted-foreground">
@@ -579,11 +615,7 @@ export function ActivityPanel({ onClose, selectedProjectKey = null }: ActivityPa
             )}
           </div>
         ) : (
-          <div className="divide-y divide-border">
-            {filtered.map((activity) => (
-              <ActivityItem key={activity.id} activity={activity} />
-            ))}
-          </div>
+          <VirtualActivityList items={filtered} scrollRef={contentRef} estimate={108} render={(activity) => <ActivityItem activity={activity} />} />
         )}
       </div>
     </div>

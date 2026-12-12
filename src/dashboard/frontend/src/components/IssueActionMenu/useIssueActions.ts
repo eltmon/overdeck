@@ -19,7 +19,7 @@ import { recoveryFromBody, useResumeRecovery } from '../../lib/resumeRecovery';
 import { toastResumeOutcome } from '../../lib/resumeOutcome';
 import { pauseOutcomeNotice, toastPauseOutcome, unpauseOutcomeNotice } from '../../lib/pauseOutcome';
 import { isWriteBlockedPhase, OFFLINE_ACTION_REASON, useConnectionPhase } from '../../lib/connectionState';
-import { selectAgents, selectBackendPanes, selectDerivedIssueState, useDashboardStore } from '../../lib/store';
+import { selectActiveAgentForIssue, selectBackendPanes, selectDerivedIssueState, selectIssueByIdentifier, useDashboardStore } from '../../lib/store';
 import type { WorkspaceInfo } from '../../lib/workspace-types';
 import { DEFT_ISSUES_QUERY_KEY, useDeftIssueSummary } from '../deft/queries';
 import { STATUS_LABELS, type Agent, type Issue, type WorkAgentLifecycle } from '../../types';
@@ -80,18 +80,6 @@ type PostActionInput = {
   /** PAN-4198 (D11): posted instead of `action.endpoint` when present. */
   endpoint?: string;
 };
-
-function activeAgentForIssue(agents: Agent[], issueId: string) {
-  const issueAgents = agents.filter((agent) => agent.issueId?.toLowerCase() === issueId.toLowerCase());
-  const live = issueAgents.find((agent) => !['stopped', 'failed', 'dead', 'error', 'stuck'].includes(agent.status));
-  if (live) return live;
-  // All stopped: prefer the canonical WORK agent (agent-<issue>) over whichever
-  // stopped specialist happens to sort first — issueAgents[0] was routinely the
-  // planning agent, so agent actions (resume/reset session) evaluated against
-  // an agent that never has a resumable session (2026-07-14, MIN-865).
-  const workAgentId = `agent-${issueId.toLowerCase()}`;
-  return issueAgents.find((agent) => agent.id?.toLowerCase() === workAgentId) ?? issueAgents[0];
-}
 
 async function responseError(response: Response, fallback: string, preRead?: { text: string; parsed: unknown }) {
   const text = preRead?.text ?? (await response.text());
@@ -217,9 +205,9 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
   const alert = useAlert();
   // PAN-4560: select this issue's row and active agent, not the whole slices,
   // so a change to another issue or agent does not re-render every row.
-  const issue = useDashboardStore((s) =>
-    (s.issuesRaw as Issue[]).find((candidate) => candidate.identifier.toLowerCase() === issueId.toLowerCase()));
-  const agent = useDashboardStore((s) => activeAgentForIssue(selectAgents(s) as Agent[], issueId));
+  // PAN-6446: both lookups read memoized index maps (O(1) per row).
+  const issue = useDashboardStore(selectIssueByIdentifier(issueId)) as Issue | undefined;
+  const agent = useDashboardStore(selectActiveAgentForIssue(issueId)) as Agent | undefined;
   const derived = useDashboardStore(selectDerivedIssueState(issueId));
   const panes = useDashboardStore(selectBackendPanes(issueId));
   const openIssue = useDashboardStore((state) => state.openIssue);

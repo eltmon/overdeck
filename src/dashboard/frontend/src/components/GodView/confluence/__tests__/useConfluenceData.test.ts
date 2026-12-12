@@ -609,7 +609,7 @@ describe('useConfluenceData metadata fallback', () => {
   it('returns unavailable cost values without throwing when their sources are absent', () => {
     const client = queryClient();
     client.setQueryData(['agents-fleet-cost-summary'], {});
-    client.setQueryData(['conversations'], []);
+    client.setQueryData(['conversations', 'local'], []);
     const { result } = renderHook(() => useConfluenceData(), { wrapper: wrapper(client) });
 
     expect(result.current.meta.tokensToday).toBeNull();
@@ -648,7 +648,7 @@ describe('ages are computed at read time (PAN-5131 FR-3)', () => {
     quietAgent();
     const client = queryClient();
     client.setQueryData(['agents-fleet-cost-summary'], {});
-    client.setQueryData(['conversations'], []);
+    client.setQueryData(['conversations', 'local'], []);
     const { result } = renderHook(() => useConfluenceData(), { wrapper: wrapper(client) });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     const before = result.current.meta.oldestIdle;
@@ -663,7 +663,7 @@ describe('ages are computed at read time (PAN-5131 FR-3)', () => {
     quietAgent();
     const client = queryClient();
     client.setQueryData(['agents-fleet-cost-summary'], {});
-    client.setQueryData(['conversations'], []);
+    client.setQueryData(['conversations', 'local'], []);
     const cast = renderHook(() => useConfluenceOrbs(), { wrapper: wrapper(client) });
     const stream = renderHook(() => useHookStream());
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
@@ -713,7 +713,7 @@ describe('orbs exist only for tracker issue ids (PAN-5131 FR-6)', () => {
 describe('meta.flywheelLive reads the cached Flywheel status (PAN-5131 FR-6, NFR-1)', () => {
   function renderMeta(client: QueryClient) {
     client.setQueryData(['agents-fleet-cost-summary'], {});
-    client.setQueryData(['conversations'], []);
+    client.setQueryData(['conversations', 'local'], []);
     return renderHook(() => useConfluenceData(), { wrapper: wrapper(client) });
   }
 
@@ -939,7 +939,7 @@ describe('backend-observed liveness (PAN-3540)', () => {
     phantomFleet();
     const client = queryClient();
     client.setQueryData(['agents-fleet-cost-summary'], {});
-    client.setQueryData(['conversations'], []);
+    client.setQueryData(['conversations', 'local'], []);
     const { result } = renderHook(() => useConfluenceData(), { wrapper: wrapper(client) });
 
     expect(result.current.meta.total).toBe(1);

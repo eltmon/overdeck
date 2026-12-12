@@ -1,8 +1,8 @@
 import { memo, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AnimatePresence, motion } from 'framer-motion';
 import { ForkModal } from './ForkModal';
 import { ConversationRow } from './ConversationRow';
+import { VirtualConversationRows, type ConversationFlatRow } from './VirtualConversationRows';
 import { HiddenMachinesFooter } from './LinkedConversationRow';
 import { buildConversationTree, groupSummary, type ConversationTreeNode } from './conversation-tree';
 import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
@@ -405,14 +405,7 @@ function ConversationListItemImpl({
   dragDeckKey,
 }: ConversationListItemProps) {
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, y: -4 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -4 }}
-      transition={{ duration: 0.15, ease: 'easeOut' }}
-      data-section={section}
-    >
+    <div data-section={section}>
       <ConversationRow
         conv={node.conv}
         isSelected={selectedConversation === node.conv.name}
@@ -459,7 +452,7 @@ function ConversationListItemImpl({
           />
         </div>
       ))}
-    </motion.div>
+    </div>
   );
 }
 
@@ -764,6 +757,65 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     );
   };
 
+  // PAN-6446: section headers, project groups and rows flatten into one
+  // virtualized list (estimates: headers 28 px, conversation rows 56 px).
+  const conversationRows: ConversationFlatRow[] = shownSections.flatMap((id) => {
+    const nodes = sectionsById.get(id)?.nodes ?? [];
+    const rendered: ConversationFlatRow[] = [];
+
+    if (id === 'needsYou' && nodes.length > 0) {
+      rendered.push({ key: 'section-header-needsYou', estimate: 28, node: (
+        <div
+          className={`${styles.convSectionHeader} text-state-needs-you`}
+          role="heading"
+          aria-level={3}
+          data-section="needsYou"
+        >
+          {SECTION_LABELS.needsYou}
+          <span className={styles.convSectionCount}> · {nodes.length}</span>
+        </div>
+      ) });
+    }
+
+    if (id === 'inbox' && showInboxClear) {
+      rendered.push({ key: 'section-inbox-clear', estimate: 28, node: (
+        <div className={styles.conversationEmpty} data-section="inbox">
+          Inbox clear
+        </div>
+      ) });
+    }
+
+    if (COLLAPSIBLE_SECTIONS.has(id) && nodes.length > 0) {
+      const expanded = expandedSections.has(id);
+      rendered.push({ key: `section-header-${id}`, estimate: 28, node: (
+        <button
+          type="button"
+          className={styles.convSectionHeader}
+          aria-expanded={expanded}
+          data-section={id}
+          onClick={() => toggleSection(id)}
+        >
+          {`${expanded ? '▾' : '▸'} ${SECTION_LABELS[id]}`}
+          <span className={styles.convSectionCount}> · {nodes.length}</span>
+        </button>
+      ) });
+      if (!expanded) return rendered;
+    }
+
+    if (id === 'inbox' && inboxGroups) {
+      for (const group of inboxGroups) {
+        rendered.push({ key: `project-group-${group.key}`, estimate: 28, node: (
+          <ProjectGroupHeader projectKey={group.key} label={group.label} working={group.working} onOpenProject={onOpenProject} />
+        ) });
+        for (const node of group.nodes) rendered.push({ key: `conv-${node.conv.id}`, estimate: 56, node: renderItem(node, id, false) });
+      }
+      return rendered;
+    }
+
+    for (const node of nodes) rendered.push({ key: `conv-${node.conv.id}`, estimate: 56, node: renderItem(node, id, true) });
+    return rendered;
+  });
+
   return (
     <div className={styles.conversationListWrapper} onKeyDown={handleKeyDown}>
       {/* Controls bar: All/Favorites tabs + sort */}
@@ -840,68 +892,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
             : 'No conversations yet'}
         </div>
       ) : (
-        <div className={styles.conversationList}>
-          <AnimatePresence initial={false}>
-            {shownSections.flatMap((id) => {
-              const nodes = sectionsById.get(id)?.nodes ?? [];
-              const rendered: React.ReactNode[] = [];
-
-              if (id === 'needsYou' && nodes.length > 0) {
-                rendered.push(
-                  <div
-                    key="section-header-needsYou"
-                    className={`${styles.convSectionHeader} text-state-needs-you`}
-                    role="heading"
-                    aria-level={3}
-                    data-section="needsYou"
-                  >
-                    {SECTION_LABELS.needsYou}
-                    <span className={styles.convSectionCount}> · {nodes.length}</span>
-                  </div>,
-                );
-              }
-
-              if (id === 'inbox' && showInboxClear) {
-                rendered.push(
-                  <div key="section-inbox-clear" className={styles.conversationEmpty} data-section="inbox">
-                    Inbox clear
-                  </div>,
-                );
-              }
-
-              if (COLLAPSIBLE_SECTIONS.has(id) && nodes.length > 0) {
-                const expanded = expandedSections.has(id);
-                rendered.push(
-                  <button
-                    key={`section-header-${id}`}
-                    type="button"
-                    className={styles.convSectionHeader}
-                    aria-expanded={expanded}
-                    data-section={id}
-                    onClick={() => toggleSection(id)}
-                  >
-                    {`${expanded ? '▾' : '▸'} ${SECTION_LABELS[id]}`}
-                    <span className={styles.convSectionCount}> · {nodes.length}</span>
-                  </button>,
-                );
-                if (!expanded) return rendered;
-              }
-
-              if (id === 'inbox' && inboxGroups) {
-                for (const group of inboxGroups) {
-                  rendered.push(
-                    <ProjectGroupHeader key={`project-group-${group.key}`} projectKey={group.key} label={group.label} working={group.working} onOpenProject={onOpenProject} />,
-                  );
-                  for (const node of group.nodes) rendered.push(renderItem(node, id, false));
-                }
-                return rendered;
-              }
-
-              for (const node of nodes) rendered.push(renderItem(node, id, true));
-              return rendered;
-            })}
-          </AnimatePresence>
-        </div>
+        <VirtualConversationRows className={styles.conversationList} rows={conversationRows} />
       )}
       <HiddenMachinesFooter />
 

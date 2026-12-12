@@ -49,6 +49,7 @@ export function useDeckProjects(): DeckProjects {
     queryKey: sessionTreesQueryKey(projectNamesKey),
     queryFn: () => fetchAllSessionTrees(projects.map(p => p.name)),
     enabled: projects.length > 0,
+    refetchInterval: 30_000,
   });
 
   const sessionTreeDataRef = useRef<Record<string, ProjectSessionTree>>({});

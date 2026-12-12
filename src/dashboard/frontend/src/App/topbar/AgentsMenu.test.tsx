@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { Profiler } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -253,6 +254,41 @@ describe('AgentsMenu', () => {
     expect(countSpan).toHaveTextContent('2');
     expect(countSpan).toHaveAttribute('aria-hidden', 'true');
     expect(within(trigger).getByText('2 agents working')).toHaveClass('max-sm:hidden');
+  });
+
+  it('does no work while closed: an issue title change and 15 s of ticks cause no render (PAN-6446)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-18T11:49:00.000Z'));
+    setWorking([agentRow('agent-pan-1', 'PAN-1')]);
+    let commits = 0;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    queryClient.setQueryData(['conversations'], CONVERSATIONS);
+    queryClient.setQueryData(['registered-projects'], PROJECTS);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Profiler id="agents-menu" onRender={() => { commits += 1; }}>
+          <AgentsMenu />
+        </Profiler>
+      </QueryClientProvider>,
+    );
+    const afterMount = commits;
+
+    act(() => {
+      useDashboardStore.setState({
+        issuesRaw: [issue('PAN-1', 'Renamed first issue'), issue('PAN-2', 'Second issue')],
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(commits).toBe(afterMount);
+
+    fireEvent.click(screen.getByTestId('agents-menu-trigger'));
+    const row = screen.getByTestId('agents-menu-row');
+    expect(row).toHaveTextContent('PAN-1');
+    expect(row).toHaveTextContent('Renamed first issue');
+    expect(row).toHaveTextContent('overdeck · building · claude-opus-5-5');
+    expect(row).toHaveTextContent('1m ago');
   });
 
   it('advances the row ages on the shared tick with no store event (PAN-6445)', async () => {

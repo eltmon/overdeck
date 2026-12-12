@@ -181,7 +181,8 @@ export function WhatHappened({ line }: { line: string }) {
   );
 }
 
-export function DescriptionSection({ text, available }: { text: string; available: boolean }) {
+/** `partial`: the text is a cached prefix (PAN-6446) and the full read has not landed. */
+export function DescriptionSection({ text, available, partial = false }: { text: string; available: boolean; partial?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   let body: string;
   if (!available) body = 'Description not available.';
@@ -198,6 +199,11 @@ export function DescriptionSection({ text, available }: { text: string; availabl
             <ChatMarkdown text={text} cwd={undefined} />
           </div>
         ) : body}
+        {partial && body === text && (
+          <p data-testid="mobile-issue-description-partial" className="mt-1 text-xs text-muted-foreground">
+            Showing the start of the description. The rest loads once the dashboard is connected.
+          </p>
+        )}
         {collapsible && (
           <button
             type="button"
