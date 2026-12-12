@@ -11,11 +11,20 @@ vi.mock('../../overdeck/conversations-search.js', async () => {
   return { ...actual, openEmbeddingsDb: vi.fn(actual.openEmbeddingsDb) };
 });
 
+vi.mock('../embedding-provider.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../embedding-provider.js')>()),
+  createConversationEmbeddingProvider: vi.fn(),
+}));
+
 import { dimensionsForModel, openEmbeddingsDb } from '../../overdeck/conversations-search.js';
+import { createConversationEmbeddingProvider } from '../embedding-provider.js';
 import {
   closeChunkSearchHandles,
   filterLiveConversationSessionsJob,
   getConversationSearchStatsJob,
+  indexConversationFileJob,
+  pruneConversationSearchSessionsJob,
+  removeConversationSearchFileJob,
   searchConversationBm25Job,
   searchConversationVectorJob,
   upgradeConversationSearchIndexJob,
@@ -253,6 +262,96 @@ describe('chunk-search jobs', () => {
 
     expect(stats).toMatchObject({ available: false, chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null });
     expect(!stats.available && stats.unavailableReason.length).toBeGreaterThan(0);
+  });
+
+  describe('conversation-index jobs (PAN-6437)', () => {
+    function jobConfig(dbPath: string): NormalizedConversationSearchConfig {
+      return { enabled: true, provider: 'openai', model: MODEL, apiKeyRef: undefined, dbPath };
+    }
+
+    function transcript(sessionId: string, text: string): string {
+      const projectDir = join(tmpDir, 'projects', 'overdeck');
+      mkdirSync(projectDir, { recursive: true });
+      const filePath = join(projectDir, `${sessionId}.jsonl`);
+      writeFileSync(filePath, jsonlMessage(text));
+      return filePath;
+    }
+
+    function rawChunkSessions(dbPath: string): string[] {
+      const db = openEmbeddingsDb(dbPath, DIMENSIONS);
+      try {
+        return db.searchBm25('indexed', 20).map((row) => row.sessionId).sort();
+      } finally {
+        db.close();
+      }
+    }
+
+    beforeEach(() => {
+      vi.mocked(createConversationEmbeddingProvider).mockReset();
+      vi.mocked(createConversationEmbeddingProvider).mockImplementation(() => fakeProvider());
+    });
+
+    it('indexConversationFileJob indexes transcripts into a temp DB through one cached handle and provider', async () => {
+      const dbPath = join(tmpDir, 'embeddings.db');
+      const first = transcript('session-one', 'First indexed transcript.');
+      const second = transcript('session-two', 'Second indexed transcript.');
+
+      const results = [
+        await indexConversationFileJob({ filePath: first, config: jobConfig(dbPath) }),
+        await indexConversationFileJob({ filePath: second, config: jobConfig(dbPath) }),
+      ];
+
+      expect(results.map((result) => [result.filesIndexed, result.chunksIndexed, result.disabled])).toEqual([[1, 1, false], [1, 1, false]]);
+      expect(openEmbeddingsDb).toHaveBeenCalledTimes(1);
+      expect(createConversationEmbeddingProvider).toHaveBeenCalledTimes(1);
+      closeChunkSearchHandles();
+      expect(rawChunkSessions(dbPath)).toEqual(['session-one', 'session-two']);
+    });
+
+    it('indexConversationFileJob reports disabled with the reason when the DB cannot open', async () => {
+      const blocker = join(tmpDir, 'not-a-dir');
+      writeFileSync(blocker, 'regular file');
+      const filePath = transcript('session-blocked', 'Never indexed.');
+
+      const result = await indexConversationFileJob({ filePath, config: jobConfig(join(blocker, 'nested', 'embeddings.db')) });
+
+      expect(result).toMatchObject({ filesScanned: 1, filesIndexed: 0, disabled: true });
+      expect(result.unavailableReason?.length).toBeGreaterThan(0);
+    });
+
+    it('removeConversationSearchFileJob drops the cursor and the session chunks', async () => {
+      const dbPath = join(tmpDir, 'embeddings.db');
+      const gone = transcript('session-gone', 'Removed indexed transcript.');
+      const kept = transcript('session-kept', 'Kept indexed transcript.');
+      await indexConversationFileJob({ filePath: gone, config: jobConfig(dbPath) });
+      await indexConversationFileJob({ filePath: kept, config: jobConfig(dbPath) });
+
+      removeConversationSearchFileJob({ filePath: gone, config: jobConfig(dbPath) });
+      closeChunkSearchHandles();
+
+      expect(rawChunkSessions(dbPath)).toEqual(['session-kept']);
+      const db = openEmbeddingsDb(dbPath, DIMENSIONS);
+      try {
+        expect(db.listFileCursors()).toEqual([kept]);
+      } finally {
+        db.close();
+      }
+    });
+
+    it('pruneConversationSearchSessionsJob prunes a cursor whose file no longer exists', async () => {
+      const dbPath = join(tmpDir, 'embeddings.db');
+      const gone = transcript('session-deleted', 'Deleted indexed transcript.');
+      const kept = transcript('session-live', 'Live indexed transcript.');
+      await indexConversationFileJob({ filePath: gone, config: jobConfig(dbPath) });
+      await indexConversationFileJob({ filePath: kept, config: jobConfig(dbPath) });
+      rmSync(gone);
+
+      const pruned = await pruneConversationSearchSessionsJob({ dbPath, model: MODEL, files: [kept] });
+
+      expect(pruned).toEqual({ available: true, value: 1 });
+      closeChunkSearchHandles();
+      expect(rawChunkSessions(dbPath)).toEqual(['session-live']);
+    });
   });
 
   it('filterLiveConversationSessionsJob drops sessions whose transcript is gone', async () => {

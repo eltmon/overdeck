@@ -8,7 +8,9 @@ import {
   fullReindexConversationSearch,
   indexConversationFile,
   indexConversationSearch,
+  runConversationSweep,
   scanConversationFileForUpgrade,
+  type ConversationIndexResult,
 } from '../indexer.js';
 import { openEmbeddingsDb } from '../../database/conversation-embeddings-db.js';
 import type { ChunkInsert, EmbeddingsDbHandle } from '../../database/conversation-embeddings-db.js';
@@ -401,6 +403,67 @@ describe('conversation search indexer', () => {
       expect(transactions).toHaveBeenCalledTimes(1);
       expect(resets.map((reset) => reset.transaction)).toEqual([1, 1, 1, 1, 1]);
       expect(new Set(resets.map((reset) => reset.filePath))).toEqual(new Set(files));
+    });
+  });
+
+  describe('runConversationSweep (PAN-6437)', () => {
+    function fileResult(overrides: Partial<ConversationIndexResult> = {}): ConversationIndexResult {
+      return { filesScanned: 1, filesIndexed: 1, chunksIndexed: 2, chunksSkipped: 0, sessionsPruned: 0, errors: [], disabled: false, ...overrides };
+    }
+
+    it('returns disabled with the reason and never indexes when prune reports the DB unavailable', async () => {
+      const indexFile = vi.fn(async () => fileResult());
+
+      const result = await runConversationSweep({
+        files: ['/a.jsonl', '/b.jsonl'],
+        runners: { prune: async () => ({ unavailableReason: 'locked' }), indexFile },
+      });
+
+      expect(result).toMatchObject({ filesScanned: 2, disabled: true, unavailableReason: 'locked' });
+      expect(indexFile).not.toHaveBeenCalled();
+    });
+
+    it('returns the prune runner count as sessionsPruned', async () => {
+      const result = await runConversationSweep({
+        files: ['/a.jsonl'],
+        runners: { prune: async () => ({ pruned: 2 }), indexFile: async () => fileResult() },
+      });
+
+      expect(result).toMatchObject({ filesScanned: 1, filesIndexed: 1, chunksIndexed: 2, sessionsPruned: 2, disabled: false });
+    });
+
+    it('reports progress per file and stops on a disabled file result', async () => {
+      const progress: Array<{ filesIndexed: number; currentPath?: string }> = [];
+      const indexFile = vi.fn(async (filePath: string) => (filePath === '/b.jsonl'
+        ? fileResult({ filesIndexed: 0, chunksIndexed: 0, disabled: true, unavailableReason: 'provider gone' })
+        : fileResult()));
+
+      const result = await runConversationSweep({
+        files: ['/a.jsonl', '/b.jsonl', '/c.jsonl'],
+        onProgress: (update) => progress.push({ filesIndexed: update.filesIndexed, currentPath: update.currentPath }),
+        runners: { prune: async () => ({ pruned: 0 }), indexFile },
+      });
+
+      expect(result).toMatchObject({ disabled: true, unavailableReason: 'provider gone', filesIndexed: 1, chunksIndexed: 2 });
+      expect(indexFile.mock.calls.map(([filePath]) => filePath)).toEqual(['/a.jsonl', '/b.jsonl']);
+      expect(progress).toEqual([{ filesIndexed: 0, currentPath: '/a.jsonl' }, { filesIndexed: 1, currentPath: '/b.jsonl' }]);
+    });
+
+    it('accumulates file results and ends with one progress call without a current file', async () => {
+      const progress: Array<{ filesIndexed: number; chunksIndexed: number; currentFile?: string }> = [];
+
+      const result = await runConversationSweep({
+        files: ['/a.jsonl', '/b.jsonl'],
+        onProgress: (update) => progress.push({ filesIndexed: update.filesIndexed, chunksIndexed: update.chunksIndexed, currentFile: update.currentFile }),
+        runners: {
+          prune: async () => ({ pruned: 0 }),
+          indexFile: async (filePath) => fileResult({ chunksSkipped: 1, errors: [{ filePath, message: 'bad line' }] }),
+        },
+      });
+
+      expect(result).toMatchObject({ filesScanned: 2, filesIndexed: 2, chunksIndexed: 4, chunksSkipped: 2, disabled: false });
+      expect(result.errors).toEqual([{ filePath: '/a.jsonl', message: 'bad line' }, { filePath: '/b.jsonl', message: 'bad line' }]);
+      expect(progress.at(-1)).toEqual({ filesIndexed: 2, chunksIndexed: 4, currentFile: undefined });
     });
   });
 

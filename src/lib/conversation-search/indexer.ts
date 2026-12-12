@@ -94,32 +94,71 @@ export async function indexConversationSearch(
 
   throwIfAborted(options.signal);
   const files = await discoverConversationJsonlFiles(options.roots ?? defaultConversationRoots(), options.signal);
-  const result: ConversationIndexResult = { ...EMPTY_RESULT, filesScanned: files.length, errors: [] };
 
   const owned = openIndexerResources(config, { ...options, provider });
   if (!owned.db.available) {
     owned.close();
-    return { ...result, disabled: true, unavailableReason: owned.db.unavailableReason ?? 'embeddings DB unavailable' };
+    return {
+      ...EMPTY_RESULT,
+      filesScanned: files.length,
+      errors: [],
+      disabled: true,
+      unavailableReason: owned.db.unavailableReason ?? 'embeddings DB unavailable',
+    };
   }
 
   try {
-    result.sessionsPruned = await pruneStaleIndexedSessions(owned.db, files);
-    let processed = 0;
-    for (const filePath of files) {
-      throwIfAborted(options.signal);
-      options.onProgress?.({ filesScanned: files.length, filesIndexed: processed, chunksIndexed: result.chunksIndexed, currentFile: basename(filePath), currentPath: filePath });
-      const fileResult = await indexConversationFile({ ...options, config, db: owned.db, provider: owned.provider, filePath });
-      result.filesIndexed += fileResult.filesIndexed;
-      result.chunksIndexed += fileResult.chunksIndexed;
-      result.chunksSkipped += fileResult.chunksSkipped;
-      result.errors.push(...fileResult.errors);
-      processed += 1;
-    }
-    options.onProgress?.({ filesScanned: files.length, filesIndexed: processed, chunksIndexed: result.chunksIndexed });
+    return await runConversationSweep({
+      files,
+      signal: options.signal,
+      onProgress: options.onProgress,
+      runners: {
+        prune: async (sweepFiles) => ({ pruned: await pruneStaleIndexedSessions(owned.db, sweepFiles) }),
+        indexFile: (filePath) => indexConversationFile({ ...options, config, db: owned.db, provider: owned.provider, filePath }),
+      },
+    });
   } finally {
     owned.close();
   }
+}
 
+export interface ConversationSweepRunners {
+  /** Prune stale sessions; return the pruned count, or why the DB is unavailable. */
+  prune(files: string[]): Promise<{ pruned: number } | { unavailableReason: string }>;
+  indexFile(filePath: string): Promise<ConversationIndexResult>;
+}
+
+/**
+ * The sweep loop shared by indexConversationSearch and the dashboard watcher
+ * (PAN-6437): prune once, then index each file in order with a progress call
+ * before each one and one at the end. A disabled file result stops the sweep.
+ */
+export async function runConversationSweep(input: {
+  files: string[];
+  signal?: AbortSignal;
+  onProgress?: (progress: ConversationIndexProgress) => void;
+  runners: ConversationSweepRunners;
+}): Promise<ConversationIndexResult> {
+  const { files, signal, onProgress, runners } = input;
+  const result: ConversationIndexResult = { ...EMPTY_RESULT, filesScanned: files.length, errors: [] };
+
+  const pruneResult = await runners.prune(files);
+  if ('unavailableReason' in pruneResult) return { ...result, disabled: true, unavailableReason: pruneResult.unavailableReason };
+  result.sessionsPruned = pruneResult.pruned;
+
+  let processed = 0;
+  for (const filePath of files) {
+    throwIfAborted(signal);
+    onProgress?.({ filesScanned: files.length, filesIndexed: processed, chunksIndexed: result.chunksIndexed, currentFile: basename(filePath), currentPath: filePath });
+    const fileResult = await runners.indexFile(filePath);
+    if (fileResult.disabled) return { ...result, disabled: true, unavailableReason: fileResult.unavailableReason };
+    result.filesIndexed += fileResult.filesIndexed;
+    result.chunksIndexed += fileResult.chunksIndexed;
+    result.chunksSkipped += fileResult.chunksSkipped;
+    result.errors.push(...fileResult.errors);
+    processed += 1;
+  }
+  onProgress?.({ filesScanned: files.length, filesIndexed: processed, chunksIndexed: result.chunksIndexed });
   return result;
 }
 
@@ -411,7 +450,7 @@ export async function discoverConversationJsonlFiles(roots: string[], signal?: A
  * Excluded sessions are dropped unconditionally so an exclusion added after the
  * fact heals the index on the next run instead of needing manual DB surgery.
  */
-async function pruneStaleIndexedSessions(db: EmbeddingsDbHandle, files: string[]): Promise<number> {
+export async function pruneStaleIndexedSessions(db: EmbeddingsDbHandle, files: string[]): Promise<number> {
   const liveSessionIds = new Set(files.map(sessionIdFromPath));
   let pruned = 0;
   for (const cursorPath of db.listFileCursors()) {
