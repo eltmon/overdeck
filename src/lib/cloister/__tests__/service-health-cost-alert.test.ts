@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   emitActivityEntryOncePortable: vi.fn(async () => 'appended'),
 }));
 
-vi.mock('../cost-monitor.js', () => ({ checkCostLimits: mocks.checkCostLimits }));
+vi.mock('../cost-monitor.js', () => ({ checkCostLimits: mocks.checkCostLimits, checkDailyTotalCostLimit: () => [] }));
 vi.mock('../../activity-logger.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../activity-logger.js')>()),
   emitActivityEntryOncePortable: mocks.emitActivityEntryOncePortable,

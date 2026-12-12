@@ -44833,6 +44833,14 @@ function loadGlobalConfig() {
 	return loadYamlFile(GLOBAL_CONFIG_PATH);
 }
 let configCache = null;
+/**
+* PAN-6441 FR-6: `loadConfigSync` runs on every `tmuxExecAsync`, and checking
+* the mtimes walks parent directories for `.git` and stats two files. Within
+* this window after a check, from the same cwd, the cached result is served
+* without re-checking. `clearConfigCache()` still invalidates at once. Off
+* under Vitest, where suites rewrite config.yaml between reads.
+*/
+let configStatCooldownMs = process.env.VITEST ? 0 : 1e3;
 function applyEnvironmentFallbacks(config, explicitlyDisabled) {
 	if (process.env.OPENAI_API_KEY && !config.apiKeys.openai) {
 		config.apiKeys.openai = process.env.OPENAI_API_KEY;
@@ -44921,11 +44929,19 @@ function getConfigMtimes() {
 * Never writes config.yaml.
 *
 * Results are cached in memory and invalidated when the underlying config
-* files change (checked via mtime).
+* files change (checked via mtime, at most once a second per cwd outside
+* tests; `clearConfigCache()` invalidates at once).
 */
 function loadConfigSync() {
+	const cwd = process.cwd();
+	const now = Date.now();
+	if (configCache && configCache.cwd === cwd && configStatCooldownMs > 0 && now - configCache.checkedAt < configStatCooldownMs) return configCache.result;
 	const mtimes = getConfigMtimes();
-	if (configCache && configCache.globalMtime === mtimes.global && configCache.projectMtime === mtimes.project) return configCache.result;
+	if (configCache && configCache.globalMtime === mtimes.global && configCache.projectMtime === mtimes.project) {
+		configCache.cwd = cwd;
+		configCache.checkedAt = now;
+		return configCache.result;
+	}
 	const globalConfig = loadGlobalConfig();
 	const { config, explicitlyDisabled } = mergeConfigs(loadProjectConfig(), globalConfig);
 	applyEnvironmentFallbacks(config, explicitlyDisabled);
@@ -44934,6 +44950,8 @@ function loadConfigSync() {
 	configCache = {
 		globalMtime: freshMtimes.global,
 		projectMtime: freshMtimes.project,
+		cwd,
+		checkedAt: now,
 		result
 	};
 	return result;
