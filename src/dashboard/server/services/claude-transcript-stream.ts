@@ -26,6 +26,9 @@ async function transcriptIdAt(sessionFile: string): Promise<string | undefined> 
 
 const claudeInitialSnapshot = sharedTranscriptParser('claude-initial');
 
+/** PAN-6467: a first subagent listing slower than this is logged; a warm listing takes milliseconds, so it flags only a cold scan. */
+export const SLOW_SUBAGENT_LISTING_MS = 5_000;
+
 export function streamClaudeTranscript(
   sessionFile: string,
   conversationName: string,
@@ -40,7 +43,10 @@ export function streamClaudeTranscript(
         const offer = (event: ConversationEvent) => {
           try { Queue.offerUnsafe(queue, event); } catch { /* disconnected */ }
         };
+        const openedAt = Date.now();
+        const label = agentId ? `${conversationName} agent=${agentId}` : conversationName;
         const initial = await claudeInitialSnapshot(sessionFile);
+        const initialParseMs = Date.now() - openedAt;
         let currentByteOffset = initial.byteOffset;
         let currentContextUsage = contextUsageFromParseResult(initial, model);
         let highWaterCount = initial.messages.length;
@@ -57,12 +63,13 @@ export function streamClaudeTranscript(
           contextUsage: currentContextUsage,
         };
         const resumed = resume ? selectResumeDelta(rows, resume, transcript) : null;
+        const firstRows = resumed ?? selectInitialWindow(rows, transcript);
         if (resumed) {
           offer({ kind: 'messages', ...resumed, ...initialMetadata, snapshot: false, metadataSnapshot: true });
         } else {
           offer({
             kind: 'messages',
-            ...selectInitialWindow(rows, transcript),
+            ...firstRows,
             ...initialMetadata,
             snapshot: true,
             // An empty fallback never wipes what the client already shows. A
@@ -71,14 +78,21 @@ export function streamClaudeTranscript(
             ...((opts.reset || !!resume) && rows.messages.length + rows.workLog.length > 0 ? { reset: true } : {}),
           });
         }
+        console.log(`[conv-stream] open ${label} first=${resumed ? 'resume' : 'snapshot'} messages=${firstRows.messages.length} workLog=${firstRows.workLog.length} initialParseMs=${initialParseMs}`);
+        let deltas = 0;
         let pendingSubagentToolUseIds = new Set(initial.pendingToolUse.keys());
         // PAN-6467: deltas must not wait for the first subagent listing. A cold listing
         // (a new server process) reads every subagent transcript from byte 0 and can take minutes.
         let stopped = false;
         let subagentPoller: SubagentListPoller | null = null;
         if (!agentId) {
+          const listingStartedAt = Date.now();
           void startSubagentListPolling(sessionFile, () => pendingSubagentToolUseIds, offer).then(
             (poller) => {
+              const listingMs = Date.now() - listingStartedAt;
+              if (listingMs > SLOW_SUBAGENT_LISTING_MS) {
+                console.warn(`[conv-stream] ${conversationName}: first subagent listing took ${listingMs} ms; deltas were not blocked`);
+              }
               if (stopped) poller.stop();
               else subagentPoller = poller;
             },
@@ -108,6 +122,7 @@ export function streamClaudeTranscript(
             // A reset may have replaced the file, so its transcript id is read again.
             const windowed = selectInitialWindow(result, await transcriptIdAt(sessionFile));
             offer({ kind: 'messages', ...windowed, ...metadata, snapshot: true, ...(fileWasReset ? { reset: true } : {}) });
+            deltas++;
             // A reset clears the frontend's tasks. The poller's own periodic scan
             // can independently reach the same reset first and resend tasks before
             // this snapshot does, so a plain refresh() here can find everything
@@ -118,11 +133,13 @@ export function streamClaudeTranscript(
             return;
           }
           offer({ kind: 'messages', messages: result.messages, workLog: projectWorkLog(result.workLog), ...metadata, snapshot: false });
+          deltas++;
           void backgroundPoller?.refresh();
         }, { byteOffset: initial.byteOffset, priorState });
         return {
           stop() {
             stopped = true;
+            console.log(`[conv-stream] close ${label} deltas=${deltas} lifetimeMs=${Date.now() - openedAt}`);
             handle.stop();
             subagentPoller?.stop();
             backgroundPoller?.stop();

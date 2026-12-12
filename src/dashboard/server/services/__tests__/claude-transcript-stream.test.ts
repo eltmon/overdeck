@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 import type { ChatMessage, ConversationEvent, WorkLogEntry } from '@overdeck/contracts';
 import { Effect, Stream } from 'effect';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ParseResult } from '../conversation-service.js';
 
@@ -52,7 +52,7 @@ vi.mock('../conversation-service.js', async (importOriginal) => ({
   },
 }));
 
-const { streamClaudeTranscript } = await import('../claude-transcript-stream.js');
+const { streamClaudeTranscript, SLOW_SUBAGENT_LISTING_MS } = await import('../claude-transcript-stream.js');
 const { transcriptIdOf } = await import('../conversation/window.js');
 
 const TEST_DIR = mkdtempSync(join(tmpdir(), 'pan-4558-claude-stream-'));
@@ -338,5 +338,82 @@ describe('subagent listing does not block deltas (PAN-6467)', () => {
     const [first, second] = [...(await events)] as ConversationEvent[];
     expect(first!.kind).toBe('messages');
     expect(second).toEqual(subagentsEvent);
+  });
+});
+
+describe('stream diagnostic log lines (PAN-6467)', () => {
+  type SubagentPoller = { refresh: () => Promise<void>; stop: () => void };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  function linesStarting(spy: { mock: { calls: unknown[][] } }, prefix: string): string[] {
+    return spy.mock.calls.map((call) => String(call[0])).filter((line) => line.startsWith(prefix));
+  }
+
+  it('logs one open line and one close line per stream', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    mocks.initialParse.mockResolvedValue(parse(10));
+    mocks.watchResults = [parse(0, 2000, [{ id: 't11', createdAt: at(11), label: 'Bash', tone: 'tool', result: 'x', sequence: 11 }])];
+
+    await firstEvents(2);
+
+    const open = linesStarting(log, '[conv-stream] open ');
+    expect(open).toHaveLength(1);
+    expect(open[0]).toContain('[conv-stream] open conv first=snapshot messages=5 workLog=5 initialParseMs=');
+    const close = linesStarting(log, '[conv-stream] close ');
+    expect(close).toHaveLength(1);
+    expect(close[0]).toMatch(/^\[conv-stream\] close conv deltas=1 lifetimeMs=\d+$/);
+  });
+
+  it('logs first=resume when the resume matches', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    mocks.initialParse.mockResolvedValue(parse(400));
+
+    await firstEvents(1, { afterSequence: 396, openIds: [], transcript: TRANSCRIPT });
+
+    const open = linesStarting(log, '[conv-stream] open ');
+    expect(open).toHaveLength(1);
+    expect(open[0]).toContain('first=resume messages=1 workLog=2');
+  });
+
+  it('names the subagent in the open and close lines of an agent stream', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    mocks.initialParse.mockResolvedValue(parse(10));
+
+    await Effect.runPromise(
+      streamClaudeTranscript(sessionFile, 'conv', null, 'sub-1').pipe(Stream.take(1), Stream.runCollect),
+    );
+
+    expect(linesStarting(log, '[conv-stream] open conv agent=sub-1 first=snapshot')).toHaveLength(1);
+    expect(linesStarting(log, '[conv-stream] close conv agent=sub-1 deltas=0')).toHaveLength(1);
+  });
+
+  async function listingWarnings(resolveAfterMs: number): Promise<string[]> {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let resolveListing!: (poller: SubagentPoller) => void;
+    const listing = new Promise<SubagentPoller>((resolve) => { resolveListing = resolve; });
+    mocks.subagentPollerStart.mockImplementation(() => listing);
+    mocks.initialParse.mockResolvedValue(parse(10));
+
+    await firstEvents(1);
+    await vi.advanceTimersByTimeAsync(resolveAfterMs);
+    resolveListing({ refresh: vi.fn(async () => undefined), stop: vi.fn() });
+    await listing;
+    await Promise.resolve();
+    return warn.mock.calls.map((call) => String(call[0])).filter((line) => line.includes('first subagent listing took'));
+  }
+
+  it('warns when the first subagent listing takes over 5 s', async () => {
+    const warnings = await listingWarnings(SLOW_SUBAGENT_LISTING_MS + 1);
+    expect(warnings).toEqual([`[conv-stream] conv: first subagent listing took ${SLOW_SUBAGENT_LISTING_MS + 1} ms; deltas were not blocked`]);
+  });
+
+  it('does not warn when the first subagent listing finishes in 100 ms', async () => {
+    expect(await listingWarnings(100)).toEqual([]);
   });
 });
