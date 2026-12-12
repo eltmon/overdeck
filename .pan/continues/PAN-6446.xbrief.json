@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T17:32:39.227Z",
+  "updated": "2026-12-12T17:32:43.714Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,11 @@
     "cost-stream-stable-key.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T17:32:39.226Z"
+    },
+    "store-index-selectors": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:32:43.714Z"
     }
   }
 }
