@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6448",
   "created": "2026-12-12T05:20:33.203Z",
-  "updated": "2026-12-12T05:24:57.160Z",
+  "updated": "2026-12-12T05:34:45.122Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -31,6 +31,22 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6448",
       "claimedAt": "2026-12-12T05:24:57.159Z"
+    },
+    "drain-projection-helpers": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:34:45.122Z"
+    },
+    "drain-projection-helpers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:34:45.122Z"
+    },
+    "drain-projection-helpers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:34:45.122Z"
+    },
+    "drain-projection-helpers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T05:34:45.122Z"
     }
   }
 }
