@@ -1231,7 +1231,92 @@ The ESLint rules use the plugin's Babel build of the compiler, which disagrees w
 
 **Regenerating after a main merge.** Before `pan done` on a branch that created these files, re-create them so rows from files main changed are counted: `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --init`; delete `scripts/manual-memo-baseline.txt` and run `bash scripts/lint-manual-memo.sh --update`; and regenerate `eslint-react-compiler-allowlist.json` from an ESLint JSON run without it. `--init` is for that case only; normal work uses `--update`.
 
-## Diff compare and ignore-whitespace (PAN-4503)
+## Bundle splitting and lazy loading (PAN-6444)
+
+Every dashboard page load used to eagerly fetch every route, every shell
+dialog and Monaco, whether or not the tab ever visited `/context` or opened
+a Plan dialog. Before this work: 45 eager assets, 12,858,852 bytes. Measured
+after: 144 eager assets, 4,053,716 bytes — a ~69% cut, with routes, overlays
+and heavy libraries now loading only when something actually needs them.
+
+**The eager rule.** `App/AppRoutes.tsx` statically imports only Home, the
+four skeletons, `BootstrapGate` and `BackendConnectionBoundary`; every other
+route is `lazy()`. `App.tsx` statically imports nothing route- or
+dialog-shaped at all — `App/LazyHosts.tsx` is the one file that declares
+`lazy()` wrappers for the standalone popout routes (`SharedConversationRoute`,
+the four `Standalone*Route`s, `StandalonePaneRoute`), the shell overlays
+(`SearchModal`, `CommandPalette`, `UpdateDialog`, `ShortcutsSheet`,
+`IssueDrawer`) and the viewer hosts (`TasksViewerHost`, `PrdViewerHost`,
+`XBriefViewerHost`, each gating a lazy `TasksDialog` / `PrdViewer` /
+`XBriefFullscreen` on its own store id being non-null). Every lazy element is
+wrapped in its own `<Suspense fallback={null}>` (or, for a route, the
+branch's existing skeleton), so a chunk is requested only once the element
+actually mounts.
+
+**The drawer URL-sync rule.** `IssueDrawer` mounts only while
+`drawer.issueId` is set, which is too late for it to sync itself from
+`?issue=`/`/issues/:id` on a fresh load — nothing has opened it yet. `App.tsx`
+owns that sync instead: an effect calling `syncDrawerFromUrl()` runs on
+mount, declared before the effect that calls `applyIssueRoute()`, so a direct
+deep link still opens the drawer once `IssueDrawer`'s chunk mounts.
+
+**The CSS-in-lazy-factory rule.** A library's own stylesheet imported at
+module scope (`import '@excalidraw/excalidraw/index.css'`) ships in the
+*entry* CSS even when the component using it is `lazy()` — Vite has no way to
+know the two are only ever used together. The fix is importing the
+stylesheet inside the `lazy()` factory itself, alongside the JS, via
+`Promise.all`: `AutoPresoView.tsx`'s Excalidraw loader is the canonical
+example, following `ChatMarkdown.tsx`'s `StreamdownRenderer` precedent.
+
+**The shell-leak rule.** A component that is itself small and used rarely
+can still drag a heavy library into the eager bundle if it imports that
+library's binding statically at module scope — `CodexAuthBanner.tsx` and
+`ClaudeCodeUpgradeBanner.tsx` both imported `popoutTerminal` from
+`./TerminalPanel` (xterm, react-rnd) just to call it once, behind a click,
+inside an already-`async` handler. The fix is a dynamic `await import(...)`
+at the call site instead of a static import at the top of the file
+(`components/plan-usage/planUsageActions.ts` is the existing precedent).
+`IssueActionMenu.tsx` and `DeckDialogsHost.tsx` each declare their own lazy
+`PlanDialog`, and `AnywhereDialogHost.tsx` declares a lazy
+`TailscaleSetupDialog`, for the same reason.
+
+**Vendor code-splitting groups.** `vite.config.ts` exports
+`VENDOR_CODE_SPLITTING_GROUPS`, wired into
+`build.rolldownOptions.output.codeSplitting.groups`: `vendor-react`
+(`react`, `react-dom`, `scheduler`), `vendor-query`
+(`@tanstack/react-query`, `@tanstack/query-core`, `zustand`) and
+`vendor-motion` (`framer-motion`, `motion-dom`, `motion-utils`) — the
+libraries every eager entry already needs, pulled into their own named
+chunks instead of one undifferentiated vendor blob. A group's `test` regex
+matches a module id, which Rolldown resolves the same way for a dynamically
+imported module — so a library that is only ever loaded lazily (Monaco,
+Excalidraw, xterm, `@pierre/diffs`, Shiki, Mermaid, pdf.js, Chart.js,
+ReactFlow, `react-markdown`, `react-rnd`, `@tanstack/react-virtual`, Effect)
+must never be added to a group, or it would ship eager again regardless of
+where it's imported from.
+
+**The report.** `node src/dashboard/frontend/scripts/initialLoadReport.mjs`
+reads a built `dist/dashboard/public/index.html`, lists every asset reached
+through `<script src>`, `<link rel="modulepreload">` or
+`<link rel="stylesheet">`, and prints each one's size (largest first) plus an
+`eager assets: <n>  total: <bytes> bytes` line. `--max-bytes <n>` fails the
+run (and prints `OVER BUDGET`) once the total exceeds it; `--forbid
+<pkg,...>` fails when any eager `.js` asset's sourcemap `sources[]` names
+`node_modules/<pkg>/`; `--forbid-css <sel,...>` fails when an eager `.css`
+asset's text contains the selector. Use `.monaco-scrollable-element`, not
+`.monaco-editor`, as the Monaco CSS marker — `src/index.css` has an
+app-owned `.monaco-editor .code-changed-line` rule that stays eager by
+design, and would false-positive on the broader selector.
+
+**Recovery across a deploy.** A tab left open across a deploy keeps running
+its already-loaded bundle; the first time it lazily navigates to a route or
+overlay whose chunk hash no longer exists on the server, the fetch fails and
+`recovery.tsx` (`vite:preloadError`, a window `error` on a same-origin
+script/link, an `unhandledrejection`, or `RootErrorBoundary` for a harder
+crash) polls the origin and reloads once — one unavoidable reload on first
+lazy navigation after a deploy, not a broken tab. `public/sw.js` has no
+fetch handler and caches nothing, and `index.html` is served `no-store`, so
+neither can mask or delay that reload.
 
 The diff panel can compare any two refs of a local repository, with no remote
 and no PR. Two routes in `src/dashboard/server/routes/diff-compare.ts` serve it,
