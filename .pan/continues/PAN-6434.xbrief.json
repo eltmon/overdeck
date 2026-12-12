@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6434",
   "created": "2026-12-12T01:24:38.918Z",
-  "updated": "2026-12-12T01:45:41.818Z",
+  "updated": "2026-12-12T01:47:56.002Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,9 +74,18 @@
       "doneAt": "2026-12-12T01:45:35.582Z"
     },
     "provider-env-shortcircuit": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6434",
-      "claimedAt": "2026-12-12T01:45:41.818Z"
+      "claimedAt": "2026-12-12T01:45:41.818Z",
+      "doneAt": "2026-12-12T01:47:56.002Z"
+    },
+    "provider-env-shortcircuit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:47:56.002Z"
+    },
+    "provider-env-shortcircuit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T01:47:56.002Z"
     }
   }
 }
