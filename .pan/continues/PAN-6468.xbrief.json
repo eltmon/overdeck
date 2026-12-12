@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6468",
   "created": "2026-12-12T21:13:23.174Z",
-  "updated": "2026-12-12T22:53:59.260Z",
+  "updated": "2026-12-12T23:00:34.562Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -248,9 +248,18 @@
       "doneAt": "2026-12-12T22:53:46.922Z"
     },
     "antigravity-claude-pricing": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6468",
-      "claimedAt": "2026-12-12T22:53:59.260Z"
+      "claimedAt": "2026-12-12T22:53:59.260Z",
+      "doneAt": "2026-12-12T23:00:34.562Z"
+    },
+    "antigravity-claude-pricing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T23:00:34.562Z"
+    },
+    "antigravity-claude-pricing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T23:00:34.562Z"
     }
   }
 }
