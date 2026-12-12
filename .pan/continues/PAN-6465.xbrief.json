@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6465",
   "created": "2026-12-12T14:57:09.130Z",
-  "updated": "2026-12-12T15:09:17.519Z",
+  "updated": "2026-12-12T15:09:21.281Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "stamp-records-cause.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T15:09:17.518Z"
+    },
+    "classify-signal-cause": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6465",
+      "claimedAt": "2026-12-12T15:09:21.280Z"
     }
   }
 }
