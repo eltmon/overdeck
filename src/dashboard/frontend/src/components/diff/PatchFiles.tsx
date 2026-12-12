@@ -10,7 +10,8 @@
 // gets a plain label row above its diff: `<short sha> <subject>`, or
 // `Uncommitted` for the all-zero sha. Files from a plain patch get no label.
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ComponentProps } from 'react'
+import type { ReviewNote } from '@overdeck/contracts'
 import { parsePatchFiles, type DiffLineAnnotation } from '@pierre/diffs'
 import { FileDiff, type FileDiffMetadata, Virtualizer } from '@pierre/diffs/react'
 
@@ -205,6 +206,13 @@ export interface PatchFilesProps {
 
 const sideOf = (side: 'old' | 'new'): 'deletions' | 'additions' => (side === 'old' ? 'deletions' : 'additions')
 
+// PAN-6445: module-level constants keep the virtualizer config and a file's
+// empty note list identical across renders.
+const VIRTUALIZER_CONFIG = { overscrollSize: 600, intersectionObserverMargin: 1200 } as const
+const EMPTY_NOTES: ReviewNote[] = []
+
+type FileDiffOptions = ComponentProps<typeof FileDiff<ReviewAnnotation>>['options']
+
 export function PatchFiles({ patch, files, cacheScope, review }: PatchFilesProps) {
   const { resolvedTheme } = useTheme()
   const { prefs: diffPrefs } = useDiffPreferences()
@@ -230,79 +238,49 @@ export function PatchFiles({ patch, files, cacheScope, review }: PatchFilesProps
   if (!renderablePatch) return null
 
   if (renderablePatch.kind === 'files') {
+    const baseOptions: FileDiffOptions = {
+      diffStyle: diffPrefs.diffRenderMode === 'split' ? 'split' : 'unified',
+      lineDiffType: diffPrefs.lineDiffType,
+      overflow: diffPrefs.diffWordWrap ? 'wrap' : 'scroll',
+      diffIndicators: diffPrefs.diffIndicators,
+      hunkSeparators: diffPrefs.hunkSeparators,
+      expandUnchanged: diffPrefs.expandUnchanged,
+      collapsedContextThreshold: diffPrefs.collapsedContextThreshold,
+      lineHoverHighlight: diffPrefs.lineHoverHighlight,
+      disableLineNumbers: diffPrefs.disableLineNumbers,
+      enableLineSelection: diffPrefs.enableLineSelection,
+      theme: resolveDiffThemeName(resolvedTheme),
+      themeType: resolvedTheme as DiffThemeType,
+      unsafeCSS: DIFF_PANEL_UNSAFE_CSS,
+    }
+    const notesByPath = new Map<string, ReviewNote[]>()
+    if (review) {
+      for (const note of reviewNotes) {
+        const list = notesByPath.get(note.path)
+        if (list) list.push(note)
+        else notesByPath.set(note.path, [note])
+      }
+    }
     return (
       <Virtualizer
         className="diff-render-surface h-full min-h-0 overflow-auto px-2 pb-2"
-        config={{
-          overscrollSize: 600,
-          intersectionObserverMargin: 1200,
-        }}
+        config={VIRTUALIZER_CONFIG}
       >
         {sortedFiles.map((fileDiff) => {
           const filePath = resolveFileDiffPath(fileDiff)
-          const fileKey = buildFileDiffRenderKey(fileDiff)
-          const themedFileKey = `${fileKey}:${resolvedTheme}`
-          const label = renderablePatch.labels?.get(fileDiff)
-          const annotations: DiffLineAnnotation<ReviewAnnotation>[] = review
-            ? [
-                ...reviewNotes
-                  .filter((note) => note.path === filePath)
-                  .map((note) => ({ side: sideOf(note.side), lineNumber: note.endLine, metadata: { kind: 'note' as const, note } })),
-                ...(draft && draft.path === filePath
-                  ? [{ side: sideOf(draft.side), lineNumber: draft.endLine, metadata: { kind: 'draft' as const, draft } }]
-                  : []),
-              ]
-            : []
+          const themedFileKey = `${buildFileDiffRenderKey(fileDiff)}:${resolvedTheme}`
           return (
-            <div
+            <PatchFileItem
               key={themedFileKey}
-              data-diff-file-path={filePath}
-              className="diff-render-file mb-2 rounded-md first:mt-2 last:mb-0"
-            >
-              {label && (
-                <div data-testid="diff-section-label" className="px-2 pb-1 pt-1 font-mono text-[11px] text-muted-foreground">
-                  {label}
-                </div>
-              )}
-              <FileDiff
-                fileDiff={fileDiff}
-                options={{
-                  diffStyle: diffPrefs.diffRenderMode === 'split' ? 'split' : 'unified',
-                  lineDiffType: diffPrefs.lineDiffType,
-                  overflow: diffPrefs.diffWordWrap ? 'wrap' : 'scroll',
-                  diffIndicators: diffPrefs.diffIndicators,
-                  hunkSeparators: diffPrefs.hunkSeparators,
-                  expandUnchanged: diffPrefs.expandUnchanged,
-                  collapsedContextThreshold: diffPrefs.collapsedContextThreshold,
-                  lineHoverHighlight: diffPrefs.lineHoverHighlight,
-                  disableLineNumbers: diffPrefs.disableLineNumbers,
-                  enableLineSelection: diffPrefs.enableLineSelection,
-                  theme: resolveDiffThemeName(resolvedTheme),
-                  themeType: resolvedTheme as DiffThemeType,
-                  unsafeCSS: DIFF_PANEL_UNSAFE_CSS,
-                  ...(review
-                    ? {
-                        enableGutterUtility: true,
-                        onGutterUtilityClick: (range: { start: number; end: number; side?: 'deletions' | 'additions' }) =>
-                          setDraft({
-                            path: filePath,
-                            side: range.side === 'deletions' ? 'old' : 'new',
-                            startLine: Math.min(range.start, range.end),
-                            endLine: Math.max(range.start, range.end),
-                          }),
-                      }
-                    : {}),
-                }}
-                {...(review
-                  ? {
-                      lineAnnotations: annotations,
-                      renderAnnotation: (annotation: DiffLineAnnotation<ReviewAnnotation>) => (
-                        <DiffReviewNoteAnnotation scopeKey={review.scopeKey} annotation={annotation.metadata} onCloseDraft={() => setDraft(null)} />
-                      ),
-                    }
-                  : {})}
-              />
-            </div>
+              fileDiff={fileDiff}
+              filePath={filePath}
+              label={renderablePatch.labels?.get(fileDiff)}
+              baseOptions={baseOptions}
+              reviewScopeKey={review?.scopeKey}
+              notes={notesByPath.get(filePath) ?? EMPTY_NOTES}
+              fileDraft={draft && draft.path === filePath ? draft : null}
+              setDraft={setDraft}
+            />
           )
         })}
       </Virtualizer>
@@ -324,6 +302,69 @@ export function PatchFiles({ patch, files, cacheScope, review }: PatchFilesProps
           {renderablePatch.text}
         </pre>
       </div>
+    </div>
+  )
+}
+
+/**
+ * One file of the patch (PAN-6445). Its own component, so the compiler caches
+ * its FileDiff props per file: a review draft on one file leaves every other
+ * file's options and annotations identical.
+ */
+function PatchFileItem({ fileDiff, filePath, label, baseOptions, reviewScopeKey, notes, fileDraft, setDraft }: {
+  fileDiff: FileDiffMetadata
+  filePath: string
+  label: string | undefined
+  baseOptions: FileDiffOptions
+  /** Set when review notes are on (PAN-6041); the gutter "+" opens a draft on this file. */
+  reviewScopeKey: string | undefined
+  notes: ReviewNote[]
+  fileDraft: ReviewDraft | null
+  setDraft: (draft: ReviewDraft | null) => void
+}) {
+  const options: FileDiffOptions = reviewScopeKey !== undefined
+    ? {
+        ...baseOptions,
+        enableGutterUtility: true,
+        onGutterUtilityClick: (range: { start: number; end: number; side?: 'deletions' | 'additions' }) =>
+          setDraft({
+            path: filePath,
+            side: range.side === 'deletions' ? 'old' : 'new',
+            startLine: Math.min(range.start, range.end),
+            endLine: Math.max(range.start, range.end),
+          }),
+      }
+    : baseOptions
+  const annotations: DiffLineAnnotation<ReviewAnnotation>[] = reviewScopeKey !== undefined
+    ? [
+        ...notes.map((note) => ({ side: sideOf(note.side), lineNumber: note.endLine, metadata: { kind: 'note' as const, note } })),
+        ...(fileDraft
+          ? [{ side: sideOf(fileDraft.side), lineNumber: fileDraft.endLine, metadata: { kind: 'draft' as const, draft: fileDraft } }]
+          : []),
+      ]
+    : []
+  return (
+    <div
+      data-diff-file-path={filePath}
+      className="diff-render-file mb-2 rounded-md first:mt-2 last:mb-0"
+    >
+      {label && (
+        <div data-testid="diff-section-label" className="px-2 pb-1 pt-1 font-mono text-[11px] text-muted-foreground">
+          {label}
+        </div>
+      )}
+      <FileDiff
+        fileDiff={fileDiff}
+        options={options}
+        {...(reviewScopeKey !== undefined
+          ? {
+              lineAnnotations: annotations,
+              renderAnnotation: (annotation: DiffLineAnnotation<ReviewAnnotation>) => (
+                <DiffReviewNoteAnnotation scopeKey={reviewScopeKey} annotation={annotation.metadata} onCloseDraft={() => setDraft(null)} />
+              ),
+            }
+          : {})}
+      />
     </div>
   )
 }
