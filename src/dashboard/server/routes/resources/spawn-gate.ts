@@ -34,6 +34,14 @@ let readSystemHealthEvidenceSnapshot:
   () => Promise<SystemHealthEvidenceSnapshot> =
     () => getSystemHealthEvidenceSnapshot();
 
+/** PAN-6177: the accepted count is a placeholder 0 when the inventory was not measured. */
+function admittedCount(accepted: AcceptedSystemHealthSnapshot | null | undefined): number | null {
+  if (!accepted) return null;
+  return accepted.admission.reasons.some((reason) => reason.code === 'admission.work_agents.unavailable')
+    ? null
+    : accepted.admission.admittedWorkAgentCount;
+}
+
 export function mapSpawnGateDecision(
   decision: SpawnGuardrailDecision,
   accepted?: AcceptedSystemHealthSnapshot,
@@ -88,9 +96,7 @@ export function mapSpawnGateDecision(
     state,
     reason,
     reasons,
-    admittedWorkAgentCount:
-      admission?.admittedWorkAgentCount
-      ?? decision.health.summary.workAgentCount,
+    admittedWorkAgentCount: accepted ? admittedCount(accepted) : decision.health.summary.workAgentCount,
     warnings: decision.warnings,
     pressure: spawnGatePressure(state),
   };
@@ -158,8 +164,7 @@ function unavailableSpawnGate(
     state: 'unavailable',
     reason: reasons[0]?.message ?? 'Spawn gate health is unavailable.',
     reasons,
-    admittedWorkAgentCount:
-      accepted?.admission.admittedWorkAgentCount ?? null,
+    admittedWorkAgentCount: admittedCount(accepted),
     warnings,
     pressure: 0,
     stale: true,

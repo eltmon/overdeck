@@ -138,6 +138,48 @@ describe('resources spawn gate payload', () => {
     });
   });
 
+  it('reports a null admitted count when the accepted admission carries admission.work_agents.unavailable (PAN-6177)', () => {
+    const accepted = acceptedHealthFixture({
+      admission: {
+        state: 'unavailable',
+        availableMemoryBytes: 8 * GIB,
+        admittedWorkAgentCount: 0,
+        reasons: [{
+          code: 'admission.work_agents.unavailable',
+          domain: 'admission',
+          severity: 'info',
+          message: 'The agent inventory did not answer in time.',
+        }],
+      },
+    });
+
+    expect(mapSpawnGateDecision(decision({ status: 200 }), accepted)).toMatchObject({
+      state: 'unavailable',
+      admittedWorkAgentCount: null,
+    });
+
+    const stale = decision({
+      blocked: true,
+      status: 503,
+      error: 'System health evidence is stale: System health collection failed.',
+    });
+    stale.health.freshness = {
+      status: 'stale',
+      observedAt: '2026-07-17T04:01:00.000Z',
+      reason: {
+        code: 'host.sampler.collection_failed',
+        domain: 'host',
+        severity: 'critical',
+        message: 'System health collection failed.',
+      },
+    };
+    expect(mapSpawnGateDecision(stale, accepted)).toMatchObject({
+      state: 'unavailable',
+      stale: true,
+      admittedWorkAgentCount: null,
+    });
+  });
+
   it('does not expose an open spawn gate from stale compatibility evidence', async () => {
     const compatibility = compatibilityHealthFixture();
     compatibility.freshness = {
