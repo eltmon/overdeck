@@ -1,0 +1,1971 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T15:55:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6442: Incremental byte-offset cost reconciliation and direct/bounded GitLab, GitHub, and Linear API reads",
+    "updated": "2026-12-12T15:59:49.180Z"
+  },
+  "plan": {
+    "id": "pan-6442",
+    "title": "Incremental byte-offset cost reconciliation and direct/bounded GitLab, GitHub, and Linear API reads",
+    "status": "proposed",
+    "uid": "c1b6ee67-6cad-4e9f-9d74-ef38f1c4423a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-12T15:55:00.000Z",
+    "updated": "2026-12-12T15:59:49.180Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6442",
+        "label": "PAN-6442",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6442/.pan/drafts/pan-6442.md",
+        "label": "PRD draft (.pan/drafts/pan-6442.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "performance",
+      "costs",
+      "gitlab",
+      "github-quota",
+      "linear",
+      "tracker"
+    ],
+    "metadata": {
+      "sizeJustification": "One operator-filed issue whose own acceptance list names every change here, written as one PRD in the PAN-6436..6446 performance batch; PAN-6436 and PAN-6439 from the same batch were planned the same way. The plan has four areas (cost reconcilers and the conversation scanner, GitLab reads, GitHub reads, tracker round-trips) that share no files, so they could be sibling issues; they are kept together because each item is small (most under 60 changed lines plus a test) and the DAG lets the work agent run the four areas in parallel. About half the file count is tests and five doc files, and the subsystem count is inflated because the lint counts each doc file, changelog.d and the regenerated sync-sources/hooks bundle separately.",
+      "canonicalFilename": "2026-12-12-PAN-6442-incremental-byte-offset-cost-reconciliation-and-direct-bounded-gitlab-github-and-linear-api-reads.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Live profiling showed costReconcileSweep up to 18.8 s over 4,594 Codex files, scanConversations averaging 12.2 s (max 31 s), and 40-120 glab/gh subprocesses per minute. Cost reconcilers re-read whole transcripts every sweep (saveSessionOffset is a no-op; ohmypi, prime-agent, grok and antigravity have no skip cache; Codex parses codex-global files twice), the Cloister tick walks every historical agent directory, the scanner runs one SELECT per file, GitLab reads spawn glab per repo and per MR, merged-Docker reconcile fires unbounded unmetered gh reads, and Linear/GitHub tracker reads use several API round-trips where one suffices.",
+      "Proposal": "Add (inode, byte_offset) cursors to cost_reconcile_file_state; tail append-only per-line transcripts (Claude, pi, ACP) and skip unchanged re-parse-format files (Codex, Prime Agent, oh-my-pi); parse Codex once; scope the Cloister cost tick to running agents plus one trailing tick; preload scanner rows in chunked queries; add a keep-alive GitLab REST client with Bearer auth bound to configured hosts that falls back to glab on missing token, non-https or 401; route gh reads through runGh, short-circuit the branch probe, single-flight getPrFacts by caller tier, bound merged-Docker reads to 4 under close-out without pruning queue entries on read failure; collapse Linear getIssue/transition to raw single queries and reuse GitHub update responses with label memoization. See the PRD for exact snippets.",
+      "NonGoals": "- Byte-offset tailing for Codex, Prime Agent or oh-my-pi transcripts (their cost depends on the whole file).\n- Making the 5-minute costReconcileSweep skip re-parsing a changed Codex rollout; only its per-file SELECTs are removed.\n- Replacing glab in src/lib/gitlab-merge-requests.ts, src/lib/lifecycle/pr-residue.ts or src/lib/cloister/pr-review-verdict.ts.\n- Parsing oauth2_expiry_date or refreshing GitLab OAuth tokens in Overdeck; glab stays the refresher.\n- Sending a GitLab token to any host other than the one it belongs to, or over http.\n- Changing runGh metering or pause rules, or any GitHub App / Octokit path.\n- Adding getIssueState to the IssueTracker interface.\n- Pruning old cost_reconcile_file_state rows.\n- Raising any scripts/file-size-allowlist.txt cap."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep one issue with plan.metadata.sizeJustification instead of filing sibling issues.",
+        "rationale": "The operator filed this as one issue with one acceptance list and one PRD; PAN-6436/6439 in the same batch did the same. The four areas share no files, so the DAG runs them in parallel."
+      },
+      {
+        "summary": "Codex, Prime Agent and oh-my-pi keep the (mtime,size) skip with full re-parse instead of byte-offset tailing; they still store inode and byte_offset=size.",
+        "rationale": "The issue asks all reconcilers to tail, but Codex delta mode and request ids depend on the whole file, Prime child_usage_attributed rewrites earlier usage, and oh-my-pi is a leaf-to-root tree; tailing them would mis-count cost."
+      },
+      {
+        "summary": "GitLab direct client uses Authorization: Bearer, reads the glab config with the yaml package, binds tokens to their host over https, and falls back to glab on 401.",
+        "rationale": "Probed 2026-12-12: the glab login is OAuth2 (Bearer 200, PRIVATE-TOKEN 401), stored as `token: !!null <value>` which js-yaml rejects, and expiring every 2 h; glab refreshes it, so a 401 must route through glab or reads break permanently."
+      },
+      {
+        "summary": "Cloister cost tick passes running ∪ previous-tick agent ids, with an unscoped first tick per process.",
+        "rationale": "The tick is the only automatic sweep for ohmypi/prime-agent/grok/antigravity; plain running-only scoping would drop the final turn of an agent that stops between ticks."
+      },
+      {
+        "summary": "Branch probe short-circuits on an OPEN first candidate and probes the rest in parallel, instead of always probing both in parallel.",
+        "rationale": "An OPEN first candidate always wins the existing stable ranking, so stopping early is exact and saves a gh call in the common case; the issue names quota as the goal."
+      },
+      {
+        "summary": "getPrFacts single-flight keys include the caller tier (essential vs deferrable).",
+        "rationale": "Otherwise an essential caller (merge gate) could join a close-out flight that the quota pause refused and receive an error it would not have hit itself."
+      },
+      {
+        "summary": "merged-docker reconcile preserves queue entries of issues whose PR read errored.",
+        "rationale": "Running as close-out makes pause refusals expected; today a read error reads as not merged and prunes the queued cleanup."
+      },
+      {
+        "summary": "Linear raw queries have no SDK fallback; tests mock client.client.rawRequest.",
+        "rationale": "listIssues already relies on rawRequest unconditionally; a fallback path exists only for stale mocks."
+      },
+      {
+        "summary": "Scanner preload uses chunked IN queries over the scanned paths, not a whole-table SELECT.",
+        "rationale": "Targeted scans touch few files; loading every discovered_sessions row would cost more than it saves there."
+      },
+      {
+        "summary": "PRD revision 1 was corrected in place rather than replaced by a second file.",
+        "rationale": "Its facts mostly held; the GitLab auth design, tick scoping, queue pruning, stale line numbers and non-existent helper names were wrong."
+      }
+    ],
+    "items": [
+      {
+        "id": "skip-cache-cursor-api",
+        "title": "Add inode/byte_offset cursor columns and the cursor API to the cost skip cache",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "claude-transcript-tail",
+            "pi-transcript-tail",
+            "acp-transcript-tail",
+            "prime-agent-skip-cache",
+            "codex-single-parse-and-scope",
+            "cost-writer-collector-wiring",
+            "ohmypi-skip-cache"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/infra.ts",
+            "src/lib/costs/skip-cache.ts",
+            "tests/unit/lib/costs/skip-cache.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/lib/costs/skip-cache.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "skip-cache.test.ts passes",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 1. After the cost_reconcile_file_state CREATE TABLE top-up in src/lib/overdeck/infra.ts (line 126) add two runSchemaTopUp ALTER TABLE ... ADD COLUMN statements for `inode` integer and `byte_offset` integer (runSchemaTopUp ignores duplicate columns). In src/lib/costs/skip-cache.ts export FileReconcileState, FileReconcileStateInput (cursor fields optional), lookupFileReconcileState(path), loadAllFileReconcileStates() (one SELECT, Map keyed by path), recordFileReconcileState(input) (upsert all six columns, missing cursor fields stored NULL) and resolveIncrementalOffset(prev, stat) implementing PRD Decision 5 with the PRD snippet exactly: unchanged only when (mtimeMs,size) match AND the stored inode is null, 0 or equal to stat.ino; startOffset=prev.byteOffset only when the inode is the same nonzero value, 0 < byteOffset <= prev.size and stat.size > prev.size (strict growth); otherwise 0 (new inode, same-size rewrite, shrink, inode 0, null cursor). recordSkipVerdict delegates to recordFileReconcileState with no cursor (clears any cursor). lookupSkipVerdict unchanged. Update the column assertion at skip-cache.test.ts line 36 and add the PRD-listed tests."
+        },
+        "items": [
+          {
+            "id": "skip-cache-cursor-api.ac1",
+            "title": "Given a fresh overdeck.db, when the schema top-ups run twice, then PRAGMA table_info(cost_reconcile_file_state) returns path, mtime_ms, size, verdict, inode, byte_offset and the second run logs no top-up failure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skip-cache-cursor-api.ac2",
+            "title": "Given recordFileReconcileState({path,mtimeMs,size,verdict,inode:7,byteOffset:120}), when lookupFileReconcileState(path) runs, then it returns inode 7 and byteOffset 120; and after recordSkipVerdict on the same path it returns inode null and byteOffset null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skip-cache-cursor-api.ac3",
+            "title": "resolveIncrementalOffset returns {unchanged:true} for matching mtime/size on a compatible inode, startOffset=byteOffset for strict same-inode growth, and startOffset 0 for a new inode with identical mtime and size, a same-size rewrite with a new mtime, a shrink, inode 0, or a null cursor (one test case each)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skip-cache-cursor-api.ac4",
+            "title": "loadAllFileReconcileStates returns a Map containing every recorded row keyed by path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude-transcript-tail",
+        "title": "Tail Claude transcripts from the stored byte-offset cursor",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/claude-transcript-file.ts",
+            "src/lib/costs/__tests__/claude-transcript-file.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/costs/__tests__/claude-transcript-file.test.ts src/lib/costs/__tests__/reconciler-streaming.test.ts src/lib/costs/__tests__/reconciler-subagents.test.ts"
+          ],
+          "expected_outputs": [
+            "claude-transcript-file.test.ts, reconciler-streaming.test.ts and reconciler-subagents.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2. In reconcileClaudeTranscriptFile replace lookupSkipVerdict with lookupFileReconcileState + resolveIncrementalOffset; return cacheSkippedOutcome() when unchanged; stream from plan.startOffset; after the final flush, when !deps.dryRun && read.oversizedLines === 0, call recordFileReconcileState with the real stat mtimeMs/size, inode stat.ino, byteOffset read.endOffset, verdict imported when extracted>0 or the previous verdict was imported, else no-usage (PRD Decisions 3 and 4: no mtimeMs:0 trick; oversized lines persist nothing). Add the four PRD tests using real temp files."
+        },
+        "items": [
+          {
+            "id": "claude-transcript-tail.ac1",
+            "title": "Given a transcript reconciled once, when the same unchanged file is reconciled again, then the outcome has cacheSkipped true and record is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-transcript-tail.ac2",
+            "title": "Given a transcript reconciled once and then appended with two new usage lines, when it is reconciled again, then record receives only the two new events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-transcript-tail.ac3",
+            "title": "Given a stored cursor, when the file is replaced by a new inode (including one with the same mtime and size), rewritten at the same size, or truncated, then the next reconcile reads from byte 0 and records every event in the new content",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-transcript-tail.ac4",
+            "title": "Given a file ending in a partial line, when it is reconciled, then the partial line is not passed to the extractor and the stored byte_offset ends before it; after the line is completed the next reconcile extracts it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pi-transcript-tail",
+        "title": "Tail pi transcripts, skip known-file header reads, and persist cursors from the DB-worker sweep",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/reconciler.ts",
+            "src/dashboard/server/services/cost-reconcile-service.ts",
+            "src/lib/costs/__tests__/reconciler-pi.test.ts",
+            "src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts",
+            "tests/unit/lib/costs/reconciler-skip-cache.test.ts",
+            "tests/unit/lib/costs/reconciler-collect.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/costs/__tests__/reconciler-pi.test.ts src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts tests/unit/lib/costs/reconciler-skip-cache.test.ts tests/unit/lib/costs/reconciler-collect.test.ts"
+          ],
+          "expected_outputs": [
+            "reconciler-pi.test.ts, cost-reconcile-service.test.ts, reconciler-skip-cache.test.ts and reconciler-collect.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Only this item edits reconciler.ts and cost-reconcile-service.ts; it consumes the skip-cache API through its blocks edge and shares no file with the other cost items."
+        },
+        "narrative": {
+          "Action": "PRD work item 3. Delete the no-op saveSessionOffset (reconciler.ts lines 253-269 with its banner) and its call at line 678. collectPiCostEvents loads loadAllFileReconcileStates() once; findPiTranscriptFiles stats each .jsonl and skips the 128-byte header read when the known map matches (mtimeMs,size); TranscriptFileStat gains ino. Per transcript use resolveIncrementalOffset; unchanged => cacheSkipped++; otherwise collect complete lines via streamCompleteLines from startOffset and pass lines.join('\\n') to extractPiCostEvents; verdict entries carry inode and byteOffset=read.endOffset (verdict imported if events or previous imported). PiCollectResult verdicts use FileReconcileStateInput; reconcilePiTranscripts calls recordFileReconcileState. In cost-reconcile-service.ts replace both recordSkipVerdict(...) calls (lines 42, 82) with recordFileReconcileState(verdict) and update its header comment."
+        },
+        "items": [
+          {
+            "id": "pi-transcript-tail.ac1",
+            "title": "Given a pi transcript swept once and then appended, when collectPiCostEvents runs again, then it returns only the events from the appended lines and a verdict whose byteOffset equals the new file size",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pi-transcript-tail.ac2",
+            "title": "Given a pi transcript replaced by a new inode with the same mtime and size, or rewritten at the same size, when collectPiCostEvents runs, then it re-reads it from byte 0 and returns all its events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pi-transcript-tail.ac3",
+            "title": "Given a known unchanged pi transcript, when collectPiCostEvents runs, then it counts it as cacheSkipped without opening the file for a header read (fs spy shows no openSync on that path)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pi-transcript-tail.ac4",
+            "title": "Given a pi sweep progress batch with inode and byteOffset, when cost-reconcile-service records the batch, then lookupFileReconcileState returns those inode and byteOffset values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pi-transcript-tail.ac5",
+            "title": "git grep -n saveSessionOffset src returns no matches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "acp-transcript-tail",
+        "title": "Skip and tail Grok/Antigravity ACP transcripts with per-vendor cursors and agentIds scoping",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/acp-turn-usage-collector.ts",
+            "src/lib/costs/grok-collector.ts",
+            "src/lib/costs/antigravity-collector.ts",
+            "src/lib/costs/__tests__/acp-turn-usage-collector.test.ts",
+            "src/lib/costs/__tests__/collector-account-key.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/costs/__tests__/acp-turn-usage-collector.test.ts src/lib/costs/__tests__/collector-account-key.test.ts"
+          ],
+          "expected_outputs": [
+            "acp-turn-usage-collector.test.ts and collector-account-key.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 4. AcpTurnUsageCollectorOptions gains agentIds; AcpTurnUsageCollection gains cacheSkipped and verdicts (FileReconcileStateInput[]). Iterate options.agentIds when given, else readdir. Per file: stat (ENOENT skip), key = `${sessionType}:${file}`, resolveIncrementalOffset(lookupFileReconcileState(key), st); unchanged => cacheSkipped++; else streamCompleteLines from startOffset running the existing per-line body, then push a verdict with path=key, inode, byteOffset=read.endOffset. Delete readTranscriptLines. collectGrokCostEvents and collectAntigravityCostEvents take (home = getOverdeckHome(), opts = {}) and forward agentIds. This item does not persist verdicts (cost-writer-collector-wiring does)."
+        },
+        "items": [
+          {
+            "id": "acp-transcript-tail.ac1",
+            "title": "Given verdicts from a first sweep recorded with recordFileReconcileState, when the collector runs again on the unchanged file, then it returns cacheSkipped 1 and no events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acp-transcript-tail.ac2",
+            "title": "Given a recorded cursor and two appended turn_completed lines, when the collector runs, then it returns exactly the two new events; given instead a replacement with the same mtime and size or a same-size rewrite, it returns every event from byte 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acp-transcript-tail.ac3",
+            "title": "Given one acp-session.jsonl holding grok and antigravity turns, when the grok cursor is recorded, then the antigravity collector still returns its own events from byte 0 (separate cursor keys)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acp-transcript-tail.ac4",
+            "title": "Given agentIds [agent-a], when the collector runs, then events come only from agents/agent-a and other agent directories are not read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prime-agent-skip-cache",
+        "title": "Skip unchanged Prime Agent session files and scope the listing by agentIds",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/prime-agent-collector.ts",
+            "src/lib/runtimes/storage/prime-agent.ts",
+            "src/lib/costs/__tests__/prime-agent-collector.test.ts",
+            "src/lib/costs/__tests__/collector-account-key.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/costs/__tests__/prime-agent-collector.test.ts src/lib/costs/__tests__/collector-account-key.test.ts"
+          ],
+          "expected_outputs": [
+            "prime-agent-collector.test.ts and collector-account-key.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 5. listPrimeAgentSessionFiles(agentsRoot, agentIds?) maps the given names instead of reading agentsRoot. collectPrimeAgentCostEvents(home = getOverdeckHome(), opts = {}) stats each file, skips when lookupFileReconcileState matches (mtimeMs,size) (cacheSkipped++), re-parses changed files in full, and returns verdicts {path,mtimeMs,size,inode,byteOffset:size,verdict} plus cacheSkipped. A parse error pushes no verdict."
+        },
+        "items": [
+          {
+            "id": "prime-agent-skip-cache.ac1",
+            "title": "Given a prime session file whose verdict was recorded, when the collector runs on the unchanged file, then it returns cacheSkipped 1 and does not call parsePrimeAgentCostEvents for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prime-agent-skip-cache.ac2",
+            "title": "Given that file grew, when the collector runs, then it re-parses the whole file and returns a verdict whose size and byteOffset equal the new size",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prime-agent-skip-cache.ac3",
+            "title": "Given agentIds [agent-a], when the collector runs, then only agents/agent-a/prime-sessions is listed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-single-parse-and-scope",
+        "title": "Parse each Codex rollout once, preload file states, and scope the walk by agentIds",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cost-parsers/codex-parser.ts",
+            "src/lib/costs/codex-collector.ts",
+            "src/lib/cost-parsers/__tests__/codex-parser.test.ts",
+            "tests/unit/lib/costs/codex-skip-cache.test.ts",
+            "tests/unit/lib/costs/reconciler-collect.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/cost-parsers/__tests__/codex-parser.test.ts tests/unit/lib/costs/codex-skip-cache.test.ts tests/unit/lib/costs/reconciler-collect.test.ts"
+          ],
+          "expected_outputs": [
+            "codex-parser.test.ts, codex-skip-cache.test.ts and reconciler-collect.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 6. Add parseCodexSessionCostEventsWithMeta(file): {events, cwd?} capturing the first session_meta cwd; parseCodexSessionCostEvents returns its .events. In codex-collector.ts: SkipVerdictEntry = FileReconcileStateInput; opts.agentIds per PRD Decision 9 (iterate those names, ignore extraRoots/extraRootSpecs); load loadAllFileReconcileStates() once and match (mtimeMs,size) from the map instead of per-file lookupSkipVerdict; one parseCodexSessionCostEventsWithMeta call per file replaces lines 106 and 116; drop the parseCodexSession import; verdicts carry inode and byteOffset=size. Update codex-skip-cache.test.ts mocks to the new function."
+        },
+        "items": [
+          {
+            "id": "codex-single-parse-and-scope.ac1",
+            "title": "parseCodexSessionCostEventsWithMeta returns the session_meta cwd and the same events parseCodexSessionCostEvents returns for the existing fixture",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-single-parse-and-scope.ac2",
+            "title": "Given a codex-global root file with usage, when collectCodexCostEvents runs, then parseCodexSessionCostEventsWithMeta is called exactly once for that file and the event issueId comes from its cwd",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-single-parse-and-scope.ac3",
+            "title": "Given agentIds [agent-a] and extraRoots, when collectCodexCostEvents runs, then only agent-a's codex sessions are scanned and no extra root is walked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-single-parse-and-scope.ac4",
+            "title": "Given an unchanged file with a recorded verdict, when collectCodexCostEvents runs, then it is counted in cacheSkipped and not parsed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cost-writer-collector-wiring",
+        "title": "Forward agentIds through CostWriter.reconcile and persist prime/grok/antigravity/codex cursors",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost.ts",
+            "src/lib/overdeck/__tests__/cost-prime-agent-reconcile.test.ts",
+            "tests/unit/lib/overdeck/cost-reconcile.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/overdeck/__tests__/cost-prime-agent-reconcile.test.ts tests/unit/lib/costs/codex-skip-cache.test.ts tests/unit/lib/overdeck/cost-reconcile.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cost-prime-agent-reconcile.test.ts and codex-skip-cache.test.ts pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 7. Both reconcile opts types gain agentIds?: readonly string[]. The prime-agent/grok/antigravity branch calls the collector with (undefined, { agentIds: opts?.agentIds }), persists collected.verdicts via recordFileReconcileState when !opts?.dryRun after recordAll, and returns cacheSkipped: collected.cacheSkipped. The codex branch passes opts through and replaces recordSkipVerdict(...) with recordFileReconcileState(verdict). Update the skip-cache vi.mock in tests/unit/lib/overdeck/cost-reconcile.test.ts (line 32) to add lookupFileReconcileState, recordFileReconcileState and loadAllFileReconcileStates. Keep cost.ts at or below 1,000 lines."
+        },
+        "items": [
+          {
+            "id": "cost-writer-collector-wiring.ac1",
+            "title": "Given a prime session file, when reconcile({source:'prime-agent'}) runs twice, then the second summary reports cacheSkipped 1 and eventsImported 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-writer-collector-wiring.ac2",
+            "title": "Given reconcile({source:'grok', agentIds:['agent-a']}), when it runs, then collectGrokCostEvents receives agentIds ['agent-a']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-writer-collector-wiring.ac3",
+            "title": "Given reconcile({source:'prime-agent', dryRun:true}), when it runs, then no cost_reconcile_file_state row is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-writer-collector-wiring.ac4",
+            "title": "wc -l src/lib/overdeck/cost.ts prints a count at or below 1000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ohmypi-skip-cache",
+        "title": "Skip unchanged oh-my-pi session files and scope ohmypi roots by agentIds",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost.ts",
+            "src/lib/overdeck/__tests__/cost-ohmypi-skip-cache.test.ts",
+            "tests/unit/lib/overdeck/cost-reconcile.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/overdeck/__tests__/cost-ohmypi-skip-cache.test.ts src/lib/overdeck/__tests__/cost-prime-agent-reconcile.test.ts tests/unit/lib/overdeck/cost-reconcile.test.ts"
+          ],
+          "expected_outputs": [
+            "cost-ohmypi-skip-cache.test.ts and cost-prime-agent-reconcile.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 8. In the ohmypi reconcile path: when opts.agentIds is given build roots from those names and skip extraRootSpecs; per session file statSync and skip when lookupFileReconcileState matches (mtimeMs,size) (cacheSkipped++); when !dryRun record verdict no-usage for zero events, and unpriced-model or imported after recordAll, with inode and byteOffset=size; record nothing for !parsed.ok. Keep cost.ts at or below 1,000 lines."
+        },
+        "items": [
+          {
+            "id": "ohmypi-skip-cache.ac1",
+            "title": "Given an oh-my-pi session file reconciled once, when reconcile({source:'ohmypi'}) runs again on the unchanged file, then the summary reports cacheSkipped 1 and the parser is not called for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ohmypi-skip-cache.ac2",
+            "title": "Given an unreadable session file, when reconcile runs, then no cost_reconcile_file_state row exists for it afterwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ohmypi-skip-cache.ac3",
+            "title": "Given agentIds [agent-a], when reconcile({source:'ohmypi'}) runs, then only agents/agent-a/sessions is walked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ohmypi-skip-cache.ac4",
+            "title": "wc -l src/lib/overdeck/cost.ts prints a count at or below 1000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cloister-tick-scoping",
+        "title": "Scope the Cloister cost tick to running agents plus one trailing tick",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/pi-cost-reconciler.ts",
+            "src/lib/cloister/__tests__/pi-cost-reconciler.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/cloister/__tests__/pi-cost-reconciler.test.ts"
+          ],
+          "expected_outputs": [
+            "pi-cost-reconciler.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 9 / Decision 8, using the PRD snippet exactly. Module-level Map<source, Set<agentId>> of the previous tick. While a source has no map entry, no unscoped catch-up sweep has run in this process: skip when nothing of that source runs; otherwise run reconcile({source}) unscoped and set the map entry only if it succeeded. Once the entry exists: agentIds = running ∪ previous; when empty store running and skip; else reconcile({source, agentIds}) and store running only on success, or the whole union on failure so stopped agents are retried. Export _resetCostTickScopeForTests()."
+        },
+        "items": [
+          {
+            "id": "cloister-tick-scoping.ac1",
+            "title": "Given a fresh module state and one running pi agent, when the tick runs, then reconcile is called with {source:'ohmypi'} and no agentIds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cloister-tick-scoping.ac2",
+            "title": "Given a second tick with agent-a running, when it runs, then reconcile is called with agentIds containing agent-a",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cloister-tick-scoping.ac3",
+            "title": "Given agent-a ran on tick 2 and stopped before tick 3, when ticks 3 and 4 run, then tick 3 passes agentIds [agent-a] and tick 4 skips the source; and when the tick-3 reconcile throws instead, tick 4 passes agentIds [agent-a] again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cloister-tick-scoping.ac4",
+            "title": "Given a first tick with no running agent of the source and a second tick where one appears, when the second tick runs, then reconcile is called unscoped; and given that unscoped call throws, the next tick calls it unscoped again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scanner-bulk-preload",
+        "title": "Load existing discovered_sessions rows in chunked queries during conversation scans",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/discovered-sessions.ts",
+            "src/lib/conversations/scanner.ts",
+            "src/lib/conversations/__tests__/scanner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/conversations/__tests__/scanner.test.ts"
+          ],
+          "expected_outputs": [
+            "scanner.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 9a. Add getDiscoveredSessionsByJsonlPaths(paths) to discovered-sessions.ts (chunks of 500, SELECT * ... WHERE jsonl_path IN (...), rowToSession, Map keyed by jsonlPath). In scanner.ts load existingByPath once after filterByMode (line 126) and replace both per-file getDiscoveredSessionByJsonlPath calls (lines 142, 190) with existingByPath.get(jsonlPath) ?? null; update the import."
+        },
+        "items": [
+          {
+            "id": "scanner-bulk-preload.ac1",
+            "title": "Given 1,200 discovered paths, when getDiscoveredSessionsByJsonlPaths runs, then it issues 3 SELECT statements and returns every stored row keyed by jsonl_path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scanner-bulk-preload.ac2",
+            "title": "Given a scan over files already indexed and unchanged, when scan() runs, then it reports them as skipped and getDiscoveredSessionByJsonlPath is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scanner-bulk-preload.ac3",
+            "title": "Given dryRun mode, when scan() runs, then inserted/updated/skipped counts match the counts produced before this change for the same fixture",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pr-facts-gitlab-readers-extract",
+        "title": "Move the GitLab MR view/approvals readers out of pr-facts.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/cloister/gitlab-mr-readers.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/cloister/__tests__/pr-facts-gitlab-gate.test.ts src/lib/cloister/__tests__/pr-facts-verdict-marker.test.ts",
+            "wc -l src/lib/cloister/pr-facts.ts"
+          ],
+          "expected_outputs": [
+            "pr-facts-gitlab-gate.test.ts and pr-facts-verdict-marker.test.ts pass",
+            "pr-facts.ts line count at or below 975"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 10. Pure move, no behavior change: defaultReadGitLabApprovals, defaultViewGitLabMr (pr-facts.ts lines 460-476) and parseGitLabProjectPath (478-483) move to new src/lib/cloister/gitlab-mr-readers.ts as readGitLabMrApprovals, viewGitLabMr, parseGitLabProjectPath. pr-facts.ts imports them and re-exports parseGitLabProjectPath for pr-review-verdict.ts."
+        },
+        "items": [
+          {
+            "id": "pr-facts-gitlab-readers-extract.ac1",
+            "title": "wc -l src/lib/cloister/pr-facts.ts prints a count at or below 975",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-facts-gitlab-readers-extract.ac2",
+            "title": "Given no test edits, when pr-facts-gitlab-gate.test.ts and pr-facts-verdict-marker.test.ts run, then both exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-facts-gitlab-readers-extract.ac3",
+            "title": "pr-review-verdict.ts still imports parseGitLabProjectPath from ./pr-facts.js and typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gitlab-http-client",
+        "title": "Add the keep-alive GitLab REST v4 client with Bearer auth, host binding and 401 glab fallback",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "gitlab-mr-listing-direct",
+            "gitlab-mr-readers-direct"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/gitlab-http-client.ts",
+            "src/lib/overdeck/__tests__/gitlab-http-client.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/overdeck/__tests__/gitlab-http-client.test.ts"
+          ],
+          "expected_outputs": [
+            "gitlab-http-client.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "A new module and a new test file; no other item edits either, and the two consumers wait on it through blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD work item 11 and Decisions 10-12. Exports parseGitLabRemoteUrl, readGlabHostConfig (yaml package parse with logLevel silent, cached by path+mtime, config dir from GLAB_CONFIG_DIR / XDG_CONFIG_HOME / ~/.config/glab-cli), resolveGitLabAuth(host) (GITLAB_TOKEN then GL_TOKEN only for the env host = GITLAB_HOST or glab default host or gitlab.com; then hosts[host].token; https only; base URL always built from the token-bound host; an api_host that differs from the host => not used; assert the final URL hostname equals the token-bound host before fetch), resolveGitLabRepoTarget (async git remote get-url origin, 5s timeout, positive cache per dir, 60s negative cache), tryGitLabRepoApi, tryGitLabSlugApi (slug host = GITLAB_HOST, else glab config default host, else gitlab.com), _resetGitLabHttpClientForTests. fetch with Authorization: Bearer, Accept json, AbortSignal.timeout(20_000). 401 => clear caches, return {used:false}; other non-2xx => throw `GitLab API <status> <statusText>` without the body; 2xx => {used:true,data}. Transport failure (fetch rejects or times out) => {used:false} and no direct attempt for that host for 60 s; never go direct when HTTPS_PROXY/https_proxy is set or the host entry has custom_headers, ca_cert, client_cert, client_key or skip_tls_verify. Never parse oauth2_expiry_date. Fixtures build token strings at runtime."
+        },
+        "items": [
+          {
+            "id": "gitlab-http-client.ac1",
+            "title": "Given a temp glab config containing `token: !!null <value>` for gitlab.com, when tryGitLabSlugApi runs with a stubbed fetch, then fetch receives https://gitlab.com/api/v4/... with header Authorization: Bearer <value>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-http-client.ac2",
+            "title": "Given GITLAB_TOKEN set and a repo whose origin host is not the env host, or a host entry whose api_host differs from the host (for both an env token and a glab-config token), when the client runs, then fetch is never called with that token and the result is {used:false}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-http-client.ac3",
+            "title": "Given a stubbed fetch returning 401, when tryGitLabSlugApi runs, then it returns {used:false} and the next call re-reads the glab config; given fetch rejects, it returns {used:false} and fetch is not called again for that host until 60 s of fake time pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-http-client.ac4",
+            "title": "Given a stubbed fetch returning 429 with a body, when tryGitLabSlugApi runs, then it rejects with an error message that contains 429 and not the body text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-http-client.ac5",
+            "title": "Given no token for the host, api_protocol http, HTTPS_PROXY set, or non-empty custom_headers, when tryGitLabSlugApi runs, then it returns {used:false} without calling fetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gitlab-mr-listing-direct",
+        "title": "Read GitLab MR listings through the direct client with glab fallback",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/gitlab-mr-listing.ts",
+            "src/lib/overdeck/__tests__/gitlab-mr-listing-direct.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/overdeck/__tests__/gitlab-mr-listing-direct.test.ts src/lib/overdeck/__tests__/gitlab-mr-listing.test.ts src/lib/overdeck/__tests__/gitlab-mr-listing-mergeability.test.ts"
+          ],
+          "expected_outputs": [
+            "gitlab-mr-listing-direct.test.ts, gitlab-mr-listing.test.ts and gitlab-mr-listing-mergeability.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-17"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 12. defaultGlabMrListingApi first calls tryGitLabRepoApi<GlabMrRow[]>(projectPath, p => `projects/${p}/merge_requests?${query}`) and returns direct.data when used; otherwise runs the existing glab api call unchanged."
+        },
+        "items": [
+          {
+            "id": "gitlab-mr-listing-direct.ac1",
+            "title": "Given the direct client returns {used:true}, when readRepoMergeRequests runs, then execFile is never called with glab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-mr-listing-direct.ac2",
+            "title": "Given the direct client returns {used:false}, when readRepoMergeRequests runs, then glab api projects/:fullpath/merge_requests?... runs as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gitlab-mr-readers-direct",
+        "title": "Read GitLab MR view and approvals through the direct client with glab fallback",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/gitlab-mr-readers.ts",
+            "src/lib/cloister/__tests__/gitlab-mr-readers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/cloister/__tests__/gitlab-mr-readers.test.ts src/lib/cloister/__tests__/pr-facts-gitlab-gate.test.ts"
+          ],
+          "expected_outputs": [
+            "gitlab-mr-readers.test.ts and pr-facts-gitlab-gate.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-18"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 13. readGitLabMrApprovals(slug, iid) uses tryGitLabSlugApi(slug, p => `projects/${p}/merge_requests/${iid}/approvals`), else glab api; viewGitLabMr(slug, iid) uses tryGitLabSlugApi(slug, p => `projects/${p}/merge_requests/${iid}`), else glab mr view."
+        },
+        "items": [
+          {
+            "id": "gitlab-mr-readers-direct.ac1",
+            "title": "Given the direct client returns {used:true}, when viewGitLabMr and readGitLabMrApprovals run, then they return the client data and spawn no glab process",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-mr-readers-direct.ac2",
+            "title": "Given the direct client returns {used:false}, when both run, then glab mr view -F json and glab api .../approvals run with today's arguments",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "github-pr-lookup-rungh",
+        "title": "Route branch PR listing in github-pr-lookup.ts through runGh",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-pr-lookup.ts",
+            "tests/unit/lib/github-pr-lookup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/lib/github-pr-lookup.test.ts"
+          ],
+          "expected_outputs": [
+            "github-pr-lookup.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-19"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 14. listPullRequestsWithGh calls runGh([...same args], { timeout: 15_000 }) instead of execFileAsync; remove the execFile/promisify imports. The test mocks github-quota/run-gh.js instead of node:child_process."
+        },
+        "items": [
+          {
+            "id": "github-pr-lookup-rungh.ac1",
+            "title": "Given the App does not cover the repo, when lookupPullRequestForBranch runs, then runGh is called once with pr list --repo owner/repo --head <branch> --state all --json number,state,mergedAt,updatedAt --limit 20",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-pr-lookup-rungh.ac2",
+            "title": "git grep -n \"execFileAsync\" src/lib/github-pr-lookup.ts returns no matches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pull-requests-rungh",
+        "title": "Route every gh call in overdeck/pull-requests.ts through runGh",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/pull-requests.ts",
+            "src/lib/overdeck/__tests__/pull-requests-rungh.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/overdeck/__tests__/pull-requests-rungh.test.ts src/lib/cloister/__tests__/pr-facts-verdict-marker.test.ts"
+          ],
+          "expected_outputs": [
+            "pull-requests-rungh.test.ts and pr-facts-verdict-marker.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-19"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 15. Replace the five execFileAsync('gh', args, {encoding,timeout,maxBuffer}) calls (lines 113, 148, 249, 300, 442) with runGh(args, {timeout, maxBuffer}) with identical values; remove the execFile/promisify imports."
+        },
+        "items": [
+          {
+            "id": "pull-requests-rungh.ac1",
+            "title": "Given runGh is mocked, when fetchIssuePullRequest, fetchIssuePullRequestDiff, fetchIssueCheckRuns, fetchCommitCheckRuns and fetchRequiredStatusChecks run, then each gh invocation goes through runGh with the same arguments as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pull-requests-rungh.ac2",
+            "title": "git grep -n \"execFileAsync\" src/lib/overdeck/pull-requests.ts returns no matches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pr-branch-probe-short-circuit",
+        "title": "Stop the feature/strike branch probe when the first candidate has an OPEN PR",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/pull-requests.ts",
+            "src/lib/overdeck/__tests__/pull-requests-branch-probe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/overdeck/__tests__/pull-requests-branch-probe.test.ts src/lib/overdeck/__tests__/pull-requests-rungh.test.ts"
+          ],
+          "expected_outputs": [
+            "pull-requests-branch-probe.test.ts and pull-requests-rungh.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-20"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 16 / Decision 13. In resolveIssuePullRequestRef probe branchCandidates[0]; return it at once when OPEN; otherwise probe branchCandidates.slice(1) with Promise.all and rank [first, ...rest] with the unchanged comparator. Update the comment above defaultCandidates."
+        },
+        "items": [
+          {
+            "id": "pr-branch-probe-short-circuit.ac1",
+            "title": "Given feature/<id> has an OPEN PR, when fetchIssuePullRequest runs, then lookupPullRequestForBranch is called once and strike/<id> is never probed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-branch-probe-short-circuit.ac2",
+            "title": "Given preferBranch strike/<id> with an OPEN PR, when fetchIssuePullRequest runs with preferBranch, then lookupPullRequestForBranch is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-branch-probe-short-circuit.ac3",
+            "title": "Given a CLOSED feature PR and a MERGED strike PR, when resolveIssuePullRequestRef runs, then it returns the merged strike PR number, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pr-facts-single-flight",
+        "title": "Single-flight getPrFacts by caller tier and route review reads through runGh",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/cloister/__tests__/pr-facts-single-flight.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/cloister/__tests__/pr-facts-single-flight.test.ts src/lib/cloister/__tests__/pr-facts-verdict-marker.test.ts src/lib/cloister/__tests__/pr-facts-gitlab-gate.test.ts",
+            "wc -l src/lib/cloister/pr-facts.ts"
+          ],
+          "expected_outputs": [
+            "pr-facts-single-flight.test.ts, pr-facts-verdict-marker.test.ts and pr-facts-gitlab-gate.test.ts pass",
+            "pr-facts.ts line count at or below 1000"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-19",
+            "FR-21",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 17 / Decision 14. Replace the Map cache with createSettledTtlPromiseCache<string, PrFacts>(60_000, () => Date.now(), f => f.error ? 0 : 60_000). Key `${tier}:${ISSUE}` where tier is deferrable when NON_ESSENTIAL_GITHUB_CALLERS has currentGitHubCaller() ?? 'other', else essential. options.fresh invalidates both tier keys of the issue (essential and deferrable) with includeInFlight: true. recordReadApprovalAtHead runs inside the loader on success. resetPrFactsCache invalidates everything including in-flight. defaultReadGitHubReviews uses runGh({timeout:30_000,maxBuffer:8MiB}); drop now-unused execFile imports. Tests use fake timers."
+        },
+        "items": [
+          {
+            "id": "pr-facts-single-flight.ac1",
+            "title": "Given two concurrent getPrFacts calls for one issue with the same caller tier, when both resolve, then the injected-free forge reader (fetchIssuePullRequest mock) ran once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-facts-single-flight.ac2",
+            "title": "Given a read that returns facts.error, when getPrFacts is called again immediately, then a new forge read runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-facts-single-flight.ac3",
+            "title": "Given a close-out caller read in flight, when an essential caller calls getPrFacts for the same issue, then a separate forge read runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-facts-single-flight.ac4",
+            "title": "Given a successful read, when getPrFacts is called again after advancing fake time 59 s, then no new read runs, and after 61 s a new read runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-facts-single-flight.ac5",
+            "title": "wc -l src/lib/cloister/pr-facts.ts prints a count at or below 1000 and git grep -n \"execFileAsync('gh'\" src/lib/cloister/pr-facts.ts returns no matches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merged-docker-bounded",
+        "title": "Bound merged-issue Docker PR reads to 4 under close-out and keep queue entries on read failures",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/merged-docker-reconcile.ts",
+            "src/lib/cloister/merged-docker-cleanup-worker.ts",
+            "src/lib/cloister/__tests__/merged-docker-reconcile.test.ts",
+            "src/lib/cloister/__tests__/merged-docker-cleanup-worker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/cloister/__tests__/merged-docker-reconcile.test.ts src/lib/cloister/__tests__/merged-docker-cleanup-worker.test.ts"
+          ],
+          "expected_outputs": [
+            "merged-docker-reconcile.test.ts and merged-docker-cleanup-worker.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-22"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 18 / Decision 15. reconcileMergedIssueDocker wraps the reads in withGitHubCaller('close-out') and a createPromiseConcurrencyLimiter(4); merged ids feed eligibility and ids whose facts.error is set are passed as preserveIssueIds. reconcileMergedDockerCleanupQueue(eligible, preserveIssueIds = []) keeps non-running entries whose normalized id is preserved."
+        },
+        "items": [
+          {
+            "id": "merged-docker-bounded.ac1",
+            "title": "Given 10 devnet issue ids and a getPrFacts mock that tracks concurrency, when reconcileMergedIssueDocker runs, then at most 4 reads are in flight at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merged-docker-bounded.ac2",
+            "title": "Given getPrFacts called inside reconcileMergedIssueDocker, when the mock reads currentGitHubCaller(), then it returns close-out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merged-docker-bounded.ac3",
+            "title": "Given a queued cleanup for PAN-1 and a getPrFacts result for PAN-1 with error set, when reconcileMergedIssueDocker runs, then PAN-1 stays in the queue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linear-single-query-get-issue",
+        "title": "Fetch a Linear issue in one GraphQL request and add getIssueState",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tracker/linear.ts",
+            "src/lib/tracker/__tests__/linear-get-issue.test.ts",
+            "tests/lib/tracker/linear.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/tracker/__tests__/linear-get-issue.test.ts tests/lib/tracker/linear.test.ts"
+          ],
+          "expected_outputs": [
+            "linear-get-issue.test.ts and linear.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-23"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 19 / Decision 16. Add GET_ISSUE_QUERY (listIssues node selection under issue(id: $id)) and GET_ISSUE_STATE_QUERY (identifier state { type }). getIssue calls self.client.client.rawRequest bound (as listIssues does) and maps via normalizeListedIssue; a null issue fails IssueNotFoundError. Add getIssueState(id) returning {ref, state} via self.mapState. No SDK fallback; tests mock client.client.rawRequest. tests/lib/tracker/linear.test.ts mocks client.issue for getIssue/updateIssue/linkPR: switch those to rawRequest mocks in this item."
+        },
+        "items": [
+          {
+            "id": "linear-single-query-get-issue.ac1",
+            "title": "Given a mocked client.client.rawRequest returning an issue node, when getIssue('MIN-1') runs, then rawRequest is called exactly once and the result carries state, assignee and labels from that node",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-single-query-get-issue.ac2",
+            "title": "Given rawRequest returns {issue:null}, when getIssue runs, then it fails with IssueNotFoundError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-single-query-get-issue.ac3",
+            "title": "Given rawRequest returns {identifier:'MIN-1', state:{type:'completed'}}, when getIssueState runs, then it returns {ref:'MIN-1', state:'closed'} after one rawRequest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linear-update-issue-roundtrips",
+        "title": "Cut LinearTracker.updateIssue and transitionIssue to at most 5 requests",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tracker/linear.ts",
+            "tests/lib/tracker/linear.test.ts",
+            "src/lib/tracker/__tests__/in-review-transition.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/lib/tracker/linear.test.ts src/lib/tracker/__tests__/in-review-transition.test.ts src/lib/tracker/__tests__/linear-get-issue.test.ts"
+          ],
+          "expected_outputs": [
+            "linear.test.ts, in-review-transition.test.ts and linear-get-issue.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-24"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 20 / Decision 17. transitionIssue resolves issue id + team states in one bound rawRequest (IssueTeamStates query), then client.updateIssue(issue.id, {stateId}); null issue => IssueNotFoundError; null team => Could not determine issue team; keep the in_review / state-type selection logic. updateIssue passes issue.id (UUID) to transitionIssue and returns the first getIssue result without a second getIssue when nothing changes."
+        },
+        "items": [
+          {
+            "id": "linear-update-issue-roundtrips.ac1",
+            "title": "Given an identifier id, when transitionIssue('MIN-1','in_review') runs, then searchIssues is never called and exactly one rawRequest plus one client.updateIssue run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-update-issue-roundtrips.ac2",
+            "title": "Given update {title, state}, when updateIssue runs, then the total of rawRequest and client.updateIssue calls is at most 5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-update-issue-roundtrips.ac3",
+            "title": "Given an empty update, when updateIssue runs, then exactly one rawRequest runs and the issue is returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-closed-linear-state",
+        "title": "Check Linear closed state with the state-only query",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/issue-closed.ts",
+            "src/lib/cloister/__tests__/issue-closed.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/cloister/__tests__/issue-closed.test.ts"
+          ],
+          "expected_outputs": [
+            "issue-closed.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-23"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 21. In isLinearIssueClosed, when tracker instanceof LinearTracker call tracker.getIssueState(issueId) with the same 10 s timeout and the same ref equality check; otherwise keep getIssue."
+        },
+        "items": [
+          {
+            "id": "issue-closed-linear-state.ac1",
+            "title": "Given a LinearTracker whose getIssueState returns {ref:'MIN-1', state:'closed'}, when isIssueClosed('MIN-1') runs, then it returns true and getIssue is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-closed-linear-state.ac2",
+            "title": "Given getIssueState returns ref MIN-2 for MIN-1, when isIssueClosed('MIN-1') runs, then it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "github-tracker-update-reuse",
+        "title": "Return the issues.update response from GitHubTracker.updateIssue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tracker/github.ts",
+            "tests/lib/tracker/github.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/lib/tracker/github.test.ts"
+          ],
+          "expected_outputs": [
+            "github.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-25"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 22. updateIssue maps the octokit response with this.normalizeIssue(res.data) instead of flatMapping to getIssue(id). Update test mocks that returned {} from issues.update."
+        },
+        "items": [
+          {
+            "id": "github-tracker-update-reuse.ac1",
+            "title": "Given issues.update resolves {data: <issue>}, when updateIssue runs, then it returns the normalized issue and issues.get is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-tracker-update-reuse.ac2",
+            "title": "Given update {title, state:'closed', labels, assignee}, when updateIssue runs, then issues.update receives the same title/state/labels/assignees payload as before the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "github-tracker-label-memo",
+        "title": "Memoize confirmed GitHub labels per owner/repo/name",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tracker/github.ts",
+            "tests/lib/tracker/github.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/lib/tracker/github.test.ts"
+          ],
+          "expected_outputs": [
+            "github.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-26"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 23. Module-level Set confirmedGitHubLabels with _resetConfirmedGitHubLabelsForTests(). ensureLabelExists keys `${owner}/${repo}/${name}`: present => succeed without calls; getLabel success or createLabel success adds the key; createLabel failure does not."
+        },
+        "items": [
+          {
+            "id": "github-tracker-label-memo.ac1",
+            "title": "Given two transitionIssue(id,'in_progress') calls on one repo, when both complete, then issues.getLabel was called once for in-progress",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-tracker-label-memo.ac2",
+            "title": "Given getLabel fails and createLabel fails, when transitionIssue runs twice, then getLabel is called on both runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog-and-map",
+        "title": "Document cursors, tick scoping, direct GitLab reads, metered GitHub reads and tracker round-trips",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/PIPELINE-GATES.md",
+            "docs/ARCHITECTURE-CACHING.md",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-6442.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-27"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 24: add the exact sentences given there to docs/DASHBOARD-ARCHITECTURE.md (costReconcileSweep bullet, ~line 513), docs/PIPELINE-GATES.md (GitLab facts paragraph ~line 1655 and GitHub quota policy ~line 2589), docs/ARCHITECTURE-CACHING.md (Tracker-Specific Strategies GitHub and Linear), .overdeck/context/codebase/architecture.md line 178 (tick scoping; keep the last-verified line unchanged), and create changelog.d/pan-6442.md with the given #### Improved entry."
+        },
+        "items": [
+          {
+            "id": "docs-changelog-and-map.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md states that file state rows store inode and byte_offset and that Claude, pi and ACP transcripts are read from byte_offset while Codex, Prime Agent and oh-my-pi files are re-parsed when changed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-and-map.ac2",
+            "title": "grep -n \"Authorization: Bearer\" docs/PIPELINE-GATES.md returns a line that also names the glab fallback on no token, non-https and 401, and grep -n \"close-out\" returns a line stating merged-issue Docker reads run at most 4 at a time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-and-map.ac3",
+            "title": "grep -n \"previous tick\" .overdeck/context/codebase/architecture.md returns the cost-tick line, and grep -c \"last-verified\" on that file returns 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-and-map.ac4",
+            "title": "changelog.d/pan-6442.md exists with one #### Improved heading and the issue link, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hook-bundle-rebuild",
+        "title": "Rebuild and commit the sync-sources hook bundles after all src/lib changes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T15:55:00.000Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-6442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/record-cost-event.js"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build:scripts",
+            "node scripts/check-hook-bundles.mjs"
+          ],
+          "expected_outputs": [
+            "check-hook-bundles.mjs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-28"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 25. After every src/lib item has landed, run npm run build:scripts and commit every changed file under sync-sources/hooks/ (record-cost-event.js inlines infra.ts schema SQL; other bundles may change too). Re-run after any pan sync-main; never hand-resolve a bundle conflict."
+        },
+        "items": [
+          {
+            "id": "hook-bundle-rebuild.ac1",
+            "title": "node scripts/check-hook-bundles.mjs exits 0 on the branch head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-bundle-rebuild.ac2",
+            "title": "sync-sources/hooks/record-cost-event.js contains the ADD COLUMN `inode` and ADD COLUMN `byte_offset` top-up statements",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "skip-cache-cursor-api",
+        "to": "claude-transcript-tail",
+        "type": "blocks"
+      },
+      {
+        "from": "skip-cache-cursor-api",
+        "to": "pi-transcript-tail",
+        "type": "blocks"
+      },
+      {
+        "from": "skip-cache-cursor-api",
+        "to": "acp-transcript-tail",
+        "type": "blocks"
+      },
+      {
+        "from": "skip-cache-cursor-api",
+        "to": "prime-agent-skip-cache",
+        "type": "blocks"
+      },
+      {
+        "from": "skip-cache-cursor-api",
+        "to": "codex-single-parse-and-scope",
+        "type": "blocks"
+      },
+      {
+        "from": "skip-cache-cursor-api",
+        "to": "cost-writer-collector-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "skip-cache-cursor-api",
+        "to": "ohmypi-skip-cache",
+        "type": "blocks"
+      },
+      {
+        "from": "acp-transcript-tail",
+        "to": "cost-writer-collector-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "prime-agent-skip-cache",
+        "to": "cost-writer-collector-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-single-parse-and-scope",
+        "to": "cost-writer-collector-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "cost-writer-collector-wiring",
+        "to": "ohmypi-skip-cache",
+        "type": "blocks"
+      },
+      {
+        "from": "acp-transcript-tail",
+        "to": "prime-agent-skip-cache",
+        "type": "blocks"
+      },
+      {
+        "from": "pi-transcript-tail",
+        "to": "codex-single-parse-and-scope",
+        "type": "blocks"
+      },
+      {
+        "from": "cost-writer-collector-wiring",
+        "to": "cloister-tick-scoping",
+        "type": "blocks"
+      },
+      {
+        "from": "ohmypi-skip-cache",
+        "to": "cloister-tick-scoping",
+        "type": "blocks"
+      },
+      {
+        "from": "pr-facts-gitlab-readers-extract",
+        "to": "gitlab-mr-readers-direct",
+        "type": "blocks"
+      },
+      {
+        "from": "pr-facts-gitlab-readers-extract",
+        "to": "pr-facts-single-flight",
+        "type": "blocks"
+      },
+      {
+        "from": "gitlab-http-client",
+        "to": "gitlab-mr-listing-direct",
+        "type": "blocks"
+      },
+      {
+        "from": "gitlab-http-client",
+        "to": "gitlab-mr-readers-direct",
+        "type": "blocks"
+      },
+      {
+        "from": "pull-requests-rungh",
+        "to": "pr-branch-probe-short-circuit",
+        "type": "blocks"
+      },
+      {
+        "from": "linear-single-query-get-issue",
+        "to": "linear-update-issue-roundtrips",
+        "type": "blocks"
+      },
+      {
+        "from": "linear-single-query-get-issue",
+        "to": "issue-closed-linear-state",
+        "type": "blocks"
+      },
+      {
+        "from": "github-tracker-update-reuse",
+        "to": "github-tracker-label-memo",
+        "type": "blocks"
+      },
+      {
+        "from": "skip-cache-cursor-api",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-transcript-tail",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "pi-transcript-tail",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "acp-transcript-tail",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "prime-agent-skip-cache",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-single-parse-and-scope",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "cost-writer-collector-wiring",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "ohmypi-skip-cache",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "cloister-tick-scoping",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "scanner-bulk-preload",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "pr-facts-gitlab-readers-extract",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "gitlab-http-client",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "gitlab-mr-listing-direct",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "gitlab-mr-readers-direct",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "github-pr-lookup-rungh",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "pull-requests-rungh",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "pr-branch-probe-short-circuit",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "pr-facts-single-flight",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "merged-docker-bounded",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "linear-single-query-get-issue",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "linear-update-issue-roundtrips",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-closed-linear-state",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "github-tracker-update-reuse",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "github-tracker-label-memo",
+        "to": "hook-bundle-rebuild",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
