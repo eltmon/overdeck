@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T03:06:02Z · model: claude-opus-5-5 · open: 818_
+_Last sequenced: 2026-12-12T04:05:52Z · model: claude-opus-5-5 · open: 819_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,6 +8,7 @@ _Last sequenced: 2026-12-12T03:06:02Z · model: claude-opus-5-5 · open: 818_
 | 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
 | 1 | PAN-6434 | M | medium | ok |  |  | Antigravity harness gains a Google sign-in auth mode so agents bill to the Google AI plan quota, not the per-token API key. |
 | 1 | PAN-6435 | S | high | ok |  |  | Browser engine refuses cold launch while CPU PSI is above 50, so the pane cannot open; remove the CPU and memory launch gate. |
+| 1 | PAN-6447 | S | high | ok |  |  | Local npm run lint costs 30-45 min per item; add lint:changed for per-item checks and leave full lint to the verification gate. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -838,6 +839,10 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 
 New in-pipeline substrate-improvement issue with no prior rank, so it is pinned at rank 1; the body names the exact call sites, the removal steps and checkable acceptance criteria.
 
+### PAN-6447 (rank 1)
+
+New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; it removes repeated 30-45 minute local lint runs that slow every work agent, with a concrete script, guidance change and measurable acceptance criteria.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1142,10 +1147,6 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
 
 New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
 
-### PAN-6242 (rank 18)
-
-PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice is unblocked; rank held at 18 behind the critical substrate bugs.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1153,10 +1154,10 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T03:06:02Z",
+  "generatedAt": "2026-12-12T04:05:52Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 818,
+  "openCount": 819,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1194,6 +1195,19 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "dependsOn": [],
       "why": "Browser engine refuses cold launch while CPU PSI is above 50, so the pane cannot open; remove the CPU and memory launch gate.",
       "rationale": "New in-pipeline substrate-improvement issue with no prior rank, so it is pinned at rank 1; the body names the exact call sites, the removal steps and checkable acceptance criteria.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6447",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Local npm run lint costs 30-45 min per item; add lint:changed for per-item checks and leave full lint to the verification gate.",
+      "rationale": "New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; it removes repeated 30-45 minute local lint runs that slow every work agent, with a concrete script, guidance change and measurable acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
