@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6437",
   "created": "2026-12-12T10:51:45.070Z",
-  "updated": "2026-12-12T10:54:45.622Z",
+  "updated": "2026-12-12T10:54:56.032Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "emb-chunk-counter-v4.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T10:54:45.622Z"
+    },
+    "emb-connection-pragmas": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6437",
+      "claimedAt": "2026-12-12T10:54:56.032Z"
     }
   }
 }
