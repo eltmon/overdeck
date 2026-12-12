@@ -45845,33 +45845,185 @@ function scanJsonlLinesSync(path, options = {}) {
 /**
 * Cost archive dedup keys
 *
-* Pure key derivation for CostArchiveLive's in-memory dedup set, plus a
-* streaming loader that reads an existing archive without ever
-* materializing it as one string (PAN-6090).
+* Pure key derivation, a streaming loader that reads an existing archive
+* without ever materializing it as one string (PAN-6090), and the on-disk
+* archive key index CostArchiveLive dedups against (PAN-6437).
+*
+* The index (`archive-keys.db`, next to `events.jsonl`) is a cache derived
+* only from `events.jsonl`, never from `cost_events`: the archive must stay a
+* superset of `cost_events`, so a key known only to the DB must still be
+* archived. Its watermark is the end of the last newline-terminated line
+* already indexed plus the archive's identity: path, inode and a hash of its
+* first bytes. A deleted, truncated or replaced archive resets it. The head
+* hash catches a delete and recreate that reuses the inode number (ext4 hands
+* the freed number straight back); appends never change those bytes. Our own appends never move the watermark,
+* because other writers append to the same file without dedup.
 */
 function archiveKey(event) {
 	if (typeof event.requestId === "string" && event.requestId.length > 0) return `request:${event.requestId}`;
 	const source = typeof event.sourceFile === "string" ? event.sourceFile : typeof event.source === "string" ? event.source : null;
 	return source ? `source:${source}` : null;
 }
-/**
-* Archive keys already in the cost log, read line by line (PAN-6090).
-* Never readFileSync: the log is past V8's 512 MiB string cap.
-* Holds keys only, never line text. Malformed lines are skipped silently,
-* as CostArchiveLive always did.
-*/
-function loadCostArchiveKeys(path) {
-	const keys = /* @__PURE__ */ new Set();
-	scanJsonlLinesSync(path, {
-		includeTrailingLine: true,
-		visitor: (line) => {
-			try {
-				const key = archiveKey(JSON.parse(line));
-				if (key) keys.add(key);
-			} catch {}
+/** The key index file for an archive: `archive-keys.db` in the archive's directory. */
+function costArchiveKeyIndexPath(archivePath) {
+	return join$1(dirname$1(archivePath), "archive-keys.db");
+}
+/** Keys per INSERT transaction while scanning; the only in-memory key buffer. */
+const KEY_FLUSH_BATCH = 2e3;
+/** Bytes at the start of the archive whose hash identifies it. */
+const HEAD_BYTES = 4096;
+/** sha256 of the archive's first `length` bytes, or null when it is shorter than that. */
+function hashHead(archivePath, length) {
+	const buffer = Buffer.alloc(length);
+	const fd = openSync$1(archivePath, "r");
+	try {
+		let read = 0;
+		while (read < length) {
+			const n = readSync$1(fd, buffer, read, length - read, read);
+			if (n === 0) return null;
+			read += n;
 		}
-	});
-	return keys;
+	} finally {
+		closeSync$1(fd);
+	}
+	return createHash("sha256").update(buffer).digest("hex");
+}
+/** The identity of the archive as it is now: inode plus the hash of up to HEAD_BYTES that already exist. */
+function currentIdentity(archivePath, ino, size) {
+	const headLen = Math.min(HEAD_BYTES, size);
+	return {
+		ino: String(ino),
+		headLen,
+		head: hashHead(archivePath, headLen) ?? ""
+	};
+}
+/** True when the archive at `archivePath` is not the file the watermark describes. */
+function isReplaced(watermark, archivePath, ino, size) {
+	if (watermark.path !== archivePath || watermark.ino !== String(ino) || size < watermark.offset || size < watermark.head_len) return true;
+	return hashHead(archivePath, watermark.head_len) !== watermark.head;
+}
+function createCostArchiveKeyIndex(indexPath) {
+	mkdirSync$1(dirname$1(indexPath), { recursive: true });
+	const db = openDatabase(indexPath);
+	try {
+		applyConnectionPragmas(db, {
+			cacheSizeKiB: 2e3,
+			mmapSizeBytes: 0,
+			foreignKeys: false
+		});
+		db.exec(`
+      CREATE TABLE IF NOT EXISTS archive_keys (key TEXT PRIMARY KEY) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS archive_watermark (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        path TEXT NOT NULL,
+        ino TEXT NOT NULL,
+        head_len INTEGER NOT NULL,
+        head TEXT NOT NULL,
+        offset INTEGER NOT NULL
+      );
+    `);
+	} catch (err) {
+		db.close();
+		throw err;
+	}
+	const insertKey = db.prepare("INSERT OR IGNORE INTO archive_keys(key) VALUES (?)");
+	const hasKey = db.prepare("SELECT 1 AS found FROM archive_keys WHERE key = ? LIMIT 1");
+	const readWatermark = db.prepare("SELECT path, ino, head_len, head, offset FROM archive_watermark WHERE id = 1");
+	const insertIdentityStmt = db.prepare("INSERT OR IGNORE INTO archive_watermark(id, path, ino, head_len, head, offset) VALUES (1, ?, ?, ?, ?, 0)");
+	const upsertWatermarkStmt = db.prepare("INSERT OR REPLACE INTO archive_watermark(id, path, ino, head_len, head, offset) VALUES (1, ?, ?, ?, ?, ?)");
+	const insertIdentity = (archivePath, identity) => {
+		insertIdentityStmt.run(archivePath, identity.ino, identity.headLen, identity.head);
+	};
+	const immediate = (fn) => {
+		db.exec("BEGIN IMMEDIATE");
+		try {
+			fn();
+			db.exec("COMMIT");
+		} catch (err) {
+			try {
+				db.exec("ROLLBACK");
+			} catch {}
+			throw err;
+		}
+	};
+	const clear = () => {
+		db.exec("DELETE FROM archive_keys; DELETE FROM archive_watermark;");
+	};
+	/** Insert the keys of every parsable line from `startOffset`; returns the scan result. */
+	const scanKeys = (archivePath, startOffset, includeTrailingLine, finish) => {
+		let batch = [];
+		const flush = () => {
+			const keys = batch;
+			batch = [];
+			if (keys.length > 0) immediate(() => {
+				for (const key of keys) insertKey.run(key);
+			});
+		};
+		const result = scanJsonlLinesSync(archivePath, {
+			startOffset,
+			includeTrailingLine,
+			visitor: (line) => {
+				let key = null;
+				try {
+					key = archiveKey(JSON.parse(line));
+				} catch {}
+				if (key) batch.push(key);
+				if (batch.length >= KEY_FLUSH_BATCH) flush();
+			}
+		});
+		const keys = batch;
+		batch = [];
+		if (keys.length > 0 || finish) immediate(() => {
+			for (const key of keys) insertKey.run(key);
+			finish?.(result.byteOffset);
+		});
+		return result;
+	};
+	return {
+		sync(archivePath) {
+			const st = statSync$1(archivePath, {
+				bigint: true,
+				throwIfNoEntry: false
+			});
+			if (!st) {
+				immediate(clear);
+				return;
+			}
+			const size = Number(st.size);
+			let start;
+			const watermark = readWatermark.get();
+			if (watermark == null) {
+				insertIdentity(archivePath, currentIdentity(archivePath, st.ino, size));
+				start = 0;
+			} else if (isReplaced(watermark, archivePath, st.ino, size)) {
+				immediate(() => {
+					clear();
+					insertIdentity(archivePath, currentIdentity(archivePath, st.ino, size));
+				});
+				start = 0;
+			} else start = watermark.offset;
+			if (start >= size) return;
+			const result = scanKeys(archivePath, start, false, (byteOffset) => {
+				const identity = currentIdentity(archivePath, st.ino, size);
+				upsertWatermarkStmt.run(archivePath, identity.ino, identity.headLen, identity.head, byteOffset);
+			});
+			if (result.byteOffset < size) scanKeys(archivePath, result.byteOffset, true);
+		},
+		has(key) {
+			return hasKey.get(key) != null;
+		},
+		recordAppended(archivePath, keys) {
+			const st = statSync$1(archivePath, { bigint: true });
+			const identity = currentIdentity(archivePath, st.ino, Number(st.size));
+			immediate(() => {
+				for (const key of keys) insertKey.run(key);
+				insertIdentity(archivePath, identity);
+			});
+		},
+		close() {
+			db.close();
+		}
+	};
 }
 //#endregion
 //#region ../../src/lib/overdeck/paths.ts
@@ -46330,22 +46482,29 @@ function costArchivePath() {
 	return join$1(getOverdeckHome(), "costs", "events.jsonl");
 }
 succeed$1(CostArchive, CostArchive.of((() => {
-	let seen = null;
-	const loadSeen = () => {
-		if (seen) return seen;
-		const loaded = loadCostArchiveKeys(costArchivePath());
-		seen = loaded;
-		return loaded;
+	let opened = null;
+	const keyIndex = (path) => {
+		if (opened?.path === path) return opened.index;
+		opened?.index.close();
+		opened = null;
+		const index = createCostArchiveKeyIndex(costArchiveKeyIndexPath(path));
+		opened = {
+			path,
+			index
+		};
+		return index;
 	};
 	const appendMany = (events) => sync(() => {
-		const archiveSeen = loadSeen();
+		const path = costArchivePath();
+		const index = keyIndex(path);
+		index.sync(path);
 		const lines = [];
 		const keys = [];
 		const batchKeys = /* @__PURE__ */ new Set();
 		for (const event of events) {
 			const normalized = toCostArchiveEvent(event);
 			const key = archiveKey(normalized);
-			if (key && (archiveSeen.has(key) || batchKeys.has(key))) continue;
+			if (key && (batchKeys.has(key) || index.has(key))) continue;
 			if (key) {
 				batchKeys.add(key);
 				keys.push(key);
@@ -46353,10 +46512,9 @@ succeed$1(CostArchive, CostArchive.of((() => {
 			lines.push(JSON.stringify(normalized));
 		}
 		if (lines.length === 0) return;
-		const path = costArchivePath();
 		mkdirSync$1(dirname$1(path), { recursive: true });
 		appendFileSync$1(path, `${lines.join("\n")}\n`, "utf8");
-		for (const key of keys) archiveSeen.add(key);
+		index.recordAppended(path, keys);
 	});
 	return {
 		append: (event) => appendMany([event]),

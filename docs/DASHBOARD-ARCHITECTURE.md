@@ -30,7 +30,8 @@ The dashboard server uses **Effect.js** for HTTP routes and structured RPC, plus
 retained parse state by design, so a cap adds no protection against that bug. A cap set too
 low would turn a transient spike (a burst of large parses across the worker lanes) into an
 out-of-memory crash, and that crash takes down every conversation view and the pipeline UI
-at once. Revisit this if the steady-state heap passes 1 GiB.
+at once. Revisit this if the steady-state heap passes 1 GiB. Idle reaping (below), not a heap
+cap, bounds the memory of idle worker isolates (PAN-6437).
 
 **WebSocket endpoints:**
 - `/ws/rpc` — Effect RPC (PanRpcGroup): domain events, snapshots, replay. Uses typed Schema.
@@ -413,14 +414,17 @@ door that does not exist; a real record read door would be a separate change.
   `getConversationByName`). The `poll` lane runs the four polling aggregates —
   `getCostsByIssueSnapshot`, `getConversationSearchStats`, `getConversationLedgerCosts`,
   and `getAgentCostStats` — so their multi-second refreshes never queue behind, or ahead
-  of, an interactive lookup. The `long` lane handles bulk scans and reconciliation, and
+  of, an interactive lookup. `getConversationSearchStats` answers from the worker's cached
+  `embeddings.db` handle and reads the chunk count from the schema v4 `chunks_meta`
+  counter, which triggers on `chunks` keep exact, so it never scans `chunks` (PAN-6437;
+  the `COUNT(*)` took 1.5 s on a 564k-chunk index). The `long` lane handles bulk scans and reconciliation, and
   the `semantic` lane isolates embedding and semantic-search work. The `parse` lane runs
   `parseTranscriptSnapshot`. Transcript parsing is CPU-bound and can take seconds, so its
   own lane cannot block interactive reads or wait behind bulk sweeps. Rule: an aggregate
   or scan never shares a lane with a lookup that sits on an interactive path (PAN-4312 —
   before this, the polling aggregates shared `read` with `getConversationByName`, so a
   live conversation subscribe could wait behind a 13-second search-stats refresh).
-- Seven lanes, counting the two conversation-search lanes (PAN-5447). The
+- Eight lanes, counting the three conversation-search lanes (PAN-5447, PAN-6437). The
   `conversation-text` lane runs the palette's BM25 scan (`searchConversationBm25`) and
   its live-transcript filter (`filterLiveConversationSessions`). The same lane also runs
   the newest-first recency scan (`searchConversationBm25` with `order: 'recent'`), which
@@ -436,9 +440,17 @@ door that does not exist; a real record read door would be a separate change.
   keep a vector job that cannot be stopped from delaying the next query's BM25 scan.
   The `long` lane runs `upgradeConversationSearchIndex`, one bounded index-upgrade batch
   per job, driven by `services/conversation-search-upgrade.ts`.
-  Each worker keeps one `embeddings.db` read handle
+  Each worker keeps one `embeddings.db` handle
   (`src/lib/conversation-search/chunk-search-jobs.ts`).
-- Both conversation lanes are **serial lanes**: `runDashboardDbJob` posts one job at a
+- The `conversation-index` lane (PAN-6437) runs the conversation-search watcher's writes:
+  `indexConversationFile`, `pruneConversationSearchSessions` and
+  `removeConversationSearchFile`, through the worker's cached handle and one cached
+  embedding provider. The watcher discovers files on the main thread and posts one job per
+  file, so stopping it stops a sweep at the next file; unlink prunes run one at a time. The
+  main thread never opens `embeddings.db` or loads sqlite-vec for the watcher. An index job
+  waits on embedding API calls, so it has its own lane instead of delaying `long`. Each
+  embed batch (64 chunks) writes its chunks, vectors and cursor in one transaction.
+- All three conversation lanes are **serial lanes**: `runDashboardDbJob` posts one job at a
   time to the lane's worker and keeps the rest in a main-thread FIFO. Callers pass an
   abort signal as the fourth parameter, `runDashboardDbJob(op, payload, onProgress,
   { signal })`. An abort removes a waiting job from the FIFO before the worker sees it
@@ -459,7 +471,18 @@ door that does not exist; a real record read door would be a separate change.
   main thread or 16,000 KiB in worker lanes (read-only opens use 32,000 KiB and
   `query_only`). The dashboard runs `EventStore.compact()` every 6 hours
   (`startEventStoreCompaction`, dashboard only; CLI callers of `initEventStore()` start
-  no timer), which also prunes `git_operations` older than 30 days.
+  no timer), which also prunes `git_operations` older than 30 days. `embeddings.db`
+  connections apply the same helper with a 16,000 KiB page cache and `mmap_size = 0`, so
+  the multi-gigabyte file never inflates RSS (PAN-6437).
+- Idle reap (PAN-6437): each lane counts the jobs posted to its current worker that the
+  worker has not answered yet, aborted jobs included. When the count is 0 with no serial
+  waiters for `IDLE_WORKER_TTL_MS` (300,000 ms), the main thread retires the worker and
+  posts `{ control: 'shutdown' }`; an idle worker closes its `embeddings.db` and
+  `overdeck.db` handles and exits with code 0, and a worker still alive after 2,000 ms is
+  terminated. The next job on the lane spawns a new worker. `exit`, `error` and `message`
+  events from a retired worker (reaped, or replaced after a semantic cancel or timeout)
+  never touch the lane's current worker or its jobs. The `poll` lane, polled every 60 s,
+  stays warm.
 - Worker implementations live in `src/dashboard/server/services/dashboard-db-worker.ts`.
   Add each new operation to both `dashboard-db-task.ts` and the worker dispatch table so
   the main thread and worker remain type-safe.

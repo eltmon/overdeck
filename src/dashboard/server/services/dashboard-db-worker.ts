@@ -1,16 +1,22 @@
 import { getCostsByIssueSnapshot } from './dashboard-cost-snapshot.js';
 import { getAgentCostStats } from '../../../lib/overdeck/cost-sync.js';
 import { reclassifyUnknownCostEvents } from '../../../lib/costs/attribution.js';
-import { getConversationSearchStats } from '../../../lib/overdeck/conversations-search.js';
 import {
+  closeChunkSearchHandles,
   filterLiveConversationSessionsJob,
+  getConversationSearchStatsJob,
+  indexConversationFileJob,
+  pruneConversationSearchSessionsJob,
+  removeConversationSearchFileJob,
   searchConversationBm25Job,
   searchConversationVectorJob,
   upgradeConversationSearchIndexJob,
+  type ChunkSearchDbRef,
 } from '../../../lib/conversation-search/chunk-search-jobs.js';
 import { parseMuseConversationMessages } from './muse-conversation-parser.js';
 import { parsePrimeAgentConversationMessages } from './prime-agent-conversation-parser.js';
 import { parentPort } from 'node:worker_threads';
+import { closeOverdeckDatabase } from '../../../lib/overdeck/infra.js';
 import {
   aggregateDiscoveredSessionCost,
   aggregateDiscoveredSessionCostBy,
@@ -71,7 +77,10 @@ type DashboardDbOperation =
   | 'searchConversationBm25'
   | 'searchConversationVector'
   | 'filterLiveConversationSessions'
-  | 'upgradeConversationSearchIndex';
+  | 'upgradeConversationSearchIndex'
+  | 'indexConversationFile'
+  | 'pruneConversationSearchSessions'
+  | 'removeConversationSearchFile';
 
 type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial';
 type TranscriptParser = (sessionFile: string) => Promise<ParseResult>;
@@ -91,6 +100,10 @@ interface DashboardDbRequest {
   id: string;
   operation: DashboardDbOperation;
   payload: unknown;
+}
+
+interface DashboardDbControl {
+  control: 'shutdown';
 }
 
 interface DashboardDbAck {
@@ -128,7 +141,7 @@ async function runJob(
     case 'getCostsByIssueSnapshot':
       return getCostsByIssueSnapshot();
     case 'getConversationSearchStats':
-      return getConversationSearchStats(payload as { dbPath: string; model: string });
+      return getConversationSearchStatsJob(payload as ChunkSearchDbRef);
     case 'getConversationLedgerCosts':
       return [...getConversationLedgerCosts()];
     case 'getDiscoveredStats':
@@ -200,6 +213,12 @@ async function runJob(
       return filterLiveConversationSessionsJob(payload as Parameters<typeof filterLiveConversationSessionsJob>[0]);
     case 'upgradeConversationSearchIndex':
       return upgradeConversationSearchIndexJob(payload as Parameters<typeof upgradeConversationSearchIndexJob>[0]);
+    case 'indexConversationFile':
+      return indexConversationFileJob(payload as Parameters<typeof indexConversationFileJob>[0]);
+    case 'pruneConversationSearchSessions':
+      return pruneConversationSearchSessionsJob(payload as Parameters<typeof pruneConversationSearchSessionsJob>[0]);
+    case 'removeConversationSearchFile':
+      return removeConversationSearchFileJob(payload as Parameters<typeof removeConversationSearchFileJob>[0]);
   }
 }
 
@@ -228,6 +247,7 @@ async function execute(message: DashboardDbRequest): Promise<void> {
         estimatedCost: err instanceof CostThresholdError ? err.estimatedCost : undefined,
         threshold: err instanceof CostThresholdError ? err.threshold : undefined,
         sessionCount: err instanceof CostThresholdError ? err.sessionCount : undefined,
+        code: (err as NodeJS.ErrnoException | undefined)?.code,
       },
     });
   }
@@ -245,7 +265,17 @@ function drainQueue(): void {
   }
 }
 
-parentPort?.on('message', (message: DashboardDbRequest | DashboardDbAck) => {
+parentPort?.on('message', (message: DashboardDbRequest | DashboardDbAck | DashboardDbControl) => {
+  if ('control' in message) {
+    // PAN-6437: idle reap. Exit only when nothing is queued or running; the main
+    // thread terminates a worker that does not exit within 2 s.
+    if (message.control === 'shutdown' && activeJobs === 0 && queue.length === 0) {
+      try { closeChunkSearchHandles(); } catch { /* best effort */ }
+      try { closeOverdeckDatabase(); } catch { /* best effort */ }
+      process.exit(0);
+    }
+    return;
+  }
   if ('ack' in message) {
     const resolve = progressAcks.get(`${message.id}:${message.ack}`);
     progressAcks.delete(`${message.id}:${message.ack}`);

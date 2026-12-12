@@ -23,7 +23,7 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { openDatabase, type SqliteDatabase, type SqliteStatement } from './driver.js';
+import { applyConnectionPragmas, openDatabase, type SqliteDatabase, type SqliteStatement } from './driver.js';
 import { parentSessionIdFromPath, sessionIdFromPath } from '../conversation-search/transcript-paths.js';
 import type { ChunkOrigin } from '../conversation-search/chunker.js';
 import {
@@ -173,6 +173,8 @@ export interface EmbeddingsDbHandle {
 
   /** Remove the incremental-indexing cursor for a file (used when the file is deleted). */
   deleteCursor(filePath: string): void;
+  /** Run `fn` in one BEGIN IMMEDIATE transaction; a nested call joins the outer one. `fn` must not await. */
+  runInTransaction<T>(fn: () => T): T;
 
   /** Close the DB connection. */
   close(): void;
@@ -185,7 +187,7 @@ export interface OpenEmbeddingsDbOptions {
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 /** db_config keys for the resumable v3 index upgrade (PAN-5850). */
 export const UPGRADE_V3_CONFIG_KEYS = {
@@ -315,6 +317,7 @@ function migrateSchema(db: SqliteDatabase, dimensions: number): void {
   }
 
   if (version < 3) migrateToV3(db, dimensions);
+  if (version < 4) migrateToV4(db);
 
   db.prepare(`INSERT OR REPLACE INTO db_config(key, value) VALUES (?, ?)`).run('schema_version', String(SCHEMA_VERSION));
 }
@@ -360,6 +363,40 @@ function migrateToV3(db: SqliteDatabase, dimensions: number): void {
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+/**
+ * v3 → v4 (PAN-6437): trigger-maintained chunk counter, so getStats() never
+ * scans chunks. Runs under BEGIN IMMEDIATE and re-reads user_version under the
+ * lock, like migrateToV3, so concurrent openers migrate once.
+ */
+function migrateToV4(db: SqliteDatabase): void {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const lockedVersion = db.pragma('user_version', { simple: true }) as number;
+    if (lockedVersion < 4) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS chunks_meta (
+          id          INTEGER PRIMARY KEY CHECK (id = 1),
+          chunk_count INTEGER NOT NULL
+        );
+        INSERT OR REPLACE INTO chunks_meta(id, chunk_count) VALUES (1, (SELECT COUNT(*) FROM chunks));
+        DROP TRIGGER IF EXISTS chunks_meta_ai;
+        CREATE TRIGGER chunks_meta_ai AFTER INSERT ON chunks BEGIN
+          UPDATE chunks_meta SET chunk_count = chunk_count + 1 WHERE id = 1;
+        END;
+        DROP TRIGGER IF EXISTS chunks_meta_ad;
+        CREATE TRIGGER chunks_meta_ad AFTER DELETE ON chunks BEGIN
+          UPDATE chunks_meta SET chunk_count = chunk_count - 1 WHERE id = 1;
+        END;
+      `);
+      db.pragma('user_version = 4');
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    try { db.exec('ROLLBACK'); } catch { /* no active transaction */ }
     throw err;
   }
 }
@@ -529,6 +566,7 @@ export function openEmbeddingsDb(
     deleteSession: () => {},
     listFileCursors: () => [],
     deleteCursor: () => {},
+    runInTransaction: <T>(fn: () => T): T => fn(),
     close: () => {},
   });
 
@@ -555,9 +593,9 @@ export function openEmbeddingsDb(
   }
 
   try {
-    db.pragma('journal_mode = WAL');
-    db.pragma('synchronous = NORMAL');
-    db.pragma('foreign_keys = ON');
+    // PAN-6437: bounded native memory on the multi-GB embeddings DB; worker-lane
+    // page cache as in PAN-6436, mmap off so the file never inflates RSS.
+    applyConnectionPragmas(db, { cacheSizeKiB: 16_000, mmapSizeBytes: 0, foreignKeys: true });
 
     const existingDims = getConfigValue(db, 'dimensions');
     if (existingDims !== undefined && parseInt(existingDims, 10) !== dimensions) {
@@ -582,6 +620,27 @@ export function openEmbeddingsDb(
     const cursor = Number(getConfigValue(db, UPGRADE_V3_CONFIG_KEYS.bitCursor) ?? 0);
     if (cursor >= until) return { kind: 'bit-ready' };
     return { kind: 'bit-building', progressPercent: Math.floor((100 * cursor) / until) };
+  };
+
+  let txDepth = 0;
+  const runInTransaction = <T>(fn: () => T): T => {
+    if (txDepth > 0) return fn();
+    db.exec('BEGIN IMMEDIATE');
+    txDepth = 1;
+    let committed = false;
+    try {
+      const value = fn();
+      db.exec('COMMIT');
+      committed = true;
+      return value;
+    } catch (err) {
+      if (!committed) {
+        try { db.exec('ROLLBACK'); } catch { /* already rolled back */ }
+      }
+      throw err;
+    } finally {
+      txDepth = 0;
+    }
   };
 
   const searchFloat = (vector: Buffer, limit: number): ChunkSearchRow[] => {
@@ -704,11 +763,12 @@ export function openEmbeddingsDb(
     getStats(): EmbeddingsDbStats {
       // Aggregating indexed_at over the chunks table scans every row (~9s on a 3GB DB);
       // file_cursors.updated_at tracks the same recency and file_cursors is small (~0.4ms
-      // to scan), so read it from there instead.
-      const chunks = db.prepare(`SELECT count(*) AS chunkCount FROM chunks`).get() as { chunkCount: number };
+      // to scan), so read it from there instead. The chunk count comes from the
+      // trigger-maintained v4 counter, never a COUNT(*) scan (PAN-6437).
+      const meta = db.prepare('SELECT chunk_count AS chunkCount FROM chunks_meta WHERE id = 1').get() as { chunkCount: number } | undefined;
       const cursors = db.prepare(`SELECT count(*) AS indexedFileCount, max(updated_at) AS lastIndexedAt FROM file_cursors WHERE byte_offset > 0`).get() as { indexedFileCount: number; lastIndexedAt: string | null };
       return {
-        chunkCount: chunks.chunkCount,
+        chunkCount: meta?.chunkCount ?? 0,
         indexedFileCount: cursors.indexedFileCount,
         lastIndexedAt: cursors.lastIndexedAt,
       };
@@ -739,10 +799,12 @@ export function openEmbeddingsDb(
     },
 
     deleteSession(sessionId: string): void {
-      stmts.bit?.deleteBitBySession.run(sessionId);
-      stmts.bit?.deleteInt8BySession.run(sessionId);
-      stmts.deleteEmbeddingsBySession.run(sessionId);
-      stmts.deleteChunksBySession.run(sessionId);
+      runInTransaction(() => {
+        stmts.bit?.deleteBitBySession.run(sessionId);
+        stmts.bit?.deleteInt8BySession.run(sessionId);
+        stmts.deleteEmbeddingsBySession.run(sessionId);
+        stmts.deleteChunksBySession.run(sessionId);
+      });
     },
 
     listFileCursors(): string[] {
@@ -753,6 +815,8 @@ export function openEmbeddingsDb(
     deleteCursor(filePath: string): void {
       stmts.deleteCursor.run(filePath);
     },
+
+    runInTransaction,
 
     close(): void {
       db.close();

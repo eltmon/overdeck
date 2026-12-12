@@ -63,10 +63,14 @@ export type DashboardDbOperation =
   | 'searchConversationBm25'
   | 'searchConversationVector'
   | 'filterLiveConversationSessions'
-  | 'upgradeConversationSearchIndex';
+  | 'upgradeConversationSearchIndex'
+  | 'indexConversationFile'
+  | 'pruneConversationSearchSessions'
+  | 'removeConversationSearchFile';
 
 type ProgressHandler = (progress: unknown) => void | Promise<void>;
-export type WorkerLane = 'read' | 'long' | 'semantic' | 'parse' | 'poll' | 'conversation-text' | 'conversation-vector';
+export type WorkerLane =
+  | 'read' | 'long' | 'semantic' | 'parse' | 'poll' | 'conversation-text' | 'conversation-vector' | 'conversation-index';
 
 type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial';
 type TranscriptParser = (sessionFile: string) => Promise<ParseResult>;
@@ -115,10 +119,15 @@ interface WorkerResponse {
     estimatedCost?: number;
     threshold?: number;
     sessionCount?: number;
+    code?: string;
   };
 }
 
 const MAX_PENDING_JOBS = 32;
+/** PAN-6437: a lane's worker exits after this long with nothing outstanding. */
+export const IDLE_WORKER_TTL_MS = 5 * 60_000;
+/** A retired worker that has not exited this long after the shutdown message is terminated. */
+const SHUTDOWN_GRACE_MS = 2_000;
 const SEMANTIC_SEARCH_TIMEOUT_MS = Number.parseInt(process.env['OVERDECK_SEMANTIC_SEARCH_TIMEOUT_MS'] ?? '15000', 10);
 const COALESCED_OPERATIONS = new Set<DashboardDbOperation>([
   'getAgentCostStats',
@@ -141,6 +150,7 @@ const workers: Record<WorkerLane, Worker | null> = {
   poll: null,
   'conversation-text': null,
   'conversation-vector': null,
+  'conversation-index': null,
 };
 const pending = new Map<string, PendingJob>();
 const sharedJobs = new Map<string, SharedJob>();
@@ -155,11 +165,18 @@ let latestSemanticJobId: string | null = null;
  * caller aborted. The worker is never terminated to cancel (node:sqlite cannot
  * interrupt a running query, and a replacement would reopen the DB).
  */
-const SERIAL_LANES: ReadonlySet<WorkerLane> = new Set<WorkerLane>(['conversation-text', 'conversation-vector']);
+const SERIAL_LANES: ReadonlySet<WorkerLane> = new Set<WorkerLane>(['conversation-text', 'conversation-vector', 'conversation-index']);
 /** lane → id of the job posted to that lane's worker and not yet answered. */
 const laneInFlight = new Map<WorkerLane, string>();
 const laneWaiters = new Map<WorkerLane, Array<{ id: string; post: () => void }>>();
 let forceWorkerPath = false;
+/**
+ * PAN-6437 idle reap. lane → jobs posted to the lane's current worker and not
+ * yet answered. Unlike `pending`, it still counts a job whose caller aborted,
+ * because the worker is still running it.
+ */
+const outstanding = new Map<WorkerLane, number>();
+const idleTimers = new Map<WorkerLane, ReturnType<typeof setTimeout>>();
 
 export function formatSlowJobLine(input: {
   op: DashboardDbOperation;
@@ -197,8 +214,47 @@ async function terminateWorkers(): Promise<void> {
     workers[lane] = null;
     laneInFlight.delete(lane);
     laneWaiters.delete(lane);
+    clearIdleReap(lane);
     if (worker) await worker.terminate();
   }
+  outstanding.clear();
+}
+
+function clearIdleReap(lane: WorkerLane): void {
+  const timer = idleTimers.get(lane);
+  if (timer) clearTimeout(timer);
+  idleTimers.delete(lane);
+}
+
+function laneIsIdle(lane: WorkerLane): boolean {
+  return workers[lane] !== null && (outstanding.get(lane) ?? 0) === 0 && !laneWaiters.get(lane)?.length;
+}
+
+/** Arm the lane's idle timer once its worker has nothing outstanding and no waiters. */
+function scheduleIdleReap(lane: WorkerLane): void {
+  if (!laneIsIdle(lane)) return;
+  clearIdleReap(lane);
+  const timer = setTimeout(() => reapIdleWorker(lane), IDLE_WORKER_TTL_MS);
+  timer.unref?.();
+  idleTimers.set(lane, timer);
+}
+
+/**
+ * Retire the lane's worker: ask it to close its DB handles and exit, and
+ * terminate it if it has not exited after SHUTDOWN_GRACE_MS. The next job on
+ * the lane spawns a new worker.
+ */
+function reapIdleWorker(lane: WorkerLane): void {
+  idleTimers.delete(lane);
+  if (!laneIsIdle(lane)) return;
+  const worker = workers[lane]!;
+  workers[lane] = null;
+  outstanding.delete(lane);
+  laneInFlight.delete(lane);
+  worker.postMessage({ control: 'shutdown' });
+  const kill = setTimeout(() => { void worker.terminate(); }, SHUTDOWN_GRACE_MS);
+  kill.unref?.();
+  worker.once('exit', () => clearTimeout(kill));
 }
 
 export const __testInternals = {
@@ -233,6 +289,7 @@ function failPendingForLane(lane: WorkerLane, err: Error): void {
   }
   laneInFlight.delete(lane);
   laneWaiters.delete(lane);
+  clearIdleReap(lane);
   if (lane === 'semantic') latestSemanticJobId = null;
 }
 
@@ -262,6 +319,11 @@ export function workerLane(operation: DashboardDbOperation): WorkerLane {
   // started, so it gets its own lane and never delays the next query's BM25.
   if (operation === 'searchConversationVector') return 'conversation-vector';
   if (operation === 'searchConversationBm25' || operation === 'filterLiveConversationSessions') return 'conversation-text';
+  // PAN-6437: the conversation-search watcher's embeddings writes. An index job
+  // waits on embedding API calls, so it gets its own serial lane, off `long`.
+  if (operation === 'indexConversationFile' || operation === 'pruneConversationSearchSessions' || operation === 'removeConversationSearchFile') {
+    return 'conversation-index';
+  }
   return COALESCED_OPERATIONS.has(operation) ? 'long' : 'read';
 }
 
@@ -286,13 +348,20 @@ function getWorker(lane: WorkerLane): Worker {
 
   const worker = spawnModuleWorker(workerScriptUrl());
   workers[lane] = worker;
+  outstanding.set(lane, 0);
 
   worker.on('message', (message: WorkerResponse) => {
-    // A serial lane frees up when the worker answers, even for a job whose
-    // caller aborted (and is therefore no longer pending).
-    if (message.progress === undefined && laneInFlight.get(lane) === message.id) {
-      laneInFlight.delete(lane);
-      postNextWaiter(lane);
+    // A retired or replaced worker's answers never touch the lane's current
+    // bookkeeping (PAN-6437).
+    if (message.progress === undefined && workers[lane] === worker) {
+      outstanding.set(lane, Math.max(0, (outstanding.get(lane) ?? 0) - 1));
+      // A serial lane frees up when the worker answers, even for a job whose
+      // caller aborted (and is therefore no longer pending).
+      if (laneInFlight.get(lane) === message.id) {
+        laneInFlight.delete(lane);
+        postNextWaiter(lane);
+      }
+      scheduleIdleReap(lane);
     }
     const job = pending.get(message.id);
     if (!job) return;
@@ -337,17 +406,24 @@ function getWorker(lane: WorkerLane): Worker {
       : new Error(message.error?.message ?? 'Dashboard database worker failed');
     err.name = message.error?.name ?? 'DashboardDatabaseWorkerError';
     err.stack = message.error?.stack;
+    if (message.error?.code) (err as NodeJS.ErrnoException).code = message.error.code;
     job.progressChain.then(() => job.reject(err), job.reject);
   });
 
+  // A retired worker (idle-reaped, or replaced after a semantic cancel or
+  // timeout) must never fail the jobs of the lane's current worker (PAN-6437).
   worker.on('error', (err) => {
+    if (workers[lane] !== worker) return;
     failPendingForLane(lane, err);
-    if (workers[lane] === worker) workers[lane] = null;
+    workers[lane] = null;
+    clearIdleReap(lane);
   });
 
   worker.on('exit', (code) => {
+    if (workers[lane] !== worker) return;
     if (code !== 0) failPendingForLane(lane, new Error(`Dashboard database ${lane} worker exited with code ${code}`));
-    if (workers[lane] === worker) workers[lane] = null;
+    workers[lane] = null;
+    clearIdleReap(lane);
   });
 
   return worker;
@@ -437,6 +513,18 @@ async function executeInline(
     case 'upgradeConversationSearchIndex': {
       const { upgradeConversationSearchIndexJob } = await import('../../../lib/conversation-search/chunk-search-jobs.js');
       return upgradeConversationSearchIndexJob(payload as Parameters<typeof upgradeConversationSearchIndexJob>[0]);
+    }
+    case 'indexConversationFile': {
+      const { indexConversationFileJob } = await import('../../../lib/conversation-search/chunk-search-jobs.js');
+      return indexConversationFileJob(payload as Parameters<typeof indexConversationFileJob>[0]);
+    }
+    case 'pruneConversationSearchSessions': {
+      const { pruneConversationSearchSessionsJob } = await import('../../../lib/conversation-search/chunk-search-jobs.js');
+      return pruneConversationSearchSessionsJob(payload as Parameters<typeof pruneConversationSearchSessionsJob>[0]);
+    }
+    case 'removeConversationSearchFile': {
+      const { removeConversationSearchFileJob } = await import('../../../lib/conversation-search/chunk-search-jobs.js');
+      return removeConversationSearchFileJob(payload as Parameters<typeof removeConversationSearchFileJob>[0]);
     }
   }
 }
@@ -583,7 +671,9 @@ export function runDashboardDbJob<T>(
     });
     const post = () => {
       if (SERIAL_LANES.has(lane)) laneInFlight.set(lane, id);
+      clearIdleReap(lane);
       getWorker(lane).postMessage({ id, operation, payload });
+      outstanding.set(lane, (outstanding.get(lane) ?? 0) + 1);
     };
     if (SERIAL_LANES.has(lane) && laneInFlight.has(lane)) {
       const waiters = laneWaiters.get(lane) ?? [];

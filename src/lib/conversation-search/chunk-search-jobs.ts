@@ -6,7 +6,11 @@
  * bit + int8 once the bit table is built, PAN-5850; the float scan when the
  * dimensions are not a multiple of 8), and the live-transcript filter never
  * block the dashboard main thread. The index-upgrade job (PAN-5850) runs on
- * the `long` lane, one bounded batch per job.
+ * the `long` lane, one bounded batch per job. The search-status stats job runs
+ * on the `poll` lane from the same cached handle, so the 60 s status poll never
+ * reopens the DB (PAN-6437). The dashboard watcher's index, prune and remove
+ * jobs run on the serial `conversation-index` lane through the same handle and
+ * one cached embedding provider (PAN-6437).
  * Vitest runs the same functions inline.
  *
  * Each worker thread keeps one read handle to `embeddings.db`, keyed by
@@ -16,6 +20,8 @@
  */
 import { stat } from 'node:fs/promises';
 
+import type { NormalizedConversationSearchConfig } from '../config-yaml.js';
+
 import {
   dimensionsForModel,
   openEmbeddingsDb,
@@ -24,6 +30,8 @@ import {
   type EmbeddingsDbHandle,
 } from '../overdeck/conversations-search.js';
 import { sessionIdFromPath } from './transcript-paths.js';
+import { createConversationEmbeddingProvider, type ConversationEmbeddingProvider } from './embedding-provider.js';
+import { indexConversationFile, pruneStaleIndexedSessions, type ConversationIndexResult } from './indexer.js';
 
 export interface ChunkSearchDbRef {
   dbPath: string;
@@ -35,6 +43,7 @@ export type ChunkSearchJobResult<T> =
   | { available: false; reason: string };
 
 let cached: { key: string; db: EmbeddingsDbHandle } | null = null;
+let cachedProvider: { key: string; provider: ConversationEmbeddingProvider } | null = null;
 
 /** The cached handle for `ref`, opening it on first use or on a key change. */
 function openCached(ref: ChunkSearchDbRef): EmbeddingsDbHandle | { reason: string } {
@@ -62,6 +71,15 @@ export function searchConversationBm25Job(
   const db = openCached(input);
   if (unavailable(db)) return { available: false, reason: db.reason };
   return { available: true, value: db.searchBm25(input.matchQuery, input.limit, input.order) };
+}
+
+/** Search-index counters for the status poll, from the cached handle (PAN-6437; no reopen per poll). */
+export function getConversationSearchStatsJob(input: ChunkSearchDbRef) {
+  const db = openCached(input);
+  if (unavailable(db)) {
+    return { available: false as const, unavailableReason: db.reason, chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null };
+  }
+  return { available: true as const, unavailableReason: undefined, ...db.getStats() };
 }
 
 /** The vector leg and the prompt vector leg from one job, or the bit backfill's progress (PAN-5850). */
@@ -155,8 +173,58 @@ export async function filterLiveConversationSessionsJob(
   return { available: true, value: uniqueIds.filter((_, index) => live[index]) };
 }
 
-/** Close and forget the cached `embeddings.db` handle. */
+/** The cached embedding provider for `config`; a disabled provider is never cached. */
+function providerFor(config: NormalizedConversationSearchConfig): ConversationEmbeddingProvider {
+  const key = JSON.stringify([config.provider, config.model, config.apiKeyRef ?? null]);
+  if (cachedProvider?.key === key) return cachedProvider.provider;
+  const provider = createConversationEmbeddingProvider({ config });
+  cachedProvider = provider.enabled ? { key, provider } : null;
+  return provider;
+}
+
+export interface ConversationIndexFileJobInput {
+  filePath: string;
+  config: NormalizedConversationSearchConfig;
+  modifiedSince?: number;
+}
+
+/** Index one transcript through the cached handle and provider (the watcher's per-file job, PAN-6437). */
+export async function indexConversationFileJob(input: ConversationIndexFileJobInput): Promise<ConversationIndexResult> {
+  const db = openCached({ dbPath: input.config.dbPath, model: input.config.model });
+  if (unavailable(db)) {
+    return { filesScanned: 1, filesIndexed: 0, chunksIndexed: 0, chunksSkipped: 0, sessionsPruned: 0, errors: [], disabled: true, unavailableReason: db.reason };
+  }
+  return indexConversationFile({
+    filePath: input.filePath,
+    config: input.config,
+    modifiedSince: input.modifiedSince,
+    db,
+    provider: providerFor(input.config),
+  });
+}
+
+/** Drop index rows whose transcript is gone; the value is the pruned session count. */
+export async function pruneConversationSearchSessionsJob(
+  input: ChunkSearchDbRef & { files: string[] },
+): Promise<ChunkSearchJobResult<number>> {
+  const db = openCached(input);
+  if (unavailable(db)) return { available: false, reason: db.reason };
+  return { available: true, value: await pruneStaleIndexedSessions(db, input.files) };
+}
+
+/** Forget one deleted transcript: its cursor and its session's chunks, in one transaction. */
+export function removeConversationSearchFileJob(input: { filePath: string; config: NormalizedConversationSearchConfig }): void {
+  const db = openCached({ dbPath: input.config.dbPath, model: input.config.model });
+  if (unavailable(db)) return;
+  db.runInTransaction(() => {
+    db.deleteCursor(input.filePath);
+    db.deleteSession(sessionIdFromPath(input.filePath));
+  });
+}
+
+/** Close and forget the cached `embeddings.db` handle and embedding provider. */
 export function closeChunkSearchHandles(): void {
   cached?.db.close();
   cached = null;
+  cachedProvider = null;
 }
