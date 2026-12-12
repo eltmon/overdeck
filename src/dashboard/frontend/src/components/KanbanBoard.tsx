@@ -27,13 +27,13 @@ import {
   SyncPromptDialog,
   UndoToast,
 } from './KanbanBoard/dialogs';
-import { DragOverlayCard, ListIssueRow } from './KanbanBoard/cards';
+import { DragOverlayCard } from './KanbanBoard/cards';
 import { ColumnContent } from './KanbanBoard/columns';
 import { CanceledListView } from './KanbanBoard/CanceledListView';
 import { buildBoardColumns } from './KanbanBoard/planColumns';
 import { NeedsYouStrip } from './KanbanBoard/NeedsYouStrip';
 import { useDragDrop } from './KanbanBoard/hooks/useDragDrop';
-import { KanbanFilterBar } from './KanbanBoard/views';
+import { KanbanFilterBar, VirtualizedIssueList } from './KanbanBoard/views';
 import {
   COLUMN_COLORS,
   applyDerivedStateToIssue,
@@ -703,80 +703,44 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
         onClearProjects={() => setSelectedProjects(new Set())}
       />
 
-      {/* All Issues - List View (grouped by labels) */}
-      {cycleFilter === 'all' ? (
-        <div className="space-y-6 overflow-y-auto pb-4">
-          {Object.entries(groupedByLabels).map(([label, labelIssues]) => (
-            <div key={label} className="bg-card rounded-lg">
-              <div className="px-4 py-3 border-b border-border">
+      {/* All Issues - List View (grouped by labels); PAN-6446: virtualized */}
+      {cycleFilter === 'all' || cycleFilter === 'backlog' ? (
+        <VirtualizedIssueList
+          groups={cycleFilter === 'all'
+            ? Object.entries(groupedByLabels).map(([label, labelIssues]) => ({
+              key: label,
+              issues: labelIssues,
+              header: (
                 <div className="flex items-center gap-2">
                   <Tag className="w-4 h-4 text-primary" />
                   <h3 className="font-semibold text-foreground">{label}</h3>
                   <span className="text-sm text-muted-foreground">({labelIssues.length})</span>
                 </div>
-              </div>
-              <div className="divide-y divide-divider">
-                {labelIssues.map((issue) => (
-                  <ListIssueRow
-                    key={issue.id}
-                    issue={issue}
-                    issueWorkAgentsById={issueWorkAgentsById}
-                    agents={agents}
-                    specialists={specialists}
-                    issueCosts={issueCosts}
-                    costsLoading={costsLoading}
-                    selectedIssue={selectedIssue}
-                    onSelectIssue={onSelectIssue}
-                    onPlan={openPlanDialog}
-                    isBulkSelected={bulkSelection.isSelected(issue.identifier)}
-                    onBulkToggle={() => bulkSelection.toggle(issue.identifier)}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : cycleFilter === 'backlog' ? (
-        /* Backlog - List View (grouped by project) */
-        <div className="space-y-6 overflow-y-auto pb-4">
-          {groupedByProject.map((group) => (
-            <div key={group.name} className="bg-card rounded-lg">
-              <div className="px-4 py-3 border-b border-border">
+              ),
+            }))
+            : groupedByProject.map((group) => ({
+              key: group.name,
+              issues: group.issues,
+              header: (
                 <div className="flex items-center gap-2">
-                  <span
-                    className="w-3 h-3 rounded-full shrink-0"
-                    style={{ backgroundColor: group.color || '#6b7280' }}
-                  />
+                  <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: group.color || '#6b7280' }} />
                   <h3 className="font-semibold text-foreground">{group.name}</h3>
                   <span className="text-sm text-muted-foreground">({group.issues.length})</span>
                 </div>
-              </div>
-              <div className="divide-y divide-divider">
-                {group.issues.map((issue) => (
-                  <ListIssueRow
-                    key={issue.id}
-                    issue={issue}
-                    issueWorkAgentsById={issueWorkAgentsById}
-                    agents={agents}
-                    specialists={specialists}
-                    issueCosts={issueCosts}
-                    costsLoading={costsLoading}
-                    selectedIssue={selectedIssue}
-                    onSelectIssue={onSelectIssue}
-                    onPlan={openPlanDialog}
-                    isBulkSelected={bulkSelection.isSelected(issue.identifier)}
-                    onBulkToggle={() => bulkSelection.toggle(issue.identifier)}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
-          {groupedByProject.length === 0 && (
-            <div className="text-center py-12 text-muted-foreground">
-              No backlog items
-            </div>
-          )}
-        </div>
+              ),
+            }))}
+          emptyMessage={cycleFilter === 'backlog' ? 'No backlog items' : undefined}
+          issueWorkAgentsById={issueWorkAgentsById}
+          agents={agents}
+          specialists={specialists}
+          issueCosts={issueCosts}
+          costsLoading={costsLoading}
+          selectedIssue={selectedIssue}
+          onSelectIssue={onSelectIssue}
+          onPlan={openPlanDialog}
+          isBulkSelected={bulkSelection.isSelected}
+          onBulkToggle={bulkSelection.toggle}
+        />
       ) : cycleFilter === 'canceled' ? (
         <CanceledListView
           groups={groupedByCanceledType}
