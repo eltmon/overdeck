@@ -1,11 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T00:16:38Z · model: claude-opus-5-5 · open: 806_
+_Last sequenced: 2026-12-12T00:47:38Z · model: claude-opus-5-5 · open: 806_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
+| 1 | PAN-6434 | M | medium | ok |  |  | Antigravity harness gains a Google sign-in auth mode so agents bill to the Google AI plan quota, not the per-token API key. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -193,7 +194,6 @@ _Last sequenced: 2026-12-12T00:16:38Z · model: claude-opus-5-5 · open: 806_
 | 90 | PAN-5263 | M | high | ok |  |  | Pipeline membership sees zero open overdeck issues: the App token lacks issues permission and the gh fallback never runs. |
 | 91 | PAN-5909 | XS | high | ok |  |  | Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked. |
 | 91 | PAN-6102 | S | high | ok |  |  | Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests. |
-| 92 | PAN-6401 | S | medium | ok |  |  | ModelPicker followProviderDefault reverts a harness-labeled model row (Antigravity) to the provider default harness (Pi). |
 | 93 | PAN-3043 | S | critical | needs-refinement |  |  | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
 | 94 | PAN-1824 | S | high | ok |  |  | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
 | 95 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
@@ -818,6 +818,10 @@ _Last sequenced: 2026-12-12T00:16:38Z · model: claude-opus-5-5 · open: 806_
 
 New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.
 
+### PAN-6434 (rank 1)
+
+New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a well-specified harness auth feature with verified agy behavior, a stated ToS boundary and one storage checkpoint with a fallback.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1130,10 +1134,6 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
 
-### PAN-5969 (rank 19)
-
-New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1141,7 +1141,7 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T00:16:38Z",
+  "generatedAt": "2026-12-12T00:47:38Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 806,
@@ -1156,6 +1156,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names.",
       "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6434",
+      "rank": 1,
+      "size": "M",
+      "importance": "medium",
+      "score": 55,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Antigravity harness gains a Google sign-in auth mode so agents bill to the Google AI plan quota, not the per-token API key.",
+      "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a well-specified harness auth feature with verified agy behavior, a stated ToS boundary and one storage checkpoint with a fallback.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3596,19 +3609,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests.",
       "rationale": "PAN-6055 merged (#6096), so this substrate fix is unblocked; lifted from 180 to 91 beside other small unblocked high-importance fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6401",
-      "rank": 92,
-      "size": "S",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "ModelPicker followProviderDefault reverts a harness-labeled model row (Antigravity) to the provider default harness (Pi).",
-      "rationale": "New small bug with the cause and fix already identified; it silently launches conversations on the wrong harness, so it ranks above routine features.",
       "gate": "auto",
       "planning": "auto"
     },
