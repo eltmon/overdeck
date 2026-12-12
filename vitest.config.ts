@@ -21,6 +21,8 @@ export default defineConfig({
   cacheDir: '.cache/vitest',
   resolve: {
     alias: {
+      // PAN-6443: the specific subpath must come before the bare package alias.
+      '@overdeck/contracts/telemetry-cli-verbs': path.resolve(__dirname, 'packages/contracts/src/telemetry-cli-verbs.ts'),
       '@overdeck/contracts': path.resolve(__dirname, 'packages/contracts/src/index.ts'),
     },
   },

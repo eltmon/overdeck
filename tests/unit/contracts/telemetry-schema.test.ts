@@ -9,6 +9,11 @@ import {
   type TelemetryEventName,
   type TelemetryEventProperties,
 } from '../../../packages/contracts/src/telemetry.js';
+import { TELEMETRY_CLI_VERBS as BARREL_TELEMETRY_CLI_VERBS } from '@overdeck/contracts';
+import {
+  TELEMETRY_CLI_VERBS,
+  TELEMETRY_DURATION_BUCKETS,
+} from '@overdeck/contracts/telemetry-cli-verbs';
 
 type Values<T> = T extends unknown ? T[keyof T] : never;
 type EventPropertyValues = Values<TelemetryEventProperties[keyof TelemetryEventProperties]>;
@@ -81,6 +86,11 @@ describe('telemetry event schema', () => {
     const channelRoutes: readonly string[] = TELEMETRY_PROPERTY_DOMAINS.channel_route;
     for (const kind of ROUTE_KINDS) expect(channelRoutes).toContain(kind);
     expect(channelRoutes).toContain('stored');
+  });
+
+  it('serves the CLI verbs and duration buckets from the Effect-free subpath unchanged (PAN-6443)', () => {
+    expect(TELEMETRY_CLI_VERBS).toEqual(BARREL_TELEMETRY_CLI_VERBS);
+    expect(TELEMETRY_DURATION_BUCKETS).toEqual(TELEMETRY_PROPERTY_DOMAINS.duration_bucket);
   });
 
   it('restricts install_kind to the four recognized install kinds', () => {

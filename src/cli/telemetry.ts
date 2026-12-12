@@ -2,7 +2,7 @@ import {
   TELEMETRY_CLI_VERBS,
   type TelemetryCliVerb,
   type TelemetryDurationBucket,
-} from '@overdeck/contracts';
+} from '@overdeck/contracts/telemetry-cli-verbs';
 import {
   AnalyticsService,
   getAnalyticsService,
