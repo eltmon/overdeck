@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6443",
   "created": "2026-12-12T08:53:28.016Z",
-  "updated": "2026-12-12T09:20:32.576Z",
+  "updated": "2026-12-12T09:20:45.101Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -158,6 +158,11 @@
     "root-help-demand-and-stub-registration.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T09:20:32.576Z"
+    },
+    "cli-preflight-version-and-forward": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T09:20:45.101Z"
     }
   }
 }
