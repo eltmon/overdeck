@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T00:56:39Z · model: claude-opus-5-5 · open: 807_
+_Last sequenced: 2026-12-12T02:00:12Z · model: claude-opus-5-5 · open: 818_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -76,7 +76,10 @@ _Last sequenced: 2026-12-12T00:56:39Z · model: claude-opus-5-5 · open: 807_
 | 16 | PAN-6283 | M | high | ok |  |  | MCP OAuth approval card binds nothing about the requester; one click gives a LAN caller an operate token. Require code entry. |
 | 16 | PAN-6284 | S | high | ok |  |  | Isolated agent can commit .claude/settings.json into a forwarded --cwd subdir; deny **/.claude writes, no pre-trust of subdirs. |
 | 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
+| 16 | PAN-6441 | L | high | ok |  |  | Deacon reap patrol takes 141 s against a 60 s interval; batch liveAgentInventory, share tick snapshots, fix the tmux guard. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
+| 17 | PAN-6436 | L | high | ok |  |  | Cost ledger query stalls the poll lane up to 15 s every 15 s; add a trigger-kept rollup, missing indexes, PRAGMAs, off-thread work. |
+| 17 | PAN-6439 | XL | high | ok |  |  | Read-model snapshots re-merge on hot paths and issue deltas reach ~1.5 MB; key deltas by identifier, validate once, add backpressure. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
 | 18 | PAN-5913 | S | high | needs-refinement |  |  | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
@@ -85,6 +88,8 @@ _Last sequenced: 2026-12-12T00:56:39Z · model: claude-opus-5-5 · open: 807_
 | 18 | PAN-6243 | L | high | ok |  |  | S-B of shared MCP address: gateway in the MCP relay (TLS, OAuth server, forwarding over the machine tunnel, no body logs). |
 | 18 | PAN-6244 | M | high | ok |  | PAN-6237 | S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool. |
 | 18 | PAN-6423 | S | high | ok |  |  | pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only. |
+| 18 | PAN-6438 | M | high | ok |  |  | Resources snapshot runs every 3 s with no viewers, spawning gh/glab and 15-50 du walks a minute; gate on viewers and cache. |
+| 18 | PAN-6440 | L | high | ok |  |  | GET /api/issues does ~4,000 sync syscalls and agents list reads every state.json; cache config, go async, dedupe pollers. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
@@ -95,6 +100,7 @@ _Last sequenced: 2026-12-12T00:56:39Z · model: claude-opus-5-5 · open: 807_
 | 19 | PAN-6116 | S | high | ok |  |  | Incremental tsc (per-worktree tsbuildinfo) for local typecheck lanes; reruns drop from ~128 s and free host CPU for agents. |
 | 19 | PAN-6128 | M | high | ok |  |  | History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets. |
 | 19 | PAN-6185 | M | high | ok |  |  | Changes path spawns ~580 git processes a minute; cache diff-tree by git common dir and batch, target under 30 a minute. |
+| 19 | PAN-6442 | L | high | ok |  |  | Cost reconcilers re-read whole transcripts every 60 s and forge reads spawn 40-120 gh/glab a minute; add byte cursors, direct HTTP. |
 | 20 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
 | 20 | PAN-5970 | M | high | ok |  |  | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
 | 20 | PAN-6016 | S | high | ok |  |  | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
@@ -106,6 +112,7 @@ _Last sequenced: 2026-12-12T00:56:39Z · model: claude-opus-5-5 · open: 807_
 | 20 | PAN-6287 | XS | high | ok |  |  | Memory hook routes take project/workspace/issue from the body, letting an agent read or write another workspace's memory. |
 | 20 | PAN-6332 | S | high | ok |  |  | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
 | 20 | PAN-6334 | S | high | ok |  |  | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
+| 20 | PAN-6437 | M | high | ok |  |  | Dashboard RSS hits 2.28 GB in 11 min; embeddings stats take 1.5 s a minute and indexing is untransacted on the main thread. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 24 | PAN-6093 | S | high | needs-refinement |  |  | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
@@ -113,6 +120,7 @@ _Last sequenced: 2026-12-12T00:56:39Z · model: claude-opus-5-5 · open: 807_
 | 24 | PAN-6205 | S | high | ok |  |  | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
+| 24 | PAN-6443 | M | high | ok |  |  | pan --version takes 1.8 s and --help 6.8 s; lazy-load telemetry and command groups. Superset of PAN-4208's startup follow-up. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 26 | PAN-6340 | S | medium | ok |  |  | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
@@ -183,6 +191,7 @@ _Last sequenced: 2026-12-12T00:56:39Z · model: claude-opus-5-5 · open: 807_
 | 82 | PAN-5997 | M | medium | ok |  |  | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
 | 82 | PAN-6159 | M | medium | ok |  |  | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
 | 82 | PAN-6213 | M | medium | ok |  |  | Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals. |
+| 82 | PAN-6446 | L | medium | ok |  |  | A global 60 s refetchInterval makes every query poll forever; idle tabs run 20+ pollers. Default it off, fix N+1s, virtualize lists. |
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
@@ -202,6 +211,8 @@ _Last sequenced: 2026-12-12T00:56:39Z · model: claude-opus-5-5 · open: 807_
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
+| 97 | PAN-6444 | M | medium | ok |  |  | Initial page load fetches 12.26 MB, half of index.js is Monaco; lazy-load routes, overlays and Excalidraw CSS, add vendor chunks. |
+| 97 | PAN-6445 | M | medium | ok |  |  | <App /> re-renders every 5 s from a health poll, streaming chat bypasses the Shiki cache, XTerminal resets state per chunk. |
 | 98 | PAN-6293 | XS | medium | ok |  |  | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
 | 98 | PAN-6384 | XS | medium | ok |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
@@ -1099,9 +1110,21 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 
 New follow-up from #6314: the confirmation step is already live, and if Android blocks the gestureless external-scheme hand-off then native app sign-in is broken today, so it ranks with the top security follow-ups despite being a one-off verification.
 
+### PAN-6441 (rank 16)
+
+New substrate-improvement issue ranked at the top of the performance band: an overrunning Deacon patrol (141 s per 60 s tick, ~2,200 forks a minute) directly delays reaping and pipeline supervision, and the body gives measured causes and checkable acceptance criteria. The linked PRD draft is not on main yet, so planning must author it.
+
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
+
+### PAN-6436 (rank 17)
+
+New substrate-improvement issue: measured 3-15 s SQLite stalls on the dashboard poll lane slow every cost and agent snapshot, and the fixes (rollup table, indexes, PRAGMAs, worker-lane reclassify) are concrete and testable. The linked PRD draft is not on main yet, so planning must author it.
+
+### PAN-6439 (rank 17)
+
+New substrate-improvement issue on the central event bus: positional issue deltas and repeated getSnapshot() merges load every WebSocket client, and 690 dropped pipeline.journal events per 20k log lines hide real events. Large scope, but each acceptance item is mechanical. The linked PRD draft is not on main yet, so planning must author it.
 
 ### PAN-5381 (rank 18)
 
@@ -1123,18 +1146,6 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
 
 PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice is unblocked; rank held at 18 behind the critical substrate bugs.
 
-### PAN-6243 (rank 18)
-
-PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside PAN-6242; rank held at 18 behind the critical substrate bugs.
-
-### PAN-6244 (rank 18)
-
-PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PAN-6237 (tool titles and hints), so rank stays at 18.
-
-### PAN-6423 (rank 18)
-
-New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1142,10 +1153,10 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T00:56:39Z",
+  "generatedAt": "2026-12-12T02:00:12Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 807,
+  "openCount": 818,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -2071,6 +2082,19 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6441",
+      "rank": 16,
+      "size": "L",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Deacon reap patrol takes 141 s against a 60 s interval; batch liveAgentInventory, share tick snapshots, fix the tmux guard.",
+      "rationale": "New substrate-improvement issue ranked at the top of the performance band: an overrunning Deacon patrol (141 s per 60 s tick, ~2,200 forks a minute) directly delays reaping and pipeline supervision, and the body gives measured causes and checkable acceptance criteria. The linked PRD draft is not on main yet, so planning must author it.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5833",
       "rank": 17,
       "size": "M",
@@ -2080,6 +2104,32 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "dependsOn": [],
       "why": "18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite.",
       "rationale": "New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6436",
+      "rank": 17,
+      "size": "L",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Cost ledger query stalls the poll lane up to 15 s every 15 s; add a trigger-kept rollup, missing indexes, PRAGMAs, off-thread work.",
+      "rationale": "New substrate-improvement issue: measured 3-15 s SQLite stalls on the dashboard poll lane slow every cost and agent snapshot, and the fixes (rollup table, indexes, PRAGMAs, worker-lane reclassify) are concrete and testable. The linked PRD draft is not on main yet, so planning must author it.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6439",
+      "rank": 17,
+      "size": "XL",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Read-model snapshots re-merge on hot paths and issue deltas reach ~1.5 MB; key deltas by identifier, validate once, add backpressure.",
+      "rationale": "New substrate-improvement issue on the central event bus: positional issue deltas and repeated getSnapshot() merges load every WebSocket client, and 690 dropped pipeline.journal events per 20k log lines hide real events. Large scope, but each acceptance item is mechanical. The linked PRD draft is not on main yet, so planning must author it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2186,6 +2236,32 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "dependsOn": [],
       "why": "pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only.",
       "rationale": "New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6438",
+      "rank": 18,
+      "size": "M",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Resources snapshot runs every 3 s with no viewers, spawning gh/glab and 15-50 du walks a minute; gate on viewers and cache.",
+      "rationale": "New substrate-improvement issue: a viewer-less 3 s poller spawning forge CLIs and du walks wastes CPU that the launch governor then counts as pressure; the fix is bounded and well specified. The linked PRD draft is not on main yet, so planning must author it.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6440",
+      "rank": 18,
+      "size": "L",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "GET /api/issues does ~4,000 sync syscalls and agents list reads every state.json; cache config, go async, dedupe pollers.",
+      "rationale": "New substrate-improvement issue: synchronous filesystem storms on dashboard routes block the event loop for every client, which is the same class of stall PAN-1711 tracks; the body names each call site and its replacement. The linked PRD draft is not on main yet, so planning must author it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2316,6 +2392,19 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "dependsOn": [],
       "why": "Changes path spawns ~580 git processes a minute; cache diff-tree by git common dir and batch, target under 30 a minute.",
       "rationale": "New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashboard child-process storms starve the event loop, so it ranks with PAN-5972 and PAN-6176; the target and acceptance test are measurable.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6442",
+      "rank": 19,
+      "size": "L",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Cost reconcilers re-read whole transcripts every 60 s and forge reads spawn 40-120 gh/glab a minute; add byte cursors, direct HTTP.",
+      "rationale": "New substrate-improvement issue: full-transcript re-reads (up to 18.8 s per sweep) and unbounded glab/gh spawning also feed the GitLab rate-limit failures in PAN-5824; acceptance criteria are concrete. The linked PRD draft is not on main yet, so planning must author it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2463,6 +2552,19 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6437",
+      "rank": 20,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Dashboard RSS hits 2.28 GB in 11 min; embeddings stats take 1.5 s a minute and indexing is untransacted on the main thread.",
+      "rationale": "New substrate-improvement issue: memory growth and main-thread embeddings indexing degrade the long-running dashboard server; scoped to embeddings.db, DB worker lanes and the CostArchiveLive requestId set. The linked PRD draft is not on main yet, so planning must author it.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4675",
       "rank": 22,
       "size": "S",
@@ -2550,6 +2652,19 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "dependsOn": [],
       "why": "Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened.",
       "rationale": "New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6443",
+      "rank": 24,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan --version takes 1.8 s and --help 6.8 s; lazy-load telemetry and command groups. Superset of PAN-4208's startup follow-up.",
+      "rationale": "New substrate-improvement issue: every agent and hook pays CLI boot latency, but the cost is per-invocation seconds rather than a stall, so it sits at the bottom of the performance group; it overlaps PAN-4208 as a superset. The linked PRD draft is not on main yet, so planning must author it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3470,6 +3585,19 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6446",
+      "rank": 82,
+      "size": "L",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "A global 60 s refetchInterval makes every query poll forever; idle tabs run 20+ pollers. Default it off, fix N+1s, virtualize lists.",
+      "rationale": "New performance issue (no substrate label): frontend polling and N+1 has-session requests add server load from idle tabs; overlaps PAN-790, PAN-898 and PAN-3530. The linked PRD draft is not on main yet, so planning must author it.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3234",
       "rank": 83,
       "size": "S",
@@ -3716,6 +3844,32 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "dependsOn": [],
       "why": "Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130.",
       "rationale": "New small UI bug in the id-only-title family (PAN-6118, PAN-6130); visible in tutorial footage, so placed with other S UI fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6444",
+      "rank": 97,
+      "size": "M",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Initial page load fetches 12.26 MB, half of index.js is Monaco; lazy-load routes, overlays and Excalidraw CSS, add vendor chunks.",
+      "rationale": "New performance issue: cold-load bundle size hurts first paint but not running agents; well specified with a measurable >50% reduction target. The linked PRD draft is not on main yet, so planning must author it.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6445",
+      "rank": 97,
+      "size": "M",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "<App /> re-renders every 5 s from a health poll, streaming chat bypasses the Shiki cache, XTerminal resets state per chunk.",
+      "rationale": "New performance issue: client-side render waste in the shell, chat timeline and terminal; touches App.tsx alongside PAN-6444, so the two should not run in parallel. The linked PRD draft is not on main yet, so planning must author it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12741,6 +12895,111 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
+    },
+    {
+      "from": "PAN-6436",
+      "to": "PAN-1711",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6436",
+      "to": "PAN-6437",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6436",
+      "to": "PAN-6438",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6436",
+      "to": "PAN-6439",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6439",
+      "to": "PAN-1711",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6440",
+      "to": "PAN-1711",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6440",
+      "to": "PAN-6441",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6442",
+      "to": "PAN-471",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6442",
+      "to": "PAN-5824",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6443",
+      "to": "PAN-4208",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6444",
+      "to": "PAN-6445",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6445",
+      "to": "PAN-4572",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6446",
+      "to": "PAN-3530",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6446",
+      "to": "PAN-790",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6446",
+      "to": "PAN-898",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
