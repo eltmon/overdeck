@@ -103,6 +103,35 @@ describe('ACP and Prime collectors', () => {
     expect(result.events.map((event) => event.accountKey)).toEqual(['antigravity:native', 'api', 'unknown', 'unknown']);
   });
 
+  it('prices a Claude turn from the Anthropic rows, keeping the google event provider (PAN-6468 D5)', async () => {
+    const agentDir = join(home, 'agents', 'agent-pan-9');
+    mkdirSync(agentDir, { recursive: true });
+    writeFileSync(join(agentDir, 'acp-session.jsonl'), jsonl([
+      {
+        timestamp: '2026-12-05T10:00:00.000Z', event: 'turn_completed', sessionId: 's1', promptId: 'p1',
+        usage: { model: 'claude-sonnet-5-5', source: 'antigravity', inputTokens: 1000, outputTokens: 1000, cacheReadTokens: 0, cacheWriteTokens: 0, accountKey: 'antigravity:native' },
+      },
+    ]));
+    const result = await collectAntigravityCostEvents(home);
+    expect(result.events).toHaveLength(1);
+    expect(result.events[0]).toMatchObject({ provider: 'google', cost: 0.012 });
+  });
+
+  it('still prices a Gemini turn from the google rows (PAN-6468 D5, ac2)', async () => {
+    const agentDir = join(home, 'agents', 'agent-pan-10');
+    mkdirSync(agentDir, { recursive: true });
+    writeFileSync(join(agentDir, 'acp-session.jsonl'), jsonl([
+      {
+        timestamp: '2026-12-05T10:00:00.000Z', event: 'turn_completed', sessionId: 's1', promptId: 'p1',
+        usage: { model: 'gemini-4-neon', source: 'antigravity', inputTokens: 1000, outputTokens: 1000, cacheReadTokens: 0, cacheWriteTokens: 0, accountKey: 'antigravity:native' },
+      },
+    ]));
+    const result = await collectAntigravityCostEvents(home);
+    expect(result.events).toHaveLength(1);
+    expect(result.events[0]?.provider).toBe('google');
+    expect(result.events[0]?.cost).toBeGreaterThan(0);
+  });
+
   it('Prime transcript events are unknown', async () => {
     const agentDir = join(home, 'agents', 'agent-pan-8');
     mkdirSync(join(agentDir, 'prime-sessions'), { recursive: true });
