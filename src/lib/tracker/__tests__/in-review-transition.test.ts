@@ -144,23 +144,12 @@ describe('LinearTracker.transitionIssue(in_review)', () => {
     nodes: states,
   });
 
-  const makeLinearIssue = (states: ReturnType<typeof makeTeamStates>) => ({
-    id: LINEAR_ISSUE_UUID,
-    identifier: 'PAN-1',
-    title: 'Test issue',
-    description: '',
-    team: Promise.resolve({
-      states: () => Promise.resolve(states),
-    }),
-    state: Promise.resolve({ type: 'started' }),
-    assignee: Promise.resolve(null),
-    labels: () => Promise.resolve({ nodes: [] }),
-    url: 'https://linear.app/test/issue/PAN-1',
-    priority: 3,
-    dueDate: undefined,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  });
+  // PAN-6442: the issue and its team's states arrive in one raw request.
+  const answerTeamStates = (states: ReturnType<typeof makeTeamStates>) => {
+    (tracker as any).client.client = {
+      rawRequest: vi.fn().mockResolvedValue({ data: { issue: { id: LINEAR_ISSUE_UUID, team: { states } } } }),
+    };
+  };
 
   beforeEach(() => {
     updateIssueMock = vi.fn().mockResolvedValue({});
@@ -179,7 +168,7 @@ describe('LinearTracker.transitionIssue(in_review)', () => {
       { id: 'state-in-progress', name: 'In Progress', type: 'started', position: 1 },
       { id: 'state-in-review', name: 'In Review', type: 'started', position: 2 },
     ]);
-    (tracker as any).client.issue = vi.fn().mockResolvedValue(makeLinearIssue(states));
+    answerTeamStates(states);
 
     await Effect.runPromise(
       tracker.transitionIssue(LINEAR_ISSUE_UUID, 'in_review'),
@@ -195,7 +184,7 @@ describe('LinearTracker.transitionIssue(in_review)', () => {
       { id: 'state-started-2', name: 'Active', type: 'started', position: 2 },
       { id: 'state-started-1', name: 'In Progress', type: 'started', position: 1 },
     ]);
-    (tracker as any).client.issue = vi.fn().mockResolvedValue(makeLinearIssue(states));
+    answerTeamStates(states);
 
     await Effect.runPromise(
       tracker.transitionIssue(LINEAR_ISSUE_UUID, 'in_review'),
@@ -211,7 +200,7 @@ describe('LinearTracker.transitionIssue(in_review)', () => {
     const states = makeTeamStates([
       { id: 'state-in-review', name: 'in review', type: 'started', position: 1 },
     ]);
-    (tracker as any).client.issue = vi.fn().mockResolvedValue(makeLinearIssue(states));
+    answerTeamStates(states);
 
     await Effect.runPromise(
       tracker.transitionIssue(LINEAR_ISSUE_UUID, 'in_review'),
@@ -226,7 +215,7 @@ describe('LinearTracker.transitionIssue(in_review)', () => {
     const states = makeTeamStates([
       { id: 'state-open', name: 'Open', type: 'unstarted', position: 1 },
     ]);
-    (tracker as any).client.issue = vi.fn().mockResolvedValue(makeLinearIssue(states));
+    answerTeamStates(states);
 
     await expect(
       Effect.runPromise(tracker.transitionIssue(LINEAR_ISSUE_UUID, 'in_review')),

@@ -369,6 +369,63 @@ describe('LinearTracker', () => {
     });
   });
 
+  describe('request round-trips (PAN-6442)', () => {
+    const ISSUE_UUID = '33333333-3333-3333-3333-333333333333';
+    const teamStates = { nodes: [
+      { id: 'state-progress', name: 'In Progress', type: 'started', position: 1 },
+      { id: 'state-review', name: 'In Review', type: 'started', position: 2 },
+    ] };
+
+    async function trackerWithRawAnswers() {
+      const { LinearClient } = await import('@linear/sdk');
+      const mockClient: any = new LinearClient({ apiKey: 'test' });
+      const rawRequest = vi.fn(async (query: string) => (
+        query.includes('IssueTeamStates')
+          ? { data: { issue: { id: ISSUE_UUID, team: { states: teamStates } } } }
+          : { data: { issue: issueNode({ id: ISSUE_UUID, identifier: 'MIN-1', state: { type: 'started' } }) } }
+      ));
+      mockClient.client = { rawRequest };
+      mockClient.updateIssue.mockResolvedValue({ success: true });
+      const tracker: any = wrap(new LinearTracker('test-api-key'));
+      (tracker as any).client = mockClient;
+      return { tracker, mockClient, rawRequest };
+    }
+
+    it('transitionIssue resolves team states in one rawRequest and never calls searchIssues', async () => {
+      const { tracker, mockClient, rawRequest } = await trackerWithRawAnswers();
+
+      await tracker.transitionIssue('MIN-1', 'in_review');
+
+      expect(mockClient.searchIssues).not.toHaveBeenCalled();
+      expect(rawRequest).toHaveBeenCalledTimes(1);
+      expect(rawRequest).toHaveBeenCalledWith(expect.stringContaining('IssueTeamStates'), { id: 'MIN-1' });
+      expect(mockClient.updateIssue).toHaveBeenCalledTimes(1);
+      expect(mockClient.updateIssue).toHaveBeenCalledWith(ISSUE_UUID, { stateId: 'state-review' });
+    });
+
+    it('updateIssue with a title and state makes at most 5 requests', async () => {
+      const { tracker, mockClient, rawRequest } = await trackerWithRawAnswers();
+
+      const issue = await tracker.updateIssue('MIN-1', { title: 'Renamed', state: 'in_review' });
+
+      expect(issue.ref).toBe('MIN-1');
+      expect(rawRequest.mock.calls.length + mockClient.updateIssue.mock.calls.length).toBeLessThanOrEqual(5);
+      expect(rawRequest).toHaveBeenCalledWith(expect.stringContaining('IssueTeamStates'), { id: ISSUE_UUID });
+      expect(mockClient.updateIssue).toHaveBeenCalledWith(ISSUE_UUID, { title: 'Renamed' });
+      expect(mockClient.searchIssues).not.toHaveBeenCalled();
+    });
+
+    it('updateIssue with no changes makes 1 request', async () => {
+      const { tracker, mockClient, rawRequest } = await trackerWithRawAnswers();
+
+      const issue = await tracker.updateIssue('MIN-1', {});
+
+      expect(issue.ref).toBe('MIN-1');
+      expect(rawRequest).toHaveBeenCalledTimes(1);
+      expect(mockClient.updateIssue).not.toHaveBeenCalled();
+    });
+  });
+
   describe('state mapping', () => {
     it('should map Linear states correctly', async () => {
       const { LinearClient } = await import('@linear/sdk');
