@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6445",
   "created": "2026-12-12T15:01:33.707Z",
-  "updated": "2026-12-12T15:38:42.258Z",
+  "updated": "2026-12-12T15:43:38.277Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -268,9 +268,30 @@
       "doneAt": "2026-12-12T15:38:41.443Z"
     },
     "ratchets-docs-changelog": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6445",
-      "claimedAt": "2026-12-12T15:38:42.258Z"
+      "claimedAt": "2026-12-12T15:38:42.258Z",
+      "doneAt": "2026-12-12T15:43:38.276Z"
+    },
+    "ratchets-docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:43:38.276Z"
+    },
+    "ratchets-docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:43:38.276Z"
+    },
+    "ratchets-docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:43:38.276Z"
+    },
+    "ratchets-docs-changelog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:43:38.276Z"
+    },
+    "ratchets-docs-changelog.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:43:38.276Z"
     }
   }
 }
