@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6438",
   "created": "2026-12-12T12:26:53.294Z",
-  "updated": "2026-12-12T12:53:01.629Z",
+  "updated": "2026-12-12T12:56:50.410Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -170,9 +170,26 @@
       "doneAt": "2026-12-12T12:52:55.982Z"
     },
     "disk-viewer-gate": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6438",
-      "claimedAt": "2026-12-12T12:53:01.629Z"
+      "claimedAt": "2026-12-12T12:53:01.629Z",
+      "doneAt": "2026-12-12T12:56:50.409Z"
+    },
+    "disk-viewer-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:56:50.409Z"
+    },
+    "disk-viewer-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:56:50.409Z"
+    },
+    "disk-viewer-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:56:50.409Z"
+    },
+    "disk-viewer-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:56:50.409Z"
     }
   }
 }
