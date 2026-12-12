@@ -12,6 +12,8 @@
  */
 import { createHash } from 'node:crypto';
 
+import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
+import type { ConversationReadResult } from '../../../lib/overdeck/conversation-reads.js';
 import { type AgentPendingRow, readAgentSnapshots } from './agent-snapshots-access.js';
 
 export const NEEDS_YOU_CACHE_MS = 5_000;
@@ -34,12 +36,38 @@ export interface NeedsYouDeps {
   now: () => number;
 }
 
-async function pendingConversations(): Promise<unknown[]> {
+// PAN-6440: single-flight while pending (whatever its age), NEEDS_YOU_CACHE_MS once settled, and
+// 0 for a failed read (status set), so a failure is never served twice.
+const conversationReadCache = createSettledTtlPromiseCache<'conversations', ConversationReadResult>(
+  NEEDS_YOU_CACHE_MS,
+  () => Date.now(),
+  (read) => (read.status === undefined ? NEEDS_YOU_CACHE_MS : 0),
+);
+
+async function readConversationFeedUncached(): Promise<ConversationReadResult> {
   const [{ getConversationsPendingInputFeed }, { conversationReadDependencies }] = await Promise.all([
     import('../../../lib/overdeck/conversation-reads.js'),
     import('../routes/conversations.js'),
   ]);
-  const read = await getConversationsPendingInputFeed(conversationReadDependencies);
+  return getConversationsPendingInputFeed(conversationReadDependencies);
+}
+
+/**
+ * The pending-input conversation feed, shared by buildNeedsYou() and the push service
+ * (PAN-6440). One read in flight at a time; a settled success is reused for NEEDS_YOU_CACHE_MS;
+ * a failed read keeps its status and is not reused.
+ */
+export function readConversationsPendingInputShared(): Promise<ConversationReadResult> {
+  return conversationReadCache('conversations', readConversationFeedUncached);
+}
+
+/** Wake path: drop the entry, in flight or settled, so the next read reflects the new state. */
+export function invalidateConversationsPendingInputShared(): void {
+  conversationReadCache.invalidate('conversations', { includeInFlight: true });
+}
+
+async function pendingConversations(): Promise<unknown[]> {
+  const read = await readConversationsPendingInputShared();
   return read.status === 200 && Array.isArray(read.body) ? read.body : [];
 }
 
@@ -82,4 +110,5 @@ export function needsYouHashForHeartbeat(deps: NeedsYouDeps = defaultNeedsYouDep
 export function _resetNeedsYouForTests(): void {
   cached = null;
   lastHash = undefined;
+  invalidateConversationsPendingInputShared();
 }

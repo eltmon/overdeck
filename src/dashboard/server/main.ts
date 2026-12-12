@@ -18,8 +18,7 @@ import { startGateStarvationService, stopGateStarvationService } from './service
 import { startHarnessAutoUpdateService, stopHarnessAutoUpdateService } from './services/harness-auto-update-service.js';
 import { startNeedsYouPushService, stopNeedsYouPushService } from './services/needs-you-push-service.js';
 import { startLiveActivityService, stopLiveActivityService } from './services/live-activity-service.js';
-import { conversationReadDependencies } from './routes/conversations.js';
-import { getConversationsPendingInputFeed } from '../../lib/overdeck/conversation-reads.js';
+import { readConversationsPendingInputShared } from './services/needs-you-feed.js';
 import { startResourceRefreshTriggers } from './services/resource-refresh-triggers.js';
 import {
   enqueueProjectsResourceRefreshStaggered,
@@ -291,7 +290,7 @@ console.log(`[overdeck] AgentEnrichmentService started${isPeerDashboard ? ' (pee
 // PAN-2354: needs-you push to phones (Web Push, optional ntfy). Primary only —
 // a peer dashboard would send every notification twice.
 if (!isPeerDashboard) {
-  startNeedsYouPushService({ readConversationFeed: () => getConversationsPendingInputFeed(conversationReadDependencies) });
+  startNeedsYouPushService({ readConversationFeed: () => readConversationsPendingInputShared() });
   startDiskAlertService(); // PAN-5093
   startGateStarvationService(); // PAN-5621
   startHarnessAutoUpdateService(); // PAN-5108

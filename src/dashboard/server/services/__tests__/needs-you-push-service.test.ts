@@ -7,12 +7,17 @@ import { phoneIssueSheetPath } from '@overdeck/contracts';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../agent-enrichment-service.js', () => ({ pollEnrichmentNow: vi.fn() }));
+vi.mock('../needs-you-feed.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../needs-you-feed.js')>()),
+  invalidateConversationsPendingInputShared: vi.fn(),
+}));
 vi.mock('../../../../lib/config-yaml.js', async () => {
   const { defaultPushConfig } = await import('../../../../lib/config-yaml/push-config.js');
   return { loadConfigSync: () => ({ config: { push: defaultPushConfig() } }) };
 });
 
 const { pollEnrichmentNow } = await import('../agent-enrichment-service.js');
+const { invalidateConversationsPendingInputShared } = await import('../needs-you-feed.js');
 const {
   getPushHistoryView,
   startNeedsYouPushService,
@@ -124,6 +129,19 @@ describe('needs-you push service (PAN-2354)', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(provider.sent).toHaveLength(1);
     expect(pollEnrichmentNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the shared conversation read before a wake scan (PAN-6440)', async () => {
+    const feed = feedWithQuestion();
+    startNeedsYouPushService({ readConversationFeed: feed, store: fakeStore().store, providers: [fakeProvider(true)] });
+    vi.mocked(invalidateConversationsPendingInputShared).mockClear();
+    feed.mockClear();
+    wakeNeedsYouPush('auq');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(invalidateConversationsPendingInputShared).toHaveBeenCalledTimes(1);
+    expect(feed).toHaveBeenCalled();
+    expect(vi.mocked(invalidateConversationsPendingInputShared).mock.invocationCallOrder[0]!)
+      .toBeLessThan(feed.mock.invocationCallOrder[0]!);
   });
 
   it('wakes on a waiting conversation.permission_changed event', async () => {
@@ -385,6 +403,18 @@ describe('needs-you push service history (PAN-5111)', () => {
     expect(provider.sent.map((n) => n.tag)).toEqual(['auq:toolu_h']);
     const entries = await history.recent();
     expect(entries.map((e) => [e.key, e.resolution?.outcome ?? null])).toEqual([['auq:toolu_h', 'resolved-without-answer']]);
+  });
+
+  it('keeps a tracked question when the feed read fails (PAN-6440)', async () => {
+    const feed = mutableFeed([question(new Date(START).toISOString())]);
+    const read = vi.fn(async (): Promise<{ body: unknown; status?: number }> => ({ body: feed.rows }));
+    startNeedsYouPushService({ readConversationFeed: read, store: fakeStore().store, providers: [switchableProvider()], history });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect((await getPushHistoryView()).map((e) => e.state)).toEqual(['open']);
+
+    read.mockImplementation(async () => ({ body: [], status: 500 }));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect((await getPushHistoryView()).map((e) => e.state)).toEqual(['open']);
   });
 
   it('re-adopts an open entry after a restart instead of calling it withdrawn', async () => {
