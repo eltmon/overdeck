@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6449",
   "created": "2026-12-12T08:26:39.465Z",
-  "updated": "2026-12-12T09:00:31.813Z",
+  "updated": "2026-12-12T09:00:47.042Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "wake-door-ui.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T09:00:31.812Z"
+    },
+    "wake-host-ui": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T09:00:47.042Z"
     }
   }
 }
