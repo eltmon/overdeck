@@ -1,14 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T06:56:47Z · model: claude-opus-5-5 · open: 822_
+_Last sequenced: 2026-12-12T07:26:49Z · model: claude-opus-5-5 · open: 818_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
-| 1 | PAN-6434 | M | medium | ok |  |  | Antigravity harness gains a Google sign-in auth mode so agents bill to the Google AI plan quota, not the per-token API key. |
-| 1 | PAN-6435 | S | high | ok |  |  | Browser engine refuses cold launch while CPU PSI is above 50, so the pane cannot open; remove the CPU and memory launch gate. |
-| 1 | PAN-6447 | S | high | ok |  |  | Local npm run lint costs 30-45 min per item; add lint:changed for per-item checks and leave full lint to the verification gate. |
 | 1 | PAN-6448 | M | critical | ok |  |  | A 17-file Vitest run is sized as the full suite (11.7 GB), can never be admitted, and holds the gate queue for 30 min. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
@@ -81,7 +78,6 @@ _Last sequenced: 2026-12-12T06:56:47Z · model: claude-opus-5-5 · open: 822_
 | 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
 | 16 | PAN-6441 | L | high | ok |  |  | Deacon reap patrol takes 141 s against a 60 s interval; batch liveAgentInventory, share tick snapshots, fix the tmux guard. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
-| 17 | PAN-6436 | L | high | ok |  |  | Cost ledger query stalls the poll lane up to 15 s every 15 s; add a trigger-kept rollup, missing indexes, PRAGMAs, off-thread work. |
 | 17 | PAN-6439 | XL | high | ok |  |  | Read-model snapshots re-merge on hot paths and issue deltas reach ~1.5 MB; key deltas by identifier, validate once, add backpressure. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -834,18 +830,6 @@ _Last sequenced: 2026-12-12T06:56:47Z · model: claude-opus-5-5 · open: 822_
 
 New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.
 
-### PAN-6434 (rank 1)
-
-New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a well-specified harness auth feature with verified agy behavior, a stated ToS boundary and one storage checkpoint with a fallback.
-
-### PAN-6435 (rank 1)
-
-New in-pipeline substrate-improvement issue with no prior rank, so it is pinned at rank 1; the body names the exact call sites, the removal steps and checkable acceptance criteria.
-
-### PAN-6447 (rank 1)
-
-New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; it removes repeated 30-45 minute local lint runs that slow every work agent, with a concrete script, guidance change and measurable acceptance criteria.
-
 ### PAN-6448 (rank 1)
 
 New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; a head that can never be admitted stalls every typecheck, lint and Vitest gate behind it for 30 minutes, which slows every work agent, and the fix (size named-file runs as files, let smaller waiters pass) is concrete with checkable acceptance criteria.
@@ -1134,10 +1118,6 @@ New substrate-improvement issue ranked at the top of the performance band: an ov
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
 
-### PAN-6436 (rank 17)
-
-New substrate-improvement issue: measured 3-15 s SQLite stalls on the dashboard poll lane slow every cost and agent snapshot, and the fixes (rollup table, indexes, PRAGMAs, worker-lane reclassify) are concrete and testable. The linked PRD draft is not on main yet, so planning must author it.
-
 ### PAN-6439 (rank 17)
 
 New substrate-improvement issue on the central event bus: positional issue deltas and repeated getSnapshot() merges load every WebSocket client, and 690 dropped pipeline.journal events per 20k log lines hide real events. Large scope, but each acceptance item is mechanical. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged: it already sits in the substrate performance band.
@@ -1150,6 +1130,22 @@ New follow-up to in-pipeline PAN-5369 from the same main-thread CPU profile: abo
 
 New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the /trigger route still refuses a follow-up PR that the request route accepts, so it ranks just behind PAN-5868 in the high tier despite its stated Low priority; each fix is small with named tests.
 
+### PAN-5913 (rank 18)
+
+New. MIN-1201 left an open merge attempt in its journal because the no-changes-only exit is refused by the lifecycle's merged-evidence check. The body leaves open what that exit should journal, so it needs that decision before work starts.
+
+### PAN-6009 (rank 18)
+
+New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
+
+### PAN-6242 (rank 18)
+
+PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice is unblocked; rank held at 18 behind the critical substrate bugs.
+
+### PAN-6243 (rank 18)
+
+PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside PAN-6242; rank held at 18 behind the critical substrate bugs.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1157,10 +1153,10 @@ New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T06:56:47Z",
+  "generatedAt": "2026-12-12T07:26:49Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 822,
+  "openCount": 818,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1172,45 +1168,6 @@ New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the
       "dependsOn": [],
       "why": "pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names.",
       "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6434",
-      "rank": 1,
-      "size": "M",
-      "importance": "medium",
-      "score": 55,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Antigravity harness gains a Google sign-in auth mode so agents bill to the Google AI plan quota, not the per-token API key.",
-      "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a well-specified harness auth feature with verified agy behavior, a stated ToS boundary and one storage checkpoint with a fallback.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6435",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Browser engine refuses cold launch while CPU PSI is above 50, so the pane cannot open; remove the CPU and memory launch gate.",
-      "rationale": "New in-pipeline substrate-improvement issue with no prior rank, so it is pinned at rank 1; the body names the exact call sites, the removal steps and checkable acceptance criteria.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6447",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Local npm run lint costs 30-45 min per item; add lint:changed for per-item checks and leave full lint to the verification gate.",
-      "rationale": "New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; it removes repeated 30-45 minute local lint runs that slow every work agent, with a concrete script, guidance change and measurable acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2147,19 +2104,6 @@ New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the
       "dependsOn": [],
       "why": "18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite.",
       "rationale": "New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6436",
-      "rank": 17,
-      "size": "L",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Cost ledger query stalls the poll lane up to 15 s every 15 s; add a trigger-kept rollup, missing indexes, PRAGMAs, off-thread work.",
-      "rationale": "New substrate-improvement issue: measured 3-15 s SQLite stalls on the dashboard poll lane slow every cost and agent snapshot, and the fixes (rollup table, indexes, PRAGMAs, worker-lane reclassify) are concrete and testable. The linked PRD draft is not on main yet, so planning must author it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12969,34 +12913,6 @@ New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the
       "confidence": 0.4
     },
     {
-      "from": "PAN-6436",
-      "to": "PAN-1711",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6436",
-      "to": "PAN-6437",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6436",
-      "to": "PAN-6438",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6436",
-      "to": "PAN-6439",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-6439",
       "to": "PAN-1711",
       "type": "informs",
@@ -13072,13 +12988,6 @@ New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6448",
-      "to": "PAN-6447",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
     },
     {
       "from": "PAN-6448",
