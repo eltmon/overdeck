@@ -69,14 +69,18 @@ async function existingWorkspace(d: WorkspaceStackCliDeps, issue: string): Promi
   return null;
 }
 
-export async function workspaceUpCommand(issueId: string, deps?: Partial<WorkspaceStackCliDeps>): Promise<void> {
+export async function workspaceUpCommand(
+  issueId: string,
+  options: { ui?: boolean } = {},
+  deps?: Partial<WorkspaceStackCliDeps>,
+): Promise<void> {
   const d = resolveDeps(deps);
   const issue = issueId.toUpperCase();
   const workspacePath = await existingWorkspace(d, issue);
   if (!workspacePath) return;
 
   const spinner = d.spinner(`Starting the workspace stack for ${issue}...`);
-  const result = await d.wake({ issueId: issue, workspacePath, trigger: 'operator' });
+  const result = await d.wake({ issueId: issue, workspacePath, trigger: 'operator', ui: options.ui === true });
   if (result.kind === 'no-stack') {
     spinner.fail(`No Docker stack for ${issue} (${result.reason})`);
     await d.exit(1);
