@@ -30,7 +30,7 @@ import { createDiskMeasurer, type DiskMeasurer, type WorktreeRecord } from '../.
 import { DISK_CADENCE_MS, listDiskSources, type DiskSourceDefinition } from '../../../../lib/disk-breakdown/sources.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { listProjectsAsync } from '../../../../lib/projects.js';
-import { loadIssueStatesForIssues } from '../../services/derived-issue-state.js';
+import { loadClosedIssueIds } from './reclaim.js';
 import { isResourcesViewerActive } from './viewer-activity.js';
 
 export const DISK_DU_CONCURRENCY = 1;
@@ -72,14 +72,8 @@ export const defaultDiskBreakdownCollectorDeps = (): DiskBreakdownCollectorDeps 
     path: config.path,
     workspacesDir: config.workspace?.workspaces_dir,
   })),
-  loadClosedIssueIds: async (issueIds) => {
-    const states = await loadIssueStatesForIssues(issueIds);
-    const closed = new Set<string>();
-    for (const [issueId, state] of states) {
-      if (state.state === 'merged' || state.state === 'closed') closed.add(issueId.toUpperCase());
-    }
-    return closed;
-  },
+  // PAN-6438 FR-12: the same cache-first closed-issue read the snapshot uses.
+  loadClosedIssueIds: (issueIds) => loadClosedIssueIds(issueIds),
   now: () => new Date(),
   warn: (message) => console.warn(`[disk-breakdown] ${message}`),
   isViewerActive: () => isResourcesViewerActive(DISK_BREAKDOWN_VIEWER_TTL_MS),

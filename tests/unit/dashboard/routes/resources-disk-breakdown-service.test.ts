@@ -1,9 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// PAN-6438 FR-12: the collector's default closed-issue read is reclaim's cache-first door.
+const reclaimLoadClosedIssueIds = vi.hoisted(() => vi.fn(async (_ids: Iterable<string>): Promise<ReadonlySet<string>> => new Set<string>()));
+vi.mock('../../../../src/dashboard/server/routes/resources/reclaim.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../../src/dashboard/server/routes/resources/reclaim.js')>(),
+  loadClosedIssueIds: reclaimLoadClosedIssueIds,
+}));
+
 import type { DiskMeasurer, DockerRead, WorktreeRecord } from '../../../../src/lib/disk-breakdown/measure.js';
 import type { MeasuredSource } from '../../../../src/lib/disk-breakdown/build.js';
 import { DISK_CADENCE_MS } from '../../../../src/lib/disk-breakdown/sources.js';
 import {
+  defaultDiskBreakdownCollectorDeps,
   DISK_DU_CONCURRENCY,
   getLatestDiskBreakdown,
   nextWorktreeSlot,
@@ -116,6 +124,17 @@ describe('du throttle (PAN-6438 D13)', () => {
   it('runs one du at a time and measures each worktree every 30 minutes', () => {
     expect(DISK_DU_CONCURRENCY).toBe(1);
     expect(DISK_CADENCE_MS.worktree).toBe(30 * MINUTE);
+  });
+});
+
+describe('default collector deps (PAN-6438)', () => {
+  it('defaultDiskBreakdownCollectorDeps().loadClosedIssueIds delegates to reclaim\'s loadClosedIssueIds', async () => {
+    reclaimLoadClosedIssueIds.mockResolvedValueOnce(new Set(['PAN-2']));
+
+    const closed = await defaultDiskBreakdownCollectorDeps().loadClosedIssueIds(['PAN-2']);
+
+    expect([...closed]).toEqual(['PAN-2']);
+    expect(reclaimLoadClosedIssueIds).toHaveBeenCalledWith(['PAN-2']);
   });
 });
 
