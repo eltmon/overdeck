@@ -15,8 +15,12 @@ export {
   getResourcesEffect,
   getResourcesRoute,
   getResourcesSnapshotEffect,
+  noteResourcesViewer,
+  recordIdleResourcesSample,
   refreshResourcesSnapshot,
   resetResourcesSnapshotForTests,
+  RESOURCES_IDLE_INTERVAL_MS,
+  RESOURCES_VIEWER_TTL_MS,
   startResourcesSnapshotService,
   stopResourcesSnapshotService,
 } from './resources/snapshot.js';
