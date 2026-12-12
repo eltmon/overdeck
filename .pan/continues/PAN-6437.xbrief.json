@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6437",
   "created": "2026-12-12T10:51:45.070Z",
-  "updated": "2026-12-12T11:02:41.250Z",
+  "updated": "2026-12-12T11:02:42.736Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "indexer-batch-transactions.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T11:02:41.250Z"
+    },
+    "stats-job-persistent-handle": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6437",
+      "claimedAt": "2026-12-12T11:02:42.736Z"
     }
   }
 }
