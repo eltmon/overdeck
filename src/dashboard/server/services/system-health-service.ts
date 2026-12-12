@@ -13,7 +13,13 @@ import {
 
 import { isAgentPane, type BackendPane } from '@overdeck/contracts';
 import { getBackendPanes } from './backend-inventory.js';
-import { trackCollectionPhase, watchSlowCollection, type CollectionPhases } from './system-health-phases.js';
+import {
+  boundCollectionPhase,
+  HEALTH_PHASE_TIMEOUT_MS,
+  trackCollectionPhase,
+  watchSlowCollection,
+  type CollectionPhases,
+} from './system-health-phases.js';
 import { specialistLifecycles } from './system-health-specialists.js';
 import { classifyAgentHealth } from '../../../lib/agents/health.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
@@ -29,7 +35,7 @@ import {
   type EffectiveSystemHealthConfig,
   type SystemHealthThresholds,
 } from '../../../lib/system-health/config.js';
-import { createHostHealthCollector } from '../../../lib/system-health/collector.js';
+import { createHostHealthCollector, unavailableHostSample } from '../../../lib/system-health/collector.js';
 import { evaluateHostPressure } from '../../../lib/system-health/evaluate.js';
 import {
   parseMemoryPsi,
@@ -138,6 +144,8 @@ interface CollectedSystemHealthSnapshot {
   updatedAt: string;
   admission: {
     admittedWorkAgentCount: number;
+    /** `null` when the host phase could not measure it (PAN-6177). */
+    availableMemoryBytes: number | null;
   };
   summary: {
     cpuPercent: number;
@@ -193,11 +201,20 @@ let previousCpuSample: CpuSample | null = null;
 let previousCpuSampleAt = 0;
 const hostHealthCollector = createHostHealthCollector();
 let previousHostMetricSample: HostMetricSample | undefined;
+let hostSampleInFlight: Promise<HostMetricSample> | null = null;
 let systemHealthSampler: SystemHealthSampler<CollectedSystemHealthBundle> | null = null;
 let eventStorePromise: ReturnType<typeof initEventStore> | null = null;
 let cachedSystemHealthConfig: EffectiveSystemHealthConfig | null = null;
 let resourceConfigLoadedAt = 0;
 let resourceConfigInflight: Promise<void> | null = null;
+
+/** One host sample at a time (PAN-6177): a timed-out phase leaves its read running; the next collection joins it. */
+function sampleHostMetrics(): Promise<HostMetricSample> {
+  hostSampleInFlight ??= hostHealthCollector.sample(previousHostMetricSample)
+    .then((sample) => { previousHostMetricSample = sample; return sample; })
+    .finally(() => { hostSampleInFlight = null; });
+  return hostSampleInFlight;
+}
 
 export async function getDeployStaleness(): Promise<BuildStaleness | null> {
   return null;
@@ -639,7 +656,7 @@ function createMeasuringSnapshot(): CollectedSystemHealthBundle {
     compatibility: {
       severity: 'normal',
       updatedAt,
-      admission: { admittedWorkAgentCount: 0 },
+      admission: { admittedWorkAgentCount: 0, availableMemoryBytes: null },
       summary: accepted.summary,
       thresholds: cachedSystemHealthConfig.thresholds,
       reasons: accepted.host.reasons.map((reason) => reason.message),
@@ -658,12 +675,14 @@ export async function collectSystemHealth(): Promise<CollectedSystemHealthBundle
   const phases: CollectionPhases = new Map();
   const finish = watchSlowCollection(phases, startedAt);
   const [sample, agentProcesses, containers, deployStaleness] = await Promise.all([
-    trackCollectionPhase(phases, 'host', hostHealthCollector.sample(previousHostMetricSample), startedAt),
+    boundCollectionPhase(phases, 'host', sampleHostMetrics(), startedAt, {
+      onTimeout: () => unavailableHostSample(hostHealthCollector.platform, Date.now(),
+        `The host metrics phase did not finish within ${HEALTH_PHASE_TIMEOUT_MS}ms.`),
+    }),
     trackCollectionPhase(phases, 'agents', collectAgentProcesses(), startedAt),
     trackCollectionPhase(phases, 'docker', Promise.resolve(getDockerStatsCollector().getStats()), startedAt),
     trackCollectionPhase(phases, 'deploy', getDeployStaleness(), startedAt),
   ]).finally(finish);
-  previousHostMetricSample = sample;
 
   const config = cachedSystemHealthConfig!;
   const host = evaluateHostPressure(sample, config.thresholds);
@@ -704,6 +723,7 @@ export async function collectSystemHealth(): Promise<CollectedSystemHealthBundle
       updatedAt,
       admission: {
         admittedWorkAgentCount: agentProcesses.admittedWorkAgentCount,
+        availableMemoryBytes: host.admission.availableMemoryBytes,
       },
       summary: accepted.summary,
       thresholds: config.thresholds,
@@ -836,4 +856,14 @@ export function isWebhookRelayRunningInLastSample(nowMs = Date.now()): boolean {
   if (!Number.isFinite(observedAt) || nowMs - observedAt > WEBHOOK_RELAY_SAMPLE_MAX_AGE_MS) return false;
   return (assessment.metrics.accepted.services ?? [])
     .some((service) => service.id === 'smee-relay' && service.status === 'running');
+}
+
+/** Test seam: stop the sampler and forget every module-level sample (PAN-6177). */
+export function _resetSystemHealthForTests(): void {
+  systemHealthSampler?.stop();
+  systemHealthSampler = null;
+  previousHostMetricSample = undefined;
+  hostSampleInFlight = null;
+  cachedSystemHealthConfig = null;
+  resourceConfigLoadedAt = 0;
 }
