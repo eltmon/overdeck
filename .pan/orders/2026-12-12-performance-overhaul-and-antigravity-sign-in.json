@@ -104,8 +104,19 @@
       "reVerify": false,
       "addedAt": "2026-12-12T02:50:03.417Z",
       "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6441",
+      "lane": "A",
+      "order": 11,
+      "prereqs": [
+        "PAN-6440"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:50:44.771Z",
+      "addedBy": "operator"
     }
   ],
   "createdAt": "2026-12-12T02:46:38.349Z",
-  "updatedAt": "2026-12-12T02:50:03.418Z"
+  "updatedAt": "2026-12-12T02:50:44.771Z"
 }
