@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6436",
   "created": "2026-12-12T03:25:10.855Z",
-  "updated": "2026-12-12T05:33:48.900Z",
+  "updated": "2026-12-12T05:33:51.012Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,6 +148,11 @@
     "driver-bind-fast-path.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T05:33:48.899Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6436",
+      "claimedAt": "2026-12-12T05:33:51.012Z"
     }
   }
 }
