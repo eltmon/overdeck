@@ -67,7 +67,7 @@ import { parseAcpConversationMessages } from '../../dashboard/server/services/ac
 import { isCompacting } from '../../dashboard/server/services/conversation-compaction.js';
 import { listCodexSubagents, resolveCodexSubagentTranscript } from '../../dashboard/server/services/conversation/codex-subagents.js';
 import { listSubagentMetas, subagentTranscriptPath } from '../../dashboard/server/services/conversation/subagents.js';
-import { selectInitialWindow, selectNewest, transcriptIdOf } from '../../dashboard/server/services/conversation/window.js';
+import { selectInitialWindow, selectNewest, transcriptIdOf, type ConversationMessagesReadOptions } from '../../dashboard/server/services/conversation/window.js';
 import {
   resolveAcpTranscriptPath,
   resolveCodexRolloutPath,
