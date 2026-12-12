@@ -18,10 +18,11 @@ import {
 import {
   evaluateMemoryHeadroom,
   fitsAloneAboveHardReserve,
-  ownerReservationBytes,
+  fitsAloneOnceDrained,
   readGateFootprintEstimate,
   recordGateFootprintPeak,
   resolveGateReserveBytes,
+  sumOwnerMemory,
   type MemoryHeadroomVerdict,
 } from './quality-gate-memory.js'
 
@@ -40,8 +41,11 @@ import {
  * same reading, so the first waiter that fits goes and the others keep their
  * places. The head records in its ticket when it first failed the memory rule
  * as head. Once that block outlasts the bypass bound and the head could start
- * alone above the governor's hard reserve, nobody passes it: the slots drain
- * and the head is admitted alone. The estimate and the reserves are re-read on
+ * alone above the governor's hard reserve once the live owners finish (their
+ * observed tree RSS added back to MemAvailable; container gates and unreadable
+ * trees count 0; PAN-6448), nobody passes it: the slots drain and the head is
+ * admitted alone. A head that could not start alone even then never holds
+ * anyone. The estimate and the reserves are re-read on
  * every poll, and each waiter writes its current wait reason into its ticket
  * for status readers.
  *
@@ -401,22 +405,6 @@ async function readMemory(
   }
 }
 
-/** Sum of the live owners' unallocated footprints (D4). */
-async function sumReservations(
-  owners: AdmissionOwner[],
-  readTreeRssBytes: (pid: number) => Promise<number | null>,
-): Promise<number> {
-  let total = 0
-  for (const owner of owners) {
-    if (!owner.footprintBytes) continue
-    const treeRss = owner.fullReservation || owner.rssBaselineBytes === undefined
-      ? null
-      : await readTreeRssBytes(owner.pid).catch(() => null)
-    total += ownerReservationBytes(owner, treeRss)
-  }
-  return total
-}
-
 /** Pids of every live-file slot owner, for the runaway patrol (D9); never throws. */
 export async function readQualityGateAdmissionOwnerPids(rootDir?: string): Promise<number[]> {
   try {
@@ -550,6 +538,8 @@ function queueBlocker(ticket: AdmissionTicket): QualityGateQueueBlocker {
 interface PollMemory {
   memory: QualityGateMemorySample
   reservationsBytes: number
+  /** PAN-6448: live owners' observed tree RSS, which they give back on exit. */
+  drainableBytes: number
   softReserveBytes: number
   hardReserveBytes: number
 }
@@ -671,7 +661,8 @@ export async function acquireQualityGateAdmission(
     const memory = await readMemory(sampleMemory)
     if (!memory) return null
     const { soft, hard } = await resolveReserves()
-    return { memory, reservationsBytes: await sumReservations(owners, readTreeRssBytes), softReserveBytes: soft, hardReserveBytes: hard }
+    const { reservationsBytes, drainableBytes } = await sumOwnerMemory(owners, readTreeRssBytes)
+    return { memory, reservationsBytes, drainableBytes, softReserveBytes: soft, hardReserveBytes: hard }
   }
   const verdictFor = (poll: PollMemory, estimateBytes: number): MemoryHeadroomVerdict => evaluateMemoryHeadroom({
     ...poll.memory,
@@ -697,17 +688,25 @@ export async function acquireQualityGateAdmission(
     hardReserveBytes: poll.hardReserveBytes,
     estimateBytes,
   }).ok
+  /** PAN-6448: alone, once every live owner finished, the gate would still leave the hard reserve free. */
+  const fitsOnceDrained = (poll: PollMemory, estimateBytes: number): boolean => fitsAloneOnceDrained({
+    memAvailableBytes: poll.memory.memAvailableBytes,
+    memTotalBytes: poll.memory.memTotalBytes,
+    hardReserveBytes: poll.hardReserveBytes,
+    estimateBytes,
+    drainableBytes: poll.drainableBytes,
+  })
   /**
    * Why we must keep our place behind `ahead`, or null when we may pass all of
    * them: each is blocked on memory and the head is not due to run alone. A
-   * head whose memory block has outlasted the bound is due while any slot is
-   * held (draining the slots is what lets it start) or while it would fit
-   * alone right now. Called only while a slot is free.
+   * head whose memory block has outlasted the bound is due while it would fit
+   * alone once the live owners finish (draining the slots is what lets it
+   * start). A head that would not fit even then is passed (PAN-6448). Called
+   * only while a slot is free.
    */
   const queueBlock = async (
     ahead: AdmissionTicket[],
     poll: PollMemory | null,
-    slotsHeld: boolean,
   ): Promise<QueueWaitReason | null> => {
     const position = ahead.length
     const keepPlace = (blocker: AdmissionTicket, headAlone = false): QueueWaitReason => ({
@@ -733,7 +732,7 @@ export async function acquireQualityGateAdmission(
       legacyFitSince.delete(peer.ticketId)
       const blockedSince = peer.memoryBlockedSince
       if (index === 0 && peer.admissionVersion && blockedSince != null && now() - blockedSince > headBypassMs
-        && (slotsHeld || fitsAlone(poll, estimate))) {
+        && fitsOnceDrained(poll, estimate)) {
         return keepPlace(peer, true)
       }
     }
@@ -801,7 +800,7 @@ export async function acquireQualityGateAdmission(
       const ownVerdict = footprintKey && poll ? verdictFor(poll, ticket.footprintBytes!) : null
       let alone = false
       if (position > 0) {
-        const queued = await queueBlock(waiters.slice(0, position), poll, taken.size > 0)
+        const queued = await queueBlock(waiters.slice(0, position), poll)
         if (queued) {
           await notifyWaiting(queued)
           await sleep(pollMs)

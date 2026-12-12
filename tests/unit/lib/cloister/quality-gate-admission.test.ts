@@ -972,6 +972,97 @@ describe('head-of-line fairness (PAN-5285)', () => {
     await (await driveUntilResolved(secondPromise)).release()
   })
 
+  it('lets a fitting waiter pass a head that could not start alone even once the held slot drains (PAN-6448)', async () => {
+    const rootDir = home()
+    await seedPeaks(rootDir)
+    writeFileSync(join(rootDir, 'owner.json'), ownerJson(OTHER_PID, 1))
+    let clock = 1
+    // Alone, even with the owner's 100 MiB given back, the 9 GiB head leaves 3.6 GiB, under the 4 GiB hard reserve.
+    const available = () => 12.5 * GiB
+    const both = { slots: 2, isProcessAlive: otherAlive, staleMs: 60_000 }
+    const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, available, { ...both, maxWaitMs: 60_000 })))
+    const headSettled = settledFlag(headPromise)
+    await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
+    clock = 5_000
+
+    const onWaiting = vi.fn()
+    const second = await driveUntilResolved(acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, available, { ...both, onWaiting })))
+    expect(headSettled()).toBe(false)
+    expect(second.admittedAlone).toBe(false)
+    expect(onWaiting).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'queue', headAlone: true }))
+    await second.release()
+
+    // The hopeless head still waits out its own timeout (D2: no early refusal).
+    clock = 70_000
+    expect(await driveUntilRejected(headPromise)).toBeInstanceOf(QualityGateAdmissionTimeoutError)
+  })
+
+  it('still holds waiters behind a head that fits once the held slot drains (PAN-6448)', async () => {
+    const rootDir = home()
+    await seedPeaks(rootDir)
+    writeFileSync(join(rootDir, 'owner.json'), ownerJson(OTHER_PID, 1))
+    let clock = 1
+    let available = 12.5 * GiB
+    // The owner's 2 GiB comes back on exit: 12.5 + 2 - 9 = 5.5 GiB stays above the 4 GiB hard reserve.
+    const both = {
+      slots: 2,
+      isProcessAlive: otherAlive,
+      staleMs: 60_000,
+      readTreeRssBytes: async (pid: number) => (pid === OTHER_PID ? 2 * GiB : 100 * MiB),
+    }
+    const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, () => available, { ...both, maxWaitMs: 60_000 })))
+    const headSettled = settledFlag(headPromise)
+    await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
+    clock = 5_000
+
+    const onWaiting = vi.fn()
+    const secondPromise = pending(acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, () => available, { ...both, onWaiting })))
+    const secondSettled = settledFlag(secondPromise)
+    await driveUntil(() => onWaiting.mock.calls.some(([reason]) => reason.kind === 'queue' && reason.headAlone === true))
+    expect(onWaiting).toHaveBeenCalledWith(expect.objectContaining({ kind: 'queue', headAlone: true }))
+    expect(headSettled()).toBe(false)
+    expect(secondSettled()).toBe(false)
+
+    unlinkSync(join(rootDir, 'owner.json'))
+    available = 14.5 * GiB
+    const head = await driveUntilResolved(headPromise)
+    expect(head.admittedAlone).toBe(true)
+    await head.release()
+    await (await driveUntilResolved(secondPromise)).release()
+  })
+
+  it('lets a fitting waiter pass a head whose drain would rest on a container gate\'s unallocated reservation (PAN-6448)', async () => {
+    const rootDir = home()
+    await recordGateFootprintPeak(big.footprintKey, 11 * GiB, rootDir)
+    await recordGateFootprintPeak(small.footprintKey, 100 * MiB, rootDir)
+    writeFileSync(join(rootDir, 'owner.json'), JSON.stringify({
+      ...JSON.parse(ownerJson(OTHER_PID, 1)), fullReservation: true, footprintBytes: 2 * GiB,
+    }))
+    let clock = 1
+    // A footprint-based drain would give 14.5 + 2 - 11 = 5.5 GiB and hold the waiter; observed-only gives 3.5 GiB.
+    const available = () => 14.5 * GiB
+    const both = {
+      slots: 2,
+      isProcessAlive: otherAlive,
+      staleMs: 60_000,
+      readTreeRssBytes: async (pid: number) => (pid === OTHER_PID ? 2 * GiB : 100 * MiB),
+    }
+    const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, available, { ...both, maxWaitMs: 60_000 })))
+    const headSettled = settledFlag(headPromise)
+    await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
+    clock = 5_000
+
+    // Soft rule: 14.5 - 2 (full reservation) - 0.1 = 12.4 GiB stays above the 12 GiB soft reserve.
+    const second = await driveUntilResolved(acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, available, both)))
+    expect(headSettled()).toBe(false)
+    expect(second.admittedAlone).toBe(false)
+    await second.release()
+
+    // The hopeless head still waits out its own timeout (D2: no early refusal).
+    clock = 70_000
+    expect(await driveUntilRejected(headPromise)).toBeInstanceOf(QualityGateAdmissionTimeoutError)
+  })
+
   it('never admits a head alone below the hard reserve, and lets smaller gates pass it instead', async () => {
     const rootDir = home()
     await seedPeaks(rootDir)
