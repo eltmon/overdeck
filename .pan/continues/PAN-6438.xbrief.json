@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6438",
   "created": "2026-12-12T12:26:53.294Z",
-  "updated": "2026-12-12T12:44:40.758Z",
+  "updated": "2026-12-12T12:44:52.321Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,6 +136,11 @@
     "index-plan-test-supervised-conversation.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T12:44:40.758Z"
+    },
+    "snapshot-single-closed-read": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:44:52.321Z"
     }
   }
 }
