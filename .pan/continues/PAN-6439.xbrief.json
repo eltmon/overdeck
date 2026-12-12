@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6439",
   "created": "2026-12-12T13:13:25.695Z",
-  "updated": "2026-12-12T14:07:21.298Z",
+  "updated": "2026-12-12T14:07:22.171Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -332,6 +332,11 @@
     "pty-hub-backpressure.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T14:07:21.298Z"
+    },
+    "pty-diag-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T14:07:22.170Z"
     }
   }
 }
