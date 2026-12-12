@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6439",
   "created": "2026-12-12T13:13:25.695Z",
-  "updated": "2026-12-12T13:36:24.624Z",
+  "updated": "2026-12-12T13:36:29.990Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -142,6 +142,11 @@
     "ws-issue-lookup-accessor.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T13:36:24.623Z"
+    },
+    "ws-event-validation-once": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:36:29.990Z"
     }
   }
 }
