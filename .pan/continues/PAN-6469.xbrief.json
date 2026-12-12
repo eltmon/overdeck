@@ -1,0 +1,119 @@
+{
+  "version": "1",
+  "issueId": "PAN-6469",
+  "created": "2026-12-12T15:14:55.694Z",
+  "updated": "2026-12-12T15:40:54.183Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "messages-read-by-id": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6469",
+      "claimedAt": "2026-12-12T15:14:55.694Z",
+      "doneAt": "2026-12-12T15:22:07.297Z"
+    },
+    "window-latest-selector": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6469",
+      "claimedAt": "2026-12-12T15:19:07.365Z",
+      "doneAt": "2026-12-12T15:22:42.185Z"
+    },
+    "messages-read-by-id.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:22:07.297Z"
+    },
+    "messages-read-by-id.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:22:07.297Z"
+    },
+    "messages-read-by-id.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:22:07.297Z"
+    },
+    "messages-read-by-id.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:22:07.297Z"
+    },
+    "window-latest-selector.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:22:42.185Z"
+    },
+    "window-latest-selector.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:22:42.185Z"
+    },
+    "window-latest-selector.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:22:42.185Z"
+    },
+    "messages-route-latest-mode": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6469",
+      "claimedAt": "2026-12-12T15:22:48.500Z",
+      "doneAt": "2026-12-12T15:27:18.116Z"
+    },
+    "messages-route-latest-mode.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:27:18.116Z"
+    },
+    "messages-route-latest-mode.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:27:18.116Z"
+    },
+    "messages-route-latest-mode.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:27:18.116Z"
+    },
+    "read-conversation-tool": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6469",
+      "claimedAt": "2026-12-12T15:27:21.361Z",
+      "doneAt": "2026-12-12T15:30:05.546Z"
+    },
+    "read-conversation-tool.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:30:05.546Z"
+    },
+    "read-conversation-tool.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:30:05.546Z"
+    },
+    "read-conversation-tool.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:30:05.546Z"
+    },
+    "read-conversation-tool.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:30:05.546Z"
+    },
+    "docs-read-conversation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6469",
+      "claimedAt": "2026-12-12T15:30:09.203Z",
+      "doneAt": "2026-12-12T15:32:24.360Z"
+    },
+    "docs-read-conversation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:32:24.360Z"
+    },
+    "docs-read-conversation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:32:24.360Z"
+    },
+    "docs-read-conversation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:32:24.360Z"
+    },
+    "window-latest-selector.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:40:54.183Z"
+    },
+    "messages-route-latest-mode.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:40:54.183Z"
+    }
+  }
+}
