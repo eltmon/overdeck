@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6465",
   "created": "2026-12-12T14:57:09.130Z",
-  "updated": "2026-12-12T15:04:39.999Z",
+  "updated": "2026-12-12T15:04:43.170Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "stop-door-writes-intent.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T15:04:39.998Z"
+    },
+    "stamp-records-cause": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6465",
+      "claimedAt": "2026-12-12T15:04:43.170Z"
     }
   }
 }
