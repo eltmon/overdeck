@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T08:22:17Z · model: claude-opus-5-5 · open: 816_
+_Last sequenced: 2026-12-12T10:00:46Z · model: claude-opus-5-5 · open: 816_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -205,6 +205,7 @@ _Last sequenced: 2026-12-12T08:22:17Z · model: claude-opus-5-5 · open: 816_
 | 91 | PAN-6102 | S | high | ok |  |  | Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests. |
 | 93 | PAN-3043 | S | critical | needs-refinement |  |  | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
 | 94 | PAN-1824 | S | high | ok |  |  | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
+| 94 | PAN-2421 | XS | high | ok |  |  | Server route and CLI tests time out under CI load on unrelated PRs; 7 tests now quarantined. Root-cause the contention. |
 | 95 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
 | 95 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
@@ -257,7 +258,6 @@ _Last sequenced: 2026-12-12T08:22:17Z · model: claude-opus-5-5 · open: 816_
 | 146 | PAN-2165 | XS | high | ok |  |  | pan close: close-issue phase reports success but leaves issue OPEN / wrong labels (remove-label aborts on absent label; no-vBRIEF trans… |
 | 147 | PAN-2905 | S | high | ok |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
 | 149 | PAN-2379 | S | high | ok |  |  | dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence) |
-| 150 | PAN-2421 | XS | high | ok |  |  | dashboard server route tests flake under full-suite verification load |
 | 153 | PAN-4302 | M | high | ok |  |  | ~19 files exec gh directly, bypassing runGh: spend is unattributed and keeps hitting GitHub during quota pause. Follow-up to PAN-4291 |
 | 154 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
 | 155 | PAN-5048 | M | high | ok |  |  | Needs-you drops an unanswered AskUserQuestion seconds after its phone push; the phone shows 'already answered' with no card. |
@@ -1151,7 +1151,7 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T08:22:17Z",
+  "generatedAt": "2026-12-12T10:00:46Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 816,
@@ -3766,6 +3766,19 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "planning": "skip"
     },
     {
+      "issue": "PAN-2421",
+      "rank": 94,
+      "size": "XS",
+      "importance": "high",
+      "score": 81,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Server route and CLI tests time out under CI load on unrelated PRs; 7 tests now quarantined. Root-cause the contention.",
+      "rationale": "Rank raised from 150 to 94, beside its sibling PAN-1824: on 2026-12-12 two more tests in this timeout class failed a CI shard on unrelated PR #6457 and were quarantined, so the flake family keeps growing and keeps costing merge time on in-pipeline PRs.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2932",
       "rank": 95,
       "size": "S",
@@ -4438,19 +4451,6 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "dependsOn": [],
       "why": "dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence)",
       "rationale": "Verify-gate dependency install is warn-only + 60s timeout, producing false verify failures against empty node_modules.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-2421",
-      "rank": 150,
-      "size": "XS",
-      "importance": "high",
-      "score": 79,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "dashboard server route tests flake under full-suite verification load",
-      "rationale": "Dashboard server route tests flake under full-suite verification load.",
       "gate": "auto",
       "planning": "auto"
     },
