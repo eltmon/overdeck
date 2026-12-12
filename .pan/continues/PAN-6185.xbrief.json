@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6185",
   "created": "2026-12-12T07:03:37.222Z",
-  "updated": "2026-12-12T07:08:03.511Z",
+  "updated": "2026-12-12T07:08:15.281Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "git-dir-fs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T07:08:03.511Z"
+    },
+    "batched-commit-files": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:08:15.281Z"
     }
   }
 }
