@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { CopyableCommand } from './SetupChecklistBanner';
-import { popoutTerminal } from './TerminalPanel';
 
 /**
  * ClaudeCodeUpgradeBanner (PAN-4359) — shown when the launch binary is older
@@ -116,6 +115,7 @@ export function ClaudeCodeUpgradeBanner() {
       const res = await fetch('/api/claude-code/upgrade', { method: 'POST' });
       if (res.status === 200 || res.status === 409) {
         const body = await res.json() as { sessionName: string };
+        const { popoutTerminal } = await import('./TerminalPanel');
         popoutTerminal(body.sessionName, 'Upgrade Claude Code');
         upgradeStartedAt.current = Date.now();
         setUpgrading(true);

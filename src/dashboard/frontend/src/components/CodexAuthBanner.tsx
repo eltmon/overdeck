@@ -4,7 +4,6 @@ import { AlertTriangle, Loader2, ExternalLink } from 'lucide-react';
 import { SensitiveText } from './SensitiveText';
 import { useCodexAuthStatus } from '../hooks/useCodexAuthStatus';
 import { setReauthSession } from '../lib/pending-codex-spawn';
-import { popoutTerminal } from './TerminalPanel';
 
 /** Name the store that is bad so a report says which copy to look at. */
 const SOURCE_LABEL: Record<'native' | 'cliproxy', string> = {
@@ -35,6 +34,7 @@ export function CodexAuthBanner() {
       // PAN-2973: open the re-auth terminal in a popup instead of navigating
       // this tab away — a full-document navigation tears down the dashboard
       // SPA and unmounts useCodexAutoRetry, which polls re-auth completion.
+      const { popoutTerminal } = await import('./TerminalPanel');
       popoutTerminal(sessionName, 'Codex re-authentication');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to start re-authentication');
