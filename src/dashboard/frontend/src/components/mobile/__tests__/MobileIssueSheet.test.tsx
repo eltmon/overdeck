@@ -448,6 +448,27 @@ describe('MobileIssueSheet', () => {
     expect(description.querySelector('h2, h3')).toBeInTheDocument();
   });
 
+  it('marks a cached description prefix as partial until the full read lands (PAN-6446)', async () => {
+    const prefix = 'p'.repeat(512);
+    useDashboardStore.setState({
+      issuesRaw: [{ ...issue({ identifier: 'PAN-21', description: prefix }), descriptionTruncated: true }],
+      derivedIssueStateByIssueId: {
+        'PAN-21': { issueId: 'PAN-21', state: 'working' },
+      } satisfies Record<string, DerivedIssueState>,
+      agentsById: {},
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    stubFetch({
+      '/api/agent-directory': () => Response.json({ generatedAt: '2026-01-01T00:00:00.000Z', windowHours: 0, scope: 'live', entries: [] }),
+      '/api/issues/PAN-21': () => Response.json(issue({ identifier: 'PAN-21', description: `${prefix} and the rest` })),
+    });
+
+    renderSheet('PAN-21');
+
+    expect(screen.getByTestId('mobile-issue-description-partial')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('mobile-issue-description')).toHaveTextContent('and the rest'));
+    expect(screen.queryByTestId('mobile-issue-description-partial')).toBeNull();
+  });
+
   it('collapses a long description behind Show more / Show less', () => {
     useDashboardStore.setState({
       issuesRaw: [issue({ identifier: 'PAN-20', description: 'x'.repeat(400) })],

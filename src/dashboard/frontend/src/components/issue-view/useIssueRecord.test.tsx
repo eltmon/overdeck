@@ -120,3 +120,44 @@ describe('useIssueRecord (PAN-5171)', () => {
     expect(issueRecordQueryKey('pan-1')).toEqual(['issue', 'PAN-1'])
   })
 })
+
+describe('useIssueRecord with a cached, truncated description (PAN-6446)', () => {
+  it('reads the full row and prefers its description', async () => {
+    const prefix = 'p'.repeat(512)
+    const full = `${prefix}${'q'.repeat(1000)}`
+    useDashboardStore.setState({
+      issuesRaw: [{ ...issue({ id: 'pan-3', identifier: 'PAN-3', title: 'Cached', description: prefix }), descriptionTruncated: true }],
+    } as never)
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => issue({ id: 'pan-3', identifier: 'PAN-3', title: 'Cached', description: full }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { result } = renderHook(() => useIssueRecord('PAN-3'), { wrapper: wrapper(queryClient()) })
+
+    // The prefix shows at once, still marked partial.
+    expect(result.current.issue?.description).toBe(prefix)
+    expect((result.current.issue as { descriptionTruncated?: boolean }).descriptionTruncated).toBe(true)
+    await waitFor(() => expect(result.current.issue?.description).toBe(full))
+    expect((result.current.issue as { descriptionTruncated?: boolean }).descriptionTruncated).toBe(false)
+    expect(fetchMock).toHaveBeenCalledWith('/api/issues/PAN-3')
+  })
+
+  it('keeps the partial prefix when the full read fails', async () => {
+    const prefix = 'p'.repeat(512)
+    useDashboardStore.setState({
+      issuesRaw: [{ ...issue({ id: 'pan-4', identifier: 'PAN-4', title: 'Cached', description: prefix }), descriptionTruncated: true }],
+    } as never)
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({}) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { result } = renderHook(() => useIssueRecord('PAN-4'), { wrapper: wrapper(queryClient()) })
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(result.current.status).toBe('ready')
+    expect(result.current.issue?.description).toBe(prefix)
+    expect((result.current.issue as { descriptionTruncated?: boolean }).descriptionTruncated).toBe(true)
+  })
+})

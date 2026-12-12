@@ -38,14 +38,20 @@ export async function fetchIssueRecord(issueId: string): Promise<Issue | null> {
  */
 export function useIssueRecord(issueId: string | null): IssueHeaderRecord {
   const listed = useDashboardStore((s) => (issueId ? findListedIssue(selectIssues(s) as Issue[], issueId) : null))
+  // PAN-6446: a list entry restored from the startup snapshot cache may carry
+  // a 512-character description prefix; read the full row for it.
+  const truncated = (listed as { descriptionTruncated?: boolean } | null)?.descriptionTruncated === true
   const query = useQuery({
     queryKey: issueRecordQueryKey(issueId ?? ''),
     queryFn: () => fetchIssueRecord(issueId as string),
-    enabled: Boolean(issueId) && listed === null,
+    enabled: Boolean(issueId) && (listed === null || truncated),
     staleTime: 30_000,
     retry: false,
   })
   if (!issueId) return { issue: null, status: 'unavailable' }
+  // Until the full read lands (or if it fails), the prefix stays marked
+  // descriptionTruncated, so a consumer can show it as partial.
+  if (listed && truncated && query.data) return { issue: { ...listed, description: query.data.description, descriptionTruncated: false } as Issue, status: 'ready' }
   if (listed) return { issue: listed, status: 'ready' }
   if (query.data) return { issue: query.data, status: 'ready' }
   if (query.data === null) return { issue: null, status: 'not-found' }
