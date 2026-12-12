@@ -1,0 +1,1062 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T06:39:57Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6444: Frontend bundle splitting: cut 12.26 MB eager initial load by lazy-loading routes, Monaco, Excalidraw CSS, and overlays",
+    "updated": "2026-12-12T06:48:25.960Z"
+  },
+  "plan": {
+    "id": "pan-6444",
+    "title": "Frontend bundle splitting: cut 12.26 MB eager initial load by lazy-loading routes, Monaco, Excalidraw CSS, and overlays",
+    "status": "running",
+    "uid": "53abb38c-fc23-4718-ac9a-088ac8616e53",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-12T06:39:57Z",
+    "updated": "2026-12-12T06:48:25.960Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6444",
+        "label": "PAN-6444",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6444/.pan/drafts/pan-6444.md",
+        "label": "PRD draft (.pan/drafts/pan-6444.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "performance",
+      "bundle-splitting",
+      "vite",
+      "react-lazy"
+    ],
+    "metadata": {
+      "sizeJustification": "24 files in one subsystem (the dashboard frontend) plus its docs and the CI test list; every item is a separate one- or two-file lazy conversion, and the 50% byte budget is only provable when they ship together.",
+      "canonicalFilename": "2026-12-12-PAN-6444-frontend-bundle-splitting-cut-12-26-mb-eager-initial-load-by-lazy-loading-routes-monaco-excalidraw-css-and-overlays.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Every dashboard page load eagerly fetches 45 assets totalling 12,858,852 bytes because App/AppRoutes.tsx statically imports 27 routes (ContextPage pulls Monaco, about 4.3 MB), AutoPresoView imports Excalidraw CSS at top level, App.tsx statically imports popout routes and closed overlays, and three shell imports (the Codex/Claude Code banners via TerminalPanel, PlanDialog via IssueActionMenu/DeckDialogsHost, TailscaleSetupDialog via AnywhereDialogHost) keep ConversationPanel, xterm and react-rnd eager.",
+      "Proposal": "Lazy-load every non-Home route behind Suspense with the existing skeletons; load Excalidraw CSS and ContextEditor inside lazy factories; move App.tsx's popout routes and overlays to lazy() declarations in a new App/LazyHosts.tsx and mount overlays only while open; move the drawer's ?issue= sync from IssueDrawer's mount effect into App (before the /issues/:id effect); cut the three shell leaks with dynamic imports; add eager-only vendor groups through Rolldown output.codeSplitting; add scripts/initialLoadReport.mjs to measure the eager load against a 6,429,426-byte budget; document the rules and measured numbers.",
+      "NonGoals": "- No change to App.tsx's early-return hook order or health/status polling (PAN-6445)\n- No change to React Query refetchInterval defaults or list virtualization (PAN-6446)\n- No removal, replacement or version change of Monaco, Excalidraw, Shiki, @pierre/diffs, Chart.js, ReactFlow, Mermaid, PDF.js, xterm or Lexical\n- No vendor codeSplitting group for a lazily loaded library and no catch-all node_modules group\n- No CI job or contract-gates row enforcing the byte budget\n- No route-level error boundary or new chunk-load-failure UI; recovery.tsx keeps that job\n- No route prefetching on hover or idle and no startTransition around tab switches\n- No change to the phone shell (MobileApp, /m/*)\n- No edit to changelog.mdx and no raise of any scripts/file-size-allowlist.txt row"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use build.rolldownOptions.output.codeSplitting.groups instead of output.manualChunks",
+        "rationale": "The issue names manualChunks, but rolldown@1.2.11 marks it @deprecated and ignores it when codeSplitting is set; codeSplitting satisfies the issue's intent (stable vendor chunks)."
+      },
+      {
+        "summary": "Vendor groups only for already-eager libraries: vendor-react, vendor-query, vendor-motion",
+        "rationale": "A group captures dynamically imported modules too; grouping monaco/shiki/mermaid/excalidraw would merge the build's per-language and per-diagram chunks (649 JS chunks today) into multi-MB chunks. Revision 1's vendor-query and vendor-mermaid regexes also could never match."
+      },
+      {
+        "summary": "App owns the drawer's ?issue= sync on load; IssueDrawer loses its mount sync",
+        "rationale": "With IssueDrawer mounted only while open, its mount sync would read no ?issue= on a /issues/:id load and close the drawer at once; declaring the sync in App before the applyIssueRoute effect keeps today's ordering."
+      },
+      {
+        "summary": "Move App.tsx lazy declarations and viewer hosts into a new App/LazyHosts.tsx",
+        "rationale": "lint-file-size.sh forbids App.tsx from growing past its origin/main count (976 lines); the extraction keeps it under that."
+      },
+      {
+        "summary": "Cut the banner leak with `await import('./TerminalPanel')` instead of a new leaf module",
+        "rationale": "planUsageActions.ts already uses that pattern, the call sites already run after an await, and the banner tests' vi.mock covers dynamic imports, so fewer files change."
+      },
+      {
+        "summary": "Rely on recovery.tsx and RootErrorBoundary for failed chunk loads",
+        "rationale": "They already turn vite:preloadError, failed module scripts and dynamic-import rejections into the reconnect-then-reload flow; no other error boundary sits between the lazy surfaces and the root."
+      },
+      {
+        "summary": "Commit a measurement script and keep the budget out of CI",
+        "rationale": "The script makes NFR-1 a command with an exit code for this plan; wiring a CI budget is a separate policy decision."
+      },
+      {
+        "summary": "Keep docs/BUILD.md in the docs item alongside DASHBOARD-ARCHITECTURE.md",
+        "rationale": "BUILD.md's Output Structure section describes dist/dashboard/public, which this change reshapes."
+      },
+      {
+        "summary": "Accept one reload of a stale open tab after a deploy",
+        "rationale": "emptyOutDir removes old chunk names, so a tab open across a deploy fails its first lazy import; recovery.tsx waits and reloads, sw.js has no fetch handler and index.html is no-store, so it cannot loop; PAN-5236's new-build banner already prompts the reload."
+      },
+      {
+        "summary": "Use .monaco-scrollable-element, not .monaco-editor, as the eager-CSS Monaco marker",
+        "rationale": "src/index.css line 1436 has an app-owned '.monaco-editor .code-changed-line' rule that legitimately stays in the entry CSS; .monaco-scrollable-element appears 63 times in today's entry CSS and only in Monaco's vendor sheet."
+      }
+    ],
+    "items": [
+      {
+        "id": "lazy-app-routes",
+        "title": "Lazy-load every non-Home route in AppRoutes.tsx behind Suspense",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T06:39:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6444",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/src/App.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/App.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "App.test.tsx passes with 0 failed tests",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 1. In src/dashboard/frontend/src/App/AppRoutes.tsx keep static imports only for lazy/Suspense, BootstrapGate, HomeSwitch, HomePage, the four skeletons, getNewWorkspaceProjectFromSearch, BackendConnectionBoundary and the two `import type` lines. Replace the other 27 component imports (KanbanBoard ... WorkspaceView, MetricsSummaryRow included; GodViewPage comes from '../components/GodView') with `const X = lazy(() => import('<same path>').then((m) => ({ default: m.X })));`. Add `function RouteLoadingFallback()` rendering `<div data-testid=\"route-loading-fallback\" ...>Loading…</div>`. Wrap all branches inside <BackendConnectionBoundary> in one `<Suspense fallback={<RouteLoadingFallback />}>`; inside the loop, pipeline, kanban, agents and god-view branches add an inner <Suspense> whose fallback is that branch's existing BootstrapGate fallback element. In App.test.tsx make the route tests at lines 358-395, 420-559, 603, 653, 666 and 730 async and use `await screen.findBy*` for the first query on lazy route content. Fallback rule: any other App.test.tsx test that fails because it cannot find lazy content gets the same findBy conversion; the chord tests (lines 828-856) assert only pathname and need no change; App.test.tsx uses no fake timers. Line numbers are from main; locate edits by the quoted code."
+        },
+        "items": [
+          {
+            "id": "lazy-app-routes.ac1",
+            "title": "Given App/AppRoutes.tsx after the change, when its import statements are read, then only Home (HomeSwitch, HomePage), the four skeletons, BootstrapGate, BackendConnectionBoundary, route helpers and types are imported statically, and the 27 other route components are declared with lazy()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-app-routes.ac2",
+            "title": "Given activeTab='home', when AppRoutes renders, then HomePage renders without the route-loading-fallback element appearing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-app-routes.ac3",
+            "title": "Given a direct load of /pipeline, /board or /context, when the App renders, then the PipelineView, Board and ContextPage mocks are found by `await screen.findBy*` in App.test.tsx and the file exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-app-routes.ac4",
+            "title": "Given the loop, pipeline, kanban, agents or god-view tab, when its chunk is still loading, then the same skeleton element its BootstrapGate already uses is rendered as the Suspense fallback",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "excalidraw-css-in-loader",
+        "title": "Load Excalidraw CSS inside AutoPresoView's lazy factory",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T06:39:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6444",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/autopreso/AutoPresoView.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npm --prefix src/dashboard/frontend run build",
+            "grep -c '\\.excalidraw' dist/dashboard/public/assets/index-*.css"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "build exits 0",
+            "grep prints 0 for the entry CSS"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2. In src/dashboard/frontend/src/components/autopreso/AutoPresoView.tsx delete line 5 `import '@excalidraw/excalidraw/index.css';` and change the Excalidraw lazy factory to `const [mod] = await Promise.all([import('@excalidraw/excalidraw'), import('@excalidraw/excalidraw/index.css')]); return { default: mod.Excalidraw };` with a one-line comment citing ChatMarkdown's StreamdownRenderer pattern."
+        },
+        "items": [
+          {
+            "id": "excalidraw-css-in-loader.ac1",
+            "title": "Given AutoPresoView.tsx after the change, when its top-level imports are read, then none imports '@excalidraw/excalidraw/index.css'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "excalidraw-css-in-loader.ac2",
+            "title": "Given the Excalidraw lazy factory, when it runs, then it imports '@excalidraw/excalidraw' and '@excalidraw/excalidraw/index.css' together through Promise.all",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "excalidraw-css-in-loader.ac3",
+            "title": "Given a production build, when the entry CSS index-*.css is searched for '.excalidraw', then it returns 0 matches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lazy-context-editor",
+        "title": "Lazy-load ContextEditor (Monaco) inside ContextPage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T06:39:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6444",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/context/ContextPage.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/context/__tests__/ContextPage.test.tsx src/dashboard/frontend/src/lib/__tests__/monaco-setup.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ContextPage.test.tsx and monaco-setup.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 3. In src/dashboard/frontend/src/components/context/ContextPage.tsx add lazy and Suspense to the react import (line 1), replace line 5 `import { ContextEditor } from './ContextEditor';` with `const ContextEditor = lazy(() => import('./ContextEditor').then((m) => ({ default: m.ContextEditor })));` placed after the last import, and wrap the `<ContextEditor ... />` element on line 269 (props unchanged) in `<Suspense fallback={<div className=\"p-4 text-sm text-muted-foreground\">Loading editor…</div>}>`."
+        },
+        "items": [
+          {
+            "id": "lazy-context-editor.ac1",
+            "title": "Given ContextPage.tsx after the change, when it is read, then ContextEditor is declared with lazy() and no static import of './ContextEditor' remains",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-context-editor.ac2",
+            "title": "Given a selected layer, when ContextPage renders, then ContextEditor renders inside a <Suspense> whose fallback reads 'Loading editor…'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-context-editor.ac3",
+            "title": "Given ContextPage.test.tsx and monaco-setup.test.ts, when run with vitest, then both exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lazy-standalone-routes",
+        "title": "Lazy-load the six standalone popout routes via a new App/LazyHosts.tsx",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T06:39:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6444",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/LazyHosts.tsx",
+            "src/dashboard/frontend/src/App.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/App.test.tsx",
+            "npm run typecheck",
+            "npm run lint:circular",
+            "wc -l src/dashboard/frontend/src/App.tsx"
+          ],
+          "expected_outputs": [
+            "App.test.tsx passes",
+            "typecheck completes without errors",
+            "lint:circular reports no circular dependency",
+            "App.tsx line count is 976 or less"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "lazy-app-overlays",
+            "drawer-url-sync-in-app"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 4. Create src/dashboard/frontend/src/App/LazyHosts.tsx (module header comment citing PAN-6444) exporting lazy() declarations of SharedConversationRoute (from '../components/chat/sharing/SharedConversationView'), StandaloneTerminalRoute, StandaloneConversationPopoutRoute, StandaloneDiffPopoutRoute, StandaloneFlywheelPopoutRoute (from './StandaloneRoutes') and StandalonePaneRoute (from './StandalonePaneRoute'). In App.tsx delete line 12 and lines 67-73, import the six names from './App/LazyHosts', and wrap each early-return element (lines 129-153) in `<Suspense fallback={null}>...</Suspense>` on the same line. Do not reorder or restructure the early returns (PAN-6445 owns them)."
+        },
+        "items": [
+          {
+            "id": "lazy-standalone-routes.ac1",
+            "title": "Given App/LazyHosts.tsx, when it is read, then it exports the six standalone route components, each declared with lazy()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-standalone-routes.ac2",
+            "title": "Given App.tsx after the change, when its imports are read, then it imports none of './App/StandaloneRoutes', './App/StandalonePaneRoute' or './components/chat/sharing/SharedConversationView' statically",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-standalone-routes.ac3",
+            "title": "Given a load of /terminal/<session>, /popout/conversation/<id>, /popout/flywheel-conversation, /popout/diff, /popout/pane or #share/<code>, when App renders, then it returns that route's lazy component inside a <Suspense fallback={null}> in the same early-return order as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-standalone-routes.ac4",
+            "title": "Given the branch, when `wc -l src/dashboard/frontend/src/App.tsx` runs, then it prints 976 or less",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lazy-app-overlays",
+        "title": "Lazy-load App.tsx overlays, mounted only while open",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T06:39:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6444",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/LazyHosts.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/api.ts",
+            "src/dashboard/frontend/src/App.test.tsx",
+            "scripts/react-compiler-skip-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/App.test.tsx src/dashboard/frontend/src/components/xbrief/XBriefFullscreen.test.tsx",
+            "npm run typecheck",
+            "npm run lint:circular",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "wc -l src/dashboard/frontend/src/App.tsx"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "lint:circular reports no circular dependency",
+            "React Compiler coverage check exits 0",
+            "App.tsx line count is 976 or less"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 5. Add to App/LazyHosts.tsx: exported lazy SearchModal, CommandPalette, UpdateDialog, ShortcutsSheet; module-private lazy TasksDialog, PrdViewer and XBriefFullscreen (from '../components/xbrief/XBriefFullscreen', not the barrel); exported TasksViewerHost and PrdViewerHost (moved verbatim from App.tsx lines 105-117 with the inner element wrapped in <Suspense fallback={null}>) and a new XBriefViewerHost that reads state.xbriefViewerIssueId and returns null when it is null. In App.tsx delete the imports on lines 13, 28, 29, 30, 31 and 76 and the two host functions; change line 14 to `import type { ConversationPaletteOpenRequest } from './components/palette-conversation-hits';`; replace <XBriefFullscreen /> with <XBriefViewerHost />; render UpdateDialog, SearchModal and CommandPalette only when isUpdateDialogOpen / isSearchOpen / isPaletteOpen, each inside <Suspense fallback={null}> with `isOpen` passed as true; wrap ShortcutsSheet in <Suspense fallback={null}>. In App/api.ts line 3 import the type from '../components/palette-conversation-hits'. In App.test.tsx make the Ctrl+K (line 867) and '?' (line 881) tests async and use findBy for the open assertions. If reactCompilerCoverage --check reports a lower App.tsx count, run --update and commit the baseline. Leave <IssueDrawer /> for item drawer-url-sync-in-app. Line numbers are from main and shift after lazy-standalone-routes; locate edits by the quoted code."
+        },
+        "items": [
+          {
+            "id": "lazy-app-overlays.ac1",
+            "title": "Given App/LazyHosts.tsx, when it is read, then SearchModal, CommandPalette, UpdateDialog, ShortcutsSheet, TasksDialog, PrdViewer and XBriefFullscreen are declared with lazy() and TasksViewerHost, PrdViewerHost and XBriefViewerHost return null while their store id is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-app-overlays.ac2",
+            "title": "Given App.tsx after the change, when it renders with every overlay closed, then UpdateDialog, SearchModal, CommandPalette and ShortcutsSheet are not rendered, so their chunks are not requested",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-app-overlays.ac3",
+            "title": "Given the App test, when Ctrl+K is pressed, then `await screen.findByTestId('command-palette')` finds the palette, and pressing Ctrl+K again removes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-app-overlays.ac4",
+            "title": "Given App.tsx and App/api.ts, when their imports are read, then ConversationPaletteOpenRequest is imported from palette-conversation-hits and neither file names './components/CommandPalette' or '../components/CommandPalette' statically",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-app-overlays.ac5",
+            "title": "Given the branch, when `wc -l src/dashboard/frontend/src/App.tsx` runs, then it prints 976 or less",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drawer-url-sync-in-app",
+        "title": "Mount IssueDrawer only while open, with the ?issue= sync owned by App",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T06:39:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6444",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/LazyHosts.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx",
+            "src/dashboard/frontend/src/App.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/App.test.tsx src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx src/dashboard/frontend/src/components/drawer/IssueDrawer.tracker-fallback.test.tsx",
+            "npm run typecheck",
+            "wc -l src/dashboard/frontend/src/App.tsx"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "typecheck completes without errors",
+            "App.tsx line count is 976 or less"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 6. Add `export const IssueDrawer = lazy(...)` (from '../components/drawer/IssueDrawer') to App/LazyHosts.tsx. In App.tsx delete line 20 (static IssueDrawer import), import IssueDrawer from './App/LazyHosts', and replace <IssueDrawer /> with `{drawerOpen && <Suspense fallback={null}><IssueDrawer /></Suspense>}`. Directly after `const syncDrawerFromUrl = useDashboardStore((state) => state.syncDrawerFromUrl);` (line 304) add a two-line comment and `useEffect(() => { syncDrawerFromUrl(); }, [syncDrawerFromUrl]);` - it MUST be declared before the applyIssueRoute effect (line 492) so a direct /issues/:id load opens the drawer after the sync. In IssueDrawer.tsx delete line 28 and the mount effect on lines 31-33; keep every other effect. In IssueDrawer.test.tsx, in every test that calls window.history.replaceState with an ?issue= URL before renderDrawer() (today lines 189, 516, 1100, 1113 and 1298), call `useDashboardStore.getState().syncDrawerFromUrl();` after replaceState and before renderDrawer(), and rename the line-189 test to 'opens from issue URL params once the URL is synced'. In App.test.tsx add 'PAN-6444: syncs the drawer from ?issue= on initial load' asserting the mocked store's syncDrawerFromUrl was called after rendering at /?issue=PAN-1. Line numbers are from main and shift after earlier items; locate edits by the quoted code."
+        },
+        "items": [
+          {
+            "id": "drawer-url-sync-in-app.ac1",
+            "title": "Given App.tsx after the change, when it is read, then a mount effect calling syncDrawerFromUrl() is declared before the effect that calls applyIssueRoute()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-url-sync-in-app.ac2",
+            "title": "Given IssueDrawer.tsx after the change, when it is read, then it contains no reference to syncDrawerFromUrl",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-url-sync-in-app.ac3",
+            "title": "Given drawer.issueId is null, when App renders, then IssueDrawer is not mounted; given drawer.issueId is set, then IssueDrawer mounts inside <Suspense fallback={null}>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-url-sync-in-app.ac4",
+            "title": "Given a fresh page load of /?issue=<id> and of /issues/<id> in an isolated browser profile, when the dashboard finishes loading, then each shows the drawer for that issue and /issues/<id> keeps its URL unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-url-sync-in-app.ac5",
+            "title": "Given App.test.tsx and IssueDrawer.test.tsx, when run with vitest, then 'opens the issue drawer on /issues/:id without rewriting the URL' and every ?issue= URL test (each now syncing before render) exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lazy-cookie-import-wizard",
+        "title": "Lazy-load CookieImportWizard inside its host",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T06:39:57Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6444",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/browser-import/CookieImportWizardHost.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/frontend/src/components/browser-import"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "browser-import tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 7. In src/dashboard/frontend/src/components/browser-import/CookieImportWizardHost.tsx replace the static CookieImportWizard import with `const CookieImportWizard = lazy(() => import('./CookieImportWizard').then((m) => ({ default: m.CookieImportWizard })));`, import lazy and Suspense from react, keep the header comment and the `if (!isOpen) return null;` guard, and wrap the returned element in <Suspense fallback={null}>."
+        },
+        "items": [
+          {
+            "id": "lazy-cookie-import-wizard.ac1",
+            "title": "Given CookieImportWizardHost.tsx after the change, when it is read, then CookieImportWizard is declared with lazy() and no static import of './CookieImportWizard' remains",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-cookie-import-wizard.ac2",
+            "title": "Given the wizard store is closed, when CookieImportWizardHost renders, then it returns null; given it is open, then CookieImportWizard renders inside <Suspense fallback={null}> with the same four props",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "banners-lazy-popout-terminal",
+        "title": "Import TerminalPanel dynamically in both auth banners",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T06:39:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6444",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CodexAuthBanner.tsx",
+            "src/dashboard/frontend/src/components/ClaudeCodeUpgradeBanner.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CodexAuthBanner.test.tsx src/dashboard/frontend/src/components/ClaudeCodeUpgradeBanner.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both banner tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 8 (shell leak L1). Delete `import { popoutTerminal } from './TerminalPanel';` from CodexAuthBanner.tsx (line 7) and ClaudeCodeUpgradeBanner.tsx (line 6). On the line before each call (CodexAuthBanner line 38, ClaudeCodeUpgradeBanner line 119) insert `const { popoutTerminal } = await import('./TerminalPanel');` - the planUsageActions.ts precedent. Both call sites are already inside async functions and try blocks. Do not touch TerminalPanel.tsx or the banner tests (their vi.mock('./TerminalPanel') also covers the dynamic import)."
+        },
+        "items": [
+          {
+            "id": "banners-lazy-popout-terminal.ac1",
+            "title": "Given CodexAuthBanner.tsx and ClaudeCodeUpgradeBanner.tsx, when their imports are read, then neither imports './TerminalPanel' statically",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "banners-lazy-popout-terminal.ac2",
+            "title": "Given a click on Re-authenticate or on the upgrade button, when the server answers with a session name, then popoutTerminal is called with the same arguments as before ('reauth-a10', 'Codex re-authentication' and 'claude-code-upgrade', 'Upgrade Claude Code' in the tests)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "banners-lazy-popout-terminal.ac3",
+            "title": "Given the two banner test files, when run with vitest, then both exit 0 without edits to the tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lazy-plan-dialog",
+        "title": "Lazy-load PlanDialog at its two shell call sites",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T06:39:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6444",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx",
+            "src/dashboard/frontend/src/components/frame/deck/DeckDialogsHost.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.test.tsx src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 9 (shell leak L2). In IssueActionMenu.tsx (line 6) and frame/deck/DeckDialogsHost.tsx (line 13) replace the static PlanDialog import with `const PlanDialog = lazy(() => import('<same path>').then((m) => ({ default: m.PlanDialog })));`, add lazy and Suspense to the react import, and wrap the existing <PlanDialog ... /> element (IssueActionMenu line 409; DeckDialogsHost inside `{planDialogIssue && (...)}`) in <Suspense fallback={null}> with props unchanged. Leave KanbanBoard.tsx alone. Only if PaneWindowDeckBody.test.tsx asserts PlanDialog content synchronously, switch that assertion to findBy; otherwise do not edit it."
+        },
+        "items": [
+          {
+            "id": "lazy-plan-dialog.ac1",
+            "title": "Given IssueActionMenu.tsx and DeckDialogsHost.tsx, when their imports are read, then neither imports '../PlanDialog' or '../../PlanDialog' statically and both declare PlanDialog with lazy()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-plan-dialog.ac2",
+            "title": "Given the plan action or setPlanDialogIssue opens the dialog, when it renders, then PlanDialog renders inside <Suspense fallback={null}> with the same props as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-plan-dialog.ac3",
+            "title": "Given IssueActionMenu.test.tsx and PaneWindowDeckBody.test.tsx, when run with vitest, then both exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lazy-tailscale-dialog",
+        "title": "Lazy-load TailscaleSetupDialog in AnywhereDialogHost",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T06:39:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6444",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/AnywhereDialogHost.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AnywhereDialogHost.test.tsx src/dashboard/frontend/src/components/Settings/anywhere/__tests__/TailscaleSetupDialog.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 10 (shell leak L3). In src/dashboard/frontend/src/components/Settings/anywhere/AnywhereDialogHost.tsx replace line 24 (static TailscaleSetupDialog import) with `const TailscaleSetupDialog = lazy(() => import('./TailscaleSetupDialog').then((m) => ({ default: m.TailscaleSetupDialog })));` after the imports, add lazy and Suspense to the react import, and replace the <TailscaleSetupDialog open={wantsTailscale && tailscaleAllowed} .../> element with `{wantsTailscale && tailscaleAllowed && (<Suspense fallback={null}><TailscaleSetupDialog open onClose={close} onPair={() => openAnywhereDialog('pair-device')} /></Suspense>)}`. Leave the other six dialogs unchanged."
+        },
+        "items": [
+          {
+            "id": "lazy-tailscale-dialog.ac1",
+            "title": "Given AnywhereDialogHost.tsx, when its imports are read, then TailscaleSetupDialog is declared with lazy() and not imported statically",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-tailscale-dialog.ac2",
+            "title": "Given a root session opens tailscale-setup, when AnywhereDialogHost renders, then TailscaleSetupDialog mounts inside <Suspense fallback={null}>; given a paired device, then it never mounts and the existing toast is shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lazy-tailscale-dialog.ac3",
+            "title": "Given AnywhereDialogHost.test.tsx and TailscaleSetupDialog.test.tsx, when run with vitest, then both exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "vite-vendor-code-splitting",
+        "title": "Add eager-only vendor groups through Rolldown output.codeSplitting",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T06:39:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6444",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/vite.config.ts",
+            "src/dashboard/frontend/src/vite-code-splitting.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/vite-code-splitting.test.ts src/dashboard/frontend/src/vite-proxy-config.test.ts src/dashboard/frontend/src/vite-build-commit.test.ts",
+            "npm --prefix src/dashboard/frontend run build",
+            "ls dist/dashboard/public/assets/*.js | wc -l",
+            "grep -n 'src/vite-code-splitting.test.ts' scripts/frontend-test-subset.txt"
+          ],
+          "expected_outputs": [
+            "the three vite config tests pass",
+            "build exits 0",
+            "the JS chunk count is 600 or more",
+            "the grep prints the new test's line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "docs-bundle-splitting"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 11 and Decision 2. In src/dashboard/frontend/vite.config.ts export VENDOR_CODE_SPLITTING_GROUPS exactly as in PRD Decision 2 (vendor-react: react|react-dom|scheduler priority 30; vendor-query: @tanstack/(react-query|query-core)|zustand priority 20; vendor-motion: framer-motion|motion-dom|motion-utils priority 10; all regexes use [\\\\/]) with a comment that a group captures dynamically imported modules too, so a lazily loaded library is never grouped. Add `codeSplitting: { groups: [...VENDOR_CODE_SPLITTING_GROUPS] },` after assetFileNames in build.rolldownOptions.output. Create src/vite-code-splitting.test.ts with the positive cases (npm, Bun .bun/<pkg>@<ver>/node_modules/<pkg>, Windows paths) and the negative cases listed in the PRD. Implementation checkpoint: build with and without codeSplitting; keep a group only if the eager total grows by 2% or less and the JS chunk count stays at 600 or more; otherwise delete groups from the bottom (vendor-motion, then vendor-query) and rebuild; vendor-react always stays. Record any removal in the commit message. Add src/vite-code-splitting.test.ts to scripts/frontend-test-subset.txt in sorted position (CI's frontend job runs only that list). The Rolldown type docs do not say whether a group excludes dynamic-only modules; treat capture as the conservative assumption."
+        },
+        "items": [
+          {
+            "id": "vite-vendor-code-splitting.ac1",
+            "title": "Given vite.config.ts, when it is imported by the test, then VENDOR_CODE_SPLITTING_GROUPS is exported and build.rolldownOptions.output.codeSplitting.groups receives it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vite-vendor-code-splitting.ac2",
+            "title": "Given npm, Bun-store and Windows module paths for react, react-dom, scheduler, @tanstack/react-query, @tanstack/query-core, zustand and framer-motion, when matched against the groups, then each resolves to vendor-react, vendor-query or vendor-motion; and scripts/frontend-test-subset.txt lists src/vite-code-splitting.test.ts so CI runs it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vite-vendor-code-splitting.ac3",
+            "title": "Given module paths for monaco-editor, @excalidraw/excalidraw, @pierre/diffs, shiki, @shikijs/langs, mermaid, pdfjs-dist, @xterm/xterm, chart.js, reactflow, react-markdown, react-rnd, @tanstack/react-virtual, effect, an unknown package and an app source file, when matched, then no group matches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vite-vendor-code-splitting.ac4",
+            "title": "Given a production build with the groups enabled, when the assets folder is counted, then it holds 600 or more JS chunks and the eager total is at most 2% above the same build without codeSplitting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "initial-load-report-script",
+        "title": "Add the initial-load report script",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T06:39:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6444",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/scripts/initialLoadReport.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run build",
+            "node src/dashboard/frontend/scripts/initialLoadReport.mjs",
+            "node src/dashboard/frontend/scripts/initialLoadReport.mjs --dist /nonexistent; test $? -eq 2",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "the report prints one line per eager asset and an 'eager assets: <n>  total: <bytes> bytes' line and exits 0",
+            "the missing-dist run exits 2",
+            "lint completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 12. Create src/dashboard/frontend/scripts/initialLoadReport.mjs (plain Node ESM, no dependencies, 150 lines or fewer). Default --dist is new URL('../../../../dist/dashboard/public', import.meta.url). Read index.html and collect asset paths only from <script src>, <link rel=\"modulepreload\" href> and <link rel=\"stylesheet\" href> tags, de-duplicated. Print `<bytes>  <path>` per asset, largest first, then `eager assets: <count>  total: <bytes> bytes`. --forbid <pkg,...>: for each eager .js asset with a sibling .map, fail when any sources[] entry contains `node_modules/<pkg>/` (print `FORBIDDEN <pkg> in <asset>`). --forbid-css <sel,...>: fail when an eager .css asset's text contains the selector (print `FORBIDDEN CSS <sel> in <asset>`). --max-bytes <n>: fail when total > n (print `OVER BUDGET <total> > <n>`). Exit 0 pass, 1 check failed, 2 missing index.html or invalid argument."
+        },
+        "items": [
+          {
+            "id": "initial-load-report-script.ac1",
+            "title": "Given a built dist, when the script runs with no flags, then it prints one '<bytes>  <path>' line per eager asset and 'eager assets: <n>  total: <bytes> bytes' and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "initial-load-report-script.ac2",
+            "title": "Given --max-bytes below the total, when the script runs, then it prints 'OVER BUDGET' and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "initial-load-report-script.ac3",
+            "title": "Given --forbid with a package whose sources appear in an eager chunk's sourcemap, or --forbid-css with a selector present in eager CSS, when the script runs, then it prints a FORBIDDEN line and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "initial-load-report-script.ac4",
+            "title": "Given --dist pointing at a directory without index.html, when the script runs, then it exits 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-bundle-splitting",
+        "title": "Document bundle splitting with the measured branch numbers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T06:39:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6444",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/BUILD.md",
+            "changelog.d/pan-6444.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run build",
+            "node src/dashboard/frontend/scripts/initialLoadReport.mjs --max-bytes 6429426 --forbid monaco-editor,@excalidraw/excalidraw --forbid-css .monaco-scrollable-element,.excalidraw",
+            "npm run lint:docs",
+            "grep -n 'Bundle splitting and lazy loading (PAN-6444)' docs/DASHBOARD-ARCHITECTURE.md",
+            "grep -n 'initialLoadReport.mjs' docs/BUILD.md"
+          ],
+          "expected_outputs": [
+            "the report exits 0 with total at most 6429426 bytes",
+            "lint:docs exits 0",
+            "both greps print a matching line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 13. Build, then run the report with --max-bytes 6429426 --forbid monaco-editor,@excalidraw/excalidraw --forbid-css .monaco-scrollable-element,.excalidraw; it must exit 0. If it does not, stop and fix the leak it names (trace the static import from main.tsx) before writing docs. Add '## Bundle splitting and lazy loading (PAN-6444)' to docs/DASHBOARD-ARCHITECTURE.md directly before '## Diff compare and ignore-whitespace (PAN-4503)', covering the eager rule and App/LazyHosts.tsx, the drawer URL-sync rule, the CSS-in-lazy-factory rule, the shell-leak rule, the three vendor groups and why lazy libraries are never grouped, the report command, the before numbers (45 assets, 12,858,852 bytes) and the measured after numbers, that failed chunk loads go through recovery.tsx, and that a tab left open across a deploy reloads once on its first lazy navigation (sw.js caches nothing, index.html is no-store). Use .monaco-scrollable-element, not .monaco-editor, as the CSS marker: src/index.css line 1436 has an app-owned '.monaco-editor .code-changed-line' rule that stays eager by design. Add one bullet under '## Output Structure' in docs/BUILD.md naming the vendor-* and on-demand chunks and the report command. Create changelog.d/pan-6444.md with the exact text from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-bundle-splitting.ac1",
+            "title": "Given the branch build, when initialLoadReport.mjs runs with --max-bytes 6429426 and the monaco/excalidraw forbid lists, then it exits 0 and the total it prints is at most 6,429,426 bytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bundle-splitting.ac2",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when read, then a 'Bundle splitting and lazy loading (PAN-6444)' section states the eager rule, the drawer URL-sync rule, the CSS rule, the three vendor group names, the report command and the before (12,858,852 bytes) and measured after totals",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bundle-splitting.ac3",
+            "title": "Given docs/BUILD.md, when read, then its Output Structure section names the vendor-* chunks and the initialLoadReport.mjs command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bundle-splitting.ac4",
+            "title": "Given changelog.d/pan-6444.md, when `npm run lint:docs` runs, then it exits 0 and the file has one '#### Improved' heading and a bullet ending with the #6444 link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "lazy-app-routes",
+        "to": "lazy-app-overlays",
+        "type": "blocks"
+      },
+      {
+        "from": "lazy-standalone-routes",
+        "to": "lazy-app-overlays",
+        "type": "blocks"
+      },
+      {
+        "from": "lazy-app-overlays",
+        "to": "drawer-url-sync-in-app",
+        "type": "blocks"
+      },
+      {
+        "from": "lazy-app-routes",
+        "to": "docs-bundle-splitting",
+        "type": "blocks"
+      },
+      {
+        "from": "excalidraw-css-in-loader",
+        "to": "docs-bundle-splitting",
+        "type": "blocks"
+      },
+      {
+        "from": "lazy-context-editor",
+        "to": "docs-bundle-splitting",
+        "type": "blocks"
+      },
+      {
+        "from": "lazy-standalone-routes",
+        "to": "docs-bundle-splitting",
+        "type": "blocks"
+      },
+      {
+        "from": "lazy-app-overlays",
+        "to": "docs-bundle-splitting",
+        "type": "blocks"
+      },
+      {
+        "from": "drawer-url-sync-in-app",
+        "to": "docs-bundle-splitting",
+        "type": "blocks"
+      },
+      {
+        "from": "lazy-cookie-import-wizard",
+        "to": "docs-bundle-splitting",
+        "type": "blocks"
+      },
+      {
+        "from": "banners-lazy-popout-terminal",
+        "to": "docs-bundle-splitting",
+        "type": "blocks"
+      },
+      {
+        "from": "lazy-plan-dialog",
+        "to": "docs-bundle-splitting",
+        "type": "blocks"
+      },
+      {
+        "from": "lazy-tailscale-dialog",
+        "to": "docs-bundle-splitting",
+        "type": "blocks"
+      },
+      {
+        "from": "vite-vendor-code-splitting",
+        "to": "docs-bundle-splitting",
+        "type": "blocks"
+      },
+      {
+        "from": "initial-load-report-script",
+        "to": "docs-bundle-splitting",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

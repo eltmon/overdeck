@@ -7,7 +7,6 @@ import {
 } from '../../../src/cli/exit.js';
 import {
   bucketCliDuration,
-  CliProcessLifecycle,
   CliTelemetryLifecycle,
   exitAfterTelemetry,
   resolveTelemetryCliVerb,
@@ -91,44 +90,6 @@ describe('CLI telemetry lifecycle', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     expect(await result).toBe(exitError);
     expect(exit).toHaveBeenCalledWith(7);
-  });
-
-  it('drains journal and state writes before telemetry and native exit', async () => {
-    let finishJournal: (() => void) | undefined;
-    let finishState: (() => void) | undefined;
-    let finishTelemetry: (() => void) | undefined;
-    const journal = new Promise<void>((resolve) => { finishJournal = resolve; });
-    const state = new Promise<void>((resolve) => { finishState = resolve; });
-    const telemetry = new Promise<void>((resolve) => { finishTelemetry = resolve; });
-    const drain = vi.fn(async () => {
-      await journal;
-      await state;
-    });
-    const finish = vi.fn(() => telemetry);
-    const lifecycle = new CliProcessLifecycle({ finish }, drain);
-    registerCliExitFinalizer((code) => lifecycle.finish(code === 0));
-    const exitError = new Error('process exited');
-    const exit = vi.fn((): never => { throw exitError; });
-
-    const result = exitThroughDoor(0, exit).catch((error) => error);
-    expect(drain).toHaveBeenCalledOnce();
-    expect(finish).not.toHaveBeenCalled();
-    expect(exit).not.toHaveBeenCalled();
-
-    finishJournal?.();
-    await Promise.resolve();
-    expect(finish).not.toHaveBeenCalled();
-    expect(exit).not.toHaveBeenCalled();
-
-    finishState?.();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(finish).toHaveBeenCalledWith(true);
-    expect(exit).not.toHaveBeenCalled();
-
-    finishTelemetry?.();
-    expect(await result).toBe(exitError);
-    expect(exit).toHaveBeenCalledWith(0);
   });
 
   it('flushes a child-process callback exit through the explicit async door', async () => {
@@ -222,5 +183,39 @@ describe('CLI exit flushes the GitHub quota ledger (PAN-4264)', () => {
       else process.env.OVERDECK_HOME = originalHome;
       rmSync(home, { recursive: true, force: true });
     }
+  });
+});
+
+// PAN-6443: refusals buffered during the command are reported when it finishes.
+describe('finishCliTelemetry', () => {
+  afterEach(() => {
+    vi.doUnmock('../../../src/lib/telemetry/service.js');
+    vi.doUnmock('../../../src/lib/telemetry/github-quota-telemetry.js');
+    vi.doUnmock('../../../src/lib/telemetry/instance-heartbeat.js');
+    vi.doUnmock('../../../src/lib/github-quota/ledger.js');
+    vi.resetModules();
+  });
+
+  it('reports one buffered refusal and captures cli_command_run', async () => {
+    vi.resetModules();
+    const capture = vi.fn();
+    const captureGitHubRateLimited = vi.fn(async () => true);
+    vi.doMock('../../../src/lib/telemetry/service.js', () => ({
+      AnalyticsService: class {},
+      getAnalyticsService: vi.fn(() => ({ capture, shutdown: vi.fn(async () => undefined) })),
+      shutdownAnalyticsServices: vi.fn(async () => undefined),
+      trackAnalyticsTask: vi.fn((task: Promise<unknown>) => task),
+    }));
+    vi.doMock('../../../src/lib/telemetry/github-quota-telemetry.js', () => ({ captureGitHubRateLimited }));
+    vi.doMock('../../../src/lib/telemetry/instance-heartbeat.js', () => ({ maybeSendInstanceHeartbeat: vi.fn(async () => undefined) }));
+    vi.doMock('../../../src/lib/github-quota/ledger.js', () => ({ flushLedgerWrites: vi.fn(async () => undefined) }));
+    const { finishCliTelemetry } = await import('../../../src/cli/telemetry.js');
+    const refusal = { caller: 'pr-sync', pool: 'user', bucket: 'graphql', kind: 'primary', ownUsageLow: true } as const;
+
+    await finishCliTelemetry({ ok: true, argv: ['node', 'pan', 'start'], startedAt: Date.now(), refusals: [refusal] });
+
+    expect(captureGitHubRateLimited).toHaveBeenCalledOnce();
+    expect(captureGitHubRateLimited).toHaveBeenCalledWith(refusal);
+    expect(capture).toHaveBeenCalledWith('cli_command_run', expect.objectContaining({ verb: 'start', ok: true }));
   });
 });

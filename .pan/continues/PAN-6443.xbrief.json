@@ -1,0 +1,277 @@
+{
+  "version": "1",
+  "issueId": "PAN-6443",
+  "created": "2026-12-12T08:53:28.016Z",
+  "updated": "2026-12-12T09:39:08.581Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "contracts-cli-verbs-subpath": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T08:53:28.015Z",
+      "doneAt": "2026-12-12T08:53:59.028Z"
+    },
+    "contracts-cli-verbs-subpath.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:53:59.028Z"
+    },
+    "contracts-cli-verbs-subpath.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:53:59.028Z"
+    },
+    "contracts-cli-verbs-subpath.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:53:59.028Z"
+    },
+    "contracts-cli-verbs-subpath.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:53:59.028Z"
+    },
+    "contracts-cli-verbs-subpath.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:53:59.028Z"
+    },
+    "telemetry-process-mode-leaf": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T08:54:06.700Z",
+      "doneAt": "2026-12-12T08:57:37.007Z"
+    },
+    "telemetry-process-mode-leaf.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:57:37.007Z"
+    },
+    "telemetry-process-mode-leaf.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:57:37.007Z"
+    },
+    "telemetry-process-mode-leaf.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:57:37.007Z"
+    },
+    "github-refusal-listener-leaf": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T08:57:41.496Z",
+      "doneAt": "2026-12-12T09:01:46.447Z"
+    },
+    "github-refusal-listener-leaf.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:01:46.447Z"
+    },
+    "github-refusal-listener-leaf.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:01:46.447Z"
+    },
+    "github-refusal-listener-leaf.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:01:46.447Z"
+    },
+    "github-refusal-listener-leaf.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:01:46.447Z"
+    },
+    "detached-posthog-fetch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T09:01:52.388Z",
+      "doneAt": "2026-12-12T09:09:40.871Z"
+    },
+    "detached-posthog-fetch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:09:40.871Z"
+    },
+    "detached-posthog-fetch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:09:40.871Z"
+    },
+    "detached-posthog-fetch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:09:40.871Z"
+    },
+    "detached-posthog-fetch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:09:40.871Z"
+    },
+    "detached-posthog-fetch.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:09:40.871Z"
+    },
+    "detached-send-retry-and-replay": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T09:09:50.476Z",
+      "doneAt": "2026-12-12T09:14:26.770Z"
+    },
+    "detached-send-retry-and-replay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:14:26.770Z"
+    },
+    "detached-send-retry-and-replay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:14:26.770Z"
+    },
+    "detached-send-retry-and-replay.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:14:26.770Z"
+    },
+    "detached-send-retry-and-replay.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:14:26.770Z"
+    },
+    "static-command-modules-to-groups": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T09:14:34.615Z",
+      "doneAt": "2026-12-12T09:17:25.479Z"
+    },
+    "static-command-modules-to-groups.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:17:25.479Z"
+    },
+    "static-command-modules-to-groups.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:17:25.479Z"
+    },
+    "static-command-modules-to-groups.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:17:25.479Z"
+    },
+    "root-help-demand-and-stub-registration": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T09:17:32.790Z",
+      "doneAt": "2026-12-12T09:20:32.576Z"
+    },
+    "root-help-demand-and-stub-registration.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:20:32.576Z"
+    },
+    "root-help-demand-and-stub-registration.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:20:32.576Z"
+    },
+    "root-help-demand-and-stub-registration.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:20:32.576Z"
+    },
+    "cli-preflight-version-and-forward": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T09:20:45.101Z",
+      "doneAt": "2026-12-12T09:24:15.673Z"
+    },
+    "cli-preflight-version-and-forward.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:24:15.673Z"
+    },
+    "cli-preflight-version-and-forward.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:24:15.673Z"
+    },
+    "cli-preflight-version-and-forward.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:24:15.673Z"
+    },
+    "cli-preflight-version-and-forward.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:24:15.673Z"
+    },
+    "lazy-cli-telemetry-run": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T09:24:17.664Z",
+      "doneAt": "2026-12-12T09:29:06.614Z"
+    },
+    "lazy-cli-telemetry-run.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:29:06.614Z"
+    },
+    "lazy-cli-telemetry-run.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:29:06.614Z"
+    },
+    "lazy-cli-telemetry-run.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:29:06.614Z"
+    },
+    "lazy-cli-telemetry-run.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:29:06.614Z"
+    },
+    "lazy-cli-telemetry-run.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:29:06.614Z"
+    },
+    "generated-help-stubs-and-drift-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T09:29:10.853Z",
+      "doneAt": "2026-12-12T09:32:55.576Z"
+    },
+    "generated-help-stubs-and-drift-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:32:55.576Z"
+    },
+    "generated-help-stubs-and-drift-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:32:55.576Z"
+    },
+    "generated-help-stubs-and-drift-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:32:55.576Z"
+    },
+    "generated-help-stubs-and-drift-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:32:55.576Z"
+    },
+    "startup-trace-guard": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T09:32:57.752Z",
+      "doneAt": "2026-12-12T09:36:11.427Z"
+    },
+    "startup-trace-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:36:11.427Z"
+    },
+    "startup-trace-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:36:11.427Z"
+    },
+    "startup-trace-guard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:36:11.427Z"
+    },
+    "startup-trace-guard.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:36:11.427Z"
+    },
+    "docs-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T09:36:12.921Z",
+      "doneAt": "2026-12-12T09:39:08.581Z"
+    },
+    "docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:39:08.581Z"
+    },
+    "docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:39:08.581Z"
+    },
+    "docs-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:39:08.581Z"
+    },
+    "docs-and-changelog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:39:08.581Z"
+    }
+  }
+}

@@ -1,0 +1,149 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { exitCli, registerCliExitFinalizer } from '../../../src/cli/exit.js';
+import { classifyCliInvocation, runCli } from '../../../src/cli/cli-run.js';
+import { notifyGitHubRefusal, type GitHubRefusalEvent } from '../../../src/lib/github-quota/refusal-listeners.js';
+import {
+  getCliTelemetryFlushForProcess,
+  isCliExitingForProcess,
+  markCliExitingForProcess,
+  setAnalyticsClientTypeForProcess,
+  setCliTelemetryFlushForProcess,
+} from '../../../src/lib/telemetry/process-mode.js';
+import type { FinishCliTelemetryInput } from '../../../src/cli/telemetry.js';
+
+const argv = (...args: string[]) => ['node', 'pan', ...args];
+
+function refusal(n: number): GitHubRefusalEvent {
+  return { caller: 'pr-sync', pool: 'user', bucket: 'graphql', kind: n % 2 === 0 ? 'primary' : 'secondary', ownUsageLow: true };
+}
+
+function harness(args: string[], parse: () => Promise<unknown> = async () => undefined) {
+  const order: string[] = [];
+  const finishCliTelemetry = vi.fn(async (_input: FinishCliTelemetryInput) => {
+    order.push('finish');
+  });
+  const deps = {
+    argv: args,
+    now: () => 4_242,
+    parse: vi.fn(async () => {
+      order.push('parse');
+      return parse();
+    }),
+    pinPermissionMode: vi.fn(async () => {
+      order.push('pin');
+    }),
+    loadTelemetry: vi.fn(async () => ({ finishCliTelemetry })),
+    flushLedger: vi.fn(async () => {
+      order.push('flush');
+    }),
+  };
+  return { deps, order, finishCliTelemetry };
+}
+
+describe('classifyCliInvocation (PAN-6443)', () => {
+  it.each(['--version', '-V', '--help', '-h', 'help'])('classifies `pan %s` as metadata', (token) => {
+    expect(classifyCliInvocation(argv(token))).toBe('metadata');
+  });
+
+  it('classifies `pan help start` as metadata, vault as vault, and everything else as a command', () => {
+    expect(classifyCliInvocation(argv('help', 'start'))).toBe('metadata');
+    expect(classifyCliInvocation(argv('vault', 'status'))).toBe('vault');
+    expect(classifyCliInvocation(argv('status'))).toBe('command');
+    expect(classifyCliInvocation(argv('start', '--help'))).toBe('command');
+    expect(classifyCliInvocation([])).toBe('command');
+  });
+});
+
+describe('runCli (PAN-6443)', () => {
+  afterEach(() => {
+    registerCliExitFinalizer(async () => undefined);
+    setAnalyticsClientTypeForProcess('server');
+    setCliTelemetryFlushForProcess('in-process');
+    markCliExitingForProcess(false);
+    process.exitCode = undefined;
+  });
+
+  it('runs a metadata invocation without telemetry, the permission pin or the ledger flush', async () => {
+    const { deps } = harness(argv('--help'));
+
+    await runCli(deps);
+
+    expect(deps.parse).toHaveBeenCalledOnce();
+    expect(deps.loadTelemetry).not.toHaveBeenCalled();
+    expect(deps.pinPermissionMode).not.toHaveBeenCalled();
+    expect(deps.flushLedger).not.toHaveBeenCalled();
+  });
+
+  it('pins the permission mode, runs the command, then finishes telemetry once with ok: true', async () => {
+    const { deps, order, finishCliTelemetry } = harness(argv('status'));
+
+    await runCli(deps);
+
+    expect(order).toEqual(['pin', 'parse', 'finish']);
+    expect(finishCliTelemetry).toHaveBeenCalledOnce();
+    expect(finishCliTelemetry).toHaveBeenCalledWith(expect.objectContaining({
+      ok: true,
+      argv: argv('status'),
+      startedAt: 4_242,
+      refusals: [],
+    }));
+    expect(getCliTelemetryFlushForProcess()).toBe('detached');
+  });
+
+  it('finishes with ok: false and rethrows when the command throws', async () => {
+    const failure = new Error('boom');
+    const { deps, finishCliTelemetry } = harness(argv('status'), async () => {
+      throw failure;
+    });
+
+    await expect(runCli(deps)).rejects.toBe(failure);
+
+    expect(finishCliTelemetry).toHaveBeenCalledOnce();
+    expect(finishCliTelemetry).toHaveBeenCalledWith(expect.objectContaining({ ok: false }));
+  });
+
+  it('buffers at most five refusals notified during the command and marks exiting only at finish', async () => {
+    let exitingDuringParse: boolean | undefined;
+    let exitingAtFinish: boolean | undefined;
+    const { deps, finishCliTelemetry } = harness(argv('status'), async () => {
+      exitingDuringParse = isCliExitingForProcess();
+      for (let n = 0; n < 7; n++) notifyGitHubRefusal(refusal(n));
+    });
+    finishCliTelemetry.mockImplementation(async () => {
+      exitingAtFinish = isCliExitingForProcess();
+    });
+
+    await runCli(deps);
+    notifyGitHubRefusal(refusal(99));
+
+    const input = finishCliTelemetry.mock.calls[0]![0];
+    expect(input.refusals).toEqual([0, 1, 2, 3, 4].map(refusal));
+    expect(exitingDuringParse).toBe(false);
+    expect(exitingAtFinish).toBe(true);
+  });
+
+  it('keeps a refusal notified after finish out of the reported list', async () => {
+    const { deps, finishCliTelemetry } = harness(argv('status'), async () => {
+      notifyGitHubRefusal(refusal(0));
+    });
+
+    await runCli(deps);
+    notifyGitHubRefusal(refusal(1));
+
+    expect(finishCliTelemetry.mock.calls[0]![0].refusals).toEqual([refusal(0)]);
+  });
+
+  it('finishes telemetry once with ok: false when the command calls exitCli(3)', async () => {
+    const exitError = new Error('process exited');
+    const exit = vi.fn((): never => {
+      throw exitError;
+    });
+    const { deps, finishCliTelemetry } = harness(argv('status'), async () => exitCli(3, exit));
+
+    await expect(runCli(deps)).rejects.toBe(exitError);
+
+    expect(exit).toHaveBeenCalledWith(3);
+    expect(finishCliTelemetry).toHaveBeenCalledOnce();
+    expect(finishCliTelemetry).toHaveBeenCalledWith(expect.objectContaining({ ok: false }));
+  });
+});

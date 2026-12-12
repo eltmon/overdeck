@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ClaudeCodeUpgradeBanner, claudeCodeBannerMessage, type ClaudeCodeStatus } from './ClaudeCodeUpgradeBanner';
+import { toast } from 'sonner';
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -121,5 +122,24 @@ describe('ClaudeCodeUpgradeBanner', () => {
     queryClient.setQueryData(['claude-code-status'], SATISFIED_STATUS);
 
     await waitFor(() => expect(screen.queryByText(/is older than/)).not.toBeInTheDocument());
+  });
+
+  // PAN-6444 CodeRabbit: a successful POST already started the upgrade
+  // server-side; a terminal-popup failure after that must not report
+  // "Could not start the Claude Code upgrade" or leave the button enabled.
+  it('records the started upgrade even when the terminal popup fails', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => OUTDATED_STATUS })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ sessionName: 'claude-code-upgrade' }) });
+    vi.stubGlobal('fetch', fetchMock);
+    popoutTerminalMock.mockImplementationOnce(() => { throw new Error('popup blocked'); });
+
+    renderBanner();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Upgrade Claude Code' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Upgrade started, but its terminal window could not open.'));
+    expect(toast.error).not.toHaveBeenCalledWith('Could not start the Claude Code upgrade');
+    expect(await screen.findByRole('button', { name: 'Upgrading…' })).toBeDisabled();
   });
 });

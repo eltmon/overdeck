@@ -1,0 +1,353 @@
+{
+  "version": "1",
+  "issueId": "PAN-6444",
+  "created": "2026-12-12T06:48:41.851Z",
+  "updated": "2026-12-12T09:54:12.836Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T08:39Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-12T08:39:34.492Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T08:41Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-12T08:41:17.380Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T08:50Z] review-agent → CHANGES-REQUESTED — seq 3",
+      "timestamp": "2026-12-12T08:50:46.596Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-12T09:31:01.373Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T09:36Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-12T09:36:45.006Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-12T09:50:43.863Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T09:54Z] coderabbit → FINDINGS — seq 5",
+      "timestamp": "2026-12-12T09:54:12.836Z"
+    }
+  ],
+  "items": {
+    "lazy-app-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6444",
+      "claimedAt": "2026-12-12T06:48:41.851Z",
+      "doneAt": "2026-12-12T07:00:14.699Z"
+    },
+    "lazy-app-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:00:14.699Z"
+    },
+    "lazy-app-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:00:14.699Z"
+    },
+    "lazy-app-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:00:14.699Z"
+    },
+    "lazy-app-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:00:14.699Z"
+    },
+    "excalidraw-css-in-loader": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6444",
+      "claimedAt": "2026-12-12T07:00:23.046Z",
+      "doneAt": "2026-12-12T07:09:57.309Z"
+    },
+    "excalidraw-css-in-loader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:09:57.309Z"
+    },
+    "excalidraw-css-in-loader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:09:57.309Z"
+    },
+    "excalidraw-css-in-loader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:09:57.309Z"
+    },
+    "lazy-context-editor": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6444",
+      "claimedAt": "2026-12-12T07:10:04.910Z",
+      "doneAt": "2026-12-12T07:13:42.721Z"
+    },
+    "lazy-context-editor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:13:42.721Z"
+    },
+    "lazy-context-editor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:13:42.721Z"
+    },
+    "lazy-context-editor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:13:42.721Z"
+    },
+    "lazy-standalone-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6444",
+      "claimedAt": "2026-12-12T07:13:50.891Z",
+      "doneAt": "2026-12-12T07:19:42.865Z"
+    },
+    "lazy-standalone-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:19:42.865Z"
+    },
+    "lazy-standalone-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:19:42.865Z"
+    },
+    "lazy-standalone-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:19:42.865Z"
+    },
+    "lazy-standalone-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:19:42.865Z"
+    },
+    "lazy-app-overlays": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6444",
+      "claimedAt": "2026-12-12T07:19:51.270Z",
+      "doneAt": "2026-12-12T07:29:24.905Z"
+    },
+    "lazy-app-overlays.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:29:24.905Z"
+    },
+    "lazy-app-overlays.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:29:24.905Z"
+    },
+    "lazy-app-overlays.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:29:24.905Z"
+    },
+    "lazy-app-overlays.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:29:24.905Z"
+    },
+    "lazy-app-overlays.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:29:24.905Z"
+    },
+    "drawer-url-sync-in-app": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6444",
+      "claimedAt": "2026-12-12T07:29:41.331Z",
+      "doneAt": "2026-12-12T07:36:14.921Z"
+    },
+    "drawer-url-sync-in-app.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:36:14.921Z"
+    },
+    "drawer-url-sync-in-app.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:36:14.921Z"
+    },
+    "drawer-url-sync-in-app.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:36:14.921Z"
+    },
+    "drawer-url-sync-in-app.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:36:14.921Z"
+    },
+    "drawer-url-sync-in-app.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:36:14.921Z"
+    },
+    "lazy-cookie-import-wizard": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6444",
+      "claimedAt": "2026-12-12T07:36:25.472Z",
+      "doneAt": "2026-12-12T07:39:56.034Z"
+    },
+    "lazy-cookie-import-wizard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:39:56.034Z"
+    },
+    "lazy-cookie-import-wizard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:39:56.034Z"
+    },
+    "banners-lazy-popout-terminal": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6444",
+      "claimedAt": "2026-12-12T07:40:05.002Z",
+      "doneAt": "2026-12-12T07:43:51.648Z"
+    },
+    "banners-lazy-popout-terminal.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:43:51.648Z"
+    },
+    "banners-lazy-popout-terminal.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:43:51.648Z"
+    },
+    "banners-lazy-popout-terminal.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:43:51.648Z"
+    },
+    "lazy-plan-dialog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6444",
+      "claimedAt": "2026-12-12T07:44:04.371Z",
+      "doneAt": "2026-12-12T07:48:45.362Z"
+    },
+    "lazy-plan-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:48:45.362Z"
+    },
+    "lazy-plan-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:48:45.362Z"
+    },
+    "lazy-plan-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:48:45.362Z"
+    },
+    "lazy-tailscale-dialog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6444",
+      "claimedAt": "2026-12-12T07:48:56.982Z",
+      "doneAt": "2026-12-12T07:52:36.240Z"
+    },
+    "lazy-tailscale-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:52:36.240Z"
+    },
+    "lazy-tailscale-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:52:36.240Z"
+    },
+    "lazy-tailscale-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:52:36.240Z"
+    },
+    "vite-vendor-code-splitting": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6444",
+      "claimedAt": "2026-12-12T07:52:45.888Z",
+      "doneAt": "2026-12-12T08:05:50.445Z"
+    },
+    "vite-vendor-code-splitting.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:05:50.445Z"
+    },
+    "vite-vendor-code-splitting.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:05:50.445Z"
+    },
+    "vite-vendor-code-splitting.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:05:50.445Z"
+    },
+    "vite-vendor-code-splitting.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:05:50.445Z"
+    },
+    "initial-load-report-script": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6444",
+      "claimedAt": "2026-12-12T08:06:02.676Z",
+      "doneAt": "2026-12-12T08:19:24.579Z"
+    },
+    "initial-load-report-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:19:24.579Z"
+    },
+    "initial-load-report-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:19:24.579Z"
+    },
+    "initial-load-report-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:19:24.579Z"
+    },
+    "initial-load-report-script.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:19:24.579Z"
+    },
+    "docs-bundle-splitting": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6444",
+      "claimedAt": "2026-12-12T08:19:34.212Z",
+      "doneAt": "2026-12-12T08:24:51.278Z"
+    },
+    "docs-bundle-splitting.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:24:51.278Z"
+    },
+    "docs-bundle-splitting.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:24:51.278Z"
+    },
+    "docs-bundle-splitting.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:24:51.278Z"
+    },
+    "docs-bundle-splitting.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T08:24:51.278Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-12T08:39:34Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6444\n\nPull request: https://github.com/eltmon/overdeck/pull/6457 (head `6120e8fb`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/150563681173/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/48952782150/job/150563681173  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/styleguide-conformance.spec.ts\u001b[2m > \u001b[22mstyleguide rendered surface conformance\u001b[2m > \u001b[22mrenders the drawer title from the per-issue read when the issue list lacks it\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/styleguide-conformance.spec.ts\u001b[2m > \u001b[22mstyleguide rendered surface conformance\u001b[2m > \u001b[22mrenders the drawer title from the per-issue read when the issue list lacks it\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 'object' to be 'number' // Object.is equality\u001b[39m\n\nExpected: \u001b[32m\"number\"\u001b[39m\nReceived: \u001b[31m\"object\"\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/e2e/styleguide-conformance.spec.ts:\u001b[2m569:31\u001b[22m\u001b[39m\n    \u001b[90m567|\u001b[39m     const sawIssueDetails = await page.evaluate(() => window.__sawIssu…\n    \u001b[90m568|\u001b[39m\n    \u001b[90m569|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[35mtypeof\u001b[39m skeletonAt)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[32m'number'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                               \u001b[31m^\u001b[39m\n    \u001b[90m570|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[35mtypeof\u001b[39m titleAt)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[32m'number'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m571|\u001b[39m     expect((titleAt as number) - (skeletonAt as number)).toBeLessThan(…\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m923 passed\u001b[39m\u001b[22m\u001b[90m (924)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-12T08:41:17Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6444 (PR #6457)\n\nCodeRabbit posted 4 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4897774375 · docs/DASHBOARD-ARCHITECTURE.md:1320 [Minor]: Restore the diff-comparison section heading.\n  https://github.com/eltmon/overdeck/pull/6457#discussion_r4897774375\n- Thread 4897774379 · scripts/react-compiler-skip-baseline.txt:3 [Minor]: Preserve PAN-6444's no-new-compiler-skips requirement.\n  https://github.com/eltmon/overdeck/pull/6457#discussion_r4897774379\n- Thread 4897774382 · src/dashboard/frontend/scripts/initialLoadReport.mjs:16 [Minor]: Reject options that have no operand.\n  https://github.com/eltmon/overdeck/pull/6457#discussion_r4897774382\n- Thread 4897774384 · src/dashboard/frontend/src/App.tsx:941 [Minor]: Catalog arrival can clear text typed after the palette opens.\n  https://github.com/eltmon/overdeck/pull/6457#discussion_r4897774384\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6457/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6444 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6457 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 3,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-12T08:50:46Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6444\n\n# Review — PAN-6444\n## Verdict: CHANGES REQUESTED — lazy routes and the lazy drawer break three CI tests (`routes.bots.test.tsx`, `routes.loop.test.tsx`, `styleguide-conformance.spec.ts`), and the branch adds React Compiler skips that NFR-2 forbids\n\n## Context\n- Run ID: agent-pan-6444-review-6120e8fb\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6444/.pan/review/agent-pan-6444-review-6120e8fb/context.json\n- Branch / workspace: feature/pan-6444 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6444\n- PR: https://github.com/eltmon/overdeck/pull/6457\n- HEAD reviewed: 6120e8fbc98166636caa4d5c5a489c3e44372b89\n- Base / prior cycle SHA: merge-base fb8e11e00f53181afb007a50e34a5c576e34ec12; no prior review cycle\n- Note: during this review the workspace gained uncommitted edits (`docs/DASHBOARD-ARCHITECTURE.md` +2, `tests/e2e/styleguide-conformance.spec.ts` +4 DEBUG lines, `.pan/continues/PAN-6444.xbrief.json`). They are not part of the reviewed HEAD and were not evaluated.\n\n## Blocking Findings\n\n### [correctness] Two AppRoutes route tests still assert synchronously on now-lazy routes — `src/dashboard/frontend/src/App/routes.bots.test.tsx:30`, `src/dashboard/frontend/src/App/routes.loop.test.tsx:43`\n- Severity: ! (required CI test job red because of this change)\n- Classification / requirement scope: validation gap (tests not updated for the change); in_pr_scope (work item `lazy-app-routes`)\n- Trigger and changed-code connection: `AppRoutes.tsx` now declares `BotsPage` and `LoopPage` with `lazy()`. Both tests render `<AppRoutes activeTab=…/>` and call `screen.getByTestId(...)` synchronously. On the first render the lazy component is still pending, so only the Suspense fallback is in the DOM.\n- Expected / observed / impact: `test-e2e` job 150563681247 on run 48952782150: `Test Files 2 failed | 953 passed`. The failures are `routes.bots.test.tsx > renders BotsPage for the bots tab` and `routes.loop.test.tsx > renders LoopPage for the loop tab and passes keyboardShortcutsDisabled`, both `TestingLibraryElementError: Unable to find an element by: [data-testid=\"…-page-stub\"]`. Both files are in `scripts/frontend-test-subset.txt` (lines 28 and 31), so CI runs them on every PR.\n- Evidence: reproduced locally at HEAD: `npx vitest run src/App/routes.bots.test.tsx src/App/routes.loop.test.tsx` → 2 failed, 3 passed, with the same errors. The plan's test list for `lazy-app-routes` named only `App.test.tsx`.\n- Fix: change those two assertions to `expect(await screen.findByTestId('bots-page-stub'))…` and `expect((await screen.findByTestId('loop-page-stub')).dataset.disabled)…` (make the `it` callbacks `async`). Then grep the other `src/App/routes.*.test.tsx` files and any other direct `<AppRoutes` render for synchronous `getBy*` on a lazy route.\n\n### [requirements] New React Compiler skips break NFR-2 — `scripts/react-compiler-skip-baseline.txt:3,9,11`\n- Severity: ! (fails an explicit in-scope requirement)\n- Classification / requirement scope: implementation defect for the two banners; specification defect for `App.tsx`; in_pr_scope\n- Requirement: `.pan/drafts/pan-6444.md:83`, \"**NFR-2:** No new React Compiler skips (`scripts/react-compiler-skip-baseline.txt`)…\", and line 121: \"Never add a compiler skip.\" The branch raises `App.tsx` 49 → 50 and `CodexAuthBanner.tsx` 2 → 3, and adds `ClaudeCodeUpgradeBanner.tsx` at 1. Commit 6120e8fbc98 calls these \"unavoidable\".\n- Banners (avoidable, implementation defect): the skip is \"Handle Import expressions\", from the `await import('./TerminalPanel')` inside the component body. A module-level helper outside the component avoids it, because the compiler compiles only components and hooks: `const loadTerminalPanel = () => import('./TerminalPanel');`, called from the handler. `ClaudeCodeUpgradeBanner` had no skips before, so this row also removes compiler memoization from the whole component.\n- `App.tsx` (spec conflict): the plan requires the sync effect in `App.tsx`, after the pre-existing early returns (non-goal 1 keeps those). Any new hook there counts as a skip, so the plan's two instructions contradict each other. A small child component (for example `function DrawerUrlSync() { … useEffect(() => { syncDrawerFromUrl() }, …); return null }`) rendered inside App's tree avoids the skip. It also keeps the required order, because child effects run before the parent's `applyIssueRoute` effect, just as `IssueDrawer`'s did before. If the author keeps the effect in `App.tsx` instead, the PRD must record an explicit NFR-2 exception for that one row.\n- Evidence: the baseline diff; the commit message; the PRD lines quoted above. CodeRabbit raised the same point on the PR.\n- Fix: remove the banner skips with module-level loaders and restore their baseline rows (delete the new `ClaudeCodeUpgradeBanner` row; set `CodexAuthBanner` back to 2). For `App.tsx`, either move the sync into a child component and restore 49, or amend the PRD.\n\n### [correctness] Lazy IssueDrawer skips the title skeleton on a deep link, so CI test-shard (4/4) fails — `src/dashboard/frontend/src/App.tsx:903`\n- Severity: ! (required CI test job red because of this change)\n- Classification / requirement scope: specification defect plus validation gap; in_pr_scope (work item `drawer-url-sync-in-app`). The code does what AC 22 asks: \"given drawer.issueId is set, then IssueDrawer mounts inside <Suspense fallback={null}>\". The plan never mentions `lib/bootRequests.ts`' pre-mount issue prefetch (PAN-5178) or this e2e spec (no match for `styleguide` or `bootRequests` in `.pan/drafts/pan-6444.md`).\n- Trigger and changed-code connection: `tests/e2e/styleguide-conformance.spec.ts:558` opens `/pipeline?issue=PAN-1148&tab=overview` with an empty issue list and a 300 ms per-issue read. `lib/bootRequests.ts:27-37` (`startBootRequests`, unchanged) prefetches that issue record before React mounts (PAN-5178). Before this PR, `IssueDrawer` was in the entry bundle and mounted at once. It rendered `issue-title-skeleton` (`components/issue-view/IssueHeaderTitle.tsx:11`) while the read was pending. Now `App.tsx:903` mounts `IssueDrawer` only through `lazy()` (`App/LazyHosts.tsx:49-51`). On the spec's Vite dev server, the drawer's module graph takes longer than the 300 ms read, so the prefetched record has already resolved when the drawer mounts. `useIssueRecord` then returns `ready`, the title renders directly, and the skeleton never appears.\n- Expected / observed / impact: Expected: the spec records `window.__skeletonAt` and the title within 1 s of it. Observed on CI run 48952782150, job 150563681173: the title poll passes, then `expect(typeof skeletonAt).toBe('number')` fails at line 569 with `expected 'object' to be 'number'`. It failed on both attempts (\"retry x1\"); 923 of 924 files passed. Main's last three CI runs (48949855511, 48946711576, 48942503857) passed. The test is not quarantined. Impact: a required test job is red, so the PR cannot merge. The behavior under test also changed. A deep link now shows no drawer until its chunk loads, instead of drawer-plus-skeleton, so time to a visible drawer on deep links is longer by the chunk's load time.\n- Evidence: the CI log above; static trace through `main.tsx` → `startBootRequests` → `prefetchQuery(issueRecordQueryKey)` → `useIssueRecord` (`enabled` only when the list lacks the issue; `staleTime` 30 s) → `IssueHeaderTitle`. Limit: I did not re-run the spec locally, because the work agent was editing that file at the same time. The mechanism is inferred from code plus the CI output, not from a local trace.\n- Fix (spec correction first, then code): decide in the PRD how a deep-linked drawer loads, then get test-shard (4/4) green. Candidates:\n  - (a) Preload the drawer chunk when the page load names an issue. For example, call the same `import('../components/drawer/IssueDrawer')` in `startBootRequests` when `deepLinkedIssueId()` is non-null. This is a boot-time load for a known need, not the hover/idle prefetch that non-goal 7 excludes. It is unproven, though. The 300 ms read also starts in `main.tsx`, so on the unbundled dev-server graph the chunk may still lose the race. Its acceptance test is shard 4 going green. A skeleton fallback on the drawer's Suspense would change AC 22's `fallback={null}`, so it needs a PRD amendment.\n  - (b) If the operator accepts the new deep-link behavior, update the spec to measure the drawer title from drawer mount or navigation instead of from a skeleton that no longer renders, and record that choice in the PRD.\n\n## Non-blocking Findings\n\n### [docs] The PAN-4503 section heading was deleted — `docs/DASHBOARD-ARCHITECTURE.md:1234`\n- Severity: ~\n- Classification: implementation defect; in_pr_scope (work item `docs-bundle-splitting`)\n- The PRD (`.pan/drafts/pan-6444.md:424`) says to add the new section \"directly before `## Diff compare and ignore-whitespace (PAN-4503)`\". The diff instead replaces that heading line (`-## Diff compare and ignore-whitespace (PAN-4503)` / `+## Bundle splitting and lazy loading (PAN-6444)`). The diff-compare prose (now line 1321, \"The diff panel can compare any two refs…\") therefore sits under the PAN-6444 heading. That breaks the doc structure that PAN-4503 AC-12 requires and any anchor links to it. AC 45 is still met.\n- Fix: put `## Diff compare and ignore-whitespace (PAN-4503)` back on its own line before \"The diff panel can compare any two refs…\". (The uncommitted 2-line docs edit in the workspace may already do this. It is not in the reviewed HEAD.)\n- Nit in the same section: \"`App.tsx` statically imports nothing route- or dialog-shaped at all\" is not accurate. `App.tsx` still statically imports `ResumableSessionDialog`, `ShutdownDialog` and `EmergencyStopOverlay`.\n\n### [performance] ClaudeCodeUpgradeBanner loses React Compiler memoization\n- Covered by the NFR-2 blocker above (same root cause and fix); listed here only for its consequence: the banner component is no longer compiled.\n\n### [ux] The command palette can clear what the operator typed, on every open — `src/dashboard/frontend/src/App.tsx:940`\n- Severity: ~ (fix in this cycle; it is cheap)\n- Classification: implementation defect; in_pr_scope (`lazy-app-overlays`). CodeRabbit found it; I confirmed it by reading the code.\n- Trigger: `CommandPalette` keeps `panCommands` in component state, and its open effect (`CommandPalette.tsx:425-435`) depends on `[isOpen, initialScope, panCommands.length]` and calls `setQuery('')`. The palette now unmounts on close, so every open starts with an empty catalog and fetches `/api/palette/commands`. When the response arrives, `panCommands.length` changes, the effect runs again, and the query clears. Text typed between Ctrl+K and the response disappears. Before this PR, that could happen only on the first open of a session. Every later Ctrl+K also sends the catalog GET again.\n- Fix: cache the catalog at module level in `fetchPanCommands` (or a React Query query), and take `panCommands.length` out of the reset effect's dependencies so the reset runs only on open.\n- Related small state resets from unmount-on-close: `XBriefFullscreen`'s `viewTab` (list/graph) no longer persists across opens, and `UpdateDialog`'s bridge `onUpdateStatus` subscription now runs only while it is open. The open effect re-reads the status, so no update state is lost.\n\n### [hypothesis] Banner popout after an extra await — `CodexAuthBanner.tsx:37`, `ClaudeCodeUpgradeBanner.tsx:118`\n- Severity: ?\n- `popoutTerminal` (which opens a window) now runs after an extra `await import(...)`. The old code already awaited a `fetch` first, so user-activation was already lost before this PR, and popup-blocker behavior should not change. Starting the import in parallel with the fetch would remove the extra latency. A test of a popup opened from the real browser after a cold chunk would settle it.\n\n### [cli] `initialLoadReport.mjs` accepts an option with no operand — `src/dashboard/frontend/scripts/initialLoadReport.mjs:14-16`\n- Severity: ~\n- `--forbid-css` (or `--forbid`) as the last argument sets an empty list, so the requested check is skipped and the script exits 0. `--dist` with no operand becomes `path.resolve(undefined)`, which throws. Exit 2 when an option is missing its operand. (CodeRabbit raised this too.)\n\n### [validation gap] `--forbid` skips JS assets that have no sourcemap without saying so — `src/dashboard/frontend/scripts/initialLoadReport.mjs:43`\n- Severity: ?\n- If a `.map` file is missing, the script runs `continue` and prints nothing. On the current build, only `rolldown-runtime-*.js` and `preload-helper-*.js` (no third-party code) among the 137 eager JS assets lack maps, so nothing is hidden today. A build change that stopped emitting hidden sourcemaps would make `--forbid` pass trivially. A one-line warning per skipped asset would close the gap.\n\n### [ux, spec-accepted] Chunk-load failure now affects first navigation to any lazy tab or overlay\n- Severity: ? (accepted by non-goal 6)\n- A lazy import that fails reaches `RootErrorBoundary` (`recovery.tsx`; `BackendConnectionBoundary` is not an error boundary). The boundary shows \"Reconnecting to the dashboard…\", polls `/`, and reloads once, with a 3-reload circuit breaker. `vite:preloadError` and `unhandledrejection` take the same path. So a tab left open across `pan reload`, or a first click on an unvisited tab while the server restarts, now replaces the whole UI with the recovery overlay until the server answers. Before this PR, those tabs were already in memory. The docs section states this trade-off correctly. This is a recovering reload, not a dead screen, so it is not a blocker.\n\n### [edge] `/costs?issue=<id>` loses its drawer deep link\n- Severity: ?\n- `normalizeCurrentRoute()` (App's first effect) now runs before the App-owned `syncDrawerFromUrl()`. Before, `IssueDrawer`'s child effect ran first. The only legacy redirect, `/costs` → `/usage?metric=cost`, replaces the query, so `?issue=` on `/costs` no longer opens the drawer. This is an unlikely URL.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/dashboard/frontend/src/components/CodexAuthBanner.tsx | reviewed (dynamic import inside try/catch; failure becomes a toast) |\n| src/dashboard/frontend/src/App/AppRoutes.tsx | reviewed (27 lazy routes; outer Suspense; per-gate skeleton Suspense; every branch is conditional, none stays mounted while hidden) |\n| src/dashboard/frontend/src/App/api.ts | reviewed |\n| src/dashboard/frontend/src/components/Settings/anywhere/AnywhereDialogHost.tsx | reviewed |\n| src/dashboard/frontend/vite.config.ts | reviewed (regex handles npm, Bun-store and Windows paths; lazy libraries are excluded) |\n| src/dashboard/frontend/scripts/initialLoadReport.mjs | reviewed and probed |\n| src/dashboard/frontend/src/App.tsx | reviewed (early-return order unchanged; sync effect placed before the applyIssueRoute effect) |\n| src/dashboard/frontend/src/App/LazyHosts.tsx | reviewed |\n| src/dashboard/frontend/src/components/ClaudeCodeUpgradeBanner.tsx | reviewed |\n| src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx | reviewed |\n| src/dashboard/frontend/src/components/autopreso/AutoPresoView.tsx | reviewed |\n| src/dashboard/frontend/src/components/browser-import/CookieImportWizardHost.tsx | reviewed |\n| src/dashboard/frontend/src/components/context/ContextPage.tsx | reviewed |\n| src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx | reviewed (the removed self-sync has no other dependent mounter; App is the only mounter) |\n| src/dashboard/frontend/src/components/frame/deck/DeckDialogsHost.tsx | reviewed |\n| src/dashboard/frontend/src/App.test.tsx | reviewed |\n| src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx | reviewed |\n| src/dashboard/frontend/src/vite-code-splitting.test.ts | reviewed |\n| scripts/frontend-test-subset.txt | reviewed (new test is listed, so CI runs it) |\n| scripts/react-compiler-skip-baseline.txt | reviewed (3 raises; see advisory) |\n| docs/DASHBOARD-ARCHITECTURE.md | reviewed (heading-deletion advisory) |\n| docs/BUILD.md | reviewed |\n| changelog.d/pan-6444.md | reviewed |\n| .pan/drafts/pan-6444.md | not applicable (plan artifact; read for requirements only) |\n| .pan/continues/PAN-6444.xbrief.json | not applicable (plan artifact) |\n| .pan/specs/…monaco-excalidraw-css-and-overlays.xbrief.json | not applicable (plan artifact) |\n\n### Dimensions\n- Correctness: two blockers (stale synchronous route tests; deep-link drawer skeleton / e2e). Traced the drawer sync order, lazy mounting, Suspense placement, overlay unmount-on-close effects and chunk-load recovery.\n- Security: no new trust boundary or input. Only frontend import structure and a local, dependency-free Node script changed. Nothing found.\n- Performance: the goal is met. 45 → 144 eager assets, 12,858,852 → 4,053,716 bytes. Advisories: compiler deopt and palette refetch.\n- Requirements/UX: NFR-2 (no new compiler skips) is not met, which is a blocker. Every AC except 39 is met: some have a stated limit, AC 1's existing route tests were not updated, and AC 22 met its letter but exposes a spec defect. Half of AC 39 is unverified. The palette query-clear is a should-fix UX defect.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1 | met (tests not updated) | AppRoutes.tsx imports: only Home/HomeSwitch, 4 skeletons, BootstrapGate, BackendConnectionBoundary, routes helper, types; 27 `lazy()` declarations counted |\n| 2 | met | Home components are static; App.test \"renders HomePage\" uses synchronous `getByTestId('home-page')`; passed |\n| 3 | met | App.test uses `findBy*` for /pipeline, /board, /context; App.test.tsx passed locally (part of 9 files / 227 tests) |\n| 4 | met | AppRoutes diff: loop/pipeline/kanban/agents/god-view each wrap in Suspense with their BootstrapGate's skeleton |\n| 5 | met | AutoPresoView.tsx top-level CSS import removed |\n| 6 | met | lazy factory uses `Promise.all([import('@excalidraw/excalidraw'), import('@excalidraw/excalidraw/index.css')])` |\n| 7 | met (limit) | `grep -c .excalidraw dist/.../index-*.css` → 0. The dist was built at 03:23 from an earlier pre-rebase state; CI `build (22)` passed on HEAD |\n| 8 | met | ContextPage.tsx: `lazy(() => import('./ContextEditor'))`, no static import |\n| 9 | met | Suspense fallback \"Loading editor…\" |\n| 10 | met | ContextPage.test.tsx and monaco-setup.test.ts passed locally |\n| 11 | met | LazyHosts.tsx exports the 6 standalone routes via lazy() |\n| 12 | met | App.tsx imports them from ./App/LazyHosts only |\n| 13 | met | App.tsx early returns keep their order, each inside `<Suspense fallback={null}>` |\n| 14, 19 | met | `wc -l App.tsx` = 976 |\n| 15 | met | LazyHosts.tsx: 7 overlays lazy; 3 viewer hosts return null on null store id |\n| 16 | met | App.tsx renders each overlay conditionally on its open flag |\n| 17 | met | App.test Ctrl+K toggle test passed |\n| 18 | met | App.tsx and api.ts import the type from palette-conversation-hits |\n| 20 | met | App.tsx:294 sync effect precedes the applyIssueRoute effect at :482 |\n| 21 | met | IssueDrawer.tsx has no syncDrawerFromUrl |\n| 22 | met (spec defect, see blocker) | App.tsx:903 `drawerOpen && <Suspense fallback={null}><IssueDrawer/>`; drawerOpen = `drawerIssueId !== null` |\n| 23 | met (live) | Headless Chromium against https://api-feature-pan-6444.overdeck.localhost (serves this build, same index hash), fresh profile, advanced UI mode: `/?issue=PAN-6444` → drawer shown, URL unchanged; `/issues/PAN-6444` → drawer shown, URL unchanged; the IssueDrawer chunk is requested only on those loads; no page errors. In simple mode (fresh-profile default), `/issues/<id>` opens the simple issue page by design (`issueRouteSurface`) |\n| 24 | met | App.test.tsx and IssueDrawer.test.tsx passed locally |\n| 25, 26 | met | CookieImportWizardHost.tsx diff |\n| 27 | met | both banners: no static `./TerminalPanel` import |\n| 28, 29 | met | banner tests passed unchanged (CodexAuthBanner.test.tsx, ClaudeCodeUpgradeBanner.test.tsx) |\n| 30, 31 | met | IssueActionMenu.tsx and DeckDialogsHost.tsx: lazy PlanDialog inside Suspense, same props |\n| 32 | met | IssueActionMenu.test.tsx and PaneWindowDeckBody.test.tsx passed |\n| 33, 34 | met | AnywhereDialogHost.tsx: lazy, mounted only when `wantsTailscale && tailscaleAllowed` |\n| 35 | met | AnywhereDialogHost.test.tsx and TailscaleSetupDialog.test.tsx passed |\n| 36 | met | vite.config.ts exports VENDOR_CODE_SPLITTING_GROUPS, wired to codeSplitting.groups |\n| 37 | met | vite-code-splitting.test.ts positive cases passed; listed in frontend-test-subset.txt |\n| 38 | met | negative cases passed |\n| 39 | partly unverified | Met: 906 JS chunks (≥ 600); the vendor-react/query/motion chunks exist and are eager. Unverified: the \"eager total ≤ 2% above a build without codeSplitting\" half. Only the author reports it (4,059,114 → 4,053,716 in commit 7fc6379e604); I did not reproduce it |\n| 40 | met | the script ran: per-asset lines plus `eager assets: 144  total: 4053716 bytes` |\n| 41 | met | `--max-bytes 10` → exit 1 |\n| 42 | met | `--forbid react` → `FORBIDDEN react in /assets/vendor-react-*.js`, exit 1; `--forbid-css .monaco-editor` → FORBIDDEN CSS line, exit 1 |\n| 43 | met | `--dist /nonexistent` → exit 2 |\n| 44 | met (limit) | PRD command (`--max-bytes 6429426 --forbid monaco-editor,@excalidraw/excalidraw --forbid-css .monaco-scrollable-element,.excalidraw`) → exit 0, total 4,053,716. Same dist limit as AC 7 |\n| 45 | met | the section exists with every required element; it also deletes a neighboring heading (advisory) |\n| 46 | met | BUILD.md bullet |\n| 47 | met | `npm run lint:docs` passed locally; one `#### Improved` heading and a bullet ending in the #6444 link |\n\nNon-goals: no violation found. App.tsx's early-return structure is unchanged; the only new hook is the sync effect, which the spec requires. No polling/refetch changes; no library changes; no catch-all vendor group; no CI budget row; no new error UI; no prefetching; MobileApp untouched; no changelog.mdx or allowlist edits.\n\n## Verification\n- `npx vitest run` with 9 named files (App, IssueDrawer, vite-code-splitting, both banners, ContextPage, AnywhereDialogHost, IssueActionMenu, PaneWindowDeckBody): 9 files, 227 tests passed.\n- `npx vitest run` TailscaleSetupDialog.test.tsx and monaco-setup.test.ts: 2 files, 22 tests passed.\n- `npm run lint:effect-diagnostics`: passed (\"227 known findings; none new\").\n- `npm run lint:docs`: passed.\n- `initialLoadReport.mjs` probes: see ACs 40–44.\n- Live headless browser probe on the feature endpoint: see AC 23.\n- CI for HEAD 6120e8fb (`gh pr checks 6457`; HEAD and the PR head were both still 6120e8fb at signal time): **test-shard (4/4) FAIL** (styleguide-conformance drawer-title test, both attempts), **test-e2e FAIL** (routes.bots / routes.loop), and the aggregate `test` check FAIL. test-shard 1–3, build (22), lint, lint-group core/effect/skills/state, smoke test, integrations, bare-host-linux, CodeRabbit and overdeck/test passed.\n- `npx vitest run src/App/routes.bots.test.tsx src/App/routes.loop.test.tsx` at HEAD: 2 failed, 3 passed. Reproduces the test-e2e failures.\n- CodeRabbit inline comments (4) were reviewed. All four are valid and appear above (docs heading, NFR-2 skips, palette query clear, CLI operands).\n- Not run: the full test suite (per role); a local re-run of the failing e2e spec (the work agent was editing that file at the same time).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6444/.pan/review/agent-pan-6444-review-6120e8fb/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6444 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-12T09:36:44Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6444\n\nPull request: https://github.com/eltmon/overdeck/pull/6457 (head `ce9347ea`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/150579386616/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/48957678019/job/150579386616  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/cli/orders.test.ts\u001b[2m > \u001b[22mpan orders commands\u001b[2m > \u001b[22mcreates, adds after an anchor, shows, moves, removes, lists, and starts a book\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/cli/orders.test.ts\u001b[2m > \u001b[22mpan orders commands\u001b[2m > \u001b[22mcreates, adds after an anchor, shows, moves, removes, lists, and starts a book\n\u001b[31m\u001b[1mError\u001b[22m: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/cli/orders.test.ts:\u001b[2m97:3\u001b[22m\u001b[39m\n    \u001b[90m 95|\u001b[39m\n    \u001b[90m 96|\u001b[39m \u001b[34mdescribe\u001b[39m(\u001b[32m'pan orders commands'\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m 97|\u001b[39m   it('creates, adds after an anchor, shows, moves, removes, lists, and…\n    \u001b[90m   |\u001b[39m   \u001b[31m^\u001b[39m\n    \u001b[90m 98|\u001b[39m     \u001b[35mconst\u001b[39m panDir \u001b[33m=\u001b[39m \u001b[34mgitFixture\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m 99|\u001b[39m     \u001b[35mconst\u001b[39m deps \u001b[33m=\u001b[39m {\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/routes/workspaces/__tests__/polyrepo-member-update.test.ts\u001b[2m > \u001b[22ma retry after the door pushed (PAN-5815)\u001b[2m > \u001b[22mmerges main again on top of its earlier merge when main moved again\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/routes/workspaces/__tests__/polyrepo-member-update.test.ts\u001b[2m > \u001b[22ma retry after the door pushed (PAN-5815)\u001b[2m > \u001b[22mmerges main again on top of its earlier merge when main moved again\n\u001b[31m\u001b[1mError\u001b[22m: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/routes/workspaces/__tests__/pol\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m920 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (924)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-12T09:54:12Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6444 (PR #6457)\n\nCodeRabbit posted 1 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4898004150 · src/dashboard/frontend/src/components/ClaudeCodeUpgradeBanner.tsx:123 [Minor]: Record the accepted upgrade before loading its terminal.\n  https://github.com/eltmon/overdeck/pull/6457#discussion_r4898004150\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6457/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6444 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6457 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

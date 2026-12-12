@@ -38,6 +38,9 @@ import {
   readLedgerWindow,
   type LedgerEntryInput,
 } from './ledger.js';
+import { notifyGitHubRefusal, type GitHubRefusalEvent } from './refusal-listeners.js';
+
+export { onGitHubRefusal, type GitHubRefusalEvent } from './refusal-listeners.js';
 
 /** A pause as stored in `pause.json` and published in the quota snapshot. */
 export type PauseRecord = GitHubQuotaPause;
@@ -62,16 +65,6 @@ interface PauseFile {
   pauses: Record<string, PauseRecord>;
   secondaryBackoff: Record<string, SecondaryBackoff>;
 }
-
-export interface GitHubRefusalEvent {
-  caller: GitHubQuotaCaller;
-  pool: GitHubQuotaPool;
-  bucket: GitHubQuotaBucket;
-  kind: GitHubRateLimitKind;
-  ownUsageLow: boolean;
-}
-
-type GitHubRefusalListener = (event: GitHubRefusalEvent) => void;
 
 function formatLocalTime(ms: number): string {
   const d = new Date(ms);
@@ -226,16 +219,6 @@ export function assertGitHubCallAllowed(
   if (pause) throw new GitHubQuotaPausedError(pause);
 }
 
-const listeners = new Set<GitHubRefusalListener>();
-
-/** Subscribe to recorded refusals. Returns the unsubscribe function. */
-export function onGitHubRefusal(listener: GitHubRefusalListener): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
 export interface RecordGitHubRefusalInput {
   pool: GitHubQuotaPool;
   bucket: GitHubQuotaBucket;
@@ -345,13 +328,7 @@ export async function recordGitHubRefusal(input: RecordGitHubRefusalInput): Prom
     // Best effort: listeners still hear about the refusal.
   }
   const event: GitHubRefusalEvent = { caller, pool, bucket, kind: refusal.kind, ownUsageLow };
-  for (const listener of listeners) {
-    try {
-      listener(event);
-    } catch {
-      // A listener failure never fails the caller.
-    }
-  }
+  notifyGitHubRefusal(event);
 
   return pause;
 }

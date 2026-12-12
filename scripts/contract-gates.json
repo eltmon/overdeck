@@ -81,6 +81,16 @@
       ],
       "command": "export PATH=\"$HOME/.bun/bin:$PATH\" && bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs",
       "hint": "Run npm run build:scripts and commit sync-sources/hooks/*. After a rebase or pan sync-main, rebuild again; never resolve a bundle conflict by hand. If bun install --frozen-lockfile fails, package.json and bun.lock disagree: run bun install and commit bun.lock."
+    },
+    {
+      "id": "cli-help-stubs",
+      "description": "src/cli/command-group-help-stubs.generated.ts matches the top-level commands every command group registers",
+      "paths": [
+        "src/cli/**",
+        "scripts/generate-cli-help-stubs.ts"
+      ],
+      "command": "npx tsx scripts/generate-cli-help-stubs.ts --check",
+      "hint": "Run npx tsx scripts/generate-cli-help-stubs.ts and commit src/cli/command-group-help-stubs.generated.ts."
     }
   ]
 }

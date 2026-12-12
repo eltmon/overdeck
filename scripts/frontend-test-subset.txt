@@ -939,6 +939,7 @@ src/pages/__tests__/NewWorkspacePage.test.tsx
 src/pages/__tests__/OrderBookPage.test.tsx
 src/test-utils/renderCounter.test.tsx
 src/vite-build-commit.test.ts
+src/vite-code-splitting.test.ts
 src/components/chat/messagesTimeline/__tests__/toolBodyLoader.test.tsx
 src/components/chat/__tests__/MessagesTimeline.test.tsx
 src/components/Settings/sections/__tests__/ComputerUseSection.test.tsx
