@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6439",
   "created": "2026-12-12T13:13:25.695Z",
-  "updated": "2026-12-12T14:39:00.661Z",
+  "updated": "2026-12-12T14:39:08.501Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -356,6 +356,11 @@
     "pty-diag-gate.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T14:39:00.661Z"
+    },
+    "docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T14:39:08.501Z"
     }
   },
   "agentModel": "claude-opus-5-5"
