@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6443",
   "created": "2026-12-12T08:53:28.016Z",
-  "updated": "2026-12-12T08:57:41.496Z",
+  "updated": "2026-12-12T09:01:46.447Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,26 @@
       "doneAt": "2026-12-12T08:57:37.007Z"
     },
     "github-refusal-listener-leaf": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6443",
-      "claimedAt": "2026-12-12T08:57:41.496Z"
+      "claimedAt": "2026-12-12T08:57:41.496Z",
+      "doneAt": "2026-12-12T09:01:46.447Z"
+    },
+    "github-refusal-listener-leaf.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:01:46.447Z"
+    },
+    "github-refusal-listener-leaf.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:01:46.447Z"
+    },
+    "github-refusal-listener-leaf.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:01:46.447Z"
+    },
+    "github-refusal-listener-leaf.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T09:01:46.447Z"
     }
   }
 }
