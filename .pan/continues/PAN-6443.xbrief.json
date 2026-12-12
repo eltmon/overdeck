@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6443",
   "created": "2026-12-12T08:53:28.016Z",
-  "updated": "2026-12-12T09:36:11.428Z",
+  "updated": "2026-12-12T09:36:12.921Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -250,6 +250,11 @@
     "startup-trace-guard.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T09:36:11.427Z"
+    },
+    "docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T09:36:12.921Z"
     }
   }
 }
