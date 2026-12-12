@@ -31,22 +31,26 @@ interface ConversationPullRequestContextValue {
 }
 
 const ConversationPullRequestContext = createContext<ConversationPullRequestContextValue | null>(null);
+/** PAN-6445: the name alone, so a pull-request link change does not re-render every ChatMarkdown. */
+const ConversationNameContext = createContext<string | null>(null);
 
 export function ConversationPullRequestProvider({ conversation, children }: {
   conversation: { name: string; pullRequest?: PullRequestLink | null };
   children: ReactNode;
 }) {
   return (
-    <ConversationPullRequestContext.Provider value={{ conversationName: conversation.name, effective: conversation.pullRequest ?? null }}>
-      {children}
-    </ConversationPullRequestContext.Provider>
+    <ConversationNameContext.Provider value={conversation.name}>
+      <ConversationPullRequestContext.Provider value={{ conversationName: conversation.name, effective: conversation.pullRequest ?? null }}>
+        {children}
+      </ConversationPullRequestContext.Provider>
+    </ConversationNameContext.Provider>
   );
 }
 
 /** PAN-5339 D4: the viewed conversation's name, or null outside a transcript. */
 export function useTranscriptConversation(): { conversationName: string } | null {
-  const context = useContext(ConversationPullRequestContext);
-  return context ? { conversationName: context.conversationName } : null;
+  const conversationName = useContext(ConversationNameContext);
+  return conversationName === null ? null : { conversationName };
 }
 
 export function TranscriptLink({ href, className, children, ownerConversation }: { href: string | undefined; className?: string; children: ReactNode; ownerConversation?: string }) {
@@ -137,6 +141,18 @@ export function TranscriptLink({ href, className, children, ownerConversation }:
   return <PullRequestLinkMenu context={context} prRef={ref} anchor={anchor} />;
 }
 
+/** Runs a link/unlink request; resolves to the error text, or null on success. */
+async function requestPullRequestLinkMutation(request: Promise<Response>): Promise<string | null> {
+  try {
+    const res = await request;
+    const data = await res.json().catch(() => null) as { error?: string } | null;
+    if (res.ok) return null;
+    return data?.error || 'Request failed';
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
 function PullRequestLinkMenu({ context, prRef, anchor }: {
   context: ConversationPullRequestContextValue;
   prRef: NonNullable<ReturnType<typeof parsePullRequestRef>>;
@@ -149,16 +165,14 @@ function PullRequestLinkMenu({ context, prRef, anchor }: {
   const base = `/api/conversations/${encodeURIComponent(conversationName)}/pull-requests`;
 
   const run = async (request: Promise<Response>, success: string) => {
-    try {
-      const res = await request;
-      const data = await res.json().catch(() => null) as { error?: string } | null;
-      if (!res.ok) throw new Error(data?.error || 'Request failed');
-      void queryClient.invalidateQueries({ queryKey: ['conversations'] });
-      void queryClient.invalidateQueries({ queryKey: ['conversation-pull-requests', conversationName] });
-      toast.success(success, { duration: 4000 });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err), { duration: 6000 });
+    const error = await requestPullRequestLinkMutation(request);
+    if (error !== null) {
+      toast.error(error, { duration: 6000 });
+      return;
     }
+    void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+    void queryClient.invalidateQueries({ queryKey: ['conversation-pull-requests', conversationName] });
+    toast.success(success, { duration: 4000 });
   };
 
   return (
