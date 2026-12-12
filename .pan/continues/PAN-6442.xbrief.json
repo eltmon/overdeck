@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6442",
   "created": "2026-12-12T16:03:41.096Z",
-  "updated": "2026-12-12T16:19:34.585Z",
+  "updated": "2026-12-12T16:23:42.229Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,9 +102,22 @@
       "doneAt": "2026-12-12T16:19:27.917Z"
     },
     "prime-agent-skip-cache": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6442",
-      "claimedAt": "2026-12-12T16:19:34.585Z"
+      "claimedAt": "2026-12-12T16:19:34.585Z",
+      "doneAt": "2026-12-12T16:23:42.229Z"
+    },
+    "prime-agent-skip-cache.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:23:42.229Z"
+    },
+    "prime-agent-skip-cache.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:23:42.229Z"
+    },
+    "prime-agent-skip-cache.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T16:23:42.229Z"
     }
   }
 }
