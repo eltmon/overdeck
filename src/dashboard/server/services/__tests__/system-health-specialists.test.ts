@@ -6,7 +6,7 @@
  * the git-free batch door for live specialist panes only.
  */
 import type { BackendPane, DerivedIssueState } from '@overdeck/contracts';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getDerivedIssueState: vi.fn(() => {
@@ -21,6 +21,7 @@ vi.mock('../derived-issue-state.js', async (importOriginal) => {
 
 import {
   _resetSpecialistLifecycleCacheForTests,
+  SPECIALIST_REFRESH_TIMEOUT_MS,
   specialistLifecycles,
 } from '../system-health-specialists.js';
 
@@ -76,13 +77,15 @@ describe('specialistLifecycles', () => {
 
   it('reads through the batch door with git disabled, never the per-issue door (ac3)', async () => {
     const load = vi.fn<Loader>(async () => new Map());
+    const panes = [pane('test-1', { role: 'test', issue: 'pan-2' })];
 
-    specialistLifecycles([pane('test-1', { role: 'test', issue: 'pan-2' })], load);
+    specialistLifecycles(panes, load);
     await flush();
 
     expect(load).toHaveBeenCalledTimes(1);
     const [ids, deps] = load.mock.calls[0] as Parameters<Loader>;
     expect([...ids]).toEqual(['PAN-2']);
+    expect(deps?.panes).toBe(panes); // PAN-6177: never re-reads the inventory
     await expect(deps?.readBranch?.('/p', 'feature/pan-2')).resolves.toBeNull();
     await expect(deps?.readPrOutsidePipeline?.({} as never)).resolves.toBeUndefined();
     expect(mocks.getDerivedIssueState).not.toHaveBeenCalled();
@@ -112,5 +115,76 @@ describe('specialistLifecycles', () => {
     expect(specialistLifecycles(panes, failing).get('review-1')).toBe('orphaned');
     expect(failing).toHaveBeenCalledTimes(2);
     warn.mockRestore();
+  });
+});
+
+describe('a hung specialist read (PAN-6177)', () => {
+  const panes = [pane('review-1', { role: 'review', issue: 'PAN-1' })];
+
+  function controlled() {
+    let resolve!: (states: Map<string, DerivedIssueState>) => void;
+    const promise = new Promise<Map<string, DerivedIssueState>>((r) => { resolve = r; });
+    return { promise, resolve };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    _resetSpecialistLifecycleCacheForTests();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('replaces a hung read after SPECIALIST_REFRESH_TIMEOUT_MS (ac1)', async () => {
+    const load = vi.fn<Loader>(() => new Promise(() => {}));
+
+    specialistLifecycles(panes, load);
+    await vi.advanceTimersByTimeAsync(SPECIALIST_REFRESH_TIMEOUT_MS - 1);
+    specialistLifecycles(panes, load);
+    expect(load).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    specialistLifecycles(panes, load);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('never lets a late result from an abandoned read overwrite the newer read (ac2)', async () => {
+    const read1 = controlled();
+    const read2 = controlled();
+    const load = vi.fn<Loader>()
+      .mockImplementationOnce(() => read1.promise)
+      .mockImplementationOnce(() => read2.promise)
+      .mockImplementation(() => new Promise(() => {}));
+
+    specialistLifecycles(panes, load);
+    await vi.advanceTimersByTimeAsync(SPECIALIST_REFRESH_TIMEOUT_MS);
+    specialistLifecycles(panes, load);
+    read2.resolve(new Map([['PAN-1', derived('PAN-1', 'working')]]));
+    await flush();
+    expect(specialistLifecycles(panes, load).get('review-1')).toBe('warm');
+
+    read1.resolve(new Map([['PAN-1', derived('PAN-1', 'merged')]]));
+    await flush();
+    expect(specialistLifecycles(panes, load).get('review-1')).toBe('warm');
+  });
+
+  it('never lets an abandoned read settling late clear the newer in-flight read (ac3)', async () => {
+    const read1 = controlled();
+    const load = vi.fn<Loader>()
+      .mockImplementationOnce(() => read1.promise)
+      .mockImplementation(() => new Promise(() => {}));
+
+    specialistLifecycles(panes, load);
+    await vi.advanceTimersByTimeAsync(SPECIALIST_REFRESH_TIMEOUT_MS);
+    specialistLifecycles(panes, load);
+    expect(load).toHaveBeenCalledTimes(2);
+
+    read1.resolve(new Map());
+    await flush();
+    specialistLifecycles(panes, load);
+    expect(load).toHaveBeenCalledTimes(2);
   });
 });

@@ -4,22 +4,43 @@ import { loadIssueStatesForIssues } from './derived-issue-state.js';
 
 const SPECIALIST_ROLES = new Set(['review', 'test', 'uat']);
 let finishedSpecialistIssueIds: ReadonlySet<string> = new Set();
-let finishedSpecialistRefresh: Promise<void> | null = null;
+/** PAN-6177: a specialist read still pending this long is abandoned; the next collection starts a new one. */
+export const SPECIALIST_REFRESH_TIMEOUT_MS = 60_000;
+let specialistRefreshGeneration = 0;
+let finishedSpecialistRefresh: { generation: number; timer: ReturnType<typeof setTimeout> } | null = null;
 
 type IssueStatesLoader = typeof loadIssueStatesForIssues;
 
-/** At most one background read at a time; a failed read keeps the previous set. */
-function refreshFinishedSpecialistIssues(issueIds: readonly string[], load: IssueStatesLoader): void {
+/**
+ * At most one background read at a time; a failed read keeps the previous set.
+ * PAN-6177 D-10: a read still pending after SPECIALIST_REFRESH_TIMEOUT_MS frees the
+ * slot; only the newest started read may apply its result or clear the slot.
+ */
+function refreshFinishedSpecialistIssues(
+  issueIds: readonly string[],
+  panes: readonly BackendPane[],
+  load: IssueStatesLoader,
+): void {
   if (finishedSpecialistRefresh) return;
+  const generation = ++specialistRefreshGeneration;
   if (issueIds.length === 0) {
     finishedSpecialistIssueIds = new Set();
     return;
   }
-  finishedSpecialistRefresh = load(issueIds, {
+  const timer = setTimeout(() => {
+    if (finishedSpecialistRefresh?.generation !== generation) return;
+    finishedSpecialistRefresh = null;
+    console.warn(`[system-health] specialist lifecycle read did not finish within ${SPECIALIST_REFRESH_TIMEOUT_MS}ms; the next collection starts a new one`);
+  }, SPECIALIST_REFRESH_TIMEOUT_MS);
+  timer.unref?.();
+  finishedSpecialistRefresh = { generation, timer };
+  void load(issueIds, {
+    panes, // never re-read the (possibly pinned) inventory
     readBranch: async () => null, // merged/closed never depend on the branch
     readPrOutsidePipeline: async () => undefined, // no `git worktree list`
   })
     .then((states) => {
+      if (generation !== specialistRefreshGeneration) return; // a newer read started: drop this one
       const finished = new Set<string>();
       for (const [issueId, state] of states) {
         if (state.state === 'merged' || state.state === 'closed') finished.add(issueId.toUpperCase());
@@ -29,7 +50,10 @@ function refreshFinishedSpecialistIssues(issueIds: readonly string[], load: Issu
     .catch((error: unknown) => {
       console.warn('[system-health] specialist lifecycle read failed:', error instanceof Error ? error.message : error);
     })
-    .finally(() => { finishedSpecialistRefresh = null; });
+    .finally(() => {
+      clearTimeout(timer);
+      if (finishedSpecialistRefresh?.generation === generation) finishedSpecialistRefresh = null;
+    });
 }
 
 /**
@@ -50,7 +74,7 @@ export function specialistLifecycles(
   const liveIssueIds = [...new Set(panes
     .filter((pane) => pane.role !== undefined && SPECIALIST_ROLES.has(pane.role) && pane.issue && pane.state !== 'exited')
     .map((pane) => (pane.issue as string).toUpperCase()))];
-  refreshFinishedSpecialistIssues(liveIssueIds, load);
+  refreshFinishedSpecialistIssues(liveIssueIds, panes, load);
   const lifecycles = new Map<string, SpecialistLifecycle>();
   for (const pane of panes) {
     if (pane.role === undefined || !SPECIALIST_ROLES.has(pane.role) || !pane.issue) {
@@ -65,5 +89,7 @@ export function specialistLifecycles(
 /** Test seam: forget the finished set and any in-flight refresh. */
 export function _resetSpecialistLifecycleCacheForTests(): void {
   finishedSpecialistIssueIds = new Set();
+  if (finishedSpecialistRefresh) clearTimeout(finishedSpecialistRefresh.timer);
   finishedSpecialistRefresh = null;
+  specialistRefreshGeneration = 0;
 }
