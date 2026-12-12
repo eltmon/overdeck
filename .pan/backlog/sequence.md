@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T07:47:08Z · model: claude-opus-5-5 · open: 817_
+_Last sequenced: 2026-12-12T08:22:17Z · model: claude-opus-5-5 · open: 816_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -97,7 +97,6 @@ _Last sequenced: 2026-12-12T07:47:08Z · model: claude-opus-5-5 · open: 817_
 | 19 | PAN-6115 | S | high | ok |  |  | Verification installs twice; the redundant install gate waits for admission (p90 497 s when queued); drop it or skip admission. |
 | 19 | PAN-6116 | S | high | ok |  |  | Incremental tsc (per-worktree tsbuildinfo) for local typecheck lanes; reruns drop from ~128 s and free host CPU for agents. |
 | 19 | PAN-6128 | M | high | ok |  |  | History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets. |
-| 19 | PAN-6185 | M | high | ok |  |  | Changes path spawns ~580 git processes a minute; cache diff-tree by git common dir and batch, target under 30 a minute. |
 | 19 | PAN-6442 | L | high | ok |  |  | Cost reconcilers re-read whole transcripts every 60 s and forge reads spawn 40-120 gh/glab a minute; add byte cursors, direct HTTP. |
 | 20 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
 | 20 | PAN-5970 | M | high | ok |  |  | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
@@ -1152,10 +1151,10 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T07:47:08Z",
+  "generatedAt": "2026-12-12T08:22:17Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 817,
+  "openCount": 816,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -2352,19 +2351,6 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "dependsOn": [],
       "why": "History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets.",
       "rationale": "New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show \"Couldn't load history\" under load, and the fix is self-contained with clear acceptance.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6185",
-      "rank": 19,
-      "size": "M",
-      "importance": "high",
-      "score": 68,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Changes path spawns ~580 git processes a minute; cache diff-tree by git common dir and batch, target under 30 a minute.",
-      "rationale": "New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashboard child-process storms starve the event loop, so it ranks with PAN-5972 and PAN-6176; the target and acceptance test are measurable. The PRD draft is now on main, and the operator added it to the 2026-12-12 performance order book with the ready label. Rank unchanged.",
       "gate": "auto",
       "planning": "auto"
     },
