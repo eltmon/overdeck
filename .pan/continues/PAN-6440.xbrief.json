@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6440",
   "created": "2026-12-12T11:03:48.058Z",
-  "updated": "2026-12-12T11:27:11.508Z",
+  "updated": "2026-12-12T11:27:14.655Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -180,6 +180,11 @@
     "agents-route-coalesce-and-bound.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T11:27:11.508Z"
+    },
+    "pending-inputs-scan-cache": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6440",
+      "claimedAt": "2026-12-12T11:27:14.655Z"
     }
   }
 }
