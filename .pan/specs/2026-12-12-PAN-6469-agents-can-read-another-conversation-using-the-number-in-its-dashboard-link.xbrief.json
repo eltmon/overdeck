@@ -4,17 +4,17 @@
     "created": "2026-12-12T15:06:17Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6469: Agents can read another conversation using the number in its dashboard link",
-    "updated": "2026-12-12T15:12:08.252Z"
+    "updated": "2026-12-12T15:12:42.505Z"
   },
   "plan": {
     "id": "pan-6469",
     "title": "Agents can read another conversation using the number in its dashboard link",
-    "status": "proposed",
+    "status": "running",
     "uid": "522b9b0d-5ff9-4381-9bce-396b679b7b47",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T15:06:17Z",
-    "updated": "2026-12-12T15:12:08.252Z",
+    "updated": "2026-12-12T15:12:42.505Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6469",
@@ -428,5 +428,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
