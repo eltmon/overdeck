@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6447",
   "created": "2026-12-12T04:30:30.166Z",
-  "updated": "2026-12-12T04:44:46.267Z",
+  "updated": "2026-12-12T04:44:52.544Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,6 +68,11 @@
     "status-text.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T04:44:46.266Z"
+    },
+    "project-guidance-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6447",
+      "claimedAt": "2026-12-12T04:44:52.544Z"
     }
   }
 }
