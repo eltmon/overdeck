@@ -1,0 +1,556 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T01:09:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6435: Browser engine refuses to start when the machine is busy: remove the CPU and memory launch gate",
+    "updated": "2026-12-12T01:18:32.892Z"
+  },
+  "plan": {
+    "id": "pan-6435",
+    "title": "Browser engine refuses to start when the machine is busy: remove the CPU and memory launch gate",
+    "status": "proposed",
+    "uid": "6908f792-a964-4ff1-a9b5-72dfd0c376a5",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-12T01:09:47Z",
+    "updated": "2026-12-12T01:18:32.892Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6435",
+        "label": "PAN-6435",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6435.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "browser",
+      "engine",
+      "resource-governor",
+      "cleanup"
+    ],
+    "metadata": {
+      "sizeJustification": "This is one feature's deletion: the gate, its failure reason and its force option are a single mechanism. The file count is high only because 26 slow tests pass force: true (one narrow glob per file, trivial edits) and because contracts, the generated hook bundle and the generated slash-command manifest must change with it. Each item is small and independently reviewable; splitting into sibling issues would only add pipeline overhead for a 1-line-per-file removal.",
+      "canonicalFilename": "2026-12-12-PAN-6435-browser-engine-refuses-to-start-when-the-machine-is-busy-remove-the-cpu-and-memory-launch-gate.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "assertLaunchHeadroom (src/lib/browser/engine.ts, PAN-6037 D-13) refuses every cold browser engine, partition and DevTools reader launch when PSI some avg60 >= 50 or memory is in the hard band. Agents keep this machine above 50 for hours, and the pane has no force button, so the operator cannot open a browser.",
+      "Proposal": "Operator decision 2026-12-12: no gate at all. Delete assertLaunchHeadroom and its three call sites, the cpuPressure/memoryPressure engine deps, the resource_pressure failure reason (src, contracts, hook bundle), and the now-dead force option from the host, routes and CLI. Routes ignore a stale force field. Prove it with a test that mocks the pressure modules to saturated/hard and opens tabs. Update docs, the pan-browser skill and the changelog. PRD: .pan/drafts/PAN-6435.md.",
+      "NonGoals": "- Changing any other load gate: lane launches (pan lane, tools-lanes.ts force), agent spawns, the conversation rescan scheduler, the quality-gate admission queue, Memory Saver or browser.max_tabs\n- Changing assessCpuPressure or assessMemoryPressure themselves\n- Adding a Force button or any new UI to the browser pane\n- Editing the historical PRDs pan-6037.md, PAN-6044.md, PAN-6049.md or PAN-6336.md\n- Keeping force as an accepted-but-ignored parameter anywhere inside src/lib/browser\n- Returning 400 for a stale force field in a browser route body"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Remove resource_pressure from the contracts union (BROWSER_ENGINE_FAILURE_REASONS), not only from src",
+        "rationale": "The issue says to remove the failure reason. Status never carried it (host-status excluded it), the stream decoder falls back to launch_failed on an unknown reason, the HTTP pane mapper accepts any string, and BrowserUnavailableError.reason is Schema.String, so no strict cross-version decoder breaks."
+      },
+      {
+        "summary": "Delete force everywhere instead of keeping a no-op parameter",
+        "rationale": "The issue removes it from verbs, routes and MCP tools 'unless something else needs it'; nothing reads it once the gate is gone, and Karpathy rule 3 removes orphans the change creates."
+      },
+      {
+        "summary": "Routes silently ignore a stale force body field; the CLI drops --force outright",
+        "rationale": "Route bodies already ignore unknown keys, so old scripts keep working without a 400. Commander rejecting --force tells a CLI user the flag is gone."
+      },
+      {
+        "summary": "The regression test uses vi.mock on cpu-pressure.js and memory-governor.js in its own file",
+        "rationale": "With the deps removed there is no injection seam; mocking the modules to saturated/hard and asserting they are never called proves no code path consults them, and a separate file keeps the module mocks away from other tests."
+      },
+      {
+        "summary": "Replace the deleted browser-agent resource-pressure test with a launch_failed pass-through test",
+        "rationale": "Keeps the test-skip gate's whole-diff balance (4 removed, 4 added) without a waiver and covers agentErrorAnswer after its special branch is gone."
+      }
+    ],
+    "items": [
+      {
+        "id": "remove-launch-gate",
+        "title": "Delete assertLaunchHeadroom and its three call sites",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T01:09:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6435",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/engine.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/partition-contexts.ts",
+            "src/lib/browser/host-devtools-seams.ts",
+            "src/lib/browser/__tests__/engine.test.ts",
+            "src/lib/browser/__tests__/browser-host-fakes.ts",
+            "src/lib/browser/__tests__/server-browser-partitions.test.ts",
+            "src/lib/browser/__tests__/host-devtools-seams.test.ts",
+            "src/lib/browser/__tests__/server-browser-no-launch-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/lib/browser/__tests__/engine.test.ts src/lib/browser/__tests__/host-devtools-seams.test.ts src/lib/browser/__tests__/server-browser-partitions.test.ts src/lib/browser/__tests__/server-browser-no-launch-gate.test.ts",
+            "git grep -n assertLaunchHeadroom src"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "the four test files pass, including 3 tests in server-browser-no-launch-gate.test.ts",
+            "git grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-6435.md section 7). engine.ts: delete the cpu-pressure/memory-governor imports (lines 26-27), BrowserEngineDeps.cpuPressure/memoryPressure (114-115), their defaults (178-179) and assertLaunchHeadroom with its D-13 comment (290-308). server-browser.ts: drop the import (line 38), the call and comment in ensureEngine (286-287), and make line 969 `...makeDevToolsSeams({ ensureEngine }),`. partition-contexts.ts: drop the import (20), make openPartition return openContext(contexts, profileId, host) with no gate, and fix the header (5-6) and line-61 comments as the PRD states. host-devtools-seams.ts: drop the headroom input, its call and the D-17 header sentence. Leave every `force` parameter in place (WI-3 removes them). Tests: delete the D-13 describe block and fake fields in engine.test.ts, the two fields in browser-host-fakes.ts (245-246), the gating test in server-browser-partitions.test.ts (199-212); rewrite host-devtools-seams.test.ts without headroom (launch_failed instead of resource_pressure). Add server-browser-no-launch-gate.test.ts (write it right after removing the two fake fields, see it fail with resource_pressure, then delete the gate): build each harness with hostHarness({ deps: { engineDeps: (config) => defaultEngineDeps(config, fakeEngineDeps(config)) } }) so the real defaults run under the fakes; vi.mock ../../cloister/cpu-pressure.js (assessCpuPressure saturated) and ../../cloister/memory-governor.js (assessMemoryPressure band hard), both spreading importOriginal; three tests (cold engine, cold p-1 partition, relaunch after unexpected close) each asserting the open succeeds and neither pressure function is called. No source-grep tests, no .skip/.only."
+        },
+        "items": [
+          {
+            "id": "remove-launch-gate.ac1",
+            "title": "Given assessCpuPressure mocked to return saturated, assessMemoryPressure mocked to return band hard and the harness built on defaultEngineDeps(config, fakeEngineDeps(config)), when openTab runs, then it resolves with a tabId, createContexts is called once and neither pressure function is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-launch-gate.ac2",
+            "title": "Given the same mocks and a running default engine, when openTab runs with profileId p-1, then it resolves with profileId p-1 and contextOpens.get('p-1') returns 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-launch-gate.ac3",
+            "title": "Given the same mocks and a p-1 partition closed unexpectedly, when loadTab runs on its tab, then it resolves and contextOpens.get('p-1') returns 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-launch-gate.ac4",
+            "title": "`git grep -n assertLaunchHeadroom src` returns no lines and `git grep -n \"cpuPressure\\|memoryPressure\" src/lib/browser` returns no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-launch-gate.ac5",
+            "title": "makeDevToolsSeams accepts only ensureEngine and its test asserts the call order ['ensureEngine', 'scratchPage'] and that a launch_failed BrowserEngineError rejects as BrowserUnavailableError without calling scratchPage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drop-resource-pressure-reason",
+        "title": "Delete the resource_pressure failure reason",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T01:09:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6435",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/host-status.ts",
+            "src/dashboard/server/routes/browser-agent.ts",
+            "src/dashboard/server/routes/__tests__/browser-agent.test.ts",
+            "packages/contracts/src/browser.ts",
+            "packages/contracts/src/browser-engine-install.test.ts",
+            "sync-sources/hooks/record-cost-event.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/server/routes/__tests__/browser-agent.test.ts packages/contracts/src/browser-engine-install.test.ts",
+            "npm run build:scripts && node scripts/check-hook-bundles.mjs",
+            "git grep -n resource_pressure src packages sync-sources/hooks"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "both test files pass",
+            "check-hook-bundles exits 0",
+            "git grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. host-status.ts line 63: drop the `lastFailure.reason !== 'resource_pressure' &&` clause and make the comment above it read 'A launch that failed after resolution says more than resolution does, unless an install is in progress.' browser-agent.ts: delete the resource_pressure branch in agentErrorAnswer (295-304) and any import it leaves unused. browser-agent.test.ts: replace the test at 178-191 with 'passes an engine refusal to agents with its own reason and message' using agentErrorResponse(new BrowserUnavailableError({ reason: 'launch_failed', detail: 'Chromium failed to start: boom', fixCommand: null })). contracts/browser.ts: delete the literal (line 166); browser-engine-install.test.ts: delete it from the expected array and rename the test 'keeps the failure reasons in order with engine_installing last'. Then run `npm run build:scripts` and commit the regenerated sync-sources/hooks/*.js (never hand-edit them)."
+        },
+        "items": [
+          {
+            "id": "drop-resource-pressure-reason.ac1",
+            "title": "`git grep -n resource_pressure src packages sync-sources/hooks` returns no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drop-resource-pressure-reason.ac2",
+            "title": "`node scripts/check-hook-bundles.mjs` exits 0 after `npm run build:scripts`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drop-resource-pressure-reason.ac3",
+            "title": "Given a BrowserUnavailableError with reason launch_failed and detail 'Chromium failed to start: boom', when agentErrorResponse answers it, then the response is 503 with body.reason 'launch_failed' and body.message 'Chromium failed to start: boom'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drop-resource-pressure-reason.ac4",
+            "title": "The contracts test passes when BROWSER_ENGINE_FAILURE_REASONS contains the old reasons without resource_pressure, in their old order, with engine_installing last",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "remove-force-option",
+        "title": "Delete the force launch option from the browser host and routes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T01:09:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6435",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/host-types.ts",
+            "src/lib/browser/partition-contexts.ts",
+            "src/lib/browser/agent-host-seams.ts",
+            "src/lib/browser/host-devtools-seams.ts",
+            "src/lib/browser/__tests__/host-devtools-seams.test.ts",
+            "src/dashboard/server/routes/browser.ts",
+            "src/dashboard/server/routes/__tests__/browser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/lib/browser/__tests__/host-devtools-seams.test.ts src/lib/browser/__tests__/server-browser.test.ts src/lib/browser/__tests__/server-browser-partitions.test.ts src/lib/browser/__tests__/server-browser-no-launch-gate.test.ts src/dashboard/server/routes/__tests__/browser.test.ts",
+            "bash scripts/lint-file-size.sh",
+            "git grep -n -E \"force\\??: boolean|ensureEngine\\(force|options\\.force\" src/lib/browser src/dashboard/server/routes/browser.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "the five test files pass",
+            "file-size lint passes",
+            "git grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. server-browser.ts: delete BrowserOpenTabInput.force (127-128); ServerBrowser.navigate takes (tabId, url), reload takes options { ignoreCache? }, loadTab takes (tabId); ensureEngine(), loadTab(tabId), loadTabNow(tabId), snapshotAfter(tabId, work) lose their force parameters and every call site drops the argument (lines 371, 534, 648, 664, 678-705, 727, 861-898, 915, 945, 976-977, 984). host-types.ts: delete createTab's force option (275-276). partition-contexts.ts: openPartition(contexts, profileId, host?). agent-host-seams.ts: loadTab: (tabId: string) => Promise<ServerTab> at 97 and 128, calls loadTab(tabId). host-devtools-seams.ts: ensureEngine: () => Promise<BrowserContextsPool>; its test uses vi.fn(async () => pool) and toHaveBeenCalledTimes(1). routes/browser.ts: header lines 11/14/15/17 lose force?; open route check becomes `if (hidden === null) return badRequest('hidden must be true or false.');` and drops the force spread; navigate and load drop their force lines; reload check becomes `if (ignoreCache === null) return badRequest('ignoreCache must be true or false.');`. Routes ignore a stale force field (D-3). Update any browser.test.ts assertion of the old messages and add the required test 'ignores a stale force field from an older client': open a tab via POST /api/browser/tabs, then callRoute(harness, 'POST', `/api/browser/tabs/${tabId}/load`, { force: 'yes' }) returns 200; and POST /api/browser/tabs with hidden: 'yes' returns 400 'hidden must be true or false.'. server-browser.ts must not grow."
+        },
+        "items": [
+          {
+            "id": "remove-force-option.ac1",
+            "title": "`npm run typecheck` passes and `git grep -n -E \"force\\??: boolean|ensureEngine\\(force|options\\.force\" src/lib/browser src/dashboard/server/routes/browser.ts` returns no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-force-option.ac2",
+            "title": "Given a POST /api/browser/tabs body with hidden: 'yes', when the route answers, then it returns 400 with message 'hidden must be true or false.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-force-option.ac3",
+            "title": "Given an open tab and a POST /api/browser/tabs/:tabId/load body { force: 'yes' }, when the route answers, then it returns 200 (the new browser.test.ts test 'ignores a stale force field from an older client' passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-force-option.ac4",
+            "title": "`wc -l src/lib/browser/server-browser.ts` prints a count below 1000 and `bash scripts/lint-file-size.sh` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-drop-force",
+        "title": "Remove --force from pan browser open, navigate and load",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T01:09:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6435",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/browser.ts",
+            "src/cli/commands/__tests__/browser.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/cli/commands/__tests__/browser.test.ts",
+            "node scripts/generate-slash-commands.mjs --from-source && bash scripts/lint-slash-commands.sh --from-source"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "browser.test.ts passes",
+            "the slash-command lint exits 0 and composer-commands.generated.ts has no 'even under CPU' text"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. src/cli/commands/browser.ts: delete the three `.option('--force', 'Start the engine even under CPU or memory pressure')` lines (189, 207, 233), force?: boolean from the option types (114, 141, 195, 208, 234) and the force spreads (131, 209, 235); navigate posts { url }, load posts {}. The --port check (143) loses `|| options.force` and its message becomes '--port opens a port of your own environment: give no URL, owner, profile or --hidden with it.' Test: line 159 argv ['browser', 'load', 't-1'], line 168 expected ['/api/browser/tabs/t-1/load', {}]. Regenerate packages/contracts/src/composer-commands.generated.ts with `node scripts/generate-slash-commands.mjs --from-source` and commit it."
+        },
+        "items": [
+          {
+            "id": "cli-drop-force.ac1",
+            "title": "Given `pan browser load t-1`, when the CLI runs, then it posts {} to /api/browser/tabs/t-1/load",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-drop-force.ac2",
+            "title": "`grep -c \"even under CPU\" packages/contracts/src/composer-commands.generated.ts src/cli/commands/browser.ts` prints 0 for both files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-drop-force.ac3",
+            "title": "`bash scripts/lint-slash-commands.sh --from-source` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-drop-force.ac4",
+            "title": "Given `pan browser open --port 3000 --hidden`, when the CLI runs, then it prints '--port opens a port of your own environment: give no URL, owner, profile or --hidden with it.' and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slow-tests-drop-force",
+        "title": "Remove force: true from the browser slow tests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T01:09:47Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6435",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/__tests__/agent-browser.slow.test.ts",
+            "src/lib/browser/__tests__/agent-observe.slow.test.ts",
+            "src/lib/browser/__tests__/browser-stream.slow.test.ts",
+            "src/lib/browser/__tests__/chrome-probe.slow.test.ts",
+            "src/lib/browser/__tests__/dashboard-handoff.slow.test.ts",
+            "src/lib/browser/__tests__/design-session.slow.test.ts",
+            "src/lib/browser/__tests__/document-fetch.slow.test.ts",
+            "src/lib/browser/__tests__/document-route.slow.test.ts",
+            "src/lib/browser/__tests__/extensions.slow.test.ts",
+            "src/lib/browser/__tests__/external-app.slow.test.ts",
+            "src/lib/browser/__tests__/file-chooser.slow.test.ts",
+            "src/lib/browser/__tests__/page-dialogs.slow.test.ts",
+            "src/lib/browser/__tests__/passkeys.slow.test.ts",
+            "src/lib/browser/__tests__/passwords.slow.test.ts",
+            "src/lib/browser/__tests__/select-menu.slow.test.ts",
+            "src/lib/browser/__tests__/server-browser.slow.test.ts",
+            "src/lib/browser/__tests__/site-guards.slow.test.ts",
+            "src/lib/browser/__tests__/tab-audio.slow.test.ts",
+            "src/lib/browser/__tests__/tab-clipboard.slow.test.ts",
+            "src/lib/browser/__tests__/tab-downloads.slow.test.ts",
+            "src/lib/browser/__tests__/tab-drop.slow.test.ts",
+            "src/lib/browser/__tests__/tab-favicon.slow.test.ts",
+            "src/lib/browser/__tests__/tab-find.slow.test.ts",
+            "src/lib/browser/__tests__/tab-pdf.slow.test.ts",
+            "src/lib/browser/__tests__/tab-viewport.slow.test.ts",
+            "src/lib/browser/__tests__/user-recording.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -n \"force: true\" -- 'src/lib/browser/__tests__/*.slow.test.ts'"
+          ],
+          "expected_outputs": [
+            "only rm/rmSync option lines (recursive: true, force: true) remain"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In each of the 26 listed slow test files delete `, force: true` from every openTab(...) argument object. agent-observe.slow.test.ts line 149 becomes `openTab: (input) => run(service.openTab(input)),`. agent-browser.slow.test.ts: delete the comment line 214. Change nothing else and add or remove no tests. Running the slow tests is optional (VITEST_INCLUDE_SLOW=1 and a Chromium are required)."
+        },
+        "items": [
+          {
+            "id": "slow-tests-drop-force.ac1",
+            "title": "`git grep -n \"force: true\" -- 'src/lib/browser/__tests__/*.slow.test.ts'` returns only lines that contain `recursive: true`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slow-tests-drop-force.ac2",
+            "title": "`git diff --stat origin/main -- 'src/lib/browser/__tests__/*.slow.test.ts'` shows only deletions of force arguments and the one comment line, with no it( or test( lines removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Remove the CPU gate and browser --force from the docs, skill and changelog",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T01:09:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6435",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BROWSER-ARCHITECTURE.md",
+            "configuration/browser.mdx",
+            "cli/core-commands.mdx",
+            "sync-sources/skills/pan-browser/SKILL.md",
+            "changelog.d/pan-6435.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n -i \"resource_pressure\\|CPU and memory gate\\|headroom check\\|even under CPU\" docs/BROWSER-ARCHITECTURE.md configuration/browser.mdx cli/core-commands.mdx sync-sources/skills/pan-browser/SKILL.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. docs/BROWSER-ARCHITECTURE.md: line 16 drop 'the CPU and memory gate for a cold launch, '; line 172 drop 'checks CPU and memory pressure (a cold start only, `force` overrides), ' and append 'No launch reads CPU or memory pressure: a busy machine never stops the engine, a partition or the DevTools reader page from starting (PAN-6435).'; line 322 delete the last sentence 'A cold partition launch passes the same CPU and memory gate as the engine start.'; line 1108 drop ', after the launch headroom check'. configuration/browser.mdx: delete the resource_pressure row (294) and replace line 297 with 'Overdeck never refuses to start the engine or open a tab because the machine is busy: it does not check CPU or memory pressure.' cli/core-commands.mdx: line 164 drop ' --force'; lines 168-171 drop the `--force` open flag and 'navigate and load take --force;'. sync-sources/skills/pan-browser/SKILL.md: delete line 53. Add changelog.d/pan-6435.md with the #### Fixed bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "`grep -n -i \"resource_pressure\\|CPU and memory gate\\|headroom check\\|even under CPU\" docs/BROWSER-ARCHITECTURE.md configuration/browser.mdx cli/core-commands.mdx sync-sources/skills/pan-browser/SKILL.md` returns no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "configuration/browser.mdx contains the sentence 'Overdeck never refuses to start the engine or open a tab because the machine is busy: it does not check CPU or memory pressure.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "docs/BROWSER-ARCHITECTURE.md contains 'No launch reads CPU or memory pressure' and cli/core-commands.mdx shows `pan browser load 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10` with no --force",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac4",
+            "title": "changelog.d/pan-6435.md contains a '#### Fixed' heading with a bullet linking issue #6435, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "remove-launch-gate",
+        "to": "drop-resource-pressure-reason",
+        "type": "blocks"
+      },
+      {
+        "from": "remove-launch-gate",
+        "to": "remove-force-option",
+        "type": "blocks"
+      },
+      {
+        "from": "remove-launch-gate",
+        "to": "slow-tests-drop-force",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
