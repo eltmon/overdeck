@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ANTIGRAVITY_LINKED_SIGN_IN_REFUSED,
   linkedAntigravitySignInRefusal,
+  linkedConversationRefusal,
   type LinkGuardDeps,
 } from '../../../src/lib/antigravity-link-guard.js';
 import type { AntigravityAuthMethod } from '../../../src/lib/antigravity-auth.js';
@@ -86,5 +87,33 @@ describe('linkedAntigravitySignInRefusal (PAN-6434 D11)', () => {
     const d = deps(null, { readStatus: vi.fn(async () => { throw new Error('config unreadable'); }) });
     await expect(linkedAntigravitySignInRefusal({ door: 'conversation', harness: 'antigravity' }, d)).resolves.toBe(ANTIGRAVITY_LINKED_SIGN_IN_REFUSED);
     await expect(linkedAntigravitySignInRefusal({ door: 'conversation', model: 'claude-opus-5-5' }, d)).resolves.toBeNull();
+  });
+});
+
+describe('linkedConversationRefusal (PAN-6434 WI-7c)', () => {
+  const row = { harness: 'antigravity', model: 'gemini-4-neon' };
+
+  it('switch-model checks the requested harness and model', async () => {
+    const guard = vi.fn(async () => null);
+    await linkedConversationRefusal('conv-a', { harness: 'pi', model: 'gemini-4-carbon' }, 'switch-model', { lookup: () => row, guard });
+    expect(guard).toHaveBeenCalledWith({ door: 'switch-model', harness: 'pi', model: 'gemini-4-carbon' });
+  });
+
+  it('switch-model falls back to the stored model when the request names none', async () => {
+    const guard = vi.fn(async () => null);
+    await linkedConversationRefusal('conv-a', { harness: 'claude-code' }, 'switch-model', { lookup: () => ({ harness: 'claude-code', model: 'claude-opus-5-5' }), guard });
+    expect(guard).toHaveBeenCalledWith({ door: 'switch-model', harness: 'claude-code', model: 'claude-opus-5-5' });
+  });
+
+  it('resume checks the stored harness and model, ignoring the body', async () => {
+    const guard = vi.fn(async () => 'refused');
+    await expect(linkedConversationRefusal('conv-a', { harness: 'claude-code' }, 'resume', { lookup: () => row, guard })).resolves.toBe('refused');
+    expect(guard).toHaveBeenCalledWith({ door: 'resume', harness: 'antigravity', model: 'gemini-4-neon' });
+  });
+
+  it('passes no harness or model for an unknown conversation', async () => {
+    const guard = vi.fn(async () => null);
+    await linkedConversationRefusal('missing', {}, 'resume', { lookup: () => null, guard });
+    expect(guard).toHaveBeenCalledWith({ door: 'resume' });
   });
 });

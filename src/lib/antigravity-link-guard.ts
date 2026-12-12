@@ -22,6 +22,7 @@ import type { Role } from './agents/role.js';
 import { readAntigravityAuthStatus, type AntigravityAuthMethod } from './antigravity-auth.js';
 import { loadConfigNoMigration } from './config-yaml.js';
 import { resolveHarness } from './harness-resolve.js';
+import { resolveConversationKey } from './overdeck/conversation-reads.js';
 import type { RuntimeName } from './runtimes/types.js';
 
 export const ANTIGRAVITY_LINKED_SIGN_IN_REFUSED =
@@ -88,4 +89,27 @@ export async function linkedAntigravitySignInRefusal(
   } catch {
     return ANTIGRAVITY_LINKED_SIGN_IN_REFUSED;
   }
+}
+
+function bodyString(body: unknown, key: string): string | undefined {
+  const value = body && typeof body === 'object' ? (body as Record<string, unknown>)[key] : undefined;
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+/**
+ * R3 for a linked machine's `switch-model` or `resume` request on an existing conversation.
+ * switch-model checks the requested harness and model; resume checks the conversation's
+ * stored harness. Both fall back to the stored model, so a known non-Antigravity
+ * conversation is not refused only because the request named no model.
+ */
+export async function linkedConversationRefusal(
+  name: string,
+  body: unknown,
+  door: 'switch-model' | 'resume',
+  options: { lookup?: (key: string) => { harness: string | null; model: string | null } | null; guard?: typeof linkedAntigravitySignInRefusal } = {},
+): Promise<string | null> {
+  const row = (options.lookup ?? resolveConversationKey)(name);
+  const harness = door === 'switch-model' ? bodyString(body, 'harness') : row?.harness ?? undefined;
+  const model = (door === 'switch-model' ? bodyString(body, 'model') : undefined) ?? row?.model ?? undefined;
+  return (options.guard ?? linkedAntigravitySignInRefusal)({ door, ...(harness ? { harness } : {}), ...(model ? { model } : {}) });
 }
