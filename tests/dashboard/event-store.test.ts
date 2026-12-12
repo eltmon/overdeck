@@ -837,3 +837,74 @@ describe('initEventStore starts no compaction timer (PAN-6436)', () => {
     expect(compactSpy).not.toHaveBeenCalled()
   })
 })
+
+// ─── issueId → workspaceId cache (PAN-6439) ──────────────────────────────────
+
+describe('EventStore workspace-id cache (PAN-6439)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function emitFor(store: ReturnType<typeof createEventStore>, issueId: string, type = 'review.status_changed') {
+    store.emitOnly({ type, timestamp: ts(), payload: { issueId } } as any)
+  }
+
+  it('resolves an issue once per 30 s and stamps every event with the cached id', () => {
+    const resolveWorkspaceId = vi.fn(() => 'ws-pan-1')
+    const store = createEventStore(makeDb(), { resolveWorkspaceId, resolveIssueTitle: () => undefined })
+    const received: any[] = []
+    store.subscribe((e) => received.push(e))
+
+    emitFor(store, 'PAN-1')
+    vi.advanceTimersByTime(29_000)
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(1)
+    expect(received.map((e) => e.payload.workspaceId)).toEqual(['ws-pan-1', 'ws-pan-1'])
+
+    vi.advanceTimersByTime(1_001)
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(2)
+  })
+
+  it('re-resolves an issue after its workspace.created event', () => {
+    const resolveWorkspaceId = vi.fn(() => 'ws-pan-1')
+    const store = createEventStore(makeDb(), { resolveWorkspaceId, resolveIssueTitle: () => undefined })
+
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(1)
+    emitFor(store, 'PAN-1', 'workspace.created')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(2)
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(2)
+  })
+
+  it('re-queries a "no workspace" answer after 1 s', () => {
+    const resolveWorkspaceId = vi.fn(() => undefined)
+    const store = createEventStore(makeDb(), { resolveWorkspaceId, resolveIssueTitle: () => undefined })
+
+    emitFor(store, 'PAN-1')
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(1_001)
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(2)
+  })
+
+  it('emits unstamped and caches nothing when the resolver throws', () => {
+    const resolveWorkspaceId = vi.fn((): string | undefined => {
+      throw new Error('db not ready')
+    })
+    const store = createEventStore(makeDb(), { resolveWorkspaceId, resolveIssueTitle: () => undefined })
+    const received: any[] = []
+    store.subscribe((e) => received.push(e))
+
+    emitFor(store, 'PAN-1')
+    emitFor(store, 'PAN-1')
+    expect(resolveWorkspaceId).toHaveBeenCalledTimes(2)
+    expect(received.map((e) => 'workspaceId' in e.payload)).toEqual([false, false])
+  })
+})
