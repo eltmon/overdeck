@@ -476,6 +476,8 @@ export function countAdmittedWorkAgentPanes(panes: readonly BackendPane[], nowMs
 export const AGENT_INVENTORY_FALLBACK_MAX_AGE_MS = 120_000;
 let lastInventory: { panes: readonly BackendPane[]; completedAtMs: number; seq: number } | null = null;
 let inventorySeq = 0;
+/** PAN-6177 D-16: admission signals the newest completed collection could not measure. */
+let latestCollectionGaps = { availableMemory: false, workAgentCount: false };
 
 const WORK_AGENTS_UNAVAILABLE_REASON: HealthReason = {
   code: 'admission.work_agents.unavailable',
@@ -761,6 +763,10 @@ export async function collectSystemHealth(): Promise<CollectedSystemHealthBundle
   const sortedAgents = [...agentProcesses.agents]
     .sort((left, right) => right.memoryBytes - left.memoryBytes);
   const leakedSpecialists = buildLeakedSpecialists(sortedAgents);
+  latestCollectionGaps = {
+    availableMemory: host.admission.availableMemoryBytes === null,
+    workAgentCount: agentProcesses.admittedWorkAgentCount === null,
+  };
 
   return {
     accepted,
@@ -867,10 +873,16 @@ function getSystemHealthSampler(): SystemHealthSampler<CollectedSystemHealthBund
 
 export async function getSystemHealthEvidenceSnapshot(): Promise<SystemHealthEvidenceSnapshot> {
   const assessment = getSystemHealthSampler().getSnapshot();
+  const admission = assessment.metrics.compatibility.admission;
   return {
     accepted: assessment.metrics.accepted,
     compatibility: {
       ...assessment.metrics.compatibility,
+      // PAN-6177 D-16: the newest collection's gaps reach the gate before hysteresis accepts them.
+      admission: {
+        admittedWorkAgentCount: latestCollectionGaps.workAgentCount ? null : admission.admittedWorkAgentCount,
+        availableMemoryBytes: latestCollectionGaps.availableMemory ? null : admission.availableMemoryBytes,
+      },
       state: assessment.state,
       structuredReasons: assessment.reasons,
       freshness: assessment.freshness,
@@ -912,6 +924,7 @@ export function _resetSystemHealthForTests(): void {
   hostSampleInFlight = null;
   lastInventory = null;
   inventorySeq = 0;
+  latestCollectionGaps = { availableMemory: false, workAgentCount: false };
   cachedSystemHealthConfig = null;
   resourceConfigLoadedAt = 0;
 }

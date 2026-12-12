@@ -235,3 +235,53 @@ describe('a hung runtime census', () => {
     expect(snapshot.compatibility.agents[0]?.memoryBytes).toBe(0);
   });
 });
+
+describe('the newest collection\'s gaps reach the gate at once (D-16)', () => {
+  it('a host timeout after warm-up nulls available memory at once while the accepted state is unchanged', async () => {
+    await warmUp();
+    expect((await getSystemHealthEvidenceSnapshot()).accepted.host.state).toBe('healthy');
+
+    let resolveHost!: (sample: HostMetricSample) => void;
+    mocks.hostSample.mockImplementation(() => new Promise<HostMetricSample>((resolve) => { resolveHost = resolve; }));
+    await vi.advanceTimersByTimeAsync(15_000 + 10_000);
+    let snapshot = await getSystemHealthEvidenceSnapshot();
+
+    expect(snapshot.compatibility.freshness.status).toBe('fresh');
+    expect(snapshot.accepted.host.state).toBe('healthy');
+    expect(snapshot.compatibility.admission.availableMemoryBytes).toBeNull();
+
+    // The gap clears on the next measured collection.
+    mocks.hostSample.mockImplementation(async () => healthySample());
+    resolveHost(healthySample());
+    await vi.advanceTimersByTimeAsync(15_000);
+    snapshot = await getSystemHealthEvidenceSnapshot();
+    expect(snapshot.compatibility.admission.availableMemoryBytes).toBe(32 * GIB);
+  });
+
+  it('an expired inventory fallback nulls the count at once while the accepted count is unchanged', async () => {
+    mocks.getBackendPanes.mockImplementation(async () => [workPane('PAN-1'), workPane('PAN-2')]);
+    await warmUp();
+    const lastRealReadAt = Date.now() - 3_000;
+    mocks.getBackendPanes.mockImplementation(() => new Promise<BackendPane[]>(() => {}));
+
+    // Cycle until the next collection is the first to find the fallback aged out.
+    while (Date.now() + HUNG_CYCLE_MS - lastRealReadAt <= AGENT_INVENTORY_FALLBACK_MAX_AGE_MS) {
+      await vi.advanceTimersByTimeAsync(HUNG_CYCLE_MS);
+    }
+    expect((await getSystemHealthEvidenceSnapshot()).compatibility.admission.admittedWorkAgentCount).toBe(2);
+
+    // A host state change in the same collection keeps hysteresis holding the accepted metrics.
+    mocks.hostSample.mockImplementation(async () => ({
+      ...healthySample(),
+      availableMemoryBytes: available(3 * GIB),
+      memoryPressureSomeAvg10: available(10),
+    }));
+    await vi.advanceTimersByTimeAsync(HUNG_CYCLE_MS);
+    const snapshot = await getSystemHealthEvidenceSnapshot();
+
+    expect(snapshot.accepted.state).toBe('healthy');
+    expect(snapshot.compatibility.admission.admittedWorkAgentCount).toBeNull();
+    expect(snapshot.accepted.admission.admittedWorkAgentCount).toBe(2);
+    expect(snapshot.compatibility.freshness.status).toBe('fresh');
+  });
+});
