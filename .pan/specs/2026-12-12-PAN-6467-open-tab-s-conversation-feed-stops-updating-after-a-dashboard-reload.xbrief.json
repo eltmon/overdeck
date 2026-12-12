@@ -1,0 +1,472 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T21:22:39Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6467: Open tab's conversation feed stops updating after a dashboard reload",
+    "updated": "2026-12-12T21:35:19.094Z"
+  },
+  "plan": {
+    "id": "pan-6467",
+    "title": "Open tab's conversation feed stops updating after a dashboard reload",
+    "status": "proposed",
+    "uid": "ed241a20-a20f-4bf9-b5d6-310ddeb70d97",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-12T21:22:39Z",
+    "updated": "2026-12-12T21:35:19.094Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6467",
+        "label": "PAN-6467",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6153",
+        "label": "PAN-6153",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6467.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "conversation-stream",
+      "server",
+      "reload",
+      "subagents"
+    ],
+    "narratives": {
+      "Problem": "After a dashboard reload, a tab already open on a busy Claude conversation showed no new transcript rows for at least 8 minutes (conversation 4130, 2026-12-05). Verified defect: streamClaudeTranscript (src/dashboard/server/services/claude-transcript-stream.ts) sends its first event, then awaits startSubagentListPolling, the first full subagent listing, before it starts watchConversation. On a new server process the human-input scanner cache is empty, so that listing reads every subagent transcript from byte 0 through 64 KB createReadStream chunks on the main thread: 3.29 GB / 150 files / 50,424 chunks for conversation 4130, measured at 23.1 s idle and 64.5 s on an 80%-busy event loop. No deltas flow until it finishes. Probable but unproven cause of the full 8-minute stall: the server log shows a stream for 4130 was opened (byte 94210251 parse at about 22:29:17) before the missed 22:30:27 record, but cannot show which client opened it or explain the remaining gap between the measured scan and 8 minutes.",
+      "Proposal": "Start the file watcher right after the first event, and start the subagent poller without awaiting it; a stream closed first stops the late poller. Add a [ws-rpc] invoke log line at the subscribe handler and [conv-stream] open/close/slow-listing log lines in the stream. Reproduce the chain with a fresh-module-graph server test (required) and live across a real isolated-dashboard restart (implementation checkpoint with a fallback). If the live repro still stalls, file a follow-up issue for a keepalive and idle watchdog. Update the docs, the codebase-map concerns file and the changelog. See .pan/drafts/PAN-6467.md.",
+      "NonGoals": "- Making the cold subagent listing cheaper (tail reads, worker offload, substring prefilter); a probe showed a prefilter saves nothing because read and decode dominate\n- Any change to startSubagentListPolling, the PAN-6440 shared poller, or full-parse-stream.ts (Codex path)\n- Any change to the domain-event bootstrap or its 'Live updates are delayed' banner\n- Per-delta server logging\n- Building a conversation-stream keepalive or client idle watchdog in this PR (deferred to a follow-up issue under PRD decision D3, not forbidden)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix the stream's order (watcher before subagent listing) instead of the listing's cost",
+        "rationale": "Deltas must never wait for the subagent list at any duration, so ordering removes the stall outright. A measured substring prefilter saved nothing (2.9 s vs 2.6 s on 483 MB) because file read and decode dominate, so scan-cost work is deferred."
+      },
+      {
+        "summary": "Keep startSubagentListPolling unchanged and stop awaiting it in claude-transcript-stream.ts only",
+        "rationale": "Surgical: the function already registers its subscriber synchronously, so the first listing still emits to the stream. Changing its contract would ripple into full-parse-stream.ts and five PAN-6440 shared-poller tests for no benefit."
+      },
+      {
+        "summary": "Defer a conversation-stream keepalive and client idle watchdog to a follow-up issue, filed only if the live repro still stalls",
+        "rationale": "The verified defect is server-side ordering. A keepalive needs a contract change plus compatibility handling for old tabs, the phone app and linked machines. D3 in the PRD gives the work agent a mechanical rule for filing the follow-up with the new log lines."
+      },
+      {
+        "summary": "Slow first-listing warning threshold is 5,000 ms (SLOW_SUBAGENT_LISTING_MS)",
+        "rationale": "A warm listing takes milliseconds; 5 s flags only the cold-scan case without noise."
+      },
+      {
+        "summary": "The live reload reproduction is an implementation checkpoint with a test.fixme fallback",
+        "rationale": "Seeding a streamable Claude conversation into an isolated dashboard is unverified; a 2-hour time box with a recorded blocker keeps the item completable, while the fresh-process server test is the required mechanical proof."
+      }
+    ],
+    "items": [
+      {
+        "id": "watcher-before-subagent-listing",
+        "title": "Start the transcript watcher without waiting for the first subagent listing",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:22:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6467",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/claude-transcript-stream.ts",
+            "src/dashboard/server/services/__tests__/claude-transcript-stream.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/claude-transcript-stream.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "claude-transcript-stream.test.ts passes, including the three new PAN-6467 tests",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/server/services/claude-transcript-stream.ts replace `const subagentPoller = agentId ? null : await startSubagentListPolling(` (line 75) with a non-awaited start: keep `let subagentPoller: SubagentListPoller | null = null` and `let stopped = false`; when agentId is unset call `void startSubagentListPolling(sessionFile, () => pendingSubagentToolUseIds, offer).then((poller) => { if (stopped) poller.stop(); else subagentPoller = poller; }, (error) => console.warn(...))`. Import `type SubagentListPoller` from './conversation/subagents.js'. Leave startBackgroundTaskPolling and the watchConversation call in place, so the watcher now starts right after the first offer. Make stop() set stopped = true before stopping the watcher, the subagent poller (if ready) and the background poller. Keep `void subagentPoller?.refresh()` in the watcher callback. Do not touch subagents.ts, full-parse-stream.ts or packages/contracts. Add the three tests named in PRD WI-1 to claude-transcript-stream.test.ts, using the file's existing vi.mock of '../conversation/subagents.js' (reconfigure startSubagentListPolling per test with a never-settling or deferred promise).",
+          "Context": "PRD .pan/drafts/PAN-6467.md WI-1 has the before/after snippet. The existing fake watchConversation replays mocks.watchResults right after it is called, so on pre-fix code the never-settling listing means no delta ever arrives."
+        },
+        "items": [
+          {
+            "id": "watcher-before-subagent-listing.ac1",
+            "title": "Given startSubagentListPolling mocked to a never-settling promise, when the fake watcher replays one result, then streamClaudeTranscript emits that delta after its first event (test: emits a watcher delta while the first subagent listing has not finished (PAN-6467))",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "watcher-before-subagent-listing.ac2",
+            "title": "Given a deferred startSubagentListPolling promise, when the stream closes before the promise resolves with a poller, then that poller's stop() is called exactly once (test: stops a subagent poller that becomes ready after the stream closed (PAN-6467))",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "watcher-before-subagent-listing.ac3",
+            "title": "When the poller's captured emit callback sends { kind: 'subagents' } after the first event, then the stream emits that event to its consumer (test: forwards the subagents event once the first listing finishes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "watcher-before-subagent-listing.ac4",
+            "title": "`git diff origin/main -- packages/contracts src/dashboard/server/services/conversation/subagents.ts src/dashboard/server/services/full-parse-stream.ts` prints nothing (the contract and the poller API are preserved)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ws-rpc-subscribe-log",
+        "title": "Log every subscribeConversationMessages invocation at the ws-rpc handler",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:22:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6467",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/ws-rpc.ts",
+            "src/dashboard/server/__tests__/ws-rpc-conversation-subscribe-log.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-rpc-conversation-subscribe-log.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ws-rpc-conversation-subscribe-log.test.ts passes",
+            "lint:changed reports no errors (including the file-size guard: ws-rpc.ts stays at or under its 1221-line cap)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/server/ws-rpc.ts, inside the [WS_METHODS.subscribeConversationMessages] handler (grep anchor '// ── subscribeConversationMessages — live JSONL stream (PAN-451)'), add as the first statement of the Effect.gen body: console.log(`[ws-rpc] subscribeConversationMessages invoked conversation=${input.conversationName} agentId=${input.agentId ?? '-'} resume=${input.resume ? 'yes' : 'no'}`). Change nothing else in the handler. Add the test from PRD WI-4: drive the handler on the discovering branch (getConversationByName returns null, non-agent name) and assert the two log lines. If the handler map needs more than about 40 lines of test scaffolding, export a formatConversationSubscribeLog(input) helper from ws-rpc.ts, call it from the handler, and unit-test the helper instead.",
+          "Context": "Mirrors the existing '[ws-rpc] subscribeDomainEvents invoked' line (ws-rpc.ts line 650). Lets the server log show a subscribe that never reached a transcript parse, which the Dec 5 log could not."
+        },
+        "items": [
+          {
+            "id": "ws-rpc-subscribe-log.ac1",
+            "title": "When subscribeConversationMessages is invoked with conversationName 'c1' and a resume payload, then console.log receives '[ws-rpc] subscribeConversationMessages invoked conversation=c1 agentId=- resume=yes'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ws-rpc-subscribe-log.ac2",
+            "title": "When it is invoked with conversationName 'c2' and agentId 'a1' and no resume, then console.log receives 'conversation=c2 agentId=a1 resume=no', including when the handler takes the discovering branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stream-diagnostic-logs",
+        "title": "Log stream open/close lines and a slow first-subagent-listing warning",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:22:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6467",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/claude-transcript-stream.ts",
+            "src/dashboard/server/services/__tests__/claude-transcript-stream.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/claude-transcript-stream.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "claude-transcript-stream.test.ts passes, including the open/close and slow-listing log tests",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/server/services/claude-transcript-stream.ts add three log lines with the exact formats from PRD WI-2. (1) After the first offer, in both the resume and snapshot branches: console.log(`[conv-stream] open <conversationName>[ agent=<agentId>] first=<resume|snapshot> messages=<n> workLog=<n> initialParseMs=<ms>`), timing claudeInitialSnapshot with Date.now(). (2) In stop(): console.log(`[conv-stream] close <conversationName>[ agent=<agentId>] deltas=<n> lifetimeMs=<ms>`), where deltas counts watcher callbacks that called offer (snapshot or delta branch). (3) Export `SLOW_SUBAGENT_LISTING_MS = 5_000`; in the startSubagentListPolling .then from the previous item, when Date.now() minus the listing start is over that constant, console.warn(`[conv-stream] <conversationName>: first subagent listing took <ms> ms; deltas were not blocked`). Use Date.now() everywhere so fake timers control time. Add the tests named in PRD WI-2; the slow-listing test uses vi.useFakeTimers() and vi.advanceTimersByTimeAsync(), never real waits.",
+          "Context": "Same file as watcher-before-subagent-listing, which must land first. NFR-3: no per-delta logging."
+        },
+        "items": [
+          {
+            "id": "stream-diagnostic-logs.ac1",
+            "title": "Given one watcher result, when a stream opens and closes, then console.log receives exactly one line starting '[conv-stream] open ' containing 'first=snapshot' and exactly one line starting '[conv-stream] close ' containing 'deltas=1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-diagnostic-logs.ac2",
+            "title": "Given a resume payload that matches the transcript, when the stream opens, then the open line logs 'first=resume'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-diagnostic-logs.ac3",
+            "title": "Given fake timers, when the first subagent listing resolves after 5,001 ms, then console.warn logs exactly one message containing 'first subagent listing took'; when it resolves after 100 ms, then no such warning is logged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fresh-process-repro-test",
+        "title": "Reproduce the post-reload stall in a fresh-module-graph server test",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:22:39Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6467",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/__tests__/claude-transcript-stream-fresh-process.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/claude-transcript-stream-fresh-process.test.ts"
+          ],
+          "expected_outputs": [
+            "claude-transcript-stream-fresh-process.test.ts passes on the fixed stream"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/server/services/__tests__/claude-transcript-stream-fresh-process.test.ts exactly as PRD WI-5 describes. vi.resetModules() in beforeEach to model a new server process. Build a temp dir with session.jsonl (two Claude records, shape copied from conversation-service.test.ts 'parses a user text message') and session/subagents/agent-a1.jsonl plus agent-a1.meta.json (shape from parseMeta in conversation/subagents.ts). Mock '../../../../lib/transcript-landing.js' so readSidechainHumanInputs returns a never-settling promise, and mock '../shared-transcript-parser.js' so sharedTranscriptParser parses in-process with parseEntireConversation(file, { flushPendingToolUse: false }). Keep the real watchConversation and the real startSubagentListPolling. Consume streamClaudeTranscript(sessionFile, 'c-6467', null) on a forked fiber, wait for the first messages event, appendFileSync a user record with text 'after reload', then vi.waitFor with a 10_000 ms timeout until that text appears in a delta. Use real timers, because the test waits on real fs.watch I/O. Interrupt the fiber and rmSync the temp dir in afterEach.",
+          "Context": "To prove ac2 without git stash: run `git restore --source=origin/main -- src/dashboard/server/services/claude-transcript-stream.ts`, run the test and save the failing output, then run `git restore --source=HEAD -- src/dashboard/server/services/claude-transcript-stream.ts` and confirm `git status --short` shows only the new test file. Paste the failing assertion into the PR body."
+        },
+        "items": [
+          {
+            "id": "fresh-process-repro-test.ac1",
+            "title": "Given a fresh module graph and subagent reads that never settle, when a user record is appended after the stream's first event, then the stream emits a delta containing 'after reload' within 10 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fresh-process-repro-test.ac2",
+            "title": "Given origin/main's claude-transcript-stream.ts, when the same test runs, then it fails at the vi.waitFor assertion, and the PR body records that failing run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-reload-repro",
+        "title": "Run the issue's reload reproduction live against an isolated dashboard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:22:39Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6467",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6467-reload-conversation-feed.spec.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6467-reload-conversation-feed.spec.ts"
+          ],
+          "expected_outputs": [
+            "the spec passes, or reports one test.fixme naming the concrete seeding blocker"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-9"
+          ],
+          "parallelSafeReason": "Builds dist and runs a Playwright isolated dashboard; run it alone after the server items land.",
+          "acJustification": "Two outcomes of one checkpoint: the passing live run, or the recorded fallback."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-6 (an implementation checkpoint). Create src/dashboard/frontend/tests/pan-6467-reload-conversation-feed.spec.ts on the isolated-dashboard fixture (tests/fixtures/isolated-dashboard.ts). Run npm run build first. Start the fixture with env HOME set to a temp home. Seed one streamable Claude conversation: a transcript under <home>/.claude/projects/<cwd-slug>/<session>.jsonl plus the conversation row the server resolves to it (read resolveConversationClaudeSessionId in src/lib/overdeck/conversation-claude-session.ts), and a subagents/ dir with a few multi-MB transcripts. Open /conv/<id> in a fresh browser context, stop the server with keepHome: true, and restart it on the same port and home. Append a user record to the transcript, and assert the text renders within 15 s without a page reload. Time-box this to about 2 hours. If an isolated dashboard cannot stream a seeded conversation, keep the spec with test.fixme('PAN-6467: <blocker>'), write the blocker in the PR body, and apply PRD decision D3. Apply D3 as well if the live run still stalls after the fix: file the follow-up issue 'Conversation stream: keepalive and client idle watchdog (follow-up to PAN-6467)' with the [ws-rpc] and [conv-stream] log lines, and link it. Never touch the operator's dashboard on :3011.",
+          "Context": "Mirrors the issue's Reproduce section. pan-5767-silent-reconnect.spec.ts shows the fixture and FakeRpcServer patterns; this spec needs the real server, not a fake RPC."
+        },
+        "items": [
+          {
+            "id": "live-reload-repro.ac1",
+            "title": "Given an isolated dashboard streaming a seeded conversation in a fresh browser context, when the server restarts on the same port and home and a record is appended to the transcript, then the page renders the appended text within 15 s without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-reload-repro.ac2",
+            "title": "When the seeding cannot be made to work within the time box, then the spec contains exactly one test.fixme whose reason names the concrete blocker, and the PR body names that blocker and links the D3 follow-up issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-stream-order",
+        "title": "Document the watcher-first order, the new log lines and the cold-listing cost",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:22:39Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6467",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/CONVERSATION-SUBAGENTS.md",
+            ".overdeck/context/codebase/concerns.md",
+            "changelog.d/pan-6467.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n PAN-6467 docs/DASHBOARD-ARCHITECTURE.md docs/CONVERSATION-SUBAGENTS.md .overdeck/context/codebase/concerns.md"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "grep prints at least one line for each of the three files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-3 exactly. (1) docs/DASHBOARD-ARCHITECTURE.md: in the subscribeConversationMessages bullet, after the sentence ending 'metadata snapshots clear removed plans or compact boundaries.' (line 559), add that the Claude stream starts its file watcher right after the first event, the subagent list arrives in the background and may follow the first deltas (PAN-6467), and name the '[ws-rpc] subscribeConversationMessages invoked', '[conv-stream] open', '[conv-stream] close' and 'first subagent listing took' log lines with the formats the stream-diagnostic-logs item implemented. (2) docs/CONVERSATION-SUBAGENTS.md: rewrite line 53 to say the first subagents event arrives when the first listing finishes, which can take minutes on a new server process, and that message deltas never wait for it (PAN-6467); add one sentence to the line 49 humanInputs bullet that the scanner cache is per process, so the first listing after a restart reads every subagent transcript in full. (3) .overdeck/context/codebase/concerns.md: add the 'first subagent listing after a restart is a cold full read' bullet from the PRD next to the 'conversation transcript watch is per-viewer' bullet (line 502), leaving the single last-verified line unchanged. (4) Create changelog.d/pan-6467.md with the PRD's #### Fixed entry.",
+          "Context": "Docs quote the exact log formats from stream-diagnostic-logs and ws-rpc-subscribe-log, so this item follows both."
+        },
+        "items": [
+          {
+            "id": "docs-stream-order.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a PAN-6467 sentence saying the Claude stream starts its watcher right after the first event, and names the '[ws-rpc] subscribeConversationMessages invoked', '[conv-stream] open' and '[conv-stream] close' log lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-stream-order.ac2",
+            "title": "docs/CONVERSATION-SUBAGENTS.md contains a PAN-6467 sentence saying message deltas never wait for the first subagents event, and .overdeck/context/codebase/concerns.md contains a bullet naming sharedHumanInputScanner and the cold full read, with exactly one last-verified line in the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-stream-order.ac3",
+            "title": "changelog.d/pan-6467.md contains one '#### Fixed' heading with one bullet linking issue #6467, and `npm run lint:docs` passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "watcher-before-subagent-listing",
+        "to": "stream-diagnostic-logs",
+        "type": "blocks"
+      },
+      {
+        "from": "watcher-before-subagent-listing",
+        "to": "fresh-process-repro-test",
+        "type": "blocks"
+      },
+      {
+        "from": "watcher-before-subagent-listing",
+        "to": "live-reload-repro",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-diagnostic-logs",
+        "to": "live-reload-repro",
+        "type": "blocks"
+      },
+      {
+        "from": "ws-rpc-subscribe-log",
+        "to": "live-reload-repro",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-diagnostic-logs",
+        "to": "docs-stream-order",
+        "type": "blocks"
+      },
+      {
+        "from": "ws-rpc-subscribe-log",
+        "to": "docs-stream-order",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-12-PAN-6467-open-tab-s-conversation-feed-stops-updating-after-a-dashboard-reload.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
