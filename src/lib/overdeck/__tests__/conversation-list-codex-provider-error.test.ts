@@ -29,7 +29,7 @@ vi.mock('../conversation-reads.js', () => ({
 }));
 vi.mock('../../agents.js', () => ({ getAgentRuntimeStateSync: () => null }));
 vi.mock('../../../dashboard/server/services/conversation-service.js', () => ({
-  summarizeConversationActivity: async () => ({ messages: [], streaming: false, isWorking: false, currentTool: null }),
+  summarizeConversationActivity: async () => ({ lastMessageId: null, messageCount: 0, streaming: false, isWorking: false, turnEnded: true, currentTool: null }),
 }));
 vi.mock('../../agent-enrichment.js', () => ({ scanPendingInputs: async () => ({}) }));
 vi.mock('../conversation-delivery.js', () => ({ codexConversationPendingInput: async () => ({ kinds: [] }) }));

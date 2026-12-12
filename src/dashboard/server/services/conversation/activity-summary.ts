@@ -105,9 +105,8 @@ export async function summarizeConversationActivity(
       || lastMsg?.role === 'user' || (lastMsg?.role === 'assistant' && !lastMsg.completedAt));
     const fileRecent = fileAgeMs < 30_000;
     const summary: ConversationActivitySummary = {
-      // Reuse the parser's existing message view instead of cloning the complete
-      // transcript for activity-only enrichment on every append.
-      messages: projected.messages,
+      lastMessageId: lastMsg?.id ?? null,
+      messageCount: projected.messages.length,
       streaming: projected.streaming,
       isWorking,
       turnEnded,
@@ -203,6 +202,13 @@ export async function summarizeConversationActivity(
     }
   }
 
-  const summary: ConversationActivitySummary = { messages, streaming, isWorking, turnEnded, currentTool };
+  const summary: ConversationActivitySummary = {
+    lastMessageId: lastMsg?.id ?? null,
+    messageCount: messages.length,
+    streaming,
+    isWorking,
+    turnEnded,
+    currentTool,
+  };
   return cacheActivitySummary(cacheKey, mtimeMs, fileStats.size, summary);
 }
