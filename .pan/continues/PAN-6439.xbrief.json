@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6439",
   "created": "2026-12-12T13:13:25.695Z",
-  "updated": "2026-12-12T13:56:59.787Z",
+  "updated": "2026-12-12T13:57:01.767Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -278,6 +278,11 @@
     "activity-detailed-purge.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T13:56:59.786Z"
+    },
+    "backend-pane-apply-returns-changed": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:57:01.767Z"
     }
   }
 }
