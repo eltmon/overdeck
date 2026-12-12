@@ -1,9 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { Command } from 'commander';
 import {
   CommandGroupLoader,
   resolveGroupDemand,
   type CommandGroup,
+  type CommandHelpStubs,
   type ErasedCommandGroup,
 } from '../../../src/cli/command-group-loader.js';
 import { COMMAND_GROUPS, type CommandGroupKey } from '../../../src/cli/command-groups.js';
@@ -25,12 +26,17 @@ describe('resolveGroupDemand', () => {
     expect(resolveGroupDemand(argv('-V'))).toBe('none');
   });
 
-  it('needs every group for root help, root options and a bare program', () => {
+  it('needs only help stubs for exactly `--help`, `-h` or `help` (PAN-6443)', () => {
+    expect(resolveGroupDemand(argv('--help'))).toBe('root-help');
+    expect(resolveGroupDemand(argv('-h'))).toBe('root-help');
+    expect(resolveGroupDemand(argv('help'))).toBe('root-help');
+  });
+
+  it('needs every group for other root options and a bare program', () => {
     expect(resolveGroupDemand(argv())).toBe('all');
-    expect(resolveGroupDemand(argv('--help'))).toBe('all');
     expect(resolveGroupDemand(argv('-h', 'task'))).toBe('all');
-    expect(resolveGroupDemand(argv('help'))).toBe('all');
     expect(resolveGroupDemand(argv('--bogus', 'task'))).toBe('all');
+    expect(resolveGroupDemand(argv('admin', '--help'), ['admin'])).toBe('all');
   });
 
   it('needs every group for `admin commands`, which walks the whole tree', () => {
@@ -106,6 +112,50 @@ describe('CommandGroupLoader', () => {
     await registerAll(COMMAND_GROUPS as Record<string, ErasedCommandGroup>, expected);
     expect(topLevelNames(program)).toEqual(topLevelNames(expected));
   }, 60_000);
+
+  it('registers stubbed groups for root help without loading them, and loads an unstubbed group once', async () => {
+    const stubbedLoad = vi.fn(async () => ({}));
+    const plainLoad = vi.fn(async () => ({}));
+    const plainRegister = vi.fn((_mod: never, parent: Command) => {
+      parent.command('plain').description('Plain group');
+    });
+    const table: Record<'stubbed' | 'plain', ErasedCommandGroup> = {
+      stubbed: { names: ['alpha', 'beta'], load: stubbedLoad, register: () => {} },
+      plain: { names: ['plain'], load: plainLoad, register: plainRegister },
+    };
+    const stubs: CommandHelpStubs = {
+      stubbed: [
+        { name: 'alpha', aliases: [], args: '', hasOptions: false, description: 'Alpha command' },
+        { name: 'beta', aliases: [], args: '', hasOptions: false, description: 'Beta command' },
+      ],
+    };
+    const program = new Command();
+    const loader = new CommandGroupLoader(program, 'root-help', table, stubs);
+
+    await loader.register('stubbed');
+    await loader.register('plain');
+
+    expect(topLevelNames(program)).toEqual(['alpha', 'beta', 'plain']);
+    expect(stubbedLoad).not.toHaveBeenCalled();
+    expect(plainLoad).toHaveBeenCalledTimes(1);
+    expect(plainRegister).toHaveBeenCalledWith(expect.anything(), program, 'all');
+  });
+
+  it('renders a stub with options, an alias and arguments like a real command', async () => {
+    const table: Record<'one', ErasedCommandGroup> = {
+      one: { names: ['name', 'x'], load: async () => ({}), register: () => {} },
+    };
+    const stubs: CommandHelpStubs = {
+      one: [{ name: 'name', aliases: ['x'], args: '<id>', hasOptions: true, description: 'Stubbed command' }],
+    };
+    const program = new Command();
+    const loader = new CommandGroupLoader(program, 'root-help', table, stubs);
+
+    await loader.register('one');
+
+    expect(program.helpInformation()).toContain('name|x [options] <id>');
+    expect(program.helpInformation()).not.toContain('--help-stub');
+  });
 
   it('skips unrelated admin subgroups for `pan admin specialists done`', async () => {
     const { registerAdminCommands } = await import('../../../src/cli/commands/admin/index.js');
