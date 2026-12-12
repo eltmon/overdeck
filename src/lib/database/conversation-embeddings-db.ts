@@ -173,6 +173,8 @@ export interface EmbeddingsDbHandle {
 
   /** Remove the incremental-indexing cursor for a file (used when the file is deleted). */
   deleteCursor(filePath: string): void;
+  /** Run `fn` in one BEGIN IMMEDIATE transaction; a nested call joins the outer one. `fn` must not await. */
+  runInTransaction<T>(fn: () => T): T;
 
   /** Close the DB connection. */
   close(): void;
@@ -564,6 +566,7 @@ export function openEmbeddingsDb(
     deleteSession: () => {},
     listFileCursors: () => [],
     deleteCursor: () => {},
+    runInTransaction: <T>(fn: () => T): T => fn(),
     close: () => {},
   });
 
@@ -617,6 +620,27 @@ export function openEmbeddingsDb(
     const cursor = Number(getConfigValue(db, UPGRADE_V3_CONFIG_KEYS.bitCursor) ?? 0);
     if (cursor >= until) return { kind: 'bit-ready' };
     return { kind: 'bit-building', progressPercent: Math.floor((100 * cursor) / until) };
+  };
+
+  let txDepth = 0;
+  const runInTransaction = <T>(fn: () => T): T => {
+    if (txDepth > 0) return fn();
+    db.exec('BEGIN IMMEDIATE');
+    txDepth = 1;
+    let committed = false;
+    try {
+      const value = fn();
+      db.exec('COMMIT');
+      committed = true;
+      return value;
+    } catch (err) {
+      if (!committed) {
+        try { db.exec('ROLLBACK'); } catch { /* already rolled back */ }
+      }
+      throw err;
+    } finally {
+      txDepth = 0;
+    }
   };
 
   const searchFloat = (vector: Buffer, limit: number): ChunkSearchRow[] => {
@@ -775,10 +799,12 @@ export function openEmbeddingsDb(
     },
 
     deleteSession(sessionId: string): void {
-      stmts.bit?.deleteBitBySession.run(sessionId);
-      stmts.bit?.deleteInt8BySession.run(sessionId);
-      stmts.deleteEmbeddingsBySession.run(sessionId);
-      stmts.deleteChunksBySession.run(sessionId);
+      runInTransaction(() => {
+        stmts.bit?.deleteBitBySession.run(sessionId);
+        stmts.bit?.deleteInt8BySession.run(sessionId);
+        stmts.deleteEmbeddingsBySession.run(sessionId);
+        stmts.deleteChunksBySession.run(sessionId);
+      });
     },
 
     listFileCursors(): string[] {
@@ -789,6 +815,8 @@ export function openEmbeddingsDb(
     deleteCursor(filePath: string): void {
       stmts.deleteCursor.run(filePath);
     },
+
+    runInTransaction,
 
     close(): void {
       db.close();

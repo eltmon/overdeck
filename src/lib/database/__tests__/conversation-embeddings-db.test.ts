@@ -557,6 +557,80 @@ describe('conversation-embeddings-db', () => {
     });
   });
 
+  describe('runInTransaction (PAN-6437)', () => {
+    function chunkCount(dbPath: string): number {
+      const raw = openRawDb(dbPath);
+      try {
+        return (raw.prepare('SELECT COUNT(*) AS count FROM chunks').get() as { count: number }).count;
+      } finally {
+        raw.close();
+      }
+    }
+
+    it('runInTransaction commits all writes once fn returns', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      const result = handle.runInTransaction(() => {
+        for (const offset of [0, 100, 200]) handle!.upsertChunk(makeChunk({ byteOffset: offset }));
+        return 'done';
+      });
+      expect(result).toBe('done');
+      expect(chunkCount(dbPath)).toBe(3);
+    });
+
+    it('runInTransaction rolls back every write when fn throws', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      handle.upsertChunk(makeChunk({ byteOffset: 0 }));
+      const boom = new Error('boom');
+      expect(() => handle!.runInTransaction(() => {
+        handle!.upsertChunk(makeChunk({ byteOffset: 100 }));
+        handle!.upsertChunk(makeChunk({ byteOffset: 200 }));
+        throw boom;
+      })).toThrow(boom);
+      expect(chunkCount(dbPath)).toBe(1);
+      expect(handle.getStats().chunkCount).toBe(1);
+
+      handle.runInTransaction(() => handle!.upsertChunk(makeChunk({ byteOffset: 300 })));
+      expect(chunkCount(dbPath)).toBe(2);
+    });
+
+    it('a nested runInTransaction joins the outer transaction', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      expect(() => handle!.runInTransaction(() => {
+        handle!.upsertChunk(makeChunk({ byteOffset: 0 }));
+        const inner = handle!.runInTransaction(() => handle!.upsertChunk(makeChunk({ byteOffset: 100 })));
+        expect(inner).toBeGreaterThan(0);
+        throw new Error('outer fails after inner returned');
+      })).toThrow('outer fails after inner returned');
+      expect(chunkCount(dbPath)).toBe(0);
+    });
+
+    it('deleteSession removes chunks, vectors, bit and int8 rows together', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      for (const [sessionId, offset] of [['gone', 0], ['gone', 100], ['keep', 0]] as const) {
+        const rowid = handle.upsertChunk(makeChunk({ sessionId, byteOffset: offset }));
+        handle.upsertEmbedding(rowid, new Float32Array(8).fill(0.3), null);
+      }
+
+      handle.deleteSession('gone');
+      handle.close();
+      handle = undefined;
+
+      const raw = openRawDb(dbPath);
+      try {
+        for (const table of ['chunks', 'chunks_vec', 'chunks_vec_bit', 'chunk_vec_i8']) {
+          expect((raw.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as { count: number }).count, table).toBe(1);
+        }
+        expect(raw.prepare('SELECT session_id FROM chunks').all()).toEqual([{ session_id: 'keep' }]);
+      } finally {
+        raw.close();
+      }
+    });
+  });
+
   describe('deleteSession', () => {
     it('removes all chunks and embeddings for a session without affecting others', () => {
       const dir = makeTmpDir();
