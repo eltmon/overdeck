@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6177",
   "created": "2026-12-12T21:47:39.351Z",
-  "updated": "2026-12-12T22:48:03.482Z",
+  "updated": "2026-12-12T22:53:31.953Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -210,9 +210,18 @@
       "doneAt": "2026-12-12T22:47:56.818Z"
     },
     "pill-unknown-count": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6177",
-      "claimedAt": "2026-12-12T22:48:03.481Z"
+      "claimedAt": "2026-12-12T22:48:03.481Z",
+      "doneAt": "2026-12-12T22:53:31.953Z"
+    },
+    "pill-unknown-count.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:53:31.953Z"
+    },
+    "pill-unknown-count.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:53:31.953Z"
     }
   }
 }
