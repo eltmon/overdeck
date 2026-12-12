@@ -9,8 +9,10 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import {
+  readMessagesQuery,
   readPageParams,
   selectInitialWindow,
+  selectNewest,
   selectPageBefore,
   selectResumeDelta,
   transcriptIdOf,
@@ -85,6 +87,42 @@ describe('readPageParams', () => {
     expect(readPageParams(new URLSearchParams(`before=${cursor}&limit=0`))).toMatchObject({ limit: 1 });
     expect(readPageParams(new URLSearchParams(`before=${cursor}&limit=5000`))).toMatchObject({ limit: 200 });
     expect(readPageParams(new URLSearchParams(`before=${cursor}&limit=40`))).toMatchObject({ limit: 40 });
+  });
+});
+
+describe('readMessagesQuery (PAN-6469)', () => {
+  const cursor = encodeURIComponent(encodeTimelineCursor([at(1), 1, 0, 'm1']));
+
+  it('readMessagesQuery.ac1: page mode wins over window=all, invalid-cursor passes through, and window=all alone returns all mode', () => {
+    expect(readMessagesQuery(new URLSearchParams(`before=${cursor}&limit=5&window=all`))).toEqual({
+      mode: 'page', before: [at(1), 1, 0, 'm1'], limit: 5,
+    });
+    expect(readMessagesQuery(new URLSearchParams('before=garbage'))).toBe('invalid-cursor');
+    expect(readMessagesQuery(new URLSearchParams('window=all&limit=5'))).toEqual({ mode: 'all' });
+  });
+
+  it('readMessagesQuery.ac2: an integer limit returns latest mode clamped to [1, 200], else window mode', () => {
+    expect(readMessagesQuery(new URLSearchParams('limit=5'))).toEqual({ mode: 'latest', limit: 5 });
+    expect(readMessagesQuery(new URLSearchParams('limit=0'))).toEqual({ mode: 'latest', limit: 1 });
+    expect(readMessagesQuery(new URLSearchParams('limit=999'))).toEqual({ mode: 'latest', limit: 200 });
+    expect(readMessagesQuery(new URLSearchParams('limit=abc'))).toEqual({ mode: 'window' });
+    expect(readMessagesQuery(new URLSearchParams(''))).toEqual({ mode: 'window' });
+  });
+});
+
+describe('selectNewest (PAN-6469)', () => {
+  it('selectNewest.ac3: returns the newest 5 of 20 messages in order, with an empty workLog and a cursor paging back to the next 5', () => {
+    const input: WindowInput = { messages: Array.from({ length: 20 }, (_, i) => message(i)), workLog: [] };
+    const first = selectNewest(input, 5);
+
+    expect(first.messages.map((m) => m.id)).toEqual(['m15', 'm16', 'm17', 'm18', 'm19']);
+    expect(first.workLog).toEqual([]);
+    expect(first.window.hasOlder).toBe(true);
+    expect(first.window.cursor).toBe(encodeTimelineCursor(timelineKeyOfMessage(message(15))));
+
+    const before = decodeTimelineCursor(first.window.cursor!);
+    const page = selectPageBefore(input, before!, 5);
+    expect(page.messages.map((m) => m.id)).toEqual(['m10', 'm11', 'm12', 'm13', 'm14']);
   });
 });
 
