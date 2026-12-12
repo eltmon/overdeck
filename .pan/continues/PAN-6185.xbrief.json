@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6185",
   "created": "2026-12-12T07:03:37.222Z",
-  "updated": "2026-12-12T07:30:27.535Z",
+  "updated": "2026-12-12T07:32:55.425Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -186,9 +186,22 @@
       "doneAt": "2026-12-12T07:30:25.867Z"
     },
     "feature-branch-deterministic-short-circuit": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6185",
-      "claimedAt": "2026-12-12T07:30:27.535Z"
+      "claimedAt": "2026-12-12T07:30:27.535Z",
+      "doneAt": "2026-12-12T07:32:55.424Z"
+    },
+    "feature-branch-deterministic-short-circuit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:32:55.424Z"
+    },
+    "feature-branch-deterministic-short-circuit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:32:55.424Z"
+    },
+    "feature-branch-deterministic-short-circuit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T07:32:55.424Z"
     }
   }
 }
