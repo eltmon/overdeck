@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6469",
   "created": "2026-12-12T15:14:55.694Z",
-  "updated": "2026-12-12T15:14:55.694Z",
+  "updated": "2026-12-12T15:19:07.365Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -13,6 +13,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6469",
       "claimedAt": "2026-12-12T15:14:55.694Z"
+    },
+    "window-latest-selector": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6469",
+      "claimedAt": "2026-12-12T15:19:07.365Z"
     }
   }
 }
