@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6442",
   "created": "2026-12-12T16:03:41.096Z",
-  "updated": "2026-12-12T16:23:42.229Z",
+  "updated": "2026-12-12T16:23:49.158Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "prime-agent-skip-cache.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T16:23:42.229Z"
+    },
+    "codex-single-parse-and-scope": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:23:49.158Z"
     }
   }
 }
