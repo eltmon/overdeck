@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6434",
   "created": "2026-12-12T01:24:38.918Z",
-  "updated": "2026-12-12T03:16:23.109Z",
+  "updated": "2026-12-12T03:16:38.432Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -230,6 +230,11 @@
     "setting-writer.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T03:16:23.109Z"
+    },
+    "settings-routes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6434",
+      "claimedAt": "2026-12-12T03:16:38.432Z"
     }
   }
 }
