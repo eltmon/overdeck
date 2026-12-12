@@ -572,7 +572,14 @@ export async function startWorkspaceUiProfile(
   }
 }
 
-/** argv for `POST /api/workspaces/:issueId/stack/stop|restart` with a known compose file (PAN-6449). */
-export function workspaceStackActionArgs(action: 'stop' | 'restart', composeFile: string, projectName: string): string[] {
+/**
+ * argv for `POST /api/workspaces/:issueId/stack/start|stop|restart` with a
+ * known compose file (PAN-6449). `start` is used to restart the project's
+ * own already-existing containers before the wake coordinator creates any
+ * missing ui-profile ones (review fix: the wake coordinator alone only
+ * starts wakeable services, so a non-wakeable service — a database, a
+ * second backend — would otherwise stay down after a Stop).
+ */
+export function workspaceStackActionArgs(action: 'start' | 'stop' | 'restart', composeFile: string, projectName: string): string[] {
   return [...workspaceComposeArgs([composeFile], projectName, { ui: true }), action];
 }

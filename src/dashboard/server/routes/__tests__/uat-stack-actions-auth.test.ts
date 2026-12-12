@@ -25,13 +25,20 @@ const mocks = vi.hoisted(() => ({
   getProjectPath: vi.fn(() => '/project'),
   composeProjectNameForWorkspace: vi.fn(() => 'overdeck-feature-pan-1'),
   requestWorkspaceWake: vi.fn(),
+  execFileAsync: vi.fn(async () => ({ stdout: '', stderr: '' })),
 }));
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
+  const kCustom = Symbol.for('nodejs.util.promisify.custom');
+  function execFile(): never {
+    throw new Error('execFile is only called through promisify in uat-stack-actions.ts');
+  }
+  (execFile as unknown as Record<symbol, unknown>)[kCustom] = (...args: unknown[]) => mocks.execFileAsync(...args);
   return {
     ...actual,
     spawn: childProcess.spawn,
+    execFile,
   };
 });
 
@@ -169,6 +176,8 @@ describe('POST /api/workspaces/:issueId/stack/start (PAN-6449)', () => {
     mocks.composeProjectNameForWorkspace.mockReturnValue('overdeck-feature-pan-1');
     mocks.requestWorkspaceWake.mockReset();
     mocks.emitActivityEntry.mockReset();
+    mocks.execFileAsync.mockReset();
+    mocks.execFileAsync.mockResolvedValue({ stdout: '', stderr: '' });
   });
 
   afterEach(() => {
@@ -192,7 +201,9 @@ describe('POST /api/workspaces/:issueId/stack/start (PAN-6449)', () => {
 
     expect(reply.status).toBe(200);
     expect(reply.body).toMatchObject({ success: true, activityId: expect.any(String) });
-    expect(mocks.requestWorkspaceWake).toHaveBeenCalledExactlyOnceWith('PAN-1', 'dashboard', { fresh: true });
+    await vi.waitFor(() => {
+      expect(mocks.requestWorkspaceWake).toHaveBeenCalledExactlyOnceWith('PAN-1', 'dashboard', { fresh: true });
+    });
     expect(childProcess.spawn).not.toHaveBeenCalled();
   });
 
@@ -206,6 +217,36 @@ describe('POST /api/workspaces/:issueId/stack/start (PAN-6449)', () => {
         level: 'error',
         message: expect.stringContaining('failed'),
       }));
+    });
+  });
+
+  it('review fix (NFR-3): restarts the project\'s own existing containers — non-wakeable services included — before waking', async () => {
+    mocks.requestWorkspaceWake.mockResolvedValue({ state: 'started', message: 'ok', appUrl: null, started: [], alreadyRunning: [], issueId: 'PAN-1' });
+
+    await startStack();
+
+    await vi.waitFor(() => {
+      expect(mocks.requestWorkspaceWake).toHaveBeenCalled();
+    });
+    expect(mocks.execFileAsync).toHaveBeenCalledWith(
+      'docker',
+      expect.arrayContaining(['compose', '-p', 'overdeck-feature-pan-1', '--profile', 'ui', 'start']),
+      expect.anything(),
+    );
+    const startCallIndex = mocks.execFileAsync.mock.calls.findIndex(([, args]) => Array.isArray(args) && args.includes('start'));
+    const wakeCallOrder = mocks.requestWorkspaceWake.mock.invocationCallOrder[0]!;
+    expect(mocks.execFileAsync.mock.invocationCallOrder[startCallIndex]).toBeLessThan(wakeCallOrder);
+  });
+
+  it('review fix (NFR-3): a failed restart of existing containers still proceeds to wake', async () => {
+    mocks.execFileAsync.mockRejectedValue(new Error('no containers to start'));
+    mocks.requestWorkspaceWake.mockResolvedValue({ state: 'started', message: 'ok', appUrl: null, started: [], alreadyRunning: [], issueId: 'PAN-1' });
+
+    const reply = await startStack();
+
+    expect(reply.status).toBe(200);
+    await vi.waitFor(() => {
+      expect(mocks.requestWorkspaceWake).toHaveBeenCalledExactlyOnceWith('PAN-1', 'dashboard', { fresh: true });
     });
   });
 });

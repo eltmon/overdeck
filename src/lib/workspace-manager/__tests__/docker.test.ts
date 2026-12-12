@@ -550,6 +550,13 @@ describe('workspaceStackActionArgs (PAN-6449 stack-action-args.ac1)', () => {
       'compose', '-f', 'F', '-p', 'P', '--profile', 'ui', 'restart',
     ]);
   });
+
+  it('returns the same prefix followed by start (review fix: restarting existing containers before a wake)', async () => {
+    const { workspaceStackActionArgs } = await import('../docker.js');
+    expect(workspaceStackActionArgs('start', 'F', 'P')).toEqual([
+      'compose', '-f', 'F', '-p', 'P', '--profile', 'ui', 'start',
+    ]);
+  });
 });
 
 describe('readWorkspaceUiServices (PAN-6449 ui-profile-helpers.ac2)', () => {
