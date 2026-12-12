@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6439",
   "created": "2026-12-12T13:13:25.695Z",
-  "updated": "2026-12-12T14:02:54.279Z",
+  "updated": "2026-12-12T14:05:01.443Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -298,9 +298,18 @@
       "doneAt": "2026-12-12T14:02:52.800Z"
     },
     "backend-pane-shallow-delta": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6439",
-      "claimedAt": "2026-12-12T14:02:54.279Z"
+      "claimedAt": "2026-12-12T14:02:54.279Z",
+      "doneAt": "2026-12-12T14:05:01.442Z"
+    },
+    "backend-pane-shallow-delta.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:05:01.442Z"
+    },
+    "backend-pane-shallow-delta.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:05:01.442Z"
     }
   }
 }
