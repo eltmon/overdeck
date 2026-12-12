@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6438",
   "created": "2026-12-12T12:26:53.294Z",
-  "updated": "2026-12-12T12:38:54.579Z",
+  "updated": "2026-12-12T12:39:02.488Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "action-preview-refreshes-held.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T12:38:54.579Z"
+    },
+    "reclaim-cache-first-closed-ids": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T12:39:02.488Z"
     }
   }
 }
