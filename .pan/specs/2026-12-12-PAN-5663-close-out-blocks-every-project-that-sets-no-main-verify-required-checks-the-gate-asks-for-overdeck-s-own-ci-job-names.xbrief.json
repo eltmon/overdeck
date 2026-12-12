@@ -4,17 +4,17 @@
     "created": "2026-12-12T21:17:33Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5663: Close-out blocks every project that sets no main_verify_required_checks: the gate asks for Overdeck's own CI job names",
-    "updated": "2026-12-12T21:26:02.017Z"
+    "updated": "2026-12-12T21:27:18.477Z"
   },
   "plan": {
     "id": "pan-5663",
     "title": "Close-out blocks every project that sets no main_verify_required_checks: the gate asks for Overdeck's own CI job names",
-    "status": "proposed",
+    "status": "running",
     "uid": "c272f276-d2e9-4592-8db3-2af66708f909",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T21:17:33Z",
-    "updated": "2026-12-12T21:26:02.017Z",
+    "updated": "2026-12-12T21:27:18.477Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5663",
@@ -454,5 +454,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
