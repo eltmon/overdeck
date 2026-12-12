@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6162",
   "created": "2026-12-12T21:39:59.949Z",
-  "updated": "2026-12-12T22:11:07.615Z",
+  "updated": "2026-12-12T22:11:25.886Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
     "done-shape-backstop.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T22:11:07.614Z"
+    },
+    "sync-commit-unstage": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6162",
+      "claimedAt": "2026-12-12T22:11:25.885Z"
     }
   }
 }
