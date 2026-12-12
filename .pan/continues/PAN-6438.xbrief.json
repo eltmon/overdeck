@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6438",
   "created": "2026-12-12T12:26:53.294Z",
-  "updated": "2026-12-12T13:05:14.007Z",
+  "updated": "2026-12-12T13:05:19.327Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -244,6 +244,11 @@
     "venv-delete-authoritative-check.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T13:05:14.007Z"
+    },
+    "docs-viewer-aware-resources": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6438",
+      "claimedAt": "2026-12-12T13:05:19.327Z"
     }
   }
 }
