@@ -11,10 +11,15 @@
  * changes service passes the transcript's `mtimeMs`, so a recompute caused by
  * the conversation's own edit never uses a status taken before that edit.
  *
+ * One `git status --porcelain=v2 --branch` answers all three (PAN-6185), and
+ * `readRepoHeadFast` reads the `HEAD` sha from disk with no git process.
+ *
  * Async process execution only: the dashboard server calls this.
  */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+
+import { readHeadFs } from '../git/git-dir-fs.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -23,7 +28,7 @@ export interface RepoState {
   head: string;
   /** Branch name, null when HEAD is detached or unborn. */
   branch: string | null;
-  /** Raw `git status --porcelain=v2 -z --untracked-files=all` output, '' on failure. */
+  /** Raw `git status --porcelain=v2 -z --untracked-files=all` output without the `# ` header records, '' on failure. */
   status: string;
 }
 
@@ -50,18 +55,32 @@ async function git(repoRoot: string, args: string[]): Promise<string | null> {
   }
 }
 
+/** `git status --porcelain=v2 --branch -z` output as a RepoState; header records are removed from `status`. */
+export function parsePorcelainV2BranchStatus(raw: string): RepoState {
+  let oid = '';
+  let headName = '';
+  const fields = raw.split('\0');
+  let start = 0;
+  while (start < fields.length && fields[start]!.startsWith('# ')) {
+    const field = fields[start]!;
+    if (field.startsWith('# branch.oid ')) oid = field.slice('# branch.oid '.length).trim();
+    else if (field.startsWith('# branch.head ')) headName = field.slice('# branch.head '.length).trim();
+    start++;
+  }
+  const head = oid === '(initial)' ? '' : oid;
+  // An unborn branch has no branch: the old `rev-parse --abbrev-ref HEAD` failed there.
+  const branch = head === '' || headName === '' || headName === '(detached)' ? null : headName;
+  return { head, branch, status: fields.slice(start).join('\0') };
+}
+
 async function readState(repoRoot: string): Promise<RepoState> {
-  const [head, abbrev, status] = await Promise.all([
-    git(repoRoot, ['rev-parse', '--verify', '--quiet', 'HEAD']),
-    git(repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD']),
-    git(repoRoot, ['-c', 'core.quotePath=false', 'status', '--porcelain=v2', '-z', '--untracked-files=all']),
-  ]);
-  const branch = abbrev?.trim() ?? '';
-  return {
-    head: head?.trim() ?? '',
-    branch: branch === '' || branch === 'HEAD' ? null : branch,
-    status: status ?? '',
-  };
+  const raw = await git(repoRoot, ['-c', 'core.quotePath=false', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']);
+  return raw === null ? { head: '', branch: null, status: '' } : parsePorcelainV2BranchStatus(raw);
+}
+
+/** HEAD's sha read from disk with no git process, or null when the disk read cannot tell (callers then read git). */
+export async function readRepoHeadFast(repoRoot: string): Promise<string | null> {
+  return (await readHeadFs(repoRoot))?.sha ?? null;
 }
 
 /**

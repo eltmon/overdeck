@@ -15,16 +15,20 @@
  *
  * Cache: in-memory, keyed by absolute path and invalidated when the mtime of
  * <path>/.git/HEAD changes. Every read still stats HEAD, so a checkout under a
- * live conversation is picked up immediately without periodically respawning
- * two git processes for every unchanged workspace.
+ * live conversation is picked up immediately. A healthy checkout (primary,
+ * linked worktree or detached HEAD whose sha resolves) is read from disk with
+ * no git process (PAN-6185); otherwise the fallback is one `git rev-parse`.
+ * Concurrent cold reads of one path share one read.
  *
  * All I/O is async (execFile / fs.promises). No execSync, no readFileSync.
  */
 
 import { execFile } from 'node:child_process';
-import { readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+
+import { readGitDirs, readHeadFs } from '../../../lib/git/git-dir-fs.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -53,83 +57,41 @@ interface CacheEntry {
 
 const cache = new Map<string, CacheEntry>();
 
-/**
- * Locate the HEAD file for a working tree at `absPath`.
- *
- * In a primary checkout `.git` is a directory and HEAD lives at `.git/HEAD`.
- * In a secondary worktree `.git` is a small text file containing
- * `gitdir: /abs/path/to/.git/worktrees/<name>` and HEAD lives at
- * `<that-gitdir>/HEAD`. We follow the pointer so the mtime check actually
- * sees branch flips in worktrees.
- */
-async function locateHeadPath(absPath: string): Promise<string | null> {
-  const gitMarker = join(absPath, '.git');
-  let markerStat;
+const inFlight = new Map<string, Promise<ConversationGitInfo>>();
+
+/** The mtime of the working tree's HEAD (in its per-worktree git dir), or null when there is none. */
+async function readHeadMtimeMs(absPath: string): Promise<number | null> {
+  const dirs = await readGitDirs(absPath);
+  if (dirs === null) return null;
   try {
-    markerStat = await stat(gitMarker);
+    return (await stat(join(dirs.gitDir, 'HEAD'))).mtimeMs;
   } catch {
     return null;
   }
-
-  if (markerStat.isDirectory()) {
-    return join(gitMarker, 'HEAD');
-  }
-
-  if (markerStat.isFile()) {
-    try {
-      const contents = await readFile(gitMarker, 'utf-8');
-      const match = contents.match(/^gitdir:\s*(.+)$/m);
-      if (!match) return null;
-      return join(match[1].trim(), 'HEAD');
-    } catch {
-      return null;
-    }
-  }
-
-  return null;
 }
 
-async function readHeadMtimeMs(absPath: string): Promise<number | null> {
-  const headPath = await locateHeadPath(absPath);
-  if (headPath === null) return null;
-  try {
-    const stats = await stat(headPath);
-    return stats.mtimeMs;
-  } catch {
-    return null;
-  }
+const HEADS_PREFIX = 'refs/heads/';
+
+/** Branch and worktree status from disk; null when only git can answer (unborn, reftable, odd HEAD). */
+async function readGitInfoDirect(absPath: string): Promise<ConversationGitInfo | null> {
+  const [dirs, head] = await Promise.all([readGitDirs(absPath), readHeadFs(absPath)]);
+  if (!dirs || !head || head.sha === null) return null;
+  if (head.symref === null) return { branch: 'HEAD', isWorktree: dirs.linked };
+  if (!head.symref.startsWith(HEADS_PREFIX)) return null;
+  return { branch: head.symref.slice(HEADS_PREFIX.length), isWorktree: dirs.linked };
 }
 
 async function readGitInfoFresh(absPath: string): Promise<ConversationGitInfo> {
-  const [branchResult, worktreeResult] = await Promise.all([
-    execFileAsync('git', ['-C', absPath, 'rev-parse', '--abbrev-ref', 'HEAD'], {
-      encoding: 'utf-8',
-      timeout: GIT_INFO_TIMEOUT_MS,
-    }).catch(() => null),
-    execFileAsync('git', ['-C', absPath, 'rev-parse', '--git-common-dir', '--git-dir'], {
-      encoding: 'utf-8',
-      timeout: GIT_INFO_TIMEOUT_MS,
-    }).catch(() => null),
-  ]);
-
-  if (!branchResult) {
-    return { branch: null, isWorktree: false };
-  }
-
-  const branch = branchResult.stdout.trim() || null;
-
+  const result = await execFileAsync('git', ['-C', absPath, 'rev-parse', '--abbrev-ref', 'HEAD', '--git-common-dir', '--git-dir'], {
+    encoding: 'utf-8',
+    timeout: GIT_INFO_TIMEOUT_MS,
+  }).catch(() => null);
+  if (!result) return { branch: null, isWorktree: false };
+  const [rawBranch = '', rawCommon = '', rawGitDir = ''] = result.stdout.trim().split('\n').map((line) => line.trim());
   // A secondary worktree has `git-dir` !== `git-common-dir` (worktree-specific
   // dir lives at <primary>/.git/worktrees/<name>; common dir is <primary>/.git).
-  // The primary checkout has them equal.
-  let isWorktree = false;
-  if (worktreeResult) {
-    const [commonDir, gitDir] = worktreeResult.stdout.trim().split('\n').map((line) => line.trim());
-    if (commonDir && gitDir && commonDir !== gitDir) {
-      isWorktree = true;
-    }
-  }
-
-  return { branch, isWorktree };
+  const isWorktree = rawCommon !== '' && rawGitDir !== '' && resolve(absPath, rawCommon) !== resolve(absPath, rawGitDir);
+  return { branch: rawBranch || null, isWorktree };
 }
 
 /**
@@ -147,12 +109,18 @@ export async function resolveConversationGitInfo(absPath: string): Promise<Conve
     return cached.value;
   }
 
-  const value = await readGitInfoFresh(absPath);
-  cache.set(absPath, {
-    value,
-    headMtimeMs,
-  });
-  return value;
+  let pending = inFlight.get(absPath);
+  if (!pending) {
+    pending = (async () => {
+      const value = (await readGitInfoDirect(absPath)) ?? (await readGitInfoFresh(absPath));
+      cache.set(absPath, { value, headMtimeMs });
+      return value;
+    })().finally(() => {
+      inFlight.delete(absPath);
+    });
+    inFlight.set(absPath, pending);
+  }
+  return pending;
 }
 
 /**
@@ -165,18 +133,9 @@ export async function resolveAgentGitInfo(
   workspacePath: string,
   expectedBranch: string,
 ): Promise<AgentGitInfo> {
-  const headMtimeMs = await readHeadMtimeMs(workspacePath);
-  if (headMtimeMs === null) {
-    return {
-      actualBranch: null,
-      branchDrifted: false,
-      workspaceMissing: true,
-    };
-  }
-
   const info = await resolveConversationGitInfo(workspacePath);
   if (info.branch === null) {
-    // .git/HEAD exists but rev-parse failed — corrupt or stale worktree.
+    // No .git/HEAD, or HEAD exists but git cannot read it — missing, corrupt or stale worktree.
     return {
       actualBranch: null,
       branchDrifted: false,
@@ -194,4 +153,5 @@ export async function resolveAgentGitInfo(
 /** Test-only: reset the cache between unit tests. */
 export function _resetGitInfoCacheForTests(): void {
   cache.clear();
+  inFlight.clear();
 }

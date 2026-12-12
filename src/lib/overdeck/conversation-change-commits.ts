@@ -19,7 +19,8 @@ import { promisify } from 'node:util';
 
 import type { ChangeCommit, WorkLogEntry } from '@overdeck/contracts';
 
-import { listAttributedCommits, listCommitFilesAt } from '../git/attributed-commits.js';
+import { listAttributedCommits, listCommitFilesBatch } from '../git/attributed-commits.js';
+import { resolveGitCommonDir } from '../git/git-dir-fs.js';
 import { readRepoState, type RepoState } from './conversation-change-repo-state.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 
@@ -124,10 +125,11 @@ export function toolOutputCommitCandidates(workLog: ReadonlyArray<WorkLogEntry>)
  * Commits on `HEAD` not yet on the upstream. A detached `HEAD` has no
  * upstream, so without one this falls back to commits not reachable from any
  * remote-tracking ref; no remote at all (or any failure) ⇒ `hasUpstream: false`.
+ * A caller that already holds the `HEAD` sha passes it as `head`, and no repo
+ * state is read (PAN-6185).
  */
-export async function listLocalShas(repoRoot: string): Promise<{ shas: Set<string>; hasUpstream: boolean }> {
-  const { head } = await readRepoState(repoRoot);
-  return localShasAt(repoRoot, head);
+export async function listLocalShas(repoRoot: string, head?: string): Promise<{ shas: Set<string>; hasUpstream: boolean }> {
+  return localShasAt(repoRoot, head ?? (await readRepoState(repoRoot)).head);
 }
 
 /**
@@ -166,12 +168,13 @@ async function readLocalShas(repoRoot: string, head: string): Promise<LocalShas>
 
 /**
  * The full sha of `shortSha` when it resolves to a commit reachable from the
- * explicit `head` sha, else null. Memoized per `(repoRoot, head, shortSha)`
- * without expiry: reachability from a fixed sha cannot change (PAN-5812).
+ * explicit `head` sha, else null. Memoized per `(git common dir, head,
+ * shortSha)` without expiry: reachability from a fixed sha cannot change
+ * (PAN-5812), and every worktree of a repository shares it (PAN-6185).
  */
 async function reachableCommit(repoRoot: string, shortSha: string, head: string): Promise<string | null> {
   if (head === '') return null;
-  const key = `${repoRoot}\0${head}\0${shortSha}`;
+  const key = `${await resolveGitCommonDir(repoRoot)}\0${head}\0${shortSha}`;
   const cached = reachableCache.get(key);
   if (cached !== undefined) return cached;
   const full = await resolveReachable(repoRoot, shortSha, head);
@@ -195,9 +198,9 @@ async function resolveReachable(repoRoot: string, shortSha: string, head: string
   }
 }
 
-/** Subject and author date of a full sha, memoized without expiry (PAN-5812). */
+/** Subject and author date of a full sha, memoized per git common dir without expiry (PAN-5812, PAN-6185). */
 async function commitSummary(repoRoot: string, full: string): Promise<[sha: string, subject: string, authoredAt: string]> {
-  const key = `${repoRoot}\0${full}`;
+  const key = `${await resolveGitCommonDir(repoRoot)}\0${full}`;
   const cached = commitSummaryCache.get(key);
   if (cached) return cached;
   const [sha = full, subject = '', authoredAt = ''] = (await git(repoRoot, ['show', '-s', '--format=%H%x1f%s%x1f%aI', full]))
@@ -227,6 +230,7 @@ export async function listConversationCommits(input: {
     key: 'Overdeck-Conversation',
     value: sessionName,
     since,
+    head,
   });
 
   type Found = { sha: string; subject: string; authoredAt: string; files: ChangeCommit['files']; trailer: boolean; toolAt?: string };
@@ -235,6 +239,8 @@ export async function listConversationCommits(input: {
     found.set(commit.sha, { ...commit, trailer: true });
   }
 
+  // Tool-output commits' files are read together, in one diff-tree, after the loop (PAN-6185).
+  const pending: string[] = [];
   for (const candidate of toolOutputCommitCandidates(parsed?.workLog ?? [])) {
     const full = await reachableCommit(repoRoot, candidate.shortSha, head);
     if (!full) continue;
@@ -248,10 +254,18 @@ export async function listConversationCommits(input: {
       sha,
       subject,
       authoredAt,
-      files: await listCommitFilesAt(repoRoot, full),
+      files: [],
       trailer: false,
       toolAt: candidate.at,
     });
+    pending.push(full);
+  }
+  if (pending.length > 0) {
+    const filesBySha = await listCommitFilesBatch(repoRoot, pending);
+    for (const full of pending) {
+      const entry = found.get(full);
+      if (entry) entry.files = filesBySha.get(full) ?? [];
+    }
   }
 
   const local = found.size > 0 ? await localShasAt(repoRoot, head) : { shas: new Set<string>(), hasUpstream: false };

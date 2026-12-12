@@ -440,3 +440,41 @@ describe('stampChangeTotals', () => {
     expect(state.maxInFlight).toBeLessThanOrEqual(2);
   });
 });
+
+// Runs last in the file: the HEAD test adds a commit to the fixture repository.
+describe('getConversationChanges warm path and main batch (PAN-6185)', () => {
+  it('answers a warm repeat call within 30 s with an equal body', async () => {
+    const first = body(await getConversationChanges('fixture-1', { scope: 'conversation' }, deps()));
+    clock += 10_000;
+    const second = body(await getConversationChanges('fixture-1', { scope: 'conversation' }, deps()));
+    expect(second).toEqual(first);
+  });
+
+  it("scope main reads each commit's files as git show --numstat reports them", async () => {
+    const changes = body(await getConversationChanges('fixture-1', { scope: 'main' }, deps()));
+    for (const sha of [seed.shas.trailer, seed.shas.preTrailer]) {
+      const expected = git(['show', '--numstat', '--format=', sha])
+        .split('\n')
+        .filter((line) => line !== '')
+        .map((line) => {
+          const [additions = '', deletions = '', path = ''] = line.split('\t');
+          return { path, additions: Number(additions), deletions: Number(deletions) };
+        });
+      const files = changes.commits.find((c) => c.sha === sha)?.files ?? [];
+      expect(expected.length).toBeGreaterThan(0);
+      expect(files.map(({ path, additions, deletions }) => ({ path, additions, deletions }))).toEqual(expected);
+    }
+  });
+
+  it('includes a commit that moved HEAD after a cached read, inside the 30 s window', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const first = body(await getConversationChanges('fixture-1', { scope: 'conversation' }, deps()));
+    git(['commit', '--quiet', '--allow-empty', '-m', 'feat: later fixture commit', '-m', 'Overdeck-Conversation: conv-fixture-1']);
+    const newSha = git(['rev-parse', 'HEAD']);
+    // The shared repo-state read lives 5 s (Date clock); the result cache lives 30 s (deps clock), untouched here.
+    vi.advanceTimersByTime(5_001);
+    const after = body(await getConversationChanges('fixture-1', { scope: 'conversation' }, deps()));
+    expect(first.commits.map((c) => c.sha)).not.toContain(newSha);
+    expect(after.commits.map((c) => c.sha)).toContain(newSha);
+  });
+});

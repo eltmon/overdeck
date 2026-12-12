@@ -3716,24 +3716,45 @@ the list pump recomputes many conversations in the same few repositories:
   --show-toplevel` without a shell. A directory outside any repository caches
   `null`.
 - **Per-repo state.** `readRepoState` (`conversation-change-repo-state.ts`)
-  reads `HEAD`, the branch and `git status --porcelain=v2` once per repository
-  per 5 s, shared by every conversation there. A read is reused only if it
-  started at or after the transcript's mtime, so a recompute caused by the
-  conversation's own edit never sees a status taken before it. `fullResult`
-  hands that one state to the commit and uncommitted-file readers.
-- **Immutable commit facts.** A full sha's changed files
-  (`listCommitFiles`), its subject and date (`git show -s`) and its
-  reachability from a given head sha never change, so they are cached without
-  expiry (bounded, oldest evicted).
-- **Trailer log.** `listAttributedCommits` caches its matched commits by
-  repository, `HEAD` sha, trailer key and value, `since` and `maxCount`, so an
-  unchanged `HEAD` runs only its `rev-parse`.
+  runs one `git status --porcelain=v2 --branch -z` per worktree per 5 s,
+  giving the `HEAD` sha, the branch and the status, shared by every
+  conversation there. A read is reused only if it started at or after the
+  transcript's mtime, so a recompute caused by the conversation's own edit
+  never sees a status taken before it. `fullResult` hands that one state to
+  the commit and uncommitted-file readers. A warm `fullResult` read (same
+  transcript, same snapshot generation, under 30 s) checks `HEAD` with
+  `readRepoHeadFast`, a disk read through `src/lib/git/git-dir-fs.ts`, and
+  runs no git process (PAN-6185).
+- **Immutable commit facts.** A full sha's changed files, its subject and
+  date (`git show -s`) and its reachability from a given head sha never
+  change, so they are cached without expiry (bounded, oldest evicted). They
+  are keyed by the git common dir, so every worktree of a repository shares
+  them. Missed commit files are read for many shas in one
+  `git diff-tree --stdin --always … --raw --numstat` (`listCommitFilesBatch`).
+- **Trailer log.** `listAttributedCommits` takes the caller's head sha and
+  runs `git log <head>`, cached by common dir, head, trailer key and value,
+  `since` and `maxCount`. An unchanged `HEAD` runs no git process.
 - **Local shas.** `listLocalShas` counts against the shared head sha and is
-  memoized per (repository, head) for 5 s.
+  memoized per (worktree, head) for 5 s. These stay per worktree, because
+  `@{u}` is per branch.
+- **Turn snapshot listing.** `conversationTurnEvidence` skips it when the
+  transcript has no turns. Otherwise it is memoized per conversation until
+  the snapshot generation changes (capture, rewind, prune, delete), the
+  transcript's last turn changes, or 60 s pass.
+- **Per-root cost.** A worktree root with open conversations still costs
+  about 5–9 git spawns a minute (status and local shas on each 30 s expiry,
+  plus the repository-root memo), so the under-30 target holds for
+  conversations in up to 3–5 distinct worktrees.
 
 Tests that change a repository between two reads call
 `__resetRepoStateForTests()` (and `__resetCommitLookupCachesForTests()` for
 local shas).
+
+Conversation and agent branch chips (`services/git-info.ts`) read `HEAD`
+from disk with no git process for healthy checkouts, linked worktrees and a
+detached `HEAD`, and fall back to one
+`git rev-parse --abbrev-ref HEAD --git-common-dir --git-dir` otherwise.
+Concurrent cold reads of one path share one read.
 
 Every full computation writes a totals map. `GET /api/conversations` stamps
 `changeTotals` on rows active in the last 24 h from that map only. The list
@@ -3804,8 +3825,9 @@ never in CI. Wait until the dashboard has run at least 5 minutes on the new
 3. **Spawn census.** Poll `/proc/<pid>/task/*/children` for 60 s and count
    children by command. Expected: `git diff-tree` at most 20, no `sh … rev-parse
    --show-toplevel`, no tmux `capture-pane` or `has-session` on a Herdr host
-   (legacy tmux agents excepted), and at most one `rev-parse HEAD` /
-   `--abbrev-ref` / `status` set per repository per 5 s.
+   (legacy tmux agents excepted), and at most one
+   `git status --porcelain=v2 --branch` per worktree per 5 s, and none for a
+   warm Changes read (PAN-6185).
 4. Post the three results on PAN-5812.
 
 Decision rule: p99 under 200 ms with idle at least 30% completes PAN-5812. If
@@ -3934,6 +3956,25 @@ ships the change (verify `buildCommit` first), never in CI:
    `glab …`) go to PAN-5972; any `tmux …` caller above 60 a minute gets a new
    issue naming that caller; a workspace reader above 60 a minute means a
    cache is not being hit, which reopens this issue.
+
+### Live check: Conversation Changes (PAN-6185)
+
+The Conversation Changes git budget depends on how many conversations are
+open and where, so it is measured after `pan reload`, never in CI. The unit
+proxy, `tests/unit/lib/overdeck/conversation-changes-spawn-budget.test.ts`,
+gates the PR.
+
+1. After `pan reload` (verify `buildCommit`), with 10 conversations open, run
+   `curl -s --max-time 30 localhost:3011/api/metrics/summary | jq .eventLoop.childSpawnCallers`
+   three times, 60 s apart.
+2. Sum the Changes-path callers: `readState`, `listAttributedCommits`,
+   `listConversationCommits`, `listCommitFiles*`,
+   `resolveConversationGitInfo`/`readGitInfoFresh`, `listTurnSnapshots`,
+   `repoRootForDir`, `listLocalShas`/`readLocalShas`,
+   `listUncommittedFiles`. Target: under 30 a minute.
+3. Post the numbers on PAN-6185.
+4. A Changes-path caller still above 10 a minute gets a follow-up issue that
+   names it.
 
 ## Work dock (PAN-5289)
 

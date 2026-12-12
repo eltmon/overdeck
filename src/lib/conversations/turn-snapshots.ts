@@ -16,7 +16,8 @@
  * Per conversation the module keeps, in memory: the time of the last begin (for the
  * UserPromptSubmit dedup), the in-flight end capture (concurrent end requests share it),
  * the start time of the last end capture (2 s cooldown) and a generation counter that
- * changes-cache stamps read to notice a new snapshot.
+ * changes-cache stamps read to notice a new snapshot. Prune and delete bump the
+ * generation too when they delete at least one ref (PAN-6185).
  *
  * This module never imports `overdeck/conversations.ts`; the idle listener gets its
  * conversation lookup injected, so `conversation-runtime.ts` can import this module
@@ -208,6 +209,12 @@ async function deleteRefs(cwd: string, refs: readonly string[]): Promise<void> {
   });
 }
 
+/** Deletes `refs`; when at least one was deleted, bumps the generation so listing memos re-read. */
+async function deleteRefsAndBump(cwd: string, tmuxSession: string, refs: readonly string[]): Promise<void> {
+  await deleteRefs(cwd, refs);
+  if (refs.length > 0) sessionState(tmuxSession).generation += 1;
+}
+
 async function ownTurnSnapshotRefs(cwd: string, tmuxSession: string): Promise<Array<{ ref: string; capturedAtMs: number }>> {
   return (await listTurnSnapshots(cwd, tmuxSession))
     .filter((snapshot) => isOwnTurnSnapshotId(snapshot.id))
@@ -217,12 +224,12 @@ async function ownTurnSnapshotRefs(cwd: string, tmuxSession: string): Promise<Ar
 /** Keeps the newest TURN_SNAPSHOT_KEEP tb-/te- snapshots of a conversation; rw- refs are never touched. */
 export async function pruneTurnSnapshots(cwd: string, tmuxSession: string): Promise<void> {
   const refs = (await ownTurnSnapshotRefs(cwd, tmuxSession)).sort((a, b) => b.capturedAtMs - a.capturedAtMs);
-  await deleteRefs(cwd, refs.slice(TURN_SNAPSHOT_KEEP).map(({ ref }) => ref));
+  await deleteRefsAndBump(cwd, tmuxSession, refs.slice(TURN_SNAPSHOT_KEEP).map(({ ref }) => ref));
 }
 
 /** Deletes every tb-/te- snapshot of a conversation; rw- refs stay (rewind owns them). */
 export async function deleteTurnSnapshots(cwd: string, tmuxSession: string): Promise<void> {
-  await deleteRefs(cwd, (await ownTurnSnapshotRefs(cwd, tmuxSession)).map(({ ref }) => ref));
+  await deleteRefsAndBump(cwd, tmuxSession, (await ownTurnSnapshotRefs(cwd, tmuxSession)).map(({ ref }) => ref));
 }
 
 /** Event-store listener: an idle activity for a conv-* session captures an end snapshot, then prunes. */

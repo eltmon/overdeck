@@ -32,7 +32,12 @@ import {
   type TurnWindow,
 } from '../../../../src/lib/overdeck/conversation-turn-evidence.js';
 import type { ConversationDiffParseResult } from '../../../../src/lib/overdeck/conversation-diffs.js';
-import { captureTurnSnapshot, resetTurnSnapshotState, type TurnSnapshot } from '../../../../src/lib/conversations/turn-snapshots.js';
+import {
+  captureTurnSnapshot,
+  noteTurnBegin,
+  resetTurnSnapshotState,
+  type TurnSnapshot,
+} from '../../../../src/lib/conversations/turn-snapshots.js';
 
 const fixtureEnv: NodeJS.ProcessEnv = (() => {
   const env: NodeJS.ProcessEnv = {
@@ -209,7 +214,8 @@ describe('conversationTurnEvidence', () => {
 
     spawned.git = 0;
     expect(await conversationTurnEvidence(input)).toEqual(first);
-    expect(spawned.git).toBe(1);
+    // PAN-6185: the snapshot listing is memoized too, so a repeat call spawns nothing.
+    expect(spawned.git).toBe(0);
   });
 
   it('excludes a sibling shell mention, but not Read or an unrelated shell command', async () => {
@@ -235,5 +241,67 @@ describe('conversationTurnEvidence', () => {
       parsed: parse([], [work('other-bash', 2_500, 'Bash', { command: 'cat src/cli.js' })]),
     }];
     expect([...(await conversationTurnEvidence({ ...base, others })).keys()]).toEqual(['src/cli.js']);
+  });
+
+  describe('snapshot listing memo (PAN-6185)', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('lists the refs once while the generation and the transcript are unchanged', async () => {
+      const input = { ...(await fixture()), others: [] };
+      await conversationTurnEvidence(input);
+      spawned.git = 0;
+      const second = await conversationTurnEvidence(input);
+      expect(spawned.git).toBe(0);
+      expect([...second.keys()]).toEqual(['src/cli.js']);
+    });
+
+    it('lists again after the snapshot generation changes', async () => {
+      const input = { ...(await fixture()), others: [] };
+      await conversationTurnEvidence(input);
+      noteTurnBegin(input.tmuxSession, 9_000);
+      spawned.git = 0;
+      await conversationTurnEvidence(input);
+      // One for-each-ref; the snapshot-pair diffs are still cached.
+      expect(spawned.git).toBe(1);
+
+      await captureTurnSnapshot({ cwd: input.cwd, tmuxSession: input.tmuxSession }, 'end', {}, { now: () => 20_000 });
+      spawned.git = 0;
+      await conversationTurnEvidence(input);
+      expect(spawned.git).toBe(1);
+    });
+
+    it('lists again when the parse result gains a new assistant message', async () => {
+      const input = { ...(await fixture()), others: [] };
+      await conversationTurnEvidence(input);
+      const grown = {
+        ...input,
+        parsed: parse([...input.parsed.messages, message('user', 'u3', 9_000), message('assistant', 'a3', 9_500)], input.parsed.workLog),
+      };
+      spawned.git = 0;
+      await conversationTurnEvidence(grown);
+      expect(spawned.git).toBe(1);
+    });
+
+    it('lists again once 60 s pass', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const input = { ...(await fixture()), others: [] };
+      await conversationTurnEvidence(input);
+      vi.advanceTimersByTime(59_999);
+      spawned.git = 0;
+      await conversationTurnEvidence(input);
+      expect(spawned.git).toBe(0);
+      vi.advanceTimersByTime(1);
+      await conversationTurnEvidence(input);
+      expect(spawned.git).toBe(1);
+    });
+
+    it('lists nothing when the transcript has no turn windows', async () => {
+      const input = { ...(await fixture()), others: [] };
+      spawned.git = 0;
+      expect(await conversationTurnEvidence({ ...input, parsed: parse([]) })).toEqual(new Map());
+      expect(spawned.git).toBe(0);
+    });
   });
 });
