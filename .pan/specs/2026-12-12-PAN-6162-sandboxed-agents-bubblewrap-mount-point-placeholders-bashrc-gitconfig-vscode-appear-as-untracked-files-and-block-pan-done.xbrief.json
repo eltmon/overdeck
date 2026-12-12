@@ -4,17 +4,17 @@
     "created": "2026-12-12T21:25:26Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6162: Sandboxed agents: bubblewrap mount-point placeholders (.bashrc, .gitconfig, .vscode, ...) appear as untracked files and block pan done",
-    "updated": "2026-12-12T21:39:01.434Z"
+    "updated": "2026-12-12T21:39:35.933Z"
   },
   "plan": {
     "id": "pan-6162",
     "title": "Sandboxed agents: bubblewrap mount-point placeholders (.bashrc, .gitconfig, .vscode, ...) appear as untracked files and block pan done",
-    "status": "proposed",
+    "status": "running",
     "uid": "364ab9ea-e05e-4cab-8477-a7b77758b2d0",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T21:25:26Z",
-    "updated": "2026-12-12T21:39:01.434Z",
+    "updated": "2026-12-12T21:39:35.933Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6162",
@@ -597,5 +597,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
