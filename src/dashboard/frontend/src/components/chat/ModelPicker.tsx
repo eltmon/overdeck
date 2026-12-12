@@ -9,7 +9,7 @@
 
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Check, Lock, Search, LayoutGrid } from 'lucide-react';
+import { ChevronDown, Check, Lock, Search, LayoutGrid, AlertCircle } from 'lucide-react';
 import { EFFORT_LEVELS, compareEffort } from '@overdeck/contracts';
 import {
   FALLBACK_DEFAULT_CONVERSATION_MODEL,
@@ -217,7 +217,14 @@ function providerDefaultHarness(provider: string, providerHarnesses: ProviderHar
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-interface ModelPickerProps {
+/** The Antigravity composer chip's rendered text, title and warning flag (PAN-6468 D12). Defined here, not in antigravityCredentialChip.tsx, so that module's import of ModelPicker stays one-directional. */
+export interface HarnessChipDetail {
+  text: string;
+  title: string;
+  warning: boolean;
+}
+
+export interface ModelPickerProps {
   value: string;
   onChange: (modelId: string, effortLevels: readonly string[]) => void;
   disabled?: boolean;
@@ -236,9 +243,11 @@ interface ModelPickerProps {
   followProviderDefault?: boolean;
   /** PAN-5295 D2-13: the model cannot change; the trigger stays enabled and its menu shows only this reason. */
   lockedReason?: string;
+  /** The Antigravity launch-credential chip detail (PAN-6468 D12); ignored for every other harness. */
+  harnessDetail?: HarnessChipDetail | null;
 }
 
-export function ModelPicker({ value, onChange, disabled = false, harness, onHarnessChange, onComboChange, liveConversation = false, followProviderDefault = false, lockedReason }: ModelPickerProps) {
+export function ModelPicker({ value, onChange, disabled = false, harness, onHarnessChange, onComboChange, liveConversation = false, followProviderDefault = false, lockedReason, harnessDetail }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState<ModelGroup[]>(FALLBACK_GROUPS);
   const [harnessPolicy, setHarnessPolicy] = useState<HarnessPolicyDecisions>({});
@@ -484,10 +493,18 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
         )}
         <span className={styles.pickerLabel}>{label}</span>
         {effectiveHarness && harnessIndicatorLabel && (
-          <span className={styles.harnessIndicator} title={`${harnessIndicatorLabel} harness active`}>
-            <HarnessLogo harness={effectiveHarness} className={styles.harnessIndicatorIcon} />
-            {harnessIndicatorLabel}
-          </span>
+          effectiveHarness === 'antigravity' && harnessDetail ? (
+            <span className={styles.harnessIndicator} title={harnessDetail.title}>
+              <HarnessLogo harness={effectiveHarness} className={styles.harnessIndicatorIcon} />
+              Antigravity · {harnessDetail.text}
+              {harnessDetail.warning && <AlertCircle size={11} aria-label="keyring fallback" />}
+            </span>
+          ) : (
+            <span className={styles.harnessIndicator} title={`${harnessIndicatorLabel} harness active`}>
+              <HarnessLogo harness={effectiveHarness} className={styles.harnessIndicatorIcon} />
+              {harnessIndicatorLabel}
+            </span>
+          )
         )}
         {selectedWarning && (
           <CostWarningBadge level={selectedWarning} compact costPer1MTokens={selectedModel?.costPer1MTokens} />

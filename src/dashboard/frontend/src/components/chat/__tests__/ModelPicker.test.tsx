@@ -375,6 +375,26 @@ describe('chat ModelPicker Antigravity rows (PAN-5587)', () => {
     expect(screen.queryByTitle('Pi harness active')).not.toBeInTheDocument();
   });
 
+  it('shows the chip text "Antigravity" without a harnessDetail (PAN-6468 D12, ac3)', async () => {
+    render(<ModelPicker value="gemini-4-argon" onChange={vi.fn()} harness="antigravity" onHarnessChange={vi.fn()} />);
+    expect(await screen.findByText('Antigravity')).toBeInTheDocument();
+  });
+
+  it('shows the launch-method chip text, title and the keyring-fallback icon from harnessDetail (PAN-6468 D12, ac2)', async () => {
+    render(
+      <ModelPicker
+        value="gemini-4-argon"
+        onChange={vi.fn()}
+        harness="antigravity"
+        onHarnessChange={vi.fn()}
+        harnessDetail={{ text: 'API key', title: 'T', warning: true }}
+      />,
+    );
+    const chip = await screen.findByTitle('T');
+    expect(chip).toHaveTextContent('Antigravity · API key');
+    expect(within(chip).getByLabelText('keyring fallback')).toBeInTheDocument();
+  });
+
   it('offers Antigravity as a harness option', () => {
     expect(HARNESS_OPTIONS).toContainEqual({ id: 'antigravity', label: 'Antigravity', description: 'Google Antigravity CLI over ACP (Gemini models)' });
   });
