@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6449",
   "created": "2026-12-12T08:26:39.465Z",
-  "updated": "2026-12-12T09:28:44.792Z",
+  "updated": "2026-12-12T09:28:59.313Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "test-spawn-ui.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T09:28:44.791Z"
+    },
+    "rebuild-down-profile": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T09:28:59.313Z"
     }
   }
 }
