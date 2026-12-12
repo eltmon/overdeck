@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6467",
   "created": "2026-12-12T21:39:49.575Z",
-  "updated": "2026-12-12T21:50:16.966Z",
+  "updated": "2026-12-12T21:50:22.921Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "ws-rpc-subscribe-log.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T21:50:16.965Z"
+    },
+    "stream-diagnostic-logs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6467",
+      "claimedAt": "2026-12-12T21:50:22.921Z"
     }
   }
 }
