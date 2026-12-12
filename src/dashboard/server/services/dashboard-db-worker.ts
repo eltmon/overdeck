@@ -1,12 +1,13 @@
 import { getCostsByIssueSnapshot } from './dashboard-cost-snapshot.js';
 import { getAgentCostStats } from '../../../lib/overdeck/cost-sync.js';
 import { reclassifyUnknownCostEvents } from '../../../lib/costs/attribution.js';
-import { getConversationSearchStats } from '../../../lib/overdeck/conversations-search.js';
 import {
   filterLiveConversationSessionsJob,
+  getConversationSearchStatsJob,
   searchConversationBm25Job,
   searchConversationVectorJob,
   upgradeConversationSearchIndexJob,
+  type ChunkSearchDbRef,
 } from '../../../lib/conversation-search/chunk-search-jobs.js';
 import { parseMuseConversationMessages } from './muse-conversation-parser.js';
 import { parsePrimeAgentConversationMessages } from './prime-agent-conversation-parser.js';
@@ -128,7 +129,7 @@ async function runJob(
     case 'getCostsByIssueSnapshot':
       return getCostsByIssueSnapshot();
     case 'getConversationSearchStats':
-      return getConversationSearchStats(payload as { dbPath: string; model: string });
+      return getConversationSearchStatsJob(payload as ChunkSearchDbRef);
     case 'getConversationLedgerCosts':
       return [...getConversationLedgerCosts()];
     case 'getDiscoveredStats':

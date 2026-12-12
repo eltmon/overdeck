@@ -15,6 +15,7 @@ import { dimensionsForModel, openEmbeddingsDb } from '../../overdeck/conversatio
 import {
   closeChunkSearchHandles,
   filterLiveConversationSessionsJob,
+  getConversationSearchStatsJob,
   searchConversationBm25Job,
   searchConversationVectorJob,
   upgradeConversationSearchIndexJob,
@@ -221,6 +222,37 @@ describe('chunk-search jobs', () => {
     expect(second.available).toBe(false);
     // Nothing cached: the second job retried the open.
     expect(openEmbeddingsDb).toHaveBeenCalledTimes(2);
+  });
+
+  it('getConversationSearchStatsJob opens the DB once across repeated calls and returns the chunk count', async () => {
+    const dbPath = join(tmpDir, 'embeddings.db');
+    await indexSessions(dbPath, ['session-a']);
+    const writer = openEmbeddingsDb(dbPath, DIMENSIONS);
+    vi.mocked(openEmbeddingsDb).mockClear();
+    try {
+      const first = getConversationSearchStatsJob({ dbPath, model: MODEL });
+      expect(first).toMatchObject({ available: true, unavailableReason: undefined, chunkCount: 1, indexedFileCount: 1 });
+
+      writer.upsertChunk({ sessionId: 'session-b', projectId: 'overdeck', role: 'user', ts: null, byteOffset: 0, charLength: 4, text: 'more', tokenCount: 1, indexedAt: '2026-06-02T02:00:00.000Z' });
+      expect(getConversationSearchStatsJob({ dbPath, model: MODEL }).chunkCount).toBe(2);
+
+      writer.deleteSession('session-a');
+      expect(getConversationSearchStatsJob({ dbPath, model: MODEL }).chunkCount).toBe(1);
+      expect(openEmbeddingsDb).toHaveBeenCalledTimes(1);
+    } finally {
+      writer.close();
+    }
+  });
+
+  it('getConversationSearchStatsJob returns available:false with the reason when the DB cannot open', () => {
+    const blocker = join(tmpDir, 'not-a-dir');
+    writeFileSync(blocker, 'regular file');
+    const dbPath = join(blocker, 'nested', 'embeddings.db');
+
+    const stats = getConversationSearchStatsJob({ dbPath, model: MODEL });
+
+    expect(stats).toMatchObject({ available: false, chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null });
+    expect(!stats.available && stats.unavailableReason.length).toBeGreaterThan(0);
   });
 
   it('filterLiveConversationSessionsJob drops sessions whose transcript is gone', async () => {

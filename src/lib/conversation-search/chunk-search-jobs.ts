@@ -6,7 +6,9 @@
  * bit + int8 once the bit table is built, PAN-5850; the float scan when the
  * dimensions are not a multiple of 8), and the live-transcript filter never
  * block the dashboard main thread. The index-upgrade job (PAN-5850) runs on
- * the `long` lane, one bounded batch per job.
+ * the `long` lane, one bounded batch per job. The search-status stats job runs
+ * on the `poll` lane from the same cached handle, so the 60 s status poll never
+ * reopens the DB (PAN-6437).
  * Vitest runs the same functions inline.
  *
  * Each worker thread keeps one read handle to `embeddings.db`, keyed by
@@ -62,6 +64,15 @@ export function searchConversationBm25Job(
   const db = openCached(input);
   if (unavailable(db)) return { available: false, reason: db.reason };
   return { available: true, value: db.searchBm25(input.matchQuery, input.limit, input.order) };
+}
+
+/** Search-index counters for the status poll, from the cached handle (PAN-6437; no reopen per poll). */
+export function getConversationSearchStatsJob(input: ChunkSearchDbRef) {
+  const db = openCached(input);
+  if (unavailable(db)) {
+    return { available: false as const, unavailableReason: db.reason, chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null };
+  }
+  return { available: true as const, unavailableReason: undefined, ...db.getStats() };
 }
 
 /** The vector leg and the prompt vector leg from one job, or the bit backfill's progress (PAN-5850). */
