@@ -4,17 +4,17 @@
     "created": "2026-12-12T08:05:45Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6449: Workspaces start a 1.3 GB Vite frontend container for every issue; start the UI profile only on demand",
-    "updated": "2026-12-12T08:23:13.803Z"
+    "updated": "2026-12-12T08:26:23.199Z"
   },
   "plan": {
     "id": "pan-6449",
     "title": "Workspaces start a 1.3 GB Vite frontend container for every issue; start the UI profile only on demand",
-    "status": "proposed",
+    "status": "running",
     "uid": "f7c8490b-5904-402e-a19d-ead468f586ac",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T08:05:45Z",
-    "updated": "2026-12-12T08:23:13.803Z",
+    "updated": "2026-12-12T08:26:23.199Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6449",
@@ -853,5 +853,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
