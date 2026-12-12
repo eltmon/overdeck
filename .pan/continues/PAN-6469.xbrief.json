@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6469",
   "created": "2026-12-12T15:14:55.694Z",
-  "updated": "2026-12-12T15:30:05.547Z",
+  "updated": "2026-12-12T15:30:09.203Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "read-conversation-tool.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T15:30:05.546Z"
+    },
+    "docs-read-conversation": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6469",
+      "claimedAt": "2026-12-12T15:30:09.203Z"
     }
   }
 }
