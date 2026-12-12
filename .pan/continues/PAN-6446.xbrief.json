@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T17:55:40.312Z",
+  "updated": "2026-12-12T17:57:25.470Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -176,9 +176,22 @@
       "doneAt": "2026-12-12T17:55:32.921Z"
     },
     "shared-tick-buckets": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6446",
-      "claimedAt": "2026-12-12T17:55:40.312Z"
+      "claimedAt": "2026-12-12T17:55:40.312Z",
+      "doneAt": "2026-12-12T17:57:25.469Z"
+    },
+    "shared-tick-buckets.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:57:25.469Z"
+    },
+    "shared-tick-buckets.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:57:25.469Z"
+    },
+    "shared-tick-buckets.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:57:25.469Z"
     }
   }
 }
