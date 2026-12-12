@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6449",
   "created": "2026-12-12T08:26:39.465Z",
-  "updated": "2026-12-12T09:44:59.429Z",
+  "updated": "2026-12-12T09:45:09.659Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -186,6 +186,11 @@
     "stack-action-args.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T09:44:59.429Z"
+    },
+    "docs-ui-on-demand": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T09:45:09.659Z"
     }
   }
 }
