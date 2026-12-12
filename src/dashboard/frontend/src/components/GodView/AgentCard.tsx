@@ -76,7 +76,8 @@ function LastHeardCounter({ lastActivity }: { lastActivity?: string }) {
 export function AgentCard({ agent, onClick, 'data-agent-id': dataAgentId }: AgentCardProps) {
   // PAN-6446: primitive per-agent selections, so another agent's status or
   // permission change does not re-render this card.
-  const liveStatus = useDashboardStore((s) => s.agentsById[agent.id]?.status) || agent.status;
+  // A string, as before: legacy statuses (dead, healthy) still arrive on `agent`.
+  const liveStatus: string = useDashboardStore((s) => s.agentsById[agent.id]?.status) || agent.status;
   const hasPendingPermission = useDashboardStore((s) => selectPendingPermissionAgentIds(s).has(agent.id));
   const terminalLines = useDashboardStore(selectAgentOutput(agent.id));
   const cardRef = useRef<HTMLDivElement>(null);
