@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6445",
   "created": "2026-12-12T15:01:33.707Z",
-  "updated": "2026-12-12T15:34:52.049Z",
+  "updated": "2026-12-12T15:34:57.956Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -230,6 +230,11 @@
     "xterminal-streaming-decoder.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T15:34:52.049Z"
+    },
+    "patch-files-per-file-items": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:34:57.956Z"
     }
   }
 }
