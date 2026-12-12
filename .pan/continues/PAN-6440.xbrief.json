@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6440",
   "created": "2026-12-12T11:03:48.058Z",
-  "updated": "2026-12-12T11:17:34.347Z",
+  "updated": "2026-12-12T11:17:37.882Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "list-running-agents-async.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T11:17:34.347Z"
+    },
+    "agents-route-async-states": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6440",
+      "claimedAt": "2026-12-12T11:17:37.882Z"
     }
   }
 }
