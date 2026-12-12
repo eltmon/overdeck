@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T17:41:53.128Z",
+  "updated": "2026-12-12T17:46:49.080Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -115,6 +115,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6446",
       "claimedAt": "2026-12-12T17:41:53.128Z"
+    },
+    "use-virtual-list-hook": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:46:49.080Z"
     }
   }
 }
