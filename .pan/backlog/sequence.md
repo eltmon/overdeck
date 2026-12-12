@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T16:33:04Z · model: claude-opus-5-5 · open: 809_
+_Last sequenced: 2026-12-12T17:07:01Z · model: claude-opus-5-5 · open: 808_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -116,7 +116,6 @@ _Last sequenced: 2026-12-12T16:33:04Z · model: claude-opus-5-5 · open: 809_
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 26 | PAN-6340 | S | medium | ok |  |  | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
 | 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
-| 27 | PAN-6445 | M | medium | ok |  |  | <App /> re-renders every 5 s from a health poll, streaming chat bypasses the Shiki cache, XTerminal resets state per chunk. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
@@ -1144,10 +1143,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T16:33:04Z",
+  "generatedAt": "2026-12-12T17:07:01Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 809,
+  "openCount": 808,
   "nodes": [
     {
       "issue": "PAN-6468",
@@ -2589,19 +2588,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "dependsOn": [],
       "why": "vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one.",
       "rationale": "New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate vault syncs after a restart. Small fix with a ready regression test, but no label and limited blast radius, so medium.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6445",
-      "rank": 27,
-      "size": "M",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "<App /> re-renders every 5 s from a health poll, streaming chat bypasses the Shiki cache, XTerminal resets state per chunk.",
-      "rationale": "New performance issue: client-side render waste in the shell, chat timeline and terminal; touches App.tsx alongside PAN-6444, so the two should not run in parallel. Rank raised from 97 to 27: the PRD draft is now on main and the operator put it in the 2026-12-12 performance order book with the ready label, so it is ready to pick up next to the substrate performance work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12760,13 +12746,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6445",
-      "to": "PAN-4572",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
     },
     {
       "from": "PAN-6446",
