@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6438",
   "created": "2026-12-12T12:26:53.294Z",
-  "updated": "2026-12-12T12:48:29.773Z",
+  "updated": "2026-12-12T12:52:55.982Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -152,9 +152,22 @@
       "doneAt": "2026-12-12T12:48:24.253Z"
     },
     "disk-du-throttle": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6438",
-      "claimedAt": "2026-12-12T12:48:29.773Z"
+      "claimedAt": "2026-12-12T12:48:29.773Z",
+      "doneAt": "2026-12-12T12:52:55.982Z"
+    },
+    "disk-du-throttle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:52:55.982Z"
+    },
+    "disk-du-throttle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:52:55.982Z"
+    },
+    "disk-du-throttle.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T12:52:55.982Z"
     }
   }
 }
