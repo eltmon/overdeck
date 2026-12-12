@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6442",
   "created": "2026-12-12T16:03:41.096Z",
-  "updated": "2026-12-12T17:02:01.995Z",
+  "updated": "2026-12-12T17:04:01.327Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -370,9 +370,22 @@
       "doneAt": "2026-12-12T17:01:56.838Z"
     },
     "merged-docker-bounded": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6442",
-      "claimedAt": "2026-12-12T17:02:01.995Z"
+      "claimedAt": "2026-12-12T17:02:01.995Z",
+      "doneAt": "2026-12-12T17:04:01.326Z"
+    },
+    "merged-docker-bounded.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:04:01.326Z"
+    },
+    "merged-docker-bounded.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:04:01.326Z"
+    },
+    "merged-docker-bounded.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T17:04:01.326Z"
     }
   }
 }
