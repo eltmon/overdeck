@@ -760,7 +760,12 @@ tmux census only for a conversation Herdr does not hold. When Herdr does not ans
 nothing. This loop sees conversation rows only; agent rows (`agent-`, `planning-`, `specialist-`)
 are ended and revived by the agent pass, described in the next section. Readiness reads the pane through `readAgentPaneText` (Herdr `pane.read` with
 `source: visible`, or tmux `capture-pane`): `recent` is empty while a full-screen TUI (omp, kimi,
-muse, the codex TUI) draws on the alternate screen, so the agent TUI waiters read `visible` too. Numbered choice menus (PAN-3113) are parsed from the screen the polled permission read already took, on either backend, and answered through `resolveAgentPaneIo` (Herdr `pane.send_keys`, or tmux `send-keys`) after the signature check (PAN-5681). Agent pane detection (`detectAwaitingInputForAgent`) still reads tmux only (PAN-5685).
+muse, the codex TUI) draws on the alternate screen, so the agent TUI waiters read `visible` too. Numbered choice menus (PAN-3113) are parsed from the screen the polled permission read already took, on either backend, and answered through `resolveAgentPaneIo` (Herdr `pane.send_keys`, or tmux `send-keys`) after the signature check (PAN-5681). Agent pane detection (`detectAwaitingInputForAgent`) is backend-aware (PAN-5685): a polled call on a
+Herdr host reads `pane.read` (`source: visible`) of an agent the live inventory lists, and never falls
+back to tmux, so a legacy tmux agent on a Herdr host is not polled for menus. Uncached reads — the
+destructive-recovery guard, the Codex approval answer — go through `resolveAgentPaneIo`, which keeps
+the tmux fallback. The command-deck and projects issue trees call detection when the row's backend
+pane is live, not only when tmux lists the session.
 
 The polled conversation pane reads — the input target, the needs-terminal check and the pane
 permission prompt — call `resolveAgentPaneIo` with `legacyTmuxFallback: false` (PAN-5169). On a
