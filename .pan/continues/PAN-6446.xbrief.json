@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T17:25:08.154Z",
+  "updated": "2026-12-12T17:25:13.723Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "query-default-opt-in.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T17:25:08.154Z"
+    },
+    "conversations-local-key": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6446",
+      "claimedAt": "2026-12-12T17:25:13.723Z"
     }
   }
 }
