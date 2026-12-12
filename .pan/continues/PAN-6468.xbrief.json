@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6468",
   "created": "2026-12-12T21:13:23.174Z",
-  "updated": "2026-12-12T21:45:35.851Z",
+  "updated": "2026-12-12T21:45:44.514Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "launch-model-check.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T21:45:35.850Z"
+    },
+    "keyring-marker-resolver": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6468",
+      "claimedAt": "2026-12-12T21:45:44.514Z"
     }
   }
 }
