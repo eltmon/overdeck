@@ -1518,7 +1518,7 @@ pauses or messages anything (see "Runaway processes" in
 **Resources paid band and Held by issue (PAN-5840).** The Fly read is
 `src/dashboard/server/routes/resources/paid-resources.ts`, a 60 s background collector
 (`PAID_RESOURCES_INTERVAL_MS`) that `startResourcesSnapshotService()` starts and
-`stopResourcesSnapshotService()` stops; the 3 s snapshot only reads its cached value, never the
+`stopResourcesSnapshotService()` stops; the snapshot only reads its cached value, never the
 Fly API. It lists only machines named by a local store: `~/.overdeck/fly-machines.json`, an active
 `RemoteAgentState`, or a remote workspace YAML. Owner precedence is the remote agent's issue, then
 the workspace's issue, then the linked machine's label. With all three stores empty it makes no API
@@ -1528,6 +1528,26 @@ in `held-by-issue.ts` is pure: it places every non-exited backend pane exactly o
 live agents, Conversations, Finished, or terminal panes with no agent), attributes a no-agent pane
 to an issue by its `workspaces/feature-<issue>` cwd, and adds stacks, paid machines and remote
 agents to issue rows. The snapshot serves it as `held` beside an unchanged `agents[]`.
+
+**Resources viewers (PAN-6438).** The Resources snapshot service builds the full payload only while
+someone reads it. `src/dashboard/server/routes/resources/viewer-activity.ts` is a leaf that holds the
+time of the last `GET /api/resources` or `POST /api/resources/actions/preview`; the snapshot service
+and the disk breakdown collector both import it, so neither imports the other. While a viewer came in
+the last 90 s (`RESOURCES_VIEWER_TTL_MS`), the service runs a full build every 3 s
+(`RESOURCES_SNAPSHOT_INTERVAL_MS`). Otherwise it runs a light tick every 30 s
+(`RESOURCES_IDLE_INTERVAL_MS`): it reads only the host vitals, records one history sample and feeds the
+host-process burst retention, with no stacks, held resources, reclaim, forecast, titles or
+`JSON.stringify`. Startup runs a light tick. A `GET` or action preview that finds the cached snapshot
+missing or older than 15 s (`RESOURCES_STALE_AFTER_MS`) awaits one full build (shared with any build in
+flight) and then answers; a failed build serves the previous snapshot. Every `GET /api/resources`
+caller counts as a viewer, including the Command Deck's container-stats poll (`useContainerStats`).
+`loadClosedIssueIds()` in `reclaim.ts` reads IssueDataService's derived-state cache first, then a 60 s
+per-issue cache, and sends the rest in one `loadIssueStatesForIssues()` batch, never one
+`getDerivedIssueState()` per issue; a full build calls it once, and the disk collector reads closed
+state through it too. A `.venv` delete re-checks its issue through `getDerivedIssueState()` just before
+`rm` and refuses unless the issue is merged or closed; its preview refuses while the disk collector's
+closed-issue answers are older than 10 minutes. `forecast.ts` reads `resource-forecast-peaks.json`
+once and keeps it in memory; `saveForecastStore()` updates the copy.
 
 **Resources agent stats (PAN-5843).** On Herdr, an agent row's root pid comes from
 `readPaneShellPid` (`pane.process_info`), not a tmux session lookup. `agents-stats.ts` caches
@@ -4036,8 +4056,11 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   captures only a session that exists; the agent output service skips a
   capture when neither the inventory nor tmux lists the agent; the
   tmux-policy inventory probe runs one `list-panes -a`.
-- **`du` slots**: each worktree owns one minute of the 15-minute cycle
-  (`nextWorktreeSlot`), so a tick measures about a fifteenth of them.
+- **`du` slots**: each worktree owns one minute of the 30-minute cycle
+  (`nextWorktreeSlot`), so a tick measures about a thirtieth of them; `du`
+  runs one at a time, and only while `/api/resources` had a viewer in the
+  last 5 minutes (PAN-6438). An idle tick reads only the filesystem totals,
+  and the first viewer after idle starts a full tick at once.
 - **Spawn callers**: the counter attributes each spawn to
   `<command> <subcommand> <caller>` from its argv and its stack
   (Effect-wrapped helpers show only `try` above the wrapper, so their

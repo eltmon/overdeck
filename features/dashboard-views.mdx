@@ -345,8 +345,13 @@ are stopped stacks to start.
 first: worktrees (with their `node_modules` and `.venv`), Docker images, volumes, build cache and
 container layers, the npm, npx, bun, pnpm, uv, pip and Playwright caches, and Overdeck's logs,
 deployments and scratch. Overdeck measures each entry in the background on its own schedule: the
-filesystem every minute, Docker every 5 minutes, each workspace every 15 minutes, caches and
+filesystem every minute, Docker every 5 minutes, each workspace every 30 minutes, caches and
 Overdeck data every 30 minutes and protected entries every hour, so a size can be up to that old.
+Overdeck measures these only while the Resources page (or another client of `/api/resources`) has
+been open in the last 5 minutes. After a longer break the sizes are from before the break until the
+first visit measures them again, which takes a few minutes. Right after a dashboard restart, before
+anyone opens the page, a CLI disk action finds nothing measured and refuses; run it again once the
+page shows the entry.
 Harness transcripts, `~/.overdeck/agents`, the restic cache and each project's `.pan/` are
 protected: they show a lock and never get a button, even when they are the largest. The buttons are
 **Prune anonymous volumes**, **Prune unused images**, **Prune build cache**, **Delete .venv** (only
