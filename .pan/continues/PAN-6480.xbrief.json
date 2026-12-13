@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6480",
   "created": "2026-12-13T01:24:11.684Z",
-  "updated": "2026-12-13T01:42:14.959Z",
+  "updated": "2026-12-13T01:53:41.527Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,9 +64,26 @@
       "doneAt": "2026-12-13T01:42:08.269Z"
     },
     "batch-door-preindex": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6480",
-      "claimedAt": "2026-12-13T01:42:14.959Z"
+      "claimedAt": "2026-12-13T01:42:14.959Z",
+      "doneAt": "2026-12-13T01:53:41.527Z"
+    },
+    "batch-door-preindex.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:53:41.527Z"
+    },
+    "batch-door-preindex.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:53:41.527Z"
+    },
+    "batch-door-preindex.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:53:41.527Z"
+    },
+    "batch-door-preindex.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:53:41.527Z"
     }
   }
 }
