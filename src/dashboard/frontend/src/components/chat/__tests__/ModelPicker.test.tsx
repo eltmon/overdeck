@@ -12,11 +12,12 @@ vi.mock('sonner', () => ({
 
 type HarnessPolicyDecisionsMap = Record<string, Record<string, { allowed: boolean; reason?: string }>>;
 
-function installFetchMock(options: { grokModels?: boolean; antigravityModels?: boolean; antigravityArgonRowOnlyPlain?: boolean; showHarnessModelPermutations?: boolean; missingCatalogMetadata?: boolean; harnessPolicyDecisions?: HarnessPolicyDecisionsMap; defaultConversationModel?: string; availableModelsGate?: Promise<void> } = {}) {
+function installFetchMock(options: { grokModels?: boolean; antigravityModels?: boolean; antigravityArgonRowOnlyPlain?: boolean; showHarnessModelPermutations?: boolean; missingCatalogMetadata?: boolean; harnessPolicyDecisions?: HarnessPolicyDecisionsMap; defaultConversationModel?: string; availableModelsGate?: Promise<void>; failAvailableModels?: boolean } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
     const url = input.toString();
     if (url === '/api/settings/available-models') {
       await options.availableModelsGate;
+      if (options.failAvailableModels) throw new Error('network error');
       return new Response(JSON.stringify({
         anthropic: [
           { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6', costPer1MTokens: 15 },
@@ -454,6 +455,17 @@ describe('chat ModelPicker keeps an Antigravity selection whose row is gone (PAN
 
     releaseAvailableModels();
     await screen.findByLabelText('not served');
+  });
+
+  it('never shows "not served" when the available-models fetch fails outright', async () => {
+    localStorage.clear();
+    installFetchMock({ antigravityArgonRowOnlyPlain: true, showHarnessModelPermutations: false, failAvailableModels: true });
+    render(<ModelPicker value="gemini-4-argon" onChange={vi.fn()} harness="antigravity" onHarnessChange={vi.fn()} followProviderDefault />);
+
+    // The harness-policy fetch is the last thing loadModels does; waiting for it means the
+    // whole try/catch body, including the modelsLoaded decision, has already run.
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy')));
+    expect(screen.queryByLabelText('not served')).not.toBeInTheDocument();
   });
 });
 

@@ -259,7 +259,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
     openai: 'codex',
   });
   const [providerHarnessesLoaded, setProviderHarnessesLoaded] = useState(false);
-  /** True once the available-models fetch has settled (success or failure): gates antigravityRowMissing so the pre-fetch FALLBACK_GROUPS state never reads as "not served" (PAN-6468 D4). */
+  /** True only once the available-models fetch actually returned a real catalog: gates antigravityRowMissing so neither the pre-fetch nor a failed-fetch FALLBACK_GROUPS state ever reads as "not served" (PAN-6468 D4). */
   const [modelsLoaded, setModelsLoaded] = useState(false);
   const [showHarnessModelPermutations, setShowHarnessModelPermutations] = useState(false);
   const [search, setSearch] = useState('');
@@ -373,6 +373,11 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
         const effectiveGroups = newGroups.length > 0 ? newGroups : FALLBACK_GROUPS;
         syncKnownModels(effectiveGroups);
         if (newGroups.length > 0) setGroups(newGroups);
+        // Only a genuinely answered available-models fetch can tell antigravityRowMissing a
+        // row is really gone. newGroups.length alone is not that signal: a favorited
+        // OpenRouter model still adds a group even when this fetch rejected, which would
+        // otherwise flag modelsLoaded from an unrelated provider's data.
+        if (availRes.status === 'fulfilled') setModelsLoaded(true);
         const resolved = loadStoredModel(getDefaultConversationModel());
         if (!liveConversationRef.current && resolved && resolved !== value && isKnownModel(resolved)) onChange(resolved, effectiveGroups.flatMap((g) => g.models).find((m) => m.id === resolved)?.effortLevels ?? []);
         const modelIds = effectiveGroups.flatMap((g) => g.models.map((m) => m.id));
@@ -381,10 +386,8 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
             .then((r) => r.json()) as { decisions?: HarnessPolicyDecisions };
           setHarnessPolicy(policy.decisions ?? {});
         }
-        setModelsLoaded(true);
       } catch {
         syncKnownModels(FALLBACK_GROUPS);
-        setModelsLoaded(true);
       }
     }
     void loadModels();
