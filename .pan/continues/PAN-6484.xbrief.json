@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6484",
   "created": "2026-12-13T06:05:12.726Z",
-  "updated": "2026-12-13T07:32:49.937Z",
+  "updated": "2026-12-13T07:39:22.731Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -234,9 +234,18 @@
       "doneAt": "2026-12-13T07:32:41.525Z"
     },
     "discover-files-job": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6484",
-      "claimedAt": "2026-12-13T07:32:49.937Z"
+      "claimedAt": "2026-12-13T07:32:49.937Z",
+      "doneAt": "2026-12-13T07:39:22.730Z"
+    },
+    "discover-files-job.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:39:22.730Z"
+    },
+    "discover-files-job.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:39:22.730Z"
     }
   }
 }
