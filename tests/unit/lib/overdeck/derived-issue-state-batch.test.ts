@@ -10,7 +10,7 @@
  * reported, and keep the injected `deps.readBranch` seam per-issue (and
  * git-free).
  */
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -84,6 +84,8 @@ import {
   choosePrForBranch,
   getDerivedIssueState,
   loadIssueStatesForProject,
+  parkedListedIn,
+  specExistsFor,
   type GhPrRow,
 } from '../../../../src/lib/overdeck/derived-issue-state.js';
 
@@ -769,5 +771,75 @@ describe('the batch door reads a deferred verification that needs you (PAN-5762)
 
     expect(states.get('PAN-7')?.attention).toBe('needs-you');
     expect(states.get('PAN-8')?.attention).toBeUndefined();
+  });
+});
+
+describe('batch door pre-indexing (PAN-6480)', () => {
+  let projectPath: string;
+
+  beforeEach(() => {
+    projectPath = mkdtempSync(join(tmpdir(), 'derived-issue-state-batch-preindex-'));
+    git.calls.length = 0;
+    git.handler = gitListings({});
+  });
+
+  afterEach(() => {
+    rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  it('derives specExists for a promoted root spec, a workspace spec, and absence, equal to specExistsFor', async () => {
+    const specsDir = join(projectPath, '.pan', 'specs');
+    mkdirSync(specsDir, { recursive: true });
+    writeFileSync(join(specsDir, '2026-12-12-PAN-7-slug.xbrief.json'), '{}\n', 'utf8');
+    writeFileSync(join(specsDir, 'pan-8.xbrief.json'), '{}\n', 'utf8');
+    const workspaceSpecsDir = join(projectPath, 'workspaces', 'feature-pan-9', '.pan', 'specs');
+    mkdirSync(workspaceSpecsDir, { recursive: true });
+    writeFileSync(join(workspaceSpecsDir, 'pan-9.xbrief.json'), '{}\n', 'utf8');
+
+    const ids = ['PAN-7', 'PAN-8', 'PAN-9', 'PAN-10'];
+    const states = await loadIssueStatesForProject(projectPath, ids, {
+      panes: [], issues: openIssues(ids), listPullRequests: async () => [], readBranch: async () => null, isDeftPipeline: async () => false,
+    });
+
+    for (const id of ids) {
+      expect(states.get(id)?.state === 'planned').toBe(specExistsFor(id, projectPath));
+    }
+    expect(states.get('PAN-7')?.state).toBe('planned');
+    expect(states.get('PAN-8')?.state).toBe('planned');
+    expect(states.get('PAN-9')?.state).toBe('planned');
+    expect(states.get('PAN-10')?.state).toBe('backlog');
+  });
+
+  it('derives parked only for the issue named in parked.md, equal to parkedListedIn', async () => {
+    mkdirSync(join(projectPath, '.pan'), { recursive: true });
+    writeFileSync(join(projectPath, '.pan', 'parked.md'), '- PAN-11: waiting on an answer\n', 'utf8');
+
+    const ids = ['PAN-11', 'PAN-12'];
+    const states = await loadIssueStatesForProject(projectPath, ids, {
+      panes: [], issues: openIssues(ids), listPullRequests: async () => [], readBranch: async () => null, isDeftPipeline: async () => false,
+    });
+
+    for (const id of ids) {
+      expect(states.get(id)?.state === 'parked').toBe(parkedListedIn(id, projectPath));
+    }
+    expect(states.get('PAN-11')?.state).toBe('parked');
+    expect(states.get('PAN-12')?.state).not.toBe('parked');
+  });
+
+  it('derives each state from exactly its own issue panes, for 100 panes across 50 of 500 issues', async () => {
+    const livePane = (issueId: string, index: number) => ({
+      id: `${issueId}:p${index}`, issue: issueId, role: 'work' as const, harness: 'claude-code',
+      model: 'opus', state: 'working' as const, stateSince: 0, terminalId: `${issueId}:p${index}`,
+    });
+    const liveIds = Array.from({ length: 50 }, (_, index) => `PAN-${index + 1}`);
+    const panes = liveIds.flatMap((issueId) => [livePane(issueId, 0), livePane(issueId, 1)]);
+    const ids = Array.from({ length: 500 }, (_, index) => `PAN-${index + 1}`);
+
+    const states = await loadIssueStatesForProject(projectPath, ids, {
+      panes, issues: openIssues(ids), listPullRequests: async () => [], readBranch: async () => null, isDeftPipeline: async () => false,
+    });
+
+    for (const issueId of liveIds) expect(states.get(issueId)?.state).toBe('working');
+    for (const issueId of ids.slice(50)) expect(states.get(issueId)?.state).not.toBe('working');
   });
 });
