@@ -722,8 +722,9 @@ so the inventory is unreadable (`null`), never empty. `liveAgentInventory()` sha
 concurrent callers and keeps a readable result for 2.5 s (`OVERDECK_INVENTORY_CACHE_MS`; `0` turns
 it off). An unreadable result is never kept. The cache lives in the import-free
 `src/lib/terminal-backends/inventory-cache.ts`: `createSession`, `killSession`,
-`launchAgentPane` and the backend `close` path invalidate it, which also discards a read already in
-flight. The cache is per process, so a spawn in another process shows within 2.5 s.
+`launchAgentPane`, the backend `close` path, and `TmuxBackend.startAgent` and `TmuxBackend.close`
+themselves (PAN-6482, for direct backend callers) invalidate it, which also discards a read already
+in flight. The cache is per process, so a spawn in another process shows within 2.5 s.
 - **Displays and read-only feeds fall back to the `running` rows** (`isListedOrRunning`): the
   Cloister agent-health lists, the memory transcript sources and the boot telemetry count. The
   all-output feed discovers nothing and still captures explicit subscriptions; it reads panes

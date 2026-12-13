@@ -2432,8 +2432,9 @@ Auto-resume is intentionally suppressible:
   that falls back logs `[system-health] <phase> phase did not finish within
   10000ms; reporting it as unknown`, and an abandoned specialist read logs
   `[system-health] specialist lifecycle read did not finish within 60000ms; …`.
-  The leaf reads themselves (tmux, `ps`, inotify) get their own timeouts in
-  [#6476](https://github.com/eltmon/overdeck/issues/6476).
+  The tmux and `ps` leaf reads get their own timeouts in
+  [#6476](https://github.com/eltmon/overdeck/issues/6476); the inotify scan
+  is bounded at 5 s and single-flight since PAN-6482.
 - **Stack-unhealthy deferral (PAN-4399):** a 422 answer that carries a
   `stackHealth` verdict is deferred exactly like a guardrail refusal, with
   `reason: 'stack-unhealthy'` on the `handoff.deferred`/`.retried` journal
@@ -2722,7 +2723,9 @@ One piece of stored pipeline state came back, and it is not a status.
   `appendPipelineEntry` also drops its own path. Every read returns a fresh
   array. `lastPipelineEntry` answers a large (over 16 KB) uncached journal
   from its last 8 KB when the match is there, and otherwise reads the whole
-  file.
+  file. A missing journal (`ENOENT`) reads as `[]`; any other `stat` error
+  (`EACCES`, `EIO`, `ENOTDIR`) reads as `null`, so fail-closed callers refuse
+  to act (PAN-6482).
 
 **Entry types and who writes them**
 

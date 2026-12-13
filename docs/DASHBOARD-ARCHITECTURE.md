@@ -4035,6 +4035,16 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   generation counter drops the abandoned read's late result. A collection
   still running after 5 s logs `[system-health] collection still running
   after 5000ms: …` with each phase's duration or `pending`.
+- **Inotify scan off the shared pool (PAN-6482).** `sampleInotify()`
+  (`src/lib/system-health/inotify.ts`) walks `/proc/<pid>/fd` synchronously in
+  a `worker_threads` worker, so it takes no libuv threadpool slot and no
+  main-thread time. The async walk it replaced queued tens of thousands of
+  readlinks on the 4-thread pool and took up to 270 s. The worker gives up at
+  5 s and the host terminates it at 6 s; either way the scan reports `null`,
+  never a partial count. The Linux collector (`linux.ts`) dates its 60 s
+  inotify cache from when a scan finishes, keeps one scan in flight, waits at
+  most 5 s (`INOTIFY_WAIT_MS`) for a scan it started and not at all for one
+  already running, and reads the cheap `/proc` files at the same time.
 - **Bounded health phases (PAN-6177).** `boundCollectionPhase`
   (`services/system-health-phases.ts`) settles a phase that has not finished
   in 10 s with a fallback: every host signal unavailable (host sampling is
@@ -4046,8 +4056,9 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   sample, and publishes transitions without blocking the next collection.
   Signals the newest collection could not measure are `null` in the
   compatibility admission at once, whatever the hysteresis state, so the
-  spawn guardrail refuses with 503. Timeouts on the leaf reads (tmux, `ps`,
-  inotify) are [#6476](https://github.com/eltmon/overdeck/issues/6476).
+  spawn guardrail refuses with 503. Timeouts on the tmux and `ps` leaf reads
+  are [#6476](https://github.com/eltmon/overdeck/issues/6476); the inotify
+  scan's bound is PAN-6482 (above).
 - **Metrics stuck set is single-flight.** `getStuckIssueIdsCached`
   (`routes/metrics.ts`) shares one in-flight computation across concurrent
   requests and dates its 5 s cache from when the reads settle.
