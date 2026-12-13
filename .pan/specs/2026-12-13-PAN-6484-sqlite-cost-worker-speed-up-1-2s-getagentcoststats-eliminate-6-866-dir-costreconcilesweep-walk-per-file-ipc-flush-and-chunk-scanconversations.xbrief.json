@@ -4,17 +4,17 @@
     "created": "2026-12-13T05:45:02Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6484: SQLite & cost worker: speed up 1-2s getAgentCostStats, eliminate 6,866-dir costReconcileSweep walk & per-file IPC flush, and chunk scanConversations",
-    "updated": "2026-12-13T06:04:31.151Z"
+    "updated": "2026-12-13T06:04:50.784Z"
   },
   "plan": {
     "id": "pan-6484",
     "title": "SQLite & cost worker: speed up 1-2s getAgentCostStats, eliminate 6,866-dir costReconcileSweep walk & per-file IPC flush, and chunk scanConversations",
-    "status": "proposed",
+    "status": "running",
     "uid": "8732ea7c-74f2-4d53-8519-0acc7f2ea42e",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-13T05:45:02Z",
-    "updated": "2026-12-13T06:04:31.151Z",
+    "updated": "2026-12-13T06:04:50.784Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6484",
@@ -1152,5 +1152,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
