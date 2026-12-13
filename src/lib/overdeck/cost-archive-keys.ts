@@ -17,7 +17,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { closeSync, mkdirSync, openSync, readSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, mkdirSync, openSync, readSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { scanJsonlLinesSync } from '../costs/jsonl-line-scan.js';
@@ -250,4 +250,31 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
       db.close();
     },
   };
+}
+
+/**
+ * Dedup `events` (already normalized with toCostArchiveEvent) against the archive
+ * and append the new ones in one appendFileSync. Keys enter the index only after
+ * the write succeeds. CostArchiveLive's appendMany (PAN-6461 moved it here).
+ */
+export function appendCostArchiveEvents(
+  index: CostArchiveKeyIndex,
+  archivePath: string,
+  events: ReadonlyArray<Record<string, unknown>>,
+): void {
+  index.sync(archivePath);
+  const lines: string[] = [];
+  const keys: string[] = [];
+  const batchKeys = new Set<string>();
+  for (const event of events) {
+    const key = archiveKey(event);
+    if (key && (batchKeys.has(key) || index.has(key))) continue;
+    if (key) { batchKeys.add(key); keys.push(key); }
+    lines.push(JSON.stringify(event));
+  }
+  if (lines.length === 0) return;
+  mkdirSync(dirname(archivePath), { recursive: true });
+  // appendFileSync creates a missing file; keys enter the index only after the write succeeds.
+  appendFileSync(archivePath, `${lines.join('\n')}\n`, 'utf8');
+  index.recordAppended(archivePath, keys);
 }
