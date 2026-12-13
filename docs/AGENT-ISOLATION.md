@@ -181,6 +181,28 @@ per request — a stdio server serves one caller for its whole life.
   harness capability (`os-sandbox`, `write-sandbox`, `harness-default`, `none`). On Linux with Claude Code it also
   warns per registered project whose origin no sandboxed credential helper can push to
   (`judgePushCredential`, `agent-isolation/push-credential.ts`).
+- **Sandbox mount points (PAN-6162).** For a write-denied path that does not exist, bubblewrap makes a 0-byte
+  0444 mount-point file on the host for as long as a sandboxed command runs (Linux only). `pan done` and `pan
+  sync-main` are forwarded verbs: they run git on the host while that sandbox command is still open, so git
+  would report the placeholders as untracked and `git add -A` would commit them. `CLAUDE_SANDBOX_MANDATORY_DENY_NAMES`
+  (`agent-isolation/mount-point-exclude.ts`, verified on Claude Code 2.1.346) lists the 11 root names Claude
+  Code always denies (`.bashrc`, `.gitconfig`, `.vscode`, …) whatever Overdeck's own policy denies.
+  `finishIsolatedLaunch` calls `ensureSandboxMountPointExclude` for every Claude Code launch: it computes, with
+  `sandboxMountPointPatterns`, the first missing path component of each mandatory name and each `denyWrite`
+  entry, and writes those as the worktree's (or, with no linked worktree, `info/exclude`'s) `isolation` exclude
+  block — only for paths missing at launch. There is no exit hook, so `clearSandboxMountPointExclude` removes
+  the block instead at the next launch in that workspace that is not an isolated Claude Code launch, unless a
+  live isolation root (`roots.ts`) still runs there; it runs from `prepareAgentIsolation` and
+  `prepareAgentLaunchAccess` when the launch is not isolated, and from `finishIsolatedLaunch`'s non-Claude-Code
+  branch. The shape filter `sandboxMountPointPaths` (`agent-isolation/mount-point-shape.ts`) backs this up for
+  `pan done`'s uncommitted-changes check and the `pan sync-main` pre-sync commit: it matches an untracked path
+  only when its first segment starts with `.`, it is a 0-byte regular file with no write bit, and the
+  repository has an `isolation` block — by shape, not by name, so a newer Claude Code deny name is still caught.
+  There are no negated (`!`) patterns: a block only ever hides paths Overdeck itself computed as missing.
+  Residuals: between the last isolated agent's exit and the next launch in that workspace, the block still
+  hides paths that were missing at the isolated launch, so manual work there in that window sees them
+  `git add`-ignored (H-2; ends when the workspace is deleted after merge); an isolated agent that deliberately
+  creates an empty, read-only dotfile would also be hidden and left unstaged (H-6).
 
 ## Adding a forwarded verb
 
@@ -224,6 +246,7 @@ per request — a stdio server serves one caller for its whole life.
 | P31 | the rendered policy in a linked worktree of this repo | commit, fetch, merge, `git push --dry-run` with the repo's real helper chain, `git branch`, `git log --all` and `git worktree list` work; `mv`, `rm` and `ln -sf` over the own `config.worktree`, `commondir` and `gitdir` fail; every top-level entry present at launch is read-only |
 | P32 | `CLAUDE_ENV_FILE` set by the launcher | Bash commands see its exports; a hook does not |
 | P33 | the `tsx` CLI with Unix sockets denied | fails (`listen EPERM` on its IPC pipe); `node --import tsx` works, and the CLI transport reaches `/api/health` through the proxy |
+| P34 | missing mandatory-deny paths under the cwd (Claude Code 2.1.346) | bubblewrap makes a 0-byte `0444` file on the host for each while the command runs; with Overdeck's `.claude` deny only the 11 root names appear; Claude Code deletes them afterwards |
 
 P25–P33 ran on Claude Code 2.1.336 with a scratch `socat` on `PATH`.
 

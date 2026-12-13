@@ -7,7 +7,8 @@
  * `checkIsolatedLaunch` runs every step that can refuse the launch before `finishIsolatedLaunch`
  * mints anything; `prepareAgentLaunchAccess` runs the check before the MCP token too. A Claude
  * Code launch gets a PATH without agent-writable entries and with the sandbox binaries first
- * (`prerequisites.ts`).
+ * (`prerequisites.ts`). PAN-6162: a Claude Code launch also hides bubblewrap's mount-point
+ * placeholders from git (`mount-point-exclude.ts`).
  */
 import { join } from 'node:path';
 
@@ -23,6 +24,7 @@ import type { LaunchIsolation } from './launcher-lines.js';
 import { workspaceEnvForLaunch } from '../workspace-env.js';
 import { agentCacheEnv } from './cache-env.js';
 import { assertSharedGitDirsSafe } from './commondir-check.js';
+import { clearSandboxMountPointExclude, ensureSandboxMountPointExclude } from './mount-point-exclude.js';
 import { agentApiSocketPath, agentCacheDir, isolationOwnerDir, isolationRootsDir, OVERDECK_AGENT_TOKEN_FILE, OVERDECK_DASHBOARD_SOCKET, OVERDECK_ISOLATED } from './paths.js';
 import { buildIsolationPolicy, type IsolationPolicy } from './policy.js';
 import { resolveIsolationPolicyInput } from './policy-input.js';
@@ -54,6 +56,8 @@ export interface CheckedIsolatedLaunch {
   policy: IsolationPolicy;
   pathPrepend: string[];
   pathFilterRoots: string[];
+  /** PAN-6162: carried through to `ensureSandboxMountPointExclude`, so an injected test platform governs it too. */
+  platform: NodeJS.Platform;
 }
 
 /**
@@ -69,23 +73,24 @@ export async function checkIsolatedLaunch(
 
   const isClaudeCode = getHarnessBehavior(owner.harness).launchCommandKind === 'claude-code';
   const id = owner.agentKind === 'agent' ? normalizeAgentId(owner.agentId) : owner.agentId;
+  const platform = deps.platform ?? process.platform;
   // A commondir that is not Overdeck's placeholder fails closed, before any token is minted.
   await assertSharedGitDirsSafe(owner.cwd);
   const input = await resolveIsolationPolicyInput({ kind: owner.agentKind, id }, owner.cwd, deps.config);
   const policy = buildIsolationPolicy(input);
-  if (!isClaudeCode) return { owner, id, isClaudeCode, policy, pathPrepend: [], pathFilterRoots: [] };
+  if (!isClaudeCode) return { owner, id, isClaudeCode, policy, pathPrepend: [], pathFilterRoots: [], platform };
 
   // The sandbox binaries, and the directories that put them first on PATH, come only from where
   // the agent cannot write; any failure here refuses the launch before a token exists.
   const binaries = await sandboxFinder()({ install: true, writableRoots: policy.allowWrite }, deps);
   if (binaries.missing.length > 0) throw new Error(claudeSandboxUnavailableMessage(binaries));
   const pathPrepend = await sandboxPathEntries(binaries, join(isolationOwnerDir(owner.agentKind, id), 'sandbox-bin'), policy.allowWrite);
-  return { owner, id, isClaudeCode, policy, pathPrepend, pathFilterRoots: await realWritableRoots(policy.allowWrite) };
+  return { owner, id, isClaudeCode, policy, pathPrepend, pathFilterRoots: await realWritableRoots(policy.allowWrite), platform };
 }
 
 /** Mint the isolation token and write the settings for a launch `checkIsolatedLaunch` accepted. */
 export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Promise<{ isolation: LaunchIsolation }> {
-  const { owner, id, isClaudeCode, policy, pathPrepend, pathFilterRoots } = checked;
+  const { owner, id, isClaudeCode, policy, pathPrepend, pathFilterRoots, platform } = checked;
   const { tokenFile } = await ensureIsolationToken({ agentId: id, agentKind: owner.agentKind, role: owner.role });
 
   // The private cache variables reach only sandboxed Bash (CLAUDE_ENV_FILE): an MCP server or hook
@@ -97,6 +102,17 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
       ...agentCacheEnv(agentCacheDir(owner.agentKind, id)),
     })
     : undefined;
+
+  // PAN-6162: hide the sandbox's mount-point files from git (forwarded pan done / sync-main run git
+  // on the host while a sandbox command is open). Hygiene only: a failure warns and the launch continues.
+  if (isClaudeCode) {
+    const excluded = await ensureSandboxMountPointExclude(owner.cwd, policy.denyWrite, platform);
+    if (excluded.warning) console.warn(`[agent-isolation] sandbox mount points not hidden from git for ${id}: ${excluded.warning}`);
+  } else {
+    const cleared = await clearSandboxMountPointExclude(owner.cwd);
+    if (cleared.warning) console.warn(`[agent-isolation] sandbox mount-point exclude not cleared for ${id}: ${cleared.warning}`);
+  }
+
   const settingsFile = written?.settingsFile;
 
   return {
@@ -125,5 +141,12 @@ export async function prepareAgentIsolation(
   deps: AgentIsolationDeps = {},
 ): Promise<{ isolation?: LaunchIsolation }> {
   const checked = await checkIsolatedLaunch(owner, deps);
-  return checked ? finishIsolatedLaunch(checked) : {};
+  if (!checked) {
+    // PAN-6162 D-8: no exit hook exists, so the isolation block is removed at the next
+    // non-isolated launch in this workspace instead, unless an isolated agent still runs there.
+    const cleared = await clearSandboxMountPointExclude(owner.cwd);
+    if (cleared.warning) console.warn(`[agent-isolation] sandbox mount-point exclude not cleared for ${owner.agentId}: ${cleared.warning}`);
+    return {};
+  }
+  return finishIsolatedLaunch(checked);
 }

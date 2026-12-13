@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +23,7 @@ vi.mock('../../project-repos.js', async () => {
 });
 
 import { syncMainIntoWorkspace } from '../merge-agent.js';
+import { setExcludeBlock } from '../../git/worktree-exclude.js';
 import { closeOverdeckDatabase } from '../../overdeck/infra.js';
 import { _resetLegacyReviewImportForTests } from '../review-records-legacy-import.js';
 import { appendReviewRunRecord, markLegacyReviewImportDone } from '../review-run-records.js';
@@ -178,6 +179,22 @@ describe('syncMainIntoWorkspace polyrepo support', () => {
     expect(result.repos).toEqual([
       expect.objectContaining({ repoKey: 'overdeck', success: true, commitCount: 1, changedFiles: ['value.txt'] }),
     ]);
+  });
+
+  it('merges while a sandbox mount-point placeholder stays untracked (PAN-6162)', async () => {
+    const repo = createTestRepo(root, 'overdeck');
+    advanceMain(repo, 'upstream');
+    await setExcludeBlock(repo.workspace, 'isolation', []);
+    writeFileSync(join(repo.workspace, '.newname'), '');
+    chmodSync(join(repo.workspace, '.newname'), 0o444);
+    repoRootsMock.mockReturnValue([
+      { repoKey: 'overdeck', dir: repo.workspace, sourceBranch: 'feature/pan-6162', targetBranch: 'main', isPolyrepo: false },
+    ]);
+
+    const result = await syncMainIntoWorkspace(repo.workspace, 'PAN-6162');
+
+    expect(result).toMatchObject({ success: true, commitCount: 1, changedFiles: ['value.txt'] });
+    expect(git(repo.workspace, 'status', '--porcelain')).toBe('?? .newname');
   });
 
   it('merge-syncs main into a strike branch without rebasing or changing branches', async () => {
