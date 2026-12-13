@@ -1,11 +1,10 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-13T00:58:40Z · model: claude-opus-5-5 · open: 808_
+_Last sequenced: 2026-12-13T01:51:16Z · model: claude-opus-5-5 · open: 806_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6468 | M | medium | ok |  |  | Antigravity sign-in: picker lists models agy won't serve; a keyring-timeout marker makes agy look signed out and auto falls back silently. |
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -18,7 +17,6 @@ _Last sequenced: 2026-12-13T00:58:40Z · model: claude-opus-5-5 · open: 808_
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
-| 10 | PAN-6479 | M | critical | ok |  |  | 101 live Codex convs thrash a 100-entry FIFO activity cache and 8-file reader cap, cold-reading 2.78 GB every 2s: 83% CPU, 1.7 GB RSS. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
@@ -816,10 +814,6 @@ _Last sequenced: 2026-12-13T00:58:40Z · model: claude-opus-5-5 · open: 808_
 
 ## Rationale detail
 
-### PAN-6468 (rank 1)
-
-New in-pipeline follow-up to merged PAN-6434 with a live workspace and no prior rank, so it is pinned at rank 1; two harness-auth fixes with a known reproduction.
-
 ### PAN-6469 (rank 1)
 
 New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; a contained MCP tool and route fix with reproduction and acceptance tests.
@@ -867,10 +861,6 @@ New substrate issue: the restore poll treats planning panes as stack users, so i
 ### PAN-5987 (rank 10)
 
 New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.
-
-### PAN-6479 (rank 10)
-
-New measured substrate bug: list enrichment re-parses up to 64 MB per Codex transcript on the main thread every 2 s, so the pipeline host runs at 64-83% CPU and even /api/health stalls. Ranked with the critical pipeline blockers because a saturated dashboard slows every agent, gate and merge.
 
 ### PAN-5926 (rank 11)
 
@@ -1136,6 +1126,14 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 
 New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
+### PAN-5971 (rank 19)
+
+New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
+
+### PAN-5972 (rank 19)
+
+PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1143,24 +1141,11 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-13T00:58:40Z",
+  "generatedAt": "2026-12-13T01:51:16Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 808,
+  "openCount": 806,
   "nodes": [
-    {
-      "issue": "PAN-6468",
-      "rank": 1,
-      "size": "M",
-      "importance": "medium",
-      "score": 55,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Antigravity sign-in: picker lists models agy won't serve; a keyring-timeout marker makes agy look signed out and auto falls back silently.",
-      "rationale": "New in-pipeline follow-up to merged PAN-6434 with a live workspace and no prior rank, so it is pinned at rank 1; two harness-auth fixes with a known reproduction.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-6469",
       "rank": 1,
@@ -1314,19 +1299,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals.",
       "rationale": "New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6479",
-      "rank": 10,
-      "size": "M",
-      "importance": "critical",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "101 live Codex convs thrash a 100-entry FIFO activity cache and 8-file reader cap, cold-reading 2.78 GB every 2s: 83% CPU, 1.7 GB RSS.",
-      "rationale": "New measured substrate bug: list enrichment re-parses up to 64 MB per Codex transcript on the main thread every 2 s, so the pipeline host runs at 64-83% CPU and even /api/health stalls. Ranked with the critical pipeline blockers because a saturated dashboard slows every agent, gate and merge.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12697,20 +12669,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-6479",
-      "to": "PAN-6481",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6479",
-      "to": "PAN-6485",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
     },
     {
       "from": "PAN-6480",
