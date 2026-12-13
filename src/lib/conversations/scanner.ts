@@ -54,6 +54,8 @@ export interface ScanOptions {
   onProgress?: (progress: ScanProgress) => void | Promise<void>;
   /** Injected parser for integration tests */
   parseJsonl?: typeof parseSessionJsonl;
+  /** PAN-6484: scan exactly these files (already filtered by mode); discovery is skipped. */
+  prediscoveredFiles?: DiscoveredFile[];
 }
 
 export interface ScanProgress {
@@ -83,6 +85,18 @@ export interface ScanResult {
  * UI listeners already show at most one report per 500 ms.
  */
 const PROGRESS_INTERVAL_MS = 500;
+
+/** PAN-6484: discovery plus mode filtering, run as its own DB-worker job by the chunked scan. */
+export async function discoverScanFiles(
+  opts: Pick<ScanOptions, 'mode' | 'dirs' | 'watchDirs'>,
+): Promise<{ files: DiscoveredFile[]; warnings: string[] }> {
+  const warnings: string[] = [];
+  const discoveryEncodings = targetEncodingsForMode(opts);
+  const allFiles = discoveryEncodings?.length === 0
+    ? []
+    : await discoverJsonlFiles(warnings, discoveryEncodings ?? undefined);
+  return { files: filterByMode(allFiles, opts), warnings };
+}
 
 export async function scan(opts: ScanOptions): Promise<ScanResult> {
   const startTs = Date.now();
@@ -116,14 +130,15 @@ export async function scan(opts: ScanOptions): Promise<ScanResult> {
     return { workspacePath: null as string | null, workspaceHash: null as string | null, warning: null as string | null };
   };
 
-  // 1. Discover JSONL candidates
-  const discoveryEncodings = targetEncodingsForMode(opts);
-  const allFiles = discoveryEncodings?.length === 0
-    ? []
-    : await discoverJsonlFiles(result.warnings!, discoveryEncodings ?? undefined);
-
-  // 2. Filter by mode
-  const filteredFiles = filterByMode(allFiles, opts);
+  // 1-2. Discover JSONL candidates and filter by mode, unless the caller already did.
+  let filteredFiles: DiscoveredFile[];
+  if (opts.prediscoveredFiles) {
+    filteredFiles = opts.prediscoveredFiles;
+  } else {
+    const discovered = await discoverScanFiles(opts);
+    result.warnings!.push(...discovered.warnings);
+    filteredFiles = discovered.files;
+  }
   // PAN-6442: one chunked preload instead of one SELECT per file.
   const existingByPath = getDiscoveredSessionsByJsonlPaths(filteredFiles.map((f) => f.jsonlPath));
 
@@ -395,7 +410,7 @@ export function validateEstimatedCost(
 
 function filterByMode(
   files: DiscoveredFile[],
-  opts: ScanOptions,
+  opts: Pick<ScanOptions, 'mode' | 'dirs' | 'watchDirs'>,
 ): DiscoveredFile[] {
   const targetEncodings = targetEncodingsForMode(opts);
   if (!targetEncodings) return files;
@@ -403,7 +418,7 @@ function filterByMode(
   return files.filter(({ projectDir }) => projectDirMatchesAnyTarget(projectDir, targetEncodings));
 }
 
-function targetEncodingsForMode(opts: ScanOptions): string[] | null {
+function targetEncodingsForMode(opts: Pick<ScanOptions, 'mode' | 'dirs' | 'watchDirs'>): string[] | null {
   if (opts.mode === 'system') return null;
   const rawDirs = opts.mode === 'targeted' ? (opts.dirs ?? []) : (opts.watchDirs ?? []);
   return rawDirs.map(normalizeDir).map(encodeClaudeProjectDir);
