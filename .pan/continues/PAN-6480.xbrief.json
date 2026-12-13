@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6480",
   "created": "2026-12-13T01:24:11.684Z",
-  "updated": "2026-12-13T02:47:29.961Z",
+  "updated": "2026-12-13T02:47:37.271Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -206,6 +206,11 @@
     "remote-state-async.ac2": {
       "status": "completed",
       "doneAt": "2026-12-13T02:47:29.961Z"
+    },
+    "agents-listing-scale-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6480",
+      "claimedAt": "2026-12-13T02:47:37.271Z"
     }
   }
 }
