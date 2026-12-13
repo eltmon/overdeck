@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6485",
   "created": "2026-12-13T04:38:48.094Z",
-  "updated": "2026-12-13T04:56:14.395Z",
+  "updated": "2026-12-13T04:59:34.657Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -143,6 +143,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6485",
       "claimedAt": "2026-12-13T04:56:14.395Z"
+    },
+    "agents-menu-passive-conversations-read": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6485",
+      "claimedAt": "2026-12-13T04:59:34.657Z"
     }
   }
 }
