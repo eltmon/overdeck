@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConversationList, updateConversationTitle } from '../ConversationList';
 import { __resetTriageUndoStackForTests } from '../useConversationMutations';
 import { DialogProvider } from '../../DialogProvider';
+import { useDashboardStore } from '../../../lib/store';
 
 // PAN-4650: the hidden-machines footer reads the machine list; keep it off the fetch these tests count.
 vi.mock('../../Settings/anywhere/machinesApi', () => ({
@@ -63,6 +64,8 @@ vi.mock('../styles/command-deck.module.css', () => ({
     featureCost: 'featureCost',
     convProjectGroupHeader: 'convProjectGroupHeader',
     convProjectGroupOpen: 'convProjectGroupOpen',
+    convTreeDepth1: 'convTreeDepth1',
+    convTreeDepth2: 'convTreeDepth2',
   },
 }));
 
@@ -628,6 +631,22 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
     expect(JSON.parse(localStorage.getItem('commandDeck.groups.collapsed') ?? '[]')).toEqual(['orchestrator']);
   });
 
+  it('virtualizes an expanded 100-lane group into flat rows', () => {
+    const lanes = Array.from({ length: 100 }, (_, index) => lane(11 + index));
+    renderRows([parent, ...lanes, lane(200, { parentConversationId: 11 })]);
+
+    fireEvent.click(screen.getByRole('button', { name: /^▸ \d+ lanes/ }));
+
+    const toggle = screen.getByRole('button', { name: /^▾ / });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const mounted = document.querySelectorAll('[data-component="conversation-list-rows"] [data-index]').length;
+    expect(mounted).toBeGreaterThan(10);
+    expect(mounted).toBeLessThan(50);
+    const nested = document.querySelector('[data-component="conversation-list-rows"] .convTreeDepth1');
+    expect(nested).not.toBeNull();
+    expect(nested).toHaveAttribute('data-section');
+  });
+
   it('collapses a group with a working successor by default', () => {
     const successor = { ...mockConversation, id: 20, name: 'successor', tmuxSession: 'conv-successor', title: 'Successor', parentConversationId: 10, sessionAlive: true, status: 'active', isWorking: true };
     renderRows([parent, successor]);
@@ -1105,6 +1124,58 @@ describe('ConversationList grouped by project (PAN-5343 H-D3)', () => {
 });
 
 // ─── Virtualized rows (PAN-6446) ──────────────────────────────────────────────
+
+describe('conversation.created invalidation debounce (PAN-6485)', () => {
+  function conversationInvalidations(spy: ReturnType<typeof vi.spyOn>): number {
+    return spy.mock.calls.filter(([filters]) =>
+      JSON.stringify((filters as { queryKey?: unknown } | undefined)?.queryKey) === JSON.stringify(['conversations'])).length;
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('[]', { status: 200 })));
+    useDashboardStore.setState({ conversationsListRevision: 0 } as never);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    useDashboardStore.setState({ conversationsListRevision: 0 } as never);
+  });
+
+  it('coalesces a burst of conversationsListRevision bumps into one invalidation after 750 ms', async () => {
+    const client = renderList();
+    const spy = vi.spyOn(client, 'invalidateQueries');
+
+    for (let n = 1; n <= 5; n += 1) {
+      act(() => { useDashboardStore.setState({ conversationsListRevision: n } as never); });
+      if (n < 5) await vi.advanceTimersByTimeAsync(100);
+    }
+
+    await vi.advanceTimersByTimeAsync(749);
+    expect(conversationInvalidations(spy)).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(conversationInvalidations(spy)).toBe(1);
+  });
+
+  it('clears the pending invalidation on unmount', async () => {
+    const client = makeClient();
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    const { unmount } = render(
+      <QueryClientProvider client={client}>
+        <ConversationList selectedConversation={null} onSelectConversation={() => {}} />
+      </QueryClientProvider>,
+    );
+
+    act(() => { useDashboardStore.setState({ conversationsListRevision: 1 } as never); });
+    unmount();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(conversationInvalidations(spy)).toBe(0);
+  });
+});
 
 describe('ConversationList virtualized rows (PAN-6446)', () => {
   function manyConversations(count: number, extra: Partial<typeof mockConversation> & { settledAt?: string } = {}) {

@@ -3,7 +3,7 @@
  * changed re-renders only B's row.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConversationList, type Conversation } from '../ConversationList';
 
@@ -78,5 +78,35 @@ describe('ConversationList poll isolation', () => {
     await vi.waitFor(() => expect(rowRenders.get('B')).toBeGreaterThan(before.B ?? 0));
     expect(rowRenders.get('A')).toBe(before.A);
     expect(rowRenders.get('C')).toBe(before.C);
+  });
+
+  it('re-renders only the changed lane row when a poll changes one lane', async () => {
+    const parent = conversation(1, 'P');
+    const lanes = [2, 3, 4].map((id, index) => ({
+      ...conversation(id, `L${index + 1}`),
+      parentConversationId: 1,
+      laneKey: `k${index + 1}`,
+    }) as Conversation);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(['conversations'], [parent, ...lanes]);
+    client.setQueryData(['registered-projects'], []);
+    render(
+      <QueryClientProvider client={client}>
+        <ConversationList selectedConversation={null} onSelectConversation={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '▸ 3 lanes' }));
+    await screen.findByText('Conversation L3');
+    rowRenders.clear();
+
+    await act(async () => {
+      client.setQueryData<Conversation[]>(['conversations'], (prev) =>
+        prev?.map((c) => (c.name === 'L2' ? { ...c, title: 'Conversation L2 renamed' } : c)));
+    });
+
+    await vi.waitFor(() => expect(rowRenders.get('L2')).toBe(1));
+    expect(rowRenders.get('L1')).toBeUndefined();
+    expect(rowRenders.get('L3')).toBeUndefined();
+    expect(rowRenders.get('P')).toBeUndefined();
   });
 });

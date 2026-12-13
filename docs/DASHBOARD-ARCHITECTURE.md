@@ -4163,18 +4163,31 @@ Pipeline row scanned the whole store, and long lists mounted every row. PRD:
   `getListElement`, so offsets are measured from the list's own top.
   Virtualized today: the Kanban all, backlog and canceled lists, flat Kanban
   columns over 25 cards, the Pipeline, the ActivityPanel streams and the
-  ConversationList.
+  ConversationList. Since PAN-6485 an expanded group's nested child and lane
+  rows are separate virtual rows (`appendNodeRows`), each rendered through the
+  memoized `ConversationListItem`, so expanding a 100-lane parent mounts only
+  the visible lanes and a poll re-renders only the lanes that changed.
 - **Narrow subscriptions.** `ActivityPanel` polls only the active stream's
   REST queries. `AgentsMenu` subscribes to nothing but `useAgentsWorking`
   while closed. `useSharedTick` keeps one timer per interval, so a 30 s
   subscriber no longer slows 5 s clocks. A God View `AgentCard` selects its
   own agent's status and permission flag, and its uptime uses the shared
-  1 s tick.
+  1 s tick. `Breadcrumb` and `AgentsMenuPopover` read `['conversations']`
+  passively (`staleTime: CONVERSATIONS_SHARED_STALE_MS`, 10 s, no
+  `refetchInterval`); `useAgentsWorking` and `ConversationList` own the
+  polling. `ConversationList` debounces the `conversation.created`
+  invalidation by 750 ms (PAN-6485).
 - **Snapshot cache off the connect path.** `lib/snapshotCache.ts` caches a
   stripped copy (issue descriptions over 512 characters truncated and marked
   `descriptionTruncated`, `recentActivity` omitted), and the store writes it
   through `scheduleSnapshotCacheSave`, which coalesces writes into one
-  `requestIdleCallback` (50 ms timer fallback).
+  `requestIdleCallback` (50 ms timer fallback). The server sends the same
+  512-character prefix: `GET /api/issues` and the read model's `cleanIssues`
+  (snapshot and `issues.delta`) project rows through
+  `services/issue-list-projection.ts`; `GET /api/issues/:id` and
+  `GET /api/issues?includeDescriptions=1` (SearchModal Deep search) return
+  full text, and `useIssueRecord` refetches the full row when the listed
+  row's `updatedAt` is newer (PAN-6485).
 
 ## Main-thread load, part 3 (PAN-6174)
 

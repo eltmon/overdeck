@@ -1,0 +1,739 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-13T04:32:08Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6485: Dashboard UI & payload perf: trim 4.1 MB descriptions from GET /api/issues list and virtualize expanded nested lanes in ConversationList",
+    "updated": "2026-12-13T04:38:32.984Z"
+  },
+  "plan": {
+    "id": "pan-6485",
+    "title": "Dashboard UI & payload perf: trim 4.1 MB descriptions from GET /api/issues list and virtualize expanded nested lanes in ConversationList",
+    "status": "running",
+    "uid": "62756e06-28cd-4996-b829-ef039d04f6eb",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-13T04:32:08Z",
+    "updated": "2026-12-13T04:38:32.984Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6485",
+        "label": "PAN-6485",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6485/.pan/drafts/pan-6485.md",
+        "label": "PRD draft (.pan/drafts/pan-6485.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "performance",
+      "frontend",
+      "server",
+      "virtualization",
+      "react-query"
+    ],
+    "narratives": {
+      "Problem": "Default GET /api/issues returns 5.87 MB for about 1,790 issues, 4.21 MB of it full markdown descriptions, and the read model sends the same full descriptions in every WebSocket snapshot and issues.delta, although the UI already hydrates full text on demand (PAN-6446). In ConversationList, expanding a parent with ~100 gauntlet lanes renders every lane inside one non-virtualized list item, so the DOM grows with the lane count and every 1-10 s poll reconciles all lanes; conversation.created events invalidate the list once per event during lane bursts, and Breadcrumb and AgentsMenuPopover each run an extra 10 s /api/conversations poller.",
+      "Proposal": "Add a pure server projection (services/issue-list-projection.ts) that cuts descriptions to 512 characters with descriptionTruncated: true, applied in GET /api/issues (opt-out ?includeDescriptions=1) and in read-model cleanIssues; GET /api/issues/:id stays full. Frontend: type the flag, make useIssueRecord refetch when the listed row is newer, and fetch full descriptions for SearchModal only when Deep search is on. ConversationList emits each visible nested row as its own virtual row, rendered through the existing memoized ConversationListItem (no new memo), debounces the conversation.created invalidation by 750 ms, and Breadcrumb/AgentsMenuPopover become passive readers with staleTime 10 s. Docs and changelog record it.",
+      "NonGoals": "- No change to GET /api/issues/:id, IssueDataService, tracker caches or stripSnapshotForCache.\n- No change to the 512-character limit to reach a byte total; the issue's '<2 MB' estimate is not an acceptance target (measured 2.66 MB at 512).\n- No hydration of AwaitingMergePage or AdvancedWorkingSection descriptions; they keep the 512-character prefix.\n- No change to other ['conversations'] observers (PaneWindowDeckBody's 10 s poll, useAgentsWorking's 10 s poll, ProjectSwitcher, useProjectScope and the rest).\n- No change to LinkedConversations or ConversationScheduleDialog revision handling.\n- No change to the /api/conversations payload or its server route.\n- No new manual useMemo/useCallback/memo, no new React Compiler bailouts, no file-size allowlist or ratchet baseline raises.\n- No bare <ConversationRow> elements built in ConversationList's render body for nested rows."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep LIST_DESCRIPTION_LIMIT = 512 and restate NFR-1 as the mechanical invariant (every default-list description ≤512 chars, flagged) with the measured 5.87 → 2.66 MB result, instead of the issue's '<2 MB' estimate.",
+        "rationale": "Live measurement on 2026-12-12: non-description fields alone are ~1.6 MB, so 512-char prefixes give 2.66 MB; '<2 MB' needs ~128 chars today and fails again as issues accumulate. 512 is the issue's explicit limit and the existing PAN-6446 client contract (snapshotCache CACHED_DESCRIPTION_LIMIT), and it keeps blurbs and fallback text useful."
+      },
+      {
+        "summary": "Render nested child rows through the existing memoized ConversationListItem (nested branch on node.depth > 0) rather than as bare ConversationRow elements.",
+        "rationale": "The React Compiler bails out of both ConversationList (6) and ConversationRow (1), so bare elements would re-render every mounted lane on every poll and regress PAN-4560 poll isolation; reusing the existing memo call adds no manual memo."
+      },
+      {
+        "summary": "Add a useIssueRecord refetch when the listed truncated row's updatedAt is newer than the fetched record's.",
+        "rationale": "After truncation the full record is the only live copy of a long description and nothing invalidated ['issue', ID]; comparing updatedAt (same IssueDataService rows on both sides) refreshes once and cannot loop; changing the query key would orphan the boot prefetch."
+      },
+      {
+        "summary": "Export CONVERSATIONS_SHARED_STALE_MS from lib/selectors/agentsWorking.ts instead of ConversationList.tsx.",
+        "rationale": "agentsWorking.ts owns the canonical top-bar poller the passive readers share, adds no import cycle, and keeps the topbar items independent of the ConversationList items so they can run in parallel."
+      },
+      {
+        "summary": "Scope the poller dedupe to Breadcrumb and AgentsMenuPopover only.",
+        "rationale": "The issue names exactly these two; PaneWindowDeckBody and the other ['conversations'] observers are recorded as NonGoals."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-13-PAN-6485-dashboard-ui-payload-perf-trim-4-1-mb-descriptions-from-get-api-issues-list-and-virtualize-expanded-nested-lanes-in-conversationlist.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "issue-list-projection-module",
+        "title": "Add the server issue-list projection module (512-character description prefix)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:32:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6485",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/issue-list-projection.ts",
+            "src/dashboard/server/services/__tests__/issue-list-projection.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-list-projection.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issue-list-projection.test.ts passes (3 tests)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/dashboard/server/services/issue-list-projection.ts exporting LIST_DESCRIPTION_LIMIT = 512, projectIssueForList(issue) and projectIssuesForList(issues) exactly as the PRD snippet shows (pure, non-mutating, returns the same reference when nothing is cut). Add the three named tests in src/dashboard/server/services/__tests__/issue-list-projection.test.ts."
+        },
+        "items": [
+          {
+            "id": "issue-list-projection-module.ac1",
+            "title": "Given an issue whose description is 2,000 characters, when projectIssueForList runs, then it returns a new object whose description is the first 512 characters with descriptionTruncated: true, and the input object still has 2,000 characters and no descriptionTruncated key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-list-projection-module.ac2",
+            "title": "Given an issue whose description is exactly 512 characters or absent, when projectIssueForList runs, then it returns the same object reference without a descriptionTruncated key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-list-projection-module.ac3",
+            "title": "Given null, a number or a string entry, when projectIssuesForList runs, then it returns those entries unchanged without throwing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "truncate-get-issues-route",
+        "title": "Project GET /api/issues rows through the list projection, with ?includeDescriptions=1 opt-out",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:32:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6485",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/issues.ts",
+            "src/dashboard/server/routes/__tests__/issues-list-projection.test.ts",
+            "src/dashboard/server/routes/__tests__/issue-read-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/issues-list-projection.test.ts src/dashboard/server/routes/__tests__/issue-read-route.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issues-list-projection.test.ts passes (2 tests)",
+            "issue-read-route.test.ts passes including the new full-description test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In getIssuesRoute (src/dashboard/server/routes/issues.ts, anchor `const getIssuesRoute = HttpRouter.add`) read includeDescriptions ('1' or 'true') right after includeCompleted and spread `includeDescriptions ? issue : projectIssueForList(issue)` into each returned row; pipelineMembership logic unchanged. Do not edit routes/issue-read.ts. New route test copies the harness of routes/__tests__/issues-close-out.test.ts (mock issue-service-singleton with getIssues + resetPollCadence, mock lib/projects.js so loadProjectsConfigSync returns { projects: {} } and resolveProjectFromIssueSync returns null, provide the EventStoreService layer). Extend issue-read-route.test.ts with the full-description case."
+        },
+        "items": [
+          {
+            "id": "truncate-get-issues-route.ac1",
+            "title": "Given the issue service holds a row with a 2,000-character description and a row with a 100-character description, when GET /api/issues is called with no includeDescriptions parameter, then the response returns the first row with a 512-character description and descriptionTruncated: true, and the second row with its 100 characters and no descriptionTruncated key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "truncate-get-issues-route.ac2",
+            "title": "Given the same rows, when GET /api/issues?includeDescriptions=1 is called, then the response returns both full descriptions and no descriptionTruncated key on either row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "truncate-get-issues-route.ac3",
+            "title": "Given the issue service holds a row with a 2,000-character description, when GET /api/issues/:id is called for it, then the response returns all 2,000 characters and no descriptionTruncated key, and routes/issue-read.ts is unchanged in the diff.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "truncate-read-model-snapshot",
+        "title": "Project read-model cleanIssues output (WebSocket snapshot and issues.delta) through the list projection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:32:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6485",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/read-model.ts",
+            "src/dashboard/server/__tests__/read-model-clean-issues-memo.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/read-model-clean-issues-memo.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "read-model-clean-issues-memo.test.ts passes including the new projection test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/dashboard/server/read-model.ts (anchor `export function cleanIssues`) map each issue through projectIssueForList(toJsonish(issue) ?? null), keep the WeakMap memo, add the PAN-6485 comment, and replace the onIssuesChanged comment that says snapshots 'retain every field ... preserving descriptions' with the PRD's wording. Extend read-model-clean-issues-memo.test.ts."
+        },
+        "items": [
+          {
+            "id": "truncate-read-model-snapshot.ac1",
+            "title": "Given an input array containing a row with a 2,000-character description and a row with a 100-character description, when cleanIssues runs, then it returns the first row with a 512-character description and descriptionTruncated: true and the second row without a descriptionTruncated key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "truncate-read-model-snapshot.ac2",
+            "title": "Given the same input array reference, when cleanIssues runs twice, then it returns the identical output array both times (the WeakMap memo is preserved).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "truncate-read-model-snapshot.ac3",
+            "title": "Given the diff of read-model.ts, when a reviewer reads the onIssuesChanged comment, then it no longer claims snapshots retain full descriptions and names the 512-character list prefix.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-record-type-and-refetch",
+        "title": "Declare Issue.descriptionTruncated and refetch a stale full record in useIssueRecord",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:32:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6485",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/types.ts",
+            "src/dashboard/frontend/src/components/issue-view/useIssueRecord.ts",
+            "src/dashboard/frontend/src/components/issue-view/useIssueRecord.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/issue-view/useIssueRecord.test.tsx src/dashboard/frontend/src/lib/__tests__/snapshotCache.test.ts",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "bash scripts/lint-manual-memo.sh",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useIssueRecord.test.tsx passes including 2 new tests",
+            "snapshotCache.test.ts passes",
+            "reactCompilerCoverage --check exits 0",
+            "lint-manual-memo.sh exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and Decision 10. Add `descriptionTruncated?: boolean;` (with its doc comment) to Issue in types.ts below description. In useIssueRecord.ts use `listed?.descriptionTruncated === true`, and add the useEffect that calls queryClient.invalidateQueries({ queryKey: issueRecordQueryKey(issueId) }) only when truncated && listed.updatedAt > record.updatedAt (ISO string comparison). Do not change the query key (lib/bootRequests.ts prefetches it). Zero manual memos, zero compiler bailouts."
+        },
+        "items": [
+          {
+            "id": "issue-record-type-and-refetch.ac1",
+            "title": "Given a listed truncated row with updatedAt 10:00 and a first GET /api/issues/:id answer with updatedAt 09:00 and description 'old', when the hook settles, then it refetches once and returns the second answer's description 'new' (fetch called exactly twice).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-record-type-and-refetch.ac2",
+            "title": "Given a listed truncated row and a fetched record with an equal updatedAt, when the hook settles, then fetch is called exactly once (no refetch loop).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-record-type-and-refetch.ac3",
+            "title": "Given the Issue interface in types.ts, when the frontend typechecks, then descriptionTruncated?: boolean is declared and useIssueRecord reads listed?.descriptionTruncated without a cast.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deep-search-full-descriptions",
+        "title": "Fetch full descriptions for SearchModal only when Deep search is checked, and prefer full rows in useSearch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:32:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6485",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/search/SearchModal.tsx",
+            "src/dashboard/frontend/src/hooks/useSearch.ts",
+            "src/dashboard/frontend/src/components/search/SearchModal.test.tsx",
+            "src/dashboard/frontend/src/hooks/__tests__/useSearch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/search/SearchModal.test.tsx src/dashboard/frontend/src/hooks/__tests__/useSearch.test.ts",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "bash scripts/lint-manual-memo.sh",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "SearchModal.test.tsx passes including the new Deep search test",
+            "useSearch.test.ts passes including the new preference test",
+            "reactCompilerCoverage --check exits 0",
+            "lint-manual-memo.sh exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Add the includeDescriptions parameter to SearchModal's fetchIssues, add the second useEffect that prefetches ['issues', cycleFilter, true, 'full-descriptions'] only when isOpen && filters.deepSearch, and replace useSearch's cachedIssues dedupe with the Map that prefers a non-truncated row. useSearch.ts stays at 2 manual memos; SearchModal.tsx at 0."
+        },
+        "items": [
+          {
+            "id": "deep-search-full-descriptions.ac1",
+            "title": "Given SearchModal renders open with Deep search unchecked, when the test inspects prefetchQuery calls, then no call's queryKey contains 'full-descriptions'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deep-search-full-descriptions.ac2",
+            "title": "Given the user checks the 'Deep search' checkbox, when the effect runs, then prefetchQuery is called with queryKey ['issues', 'current', true, 'full-descriptions'] and its queryFn requests a URL containing includeDescriptions=1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deep-search-full-descriptions.ac3",
+            "title": "Given the ['issues'] cache holds a descriptionTruncated row and a full row for the same identifier whose text after character 512 contains the search term, when useSearch runs with deepSearch: true, then it returns that issue as a description match.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "flatten-conversation-lanes",
+        "title": "Emit expanded nested conversation rows as separate virtual rows through the memoized ConversationListItem",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:32:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6485",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.render-count.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.render-count.test.tsx",
+            "bash scripts/lint-manual-memo.sh",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:circular",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConversationList.test.tsx passes (all existing tests plus the 100-lane test)",
+            "ConversationList.render-count.test.tsx passes including the per-lane isolation test",
+            "lint-manual-memo.sh exits 0 (ConversationList.tsx stays at 14)",
+            "reactCompilerCoverage --check exits 0 (ConversationList.tsx stays at 6)",
+            "lint:circular exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2",
+            "NFR-3",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "debounce-conversation-created-invalidation"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and Decision 8. In ConversationList.tsx: replace selectedConversation with isSelected and add hasDescendants and summaryText on ConversationListItemProps; give ConversationListItemImpl a nested branch for node.depth > 0 (div with data-section and convTreeDepth1/2 class wrapping <ConversationRow variant=\"nested\" ...>) and delete the descendants map from the top-level branch; make itemPropsEqual O(1) per the PRD; replace renderItem with appendNodeRows, which pushes the parent row (key conv-<id>, estimate 78 with descendants else 56) and then one row per visible child (key conv-child-<id>, estimate 32), every row's node being a <ConversationListItem>. Never build a bare <ConversationRow> in ConversationList's render body. Do not edit VirtualConversationRows.tsx at all. In ConversationList.test.tsx add convTreeDepth1/convTreeDepth2 to the explicit CSS-module mock map, and never assert on a specific lane name in the 100-lane test (it may be outside the mounted window). No new useMemo/useCallback/memo, no refs read or written in render."
+        },
+        "items": [
+          {
+            "id": "flatten-conversation-lanes.ac1",
+            "title": "Given a parent with 100 lanes and one depth-2 grandchild, when the user clicks the collapsed group toggle, then the toggle shows '▾' with aria-expanded=\"true\" and the list renders more than 10 and fewer than 50 [data-index] virtual rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flatten-conversation-lanes.ac2",
+            "title": "Given the expanded group and convTreeDepth1/convTreeDepth2 added to the test file's CSS-module mock, when the test queries the mounted rows, then at least one .convTreeDepth1 wrapper renders inside conversation-list-rows with a data-section attribute, and all existing ConversationList.test.tsx nesting, collapse, selected-child-pin and section tests still pass unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flatten-conversation-lanes.ac3",
+            "title": "Given parent P with expanded lanes L1, L2, L3, when the ['conversations'] data is replaced with a new object for L2 only, then ConversationRow renders once for L2 and zero times for L1, L3 and P.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flatten-conversation-lanes.ac4",
+            "title": "Given the branch, when bash scripts/lint-manual-memo.sh and npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check run, then both exit 0 with ConversationList.tsx at 14 manual memos and 6 compiler bailouts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "debounce-conversation-created-invalidation",
+        "title": "Debounce the conversation.created list invalidation in ConversationList by 750 ms",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:32:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6485",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConversationList.test.tsx passes including the debounce test",
+            "reactCompilerCoverage --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Export CONVERSATION_CREATED_INVALIDATE_DEBOUNCE_MS = 750 below fetchConversations, and replace the conversationsListRevision useEffect with the setTimeout/clearTimeout version from the PRD; update its comment. Test with vi.useFakeTimers() and vi.advanceTimersByTimeAsync(), restoring real timers in afterEach (fake-timers rule)."
+        },
+        "items": [
+          {
+            "id": "debounce-conversation-created-invalidation.ac1",
+            "title": "Given ConversationList is mounted, when conversationsListRevision is bumped 5 times 100 ms apart under fake timers, then invalidateQueries is not called for ['conversations'] until 749 ms after the last bump.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "debounce-conversation-created-invalidation.ac2",
+            "title": "Given the same burst, when 750 ms have elapsed after the last bump, then invalidateQueries has been called exactly once with queryKey ['conversations'].",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "debounce-conversation-created-invalidation.ac3",
+            "title": "Given ConversationList unmounts before the timer fires, when the timers advance past 750 ms, then no invalidation is made (the effect cleanup clears the timer).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "breadcrumb-passive-conversations-read",
+        "title": "Make Breadcrumb a passive ['conversations'] reader and export CONVERSATIONS_SHARED_STALE_MS",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:32:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6485",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/selectors/agentsWorking.ts",
+            "src/dashboard/frontend/src/App/topbar/Breadcrumb.tsx",
+            "src/dashboard/frontend/src/App/topbar/Breadcrumb.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/App/topbar/Breadcrumb.test.tsx",
+            "npm run lint:circular",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Breadcrumb.test.tsx passes including the new polling test",
+            "lint:circular exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 and Decision 9. Export CONVERSATIONS_SHARED_STALE_MS = 10_000 from src/dashboard/frontend/src/lib/selectors/agentsWorking.ts (above useAgentsWorking). In Breadcrumb.tsx useConversationCrumbProject, drop refetchInterval: 10000 and use enabled: Boolean(conversationId) and staleTime: CONVERSATIONS_SHARED_STALE_MS. Leave useAgentsWorking's own refetchInterval unchanged. Fake timers in the test."
+        },
+        "items": [
+          {
+            "id": "breadcrumb-passive-conversations-read.ac1",
+            "title": "Given the active pane is not a conversation pane, when 30 s of fake time elapse, then Breadcrumb makes zero /api/conversations requests.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "breadcrumb-passive-conversations-read.ac2",
+            "title": "Given a conversation pane and a freshly seeded ['conversations'] cache, when 30 s of fake time elapse, then Breadcrumb makes zero /api/conversations requests and still renders the conversation's project crumb.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "breadcrumb-passive-conversations-read.ac3",
+            "title": "Given agentsWorking.ts, when the module is imported, then it exports CONVERSATIONS_SHARED_STALE_MS equal to 10000 and useAgentsWorking still passes refetchInterval: 10000.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents-menu-passive-conversations-read",
+        "title": "Make AgentsMenuPopover a passive ['conversations'] reader",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:32:08Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6485",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/App/topbar/AgentsMenu.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "AgentsMenu.test.tsx passes including the new popover-open test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In AgentsMenuPopover replace refetchInterval: 10000 with staleTime: CONVERSATIONS_SHARED_STALE_MS imported from ../../lib/selectors/agentsWorking, and update the comment. The test compares /api/conversations call counts before and after opening the popover; it must not assert an absolute zero because the closed menu's useAgentsWorking fetches on mount."
+        },
+        "items": [
+          {
+            "id": "agents-menu-passive-conversations-read.ac1",
+            "title": "Given the menu is rendered and the initial useAgentsWorking fetch has settled, when the user opens the popover, then the number of /api/conversations requests is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-menu-passive-conversations-read.ac2",
+            "title": "Given the popover was opened, closed and is reopened less than 10 s after the last /api/conversations response, when it renders, then no /api/conversations request is made on reopen.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the list projection, flattened lanes and passive pollers; add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:32:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6485",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            ".overdeck/context/codebase/concerns.md",
+            "changelog.d/pan-6485.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n appendNodeRows docs/DASHBOARD-ARCHITECTURE.md",
+            "grep -n CONVERSATIONS_SHARED_STALE_MS docs/DASHBOARD-ARCHITECTURE.md",
+            "grep -n issue-list-projection docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "each grep prints at least one line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Add the three PAN-6485 sentences to docs/DASHBOARD-ARCHITECTURE.md under '## Polling, store indexes and list virtualization (PAN-6446)' (useVirtualList bullet, Narrow subscriptions bullet, Snapshot cache bullet; anchors in PRD Fact 21). Append the one sentence to the PAN-4717 snapshot entry in .overdeck/context/codebase/concerns.md without touching its last-verified line. Create changelog.d/pan-6485.md exactly as the PRD shows (#### Improved, one bullet, issue link)."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when a reader opens the PAN-6446 polling section, then it states that expanded lanes are separate virtual rows through the memoized ConversationListItem, that Breadcrumb and AgentsMenuPopover read ['conversations'] passively with a 750 ms debounced conversation.created invalidation, and that GET /api/issues and cleanIssues send a 512-character prefix while GET /api/issues/:id and ?includeDescriptions=1 return full text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "Given changelog.d/pan-6485.md, when npm run lint:docs runs, then it exits 0 and the file contains exactly one '#### Improved' heading with one bullet linking https://github.com/eltmon/overdeck/issues/6485.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "Given .overdeck/context/codebase/concerns.md, when a reader opens the PAN-4717 snapshot entry, then it says snapshot rows carry at most 512 description characters and names GET /api/issues/:id for full text, and the file still has exactly one last-verified line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "issue-list-projection-module",
+        "to": "truncate-get-issues-route",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-list-projection-module",
+        "to": "truncate-read-model-snapshot",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-record-type-and-refetch",
+        "to": "deep-search-full-descriptions",
+        "type": "blocks"
+      },
+      {
+        "from": "flatten-conversation-lanes",
+        "to": "debounce-conversation-created-invalidation",
+        "type": "blocks"
+      },
+      {
+        "from": "breadcrumb-passive-conversations-read",
+        "to": "agents-menu-passive-conversations-read",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

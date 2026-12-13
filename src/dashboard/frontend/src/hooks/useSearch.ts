@@ -49,20 +49,21 @@ export function useSearch(query: string, filters: SearchFilters, options: UseSea
   // Read on every render. SearchModal subscribes to the matching query's
   // fetch count, so a completed prefetch causes a render; memoizing only by
   // query text left this snapshot permanently empty after cold-open search.
+  // PAN-6485: a full-description row (Deep search fetch) replaces the
+  // truncated list row for the same identifier.
   const cachedIssues = (() => {
-    const seen = new Set<string>();
-    const all: Issue[] = [];
+    const byId = new Map<string, Issue>();
     const cache = queryClient.getQueriesData<Issue[]>({ queryKey: ['issues'] });
     for (const [, issues] of cache) {
       if (!issues) continue;
       for (const issue of issues) {
-        if (!seen.has(issue.identifier)) {
-          seen.add(issue.identifier);
-          all.push(issue);
+        const existing = byId.get(issue.identifier);
+        if (!existing || (existing.descriptionTruncated && !issue.descriptionTruncated)) {
+          byId.set(issue.identifier, issue);
         }
       }
     }
-    return all;
+    return [...byId.values()];
   })();
 
   // Search and score results

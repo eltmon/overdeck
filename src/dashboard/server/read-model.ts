@@ -22,6 +22,7 @@ import {
 import type { AgentSnapshot, AgentStatus, Role, AgentResolution, AgentRuntimeSnapshot, BackendPane, DerivedIssueState } from '@overdeck/contracts';
 import { AgentsResolver, type Agent as OverdeckAgent } from '../../lib/overdeck/agents.js';
 import { foldRuntimeSeed, RUNTIME_SEED_EVENT_TYPES } from './services/runtime-seed.js';
+import { projectIssueForList } from './services/issue-list-projection.js';
 import { setAgentSnapshotsSource } from './services/agent-snapshots-access.js';
 
 // ─── Exported async helpers (used by bootstrap Effect + tests) ───────────────
@@ -167,10 +168,12 @@ function toJsonish(value: unknown, seen = new WeakSet<object>()): Jsonish | unde
 // while an issue stream is open. Clean each array once.
 const cleanedIssuesByInput = new WeakMap<readonly unknown[], unknown[]>();
 
+// PAN-6485: snapshot and delta rows carry a 512-character description
+// prefix (`descriptionTruncated: true`); `GET /api/issues/:id` serves the full text.
 export function cleanIssues(issues: unknown[]): unknown[] {
   const cached = cleanedIssuesByInput.get(issues);
   if (cached) return cached;
-  const cleaned = issues.map((issue) => toJsonish(issue) ?? null);
+  const cleaned = issues.map((issue) => projectIssueForList(toJsonish(issue) ?? null));
   cleanedIssuesByInput.set(issues, cleaned);
   return cleaned;
 }
@@ -720,8 +723,9 @@ export const ReadModelServiceLive = Layer.effect(
           if (!delta) return;
           state = { ...state, issuesRaw: cleaned };
 
-          // Initial/reconnect snapshots retain every field. Subsequent updates
-          // send complete changed rows only, preserving descriptions and order.
+          // Snapshots and deltas carry list rows (descriptions cut to 512
+          // characters, `descriptionTruncated: true`, PAN-6485). Subsequent
+          // updates send complete changed rows only, preserving order.
           // These cache projections must never enter the durable event log.
           // Uses cached reference to avoid async dynamic import delay
           // (delay caused frontend to miss updates after patchIssue)

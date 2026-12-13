@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../lib/selectors/agentsWorking', () => ({
+  CONVERSATIONS_SHARED_STALE_MS: 10_000,
   useAgentsWorking: () => mocks.working,
 }));
 
@@ -304,5 +305,54 @@ describe('AgentsMenu', () => {
     });
 
     expect(screen.getByTestId('agents-menu-row')).toHaveTextContent('3m ago');
+  });
+
+  describe('passive conversations read (PAN-6485)', () => {
+    // The default staleTime (0) here, so only the popover's own staleTime keeps it from refetching.
+    function renderMenuWithFreshCache() {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      queryClient.setQueryData(['conversations'], CONVERSATIONS);
+      queryClient.setQueryData(['registered-projects'], PROJECTS);
+      return render(
+        <QueryClientProvider client={queryClient}>
+          <AgentsMenu />
+        </QueryClientProvider>,
+      );
+    }
+
+    function conversationFetches(): number {
+      const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+      return fetchMock.mock.calls.filter(([input]) => String(input).includes('/api/conversations')).length;
+    }
+
+    it('opening the popover issues no extra /api/conversations fetch while the cache is fresh', async () => {
+      setWorking([CONVERSATION_ROW]);
+      renderMenuWithFreshCache();
+      await act(async () => { await Promise.resolve(); });
+      const before = conversationFetches();
+
+      fireEvent.click(screen.getByTestId('agents-menu-trigger'));
+      await act(async () => { await Promise.resolve(); });
+
+      expect(screen.getByTestId('agents-menu')).toBeInTheDocument();
+      expect(conversationFetches()).toBe(before);
+    });
+
+    it('reopening the popover within 10 s of the last fetch issues no /api/conversations request', async () => {
+      setWorking([CONVERSATION_ROW]);
+      renderMenuWithFreshCache();
+      await act(async () => { await Promise.resolve(); });
+      const before = conversationFetches();
+
+      fireEvent.click(screen.getByTestId('agents-menu-trigger'));
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('agents-menu')).toBeNull();
+      vi.setSystemTime(new Date('2026-07-18T12:00:09.000Z'));
+      fireEvent.click(screen.getByTestId('agents-menu-trigger'));
+      await act(async () => { await Promise.resolve(); });
+
+      expect(screen.getByTestId('agents-menu')).toBeInTheDocument();
+      expect(conversationFetches()).toBe(before);
+    });
   });
 });

@@ -241,6 +241,27 @@ describe('useSearch', () => {
       expect(match?.matchType).toBe('description');
     });
 
+    it('prefers a full-description cached row over a descriptionTruncated row for the same identifier', async () => {
+      const prefix = 'p'.repeat(512);
+      const full = `${prefix} the zanzibarterm appears only past the prefix`;
+      const base = { ...mockIssues[0], identifier: 'PAN-900', id: '900', title: 'Long body' };
+      mockQueryClient.getQueriesData.mockReturnValue([
+        [['issues', 'current', true], [{ ...base, description: prefix, descriptionTruncated: true }]],
+        [['issues', 'current', true, 'full-descriptions'], [{ ...base, description: full }]],
+      ]);
+
+      const { result } = renderHook(() => useSearch('zanzibarterm', { ...defaultFilters, deepSearch: true }));
+
+      await act(async () => {
+        vi.advanceTimersByTime(150);
+      });
+
+      expect(result.current.results).toHaveLength(1);
+      expect(result.current.results[0].issue.identifier).toBe('PAN-900');
+      expect(result.current.results[0].matchType).toBe('description');
+      expect(result.current.results[0].issue.descriptionTruncated).toBeUndefined();
+    });
+
     it('should not search description when deep search is disabled', async () => {
       const { result } = renderHook(() => useSearch('critical', defaultFilters));
 

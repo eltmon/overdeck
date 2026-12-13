@@ -757,6 +757,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   filter drops, and `resolveMissingIssue` memoizes failures for the process
   lifetime. A drawer for such an issue shows `Issue details` with no title.
   Never widen the snapshot to fix one view: about 14 frontend views read `issuesRaw`.
+  Snapshot rows carry at most 512 description characters (`descriptionTruncated: true`, PAN-6485); read full text through `GET /api/issues/:id` (`useIssueRecord`).
 - **`npx mint validate` and `npx mint broken-links` pass on `main`** (PAN-4779 and PAN-5483
   fixed both). What broke them: bare `<word>` tags in prose (MDX reads an unescaped `<word>` as
   a JSX open tag unless it is in backticks), unquoted frontmatter `description` values
