@@ -2403,7 +2403,11 @@ facts and archived lanes.
 
 Everything above is a selector over existing rows and events; nothing is stored.
 `activity.entry` is meant for news (something shipped, failed, finished or needs
-the operator); progress telemetry belongs in `activity.detailed`. Moving the
+the operator); progress telemetry belongs in `activity.detailed`. Its `details`
+is a string or an object: resource annotations (the spike sampler and the
+runaway-process patrol) store `{ category: 'resources', targetKind, ... }`,
+which `routes/resources/history.ts` queries as `$.details.category`, and
+`ActivityPanel` shows an object as indented JSON (PAN-6483). Moving the
 remaining telemetry emit sites is tracked in PAN-4306.
 
 ## Needs-you push (PAN-2354)
@@ -2912,11 +2916,17 @@ the header, the Files tab dots and the Changes tab share the cache entry
 disabled for synthetic rows (`id < 0`) and for linked and vault conversations.
 It refetches every 5 s only while the conversation works.
 
-**Pushed without an upstream (PAN-5334).** `listLocalShas` uses
-`git rev-list @{u}..HEAD`. When `@{u}` does not resolve — a detached checkout
-has no upstream branch — and the repo has a remote, it falls back to
-`git rev-list HEAD --not --remotes`; with no remote every commit is not
-pushed. A detached checkout's branch renders as `detached`. Copy session id
+**Pushed without an upstream (PAN-5334, PAN-6483).** `listLocalShas` first
+reads the branch's upstream and the remotes from `.git/config` with no git
+process (`readGitRemoteState`, `src/lib/git/git-dir-fs.ts`). With no upstream
+and no remote, every commit is not pushed and no git process runs. With no
+upstream and a remote — a detached checkout or a lane branch that was never
+pushed with `-u` — it runs one `git rev-list HEAD --not --remotes`. With an
+upstream (including `remote = .`), it uses `git rev-list @{u}..HEAD`, and when
+`@{u}` does not resolve it falls back to `git remote` and the `--not
+--remotes` read. Config the reader does not model (`include`, `includeIf`,
+`worktreeConfig`, dotted section headers, legacy `remotes/` files) takes that
+`@{u}` path too. A detached checkout's branch renders as `detached`. Copy session id
 reads `claudeSessionId`, falling back to the `sessionFile` basename.
 
 **Chip resync.** `ConversationChangesList` subscribes to the deck's `openSeq`;
@@ -3893,9 +3903,13 @@ Below that cache, the git reads are shared and memoized (PAN-5812), because
 the list pump recomputes many conversations in the same few repositories:
 
 - **Repository root.** `repoRootForDir` (`conversation-diffs.ts`) answers from
-  a 60 s memo per directory (512 entries) and runs `git rev-parse
-  --show-toplevel` without a shell. A directory outside any repository caches
-  `null`.
+  a 5 min memo per directory (512 entries) and resolves the root with
+  `findGitToplevel` (`src/lib/git/git-dir-fs.ts`), which reads `.git` from
+  disk and runs no git process (PAN-6483). It matches `git rev-parse
+  --show-toplevel`: symlinks resolve, a parent `.git` directory without a valid
+  `HEAD`, `objects/` and `refs/` is skipped, a path inside `.git` and a broken
+  `.git` file answer `null`, and `GIT_CEILING_DIRECTORIES` is respected. A
+  directory outside any repository caches `null`.
 - **Per-repo state.** `readRepoState` (`conversation-change-repo-state.ts`)
   runs one `git status --porcelain=v2 --branch -z` per worktree per 5 s,
   giving the `HEAD` sha, the branch and the status, shared by every
@@ -3916,16 +3930,37 @@ the list pump recomputes many conversations in the same few repositories:
   runs `git log <head>`, cached by common dir, head, trailer key and value,
   `since` and `maxCount`. An unchanged `HEAD` runs no git process.
 - **Local shas.** `listLocalShas` counts against the shared head sha and is
-  memoized per (worktree, head) for 5 s. These stay per worktree, because
-  `@{u}` is per branch.
+  memoized for 60 s per (worktree, head, `refStamp`), 512 entries (PAN-6483).
+  `refStamp` comes from `readGitRemoteState`: the mtimes of the config,
+  `packed-refs`, `FETCH_HEAD`, `refs/remotes`, each remote's ref dir, the
+  upstream's tracking ref and the remote ref named like the current branch, so
+  a push or fetch starts a new entry inside the 60 s. These stay per worktree,
+  because `@{u}` is per branch. An upstream-less branch with no remote costs no
+  git process; with a remote, one.
 - **Turn snapshot listing.** `conversationTurnEvidence` skips it when the
   transcript has no turns. Otherwise it is memoized per conversation until
   the snapshot generation changes (capture, rewind, prune, delete), the
-  transcript's last turn changes, or 60 s pass.
-- **Per-root cost.** A worktree root with open conversations still costs
-  about 5–9 git spawns a minute (status and local shas on each 30 s expiry,
-  plus the repository-root memo), so the under-30 target holds for
-  conversations in up to 3–5 distinct worktrees.
+  transcript's last turn changes, or 5 min pass (PAN-6483).
+- **List totals.** `stampChangeTotals` keeps up to 256 entries. A row whose
+  last activity is at least 5 min old refreshes every 5 min when it has ended
+  (`endedAt`), its session is not alive (`sessionAlive: false`), or it is a
+  nested lane or child row (`laneKey` or `parentConversationName`) that is
+  not working; every other row refreshes every 30 s (PAN-6483). Opening a
+  conversation's Changes view computes it at once.
+- **Per-root cost.** A worktree root with open conversations costs about 2
+  git spawns a minute (the status read on each 30 s expiry; the repository
+  root and, with no remote, the local shas run no git process), so the
+  under-30 target holds for conversations in many distinct worktrees.
+
+**Turn diff summaries (PAN-6483).** `agent.turn_diff_completed`
+(`startCheckpointCaptureOnActivity`, `services/domain-services.ts`) carries at
+most 50 files (`TURN_DIFF_EVENT_MAX_FILES`), in git's order; a capped event adds
+`totalFiles` and `filesTruncated: true`, which the reducer copies onto the
+`TurnDiffSummary`. For a selected turn whose summary is capped, `DiffPanel`
+fetches the full list from `GET /api/agents/:agentId/diffs/:turnId?filesOnly=1`,
+which returns `files` and computes no patch. The capture skips an agent whose
+previous capture is still running and a workspace `findGitToplevel` finds no
+repository for, with no git process and no error log.
 
 Tests that change a repository between two reads call
 `__resetRepoStateForTests()` (and `__resetCommitLookupCachesForTests()` for
@@ -4219,7 +4254,10 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   (`nextWorktreeSlot`), so a tick measures about a thirtieth of them; `du`
   runs one at a time, and only while `/api/resources` had a viewer in the
   last 5 minutes (PAN-6438). An idle tick reads only the filesystem totals,
-  and the first viewer after idle starts a full tick at once.
+  and the first viewer after idle starts a full tick at once. Never-measured
+  or overdue worktrees (a cold boot, or the first tick after an idle spell)
+  are measured at most 4 per tick (`DISK_WORKTREE_MAX_PER_TICK`), while
+  on-slot and resampled worktrees always run (PAN-6483).
 - **Spawn callers**: the counter attributes each spawn to
   `<command> <subcommand> <caller>` from its argv and its stack
   (Effect-wrapped helpers show only `try` above the wrapper, so their
