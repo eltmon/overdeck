@@ -433,4 +433,34 @@ describe('createCostArchiveKeyIndex (PAN-6437)', () => {
     expect(index.has('request:A')).toBe(false);
     expect(index.has('request:B')).toBe(true);
   });
+  it('recordAppended refuses keys when the index generation changed after sync (PAN-6461)', () => {
+    writeFileSync(filePath(), line({ requestId: 'g-1' }));
+    const first = openIndex();
+    const second = openIndex();
+    const token = first.sync(filePath());
+    appendFileSync(filePath(), line({ requestId: 'x' }));
+
+    const replacement = join(dir, 'events.jsonl.new');
+    writeFileSync(replacement, line({ requestId: 'h-1' }));
+    renameSync(replacement, filePath());
+    second.sync(filePath());
+
+    expect(first.recordAppended(filePath(), ['request:x'], token)).toBe(false);
+    expect(second.has('request:x')).toBe(false);
+    expect(second.has('request:h-1')).toBe(true);
+  });
+
+  it('recordAppended refuses keys when the archive was replaced but not yet re-synced (PAN-6461)', () => {
+    writeFileSync(filePath(), line({ requestId: 'g-1' }));
+    const index = openIndex();
+    const token = index.sync(filePath());
+    appendFileSync(filePath(), line({ requestId: 'x' }));
+
+    const replacement = join(dir, 'events.jsonl.new');
+    writeFileSync(replacement, line({ requestId: 'h-1' }));
+    renameSync(replacement, filePath());
+
+    expect(index.recordAppended(filePath(), ['request:x'], token)).toBe(false);
+    expect(storedKey('request:x')).toBe(false);
+  });
 });

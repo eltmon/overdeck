@@ -12,11 +12,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-const { throwOnCostLog, costLogAppends } = vi.hoisted(() => {
+const { throwOnCostLog, costLogAppends, afterCostLogAppend } = vi.hoisted(() => {
   // Shared across vi.resetModules() re-imports: every appendFileSync on the cost log lands here.
   const costLogAppends: string[] = [];
+  // PAN-6461: a test can act right after a real cost-log append (runs once, then clears).
+  const afterCostLogAppend: { fn: (() => void) | null } = { fn: null };
   return {
     costLogAppends,
+    afterCostLogAppend,
     throwOnCostLog: (actual: typeof import('node:fs')) => ({
       ...actual,
       readFileSync: vi.fn((p: unknown, ...rest: unknown[]) => {
@@ -24,8 +27,15 @@ const { throwOnCostLog, costLogAppends } = vi.hoisted(() => {
         return (actual.readFileSync as (...a: unknown[]) => unknown)(p, ...rest);
       }),
       appendFileSync: vi.fn((p: unknown, data: unknown, ...rest: unknown[]) => {
-        if (/[\\/]costs[\\/]events\.jsonl$/.test(String(p))) costLogAppends.push(String(data));
-        return (actual.appendFileSync as (...a: unknown[]) => unknown)(p, data, ...rest);
+        const costLog = /[\\/]costs[\\/]events\.jsonl$/.test(String(p));
+        if (costLog) costLogAppends.push(String(data));
+        const result = (actual.appendFileSync as (...a: unknown[]) => unknown)(p, data, ...rest);
+        const after = costLog ? afterCostLogAppend.fn : null;
+        if (after) {
+          afterCostLogAppend.fn = null;
+          after();
+        }
+        return result;
       }),
     }),
   };
@@ -62,6 +72,7 @@ describe('CostArchiveLive archive key index (PAN-6090, PAN-6437)', () => {
     mkdirSync(join(home, 'costs'), { recursive: true });
     vi.resetModules();
     costLogAppends.length = 0;
+    afterCostLogAppend.fn = null;
   });
 
   afterEach(() => {
@@ -211,5 +222,24 @@ describe('CostArchiveLive archive key index (PAN-6090, PAN-6437)', () => {
 
     expect(requestLines(await readLog(), 'req-a')).toBe(1);
     expect(costLogAppends).toHaveLength(2);
+  });
+  it('replays the append when the archive is replaced between appendFileSync and recordAppended (PAN-6461)', async () => {
+    const realFs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    writeFileSync(logPath(), '');
+    afterCostLogAppend.fn = () => {
+      const replacement = `${logPath()}.new`;
+      realFs.writeFileSync(replacement, '');
+      realFs.renameSync(replacement, logPath());
+    };
+
+    await appendViaArchive(makeRequestEvent('req-replay'));
+
+    const lines = realFs.readFileSync(logPath(), 'utf8').split('\n').filter(Boolean);
+    expect(lines.map((l) => (JSON.parse(l) as { requestId: string }).requestId)).toEqual(['req-replay']);
+    expect(costLogAppends).toHaveLength(2);
+
+    await appendViaArchive(makeRequestEvent('req-replay'));
+    expect(costLogAppends).toHaveLength(2);
+    expect(realFs.readFileSync(logPath(), 'utf8').split('\n').filter(Boolean)).toHaveLength(1);
   });
 });

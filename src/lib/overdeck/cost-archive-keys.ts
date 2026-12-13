@@ -76,8 +76,13 @@ export interface CostArchiveKeyIndex {
   /** Index every key the archive gained since the last sync; resets on truncation or replacement. Returns the generation it indexed. */
   sync(archivePath: string): ArchiveGenerationToken;
   has(key: string): boolean;
-  /** Record keys this process just appended to `archivePath`. Records the archive's identity if none is stored; never moves the offset. */
-  recordAppended(archivePath: string, keys: readonly string[]): void;
+  /**
+   * Record keys this process just appended to `archivePath`. Records the archive's identity if none is
+   * stored; never moves the offset. Commits only while the index generation equals `expected.generation`
+   * (when given) and the live archive is still the one the watermark describes; returns false and writes
+   * nothing otherwise, so the caller re-syncs and replays (PAN-6461).
+   */
+  recordAppended(archivePath: string, keys: readonly string[], expected?: ArchiveGenerationToken): boolean;
   close(): void;
 }
 
@@ -323,21 +328,28 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
       return provisionalTailKeys.has(key) || hasKey.get(key) != null;
     },
 
-    recordAppended(archivePath: string, keys: readonly string[]): void {
+    recordAppended(archivePath: string, keys: readonly string[], expected?: ArchiveGenerationToken): boolean {
+      let committed = false;
       immediate(() => {
-        const st = statSync(archivePath, { bigint: true });
+        const st = statSync(archivePath, { bigint: true, throwIfNoEntry: false });
+        if (!st) return;
         const size = Number(st.size);
+        const { gen, watermark } = readState();
+        // PAN-6461 (Finding 9): keys belong to the generation that received the append.
+        if (expected && (expected.path !== archivePath || gen !== expected.generation)) return;
+        if (watermark != null && isReplaced(watermark, archivePath, st.ino, size)) return;
         const identity = currentIdentity(archivePath, st.ino, size);
-        const { watermark } = readState();
         for (const key of keys) insertKey.run(key);
         if (watermark == null) {
           insertIdentity(archivePath, identity);
-        } else if (watermark.head_len < identity.headLen && !isReplaced(watermark, archivePath, st.ino, size)) {
+        } else if (watermark.head_len < identity.headLen) {
           // PAN-6461 (Finding 7): an identity recorded while the archive was shorter (or empty)
           // grows to the bytes that exist now, so a same-inode rewrite is detected. Offset unchanged.
           updateHeadStmt.run(identity.headLen, identity.head);
         }
+        committed = true;
       });
+      return committed;
     },
 
     close(): void {
@@ -356,19 +368,24 @@ export function appendCostArchiveEvents(
   archivePath: string,
   events: ReadonlyArray<Record<string, unknown>>,
 ): void {
-  index.sync(archivePath);
-  const lines: string[] = [];
-  const keys: string[] = [];
-  const batchKeys = new Set<string>();
-  for (const event of events) {
-    const key = archiveKey(event);
-    if (key && (batchKeys.has(key) || index.has(key))) continue;
-    if (key) { batchKeys.add(key); keys.push(key); }
-    lines.push(JSON.stringify(event));
+  for (let attempt = 1; attempt <= MAX_SYNC_ATTEMPTS; attempt += 1) {
+    const token = index.sync(archivePath);
+    const lines: string[] = [];
+    const keys: string[] = [];
+    const batchKeys = new Set<string>();
+    for (const event of events) {
+      const key = archiveKey(event);
+      if (key && (batchKeys.has(key) || index.has(key))) continue;
+      if (key) { batchKeys.add(key); keys.push(key); }
+      lines.push(JSON.stringify(event));
+    }
+    if (lines.length === 0) return;
+    mkdirSync(dirname(archivePath), { recursive: true });
+    // appendFileSync creates a missing file; keys enter the index only after the write succeeds.
+    appendFileSync(archivePath, `${lines.join('\n')}\n`, 'utf8');
+    // PAN-6461 (Finding 9): publish keys only against the generation that received them.
+    if (index.recordAppended(archivePath, keys, token)) return;
   }
-  if (lines.length === 0) return;
-  mkdirSync(dirname(archivePath), { recursive: true });
-  // appendFileSync creates a missing file; keys enter the index only after the write succeeds.
-  appendFileSync(archivePath, `${lines.join('\n')}\n`, 'utf8');
-  index.recordAppended(archivePath, keys);
+  // Still contended: index what the archive now holds instead of publishing unverified keys.
+  index.sync(archivePath);
 }
