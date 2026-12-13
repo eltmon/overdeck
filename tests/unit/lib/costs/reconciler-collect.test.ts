@@ -73,6 +73,30 @@ describe('collectPiCostEvents', () => {
     expect(result.events).toHaveLength(0);
   });
 
+  it('batches several changed transcripts into one onBatch call below both thresholds', async () => {
+    for (const agentId of ['agent-pan-1', 'agent-pan-2', 'agent-pan-3']) {
+      const agentDir = join(root, '.overdeck', 'agents', agentId);
+      mkdirSync(agentDir, { recursive: true });
+      writeFileSync(join(agentDir, 'state.json'), JSON.stringify({ issueId: agentId.toUpperCase(), role: 'work' }));
+      writeFileSync(join(agentDir, 'session.jsonl'), ['{"type":"session","version":3}', JSON.stringify({
+        type: 'message', id: 'm1', timestamp: '2026-08-16T10:00:00Z',
+        message: { role: 'assistant', provider: 'zai', model: 'glm-5.2', responseId: `r-${agentId}`,
+          usage: { input: 10, output: 2, cacheRead: 0, cacheWrite: 0 } },
+      })].join('\n') + '\n');
+    }
+
+    const batches: Array<{ events: unknown[]; verdicts: unknown[] }> = [];
+    await collectPiCostEvents({
+      maxEvents: 10,
+      maxVerdicts: 10,
+      onBatch: async batch => { batches.push(batch); },
+    });
+
+    expect(batches).toHaveLength(1);
+    expect(batches[0]?.events).toHaveLength(3);
+    expect(batches[0]?.verdicts).toHaveLength(3);
+  });
+
   function usageLine(id: string, ts: string): string {
     return JSON.stringify({
       type: 'message', id, timestamp: ts,

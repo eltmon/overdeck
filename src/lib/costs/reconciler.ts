@@ -44,7 +44,7 @@ import { classifySessionBucket, type ConversationSessionLookup } from './attribu
 import type { CostEvent } from './events.js';
 import {
   loadAllFileReconcileStates,
-  recordFileReconcileState,
+  recordFileReconcileStates,
   resolveIncrementalOffset,
   type FileReconcileState,
   type FileReconcileStateInput,
@@ -393,6 +393,7 @@ function findPiTranscriptFiles(agentDir: string, known: Map<string, FileReconcil
  */
 export async function collectPiCostEvents(opts: {
   maxEvents?: number;
+  maxVerdicts?: number;
   onBatch?: (batch: PiCollectBatch) => Promise<void>;
   /** Only these agent directories; ~/.overdeck/agents is not listed (PAN-6484). */
   agentIds?: readonly string[];
@@ -451,12 +452,17 @@ export async function collectPiCostEvents(opts: {
     agentMeta.set(agentDirName, meta);
     return meta;
   };
+  const maxVerdicts = opts.maxVerdicts ?? (opts.onBatch ? 100 : Number.POSITIVE_INFINITY);
   const flush = async () => {
     if (!opts.onBatch || (result.events.length === 0 && result.verdicts.length === 0)) return;
     const batch = { events: result.events, verdicts: result.verdicts };
     result.events = [];
     result.verdicts = [];
     await opts.onBatch(batch);
+  };
+  // PAN-6484: one worker→main round trip per batch, not one per changed file.
+  const maybeFlush = async () => {
+    if (result.events.length >= maxEvents || result.verdicts.length >= maxVerdicts) await flush();
   };
   for (const transcript of candidates) {
     const transcriptPath = transcript.path;
@@ -494,7 +500,7 @@ export async function collectPiCostEvents(opts: {
           path: transcriptPath, mtimeMs: transcript.mtimeMs, size: transcript.size,
           verdict: prev?.verdict === 'imported' ? 'imported' : 'no-usage', ...cursor,
         });
-        await flush();
+        await maybeFlush();
         continue;
       }
       result.stats.sessionsWithData++;
@@ -503,7 +509,7 @@ export async function collectPiCostEvents(opts: {
         if (result.events.length >= maxEvents) await flush();
       }
       result.verdicts.push({ path: transcriptPath, mtimeMs: transcript.mtimeMs, size: transcript.size, verdict: 'imported', ...cursor });
-      await flush();
+      await maybeFlush();
     } catch (err) {
       result.errors.push({
         path: transcriptPath,
@@ -528,9 +534,7 @@ export async function reconcilePiTranscripts(opts: { pacer?: CostWritePacer } = 
   result.eventsImported += recorded.inserted;
   result.duplicatesSkipped += recorded.duplicates;
   mergeCoverage(result, recorded);
-  for (const verdict of collected.verdicts) {
-    recordFileReconcileState(verdict);
-  }
+  recordFileReconcileStates(collected.verdicts);
   return result;
 }
 
