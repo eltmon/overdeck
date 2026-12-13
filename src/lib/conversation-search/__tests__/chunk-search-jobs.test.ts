@@ -308,6 +308,20 @@ describe('chunk-search jobs', () => {
       expect(rawChunkSessions(dbPath)).toEqual(['session-one', 'session-two']);
     });
 
+    it('rebuilds the cached provider when providerGeneration changes and reuses it within one generation (PAN-6461)', async () => {
+      const dbPath = join(tmpDir, 'embeddings.db');
+      const first = transcript('session-gen-one', 'First generation transcript.');
+      const second = transcript('session-gen-two', 'Second generation transcript.');
+      const third = transcript('session-gen-three', 'Third generation transcript.');
+
+      await indexConversationFileJob({ filePath: first, config: jobConfig(dbPath), providerGeneration: 1 });
+      await indexConversationFileJob({ filePath: second, config: jobConfig(dbPath), providerGeneration: 1 });
+      expect(createConversationEmbeddingProvider).toHaveBeenCalledTimes(1);
+
+      await indexConversationFileJob({ filePath: third, config: jobConfig(dbPath), providerGeneration: 2 });
+      expect(createConversationEmbeddingProvider).toHaveBeenCalledTimes(2);
+    });
+
     it('indexConversationFileJob reports disabled with the reason when the DB cannot open', async () => {
       const blocker = join(tmpDir, 'not-a-dir');
       writeFileSync(blocker, 'regular file');

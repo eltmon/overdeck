@@ -173,9 +173,9 @@ export async function filterLiveConversationSessionsJob(
   return { available: true, value: uniqueIds.filter((_, index) => live[index]) };
 }
 
-/** The cached embedding provider for `config`; a disabled provider is never cached. */
-function providerFor(config: NormalizedConversationSearchConfig): ConversationEmbeddingProvider {
-  const key = JSON.stringify([config.provider, config.model, config.apiKeyRef ?? null]);
+/** The cached embedding provider for `config` and watcher generation; a disabled provider is never cached. */
+function providerFor(config: NormalizedConversationSearchConfig, providerGeneration = 0): ConversationEmbeddingProvider {
+  const key = JSON.stringify([config.provider, config.model, config.apiKeyRef ?? null, providerGeneration]);
   if (cachedProvider?.key === key) return cachedProvider.provider;
   const provider = createConversationEmbeddingProvider({ config });
   cachedProvider = provider.enabled ? { key, provider } : null;
@@ -186,6 +186,8 @@ export interface ConversationIndexFileJobInput {
   filePath: string;
   config: NormalizedConversationSearchConfig;
   modifiedSince?: number;
+  /** PAN-6461: one value per watcher instance, so a restarted watcher never reuses a provider holding an old API key. */
+  providerGeneration?: number;
 }
 
 /** Index one transcript through the cached handle and provider (the watcher's per-file job, PAN-6437). */
@@ -199,7 +201,7 @@ export async function indexConversationFileJob(input: ConversationIndexFileJobIn
     config: input.config,
     modifiedSince: input.modifiedSince,
     db,
-    provider: providerFor(input.config),
+    provider: providerFor(input.config, input.providerGeneration),
   });
 }
 

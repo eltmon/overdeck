@@ -108,7 +108,7 @@ describe('conversation search watcher: worker dispatch (PAN-6437)', () => {
     await vi.advanceTimersByTimeAsync(25);
 
     expect(jobs('indexConversationFile')).toEqual([
-      ['indexConversationFile', { filePath: '/tmp/conversations/session-a.jsonl', config: config() }, undefined, { signal: expect.any(AbortSignal) }],
+      ['indexConversationFile', { filePath: '/tmp/conversations/session-a.jsonl', config: config(), providerGeneration: expect.any(Number) }, undefined, { signal: expect.any(AbortSignal) }],
     ]);
   });
 
@@ -195,5 +195,27 @@ describe('conversation search watcher: worker dispatch (PAN-6437)', () => {
     mocks.waitForDashboardDbLaneIdle.mockClear();
     await stopConversationSearchWatcher();
     expect(mocks.waitForDashboardDbLaneIdle).not.toHaveBeenCalled();
+  });
+  it('a second watcher sends a larger providerGeneration than the first (PAN-6461)', async () => {
+    const generationOf = async (): Promise<number> => {
+      mocks.runDashboardDbJob.mockClear();
+      const { watcher: active, fakeWatcher } = defaultWatcher([emptyRoot()]);
+      active.start();
+      await vi.waitFor(() => expect(jobs('pruneConversationSearchSessions')).toHaveLength(1));
+      await vi.advanceTimersByTimeAsync(0);
+      fakeWatcher.emit('change', '/tmp/conversations/session-gen.jsonl');
+      await vi.advanceTimersByTimeAsync(25);
+      const [, payload] = jobs('indexConversationFile')[0] as [string, { providerGeneration: number }];
+      await active.stop();
+      watcher = undefined;
+      rmSync(tmpRoot!, { recursive: true, force: true });
+      tmpRoot = undefined;
+      return payload.providerGeneration;
+    };
+
+    const first = await generationOf();
+    const second = await generationOf();
+    expect(typeof first).toBe('number');
+    expect(second).toBeGreaterThan(first);
   });
 });
