@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6484",
   "created": "2026-12-13T06:05:12.726Z",
-  "updated": "2026-12-13T06:37:27.196Z",
+  "updated": "2026-12-13T06:37:36.806Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "resources-idle-light-tick.ac3": {
       "status": "completed",
       "doneAt": "2026-12-13T06:37:27.195Z"
+    },
+    "skip-cache-batch-writer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T06:37:36.806Z"
     }
   }
 }
