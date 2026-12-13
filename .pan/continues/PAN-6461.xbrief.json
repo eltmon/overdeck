@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6461",
   "created": "2026-12-13T03:54:25.976Z",
-  "updated": "2026-12-13T04:15:00.156Z",
+  "updated": "2026-12-13T04:15:01.211Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -224,6 +224,11 @@
     "hook-bundle.ac3": {
       "status": "completed",
       "doneAt": "2026-12-13T04:15:00.155Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T04:15:01.211Z"
     }
   }
 }
