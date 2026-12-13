@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6461",
   "created": "2026-12-13T03:54:25.976Z",
-  "updated": "2026-12-13T04:04:31.843Z",
+  "updated": "2026-12-13T04:04:32.922Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,6 +80,11 @@
     "unlink-index-ordering.ac3": {
       "status": "completed",
       "doneAt": "2026-12-13T04:04:31.842Z"
+    },
+    "cost-append-extract": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T04:04:32.922Z"
     }
   }
 }
