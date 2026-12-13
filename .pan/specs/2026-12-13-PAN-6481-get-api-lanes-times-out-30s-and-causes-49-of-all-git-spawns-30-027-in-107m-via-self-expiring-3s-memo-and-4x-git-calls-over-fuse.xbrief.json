@@ -4,17 +4,17 @@
     "created": "2026-12-13T01:11:29Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6481: GET /api/lanes times out (>30s) and causes 49% of all git spawns (30,027 in 107m) via self-expiring 3s memo and 4x git calls over FUSE",
-    "updated": "2026-12-13T01:30:24.287Z"
+    "updated": "2026-12-13T01:30:45.777Z"
   },
   "plan": {
     "id": "pan-6481",
     "title": "GET /api/lanes times out (>30s) and causes 49% of all git spawns (30,027 in 107m) via self-expiring 3s memo and 4x git calls over FUSE",
-    "status": "proposed",
+    "status": "running",
     "uid": "40ae3721-1748-4ef6-8473-52b4a7c5ea1f",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-13T01:11:29Z",
-    "updated": "2026-12-13T01:30:24.287Z",
+    "updated": "2026-12-13T01:30:45.777Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6481",
@@ -779,5 +779,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
