@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T23:45:02Z · model: claude-opus-5-5 · open: 809_
+_Last sequenced: 2026-12-13T00:29:12Z · model: claude-opus-5-5 · open: 809_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -10,7 +10,7 @@ _Last sequenced: 2026-12-12T23:45:02Z · model: claude-opus-5-5 · open: 809_
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
-| 8 | PAN-6162 | S | critical | ok |  |  | Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch. |
+| 8 | PAN-6162 | S | critical | ok |  |  | Merged on main via PR #6488 and closed out 2026-12-13; mount-point placeholders are now excluded at launch. Nothing left to pick up. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 9 | PAN-6482 | M | critical | ok |  |  | inotify cache stamped at scan start never ages fresh, so sampleInotify loops forever (270s) and starves libuv; stamp on completion, dedupe. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
@@ -187,7 +187,7 @@ _Last sequenced: 2026-12-12T23:45:02Z · model: claude-opus-5-5 · open: 809_
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
 | 84 | PAN-6002 | M | medium | needs-refinement |  |  | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
-| 84 | PAN-6490 | S | medium | ok |  | PAN-6162 | Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status. |
+| 84 | PAN-6490 | S | medium | ok |  |  | Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status. |
 | 85 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
 | 85 | PAN-6004 | XL | high | ok | ✓ |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
 | 86 | PAN-3118 | S | critical | needs-refinement |  |  | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
@@ -839,7 +839,7 @@ Rank held but condition set to needs-refinement and score lowered: PAN-6134 merg
 
 ### PAN-6162 (rank 8)
 
-New substrate bug ranked beside PAN-6133 in the critical tier: it is the second isolation leftover that blocks a sandboxed agent's pan done (seen on PAN-6109), the body states it must be fixed before isolation is turned back on (the PAN-6132 gate), and the fix is small and named (root-anchored overdeck-exclude entries written with the isolation policy).
+Rank kept at 8 (manifest still lists it open), but the work merged in PR #6488 and passed verification on main, so it no longer gates PAN-6490 or the PAN-6132 isolation re-enable.
 
 ### PAN-6476 (rank 9)
 
@@ -1144,7 +1144,7 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T23:45:02Z",
+  "generatedAt": "2026-12-13T00:29:12Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 809,
@@ -1222,8 +1222,8 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "score": 80,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch.",
-      "rationale": "New substrate bug ranked beside PAN-6133 in the critical tier: it is the second isolation leftover that blocks a sandboxed agent's pan done (seen on PAN-6109), the body states it must be fixed before isolation is turned back on (the PAN-6132 gate), and the fix is small and named (root-anchored overdeck-exclude entries written with the isolation policy).",
+      "why": "Merged on main via PR #6488 and closed out 2026-12-13; mount-point placeholders are now excluded at launch. Nothing left to pick up.",
+      "rationale": "Rank kept at 8 (manifest still lists it open), but the work merged in PR #6488 and passed verification on main, so it no longer gates PAN-6490 or the PAN-6132 isolation re-enable.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3528,11 +3528,9 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "importance": "medium",
       "score": 50,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6162"
-      ],
+      "dependsOn": [],
       "why": "Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status.",
-      "rationale": "New CodeRabbit follow-up from PAN-6162's PR #6488; bounded today (only standalone repos later given a worktree by hand, and isolation is off), so it sits with the other isolation-hardening items after PAN-6162 lands.",
+      "rationale": "CodeRabbit follow-up from PAN-6162's PR #6488. PAN-6162 has now merged, so its dependency is cleared; the rank stays at 84 because the leak is bounded while isolation is off.",
       "gate": "auto",
       "planning": "auto"
     },
