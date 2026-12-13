@@ -357,7 +357,8 @@ export const getAgentsRoute = HttpRouter.add(
       started.then((data) => {
         if (agentsCache.inFlight !== started) return;
         agentsCache.data = data;
-        agentsCache.timestamp = now;
+        // PAN-6480: the TTL runs from when the build finished, not when it started.
+        agentsCache.timestamp = Date.now();
       }, () => {}).finally(() => {
         if (agentsCache.inFlight === started) agentsCache.inFlight = null;
       });
