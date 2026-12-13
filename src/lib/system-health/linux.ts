@@ -33,9 +33,12 @@ export interface LinuxCollectorAdapters {
 /**
  * The inotify scan walks every readable /proc/<pid>/fd entry, which is far
  * heavier than the single-file reads above — so it refreshes on its own
- * slower cadence and the collector serves the cached value in between.
+ * slower cadence and the collector serves the cached value in between. The
+ * cooldown counts from when a scan finishes, not when it starts (PAN-6482).
  */
-const INOTIFY_REFRESH_MS = 60_000;
+export const INOTIFY_REFRESH_MS = 60_000;
+/** Longest a sample waits for an inotify scan it started; a scan already in flight is never waited on. */
+export const INOTIFY_WAIT_MS = 5_000;
 
 export interface ParsedMemInfo {
   memTotalBytes?: number;
@@ -191,19 +194,53 @@ export function createLinuxHostHealthCollector(
   adapters: LinuxCollectorAdapters = defaultAdapters,
 ): HostHealthCollector {
   let inotifyCache: { atMs: number; sample: InotifySample | null } | null = null;
+  let inotifyInFlight: Promise<InotifySample | null> | null = null;
+
+  function startInotifyRefresh(): Promise<InotifySample | null> {
+    const run: Promise<InotifySample | null> = Promise.resolve()
+      .then(() => adapters.sampleInotify())
+      .catch(() => null)
+      .then((sample) => {
+        // PAN-6482: stamp the completion time, not the start time, so a scan
+        // slower than INOTIFY_REFRESH_MS still gets a full cooldown instead of
+        // being stale the moment it returns and restarting forever.
+        inotifyCache = { atMs: adapters.now(), sample };
+        return sample;
+      })
+      .finally(() => {
+        if (inotifyInFlight === run) inotifyInFlight = null;
+      });
+    inotifyInFlight = run;
+    return run;
+  }
+
+  async function resolveInotify(nowMs: number): Promise<InotifySample | null> {
+    if (inotifyCache && nowMs - inotifyCache.atMs < INOTIFY_REFRESH_MS) {
+      return inotifyCache.sample;
+    }
+    // PAN-6476 / PAN-6482: single-flight. Never start a second scan, and never
+    // hold a sample behind a scan another sample already started.
+    if (inotifyInFlight) return inotifyCache?.sample ?? null;
+    const run = startInotifyRefresh();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), INOTIFY_WAIT_MS);
+      timer.unref?.();
+    });
+    try {
+      const winner = await Promise.race([run, timeout]);
+      return winner === 'timeout' ? (inotifyCache?.sample ?? null) : winner;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   return {
     platform: 'linux',
     async sample(previous?: HostMetricSample): Promise<HostMetricSample> {
       const sampledAtMs = adapters.now();
-      if (!inotifyCache || sampledAtMs - inotifyCache.atMs >= INOTIFY_REFRESH_MS) {
-        inotifyCache = {
-          atMs: sampledAtMs,
-          sample: await adapters.sampleInotify().catch(() => null),
-        };
-      }
-      const inotify = inotifyCache.sample;
-      const [memInfo, procStat, pressure, vmstat, loadAverage, pageSizeBytes] = await Promise.all([
+      const [inotify, memInfo, procStat, pressure, vmstat, loadAverage, pageSizeBytes] = await Promise.all([
+        resolveInotify(sampledAtMs),
         readParsed(adapters, '/proc/meminfo', parseMemInfo),
         readParsed(adapters, '/proc/stat', parseProcStat),
         readParsed(adapters, '/proc/pressure/memory', parseMemoryPressure),
