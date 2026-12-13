@@ -197,6 +197,8 @@ export class ConversationSearchWatcher {
    * handle (PAN-5812's goal) is now the worker's cached handle.
    */
   private removeChain: Promise<void> = Promise.resolve();
+  /** PAN-6461: unlink removals not yet settled, per path; drainQueue holds that path's index until 0. */
+  private readonly pendingRemovals = new Map<string, number>();
   /** PAN-6461: sent with every index job; see providerFor() in chunk-search-jobs.ts. */
   private readonly providerGeneration = ++nextWatcherGeneration;
 
@@ -469,6 +471,7 @@ export class ConversationSearchWatcher {
     this.queued.delete(filePath);
     this.rerun.delete(filePath);
     this.reportQueue();
+    this.pendingRemovals.set(filePath, (this.pendingRemovals.get(filePath) ?? 0) + 1);
     const task: Promise<void> = this.removeChain = this.removeChain
       .then(() => this.removeFile({ filePath, config: this.config }))
       .catch((error: unknown) => {
@@ -476,6 +479,10 @@ export class ConversationSearchWatcher {
       })
       .finally(() => {
         this.activeTasks.delete(task);
+        const remaining = (this.pendingRemovals.get(filePath) ?? 1) - 1;
+        if (remaining > 0) this.pendingRemovals.set(filePath, remaining);
+        else this.pendingRemovals.delete(filePath);
+        this.drainQueue();
       });
     this.activeTasks.add(task);
   }
@@ -484,7 +491,15 @@ export class ConversationSearchWatcher {
     if (this.stopped || this.startupTask) return;
     const signal = this.abortController?.signal;
     while (this.activeIndexers < this.maxConcurrentIndexers && this.queued.size > 0) {
-      const filePath = this.queued.values().next().value as string;
+      // PAN-6461: a path with an unsettled unlink removal waits; other paths drain.
+      let filePath: string | undefined;
+      for (const candidate of this.queued) {
+        if (!this.pendingRemovals.has(candidate)) {
+          filePath = candidate;
+          break;
+        }
+      }
+      if (filePath === undefined) break;
       this.queued.delete(filePath);
       this.inFlight.add(filePath);
       this.activeIndexers += 1;

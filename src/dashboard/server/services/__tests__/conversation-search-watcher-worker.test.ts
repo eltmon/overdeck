@@ -218,4 +218,37 @@ describe('conversation search watcher: worker dispatch (PAN-6437)', () => {
     expect(typeof first).toBe('number');
     expect(second).toBeGreaterThan(first);
   });
+  it('a recreated file is indexed only after its pending unlink removal, while other files still index (PAN-6461)', async () => {
+    const holds = new Map<string, () => void>();
+    answerJobs((filePath) => new Promise<void>((resolve) => holds.set(filePath, resolve)));
+    const { watcher: active, fakeWatcher } = defaultWatcher([emptyRoot()]);
+    active.start();
+    await vi.waitFor(() => expect(jobs('pruneConversationSearchSessions')).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(0);
+
+    const fileA = '/tmp/conversations/session-a.jsonl';
+    const fileB = '/tmp/conversations/session-b.jsonl';
+    const fileC = '/tmp/conversations/session-c.jsonl';
+    fakeWatcher.emit('unlink', fileB);
+    fakeWatcher.emit('unlink', fileA);
+    fakeWatcher.emit('add', fileA);
+    fakeWatcher.emit('change', fileC);
+    await vi.advanceTimersByTimeAsync(25);
+
+    const indexedPaths = () => jobs('indexConversationFile').map(([, payload]) => (payload as { filePath: string }).filePath);
+    expect(indexedPaths()).toEqual([fileC]);
+
+    holds.get(fileB)!();
+    await vi.waitFor(() => expect(holds.has(fileA)).toBe(true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(indexedPaths()).toEqual([fileC]);
+
+    holds.get(fileA)!();
+    await vi.waitFor(() => expect(indexedPaths()).toEqual([fileC, fileA]));
+
+    const order = mocks.runDashboardDbJob.mock.calls
+      .map(([op, payload]) => `${op as string}:${(payload as { filePath?: string }).filePath ?? ''}`);
+    expect(order.indexOf(`removeConversationSearchFile:${fileA}`))
+      .toBeLessThan(order.indexOf(`indexConversationFile:${fileA}`));
+  });
 });
