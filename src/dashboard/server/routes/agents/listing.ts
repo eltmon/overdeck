@@ -118,6 +118,14 @@ export function agentStopTimestampMs(
   return parseTimestampMs(paneStateSince ?? runtimeLastActivity ?? state.lastActivity ?? state.stoppedAt);
 }
 
+/** PAN-6480: read only for a row the route actually returns. */
+async function readAgentHealth(name: string): Promise<{ killCount: number } & Record<string, unknown>> {
+  const health: { killCount: number } & Record<string, unknown> = { killCount: 0 };
+  const raw = await readFile(join(homedir(), '.overdeck', 'agents', name, 'health.json'), 'utf-8').catch(() => null);
+  if (!raw) return health;
+  try { return { ...health, ...JSON.parse(raw) }; } catch { return health; }
+}
+
 /**
  * The cache-miss body of GET /api/agents: one row per registered agent/planning/strike state.
  * PAN-6480: historical agents (closed tracker issue after 60 minutes, or
@@ -197,12 +205,6 @@ async function computeAgentsList(now: number): Promise<unknown[]> {
       const runtimeData = await Effect.runPromise(getAgentRuntimeState(name));
       const startedAt = state.startedAt
         || (pane?.stateSince ? new Date(pane.stateSince).toISOString() : new Date().toISOString());
-      const healthFile = join(homedir(), '.overdeck', 'agents', name, 'health.json');
-      let health: any = { killCount: 0 };
-      const healthRaw = await readFile(healthFile, 'utf-8').catch(() => null);
-      if (healthRaw) {
-        try { health = { ...health, ...JSON.parse(healthRaw) }; } catch {}
-      }
       const role = pane?.role ?? state.role ?? (isStrike ? 'strike' : isPlanning ? 'plan' : 'work');
       const runtime = (pane?.harness && pane.harness !== 'unknown' ? pane.harness : state.harness) ?? 'claude-code';
       const model = (pane?.model && pane.model !== 'unknown' ? pane.model : state.model)
@@ -220,6 +222,7 @@ async function computeAgentsList(now: number): Promise<unknown[]> {
             && derived.state !== 'merged' && derived.state !== 'closed' && derived.pr !== undefined;
           if (!keepStoppedAgentVisible) return null;
         }
+        const health = await readAgentHealth(name);
         const lifecycle = buildStoppedAgentLifecycle(name, state, runtimeData ?? {});
         const needsInput = runtimeData?.resolution === 'needs_input';
         const pendingQuestionPrompt = needsInput
@@ -263,6 +266,7 @@ async function computeAgentsList(now: number): Promise<unknown[]> {
         } };
       }
 
+      const health = await readAgentHealth(name);
       const hasActiveSpecialist = specialistIssues.has(issueId);
       const enrichment = await computeAgentEnrichment(name, startedAt, hasActiveSpecialist);
       const workspaceLocation = isRemote ? 'remote' : await getWorkspaceLocation(issueId);

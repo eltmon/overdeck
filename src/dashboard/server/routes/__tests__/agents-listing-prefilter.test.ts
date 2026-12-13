@@ -15,7 +15,13 @@ const mocks = vi.hoisted(() => ({
   readRemoteAgentState: vi.fn(),
   isSharedIssueServiceStarted: vi.fn(),
   getCachedTrackerIssues: vi.fn(),
+  readFile: vi.fn(),
 }));
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, readFile: mocks.readFile };
+});
 
 vi.mock('../../../../lib/agents.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../lib/agents.js')>();
@@ -112,6 +118,7 @@ describe('GET /api/agents stopped-agent visibility window (PAN-6480)', () => {
     mocks.getAgentRuntimeState.mockReturnValue(Effect.succeed(null));
     mocks.readRemoteAgentState.mockResolvedValue({});
     mocks.isSharedIssueServiceStarted.mockReturnValue(false);
+    mocks.readFile.mockRejectedValue(new Error('ENOENT'));
   });
 
   it('drops a stopped agent with only stoppedAt two hours ago and no open PR', async () => {
@@ -171,6 +178,7 @@ describe('GET /api/agents drops historical stopped agents before any per-agent r
     mocks.readRemoteAgentState.mockResolvedValue({});
     mocks.isSharedIssueServiceStarted.mockReturnValue(true);
     mocks.getCachedTrackerIssues.mockReturnValue([]);
+    mocks.readFile.mockRejectedValue(new Error('ENOENT'));
   });
 
   it('drops an agent stopped 2 hours ago whose issue the tracker reports closed, never reading its runtime or batching its issue', async () => {
@@ -256,5 +264,61 @@ describe('GET /api/agents drops historical stopped agents before any per-agent r
     expect(mocks.loadIssueStatesForIssues).toHaveBeenCalledTimes(1);
     const [batchIds] = mocks.loadIssueStatesForIssues.mock.calls[0] as [string[]];
     expect(batchIds).toEqual(['PAN-6']);
+  });
+});
+
+describe('GET /api/agents reads health.json only for returned rows (PAN-6480)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    agentsCache.data = null;
+    agentsCache.timestamp = 0;
+    mocks.getBackendPanes.mockResolvedValue([]);
+    mocks.loadIssueStatesForIssues.mockResolvedValue(new Map());
+    mocks.getAgentRuntimeState.mockReturnValue(Effect.succeed(null));
+    mocks.readRemoteAgentState.mockResolvedValue({});
+    mocks.isSharedIssueServiceStarted.mockReturnValue(false);
+    mocks.readFile.mockRejectedValue(new Error('ENOENT'));
+  });
+
+  it('reads no health.json for a dropped 2-hour-old stopped agent with no PR in play', async () => {
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    mocks.listAgentStatesAsync.mockResolvedValue([
+      stoppedAgent('agent-pan-7', 'PAN-7', { stoppedAt: twoHoursAgo, lastActivity: twoHoursAgo }),
+    ]);
+
+    const ids = (await getAgents()).map((agent) => agent.id);
+
+    expect(ids).toEqual([]);
+    const readHealthForAgent7 = mocks.readFile.mock.calls.some(
+      ([path]) => String(path).includes('agent-pan-7') && String(path).includes('health.json'),
+    );
+    expect(readHealthForAgent7).toBe(false);
+  });
+
+  it('reads each health.json once and reports its killCount, for a returned stopped row and a live row', async () => {
+    const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+    mocks.listAgentStatesAsync.mockResolvedValue([
+      stoppedAgent('agent-pan-8', 'PAN-8', { lastActivity: fiveMinutesAgo }),
+      stoppedAgent('agent-pan-9', 'PAN-9', { lastActivity: fiveMinutesAgo }),
+    ]);
+    mocks.getBackendPanes.mockResolvedValue([
+      { id: 'w1:p1', terminalId: 'w1:p1', agentId: 'agent-pan-9', issue: 'PAN-9', role: 'work', state: 'working', harness: 'claude-code', model: 'opus' },
+    ]);
+    mocks.readFile.mockImplementation(async (path: string) => {
+      if (String(path).includes('agent-pan-8') && String(path).includes('health.json')) return JSON.stringify({ killCount: 3 });
+      if (String(path).includes('agent-pan-9') && String(path).includes('health.json')) return JSON.stringify({ killCount: 7 });
+      throw new Error('ENOENT');
+    });
+
+    const rows = await getAgents() as Array<{ id: string; killCount?: number }>;
+
+    const byId = Object.fromEntries(rows.map((row) => [row.id, row]));
+    expect(byId['agent-pan-8']?.killCount).toBe(3);
+    expect(byId['agent-pan-9']?.killCount).toBe(7);
+    const healthCallsFor = (id: string) => mocks.readFile.mock.calls.filter(
+      ([path]) => String(path).includes(id) && String(path).includes('health.json'),
+    );
+    expect(healthCallsFor('agent-pan-8')).toHaveLength(1);
+    expect(healthCallsFor('agent-pan-9')).toHaveLength(1);
   });
 });
