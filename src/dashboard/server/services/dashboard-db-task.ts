@@ -177,6 +177,34 @@ let forceWorkerPath = false;
  */
 const outstanding = new Map<WorkerLane, number>();
 const idleTimers = new Map<WorkerLane, ReturnType<typeof setTimeout>>();
+/** PAN-6461: resolvers waiting for a lane to have no accepted and no queued job. */
+const laneIdleWaiters = new Map<WorkerLane, Array<() => void>>();
+
+function laneHasWork(lane: WorkerLane): boolean {
+  return (outstanding.get(lane) ?? 0) > 0 || (laneWaiters.get(lane)?.length ?? 0) > 0;
+}
+
+function notifyLaneIdle(lane: WorkerLane): void {
+  if (laneHasWork(lane)) return;
+  const waiters = laneIdleWaiters.get(lane);
+  if (!waiters) return;
+  laneIdleWaiters.delete(lane);
+  for (const resolve of waiters) resolve();
+}
+
+/**
+ * PAN-6461: resolve once every job the lane's worker accepted (including one
+ * whose caller aborted) has been answered and no waiter is queued. Resolves at
+ * once on an idle lane, and when the lane's worker errors, exits or is terminated.
+ */
+export function waitForDashboardDbLaneIdle(lane: WorkerLane): Promise<void> {
+  if (!laneHasWork(lane)) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const waiters = laneIdleWaiters.get(lane) ?? [];
+    waiters.push(resolve);
+    laneIdleWaiters.set(lane, waiters);
+  });
+}
 
 export function formatSlowJobLine(input: {
   op: DashboardDbOperation;
@@ -218,6 +246,7 @@ async function terminateWorkers(): Promise<void> {
     if (worker) await worker.terminate();
   }
   outstanding.clear();
+  for (const lane of Object.keys(workers) as WorkerLane[]) notifyLaneIdle(lane);
 }
 
 function clearIdleReap(lane: WorkerLane): void {
@@ -362,6 +391,7 @@ function getWorker(lane: WorkerLane): Worker {
         postNextWaiter(lane);
       }
       scheduleIdleReap(lane);
+      notifyLaneIdle(lane);
     }
     const job = pending.get(message.id);
     if (!job) return;
@@ -415,15 +445,21 @@ function getWorker(lane: WorkerLane): Worker {
   worker.on('error', (err) => {
     if (workers[lane] !== worker) return;
     failPendingForLane(lane, err);
+    outstanding.delete(lane);
     workers[lane] = null;
     clearIdleReap(lane);
+    notifyLaneIdle(lane);
   });
 
   worker.on('exit', (code) => {
     if (workers[lane] !== worker) return;
     if (code !== 0) failPendingForLane(lane, new Error(`Dashboard database ${lane} worker exited with code ${code}`));
+    outstanding.delete(lane);
+    laneInFlight.delete(lane);
+    laneWaiters.delete(lane);
     workers[lane] = null;
     clearIdleReap(lane);
+    notifyLaneIdle(lane);
   });
 
   return worker;
@@ -649,6 +685,7 @@ export function runDashboardDbJob<T>(
         if (sharedJob.promise === promise) sharedJobs.delete(sharedKey);
       }
       // laneInFlight stays set: the lane is busy until the worker answers.
+      notifyLaneIdle(lane);
       reject(signal!.reason);
     };
     signal?.addEventListener('abort', onAbort, { once: true });
