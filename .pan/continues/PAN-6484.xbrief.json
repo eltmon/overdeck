@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6484",
   "created": "2026-12-13T06:05:12.726Z",
-  "updated": "2026-12-13T06:52:35.445Z",
+  "updated": "2026-12-13T06:59:06.057Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,9 +126,22 @@
       "doneAt": "2026-12-13T06:52:25.185Z"
     },
     "pi-batch-flush": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6484",
-      "claimedAt": "2026-12-13T06:52:35.445Z"
+      "claimedAt": "2026-12-13T06:52:35.445Z",
+      "doneAt": "2026-12-13T06:59:06.057Z"
+    },
+    "pi-batch-flush.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:59:06.057Z"
+    },
+    "pi-batch-flush.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:59:06.057Z"
+    },
+    "pi-batch-flush.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:59:06.057Z"
     }
   }
 }
