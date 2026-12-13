@@ -20,7 +20,7 @@ import { promisify } from 'node:util';
 import type { ChangeCommit, WorkLogEntry } from '@overdeck/contracts';
 
 import { listAttributedCommits, listCommitFilesBatch } from '../git/attributed-commits.js';
-import { resolveGitCommonDir } from '../git/git-dir-fs.js';
+import { readGitRemoteState, resolveGitCommonDir, type GitRemoteState } from '../git/git-dir-fs.js';
 import { readRepoState, type RepoState } from './conversation-change-repo-state.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 
@@ -28,12 +28,13 @@ const execFileAsync = promisify(execFile);
 
 /**
  * PAN-5812 FR-5 caches. Local shas depend on the upstream as well as `HEAD`,
- * so they live 5 s; reachability from a fixed head sha and a full sha's
- * subject and date never change, so those have no expiry. All are bounded,
- * oldest evicted.
+ * so they are keyed on `HEAD` and the remote-ref stamp from
+ * `readGitRemoteState` (a push or fetch changes it) and live 60 s (PAN-6483);
+ * reachability from a fixed head sha and a full sha's subject and date never
+ * change, so those have no expiry. All are bounded, oldest evicted.
  */
-const LOCAL_SHAS_TTL_MS = 5_000;
-const LOCAL_SHAS_CACHE_MAX = 128;
+const LOCAL_SHAS_TTL_MS = 60_000;
+const LOCAL_SHAS_CACHE_MAX = 512;
 const REACHABLE_CACHE_MAX = 2_048;
 const COMMIT_SUMMARY_CACHE_MAX = 4_096;
 
@@ -134,32 +135,49 @@ export async function listLocalShas(repoRoot: string, head?: string): Promise<{ 
 
 /**
  * {@link listLocalShas} counted against an explicit head sha, memoized per
- * `(repoRoot, head)` for 5 s with in-flight dedup (PAN-5812). Each caller gets
- * its own `Set`. A repository without commits (`head` '') has no local shas.
+ * `(repoRoot, head, refStamp)` for 60 s with in-flight dedup (PAN-5812,
+ * PAN-6483). The remote state is read from disk first, spawn-free, so a push or
+ * fetch starts a new entry. Each caller gets its own `Set`. A repository
+ * without commits (`head` '') has no local shas.
  */
 async function localShasAt(repoRoot: string, head: string): Promise<LocalShas> {
   if (head === '') return { shas: new Set(), hasUpstream: false };
-  const key = `${repoRoot}\0${head}`;
+  const remoteState = await readGitRemoteState(repoRoot).catch(() => null);
+  const key = `${repoRoot}\0${head}\0${remoteState?.refStamp ?? ''}`;
   const now = Date.now();
   let entry = localShasCache.get(key);
   if (!entry || now - entry.at >= LOCAL_SHAS_TTL_MS) {
-    entry = { at: now, value: readLocalShas(repoRoot, head) };
+    entry = { at: now, value: readLocalShas(repoRoot, head, remoteState) };
     remember(localShasCache, LOCAL_SHAS_CACHE_MAX, key, entry);
   }
   const { shas, hasUpstream } = await entry.value;
   return { shas: new Set(shas), hasUpstream };
 }
 
-async function readLocalShas(repoRoot: string, head: string): Promise<LocalShas> {
+const parseShas = (out: string) => new Set(out.split('\n').map((l) => l.trim()).filter((l) => l !== ''));
+
+/**
+ * Decides from the on-disk remote state (PAN-6483): no upstream and no remote
+ * ⇒ 0 git processes; no upstream with a remote ⇒ one `rev-list --not
+ * --remotes`. A configured upstream, or config `readGitRemoteState` does not
+ * model (`null`), takes the `@{u}` path with its `git remote` fallback.
+ */
+async function readLocalShas(repoRoot: string, head: string, remoteState: GitRemoteState | null): Promise<LocalShas> {
+  if (remoteState !== null && !remoteState.hasConfiguredUpstream) {
+    if (!remoteState.hasRemotes) return { shas: new Set(), hasUpstream: false };
+    try {
+      return { shas: parseShas(await git(repoRoot, ['rev-list', head, '--not', '--remotes'])), hasUpstream: true };
+    } catch {
+      return { shas: new Set(), hasUpstream: false };
+    }
+  }
   try {
-    const out = await git(repoRoot, ['rev-list', `@{u}..${head}`]);
-    return { shas: new Set(out.split('\n').map((l) => l.trim()).filter((l) => l !== '')), hasUpstream: true };
+    return { shas: parseShas(await git(repoRoot, ['rev-list', `@{u}..${head}`])), hasUpstream: true };
   } catch {
     try {
       const remotes = (await git(repoRoot, ['remote'])).split('\n').filter((l) => l.trim() !== '');
       if (remotes.length === 0) return { shas: new Set(), hasUpstream: false };
-      const out = await git(repoRoot, ['rev-list', head, '--not', '--remotes']);
-      return { shas: new Set(out.split('\n').map((l) => l.trim()).filter((l) => l !== '')), hasUpstream: true };
+      return { shas: parseShas(await git(repoRoot, ['rev-list', head, '--not', '--remotes'])), hasUpstream: true };
     } catch {
       return { shas: new Set(), hasUpstream: false };
     }

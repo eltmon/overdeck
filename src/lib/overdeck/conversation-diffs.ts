@@ -1,4 +1,4 @@
-import { exec, execFile } from 'node:child_process';
+import { exec } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
@@ -14,6 +14,7 @@ import {
 } from '../checkpoint/checkpoint-manager.js';
 import { diffVsDefaultBranch } from '../checkpoint/vs-default-branch.js';
 import { diffOptionArgs, type DiffOptions } from '../diffs/diff-output.js';
+import { findGitToplevel } from '../git/git-dir-fs.js';
 import { buildOwnPatches, ownFileChanges } from './conversation-diff-own.js';
 import {
   getConversationById,
@@ -74,25 +75,23 @@ export function lookupConversation(name: string): Conversation | null {
   return getConversationByName(name) ?? (/^\d+$/.test(name) ? getConversationById(parseInt(name, 10)) : null);
 }
 
-const execFileAsync = promisify(execFile);
-
-const REPO_ROOT_TTL_MS = 60_000;
+const REPO_ROOT_TTL_MS = 300_000;
 const REPO_ROOT_CACHE_MAX = 512;
 const repoRootCache = new Map<string, { root: string | null; at: number }>();
 const repoRootInFlight = new Map<string, Promise<string | null>>();
 
 /**
  * The git top-level of `dir`, or null when `dir` is not inside a repository (PAN-4501).
- * Memoized per dir for 60 s (≤512 entries, oldest evicted); concurrent callers share
- * one read, and git runs without a shell (PAN-5812).
+ * Read spawn-free from disk with `findGitToplevel` (PAN-6483), memoized per dir for
+ * 5 min (≤512 entries, oldest evicted); concurrent callers share one read.
  */
 export async function repoRootForDir(dir: string): Promise<string | null> {
   const hit = repoRootCache.get(dir);
   if (hit && Date.now() - hit.at < REPO_ROOT_TTL_MS) return hit.root;
   const pending = repoRootInFlight.get(dir);
   if (pending) return pending;
-  const read = execFileAsync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf-8' })
-    .then(({ stdout }) => stdout.trim(), () => null)
+  const read = findGitToplevel(dir)
+    .catch(() => null)
     .then((root) => {
       repoRootCache.delete(dir);
       repoRootCache.set(dir, { root, at: Date.now() });

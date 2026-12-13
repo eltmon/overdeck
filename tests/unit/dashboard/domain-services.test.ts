@@ -13,6 +13,7 @@ import { Effect, Layer, Stream } from 'effect';
 import { openDatabase, type SqliteDatabase } from '../../../src/lib/database/driver.js';
 import { createEventStore, type DbAdapter } from '../../../src/dashboard/server/event-store.js';
 import {
+  capTurnDiffFiles,
   checkpointCaptureTarget,
   EventStoreService,
   EventStoreServiceShape,
@@ -405,5 +406,26 @@ describe('startCheckpointCaptureOnActivity', () => {
 
     stop();
     expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('capTurnDiffFiles (PAN-6483)', () => {
+  const files = (n: number) => Array.from({ length: n }, (_, i) => ({ path: `f${i}.ts`, additions: 1, deletions: 0 }));
+
+  it('passes 50 files through unchanged with no extra fields', () => {
+    const input = files(50);
+    const capped = capTurnDiffFiles(input);
+    expect(capped).toEqual({ files: input });
+    expect(capped.files).not.toBe(input);
+    expect(capped).not.toHaveProperty('totalFiles');
+    expect(capped).not.toHaveProperty('filesTruncated');
+  });
+
+  it('keeps the first 50 of 51 and of 2,878 files and records the total', () => {
+    expect(capTurnDiffFiles(files(51))).toEqual({ files: files(50), totalFiles: 51, filesTruncated: true });
+    const big = capTurnDiffFiles(files(2_878));
+    expect(big.files).toEqual(files(50));
+    expect(big.totalFiles).toBe(2_878);
+    expect(big.filesTruncated).toBe(true);
   });
 });

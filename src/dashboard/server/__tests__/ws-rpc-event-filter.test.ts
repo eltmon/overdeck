@@ -75,4 +75,24 @@ describe('validateBroadcastDomainEvent', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(validateBroadcastDomainEvent(event, { cache: new WeakMap() })).toMatchObject({ type: 'agent.activity_changed' });
   });
+
+  it('passes an activity.entry with object details through the default validator without logging (PAN-6483)', () => {
+    const event = {
+      type: 'activity.entry',
+      sequence: 4,
+      timestamp: '2026-12-12T00:00:00.000Z',
+      payload: {
+        id: 'act-1',
+        source: 'resources',
+        level: 'warn',
+        message: 'CPU spike',
+        details: { category: 'resources', targetKind: 'host-process', targetId: 'python3' },
+      },
+    } as StoredEvent;
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const result = validateBroadcastDomainEvent(event, { cache: new WeakMap() });
+    expect(result).not.toBeNull();
+    expect(result).toMatchObject({ payload: { details: { targetId: 'python3' } } });
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
 });

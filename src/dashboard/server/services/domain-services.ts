@@ -18,6 +18,7 @@ import { markEventStoreProjectionReady } from './project-ci-refill-startup.js';
 import { emitActivityDetailed } from '../../../lib/activity-logger.js';
 import { captureCheckpoint, diffCheckpointFiles, isCheckpointTargetDisabled, listCheckpoints } from '../../../lib/checkpoint/checkpoint-manager.js';
 import { handleConversationActivityForSnapshots } from '../../../lib/conversations/turn-snapshots.js';
+import { findGitToplevel } from '../../../lib/git/git-dir-fs.js';
 import { getConversationByTmuxSession } from '../../../lib/overdeck/conversations.js';
 import { formatUsd, isTerminalTurnDiffSummaryStatus } from '@overdeck/contracts';
 import { randomUUID } from 'crypto';
@@ -196,6 +197,20 @@ export function mapDomainEventToDetailed(event: StoredEvent): {
   }
 }
 
+/** PAN-6483: the most files one agent.turn_diff_completed event carries. */
+export const TURN_DIFF_EVENT_MAX_FILES = 50;
+
+/**
+ * The files an agent.turn_diff_completed event carries (PAN-6483): at most
+ * {@link TURN_DIFF_EVENT_MAX_FILES}, in git's order. A capped list adds
+ * `totalFiles` and `filesTruncated: true`; the Diff panel fetches the full list
+ * with `?filesOnly=1`.
+ */
+export function capTurnDiffFiles<T>(files: readonly T[]): { files: T[]; totalFiles?: number; filesTruncated?: boolean } {
+  if (files.length <= TURN_DIFF_EVENT_MAX_FILES) return { files: [...files] };
+  return { files: files.slice(0, TURN_DIFF_EVENT_MAX_FILES), totalFiles: files.length, filesTruncated: true };
+}
+
 /**
  * Capture a git checkpoint when an agent's activity changes (≤ 1 per agent per 10 s).
  *
@@ -209,6 +224,7 @@ export function startCheckpointCaptureOnActivity(
   getAgentById: (agentId: string) => Promise<{ status?: unknown; workspace?: unknown } | null>,
 ): () => void {
   const checkpointCooldown = new Map<string, number>(); // agentId → last checkpoint timestamp
+  const inFlight = new Set<string>(); // agentIds whose capture has not settled (PAN-6483)
   return store.subscribe((event) => {
     if (event.type !== 'agent.activity_changed') return;
     const p = (event.payload ?? {}) as Record<string, unknown>;
@@ -227,37 +243,45 @@ export function startCheckpointCaptureOnActivity(
         const agent = await getAgentById(agentId);
         const workspace = checkpointCaptureTarget(agent ?? undefined);
         if (!workspace) return;
+        // PAN-6483: one capture per agent at a time, and none outside a git
+        // repository (read from disk, no git process, no error log).
+        if (inFlight.has(agentId)) return;
+        inFlight.add(agentId);
+        try {
+          if ((await findGitToplevel(workspace)) === null) return;
+          const turnId = `turn-${Date.now()}-${randomUUID().slice(0, 8)}`;
 
-        const turnId = `turn-${Date.now()}-${randomUUID().slice(0, 8)}`;
+          // Capture checkpoint (git tag at current working tree state)
+          await Effect.runPromise(captureCheckpoint(workspace, agentId, turnId));
 
-        // Capture checkpoint (git tag at current working tree state)
-        await Effect.runPromise(captureCheckpoint(workspace, agentId, turnId));
+          // Compute file changes from previous checkpoint
+          const checkpoints = await Effect.runPromise(listCheckpoints(workspace, agentId));
+          const prevCheckpoint = checkpoints.length >= 2 ? checkpoints[checkpoints.length - 2] : null;
+          let files: Array<{ path: string; kind?: string; additions?: number; deletions?: number }> = [];
+          if (prevCheckpoint) {
+            files = await Effect.runPromise(diffCheckpointFiles(workspace, agentId, prevCheckpoint, turnId));
+          }
 
-        // Compute file changes from previous checkpoint
-        const checkpoints = await Effect.runPromise(listCheckpoints(workspace, agentId));
-        const prevCheckpoint = checkpoints.length >= 2 ? checkpoints[checkpoints.length - 2] : null;
-        let files: Array<{ path: string; kind?: string; additions?: number; deletions?: number }> = [];
-        if (prevCheckpoint) {
-          files = await Effect.runPromise(diffCheckpointFiles(workspace, agentId, prevCheckpoint, turnId));
+          // Only emit if there are actual changes
+          if (files.length === 0) return;
+
+          // Emit turn_diff_completed event, its file list capped (PAN-6483)
+          store.appendAsync({
+            type: 'agent.turn_diff_completed',
+            timestamp: new Date().toISOString(),
+            payload: {
+              agentId,
+              turnId,
+              completedAt: new Date().toISOString(),
+              ...capTurnDiffFiles(files),
+              checkpointRef: `refs/pan/turn/${agentId}/${turnId}`,
+              assistantMessageId: undefined,
+              checkpointTurnCount: checkpoints.length,
+            },
+          } as any);
+        } finally {
+          inFlight.delete(agentId);
         }
-
-        // Only emit if there are actual changes
-        if (files.length === 0) return;
-
-        // Emit turn_diff_completed event
-        store.appendAsync({
-          type: 'agent.turn_diff_completed',
-          timestamp: new Date().toISOString(),
-          payload: {
-            agentId,
-            turnId,
-            completedAt: new Date().toISOString(),
-            files,
-            checkpointRef: `refs/pan/turn/${agentId}/${turnId}`,
-            assistantMessageId: undefined,
-            checkpointTurnCount: checkpoints.length,
-          },
-        } as any);
       } catch (err) {
         // Checkpoint capture is best-effort — log but don't crash
         console.error('[checkpoint] Failed to capture checkpoint for', agentId, err);

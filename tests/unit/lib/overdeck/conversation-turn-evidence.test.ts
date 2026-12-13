@@ -284,11 +284,11 @@ describe('conversationTurnEvidence', () => {
       expect(spawned.git).toBe(1);
     });
 
-    it('lists again once 60 s pass', async () => {
+    it('lists again once 5 min pass (PAN-6483)', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       const input = { ...(await fixture()), others: [] };
       await conversationTurnEvidence(input);
-      vi.advanceTimersByTime(59_999);
+      vi.advanceTimersByTime(299_999);
       spawned.git = 0;
       await conversationTurnEvidence(input);
       expect(spawned.git).toBe(0);

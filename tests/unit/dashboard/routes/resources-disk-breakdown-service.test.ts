@@ -13,6 +13,7 @@ import { DISK_CADENCE_MS } from '../../../../src/lib/disk-breakdown/sources.js';
 import {
   defaultDiskBreakdownCollectorDeps,
   DISK_DU_CONCURRENCY,
+  DISK_WORKTREE_MAX_PER_TICK,
   getLatestDiskBreakdown,
   isDiskClosedStateFresh,
   nextWorktreeSlot,
@@ -316,6 +317,7 @@ describe('disk breakdown collector', () => {
       path: `/w/feature-w${index}`, branch: null, issueId: `W-${index}`,
     }));
     const h = harness(thirty);
+    h.deps.maxWorktreesPerTick = 30;
     startDiskBreakdownCollector(h.deps);
     await settleDiskBreakdownForTests();
     expect(h.calls.worktree).toHaveLength(30);
@@ -338,6 +340,7 @@ describe('disk breakdown collector', () => {
     const paths = Array.from({ length: 30 }, (_, index) => `/w/feature-w1${index}`);
     const worktrees = paths.map((path, index): WorktreeRecord => ({ path, branch: null, issueId: `W1${index}` }));
     const h = harness(worktrees);
+    h.deps.maxWorktreesPerTick = 30;
     startDiskBreakdownCollector(h.deps);
     await settleDiskBreakdownForTests();
     expect(h.calls.worktree).toHaveLength(30);
@@ -394,6 +397,7 @@ describe('disk breakdown collector', () => {
   it('runs at most 1 du call at once when 6 worktrees are due', async () => {
     const six = Array.from({ length: 6 }, (_, index): WorktreeRecord => ({ path: `/w/feature-pan-${index + 1}`, branch: null, issueId: `PAN-${index + 1}` }));
     const h = harness(six);
+    h.deps.maxWorktreesPerTick = 6;
     h.du.delayMs = 1000;
     startDiskBreakdownCollector(h.deps);
     await vi.advanceTimersByTimeAsync(30_000);
@@ -479,5 +483,67 @@ describe('disk breakdown collector', () => {
     expect(startDiskBreakdownCollector(h.deps)).toBe(stop);
     await settleDiskBreakdownForTests();
     expect(h.calls.docker).toBe(1);
+  });
+});
+
+describe('worktree du backlog pacing (PAN-6483)', () => {
+  const worktreesOf = (n: number) => Array.from({ length: n }, (_, index): WorktreeRecord => ({
+    path: `/w/feature-b${index}`, branch: null, issueId: `B-${index}`,
+  }));
+
+  it('measures 4 never-measured worktrees per tick on a cold board of 88', async () => {
+    expect(DISK_WORKTREE_MAX_PER_TICK).toBe(4);
+    // 12:25: the first tick's slots (0-3) next fall due at 12:30-12:33, after the 5 ticks checked here.
+    vi.setSystemTime(new Date('2026-12-03T12:25:00.000Z'));
+    const h = harness(worktreesOf(88));
+    startDiskBreakdownCollector(h.deps);
+    await settleDiskBreakdownForTests();
+
+    const seen = new Set<string>();
+    for (let tick = 0; tick < 5; tick += 1) {
+      if (tick > 0) {
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        await settleDiskBreakdownForTests();
+      }
+      const thisTick = h.calls.worktree.slice(tick * 4);
+      expect(thisTick).toHaveLength(4);
+      for (const path of thisTick) {
+        expect(seen.has(path)).toBe(false);
+        seen.add(path);
+      }
+    }
+    expect(h.calls.worktree).toHaveLength(20);
+    expect(seen.size).toBe(20);
+  });
+
+  it('measures 4 overdue worktrees when a viewer returns after 40 idle minutes', async () => {
+    const viewer = { active: true };
+    const h = harness(worktreesOf(10));
+    h.deps.isViewerActive = () => viewer.active;
+    startDiskBreakdownCollector(h.deps);
+    await settleDiskBreakdownForTests();
+    expect(h.calls.worktree).toHaveLength(4);
+
+    viewer.active = false;
+    await vi.advanceTimersByTimeAsync(40 * MINUTE);
+    await settleDiskBreakdownForTests();
+    expect(h.calls.worktree).toHaveLength(4);
+
+    viewer.active = true;
+    notifyDiskBreakdownViewerActive();
+    await settleDiskBreakdownForTests();
+    expect(h.calls.worktree.slice(4)).toHaveLength(4);
+  });
+
+  it('runs a resampled worktree at once, beside a full backlog quota', async () => {
+    const worktrees = worktreesOf(10);
+    const h = harness(worktrees);
+    startDiskBreakdownCollector(h.deps);
+    await settleDiskBreakdownForTests();
+    expect(h.calls.worktree).toEqual(worktrees.slice(0, 4).map((w) => w.path));
+
+    requestDiskBreakdownResample([`workspace:${worktrees[9]!.path}`]);
+    await settleDiskBreakdownForTests();
+    expect(h.calls.worktree.slice(4).sort()).toEqual([...worktrees.slice(4, 8), worktrees[9]!].map((w) => w.path).sort());
   });
 });

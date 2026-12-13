@@ -33,7 +33,7 @@ export interface RepoState {
 }
 
 const REPO_STATE_TTL_MS = 5_000;
-const REPO_STATE_CACHE_MAX = 128;
+const REPO_STATE_CACHE_MAX = 256;
 const STATUS_MAX_BUFFER = 64 * 1024 * 1024;
 
 interface Entry {

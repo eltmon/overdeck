@@ -1,0 +1,976 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-13T04:55:40Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6483: Multi-worktree git storm (211-286/min), 8.65 MB agent.turn_diff_completed WS bursts, activity.entry drops, and boot du storm",
+    "updated": "2026-12-13T05:11:33.483Z"
+  },
+  "plan": {
+    "id": "pan-6483",
+    "title": "Multi-worktree git storm (211-286/min), 8.65 MB agent.turn_diff_completed WS bursts, activity.entry drops, and boot du storm",
+    "status": "running",
+    "uid": "bcbde9ee-a671-4be5-b664-ee33bad221fe",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-13T04:55:40Z",
+    "updated": "2026-12-13T05:11:33.483Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6483",
+        "label": "PAN-6483",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6483/.pan/drafts/pan-6483.md",
+        "label": "PRD draft (.pan/drafts/pan-6483.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "performance",
+      "git",
+      "dashboard-server",
+      "contracts",
+      "disk-breakdown"
+    ],
+    "metadata": {
+      "sizeJustification": "The issue bundles four live-measured server-load regressions under one acceptance list and one PRD. Each work item is a small vertical slice (constants, one helper, one guard) and most items have no edges, so the work agent can fan them out; per-item Item: trailers keep review granular. The file and subsystem counts are high because each slice carries its own tests across src/, tests/unit and packages/contracts plus docs, changelog and the regenerated hook bundles, not because any slice is large.",
+      "canonicalFilename": "2026-12-13-PAN-6483-multi-worktree-git-storm-211-286-min-8-65-mb-agent-turn-diff-completed-ws-bursts-activity-entry-drops-and-boot-du-storm.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "After PAN-6185 and PAN-6438 the dashboard server still spawns 211-286 git processes a minute across 100+ lane worktrees (repoRootForDir rev-parse every 60 s, readLocalShas 3-spawn failure cascade every 5 s on upstream-less lanes, 60 s for-each-ref listings, 30 s change totals for idle lanes), writes agent.turn_diff_completed events up to 322 KB (162 MB in SQLite) with uncapped file lists, spawns git under broken parent .git dirs, drops structured activity.entry events at WS validation, and fires 88 du walks right after boot or idle.",
+      "Proposal": "Add spawn-free findGitToplevel/readGitRemoteState to git-dir-fs.ts and route repoRootForDir (5 min memo), findGitToplevelOnDisk, the checkpoint capture guard and readLocalShas (60 s cache keyed on a ref-mtime stamp, 0-1 spawns without an upstream) through them; throttle background change totals for ended, dead and idle nested rows to 5 min and raise cache sizes; raise the snapshot listing TTL to 5 min; cap turn-diff event files at 50 with totalFiles/filesTruncated and fetch the full list on demand via ?filesOnly=1 in the Diff panel; accept object details on activity.entry and render them safely; pace never-measured or overdue worktree du walks to 4 per tick while on-slot and resampled worktrees always run; document it all and rebuild hook bundles.",
+      "NonGoals": "- Do not prune or rewrite the existing agent.turn_diff_completed rows already in overdeck.db.\n- Do not change readRepoState's 5 s TTL or the 10 s checkpoint capture cooldown.\n- Do not change ActivityDetailedEvent.details; it stays a string.\n- Do not change the resource emitters (spike-sampler.ts, runaway-process-patrol.ts) to stringify details.\n- Do not cap boot-reconciled turn summaries (checkpoint-reconciliation.ts); they never go through the event store.\n- Do not add a new HTTP route; the turn diff route gains a query parameter only.\n- Do not change the 30-minute worktree slot cycle, DISK_DU_CONCURRENCY, or the PAN-6438 viewer gate.\n- Do not raise any file-size allowlist cap."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Kept the four regressions in one issue with plan.metadata.sizeJustification instead of filing sibling issues.",
+        "rationale": "The issue and its committed PRD scope them together under one acceptance list; the slices are small and mostly edge-free, so parallel execution inside one plan costs less than four planning cycles."
+      },
+      {
+        "summary": "Added work item turn-diff-files-on-demand (GET .../diffs/:turnId?filesOnly=1 plus a DiffPanel fetch for truncated turns).",
+        "rationale": "DiffPanel lists files straight from the summary and the turn route returns no files, so a 50-file cap alone would silently hide files 51+; the issue says capped data is fetched via REST when inspected."
+      },
+      {
+        "summary": "Disk pacing caps only backlog worktrees (never measured or overdue >= 1 tick), not every due worktree.",
+        "rationale": "A flat cap lets just-measured worktrees whose slot comes due next minute take cap slots ahead of unmeasured ones and starves boards above 120 worktrees; on-slot demand is only n/30 per tick."
+      },
+      {
+        "summary": "The idle-throttle nested check uses laneKey or parentConversationName.",
+        "rationale": "Conversation list rows carry parentConversationName (conversations.ts:289); the revision-1 PRD named a nonexistent parentConversation field, which would have made that half of the throttle a no-op."
+      },
+      {
+        "summary": "readLocalShas checks hasConfiguredUpstream before the no-remote short-circuit; refStamp also stamps FETCH_HEAD and the current branch's remote ref dir.",
+        "rationale": "A branch can track a local branch (remote = .) with no remotes, and a push of a nested branch name (feature/x) changes only the nested dir's mtime."
+      },
+      {
+        "summary": "findGitToplevel honors GIT_CEILING_DIRECTORIES.",
+        "rationale": "Matches git discovery and keeps existing temp-dir tests that rely on it isolated from any repo above the temp dir."
+      }
+    ],
+    "items": [
+      {
+        "id": "git-dir-fs-helpers",
+        "title": "Add spawn-free findGitToplevel and readGitRemoteState to git-dir-fs.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T04:55:40Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6483",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/git/git-dir-fs.ts",
+            "src/lib/git/__tests__/git-dir-fs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/git/__tests__/git-dir-fs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "git-dir-fs.test.ts passes including the new findGitToplevel and readGitRemoteState describes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "repo-root-spawn-free",
+            "snapshots-skip-broken-git",
+            "local-shas-remote-state",
+            "checkpoint-capture-guards"
+          ],
+          "parallelSafeReason": "Touches only src/lib/git/git-dir-fs.ts and its own test file; adds exports without changing existing ones, so no other item edits these files."
+        },
+        "narrative": {
+          "Action": "PRD work item 1. Export findGitToplevel(dir) (stat+realpath, reject any '.git' path segment, walk parents via readGitDirs, require git's minimum layout via isGitDirectory (HEAD in the git dir holding ref: refs/... or a full sha, objects/ and refs/ directories in the common dir), stop before climbing into a GIT_CEILING_DIRECTORIES entry) and GitRemoteState/readGitRemoteState(repoPath) (parse <commonDir>/config for [remote \"x\"] and [branch \"<current>\"] remote/merge; return null on include/includeIf/worktreeConfig, dotted section headers, or a non-empty <commonDir>/remotes dir; refStamp = config mtime + packed-refs, FETCH_HEAD (per-worktree git dir and common dir), refs/remotes, each refs/remotes/<r> dir, the upstream tracking ref, and dirname(refs/remotes/<r>/<branch>) for each remote). hasConfiguredUpstream is true for remote = '.' too. No callers change in this item. Copy the complete code from PRD work item 1."
+        },
+        "items": [
+          {
+            "id": "git-dir-fs-helpers.ac1",
+            "title": "Given a primary checkout, a nested subdir, a linked worktree and a symlinked dir, findGitToplevel returns the same path as git rev-parse --show-toplevel and the spawn ledger records 0 git processes during the helper calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-dir-fs-helpers.ac2",
+            "title": "Given a plain dir, a child of <tmp>/broken/.git/info with no HEAD, a .git holding only HEAD and config (no objects/ or refs/), a path inside .git, a missing path, and a dir whose only repo ancestor lies above a GIT_CEILING_DIRECTORIES entry, findGitToplevel returns null for each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-dir-fs-helpers.ac3",
+            "title": "readGitRemoteState returns hasRemotes:false/hasConfiguredUpstream:false with no remote, true/false with a remote and no upstream, true/true after git push -u, and true for hasConfiguredUpstream when branch.main.remote is '.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-dir-fs-helpers.ac4",
+            "title": "readGitRemoteState produces a different refStamp after a second git push of main and after git push origin feature/x on an upstream-less feature/x branch, and returns null when the config contains [include]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "repo-root-spawn-free",
+        "title": "Resolve repoRootForDir through findGitToplevel with a 5 min memo",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:55:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6483",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-diffs.ts",
+            "tests/unit/lib/overdeck/conversation-repo-root.test.ts",
+            "src/lib/overdeck/__tests__/conversation-diffs.test.ts",
+            "tests/unit/lib/overdeck/conversation-diffs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-repo-root.test.ts src/lib/overdeck/__tests__/conversation-diffs.test.ts tests/unit/lib/overdeck/conversation-diffs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2. In conversation-diffs.ts import findGitToplevel, delete execFileAsync and the execFile import (keep exec), set REPO_ROOT_TTL_MS = 300_000, replace the git rev-parse chain with findGitToplevel(dir).catch(() => null) feeding the same cache insert, update the JSDoc. Rewrite conversation-repo-root.test.ts (it asserted 1 git spawn and a 60 s window) to assert 0 git spawns and a 300 s window using the rm .git trick in the PRD. In src/lib/overdeck/__tests__/conversation-diffs.test.ts mock '../../git/git-dir-fs.js' with findGitToplevel returning '/repo' and expect 0 rev-parse calls."
+        },
+        "items": [
+          {
+            "id": "repo-root-spawn-free.ac1",
+            "title": "Given two repoRootForDir calls 299 s apart for the same dir, both return the repo root and the spawn ledger records 0 git processes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repo-root-spawn-free.ac2",
+            "title": "Given the repo's .git is removed after the first read, repoRootForDir still returns the cached root at 299,999 ms and returns null after 300,001 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repo-root-spawn-free.ac3",
+            "title": "src/lib/overdeck/__tests__/conversation-diffs.test.ts asserts 0 'git rev-parse --show-toplevel' commands and passes with findGitToplevel mocked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "snapshots-skip-broken-git",
+        "title": "Delegate findGitToplevelOnDisk to findGitToplevel so turn snapshots skip broken .git parents",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:55:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6483",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/rewind-snapshots.ts",
+            "tests/unit/lib/conversations/turn-snapshots.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/conversations/turn-snapshots.test.ts tests/unit/lib/conversations/rewind-snapshots.test.ts tests/unit/lib/conversations/rewind-eligibility.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "turn-snapshots.test.ts passes including the broken-parent case, and the two rewind test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 3. Replace findGitToplevelOnDisk's body with `return findGitToplevel(path);`, keep its exported name and signature (findPrimaryCheckout at rewind-snapshots.ts:100 passes it as gitToplevel). Drop imports that become unused. Add the broken-parent test."
+        },
+        "items": [
+          {
+            "id": "snapshots-skip-broken-git.ac1",
+            "title": "Given <tmp>/parent/.git/info exists with no HEAD, captureTurnSnapshot({ cwd: <tmp>/parent/child-play-i1 }, 'end') resolves null and spawned.git stays 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshots-skip-broken-git.ac2",
+            "title": "Given the same directory, listTurnSnapshots(child, SESSION) resolves [] with 0 git spawns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshots-skip-broken-git.ac3",
+            "title": "Given a real repository, the existing turn-snapshots tests still see captureTurnSnapshot return a snapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "local-shas-remote-state",
+        "title": "Decide local shas from readGitRemoteState with a 60 s cache keyed on refStamp",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:55:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6483",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-change-commits.ts",
+            "tests/unit/lib/overdeck/conversation-change-commits-memo.test.ts",
+            "tests/unit/lib/overdeck/conversation-change-commits.test.ts",
+            "tests/unit/lib/overdeck/conversation-changes-spawn-budget.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-change-commits-memo.test.ts tests/unit/lib/overdeck/conversation-change-commits.test.ts tests/unit/lib/overdeck/conversation-changes-spawn-budget.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three test files pass with the distinct-roots bound at <= 25",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 4. LOCAL_SHAS_TTL_MS = 60_000, LOCAL_SHAS_CACHE_MAX = 512; localShasAt reads readGitRemoteState first and keys on repoRoot+head+refStamp; readLocalShas: when state is non-null and hasConfiguredUpstream is false -> no remotes returns empty/hasUpstream:false with 0 spawns, else one `git rev-list <head> --not --remotes`; a configured upstream or a null state runs the existing 3-step path unchanged. The upstream check comes BEFORE the no-remote short-circuit. Tighten the spawn-budget distinct-roots bound from 70 to 25 and fix its comments."
+        },
+        "items": [
+          {
+            "id": "local-shas-remote-state.ac1",
+            "title": "Given a repo with no remote, listLocalShas spawns 0 git processes and returns hasUpstream false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-shas-remote-state.ac2",
+            "title": "Given a remote and an upstream-less branch, the first listLocalShas spawns exactly 1 git process and a second call 59 s later spawns 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-shas-remote-state.ac3",
+            "title": "Given that upstream-less branch is pushed with git push origin <branch> within the 60 s window, the next listLocalShas call spawns git again and reports the pushed commit as not local",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-shas-remote-state.ac4",
+            "title": "conversation-changes-spawn-budget.test.ts '10 distinct worktree roots stay within the per-root bound' passes with toBeLessThanOrEqual(25)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changes-idle-throttle",
+        "title": "Throttle stampChangeTotals refreshes for ended, dead and idle nested rows to 5 min",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:55:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6483",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-changes.ts",
+            "src/lib/overdeck/conversation-change-repo-state.ts",
+            "tests/unit/lib/overdeck/conversation-changes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-changes.test.ts tests/unit/lib/overdeck/conversation-change-repo-state.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 5. CACHE_MAX = 256; IDLE_TOTALS_TTL_MS = 300_000; StampableRow type and totalsRefreshTtlMs(row, idleForMs): a row whose last activity is under 5 min old keeps CACHE_TTL_MS; otherwise ended (non-empty endedAt string), sessionAlive === false, or nested (non-empty laneKey or parentConversationName) with isWorking !== true -> 5 min, otherwise CACHE_TTL_MS. The field is parentConversationName (rows have no parentConversation). A row without a cached entry still schedules immediately. REPO_STATE_CACHE_MAX = 256 in conversation-change-repo-state.ts; REPO_STATE_TTL_MS stays 5_000."
+        },
+        "items": [
+          {
+            "id": "changes-idle-throttle.ac1",
+            "title": "Given cached totals for six rows whose last activity is 10 min old except an endedAt row active 1 min ago, a clock 35 s later makes stampChangeTotals queue compute for the live top-level row, the laneKey row with isWorking true, and the recently active endedAt row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changes-idle-throttle.ac2",
+            "title": "Given the same clock, stampChangeTotals does not queue the long-idle sessionAlive:false, endedAt, or parentConversationName+isWorking:false rows, and queues them once 300 s have passed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changes-idle-throttle.ac3",
+            "title": "conversation-change-repo-state.test.ts still asserts and passes with REPO_STATE_TTL_MS at 5 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "snapshot-list-ttl",
+        "title": "Raise SNAPSHOT_LIST_TTL_MS from 60 s to 5 min",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:55:40Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6483",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-turn-evidence.ts",
+            "tests/unit/lib/overdeck/conversation-turn-evidence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-turn-evidence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-turn-evidence.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 6. SNAPSHOT_LIST_TTL_MS = 300_000; module doc (line 14) and JSDoc (line 198) say 5 min; rename the 'lists again once 60 s pass' test to 5 min and move its timings to 299_999 / +1."
+        },
+        "items": [
+          {
+            "id": "snapshot-list-ttl.ac1",
+            "title": "Given an unchanged transcript and snapshot generation, conversationTurnEvidence reuses the listing at 299,999 ms with 0 git spawns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-list-ttl.ac2",
+            "title": "Given 1 more ms, conversationTurnEvidence re-runs the listing with exactly 1 git spawn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "turn-diff-files-cap",
+        "title": "Cap agent.turn_diff_completed files at 50 with totalFiles and filesTruncated",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:55:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6483",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/types.ts",
+            "packages/contracts/src/events.ts",
+            "packages/contracts/src/event-reducers.ts",
+            "packages/contracts/src/events.test.ts",
+            "src/dashboard/server/services/domain-services.ts",
+            "tests/unit/dashboard/domain-services.test.ts",
+            "tests/unit/dashboard/checkpoint-capture-on-activity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/domain-services.test.ts tests/unit/dashboard/checkpoint-capture-on-activity.test.ts src/dashboard/server/__tests__/read-model-diff-summaries.test.ts",
+            "cd packages/contracts && npx vitest run --configLoader runner --config vitest.config.ts src/events.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "domain-services.test.ts, checkpoint-capture-on-activity.test.ts and read-model-diff-summaries.test.ts pass",
+            "contracts events.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "foundationFor": [
+            "turn-diff-files-on-demand"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 7. Add optional totalFiles (Number) and filesTruncated (Boolean) after files on TurnDiffSummary and AgentTurnDiffCompletedEvent.payload; the reducer spreads both into the summary only when defined. In domain-services.ts export TURN_DIFF_EVENT_MAX_FILES = 50 and capTurnDiffFiles (first 50 in path order; only when >50 add totalFiles and filesTruncated: true) and emit capped.files with the two fields spread when defined. Create tests/unit/dashboard/checkpoint-capture-on-activity.test.ts with checkpoint-manager and git-dir-fs mocked (never mock them in domain-services.test.ts, whose line-310 test runs the real captureCheckpoint)."
+        },
+        "items": [
+          {
+            "id": "turn-diff-files-cap.ac1",
+            "title": "capTurnDiffFiles returns 50 input files unchanged with no totalFiles key, and for 2,878 files returns 50 files with totalFiles 2878 and filesTruncated true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-diff-files-cap.ac2",
+            "title": "An agent.turn_diff_completed event with totalFiles and filesTruncated decodes against DomainEvent, and applyEvent stores both fields on the TurnDiffSummary",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-diff-files-cap.ac3",
+            "title": "Given a capture whose diff has 60 files, the appended agent.turn_diff_completed payload carries 50 files, totalFiles 60 and filesTruncated true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "checkpoint-capture-guards",
+        "title": "Skip in-flight and non-git workspaces in startCheckpointCaptureOnActivity",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:55:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6483",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/domain-services.ts",
+            "tests/unit/dashboard/checkpoint-capture-on-activity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/domain-services.test.ts tests/unit/dashboard/checkpoint-capture-on-activity.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "domain-services.test.ts passes including the unchanged 10 s cooldown test, and checkpoint-capture-on-activity.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 8. Keep the 10 s cooldown and the getAgentById lookup where they are. Add an inFlight Set beside checkpointCooldown. Inside the IIFE after `if (!workspace) return;`: return if inFlight has the agent; return if findGitToplevel(workspace) is null; inFlight.add(agentId); wrap capture/list/diff/append in try/finally that deletes the agent. The guard sits after the lookup so the existing 10 s test's lookup counts stay unchanged. Tests go in checkpoint-capture-on-activity.test.ts."
+        },
+        "items": [
+          {
+            "id": "checkpoint-capture-guards.ac1",
+            "title": "Given findGitToplevel resolves null for the agent's workspace, an agent.activity_changed event never calls the mocked captureCheckpoint and never calls console.error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-capture-guards.ac2",
+            "title": "Given captureCheckpoint never settles for an agent, a second agent.activity_changed 11 s later for the same agent calls getAgentById again but does not call captureCheckpoint a second time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-capture-guards.ac3",
+            "title": "The existing 'looks the agent up in memory once per agent per 10 s' test passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "turn-diff-files-on-demand",
+        "title": "Fetch a truncated turn's full file list with ?filesOnly=1 in the Diff panel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:55:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6483",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/diffs.ts",
+            "tests/unit/dashboard/server/routes/agent-turn-diff-files.test.ts",
+            "src/dashboard/frontend/src/components/chat/chat-types.ts",
+            "src/dashboard/frontend/src/components/DiffPanel.tsx",
+            "src/dashboard/frontend/src/components/__tests__/DiffPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/routes/agent-turn-diff-files.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/__tests__/DiffPanel.test.tsx",
+            "npm run lint:changed",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "agent-turn-diff-files.test.ts, route-scopes.test.ts and no-loss-matrix.test.ts pass",
+            "DiffPanel.test.tsx passes",
+            "lint:changed exits 0",
+            "typecheck:frontend exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 9. Extract the turn route body into exported readTurnDiffResponse({ workspace, agentId, turnId, filePath, filesOnly, diffOptions }); with filesOnly return { agentId, turnId, fromTurnId, files } from diffCheckpointFiles and never call diffCheckpoints; the route sets filesOnly from ?filesOnly=1. No new route. In DiffPanel: truncatedTurn = !!selectedTurn?.filesTruncated; do not skip the fetch for a truncated turn with no file selected; add filesOnly: '1' to that URL via buildDiffFetchUrl; the file picker and listKind prefer diffResponse.files for a truncated turn. Add totalFiles?: number and filesTruncated?: boolean to the frontend TurnDiffSummary interface in src/dashboard/frontend/src/components/chat/chat-types.ts (DiffPanel imports that type, not the contracts one)."
+        },
+        "items": [
+          {
+            "id": "turn-diff-files-on-demand.ac1",
+            "title": "readTurnDiffResponse with filesOnly true returns status 200 and all 60 files and never calls diffCheckpoints",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-diff-files-on-demand.ac2",
+            "title": "readTurnDiffResponse without filesOnly returns the diff body, and for an unknown turnId returns status 404 with error 'Checkpoint not found'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-diff-files-on-demand.ac3",
+            "title": "Given a summary with 50 files, totalFiles 60 and filesTruncated true, selecting turn t1 in DiffPanel fetches /api/agents/agent-1/diffs/t1?filesOnly=1 and renders f59.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-diff-files-on-demand.ac4",
+            "title": "Given a non-truncated summary, selecting its turn with no file selected makes no fetch for that turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "activity-entry-object-details",
+        "title": "Accept object details on activity.entry and render them in ActivityPanel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:55:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6483",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/events.ts",
+            "packages/contracts/src/events.test.ts",
+            "src/dashboard/server/__tests__/ws-rpc-event-filter.test.ts",
+            "src/dashboard/frontend/src/components/ActivityPanel.tsx",
+            "src/dashboard/frontend/src/components/ActivityPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-rpc-event-filter.test.ts",
+            "cd packages/contracts && npx vitest run --configLoader runner --config vitest.config.ts src/events.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/ActivityPanel.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ws-rpc-event-filter.test.ts passes",
+            "contracts events.test.ts passes",
+            "ActivityPanel.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 10. ActivityEntryEvent.details becomes Schema.optional(Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.Unknown)])) with a PAN-6483 comment; ActivityDetailedEvent.details stays a string. ActivityPanel: details type widens to string | Record<string, unknown> | null; export formatActivityDetails (null -> '', string -> itself, object -> JSON.stringify(v, null, 2), throw -> String(v)); use it in the details block (render only when non-empty, keep the ANSI strip) and in search."
+        },
+        "items": [
+          {
+            "id": "activity-entry-object-details.ac1",
+            "title": "decodeDomainEvent accepts an activity.entry with details { category: 'resources', targetKind: 'host-process', targetId: 'python3' } and returns it with details still an object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-entry-object-details.ac2",
+            "title": "validateBroadcastDomainEvent returns that event non-null with the default validator and console.error is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-entry-object-details.ac3",
+            "title": "ActivityPanel renders the object details as formatted JSON and the search query 'python3' keeps the entry visible without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "disk-du-backlog-pacing",
+        "title": "Pace never-measured and overdue worktree du walks to 4 per tick",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:55:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6483",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/disk-breakdown-service.ts",
+            "tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "resources-disk-breakdown-service.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 11. Export DISK_WORKTREE_MAX_PER_TICK = 4; add maxWorktreesPerTick?: number to DiskBreakdownCollectorDeps; in runTick's worktree loop (the one after the Docker block, not measureResampledOnly) resampled keys always run, on-slot worktrees (nextDue defined and tickStart - nextDue < DISK_CADENCE_MS.tick) always run, backlog worktrees (nextDue undefined or overdue >= 1 tick) run at most maxBacklog per tick in listing order. Set maxWorktreesPerTick = 30 in the two 30-worktree tests and = 6 in the 6-worktree concurrency test; add the three pacing tests from the PRD."
+        },
+        "items": [
+          {
+            "id": "disk-du-backlog-pacing.ac1",
+            "title": "Given 88 worktrees and system time 2026-12-03T12:25:00Z, each of the first 5 ticks measures exactly 4 new worktrees, 20 distinct paths after 5 ticks, none measured twice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disk-du-backlog-pacing.ac2",
+            "title": "Given 10 worktrees after 40 idle minutes, notifyDiskBreakdownViewerActive starts a tick that measures exactly 4 worktrees",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disk-du-backlog-pacing.ac3",
+            "title": "Given 10 worktrees after a first tick that measured #0-#3, requestDiskBreakdownResample for #9 starts a tick that measures #9 plus exactly 4 backlog worktrees",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disk-du-backlog-pacing.ac4",
+            "title": "Given maxWorktreesPerTick 30 in the two 30-worktree tests and 6 in the 6-worktree test, those tests and the 2-worktree tests still pass with their assertions unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog-bundles",
+        "title": "Document the new caches, caps and pacing; add the changelog entry; rebuild hook bundles",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T04:55:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6483",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6483.md",
+            "sync-sources/hooks/record-cost-event.js",
+            "sync-sources/hooks/gh-issue-trailer-hook.js",
+            "sync-sources/hooks/semgrep-edit-hook.js"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:docs",
+            "node scripts/check-hook-bundles.mjs",
+            "npx vitest run tests/unit/hooks/record-cost-event-bundle.test.ts"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "check-hook-bundles.mjs exits 0",
+            "record-cost-event-bundle.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 12. Run after every other item. Edit docs/DASHBOARD-ARCHITECTURE.md at the four anchors in the PRD ('Pushed without an upstream (PAN-5334)', '- **Repository root.**' in 'Cache and list totals', the '`du` slots' bullet, and the activity.entry details note in 'Activity feed'). Add changelog.d/pan-6483.md with one #### Improved and one #### Fixed bullet ending ([#6483](https://github.com/eltmon/overdeck/issues/6483)). Run npm run build:scripts and commit any changed sync-sources/hooks bundle files (the commit may contain only docs if no bundle changed)."
+        },
+        "items": [
+          {
+            "id": "docs-changelog-bundles.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md 'Cache and list totals' states that repoRootForDir resolves without a git process on a 5 min memo, listLocalShas caches 60 s keyed on head and refStamp, and the turn snapshot listing lasts 5 min",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-bundles.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the 50-file cap on agent.turn_diff_completed with the ?filesOnly=1 fetch, and its '`du` slots' bullet contains the rule that never-measured or overdue worktrees are measured at most 4 per tick",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-bundles.ac3",
+            "title": "changelog.d/pan-6483.md exists with an #### Improved and an #### Fixed bullet and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-bundles.ac4",
+            "title": "node scripts/check-hook-bundles.mjs exits 0 on the branch head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "git-dir-fs-helpers",
+        "to": "repo-root-spawn-free",
+        "type": "blocks"
+      },
+      {
+        "from": "git-dir-fs-helpers",
+        "to": "snapshots-skip-broken-git",
+        "type": "blocks"
+      },
+      {
+        "from": "git-dir-fs-helpers",
+        "to": "local-shas-remote-state",
+        "type": "blocks"
+      },
+      {
+        "from": "git-dir-fs-helpers",
+        "to": "checkpoint-capture-guards",
+        "type": "blocks"
+      },
+      {
+        "from": "repo-root-spawn-free",
+        "to": "local-shas-remote-state",
+        "type": "blocks"
+      },
+      {
+        "from": "turn-diff-files-cap",
+        "to": "checkpoint-capture-guards",
+        "type": "blocks"
+      },
+      {
+        "from": "turn-diff-files-cap",
+        "to": "turn-diff-files-on-demand",
+        "type": "blocks"
+      },
+      {
+        "from": "turn-diff-files-cap",
+        "to": "activity-entry-object-details",
+        "type": "blocks"
+      },
+      {
+        "from": "git-dir-fs-helpers",
+        "to": "docs-changelog-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "repo-root-spawn-free",
+        "to": "docs-changelog-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "snapshots-skip-broken-git",
+        "to": "docs-changelog-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "local-shas-remote-state",
+        "to": "docs-changelog-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "changes-idle-throttle",
+        "to": "docs-changelog-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "snapshot-list-ttl",
+        "to": "docs-changelog-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "turn-diff-files-cap",
+        "to": "docs-changelog-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "checkpoint-capture-guards",
+        "to": "docs-changelog-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "turn-diff-files-on-demand",
+        "to": "docs-changelog-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-entry-object-details",
+        "to": "docs-changelog-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "disk-du-backlog-pacing",
+        "to": "docs-changelog-bundles",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

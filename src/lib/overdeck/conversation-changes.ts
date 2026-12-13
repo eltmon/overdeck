@@ -56,7 +56,7 @@ export interface ConversationChangesDependencies {
 type ChangesResult = { status: number; body: ConversationChanges | { error: string } };
 
 const SCOPES: ReadonlySet<string> = new Set<ChangeScope>(['conversation', 'turn', 'uncommitted', 'main']);
-const CACHE_MAX = 64;
+const CACHE_MAX = 256;
 const CACHE_TTL_MS = 30_000;
 const SINCE_MARGIN_MS = 10 * 60_000;
 const OTHERS_MAX = 50;
@@ -353,6 +353,8 @@ export function getChangeTotals(name: string): { totals: ConversationChangeTotal
 // ─── changeTotals on list rows (WI-7, A-D16) ──────────────────────────────────
 
 const ACTIVE_WINDOW_MS = 24 * 60 * 60_000;
+/** PAN-6483: refresh cadence for ended, not-live and idle nested rows idle for at least this long. */
+const IDLE_TOTALS_TTL_MS = 5 * 60_000;
 const BACKGROUND_MAX_RUNNING = 2;
 const BACKGROUND_MAX_SCHEDULED_PER_CALL = 20;
 
@@ -395,14 +397,43 @@ function activityMs(row: { lastActivityAt?: unknown; lastAttachedAt?: unknown; c
   return Number.NaN;
 }
 
+/** The list-row fields stampChangeTotals reads. */
+interface StampableRow {
+  name: string;
+  origin?: unknown;
+  lastActivityAt?: unknown;
+  lastAttachedAt?: unknown;
+  createdAt?: unknown;
+  endedAt?: unknown;
+  sessionAlive?: unknown;
+  isWorking?: unknown;
+  laneKey?: unknown;
+  parentConversationName?: unknown;
+}
+
+/**
+ * How old a row's totals may get before a background refresh (PAN-6483). A row
+ * idle for at least 5 min refreshes every 5 min when it has ended, its session
+ * is not alive, or it is a nested lane or child conversation that is not
+ * working; every other row refreshes every 30 s.
+ */
+function totalsRefreshTtlMs(row: StampableRow, idleForMs: number): number {
+  if (idleForMs < IDLE_TOTALS_TTL_MS) return CACHE_TTL_MS;
+  const nonEmpty = (v: unknown) => typeof v === 'string' && v !== '';
+  const nested = nonEmpty(row.laneKey) || nonEmpty(row.parentConversationName);
+  if (nonEmpty(row.endedAt) || row.sessionAlive === false || (nested && row.isWorking !== true)) return IDLE_TOTALS_TTL_MS;
+  return CACHE_TTL_MS;
+}
+
 /**
  * Copies of `rows` with `changeTotals` from the totals map for rows active
  * in the last 24 h. Never computes in the caller's path: rows whose entry is
- * missing or older than 30 s are queued for a background computation (at
- * most 2 running, at most 20 queued per call, deduplicated by name). Input
- * rows are never mutated, and Session Vault copies are skipped.
+ * missing, or older than its refresh window (30 s, or 5 min for long-idle
+ * ended, not-live and idle nested rows, PAN-6483), are queued for a background
+ * computation (at most 2 running, at most 20 queued per call, deduplicated by
+ * name). Input rows are never mutated, and Session Vault copies are skipped.
  */
-export function stampChangeTotals<T extends { name: string; origin?: unknown; lastActivityAt?: unknown; lastAttachedAt?: unknown; createdAt?: unknown }>(
+export function stampChangeTotals<T extends StampableRow>(
   rows: readonly T[],
   deps: ConversationChangesDependencies,
   compute: (name: string) => Promise<unknown> = (name) => getConversationChanges(name, { scope: 'conversation' }, deps),
@@ -414,7 +445,7 @@ export function stampChangeTotals<T extends { name: string; origin?: unknown; la
     const activity = activityMs(row);
     if (!Number.isFinite(activity) || now - activity > ACTIVE_WINDOW_MS) return row;
     const entry = totalsMap.get(row.name);
-    if ((!entry || now - entry.at >= CACHE_TTL_MS) && !backgroundPending.has(row.name) && scheduled < BACKGROUND_MAX_SCHEDULED_PER_CALL) {
+    if ((!entry || now - entry.at >= totalsRefreshTtlMs(row, now - activity)) && !backgroundPending.has(row.name) && scheduled < BACKGROUND_MAX_SCHEDULED_PER_CALL) {
       backgroundPending.add(row.name);
       backgroundQueue.push({ name: row.name, compute });
       scheduled++;
@@ -429,6 +460,11 @@ export function stampChangeTotals<T extends { name: string; origin?: unknown; la
 export function whenChangeTotalsIdle(): Promise<void> {
   if (backgroundRunning === 0 && backgroundQueue.length === 0) return Promise.resolve();
   return new Promise((resolve) => idleWaiters.push(resolve));
+}
+
+/** Seeds the totals map for one row, as a finished computation would. */
+export function __setChangeTotalsForTests(name: string, totals: ConversationChangeTotals, at: number): void {
+  totalsMap.set(name, { totals, at });
 }
 
 export function resetConversationChangesCachesForTests(): void {

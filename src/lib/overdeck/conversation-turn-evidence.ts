@@ -11,7 +11,7 @@
  *
  * The snapshot ref listing is memoized per `(cwd, tmuxSession)` (PAN-6185)
  * until the snapshot generation changes, the transcript's last turn window
- * changes, or 60 s pass. A transcript with no turn windows lists nothing.
+ * changes, or 5 min pass. A transcript with no turn windows lists nothing.
  */
 import { execFile } from 'node:child_process';
 import { basename, isAbsolute, relative } from 'node:path';
@@ -26,7 +26,7 @@ import type { ConversationDiffParseResult } from './conversation-diffs.js';
 const execFileAsync = promisify(execFile);
 const OBJECT_ID_LINE_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const TURN_EVIDENCE_CACHE_MAX = 512;
-const SNAPSHOT_LIST_TTL_MS = 60_000;
+const SNAPSHOT_LIST_TTL_MS = 300_000;
 const SNAPSHOT_LIST_CACHE_MAX = 512;
 const SHELL_TOOL_NAMES = new Set([
   'bash',
@@ -195,7 +195,7 @@ const snapshotListCache = new Map<string, SnapshotListEntry>();
 
 /**
  * `listTurnSnapshots`, reused while the snapshot generation and the
- * transcript's last turn window are unchanged, for at most 60 s. In-process
+ * transcript's last turn window are unchanged, for at most 5 min. In-process
  * writers bump the generation; a snapshot another process wrote arrives with
  * new transcript activity, which changes the mark. A rejected listing is
  * dropped, so the next call retries.

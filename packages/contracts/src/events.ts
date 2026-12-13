@@ -615,6 +615,9 @@ export const AgentTurnDiffCompletedEvent = Schema.Struct({
       additions: Schema.optional(Schema.Number),
       deletions: Schema.optional(Schema.Number),
     })),
+    /** PAN-6483: `files` is capped at 50; these say how many there were and that the list is cut. */
+    totalFiles: Schema.optional(Schema.Number),
+    filesTruncated: Schema.optional(Schema.Boolean),
     checkpointRef: Schema.optional(Schema.String),
     assistantMessageId: Schema.optional(Schema.String),
     checkpointTurnCount: Schema.optional(Schema.Number),
@@ -1180,7 +1183,9 @@ export const ActivityEntryEvent = Schema.Struct({
     status: Schema.optional(Schema.Literals(["accepted", "running", "completed", "failed"])),
     command: Schema.optional(Schema.String),
     message: Schema.String,
-    details: Schema.optional(Schema.String),
+    // PAN-6483: resource annotations (spike-sampler, runaway-process patrol) store an
+    // object here, and routes/resources/history.ts queries `$.details.category`.
+    details: Schema.optional(Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.Unknown)])),
     output: Schema.optional(Schema.String),
     issueId: Schema.optional(IssueId), workspaceId: Schema.optional(Schema.String),
     /** Dashboard route the feed navigates to on click (e.g. /conv/<name>, /flywheel). */

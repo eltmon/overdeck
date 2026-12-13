@@ -10,9 +10,9 @@
  * git-guard PATH segments are dropped and the agent/conversation ids deleted.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -30,7 +30,7 @@ const isolated = await vi.hoisted(async () => {
 });
 const { ledger } = isolated;
 
-import { readGitDirs, readHeadFs, resolveGitCommonDir } from '../git-dir-fs.js';
+import { findGitToplevel, readGitDirs, readGitRemoteState, readHeadFs, resolveGitCommonDir } from '../git-dir-fs.js';
 
 const gitEnv: NodeJS.ProcessEnv = {
   ...process.env,
@@ -162,5 +162,162 @@ describe('resolveGitCommonDir', () => {
     expect(await resolveGitCommonDir(worktree)).toBe(resolve(primary, '.git'));
     expect(await resolveGitCommonDir(join(root, 'plain'))).toBe(join(root, 'plain'));
     expect(gitCount()).toBe(0);
+  });
+});
+
+describe('findGitToplevel (PAN-6483)', () => {
+  let savedCeiling: string | undefined;
+
+  beforeAll(() => {
+    // Keep the walk inside the fixture root, so a repo around the temp dir cannot answer.
+    savedCeiling = process.env.GIT_CEILING_DIRECTORIES;
+    process.env.GIT_CEILING_DIRECTORIES = dirname(root);
+    mkdirSync(join(primary, 'nested', 'deeper'), { recursive: true });
+    symlinkSync(join(primary, 'nested'), join(root, 'link'));
+    mkdirSync(join(root, 'broken', '.git', 'info'), { recursive: true });
+    mkdirSync(join(root, 'broken', 'child-play-i1'));
+    mkdirSync(join(root, 'headonly', '.git'), { recursive: true });
+    mkdirSync(join(root, 'headonly', 'child'));
+    writeFileSync(join(root, 'headonly', '.git', 'HEAD'), 'ref: refs/heads/main\n');
+    writeFileSync(join(root, 'headonly', '.git', 'config'), '[core]\n\tbare = false\n');
+  });
+
+  afterAll(() => {
+    if (savedCeiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
+    else process.env.GIT_CEILING_DIRECTORIES = savedCeiling;
+  });
+
+  it('matches git rev-parse --show-toplevel for a checkout, a subdir, a linked worktree and a symlinked dir with 0 spawns', async () => {
+    const dirs = [primary, join(primary, 'nested', 'deeper'), worktree, join(root, 'link')];
+    const expected = dirs.map((d) => git(d, ['rev-parse', '--show-toplevel']));
+    expect(expected).toEqual([primary, primary, worktree, primary]);
+    ledger.reset();
+    const actual = await Promise.all(dirs.map((d) => findGitToplevel(d)));
+    expect(gitCount()).toBe(0);
+    expect(actual).toEqual(expected);
+  });
+
+  it('answers null for non-repo shapes with 0 spawns', async () => {
+    const shapes = [
+      join(root, 'plain'),
+      join(root, 'broken', 'child-play-i1'),
+      join(root, 'headonly', 'child'),
+      join(primary, '.git', 'refs'),
+      join(root, 'missing'),
+    ];
+    ledger.reset();
+    const actual = await Promise.all(shapes.map((d) => findGitToplevel(d)));
+    expect(gitCount()).toBe(0);
+    expect(actual).toEqual(shapes.map(() => null));
+  });
+
+  it('does not climb into a GIT_CEILING_DIRECTORIES entry', async () => {
+    const below = join(primary, 'ceiling', 'below');
+    mkdirSync(below, { recursive: true });
+    const previous = process.env.GIT_CEILING_DIRECTORIES;
+    process.env.GIT_CEILING_DIRECTORIES = `${previous}:${join(primary, 'ceiling')}`;
+    try {
+      ledger.reset();
+      expect(await findGitToplevel(below)).toBeNull();
+      expect(gitCount()).toBe(0);
+    } finally {
+      process.env.GIT_CEILING_DIRECTORIES = previous;
+    }
+    expect(await findGitToplevel(below)).toBe(primary);
+  });
+
+  it('stops with null at a .git file that does not lead to a repository, like git', async () => {
+    const inner = join(primary, 'gitfile');
+    mkdirSync(join(inner, 'sub'), { recursive: true });
+    writeFileSync(join(inner, '.git'), 'gitdir: /nonexistent-pan-6483\n');
+    expect(() => git(join(inner, 'sub'), ['rev-parse', '--show-toplevel'])).toThrow();
+    ledger.reset();
+    expect(await findGitToplevel(join(inner, 'sub'))).toBeNull();
+    expect(gitCount()).toBe(0);
+  });
+});
+
+describe('readGitRemoteState (PAN-6483)', () => {
+  let n = 0;
+
+  function repoWithCommit(): string {
+    const repo = join(root, `remote-state-${++n}`);
+    git(root, ['init', '--quiet', '-b', 'main', repo]);
+    git(repo, ['commit', '--quiet', '--allow-empty', '-m', 'base']);
+    return repo;
+  }
+
+  function withBareOrigin(repo: string): string {
+    const bare = join(root, `origin-${n}.git`);
+    git(root, ['init', '--quiet', '--bare', bare]);
+    git(repo, ['remote', 'add', 'origin', bare]);
+    return bare;
+  }
+
+  async function stateNoSpawn(repo: string) {
+    ledger.reset();
+    const state = await readGitRemoteState(repo);
+    expect(gitCount()).toBe(0);
+    return state;
+  }
+
+  it('reports no remotes and no upstream for a repo without a remote', async () => {
+    const repo = repoWithCommit();
+    const state = await stateNoSpawn(repo);
+    expect(state).toMatchObject({ hasRemotes: false, hasConfiguredUpstream: false, branch: 'main', commonDir: join(repo, '.git') });
+  });
+
+  it('reports a remote without an upstream, then an upstream after git push -u, and a new refStamp after another push', async () => {
+    const repo = repoWithCommit();
+    withBareOrigin(repo);
+    expect(await stateNoSpawn(repo)).toMatchObject({ hasRemotes: true, hasConfiguredUpstream: false });
+
+    git(repo, ['push', '--quiet', '-u', 'origin', 'main']);
+    const pushed = await stateNoSpawn(repo);
+    expect(pushed).toMatchObject({ hasRemotes: true, hasConfiguredUpstream: true });
+
+    git(repo, ['commit', '--quiet', '--allow-empty', '-m', 'second']);
+    git(repo, ['push', '--quiet', 'origin', 'main']);
+    const again = await stateNoSpawn(repo);
+    expect(again?.refStamp).not.toBe(pushed?.refStamp);
+  });
+
+  it('changes refStamp when an upstream-less feature/x branch is pushed', async () => {
+    const repo = repoWithCommit();
+    withBareOrigin(repo);
+    git(repo, ['push', '--quiet', 'origin', 'main']);
+    git(repo, ['checkout', '--quiet', '-b', 'feature/x']);
+    git(repo, ['commit', '--quiet', '--allow-empty', '-m', 'feature']);
+    const before = await stateNoSpawn(repo);
+    expect(before).toMatchObject({ branch: 'feature/x', hasRemotes: true, hasConfiguredUpstream: false });
+
+    git(repo, ['push', '--quiet', 'origin', 'feature/x']);
+    const after = await stateNoSpawn(repo);
+    expect(after).toMatchObject({ hasConfiguredUpstream: false });
+    expect(after?.refStamp).not.toBe(before?.refStamp);
+  });
+
+  it('counts branch.main.remote = . as a configured upstream', async () => {
+    const repo = repoWithCommit();
+    git(repo, ['config', 'branch.main.remote', '.']);
+    git(repo, ['config', 'branch.main.merge', 'refs/heads/base']);
+    expect(await stateNoSpawn(repo)).toMatchObject({ hasRemotes: false, hasConfiguredUpstream: true });
+  });
+
+  it('reads the shared config from a linked worktree', async () => {
+    const repo = repoWithCommit();
+    withBareOrigin(repo);
+    const linked = join(root, `remote-state-wt-${n}`);
+    git(repo, ['worktree', 'add', '--quiet', '-b', 'lane', linked]);
+    expect(await stateNoSpawn(linked)).toMatchObject({
+      commonDir: join(repo, '.git'), branch: 'lane', hasRemotes: true, hasConfiguredUpstream: false,
+    });
+  });
+
+  it('answers null for config it does not model and for a directory with no .git', async () => {
+    const repo = repoWithCommit();
+    appendFileSync(join(repo, '.git', 'config'), '[include]\n\tpath = extra.cfg\n');
+    expect(await stateNoSpawn(repo)).toBeNull();
+    expect(await stateNoSpawn(join(root, 'plain'))).toBeNull();
   });
 });

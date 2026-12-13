@@ -14933,6 +14933,10 @@ Struct({
 	completedAt: String$1,
 	status: optional(String$1),
 	files: ArraySchema(TurnDiffFileChange),
+	/** PAN-6483: the file count before `files` was capped; set only when capped. */
+	totalFiles: optional(Number$1),
+	/** PAN-6483: true when `files` holds only the first 50 changed files. */
+	filesTruncated: optional(Boolean$1),
 	checkpointRef: optional(String$1),
 	assistantMessageId: optional(String$1),
 	checkpointTurnCount: optional(Number$1)
@@ -16392,6 +16396,9 @@ const AgentTurnDiffCompletedEvent = Struct({
 			additions: optional(Number$1),
 			deletions: optional(Number$1)
 		})),
+		/** PAN-6483: `files` is capped at 50; these say how many there were and that the list is cut. */
+		totalFiles: optional(Number$1),
+		filesTruncated: optional(Boolean$1),
 		checkpointRef: optional(String$1),
 		assistantMessageId: optional(String$1),
 		checkpointTurnCount: optional(Number$1)
@@ -16941,7 +16948,7 @@ const ActivityEntryEvent = Struct({
 		])),
 		command: optional(String$1),
 		message: String$1,
-		details: optional(String$1),
+		details: optional(Union([String$1, Record(String$1, Unknown)])),
 		output: optional(String$1),
 		issueId: optional(IssueId),
 		workspaceId: optional(String$1),

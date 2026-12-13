@@ -181,12 +181,12 @@ describe('Conversation Changes git budget (PAN-6185 FR-7)', () => {
     const spawns = await pollMinute(shared);
     // Expected after PAN-6185, for two worktree roots (the primary checkout and one linked worktree):
     // - t = 5 … 25 s: warm reads. HEAD is read from disk and the 30 s result cache answers: 0 spawns.
-    // - t = 30 s: each result cache entry expires. Per root: 1 `git status --porcelain=v2 --branch`
-    //   + 2 local-shas calls (`rev-list @{u}..<head>` fails with no upstream, then `git remote`) = 3,
-    //   so 6 for the two roots. The trailer log and commit files are cached; the stub transcript has
-    //   no turn windows, so no snapshot listing runs.
-    // - t = 60 s: the same 6, plus 2 `rev-parse --show-toplevel` (the 60 s repo-root memo).
-    // - Total: about 14. Before PAN-6185 this loop spawned more than 70.
+    // - t = 30 s: each result cache entry expires. Per root: 1 `git status --porcelain=v2 --branch`,
+    //   so 2 for the two roots. Local shas read the remote state from disk: the repo has no remote, so
+    //   they spawn nothing (PAN-6483). The trailer log and commit files are cached; the stub transcript
+    //   has no turn windows, so no snapshot listing runs.
+    // - t = 60 s: the same 2. The repo root is read from disk with no git process (PAN-6483).
+    // - Total: about 4. Before PAN-6185 this loop spawned more than 70.
     expect(spawns, spawnReport()).toBeLessThan(30);
   });
 
@@ -207,15 +207,15 @@ describe('Conversation Changes git budget (PAN-6185 FR-7)', () => {
     const result = await getConversationChanges(name, { scope: 'conversation' }, deps);
     expect(result.status).toBe(200);
     // Only the status read that notBefore forces; the trailer log, commit files and the local shas
-    // (inside 5 s) are cached, and no snapshot listing runs. Before PAN-6185 this call spawned 4.
+    // (inside 60 s, same head and ref stamp) are cached, and no snapshot listing runs. Before PAN-6185 this call spawned 4.
     expect(ledger.count({ programs: ['git'] }), spawnReport()).toBe(1);
   });
 
   it('10 distinct worktree roots stay within the per-root bound', async () => {
     const spawns = await pollMinute(distinct);
-    // FR-7's stated per-root bound, not the under-30 target. Per root: at t = 30 s, 1 status + 2
-    // local-shas calls; at t = 60 s, the same 3 plus 1 `rev-parse --show-toplevel`. 7 per root, about
-    // 70 for ten roots. Before PAN-6185 this loop spawned more than 360.
-    expect(spawns, spawnReport()).toBeLessThanOrEqual(70);
+    // Per root: 1 status at t = 30 s and 1 at t = 60 s. Local shas and the repo root are read from
+    // disk and spawn nothing (PAN-6483). 2 per root, about 20 for ten roots. Before PAN-6185 this
+    // loop spawned more than 360; before PAN-6483, about 70.
+    expect(spawns, spawnReport()).toBeLessThanOrEqual(25);
   });
 });

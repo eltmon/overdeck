@@ -418,6 +418,10 @@ export const TurnDiffSummary = Schema.Struct({
   completedAt: Schema.String,
   status: Schema.optional(Schema.String),
   files: Schema.Array(TurnDiffFileChange),
+  /** PAN-6483: the file count before `files` was capped; set only when capped. */
+  totalFiles: Schema.optional(Schema.Number),
+  /** PAN-6483: true when `files` holds only the first 50 changed files. */
+  filesTruncated: Schema.optional(Schema.Boolean),
   checkpointRef: Schema.optional(Schema.String),
   assistantMessageId: Schema.optional(Schema.String),
   checkpointTurnCount: Schema.optional(Schema.Number),

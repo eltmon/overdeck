@@ -1,13 +1,13 @@
 /**
- * PAN-5812 WI-1: repoRootForDir answers from a 60 s process-wide memo, shares
- * one in-flight read between concurrent callers, caches "not a repository"
- * (null), and runs git directly with execFile (no shell).
+ * PAN-5812 WI-1, PAN-6483: repoRootForDir answers from a 5 min process-wide
+ * memo, caches "not a repository" (null), and reads `.git` from disk with
+ * findGitToplevel, so it spawns no git process at all.
  *
- * The spawn ledger is installed in vi.hoisted, before the subject loads, so it
- * sees the module's captured promisify(execFile). Git runs isolated from the
+ * The spawn ledger is installed in vi.hoisted, before the subject loads, so a
+ * git spawn from any path would be counted. Fixture git runs isolated from the
  * session running the tests: the git-guard PATH segments are dropped and the
  * agent/conversation ids deleted. Only Date is faked, so the TTL is driven by
- * the fake clock while git's real I/O runs normally.
+ * the fake clock while the real file reads run normally.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
@@ -84,38 +84,44 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('repoRootForDir memo (PAN-5812)', () => {
-  it('spawns git once, with no shell, for two calls within 60 s (ac1)', async () => {
+describe('repoRootForDir memo (PAN-5812, PAN-6483)', () => {
+  it('answers twice within 299 s with 0 git spawns (ac1)', async () => {
     const first = await repoRootForDir(join(repo, 'src'));
-    vi.advanceTimersByTime(59_000);
+    vi.advanceTimersByTime(299_000);
     const second = await repoRootForDir(join(repo, 'src'));
 
     expect(first).toBe(repo);
     expect(second).toBe(repo);
-    expect(ledger.count({ programs: ['git'] })).toBe(1);
-    expect(ledger.count({ programs: ['sh'] })).toBe(0);
-    expect(ledger.count()).toBe(1);
+    expect(ledger.count({ programs: ['git'] })).toBe(0);
+    expect(ledger.count()).toBe(0);
   });
 
-  it('reads again once the 60 s window has passed (ac2)', async () => {
-    expect(await repoRootForDir(repo)).toBe(repo);
-    expect(ledger.count({ programs: ['git'] })).toBe(1);
+  it('serves the memo for 5 min, then reads the disk again (ac2)', async () => {
+    try {
+      expect(await repoRootForDir(repo)).toBe(repo);
+      rmSync(join(repo, '.git'), { recursive: true, force: true });
 
-    vi.advanceTimersByTime(60_001);
-    expect(await repoRootForDir(repo)).toBe(repo);
-    expect(ledger.count({ programs: ['git'] })).toBe(2);
+      vi.advanceTimersByTime(299_999);
+      expect(await repoRootForDir(repo)).toBe(repo);
+
+      vi.advanceTimersByTime(2);
+      expect(await repoRootForDir(repo)).toBeNull();
+      expect(ledger.count({ programs: ['git'] })).toBe(0);
+    } finally {
+      execFileSync('git', ['init', '-q'], { cwd: repo });
+    }
   });
 
   it('caches null for a directory outside any repository (ac3)', async () => {
     expect(await repoRootForDir(outside)).toBeNull();
     expect(await repoRootForDir(outside)).toBeNull();
-    expect(ledger.count()).toBe(1);
+    expect(ledger.count()).toBe(0);
   });
 
-  it('shares one read between concurrent callers (ac4)', async () => {
+  it('answers concurrent callers with 0 git spawns (ac4)', async () => {
     const [a, b] = await Promise.all([repoRootForDir(repo), repoRootForDir(repo)]);
     expect(a).toBe(repo);
     expect(b).toBe(repo);
-    expect(ledger.count()).toBe(1);
+    expect(ledger.count()).toBe(0);
   });
 });

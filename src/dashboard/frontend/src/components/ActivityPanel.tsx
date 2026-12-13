@@ -27,11 +27,26 @@ export interface ActivityEntry {
   status?: 'accepted' | 'running' | 'completed' | 'failed';
   command?: string | null;
   message: string;
-  details?: string | null;
+  /** A string, or an object for resource annotations (PAN-6483). */
+  details?: string | Record<string, unknown> | null;
   output?: string | null;
   issueId?: string | null;
   category?: string | null;
   triggeringEvent?: string | null;
+}
+
+/**
+ * The details of an activity entry as text (PAN-6483): a string as is, an
+ * object (resource annotations) as indented JSON, nothing as ''.
+ */
+export function formatActivityDetails(details: ActivityEntry['details']): string {
+  if (details === null || details === undefined) return '';
+  if (typeof details === 'string') return details;
+  try {
+    return JSON.stringify(details, null, 2);
+  } catch {
+    return String(details);
+  }
 }
 
 export interface TtsEntry {
@@ -203,6 +218,7 @@ export function applyPinWarnings(matched: ActivityEntry[], pinWarnings: boolean)
 }
 
 function ActivityItem({ activity }: { activity: ActivityEntry }) {
+  const detailsText = formatActivityDetails(activity.details);
   return (
     <div data-component="activity-item" className="p-3 hover:bg-card/50 transition-colors">
       {/* Header row */}
@@ -235,13 +251,13 @@ function ActivityItem({ activity }: { activity: ActivityEntry }) {
       </p>
 
       {/* Details (collapsible) */}
-      {activity.details && (
+      {detailsText && (
         <details className="mt-1 group">
           <summary className="text-xs text-muted-foreground cursor-pointer hover:text-foreground select-none">
             Details
           </summary>
           <pre className="mt-1 bg-card rounded p-2 text-xs text-foreground font-mono overflow-x-auto whitespace-pre-wrap max-h-64 overflow-y-auto">
-            {activity.details.replace(/\x1b\[[0-9;]*m/g, '')}
+            {detailsText.replace(/\x1b\[[0-9;]*m/g, '')}
           </pre>
         </details>
       )}
@@ -453,7 +469,7 @@ export function ActivityPanel({ onClose, selectedProjectKey = null }: ActivityPa
         const q = filters.search.toLowerCase();
         if (!a.message.toLowerCase().includes(q) &&
             !a.source.toLowerCase().includes(q) &&
-            !(a.details ?? '').toLowerCase().includes(q) &&
+            !formatActivityDetails(a.details).toLowerCase().includes(q) &&
             !(a.issueId ?? '').toLowerCase().includes(q)) return false;
       }
       return true;
