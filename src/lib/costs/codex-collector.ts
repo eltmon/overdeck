@@ -111,7 +111,16 @@ export async function collectCodexCostEvents(opts: {
   };
   for (const { file, root } of candidates) {
     scanned++;
-    const stat = statSync(file);
+    let stat;
+    try { stat = statSync(file); }
+    catch (cause) {
+      // PAN-6484 CodeRabbit: a dangling symlink or a file removed mid-sweep must
+      // not abort the whole candidate loop, or every already-buffered file below
+      // this one loses its events and verdict to the batching change (maybeFlush
+      // defers the flush that used to happen right after each file).
+      errors.push(`${file}: ${cause instanceof Error ? cause.message : String(cause)}`);
+      continue;
+    }
     if (resolveIncrementalOffset(known.get(file) ?? null, stat).unchanged) { cacheSkipped++; continue; }
     let parsed;
     let cwd: string | undefined;

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, promises as fsPromises, rmSync, symlinkSync, writeFileSync } from 'fs';
+import { chmodSync, mkdirSync, mkdtempSync, promises as fsPromises, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -147,5 +147,28 @@ describe('agent-dir discovery (PAN-6484)', () => {
       jsonlPath: join(agentDir, 'sessions', 'session1.jsonl'),
       harness: 'ohmypi',
     });
+  });
+
+  it('keeps a known pi sessions child discoverable when the agent dir itself cannot be listed', async () => {
+    const agentsRoot = useTempHome();
+    const agentDir = join(agentsRoot, 'agent-restricted');
+    const sessionsDir = join(agentDir, 'sessions');
+    mkdirSync(sessionsDir, { recursive: true });
+    writeFileSync(join(sessionsDir, 'session1.jsonl'), '{}\n', 'utf8');
+
+    // Search (x) but not list (r): fs.readdir(agentDir) fails, but a known
+    // child path under it is still reachable directly (PAN-6484 CodeRabbit).
+    chmodSync(agentDir, 0o311);
+    try {
+      const discovered = await discoverJsonlFiles([]);
+
+      expect(discovered).toContainEqual({
+        projectDir: sessionsDir,
+        jsonlPath: join(sessionsDir, 'session1.jsonl'),
+        harness: 'ohmypi',
+      });
+    } finally {
+      chmodSync(agentDir, 0o755);
+    }
   });
 });

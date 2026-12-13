@@ -235,6 +235,29 @@ describe('cost_agent_rollup install (PAN-6484)', () => {
       throw error;
     }
   });
+
+  it('preserves the compensation term across a backfill boundary (PAN-6484 CodeRabbit)', () => {
+    const db = getOverdeckDatabase();
+    for (const name of ['cost_agent_rollup_ai_v1', 'cost_agent_rollup_au_v1', 'cost_agent_rollup_ad_v1']) {
+      db.exec(`DROP TRIGGER ${name}`);
+    }
+    db.exec('DROP TABLE cost_agent_rollup');
+    // Installing between the 3rd and 4th event must round the same way a
+    // fresh SUM() over all four, or continuous trigger accumulation, would:
+    // seeding billable_err = 0 from a grouped SUM() rounds this to $1.95
+    // instead of $1.96 (confirmed with a standalone node:sqlite probe).
+    insertRaw(db, 'agent-rounding', 1);
+    insertRaw(db, 'agent-rounding', 0.5);
+    insertRaw(db, 'agent-rounding', 0.255);
+
+    expect(ensureCostAgentRollup(db)).toBe(true);
+    insertRaw(db, 'agent-rounding', 0.2); // through the live AFTER INSERT trigger, post-install
+
+    expectRollupMatchesGrainSelect(db);
+    const row = rollupRows(db).find((r) => r.agent_id === 'agent-rounding');
+    expect(row).toBeDefined();
+    expect(Math.round(row!.billable_cost * 100)).toBe(196);
+  });
 });
 
 describe('getAgentCostStats over cost_agent_rollup (PAN-6484)', () => {

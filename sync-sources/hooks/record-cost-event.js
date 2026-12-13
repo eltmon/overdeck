@@ -45826,6 +45826,17 @@ function ensureCostSessionRollup(db) {
 }
 //#endregion
 //#region ../../src/lib/overdeck/cost-agent-rollup.ts
+/** JS mirror of `neumaierStep`, for folding raw `cost_events` rows one at a time. */
+function neumaierAdd(sum, err, x) {
+	const t = sum + x;
+	return Math.abs(sum) >= Math.abs(x) ? {
+		sum: t,
+		err: err + (sum - t + x)
+	} : {
+		sum: t,
+		err: err + (x - t + sum)
+	};
+}
 const COST_AGENT_ROLLUP_TABLE = "cost_agent_rollup";
 /** Every object the v1 install creates; the install is complete only when all exist. */
 const COST_AGENT_ROLLUP_V1_OBJECTS = [
@@ -45840,13 +45851,35 @@ const CREATE_TABLE_SQL = `CREATE TABLE \`cost_agent_rollup\` (
   \`billable_cost\` real NOT NULL DEFAULT 0,
   \`billable_err\` real NOT NULL DEFAULT 0
 )`;
-/** The same aggregate limited to ids at or below a watermark; read outside the write lock. */
-const SNAPSHOT_SELECT_SQL = `SELECT agent_id,
-       COUNT(*) AS calls,
-       COALESCE(SUM(CASE WHEN source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(cost, 0) END), 0) AS billable_cost
+/**
+* One row per matching `cost_events` row (not aggregated), in `id` order —
+* the same order the AFTER INSERT trigger would have seen them — so folding
+* these with `neumaierAdd` reproduces continuous trigger accumulation exactly.
+* `SNAPSHOT_PER_ROW_SQL` reads outside the write lock (ids at or below the
+* watermark); `DELTA_PER_ROW_SQL` reads the rows newer than it, under the lock.
+*/
+const PER_ROW_BILLABLE_SQL = `SELECT agent_id,
+       CASE WHEN source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(cost, 0) END AS billable
 FROM cost_events
-WHERE agent_id IS NOT NULL AND id <= ?
-GROUP BY agent_id`;
+WHERE agent_id IS NOT NULL AND`;
+const SNAPSHOT_PER_ROW_SQL = `${PER_ROW_BILLABLE_SQL} id <= ? ORDER BY id`;
+const DELTA_PER_ROW_SQL = `${PER_ROW_BILLABLE_SQL} id > ? ORDER BY id`;
+/** Fold every row `sql` returns (in `id` order) into `folds`, continuing each agent's running state. */
+function foldBillableRows(db, folds, sql, watermarkId) {
+	for (const row of db.prepare(sql).iterate(watermarkId)) {
+		const prev = folds.get(row.agent_id) ?? {
+			calls: 0,
+			sum: 0,
+			err: 0
+		};
+		const next = neumaierAdd(prev.sum, prev.err, row.billable);
+		folds.set(row.agent_id, {
+			calls: prev.calls + 1,
+			sum: next.sum,
+			err: next.err
+		});
+	}
+}
 /**
 * The paired SET-clause expressions for a Neumaier compensated add of `x` to
 * running sum `sum` with carried error `err`. Both expressions read the
@@ -45863,20 +45896,6 @@ function neumaierStep(sum, err, x) {
 	};
 }
 const BILLABLE_COST_EXPR = (prefix) => `CASE WHEN ${prefix}.source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(${prefix}.cost, 0) END`;
-/** Rows inserted after the snapshot (AUTOINCREMENT ids only grow), added inside the lock. */
-const deltaAdd = neumaierStep("billable_cost", "billable_err", "excluded.billable_cost");
-const DELTA_UPSERT_SQL = `INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost, billable_err)
-SELECT agent_id,
-       COUNT(*),
-       COALESCE(SUM(CASE WHEN source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(cost, 0) END), 0),
-       0
-FROM cost_events
-WHERE agent_id IS NOT NULL AND id > ?
-GROUP BY agent_id
-ON CONFLICT(agent_id) DO UPDATE SET
-  calls = calls + excluded.calls,
-  billable_err = ${deltaAdd.err},
-  billable_cost = ${deltaAdd.sum}`;
 const aiAdd = neumaierStep("billable_cost", "billable_err", "excluded.billable_cost");
 const auSub = neumaierStep("billable_cost", "billable_err", `-(${BILLABLE_COST_EXPR("OLD")})`);
 const auAdd = neumaierStep("billable_cost", "billable_err", "excluded.billable_cost");
@@ -45945,19 +45964,23 @@ function installState(db) {
 	return COST_AGENT_ROLLUP_V1_OBJECTS.every((name) => found.has(name)) ? "installed" : "missing";
 }
 /**
-* PAN-6484: aggregate history in one read transaction, without the write lock.
-* On 2.15M rows this takes about 5 s, longer than the 5 s busy timeout other
-* writers (the Claude cost hook) wait, so it must not run under BEGIN IMMEDIATE.
+* PAN-6484: fold history in one read transaction, without the write lock.
+* Folding every row individually (rather than a grouped `SUM()`) is what lets
+* `installCostAgentRollup` continue the exact same compensated accumulation
+* for the rows newer than the watermark (see the module doc comment); it also
+* takes longer than a grouped `SUM()` on 2M+ rows, which is why it must not
+* run under `BEGIN IMMEDIATE`.
 */
 function readCostAgentRollupSnapshot(db) {
 	db.exec("BEGIN");
 	try {
 		const watermarkId = db.prepare("SELECT COALESCE(MAX(id), 0) AS id FROM cost_events").get()?.id ?? 0;
-		const rows = db.prepare(SNAPSHOT_SELECT_SQL).all(watermarkId);
+		const folds = /* @__PURE__ */ new Map();
+		foldBillableRows(db, folds, SNAPSHOT_PER_ROW_SQL, watermarkId);
 		db.exec("COMMIT");
 		return {
 			watermarkId,
-			rows
+			folds
 		};
 	} catch (error) {
 		db.exec("ROLLBACK");
@@ -45965,21 +45988,20 @@ function readCostAgentRollupSnapshot(db) {
 	}
 }
 /**
-* Load a snapshot and add every row newer than its watermark. Runs inside
-* BEGIN IMMEDIATE; holds the lock for about 8k row inserts plus the delta.
-* Correct because no code updates `agent_id`, `source_file` or `cost` of an
-* existing `cost_events` row or deletes one (only `issue_id` is updated, by
+* Continue the snapshot's fold with every row newer than its watermark, then
+* write the result. Runs inside BEGIN IMMEDIATE; holds the lock for about 8k
+* row inserts plus the (normally small) delta fold. Correct because no code
+* updates `agent_id`, `source_file` or `cost` of an existing `cost_events`
+* row or deletes one (only `issue_id` is updated, by
 * `reclassifyUnknownCostEvents`); a change to that rule needs a `_v2` install.
-* Snapshot and delta rows carry `billable_err = 0`: both come from a single
-* `SUM()` aggregate, already exact.
 */
 function installCostAgentRollup(db, snapshot) {
 	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(`DROP TRIGGER IF EXISTS \`${trigger.name}\``);
 	db.exec(`DROP TABLE IF EXISTS \`${COST_AGENT_ROLLUP_TABLE}\``);
 	db.exec(CREATE_TABLE_SQL);
-	const insert = db.prepare("INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost, billable_err) VALUES (?, ?, ?, 0)");
-	for (const row of snapshot.rows) insert.run(row.agent_id, row.calls, row.billable_cost);
-	db.prepare(DELTA_UPSERT_SQL).run(snapshot.watermarkId);
+	foldBillableRows(db, snapshot.folds, DELTA_PER_ROW_SQL, snapshot.watermarkId);
+	const insert = db.prepare("INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost, billable_err) VALUES (?, ?, ?, ?)");
+	for (const [agentId, fold] of snapshot.folds) insert.run(agentId, fold.calls, fold.sum, fold.err);
 	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(trigger.sql);
 }
 /**

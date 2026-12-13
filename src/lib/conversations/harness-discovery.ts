@@ -155,14 +155,33 @@ async function collectAgentDirFiles(root: string, warnings: string[] = []): Prom
   return perDir.flat();
 }
 
+/** state.json's harness (authoritative), falling back to the conversation record for conv-/conversation- dirs. */
+async function resolveAgentHarness(agentDir: string, name: string): Promise<AgentStateHarness | null> {
+  let agentHarness = await readAgentHarness(agentDir);
+  if (!agentHarness && (name.startsWith('conv-') || name.startsWith('conversation-'))) {
+    const { getConversationByTmuxSession } = await import('../overdeck/conversations.js');
+    agentHarness = getConversationByTmuxSession(name)?.harness ?? null;
+  }
+  return agentHarness;
+}
+
+function resolvePiHarness(agentHarness: AgentStateHarness | null): 'pi' | 'ohmypi' {
+  return agentHarness === 'pi' || agentHarness === 'ohmypi' ? agentHarness : 'ohmypi';
+}
+
 async function collectOneAgentDir(root: string, name: string, warnings: string[]): Promise<DiscoveredFile[]> {
   const agentDir = join(root, name);
   let dirEntries: import('fs').Dirent[];
   try {
     dirEntries = await fs.readdir(agentDir, { withFileTypes: true });
   } catch (err) {
-    if (isPermissionError(err)) warnings.push(`Permission denied while scanning ${agentDir}`);
-    return [];
+    if (!isPermissionError(err)) return [];
+    warnings.push(`Permission denied while scanning ${agentDir}`);
+    // PAN-6484 CodeRabbit: the agent dir can be unlistable (search but not read
+    // permission) while its known children still are — probe them directly
+    // instead of silently losing every transcript under this agent. Root-level
+    // files (ACP, pi work-agent jsonl) still need the listing, same as before.
+    return collectKnownAgentSubdirs(root, name, warnings);
   }
   // A symlinked sessions/codex-home/muse-data dir counts: the old direct readdir followed symlinks.
   const subdirs = new Set(dirEntries.filter((e) => e.isDirectory() || e.isSymbolicLink()).map((e) => String(e.name)));
@@ -175,12 +194,8 @@ async function collectOneAgentDir(root: string, name: string, warnings: string[]
 
   const result: DiscoveredFile[] = [];
   if (hasPiSessions || acpFiles.length > 0 || piFiles.length > 0) {
-    let agentHarness = await readAgentHarness(agentDir);
-    if (!agentHarness && (name.startsWith('conv-') || name.startsWith('conversation-'))) {
-      const { getConversationByTmuxSession } = await import('../overdeck/conversations.js');
-      agentHarness = getConversationByTmuxSession(name)?.harness ?? null;
-    }
-    const piHarness = agentHarness === 'pi' || agentHarness === 'ohmypi' ? agentHarness : 'ohmypi';
+    const agentHarness = await resolveAgentHarness(agentDir, name);
+    const piHarness = resolvePiHarness(agentHarness);
     const acpHarness = agentHarness === 'opencode' ? 'opencode' : agentHarness === 'grok' ? 'grok' : agentHarness === 'antigravity' ? 'antigravity' : 'acp';
     if (hasPiSessions) result.push(...await collectPiFamilyRoot(piSessionsRoot(agentDir), piHarness, warnings));
     // Same order as before: ACP and pi root files in directory-listing order.
@@ -196,6 +211,29 @@ async function collectOneAgentDir(root: string, name: string, warnings: string[]
     for (const jsonlPath of await listMuseSessionPaths(name, root)) {
       result.push({ projectDir: agentDir, jsonlPath, harness: 'muse' });
     }
+  }
+  return result;
+}
+
+/**
+ * Permission-denied fallback for `collectOneAgentDir`: probes the three
+ * subdir-rooted sources directly (each resolves its own path and reads it
+ * independently), the way discovery did before the single-readdir
+ * optimization. Root-level files (ACP, pi work-agent jsonl) cannot be found
+ * without listing `agentDir` itself, so they stay lost in this case.
+ */
+async function collectKnownAgentSubdirs(root: string, name: string, warnings: string[]): Promise<DiscoveredFile[]> {
+  const agentDir = join(root, name);
+  const result: DiscoveredFile[] = [];
+  const piHarness = resolvePiHarness(await resolveAgentHarness(agentDir, name));
+  result.push(...await collectPiFamilyRoot(piSessionsRoot(agentDir), piHarness, warnings));
+  await collectJsonlFiles(codexAgentSessionsDir(agentDir), codexAgentSessionsDir(agentDir), 'codex', warnings, result);
+  try {
+    for (const jsonlPath of await listMuseSessionPaths(name, root)) {
+      result.push({ projectDir: agentDir, jsonlPath, harness: 'muse' });
+    }
+  } catch {
+    // not a valid Muse agent id
   }
   return result;
 }

@@ -30,11 +30,16 @@ has an `AFTER DELETE` trigger (`cost_session_rollup_ad_v1`) next to its insert
 and update triggers. `getConversationLedgerCosts` reads it instead of scanning
 `cost_events`. `cost_agent_rollup` and its three `_v1` triggers
 (`src/lib/overdeck/cost-agent-rollup.ts`, PAN-6484) follow the same rules: one
-row per non-null `cost_events.agent_id` with `calls` and `billable_cost`
-(subscription-covered rows add a call and no cost), installed from
-`ensureRuntimeIndexesSync` by reading the history aggregate outside the write
-lock up to an `id` watermark and then, in one short `BEGIN IMMEDIATE`, loading
-it, adding newer rows and creating the triggers; outside `OVERDECK_TABLE_COUNT`,
+row per non-null `cost_events.agent_id` with `calls`, `billable_cost` and
+`billable_err` (subscription-covered rows add a call and no cost); the true
+lifetime total is always `billable_cost + billable_err`, a Neumaier
+(Kahan-Babuska) compensated running sum, because a naive `+`/`-` trigger
+update drifts from SQLite's own compensated `SUM()` by up to an ULP per step.
+Installed from `ensureRuntimeIndexesSync` by folding the history row by row
+(not a grouped `SUM()`, which would discard the residual a continuing
+compensated sum needs) outside the write lock up to an `id` watermark, and
+then, in one short `BEGIN IMMEDIATE`, continuing the fold over newer rows,
+writing the result and creating the triggers; outside `OVERDECK_TABLE_COUNT`,
 versioned `_v1`/`_v2`, with a delete trigger. That install is exact only while
 no code updates `agent_id`, `source_file` or `cost` of an existing
 `cost_events` row or deletes one; a change to that needs a `_v2` install.

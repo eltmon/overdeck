@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -183,6 +183,28 @@ describe('codex reconcile skip cache', () => {
       expect(onBatch).toHaveBeenCalledTimes(2);
       const sizes = onBatch.mock.calls.map(([batch]) => (batch as { verdicts: unknown[] }).verdicts.length);
       expect(sizes).toEqual([2, 1]);
+    });
+
+    it('keeps an earlier pending batch when a later candidate cannot be statted (PAN-6484 CodeRabbit)', async () => {
+      const [firstFile] = makeExtraRollouts(1);
+      vi.mocked(parseCodexSessionCostEventsWithMeta).mockImplementation(() => ({
+        events: [{ ...usageEvent(), requestId: 'codex:a:0' }],
+      }));
+      // 'agent-pan-9999' sorts after 'agent-pan-6400', so this dangling symlink
+      // is processed after firstFile's event and verdict are already buffered
+      // (below both thresholds, so maybeFlush has not flushed them yet).
+      const danglingDir = join(testHome, 'agents', 'agent-pan-9999', 'codex-home', 'sessions');
+      mkdirSync(danglingDir, { recursive: true });
+      const danglingLink = join(danglingDir, 'rollout.jsonl');
+      symlinkSync(join(danglingDir, 'does-not-exist.jsonl'), danglingLink);
+
+      const result = await collectCodexCostEvents({ agentIds: ['agent-pan-6400', 'agent-pan-9999'] });
+
+      expect(firstFile).toBeDefined();
+      expect(result.events).toHaveLength(1);
+      expect(result.events[0]).toMatchObject({ requestId: 'codex:a:0' });
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]).toContain(danglingLink);
     });
   });
 });
