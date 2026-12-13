@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6484",
   "created": "2026-12-13T06:05:12.726Z",
-  "updated": "2026-12-13T07:10:40.873Z",
+  "updated": "2026-12-13T07:19:04.296Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -172,9 +172,30 @@
       "doneAt": "2026-12-13T07:10:31.283Z"
     },
     "reconcile-service-scoping": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6484",
-      "claimedAt": "2026-12-13T07:10:40.872Z"
+      "claimedAt": "2026-12-13T07:10:40.872Z",
+      "doneAt": "2026-12-13T07:19:04.296Z"
+    },
+    "reconcile-service-scoping.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:19:04.296Z"
+    },
+    "reconcile-service-scoping.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:19:04.296Z"
+    },
+    "reconcile-service-scoping.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:19:04.296Z"
+    },
+    "reconcile-service-scoping.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:19:04.296Z"
+    },
+    "reconcile-service-scoping.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:19:04.296Z"
     }
   }
 }
