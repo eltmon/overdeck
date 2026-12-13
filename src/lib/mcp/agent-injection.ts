@@ -34,6 +34,7 @@ import { CLAUDE_OVERDECK_MCP_CONFIG_FILE, OVERDECK_MCP_SERVER_NAME } from './ove
 import { resolveSemgrepMcpServer, SEMGREP_MCP_SERVER_NAME, type SemgrepMcpServer } from '../semgrep/in-session.js';
 import { checkIsolatedLaunch, finishIsolatedLaunch } from '../agent-isolation/launch.js';
 import type { LaunchIsolation } from '../agent-isolation/launcher-lines.js';
+import { clearSandboxMountPointExclude } from '../agent-isolation/mount-point-exclude.js';
 
 export { harnessGetsOverdeckMcp, overdeckMcpEnabledFor } from './overdeck-mcp-gate.js';
 
@@ -301,6 +302,12 @@ export async function prepareAgentLaunchAccess(
 ): Promise<Awaited<ReturnType<typeof prepareClaudeOverdeckMcp>> & { isolation?: LaunchIsolation }> {
   // PAN-5754: a refused isolated launch mints no token at all, so every isolation check runs first.
   const checked = await checkIsolatedLaunch(owner);
+  if (!checked) {
+    // PAN-6162 D-8: no exit hook exists, so the isolation block is removed at the next
+    // non-isolated launch in this workspace instead, unless an isolated agent still runs there.
+    const cleared = await clearSandboxMountPointExclude(owner.cwd);
+    if (cleared.warning) console.warn(`[agent-isolation] sandbox mount-point exclude not cleared for ${owner.agentId}: ${cleared.warning}`);
+  }
   const mcp = await prepareClaudeOverdeckMcp(owner);
   return { ...mcp, ...(checked ? await finishIsolatedLaunch(checked) : {}) };
 }

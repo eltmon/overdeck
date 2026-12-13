@@ -34,7 +34,7 @@ agent cannot reach" below for the full list.
 | Limitation | Tracking | Status |
 | --- | --- | --- |
 | Sandboxed agents cannot record a branch upstream, so `pan task done` refuses items | [#6133](https://github.com/eltmon/overdeck/issues/6133) | open |
-| Sandbox mount-point placeholders (`.bashrc`, `.gitconfig`, `.vscode`, …) show as untracked files and block `pan done` | [#6162](https://github.com/eltmon/overdeck/issues/6162) | open |
+| Sandbox mount-point placeholders (`.bashrc`, `.gitconfig`, `.vscode`, …) show as untracked files and block `pan done` | [#6162](https://github.com/eltmon/overdeck/issues/6162) | fixed: a launch hides the placeholders from git in the agent's worktree, and pan done and pan sync-main skip any empty read-only dotfile the sandbox leaves |
 | Agents launched before the fix left a 0-byte read-only `.git/config.lock` that blocked every new workspace | [#6110](https://github.com/eltmon/overdeck/issues/6110) | fixed: lock names are never denied, and a launch removes a leftover 0-byte read-only `*.lock` placeholder older than 10 s |
 | The dashboard's peer check walked isolated process trees on every request and took the dashboard down | [#6136](https://github.com/eltmon/overdeck/issues/6136) | fixed |
 | SSH push is unavailable in the sandbox, so SSH-remote projects (all MYN repos) cannot deliver | [#6131](https://github.com/eltmon/overdeck/issues/6131) | open |
