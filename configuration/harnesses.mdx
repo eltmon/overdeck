@@ -1045,14 +1045,14 @@ orchestrator models with no Overdeck id, and the two Claude ids,
 `claude-opus-5-5` and `claude-sonnet-5-5`. One real `claude-sonnet-5-5` turn
 through Overdeck's ACP runtime, Google sign-in credential, replied `OK` to
 "Reply with exactly OK." (5,411 input tokens, 8,693 cached-read tokens, 4
-output tokens). A launch with `gemini-4-argon` — served under the 1.5.29 check
-above, before this discovery existed — now fails before `set_config_option`,
-with the exact live message: `Antigravity does not serve "gemini-4-argon" with
-Google sign-in. It serves: gemini-4-neon, gemini-4-carbon, gemini-4-hydrogen,
-gemini-pro-orchestrator-neon, gemini-pro-orchestrator,
-gemini-pro-orchestrator-argon, claude-opus-5-5, claude-sonnet-5-5. Choose
-another "— Antigravity" model, or change Settings → Google → Antigravity
-credential.`
+output tokens). A launch with `gemini-4-argon` — the model the 1.5.29 check
+above found unserved — now fails before `set_config_option`, with the exact
+message the dashboard shows (the launch-error text, not a stack trace):
+`Antigravity does not serve "gemini-4-argon" with Google sign-in. It serves:
+gemini-4-neon, gemini-4-carbon, gemini-4-hydrogen, claude-opus-5-5,
+claude-sonnet-5-5. Choose another "— Antigravity" model, or change Settings →
+Google → Antigravity credential.` (agy's own orchestrator models are left out
+of this list: they have no Overdeck id, so the operator cannot pick them.)
 
 **Google sign-in and Antigravity's terms.** Clause 6 of Antigravity's
 [terms](https://antigravity.google/terms/) permits wrapping the unmodified
