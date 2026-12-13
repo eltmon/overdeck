@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6480",
   "created": "2026-12-13T01:24:11.684Z",
-  "updated": "2026-12-13T01:35:18.049Z",
+  "updated": "2026-12-13T01:42:08.269Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,9 +46,22 @@
       "doneAt": "2026-12-13T01:35:09.946Z"
     },
     "batch-door-gitlab": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6480",
-      "claimedAt": "2026-12-13T01:35:18.049Z"
+      "claimedAt": "2026-12-13T01:35:18.049Z",
+      "doneAt": "2026-12-13T01:42:08.269Z"
+    },
+    "batch-door-gitlab.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:42:08.269Z"
+    },
+    "batch-door-gitlab.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:42:08.269Z"
+    },
+    "batch-door-gitlab.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:42:08.269Z"
     }
   }
 }
