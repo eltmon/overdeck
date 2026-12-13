@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6461",
   "created": "2026-12-13T03:54:25.976Z",
-  "updated": "2026-12-13T04:02:39.901Z",
+  "updated": "2026-12-13T04:02:41.177Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,11 @@
     "provider-generation.ac3": {
       "status": "completed",
       "doneAt": "2026-12-13T04:02:39.901Z"
+    },
+    "unlink-index-ordering": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T04:02:41.177Z"
     }
   }
 }
