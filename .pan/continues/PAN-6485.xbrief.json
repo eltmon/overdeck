@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6485",
   "created": "2026-12-13T04:38:48.094Z",
-  "updated": "2026-12-13T04:49:30.565Z",
+  "updated": "2026-12-13T04:53:31.216Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,9 +100,26 @@
       "doneAt": "2026-12-13T04:49:23.618Z"
     },
     "flatten-conversation-lanes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6485",
-      "claimedAt": "2026-12-13T04:49:30.564Z"
+      "claimedAt": "2026-12-13T04:49:30.564Z",
+      "doneAt": "2026-12-13T04:53:31.215Z"
+    },
+    "flatten-conversation-lanes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:53:31.215Z"
+    },
+    "flatten-conversation-lanes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:53:31.215Z"
+    },
+    "flatten-conversation-lanes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:53:31.215Z"
+    },
+    "flatten-conversation-lanes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:53:31.215Z"
     }
   }
 }
