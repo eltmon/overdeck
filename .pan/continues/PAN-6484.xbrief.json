@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6484",
   "created": "2026-12-13T06:05:12.726Z",
-  "updated": "2026-12-13T07:32:41.525Z",
+  "updated": "2026-12-13T07:32:49.937Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -232,6 +232,11 @@
     "scan-prediscovered-files.ac2": {
       "status": "completed",
       "doneAt": "2026-12-13T07:32:41.525Z"
+    },
+    "discover-files-job": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T07:32:49.937Z"
     }
   }
 }
