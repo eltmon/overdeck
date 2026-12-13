@@ -30,6 +30,7 @@ const { ledger } = isolated;
 
 import {
   __resetRepoStateForTests,
+  parsePorcelainV2BranchStatus,
   readRepoHeadFast,
   readRepoState,
 } from '../../../../src/lib/overdeck/conversation-change-repo-state.js';
@@ -182,5 +183,32 @@ describe('readRepoHeadFast (PAN-6185)', () => {
   it('answers null for an unborn repository', async () => {
     expect(await readRepoHeadFast(empty)).toBeNull();
     expect(ledger.count({ programs: ['git'] })).toBe(0);
+  });
+});
+
+describe('parsePorcelainV2BranchStatus ahead (PAN-6481)', () => {
+  const oid = 'a'.repeat(40);
+  const header = [`# branch.oid ${oid}`, '# branch.head main'];
+
+  it('reads ahead from # branch.ab (ac1)', () => {
+    const raw = [...header, '# branch.upstream origin/main', '# branch.ab +3 -1', '1 .M N... 100644 100644 100644 x y a.txt', ''].join('\0');
+    expect(parsePorcelainV2BranchStatus(raw)).toEqual({
+      head: oid,
+      branch: 'main',
+      status: '1 .M N... 100644 100644 100644 x y a.txt\0',
+      ahead: 3,
+    });
+  });
+
+  it('answers ahead null with no # branch.ab record (ac2)', () => {
+    const raw = [...header, '? new.txt', ''].join('\0');
+    expect(parsePorcelainV2BranchStatus(raw).ahead).toBeNull();
+  });
+
+  it('keeps head, branch and status for detached and unborn headers (ac3)', () => {
+    expect(parsePorcelainV2BranchStatus([`# branch.oid ${oid}`, '# branch.head (detached)', ''].join('\0')))
+      .toMatchObject({ head: oid, branch: null, status: '' });
+    expect(parsePorcelainV2BranchStatus(['# branch.oid (initial)', '# branch.head main', ''].join('\0')))
+      .toMatchObject({ head: '', branch: null, status: '', ahead: null });
   });
 });

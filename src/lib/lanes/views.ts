@@ -7,33 +7,36 @@
  * archived rows, so it cannot be the row source. Liveness fields are joined
  * from the enriched list by name. Nothing here is stored: activity (D10),
  * the newest report, the iteration (D7) and git facts are computed per read,
- * then memoized per filter for 3 s.
+ * then memoized per filter: a result is fresh for 20 s after its build
+ * finishes, is answered up to 2 min old while one rebuild runs, and
+ * invalidateLaneViews() makes callers wait for a build that starts after it
+ * (PAN-6481).
  *
  * PAN-4638 WI-6: a lane on another machine comes from its stand-in. Its
  * activity, git facts, cost and last activity come from the follower's
  * mirror; nothing runs git or reads liveness here for it. Pairing keys on
  * names, so a remote critic pairs with a local builder and the reverse.
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { stat } from 'node:fs/promises';
 
 import { LANE_STARTING_GRACE_MS, laneActivityOf, type LaneActivity } from '@overdeck/contracts';
 
+import { reportsDir } from '../agents/worker/ids.js';
 import { latestWorkerReport, type WorkerReport, type WorkerReportStatus } from '../agents/worker/report.js';
 import { withConcurrencyLimit } from '../concurrency.js';
 import { getEnrichedConversationList } from '../overdeck/conversation-list.js';
 import type { LaneRole } from '../overdeck/conversations.js';
 import { laneIterations } from './iteration.js';
 import { listAllLaneRows, type LaneRow } from './lane-rows.js';
+import { readLaneGitFactsCached, type LaneGitNeed } from './git-facts.js';
 import { judgedIteration, pairBuilder, type CriticSummary, type PairingRow, type VerdictState } from './pairing.js';
 import { supersededLanes } from './reapable.js';
 import type { LaneGitFacts } from './types.js';
 
-const execFileAsync = promisify(execFile);
-
-const MEMO_TTL_MS = 3_000;
-const GIT_TIMEOUT_MS = 10_000;
-const GIT_CONCURRENCY = 8;
+export const LANE_VIEWS_FRESH_MS = 20_000;
+export const LANE_VIEWS_STALE_MAX_MS = 120_000;
+const MEMO_MAX_KEYS = 128;
+const GIT_CONCURRENCY = 6;
 const GIT_BACKED_ROLES: ReadonlySet<LaneRole> = new Set(['builder', 'critic', 'verifier', 'orchestrator']);
 
 export type { LaneActivity };
@@ -104,23 +107,11 @@ export interface LaneViewDeps {
   now?: () => number;
 }
 
-async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, timeout: GIT_TIMEOUT_MS });
-  return stdout.trim();
-}
+const LIVE_ACTIVITIES: ReadonlySet<LaneActivity> = new Set(['working', 'needs-you', 'starting']);
 
-/** NFR-3: branch, head, ahead of upstream and dirtiness; null when the directory is not a readable git worktree. */
-export async function readLaneGitFacts(cwd: string): Promise<LaneGitFacts | null> {
-  let head: string;
-  try {
-    head = await git(cwd, ['rev-parse', 'HEAD']);
-  } catch {
-    return null;
-  }
-  const branch = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']).then((name) => (name === 'HEAD' ? null : name), () => null);
-  const ahead = await git(cwd, ['rev-list', '--count', '@{u}..HEAD']).then((count) => Number(count), () => null);
-  const dirty = await git(cwd, ['status', '--porcelain']).then((status) => status.length > 0, () => false);
-  return { branch, head, ahead: Number.isFinite(ahead) ? ahead : null, dirty };
+/** `live` for an active lane or an idle one that has not reported; `settled` otherwise. */
+function gitNeedOf(activity: LaneActivity, reported: boolean): LaneGitNeed {
+  return LIVE_ACTIVITIES.has(activity) || (activity === 'idle' && !reported) ? 'live' : 'settled';
 }
 
 /**
@@ -144,6 +135,26 @@ async function laneGroupsOf(rows: readonly LaneRow[]): Promise<LaneRow[]> {
   return context;
 }
 
+const REPORT_CACHE_MAX = 4_096;
+/**
+ * PAN-6481: each lane's newest report, valid while its reports directory's mtime
+ * is unchanged. writeWorkerReport creates a file there (temp file + rename), so a
+ * new report always changes the mtime; an unchanged lane costs one stat.
+ */
+const reportCache = new Map<string, { dirMtimeMs: number | null; report: WorkerReport | null }>();
+
+async function cachedLatestReport(name: string): Promise<WorkerReport | null> {
+  const id = `conv-${name}`;
+  const dirMtimeMs = await stat(reportsDir(id)).then((info) => info.mtimeMs, () => null);
+  const hit = reportCache.get(name);
+  if (hit && hit.dirMtimeMs === dirMtimeMs) return hit.report;
+  const report = await latestWorkerReport(id);
+  reportCache.delete(name);
+  reportCache.set(name, { dirMtimeMs, report });
+  if (reportCache.size > REPORT_CACHE_MAX) reportCache.delete(reportCache.keys().next().value!);
+  return report;
+}
+
 /** WI-6 step 2: a remote lane's activity from its stand-in, never from this machine. */
 function remoteActivity(row: LaneRow, now: number): LaneActivity {
   const mirror = row.remote?.mirror ?? null;
@@ -155,16 +166,16 @@ function remoteActivity(row: LaneRow, now: number): LaneActivity {
 async function buildLaneViews(filter: LaneViewFilter, deps: LaneViewDeps, now: number): Promise<LaneView[]> {
   const rows = await listAllLaneRows(filter);
   if (rows.length === 0) return [];
-  const enriched = await (deps.enrichedList ?? (() => getEnrichedConversationList(500, 0)))();
+  const enriched = await (deps.enrichedList ?? (() => getEnrichedConversationList(500, 0, { allowStale: true })))();
   const liveness = new Map<string, EnrichedLiveness>();
   for (const entry of enriched as EnrichedLiveness[]) liveness.set(entry.name, entry);
-  const context = await laneGroupsOf(rows);
+  // PAN-6481: without a parent or role filter, rows already hold every lane of every (run, key) group.
+  const context = filter.parentName !== undefined || filter.role !== undefined ? await laneGroupsOf(rows) : rows;
   const iterations = laneIterations(context);
-  const latestReport = deps.latestReport ?? latestWorkerReport;
-  const gitFacts = deps.gitFacts ?? readLaneGitFacts;
   const reports = new Map<string, WorkerReport | null>();
+  const readReport = deps.latestReport ? (name: string) => deps.latestReport!(`conv-${name}`) : cachedLatestReport;
   await withConcurrencyLimit(context.map((row) => async () => {
-    reports.set(row.name, await latestReport(`conv-${row.name}`));
+    reports.set(row.name, await readReport(row.name));
   }), GIT_CONCURRENCY);
   const activityOf = (row: LaneRow): LaneActivity => {
     if (!row.local) return remoteActivity(row, now);
@@ -198,13 +209,32 @@ async function buildLaneViews(filter: LaneViewFilter, deps: LaneViewDeps, now: n
     reported: (reports.get(row.name) ?? null) !== null,
   })));
 
+  // PAN-6481: one read per cwd; `live` wins when rows sharing a cwd disagree.
+  const gitByCwd = new Map<string, LaneGitFacts | null>();
+  if (!deps.gitFacts) {
+    const wanted = new Map<string, LaneGitNeed>();
+    for (const row of rows) {
+      if (row.remote || row.archivedAt !== null || !GIT_BACKED_ROLES.has(row.role)) continue;
+      const need = gitNeedOf(activityOf(row), reports.get(row.name) != null);
+      if (wanted.get(row.cwd) !== 'live') wanted.set(row.cwd, need);
+    }
+    await withConcurrencyLimit([...wanted].map(([cwd, need]) => async () => {
+      gitByCwd.set(cwd, await readLaneGitFactsCached({ cwd, need, now }));
+    }), GIT_CONCURRENCY);
+  }
+
   return withConcurrencyLimit(rows.map((row) => async (): Promise<LaneView> => {
     const archived = row.archivedAt !== null;
     const { role, local, remote } = row;
     const live = archived || !local ? undefined : liveness.get(row.name);
     const mirror = remote?.mirror ?? null;
     const report = reports.get(row.name) ?? null;
-    const git = remote ? (mirror?.git ?? null) : !archived && GIT_BACKED_ROLES.has(role) ? await gitFacts(row.cwd) : null;
+    const activity = activityOf(row);
+    const git = remote
+      ? (mirror?.git ?? null)
+      : archived || !GIT_BACKED_ROLES.has(role)
+        ? null
+        : deps.gitFacts ? await deps.gitFacts(row.cwd) : (gitByCwd.get(row.cwd) ?? null);
     const pairing = pairingByName.get(row.name);
     const judge = role === 'critic' || role === 'verifier';
     const judged = judge && pairing?.criticOfName ? pairingByName.get(pairing.criticOfName) : undefined;
@@ -226,7 +256,7 @@ async function buildLaneViews(filter: LaneViewFilter, deps: LaneViewDeps, now: n
       effort: row.effort,
       projectKey: row.projectKey,
       cwd: row.cwd,
-      activity: activityOf(row),
+      activity,
       report: report
         ? { seq: report.seq, at: report.at, status: report.status, head: report.git?.head ?? null, branch: report.git?.branch ?? null }
         : null,
@@ -254,22 +284,87 @@ async function buildLaneViews(filter: LaneViewFilter, deps: LaneViewDeps, now: n
   }), GIT_CONCURRENCY);
 }
 
-const memo = new Map<string, { at: number; promise: Promise<LaneView[]> }>();
+interface LaneViewsMemo {
+  settled: { views: LaneView[]; settledAt: number; gen: number } | null;
+  running: { promise: Promise<LaneView[]>; gen: number } | null;
+  queued: Promise<LaneView[]> | null;
+}
 
-/** Drops every memoized view list, e.g. after a launch or a reap. */
-export function invalidateLaneViews(): void {
+const memo = new Map<string, LaneViewsMemo>();
+let generation = 0;
+
+/** LRU lookup: a hit moves the key to the newest position; eviction skips entries with a build in progress. */
+function memoEntry(key: string): LaneViewsMemo {
+  let entry = memo.get(key);
+  if (entry) {
+    memo.delete(key);
+  } else {
+    entry = { settled: null, running: null, queued: null };
+  }
+  memo.set(key, entry);
+  if (memo.size > MEMO_MAX_KEYS) {
+    for (const [oldKey, old] of memo) {
+      if (oldKey !== key && !old.running && !old.queued) {
+        memo.delete(oldKey);
+        break;
+      }
+    }
+  }
+  return entry;
+}
+
+/** Test seam: empties the memo and the report cache. */
+export function __resetLaneViewsForTests(): void {
   memo.clear();
+  reportCache.clear();
+}
+
+/** Marks every memoized view list stale (e.g. after a launch, report, stop or reap). A running build finishes; callers wait for one rebuild after it. */
+export function invalidateLaneViews(): void {
+  generation += 1;
+}
+
+function runBuild(entry: LaneViewsMemo, filter: LaneViewFilter, deps: LaneViewDeps, clock: () => number): Promise<LaneView[]> {
+  const gen = generation;
+  const promise = buildLaneViews(filter, deps, clock()).then((views) => {
+    // PAN-6481: stamp completion, not start, so a slow build is not born expired.
+    if (!entry.settled || entry.settled.gen <= gen) entry.settled = { views, settledAt: clock(), gen };
+    return views;
+  });
+  entry.running = { promise, gen };
+  void promise.then(
+    () => { if (entry.running?.promise === promise) entry.running = null; },
+    () => { if (entry.running?.promise === promise) entry.running = null; },
+  );
+  return promise;
+}
+
+/** A build that started under the current generation: join the running one, queue one behind an older one, or start one. */
+function currentBuild(entry: LaneViewsMemo, filter: LaneViewFilter, deps: LaneViewDeps, clock: () => number): Promise<LaneView[]> {
+  if (entry.running && entry.running.gen === generation) return entry.running.promise;
+  if (entry.running) {
+    entry.queued ??= entry.running.promise.then(() => undefined, () => undefined).then(() => {
+      entry.queued = null;
+      return currentBuild(entry, filter, deps, clock);
+    });
+    return entry.queued;
+  }
+  return runBuild(entry, filter, deps, clock);
 }
 
 export function listLaneViews(filter: LaneViewFilter = {}, deps: LaneViewDeps = {}): Promise<LaneView[]> {
-  const now = (deps.now ?? Date.now)();
+  const clock = deps.now ?? Date.now;
+  const now = clock();
   const key = JSON.stringify([filter.run ?? null, filter.parentName ?? null, filter.key ?? null, filter.role ?? null]);
-  const hit = memo.get(key);
-  if (hit && now - hit.at < MEMO_TTL_MS) return hit.promise;
-  const entry = { at: now, promise: buildLaneViews(filter, deps, now) };
-  memo.set(key, entry);
-  entry.promise.catch(() => {
-    if (memo.get(key) === entry) memo.delete(key);
-  });
-  return entry.promise;
+  const entry = memoEntry(key);
+  const settled = entry.settled;
+  if (settled && settled.gen === generation) {
+    const age = now - settled.settledAt;
+    if (age < LANE_VIEWS_FRESH_MS) return Promise.resolve(settled.views);
+    if (age < LANE_VIEWS_STALE_MAX_MS) {
+      if (!entry.running && !entry.queued) void currentBuild(entry, filter, deps, clock).catch(() => undefined);
+      return Promise.resolve(settled.views);
+    }
+  }
+  return currentBuild(entry, filter, deps, clock);
 }

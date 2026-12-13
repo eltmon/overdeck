@@ -76,6 +76,16 @@ The HTTP API behind the CLI is `POST /api/lanes` (with `machine` and `needs`),
 `GET /api/lanes?run=&parent=&key=&role=`, `GET /api/lanes/:name`,
 `POST /api/lanes/:name/stop` and `POST /api/lanes/:name/reap` with `{ park, keep }`.
 
+`GET /api/lanes` answers from a per-filter cache. A result stays
+fresh for 20 seconds after its build finishes. A launch, stop, reap or report that goes
+through the dashboard makes the next request wait for a new build. A result up
+to 2 minutes old is answered at once while one rebuild runs in the background.
+A report written by `pan lane report` from a lane's own shell appears within
+about 20 seconds. A working lane's git facts come from at most one `git status`
+a minute, or sooner when its `HEAD`, branch, index or directory changes. A
+stopped or reported lane's git facts are re-read at most every 5 minutes, or
+sooner on such a change.
+
 A managed conversation can use the `overdeck` MCP server's `lane_start`,
 `lane_status`, `lane_wait`, `lane_report` and `lane_stop` tools instead; see
 [MCP](/configuration/mcp#agent-only-tools).
