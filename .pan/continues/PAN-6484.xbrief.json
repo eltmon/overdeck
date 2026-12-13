@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6484",
   "created": "2026-12-13T06:05:12.726Z",
-  "updated": "2026-12-13T07:45:21.521Z",
+  "updated": "2026-12-13T07:50:42.642Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -270,9 +270,22 @@
       "doneAt": "2026-12-13T07:45:13.049Z"
     },
     "chunked-scan-callers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6484",
-      "claimedAt": "2026-12-13T07:45:21.521Z"
+      "claimedAt": "2026-12-13T07:45:21.521Z",
+      "doneAt": "2026-12-13T07:50:42.641Z"
+    },
+    "chunked-scan-callers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:50:42.641Z"
+    },
+    "chunked-scan-callers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:50:42.641Z"
+    },
+    "chunked-scan-callers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:50:42.641Z"
     }
   }
 }
