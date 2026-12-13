@@ -6,6 +6,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { AlertCircle, Loader2, Mic, MicOff, Plus, Scissors, SendHorizontal } from 'lucide-react';
 import type { HarnessSteerKind } from '@overdeck/contracts';
 import { ModelPicker, MODEL_EFFORT_SUPPORT } from './ModelPicker';
+import { AntigravityModelPicker } from './antigravityCredentialChip';
 import { pickerEffortLevels, type Harness } from '../shared/ModelPicker';
 import { EffortPicker } from './EffortPicker';
 import { SendModeMenu, type DeliverAs } from './SendModeMenu';
@@ -94,16 +95,31 @@ export function ComposerToolbar({
         <Plus size={16} />
       </button>
       {!native && (
-        <ModelPicker
-          value={model}
-          onChange={onModelChange}
-          onComboChange={onComboChange}
-          disabled={isDisabled}
-          lockedReason={canEditModelBeforeStart ? undefined : agentId ? AGENT_MODEL_LOCKED : CONVERSATION_MODEL_LOCKED}
-          harness={harness}
-          onHarnessChange={onHarnessChange}
-          liveConversation={conversation.sessionAlive}
-        />
+        harness === 'antigravity' ? (
+          <AntigravityModelPicker
+            value={model}
+            onChange={onModelChange}
+            onComboChange={onComboChange}
+            disabled={isDisabled}
+            lockedReason={canEditModelBeforeStart ? undefined : agentId ? AGENT_MODEL_LOCKED : CONVERSATION_MODEL_LOCKED}
+            harness={harness}
+            onHarnessChange={onHarnessChange}
+            liveConversation={conversation.sessionAlive}
+            agentKey={agentId ?? conversation.tmuxSession}
+            sessionAlive={conversation.sessionAlive}
+          />
+        ) : (
+          <ModelPicker
+            value={model}
+            onChange={onModelChange}
+            onComboChange={onComboChange}
+            disabled={isDisabled}
+            lockedReason={canEditModelBeforeStart ? undefined : agentId ? AGENT_MODEL_LOCKED : CONVERSATION_MODEL_LOCKED}
+            harness={harness}
+            onHarnessChange={onHarnessChange}
+            liveConversation={conversation.sessionAlive}
+          />
+        )
       )}
       {/*
         Model drift indicator. The picker holds the model that the

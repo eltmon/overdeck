@@ -25,6 +25,7 @@ import {
   parseTurnStallTimeoutMs,
   reserveOpenCodePort} from "../host.js";
 import { resolveAcpProviderSupport } from "../providers.js";
+import { AntigravityModelNotServedError } from "../antigravity.js";
 import { ANTIGRAVITY_AUTH_REQUIRED, AntigravityCredentialError } from "../../antigravity-auth.js";
 import { parseSessionUpdateEvent } from "../runtime-model.js";
 import type { AcpSessionRuntimeEvent } from "../session-runtime.js";
@@ -58,6 +59,7 @@ interface StubRuntimeOptions {
   readonly thoughtResponse?: ReadonlyArray<string>;
   readonly updateDuringStart?: string;
   readonly startError?: Error;
+  readonly setModelError?: Error;
   readonly promptError?: Error;
   readonly promptErrorCount?: number;
   readonly promptStarted?: Deferred.Deferred<void>;
@@ -187,6 +189,7 @@ async function makeStubRuntime(options: StubRuntimeOptions = {}): Promise<StubRu
       Effect.gen(function* () {
         order.push("set-model");
         setModels.push(model);
+        if (options.setModelError) return yield* Effect.die(options.setModelError);
         if (options.setModelStarted) {
           yield* Deferred.succeed(options.setModelStarted, undefined);
         }
@@ -778,6 +781,23 @@ describe("AcpHost", () => {
       .resolves.toBe(`${ANTIGRAVITY_AUTH_REQUIRED}\n`);
   });
 
+  it("lets the D6 not-served error through unmasked instead of the generic sign-in message (PAN-6468 D6)", async () => {
+    const overdeckHome = await makeHome();
+    const notServedMessage = 'Antigravity does not serve "gemini-4-argon" with Google sign-in. '
+      + "It serves: gemini-4-neon, gemini-4-carbon, gemini-4-hydrogen. "
+      + 'Choose another "— Antigravity" model, or change Settings → Google → Antigravity credential.';
+    const stub = await makeStubRuntime({ setModelError: new AntigravityModelNotServedError(notServedMessage) });
+    const output = makeOutput();
+    const host = new AcpHost({ agentId: "agent-antigravity-not-served", provider: "antigravity",
+      workspace: process.cwd(), model: "gemini-4-argon", effort: "high",
+      overdeckHome, runtime: stub.runtime, stdout: output.writable });
+    await expect(host.start()).rejects.toThrow(notServedMessage);
+    expect(output.text()).toContain('Antigravity does not serve "gemini-4-argon"');
+    expect(output.text()).not.toContain(ANTIGRAVITY_AUTH_REQUIRED);
+    await expect(readFile(acpLaunchErrorPath(overdeckHome, "agent-antigravity-not-served"), "utf-8"))
+      .resolves.toBe(`${notServedMessage}\n`);
+  });
+
   it("writes acp-launch-error and never builds the runtime when the credential fails (PAN-5587 FR-13)", async () => {
     const overdeckHome = await makeHome();
     process.env.OVERDECK_HOME = overdeckHome;
@@ -794,7 +814,7 @@ describe("AcpHost", () => {
       await expect(readFile(acpLaunchErrorPath(overdeckHome, "agent-antigravity-precheck"), "utf-8"))
         .resolves.toBe(`${ANTIGRAVITY_AUTH_REQUIRED}\n`);
       // The host's agy binary is the one the sign-in status check runs (PAN-6434 D7).
-      expect(resolveCredential).toHaveBeenCalledWith({ binaryPath: "/tools/agy" });
+      expect(resolveCredential).toHaveBeenCalledWith({ binaryPath: "/tools/agy", agentId: "agent-antigravity-precheck" });
       expect(makeRuntime).not.toHaveBeenCalled();
     } finally {
       resolveCredential.mockRestore();

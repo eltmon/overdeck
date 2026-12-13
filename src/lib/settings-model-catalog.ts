@@ -10,7 +10,8 @@ import { discoverOpenCodeModels } from './opencode-models.js';
 import { resolveHarnessBinary } from './harness-binary.js';
 import { readGrokSignIn } from './grok-sign-in.js';
 import { readAntigravityAuthStatus } from './antigravity-auth.js';
-import { isAntigravityModel } from './antigravity-models.js';
+import { isAntigravityModel, translateAntigravityModelId } from './antigravity-models.js';
+import { readAntigravityServedModels, type AntigravityServedModels } from './antigravity-served-models.js';
 
 type AvailableModel = {
   id: ModelId;
@@ -149,27 +150,57 @@ async function availableGrokModels(): Promise<AvailableModel[]> {
 }
 
 /**
- * One "— Antigravity" row per Google row agy serves, only when the agy CLI is installed and a
- * Google sign-in, Gemini API key or Agent Platform credential is ready (PAN-5587 D13, PAN-6434).
- * Plain Google rows stay.
+ * A plain row turned into a "— Antigravity" row: name, base name and harness as before, plus
+ * D7 effort levels narrowed to the intersection of the row's own capability levels, the
+ * Antigravity harness's levels and (when known) the levels agy serves for this model.
  */
-async function antigravityRows(google: readonly AvailableModel[]): Promise<AvailableModel[]> {
-  try {
-    if (!await resolveHarnessBinary('antigravity')) return [];
-    if (!(await readAntigravityAuthStatus()).ready) return [];
-  } catch (error) {
-    console.warn('[settings] Antigravity availability check failed:', error instanceof Error ? error.message : String(error));
-    return [];
-  }
-  const antigravityLevels: readonly string[] = getHarnessBehavior('antigravity').effortLevels ?? [];
-  return google.filter((row) => isAntigravityModel(row.id)).map((row) => ({
+function toAntigravityRow(row: AvailableModel, served: AntigravityServedModels | null): AvailableModel {
+  const harnessLevels: readonly string[] = getHarnessBehavior('antigravity').effortLevels ?? [];
+  const servedLevels = served?.get(translateAntigravityModelId(row.id)) ?? [];
+  // A row without capability levels gets the harness levels: [] would mean "no adjustable effort".
+  const base = row.effortLevels ? row.effortLevels.filter((level) => harnessLevels.includes(level)) : [...harnessLevels];
+  const narrowed = servedLevels.length > 0 ? harnessLevels.filter((level) => base.includes(level) && servedLevels.includes(level)) : base;
+  return {
     ...row,
     name: `${row.baseName ?? row.name} — Antigravity`,
     baseName: row.baseName ?? row.name,
     harness: 'antigravity',
-    // A row without capability levels gets the harness levels: [] would mean "no adjustable effort".
-    effortLevels: row.effortLevels ? row.effortLevels.filter((level) => antigravityLevels.includes(level)) : [...antigravityLevels],
-  }));
+    effortLevels: narrowed.length > 0 ? narrowed : base,
+  };
+}
+
+/**
+ * "— Antigravity" rows per credential (PAN-5587 D13, PAN-6434, PAN-6468 D1, D2, D4, D5, D7).
+ * With a Google sign-in, offered rows are exactly the Overdeck ids whose agy value is a base
+ * id `agy models` served (both Google and the two Claude ids); a discovery failure (`null`)
+ * means no Antigravity rows anywhere. With a Gemini API key or Agent Platform, agy reflects
+ * its own sign-in, not Overdeck's resolved credential, so rows are the static Google ids only
+ * and `agy models` is never run. Plain rows stay.
+ */
+async function antigravityRows(result: AvailableModelsApi): Promise<{ google: AvailableModel[]; anthropic: AvailableModel[] }> {
+  const none = { google: [], anthropic: [] };
+  let served: AntigravityServedModels | null = null;
+  try {
+    const bin = await resolveHarnessBinary('antigravity');
+    if (!bin) return none;
+    const status = await readAntigravityAuthStatus({ binaryPath: bin });
+    if (!status.ready) return none;
+    if (status.method === 'google-sign-in') {
+      served = await readAntigravityServedModels({ binaryPath: bin });
+      if (!served) {
+        console.warn('[settings] Antigravity model discovery failed: agy models returned no models');
+        return none;
+      }
+    }
+  } catch (error) {
+    console.warn('[settings] Antigravity availability check failed:', error instanceof Error ? error.message : String(error));
+    return none;
+  }
+  // served === null here means the API-key / Agent Platform method: Google ids only (D1).
+  const pick = (rows: readonly AvailableModel[], googleGroup: boolean) => rows
+    .filter((row) => isAntigravityModel(row.id) && (served ? served.has(translateAntigravityModelId(row.id)) : googleGroup))
+    .map((row) => toAntigravityRow(row, served));
+  return { google: pick(result.google, true), anthropic: pick(result.anthropic, false) };
 }
 
 export async function getAvailableModelsWithOpenCodeApi(): Promise<AvailableModelsApi> {
@@ -181,6 +212,8 @@ export async function getAvailableModelsWithOpenCodeApi(): Promise<AvailableMode
     availableGrokModels(),
   ]);
   const result = getAvailableModelsApi(models, grokModels);
-  result.google.push(...await antigravityRows(result.google));
+  const antigravity = await antigravityRows(result);
+  result.google.push(...antigravity.google);
+  result.anthropic.push(...antigravity.anthropic);
   return result;
 }

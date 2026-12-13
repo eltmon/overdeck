@@ -1004,6 +1004,30 @@ sidebar shows the account **Antigravity sign-in** with both of `agy`'s plan
 pools: Gemini as the 5-hour and weekly windows, and Claude and GPT as two pool
 windows (from `agy usage --json`).
 
+**Keyring timeouts.** When `agy` cannot reach the system keyring, it records a
+marker under its own `~/.gemini` and backs off for an hour; Overdeck only
+`stat`s that marker (R1 below) and never opens it. With the setting fixed to
+Google sign-in, a launch or a Settings → Google check while the marker is
+active fails with: "agy could not reach the system keyring at `<HH:MM>`, so it
+reads no Google sign-in until `<HH:MM>`. Unlock the keyring; agy tries it again
+after that time." The Antigravity panel shows this in place of "not signed in"
+while the marker is active. In automatic mode Overdeck falls back to the
+Gemini API key or Agent Platform as before, and the panel's "Uses:" line says
+why: "(automatic mode: agy could not reach the system keyring)" when the
+marker caused the fallback, or "(automatic mode: agy is not signed in with
+Google)" for a plain sign-out.
+
+**Which credential a conversation uses.** Automatic mode can resolve a
+different credential for each launch — Google sign-in when it is available,
+else the API key or Agent Platform — so a long-running conversation may not be
+using the method Settings → Google shows right now. Overdeck records the
+method and any fallback reason each Antigravity launch resolved (never the
+credential value) and serves it at `GET /api/agents/:id/antigravity-credential`.
+The composer's model chip names it — "Antigravity · Google sign-in",
+"Antigravity · API key" or "Antigravity · Agent Platform" — with a title
+explaining the method; an automatic-mode fallback adds a warning icon and a
+title naming the reason.
+
 Google sign-in mode was **verified live** on 2026-12-12 with `agy 1.5.29`: a
 throwaway Overdeck home holding only `antigravity_auth: google-sign-in` and no
 API key completed a turn through Overdeck's ACP runtime. In that run the plan
@@ -1014,14 +1038,32 @@ with `agy`'s "Invalid value" error. Agent Platform is implemented and
 unit-tested but **not verified live**; whether `agy` reads `gcp.*` from the
 isolated settings file is also unverified.
 
+A second live check, the same day with `agy 1.5.30`, served `agy models`
+through Overdeck's own `agy models` discovery and confirmed the sign-in plan's
+current list: `gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, three
+orchestrator models with no Overdeck id, and the two Claude ids,
+`claude-opus-5-5` and `claude-sonnet-5-5`. One real `claude-sonnet-5-5` turn
+through Overdeck's ACP runtime, Google sign-in credential, replied `OK` to
+"Reply with exactly OK." (5,411 input tokens, 8,693 cached-read tokens, 4
+output tokens). A launch with `gemini-4-argon` — the model the 1.5.29 check
+above found unserved — now fails before `set_config_option`, with the exact
+message the dashboard shows (the launch-error text, not a stack trace):
+`Antigravity does not serve "gemini-4-argon" with Google sign-in. It serves:
+gemini-4-neon, gemini-4-carbon, gemini-4-hydrogen, claude-opus-5-5,
+claude-sonnet-5-5. Choose another "— Antigravity" model, or change Settings →
+Google → Antigravity credential.` (agy's own orchestrator models are left out
+of this list: they have no Overdeck id, so the operator cannot pick them.)
+
 **Google sign-in and Antigravity's terms.** Clause 6 of Antigravity's
 [terms](https://antigravity.google/terms/) permits wrapping the unmodified
 harness in a third-party interface over the Agent Client Protocol, which is how
 Overdeck runs `agy acp`. Overdeck keeps three rules:
 
-- **R1:** Overdeck never reads, copies or forwards `agy`'s sign-in. Only `agy`
-  uses it; Overdeck runs only `agy login`, `agy login --status`, `agy logout`
-  and `agy usage --json`, and never reads `~/.gemini`.
+- **R1:** Overdeck never reads, copies or forwards `agy`'s sign-in. It runs
+  only `agy login`, `agy login --status`, `agy logout`, `agy usage --json` and
+  `agy models`, and inside `agy`'s data directory it only checks whether the
+  keyring marker exists and how old it is (a `stat`); it never opens, copies
+  or deletes any `agy` file.
 - **R2:** Overdeck never runs `agy` as a raw model proxy: `agy` keeps its own
   agent loop over ACP.
 - **R3:** one operator's sign-in is never used for another person's agents.
@@ -1035,16 +1077,36 @@ Overdeck never selects the `oauth-business` or `terminal-login` methods and
 never runs `agy acp --login`.
 
 **Models.** Antigravity adds no model provider: it is a second harness for some
-existing Google model IDs. It serves `gemini-4-argon`, `gemini-4-neon`,
-`gemini-4-carbon`, `gemini-4-hydrogen` (the Google tier models),
-`gemini-3.8-flash`, `gemini-3.6-flash` and `gemini-3.1-pro-preview` (which runs
-as `agy`'s `gemini-3.1-pro`). Other Google IDs are not served, and the `antigravity`
-harness refuses them before launch. Every launch needs an explicit model; there
-is no fallback.
+existing Google model IDs, plus (in sign-in mode only) two Anthropic model IDs.
+Which ids it serves depends on the credential:
+
+- **Google sign-in.** Overdeck reads the served list from `agy models` (cached
+  10 minutes, refreshed on sign-in and sign-out), rather than a fixed list,
+  because the plan's own models change over time. Today that gives
+  `gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `claude-opus-5-5`
+  and `claude-sonnet-5-5`; `agy` also lists three orchestrator models, which
+  have no Overdeck id and are never offered. A launch whose model `agy` does
+  not currently serve fails before `set_config_option`, naming the ids it does
+  serve, instead of reaching `agy`'s own "Invalid value" error.
+- **Gemini API key or Agent Platform.** `agy models` reflects `agy`'s own
+  Google sign-in, not these credentials, so Overdeck never runs it for them:
+  the served ids are the fixed Google set, `gemini-4-argon`, `gemini-4-neon`,
+  `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-3.8-flash`,
+  `gemini-3.6-flash` and `gemini-3.1-pro-preview` (which runs as `agy`'s
+  `gemini-3.1-pro`).
+
+Other Google IDs are not served, and the `antigravity` harness refuses them
+before launch. Every launch needs an explicit model; there is no fallback.
 
 **Choosing it.** Once `agy` is installed and a credential is ready, the model
-pickers add a "— Antigravity" row beside each Google model it serves; the plain
-Google rows stay on their usual harness. From the CLI, pass
+pickers add a "— Antigravity" row beside each model it currently serves (see
+Models above) — a plain Google row, or, in sign-in mode, the Claude Opus 5.5
+and Claude Sonnet 5.5 rows too; the plain Google and Claude rows stay on their
+usual harness. A selection whose "— Antigravity" row disappears later (the
+credential changed, or `agy`'s own plan dropped the model) keeps the
+Antigravity harness rather than silently reverting to a Google or Claude
+default: the picker shows a warning icon and a title explaining the model is
+not served under the credential in use now. From the CLI, pass
 `--harness antigravity` (for example
 `pan start PAN-123 --harness antigravity --model gemini-4-argon`). To make it
 the default for Google models, set:
@@ -1434,8 +1496,10 @@ Kimi models to the harnesses that can run them, and keeps Ollama models on
 on every harness.
 
 Antigravity has no ToS gate. The gate pins the `antigravity` harness to the
-Google models `agy` serves, and that is unchanged. The Google sign-in rules live
-in the [Antigravity CLI](#antigravity-cli) section.
+Google and Claude ids `agy` can serve — the Claude ids only because `agy`'s own
+Google sign-in plan serves them, not Anthropic Terms of Service — and that is
+unchanged. The Google sign-in rules live in the
+[Antigravity CLI](#antigravity-cli) section.
 
 The same gate enforces Kimi id-space correctness: a `kimi-code/*`
 native-catalog id is blocked on every harness except `kimi-code` and `acp`, so

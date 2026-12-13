@@ -330,7 +330,7 @@ describe('Grok Build harness pin (PAN-5078)', () => {
   })
 })
 
-describe('Antigravity harness pin (PAN-5587 D9)', () => {
+describe('Antigravity harness pin (PAN-5587 D9, PAN-6468 D5)', () => {
   it('allows the Google models agy serves on the antigravity harness', () => {
     expect(canUseHarness('antigravity', 'gemini-4-argon', undefined)).toEqual({ allowed: true })
     expect(canUseHarness('antigravity', 'gemini-3.1-pro-preview', 'api-key')).toEqual({ allowed: true })
@@ -339,10 +339,16 @@ describe('Antigravity harness pin (PAN-5587 D9)', () => {
     expect(canUseHarness('antigravity', 'gemini-4-hydrogen', undefined)).toEqual({ allowed: true })
   })
 
+  it('allows the two Claude ids agy serves in sign-in mode on the antigravity harness', () => {
+    expect(canUseHarness('antigravity', 'claude-sonnet-5-5', 'subscription')).toEqual({ allowed: true })
+    expect(canUseHarness('antigravity', 'claude-opus-5-5', 'subscription')).toEqual({ allowed: true })
+  })
+
   it('denies every other model on the antigravity harness with the block reason', () => {
     expect(canUseHarness('antigravity', 'gemini-3.5-flash-lite', 'api-key')).toEqual({ allowed: false, reason: ANTIGRAVITY_MODEL_BLOCK_REASON })
-    expect(canUseHarness('antigravity', 'claude-sonnet-5-5', 'subscription')).toEqual({ allowed: false, reason: ANTIGRAVITY_MODEL_BLOCK_REASON })
+    expect(canUseHarness('antigravity', 'claude-haiku-5-5', 'subscription')).toEqual({ allowed: false, reason: ANTIGRAVITY_MODEL_BLOCK_REASON })
     expect(ANTIGRAVITY_MODEL_BLOCK_REASON).toContain('gemini-4-argon')
+    expect(ANTIGRAVITY_MODEL_BLOCK_REASON).toContain('the models its CLI can serve')
   })
 
   it('leaves Google models on other harnesses unchanged', () => {

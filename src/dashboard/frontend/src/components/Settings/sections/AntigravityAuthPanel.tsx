@@ -25,6 +25,8 @@ export interface AntigravityAuthStatus {
   method: AntigravityAuthMethod | null;
   ready: boolean;
   error: string | null;
+  keyringUnavailable: { recordedAt: string; retryAt: string } | null;
+  autoFallback: { reason: 'not-signed-in' | 'keyring-unavailable' } | null;
 }
 
 const BASE = '/api/settings/antigravity-auth';
@@ -58,8 +60,17 @@ async function antigravityRequest<T>(method: string, path: string, body?: unknow
 
 function statusText(status: AntigravityAuthStatus): string {
   if (!status.installed) return 'agy is not installed';
-  return status.signedIn ? 'signed in with Google' : 'not signed in';
+  if (status.signedIn) return 'signed in with Google';
+  return status.keyringUnavailable ? 'agy could not reach the system keyring' : 'not signed in';
 }
+
+/** Local `HH:MM`, matching the server's `antigravityKeyringUnavailableMessage` (PAN-6468 D9). */
+const hhmm = (iso: string): string => new Date(iso).toTimeString().slice(0, 5);
+
+const AUTO_FALLBACK_TEXT: Record<'not-signed-in' | 'keyring-unavailable', string> = {
+  'not-signed-in': 'agy is not signed in with Google',
+  'keyring-unavailable': 'agy could not reach the system keyring',
+};
 
 export function AntigravityAuthPanel({ googleEnabled }: { googleEnabled: boolean }) {
   const queryClient = useQueryClient();
@@ -116,8 +127,18 @@ export function AntigravityAuthPanel({ googleEnabled }: { googleEnabled: boolean
       {status && (
         <>
           <p className="text-xs text-muted-foreground">Antigravity: {statusText(status)}</p>
-          <p className="text-xs text-muted-foreground">Uses: {status.method ? METHOD_LABEL[status.method] : 'no credential'}</p>
-          {!status.ready && status.error && <p className="text-xs text-warning-foreground">{status.error}</p>}
+          {status.keyringUnavailable && (
+            <p className="text-xs text-warning-foreground">
+              agy recorded a keyring timeout at {hhmm(status.keyringUnavailable.recordedAt)} and reads no Google sign-in
+              until {hhmm(status.keyringUnavailable.retryAt)}. Unlock the keyring; agy tries it again after that time.
+            </p>
+          )}
+          <p className={`text-xs ${status.autoFallback?.reason === 'keyring-unavailable' ? 'text-warning-foreground' : 'text-muted-foreground'}`}>
+            Uses: {status.method ? METHOD_LABEL[status.method] : 'no credential'}
+            {status.autoFallback && ` (automatic mode: ${AUTO_FALLBACK_TEXT[status.autoFallback.reason]})`}
+          </p>
+          {/* Explicit google-sign-in with an active marker: status.error is antigravityKeyringUnavailableMessage, already shown above. */}
+          {!status.ready && status.error && !status.keyringUnavailable && <p className="text-xs text-warning-foreground">{status.error}</p>}
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-foreground">Antigravity credential</span>
             <select

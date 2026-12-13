@@ -17,8 +17,10 @@
  *     `agy login --status` runs only for automatic and `google-sign-in`.
  *
  * Antigravity's terms permit wrapping the unmodified harness over ACP, so Overdeck keeps three rules:
- *   - R1: Overdeck never reads, copies or forwards agy's sign-in. Only agy uses it; Overdeck only
- *     runs `agy login --status` and reads its exit code.
+ *   - R1: Overdeck never reads, copies or forwards agy's sign-in (PAN-6434). It runs only
+ *     `agy login`, `agy login --status`, `agy logout`, `agy usage --json` and `agy models`, and
+ *     inside agy's data directory it only checks whether the keyring marker exists and how old
+ *     it is (a `stat`); it never opens, copies or deletes any agy file.
  *   - R2: agy keeps its own agent loop over ACP; Overdeck never uses it as a raw model proxy.
  *   - R3: one operator's sign-in is never used for another person's agents, enforced at the
  *     machine-link work doors.
@@ -27,7 +29,7 @@
  * while every agent pane has it blanked. Credential values never appear in messages.
  */
 import { execFile } from 'node:child_process';
-import { access, readFile } from 'node:fs/promises';
+import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -66,6 +68,8 @@ export interface AntigravityCredential {
   /** Env vars for the agy child process only. */
   readonly env: Readonly<Record<string, string>>;
   readonly source: 'settings' | 'agent-platform' | 'google-sign-in';
+  /** Set only for an automatic-mode result that fell back after a failed sign-in check (D10). */
+  readonly fallback?: { readonly reason: 'not-signed-in' | 'keyring-unavailable' };
 }
 
 export interface AntigravityAuthDeps {
@@ -83,6 +87,8 @@ export interface AntigravityAuthDeps {
   readonly checkSignIn?: () => Promise<boolean>;
   /** The agy binary the status check runs; default `resolveHarnessBinary('antigravity')`. */
   readonly binaryPath?: string;
+  /** Default: `readAgyKeyringMarker({ home: deps.home })`. */
+  readonly keyringMarker?: () => Promise<AgyKeyringMarker | null>;
 }
 
 /** The whole value is an unresolved `$NAME` / `${NAME}` reference (resolveEnvVar keeps it when the variable is unset). */
@@ -108,11 +114,27 @@ export const AGY_SIGN_IN_TTL_MS = 60_000;
 const AGY_STATUS_TIMEOUT_MS = 10_000;
 const signInCache = new Map<string, { at: number; value: Promise<boolean> }>();
 
+let agyCliTail: Promise<unknown> = Promise.resolve();
+/** Runs fn after every earlier locked call settles: one agy CLI command at a time in this process (PAN-6468 D13). */
+export function withAgyCliLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = agyCliTail.then(fn, fn);
+  agyCliTail = run.catch(() => undefined);
+  return run;
+}
+
+/** `agy <args>` inside the lock; never throws. code 1 on spawn error or timeout. */
+export function runAgyCommand(binaryPath: string, args: readonly string[], timeoutMs: number): Promise<{ code: number; stdout: string }> {
+  return withAgyCliLock(() => new Promise((resolve) => {
+    execFile(binaryPath, [...args], { timeout: timeoutMs }, (error, stdout) => {
+      const code = error === null ? 0 : typeof (error as { code?: unknown }).code === 'number' ? (error as { code: number }).code : 1;
+      resolve({ code, stdout: String(stdout ?? '') });
+    });
+  }));
+}
+
 function runAgyLoginStatus(binaryPath: string): Promise<boolean> {
   // Exit code only: stdout names the account and is never parsed or stored (R1).
-  return new Promise((resolve) => {
-    execFile(binaryPath, ['login', '--status'], { timeout: AGY_STATUS_TIMEOUT_MS }, (error) => resolve(error === null));
-  });
+  return runAgyCommand(binaryPath, ['login', '--status'], AGY_STATUS_TIMEOUT_MS).then((result) => result.code === 0);
 }
 
 /**
@@ -167,6 +189,40 @@ async function adcFileExists(env: NodeJS.ProcessEnv, home: string): Promise<bool
   }
 }
 
+/** The agy keyring-unavailable marker, under the CLI's own `~/.gemini` (the isolated `--gemini-dir` copy is not checked, D8). */
+export const AGY_KEYRING_MARKER = join('antigravity-cli', 'cache', 'antigravity-keyring-unavailable');
+export const AGY_KEYRING_MARKER_TTL_MS = 60 * 60_000;
+
+export interface AgyKeyringMarker {
+  readonly path: string;
+  readonly recordedAt: string;
+  readonly retryAt: string;
+}
+
+/** Newest agy keyring-unavailable marker under an hour old (D8). stat only: never opened (R1). */
+export async function readAgyKeyringMarker(deps: { home?: string; now?: () => number } = {}): Promise<AgyKeyringMarker | null> {
+  const path = join(deps.home ?? homedir(), '.gemini', AGY_KEYRING_MARKER);
+  try {
+    const info = await stat(path);
+    const now = (deps.now ?? Date.now)();
+    if (now - info.mtimeMs >= AGY_KEYRING_MARKER_TTL_MS) return null;
+    return {
+      path,
+      recordedAt: new Date(info.mtimeMs).toISOString(),
+      retryAt: new Date(info.mtimeMs + AGY_KEYRING_MARKER_TTL_MS).toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+const hhmm = (iso: string): string => new Date(iso).toTimeString().slice(0, 5);
+
+/** D9: the message for an explicit `google-sign-in` setting while agy's keyring marker is active. */
+export function antigravityKeyringUnavailableMessage(marker: AgyKeyringMarker): string {
+  return `agy could not reach the system keyring at ${hhmm(marker.recordedAt)}, so it reads no Google sign-in until ${hhmm(marker.retryAt)}. Unlock the keyring; agy tries it again after that time.`;
+}
+
 function fail(message: string): never {
   throw new AntigravityCredentialError(message);
 }
@@ -206,14 +262,21 @@ export async function resolveAntigravityCredential(deps: AntigravityAuthDeps = {
   const setting = await (deps.loadSetting ?? defaultLoadSetting)();
   const signedIn = (): Promise<boolean> => (deps.checkSignIn ?? (() => checkAgySignIn({ binaryPath: deps.binaryPath })))();
   const apiKeys = (): Promise<Partial<Record<string, string | undefined>>> => (deps.loadApiKeys ?? defaultLoadApiKeys)();
+  const keyringMarker = (): Promise<AgyKeyringMarker | null> => (deps.keyringMarker ?? (() => readAgyKeyringMarker({ home: deps.home })))();
 
   // An explicit setting is honored loudly: no fallback to another method (D3).
-  if (setting === 'google-sign-in') return (await signedIn()) ? SIGN_IN : fail(ANTIGRAVITY_SIGN_IN_REQUIRED);
+  if (setting === 'google-sign-in') {
+    if (await signedIn()) return SIGN_IN;
+    const marker = await keyringMarker();
+    return fail(marker ? antigravityKeyringUnavailableMessage(marker) : ANTIGRAVITY_SIGN_IN_REQUIRED);
+  }
   if (setting === 'api-key') return apiKeyCredential(await apiKeys()) ?? fail(ANTIGRAVITY_API_KEY_REQUIRED);
   if (setting === 'agent-platform') return (await agentPlatformCredential(env, deps)) ?? fail(ANTIGRAVITY_AGENT_PLATFORM_REQUIRED);
 
   if (await signedIn()) return SIGN_IN;
-  return apiKeyCredential(await apiKeys()) ?? (await agentPlatformCredential(env, deps)) ?? fail(ANTIGRAVITY_AUTH_REQUIRED);
+  const other = apiKeyCredential(await apiKeys()) ?? (await agentPlatformCredential(env, deps));
+  if (!other) return fail(ANTIGRAVITY_AUTH_REQUIRED);
+  return { ...other, fallback: { reason: (await keyringMarker()) ? 'keyring-unavailable' : 'not-signed-in' } };
 }
 
 export async function readAntigravityAuthStatus(
@@ -225,5 +288,56 @@ export async function readAntigravityAuthStatus(
   } catch (error) {
     if (error instanceof AntigravityCredentialError) return { ready: false, method: null };
     throw error;
+  }
+}
+
+/** The method and fallback a launch used (D12); never the credential's env or key value. */
+export interface AntigravityLaunchCredential {
+  readonly method: AntigravityAuthMethod;
+  readonly fallback: { readonly reason: 'not-signed-in' | 'keyring-unavailable' } | null;
+  readonly resolvedAt: string;
+}
+
+/** `<OVERDECK_HOME>/agents/<agentId>/antigravity-credential.json` (D12). */
+export function antigravityLaunchCredentialPath(agentId: string, overdeckHome = getOverdeckHome()): string {
+  return join(overdeckHome, 'agents', agentId, 'antigravity-credential.json');
+}
+
+/** Never throws: a failed write is logged and the launch goes on. Holds no credential value. */
+export async function writeAntigravityLaunchCredential(
+  agentId: string,
+  credential: AntigravityCredential,
+  overdeckHome?: string,
+): Promise<void> {
+  const path = antigravityLaunchCredentialPath(agentId, overdeckHome);
+  const record: AntigravityLaunchCredential = {
+    method: credential.method,
+    fallback: credential.fallback ?? null,
+    resolvedAt: new Date().toISOString(),
+  };
+  try {
+    await mkdir(join(path, '..'), { recursive: true });
+    await writeFile(path, JSON.stringify(record), { mode: 0o600 });
+  } catch (error) {
+    console.warn('[antigravity] failed to write launch credential record:', error instanceof Error ? error.message : String(error));
+  }
+}
+
+const ANTIGRAVITY_AUTH_METHOD_SET: ReadonlySet<string> = new Set(ANTIGRAVITY_AUTH_METHODS);
+
+/** `null` when the record is missing, unparseable, or names an unknown method. */
+export async function readAntigravityLaunchCredential(agentId: string, overdeckHome?: string): Promise<AntigravityLaunchCredential | null> {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(antigravityLaunchCredentialPath(agentId, overdeckHome), 'utf8'));
+    if (!parsed || typeof parsed !== 'object') return null;
+    const { method, fallback, resolvedAt } = parsed as Record<string, unknown>;
+    if (typeof method !== 'string' || !ANTIGRAVITY_AUTH_METHOD_SET.has(method)) return null;
+    if (typeof resolvedAt !== 'string') return null;
+    const reason = fallback && typeof fallback === 'object' ? (fallback as { reason?: unknown }).reason : undefined;
+    const validFallback: AntigravityLaunchCredential['fallback'] =
+      reason === 'not-signed-in' || reason === 'keyring-unavailable' ? { reason } : null;
+    return { method: method as AntigravityAuthMethod, fallback: validFallback, resolvedAt };
+  } catch {
+    return null;
   }
 }

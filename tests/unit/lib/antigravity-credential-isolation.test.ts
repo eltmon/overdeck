@@ -19,9 +19,9 @@ const { recorded, spyFs } = await vi.hoisted(async () => {
   const os = await import('node:os');
   const path = await import('node:path');
   process.env.OVERDECK_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'pan-6434-isolation-home-'));
-  const state = { paths: [] as string[] };
+  const state = { paths: [] as string[], calls: [] as Array<{ name: string; path: string }> };
   const names = ['readFile', 'open', 'access', 'stat', 'lstat', 'readdir', 'readFileSync', 'existsSync', 'statSync', 'openSync', 'readdirSync', 'accessSync', 'createReadStream'];
-  /** The module with each path-taking read wrapped to record its path, then call through. */
+  /** The module with each path-taking read wrapped to record its path (and the function used), then call through. */
   const wrap = <T extends Record<string, unknown>>(real: T): T => {
     const wrapped: Record<string, unknown> = { ...real };
     for (const name of names) {
@@ -29,6 +29,7 @@ const { recorded, spyFs } = await vi.hoisted(async () => {
       if (typeof original !== 'function') continue;
       wrapped[name] = (target: unknown, ...rest: unknown[]) => {
         state.paths.push(String(target));
+        state.calls.push({ name, path: String(target) });
         return (original as (...args: unknown[]) => unknown).call(real, target, ...rest);
       };
     }
@@ -78,7 +79,11 @@ afterAll(() => {
 
 beforeEach(() => {
   recorded.paths.length = 0;
+  recorded.calls.length = 0;
 });
+
+/** The CLI's own keyring marker under the test's temp home (D8); the one path allowed under `.gemini`. */
+const CLI_KEYRING_MARKER_PATH = join(home, '.gemini', 'antigravity-cli', 'cache', 'antigravity-keyring-unavailable');
 
 function deps(setting: AntigravityAuthSetting | undefined, signedIn: boolean, google?: string): AntigravityAuthDeps {
   return {
@@ -93,6 +98,8 @@ function deps(setting: AntigravityAuthSetting | undefined, signedIn: boolean, go
 
 function assertIsolated(paths: readonly string[]): void {
   for (const path of paths) {
+    // The one allowed exception (D8): a stat of agy's own keyring marker under the CLI's ~/.gemini.
+    if (path === CLI_KEYRING_MARKER_PATH) continue;
     expect(path.split(sep)).not.toContain('.gemini');
     expect(path.startsWith(join(homedir(), '.gemini'))).toBe(false);
     expect(path.startsWith(join(home, '.gemini'))).toBe(false);
@@ -135,5 +142,15 @@ describe('Antigravity credential isolation (PAN-6434 NFR-1)', () => {
     expect(argv.length).toBeGreaterThan(0);
     for (const args of argv) expect([['login', '--status'], ['usage', '--json']]).toContainEqual(args);
     assertIsolated(recorded.paths);
+  });
+
+  it('the only recorded .gemini path is the CLI keyring marker, reached only through stat or lstat (PAN-6468 D8, ac5)', async () => {
+    await resolveAntigravityCredential(deps(undefined, false, 'test-gemini-key'));
+    const geminiCalls = recorded.calls.filter((call) => call.path.split(sep).includes('.gemini'));
+    expect(geminiCalls.length).toBeGreaterThan(0);
+    for (const call of geminiCalls) {
+      expect(call.path).toBe(CLI_KEYRING_MARKER_PATH);
+      expect(['stat', 'lstat']).toContain(call.name);
+    }
   });
 });

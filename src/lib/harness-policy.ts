@@ -108,9 +108,9 @@ const PRIME_AGENT_ANTHROPIC_SUBSCRIPTION_BLOCK: HarnessPolicyDecision = {
 /** Canonical reason returned for the blocked prime-agent cell (exposed for tests + UI). */
 export const PRIME_AGENT_ANTHROPIC_SUBSCRIPTION_BLOCK_REASON = PRIME_AGENT_ANTHROPIC_SUBSCRIPTION_BLOCK.reason!
 
-/** PAN-5587 D9: Antigravity runs only the Google ids its CLI serves. */
+/** PAN-5587 D9, PAN-6468 D5: Antigravity runs only the ids its CLI can serve. */
 export const ANTIGRAVITY_MODEL_BLOCK_REASON =
-  `Antigravity runs only the Gemini models its CLI serves: ${antigravityModelIds().join(', ')}. Select one of them, or another harness for this model.`;
+  `Antigravity runs only the models its CLI can serve: ${antigravityModelIds().join(', ')}. Select one of them, or another harness for this model.`;
 
 const ACP_KIMI_ONLY_BLOCK: HarnessPolicyDecision = {
   allowed: false,

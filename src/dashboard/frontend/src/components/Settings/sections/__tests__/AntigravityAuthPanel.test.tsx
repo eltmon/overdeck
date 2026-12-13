@@ -13,9 +13,12 @@ const popoutTerminal = vi.hoisted(() => vi.fn());
 vi.mock('../../../TerminalPanel', () => ({ popoutTerminal }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() } }));
 
-const SIGNED_IN: AntigravityAuthStatus = { installed: true, signedIn: true, setting: 'auto', method: 'google-sign-in', ready: true, error: null };
+const SIGNED_IN: AntigravityAuthStatus = {
+  installed: true, signedIn: true, setting: 'auto', method: 'google-sign-in', ready: true, error: null, keyringUnavailable: null, autoFallback: null,
+};
 const SIGNED_OUT: AntigravityAuthStatus = {
   installed: true, signedIn: false, setting: 'auto', method: null, ready: false, error: 'Antigravity needs a Google sign-in, a Gemini API key or Agent Platform credentials.',
+  keyringUnavailable: null, autoFallback: null,
 };
 
 let status: AntigravityAuthStatus;
@@ -125,9 +128,35 @@ describe('AntigravityAuthPanel (PAN-6434)', () => {
   });
 
   it('says when agy is not installed and offers no sign-in', async () => {
-    status = { installed: false, signedIn: false, setting: 'auto', method: null, ready: false, error: 'agy is not installed' };
+    status = {
+      installed: false, signedIn: false, setting: 'auto', method: null, ready: false, error: 'agy is not installed',
+      keyringUnavailable: null, autoFallback: null,
+    };
     renderPanel();
     expect(await screen.findByText('Antigravity: agy is not installed')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign in with Google (Antigravity)' })).toBeNull();
+  });
+
+  it('shows the keyring-timeout status and warning instead of "not signed in" (ac1)', async () => {
+    status = {
+      installed: true, signedIn: false, setting: 'auto', method: null, ready: false, error: null,
+      keyringUnavailable: { recordedAt: '2026-01-01T09:02:00.000Z', retryAt: '2026-01-01T10:02:00.000Z' },
+      autoFallback: null,
+    };
+    renderPanel();
+    expect(await screen.findByText('Antigravity: agy could not reach the system keyring')).toBeInTheDocument();
+    expect(screen.queryByText('Antigravity: not signed in')).toBeNull();
+    expect(screen.getByText(/agy recorded a keyring timeout at/)).toBeInTheDocument();
+    expect(screen.getByText(/Unlock the keyring; agy tries it again after that time\./)).toBeInTheDocument();
+  });
+
+  it('shows the automatic-mode fallback wording on the Uses line (ac2)', async () => {
+    status = {
+      installed: true, signedIn: false, setting: 'auto', method: 'gemini-api-key', ready: true, error: null,
+      keyringUnavailable: null,
+      autoFallback: { reason: 'not-signed-in' },
+    };
+    renderPanel();
+    expect(await screen.findByText('Uses: Gemini API key (automatic mode: agy is not signed in with Google)')).toBeInTheDocument();
   });
 });

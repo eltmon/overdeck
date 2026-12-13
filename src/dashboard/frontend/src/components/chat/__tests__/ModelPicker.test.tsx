@@ -12,11 +12,12 @@ vi.mock('sonner', () => ({
 
 type HarnessPolicyDecisionsMap = Record<string, Record<string, { allowed: boolean; reason?: string }>>;
 
-function installFetchMock(options: { grokModels?: boolean; antigravityModels?: boolean; showHarnessModelPermutations?: boolean; missingCatalogMetadata?: boolean; harnessPolicyDecisions?: HarnessPolicyDecisionsMap; defaultConversationModel?: string; availableModelsGate?: Promise<void> } = {}) {
+function installFetchMock(options: { grokModels?: boolean; antigravityModels?: boolean; antigravityArgonRowOnlyPlain?: boolean; showHarnessModelPermutations?: boolean; missingCatalogMetadata?: boolean; harnessPolicyDecisions?: HarnessPolicyDecisionsMap; defaultConversationModel?: string; availableModelsGate?: Promise<void>; failAvailableModels?: boolean } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
     const url = input.toString();
     if (url === '/api/settings/available-models') {
       await options.availableModelsGate;
+      if (options.failAvailableModels) throw new Error('network error');
       return new Response(JSON.stringify({
         anthropic: [
           { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6', costPer1MTokens: 15 },
@@ -29,6 +30,10 @@ function installFetchMock(options: { grokModels?: boolean; antigravityModels?: b
           ...(options.antigravityModels ? [
             { id: 'gemini-4-argon', name: 'Gemini 4 Argon (1M context)', costPer1MTokens: 10, effortLevels: ['low', 'medium', 'high'] },
             { id: 'gemini-4-argon', name: 'Gemini 4 Argon (1M context) — Antigravity', baseName: 'Gemini 4 Argon (1M context)', costPer1MTokens: 10, harness: 'antigravity', effortLevels: ['low', 'medium', 'high'] },
+          ] : []),
+          // PAN-6468 D4: only the plain row, as if agy no longer serves this model under the current credential.
+          ...(options.antigravityArgonRowOnlyPlain ? [
+            { id: 'gemini-4-argon', name: 'Gemini 4 Argon (1M context)', costPer1MTokens: 10, effortLevels: ['low', 'medium', 'high'] },
           ] : []),
         ],
         minimax: [
@@ -375,8 +380,92 @@ describe('chat ModelPicker Antigravity rows (PAN-5587)', () => {
     expect(screen.queryByTitle('Pi harness active')).not.toBeInTheDocument();
   });
 
+  it('shows the chip text "Antigravity" without a harnessDetail (PAN-6468 D12, ac3)', async () => {
+    render(<ModelPicker value="gemini-4-argon" onChange={vi.fn()} harness="antigravity" onHarnessChange={vi.fn()} />);
+    expect(await screen.findByText('Antigravity')).toBeInTheDocument();
+  });
+
+  it('shows the launch-method chip text, title and the keyring-fallback icon from harnessDetail (PAN-6468 D12, ac2)', async () => {
+    render(
+      <ModelPicker
+        value="gemini-4-argon"
+        onChange={vi.fn()}
+        harness="antigravity"
+        onHarnessChange={vi.fn()}
+        harnessDetail={{ text: 'API key', title: 'T', warning: true }}
+      />,
+    );
+    const chip = await screen.findByTitle('T');
+    expect(chip).toHaveTextContent('Antigravity · API key');
+    expect(within(chip).getByLabelText('keyring fallback')).toBeInTheDocument();
+  });
+
   it('offers Antigravity as a harness option', () => {
     expect(HARNESS_OPTIONS).toContainEqual({ id: 'antigravity', label: 'Antigravity', description: 'Google Antigravity CLI over ACP (Gemini models)' });
+  });
+});
+
+describe('chat ModelPicker keeps an Antigravity selection whose row is gone (PAN-6468 D4)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('shows "Antigravity", the not-served title and icon, and never reverts the harness (ac1)', async () => {
+    localStorage.clear();
+    installFetchMock({ antigravityArgonRowOnlyPlain: true, showHarnessModelPermutations: false });
+    const onHarnessChange = vi.fn();
+    render(
+      <ModelPicker
+        value="gemini-4-argon"
+        onChange={vi.fn()}
+        harness="antigravity"
+        onHarnessChange={onHarnessChange}
+        followProviderDefault
+      />,
+    );
+
+    const chip = await screen.findByTitle(
+      'Antigravity does not list this model for the credential it uses now; starting or relaunching it fails. Pick a "— Antigravity" model.',
+    );
+    expect(chip).toHaveTextContent('Antigravity');
+    expect(within(chip).getByLabelText('not served')).toBeInTheDocument();
+    await waitFor(() => expect(onHarnessChange).not.toHaveBeenCalled());
+  });
+
+  it('shows no "not served" icon once an Antigravity row exists for the selection (ac2)', async () => {
+    localStorage.clear();
+    installFetchMock({ antigravityModels: true, showHarnessModelPermutations: false });
+    render(<ModelPicker value="gemini-4-argon" onChange={vi.fn()} harness="antigravity" onHarnessChange={vi.fn()} followProviderDefault />);
+
+    expect(await screen.findByTitle('Antigravity harness active')).toBeInTheDocument();
+    expect(screen.queryByLabelText('not served')).not.toBeInTheDocument();
+  });
+
+  it('never shows "not served" before the catalog fetch lands (FALLBACK_GROUPS has no Antigravity rows)', async () => {
+    localStorage.clear();
+    let releaseAvailableModels!: () => void;
+    const availableModelsGate = new Promise<void>((resolve) => {
+      releaseAvailableModels = resolve;
+    });
+    installFetchMock({ antigravityArgonRowOnlyPlain: true, showHarnessModelPermutations: false, availableModelsGate });
+
+    render(<ModelPicker value="gemini-4-argon" onChange={vi.fn()} harness="antigravity" onHarnessChange={vi.fn()} followProviderDefault />);
+    // Still on FALLBACK_GROUPS: no "not served" icon while the real catalog fetch is pending.
+    expect(screen.queryByLabelText('not served')).not.toBeInTheDocument();
+
+    releaseAvailableModels();
+    await screen.findByLabelText('not served');
+  });
+
+  it('never shows "not served" when the available-models fetch fails outright', async () => {
+    localStorage.clear();
+    installFetchMock({ antigravityArgonRowOnlyPlain: true, showHarnessModelPermutations: false, failAvailableModels: true });
+    render(<ModelPicker value="gemini-4-argon" onChange={vi.fn()} harness="antigravity" onHarnessChange={vi.fn()} followProviderDefault />);
+
+    // The harness-policy fetch is the last thing loadModels does; waiting for it means the
+    // whole try/catch body, including the modelsLoaded decision, has already run.
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy')));
+    expect(screen.queryByLabelText('not served')).not.toBeInTheDocument();
   });
 });
 

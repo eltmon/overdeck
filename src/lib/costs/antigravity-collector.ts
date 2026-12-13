@@ -3,13 +3,16 @@
  * with Antigravity turn usage (`usage.source === "antigravity"`) into
  * `$OVERDECK_HOME/agents/<id>/acp-session.jsonl`. agy reports tokens but no cost,
  * so each turn is priced from the `google` pricing rows on the Overdeck Google id the
- * host launched with. These are estimates at Gemini API list prices: free-tier usage
- * and Agent Platform contract pricing are not modeled. Overdeck never reads agy's
+ * host launched with, or the `anthropic` pricing rows for a Claude id served in sign-in
+ * mode (PAN-6468 D5) — Anthropic list price, not Google's. These are estimates: free-tier
+ * usage and Agent Platform contract pricing are not modeled. Overdeck never reads agy's
  * private `<gemini dir>/antigravity-cli/conversations/*.db`.
  *
  * Google sign-in turns (PAN-6434 D10) are priced the same way, at Gemini list price, and
  * counted as plan usage: the ACP host stamps them `accountKey: 'antigravity:native'`, a plan
- * account key. API-key and Agent Platform turns carry `api`.
+ * account key. API-key and Agent Platform turns carry `api`. A Claude turn keeps the
+ * `google` event provider either way — it is the plan that pays — even though it is priced
+ * from the `anthropic` rows.
  */
 import type { AcpTurnUsage } from '../acp/transcript.js';
 import { calculateCost, getPricing } from '../cost.js';
@@ -19,7 +22,7 @@ import { collectAcpTurnUsageCostEvents, type AcpCollectedCostEvent, type AcpTurn
 export type AntigravityCollectedCostEvent = AcpCollectedCostEvent<'antigravity', 'google'>;
 
 function turnCost(usage: AcpTurnUsage): number {
-  const pricing = getPricing('google', usage.model);
+  const pricing = usage.model.startsWith('claude-') ? getPricing('anthropic', usage.model) : getPricing('google', usage.model);
   if (!pricing) return 0;
   return calculateCost({
     inputTokens: usage.inputTokens,

@@ -1,35 +1,46 @@
 /**
  * Antigravity sign-in routes for Settings → Google (PAN-6434 D12).
  *
- * - `GET /api/settings/antigravity-auth` → `{ installed, signedIn, setting, method, ready, error }`:
- *   whether agy is installed, whether `agy login --status` exits 0 now (never cached), the
- *   `antigravity_auth` setting (`auto` when unset), the method a launch would use, and the
- *   resolver's message when none is ready. No account name or email is returned.
+ * - `GET /api/settings/antigravity-auth` → `{ installed, signedIn, setting, method, ready,
+ *   error, keyringUnavailable, autoFallback }`: whether agy is installed, whether
+ *   `agy login --status` exits 0 now (never cached), the `antigravity_auth` setting (`auto`
+ *   when unset), the method a launch would use, the resolver's message when none is ready,
+ *   agy's own keyring-unavailable marker when not signed in (D11; no path returned), and the
+ *   resolved credential's fallback reason in automatic mode. No account name or email is
+ *   returned.
  * - `POST /api/settings/antigravity-auth/sign-in` → a sign-in terminal (`startAuthTerminal`)
  *   running agy's own `agy login` (`--no-browser` on a headless host); `{ sessionName }` plus
  *   the terminal cookie. 409 when agy is not installed.
  * - `POST /api/settings/antigravity-auth/sign-out` → `agy logout`, then the status body.
  *   Sign-out is machine-wide: it signs out the operator's own agy too (D15).
  * - `PUT /api/settings/antigravity-auth/mode { mode }` → saves the setting, then the status body.
+ * - `GET /api/agents/:id/antigravity-credential` → the method and fallback the agent's last
+ *   Antigravity launch resolved (`readAntigravityLaunchCredential`); 404 when none is
+ *   recorded, 400 for an unsafe id. No credential value is returned.
  *
- * Rule R1: agy writes and keeps its own sign-in; Overdeck only runs `agy login`, `agy logout`
- * and `agy login --status`. The command is built from the resolved binary path and a fixed
- * flag; no request text reaches it. Every route validates the origin. None is in
- * route-scopes.ts, so a remote credential needs `admin`.
+ * Rule R1: agy writes and keeps its own sign-in; Overdeck only runs `agy login`, `agy logout`,
+ * `agy login --status` and, inside agy's data directory, a `stat` of its keyring marker. The
+ * command is built from the resolved binary path and a fixed flag; no request text reaches it.
+ * Every route validates the origin. None is in route-scopes.ts, so a remote credential needs
+ * `admin`.
  */
-import { execFile } from 'node:child_process';
-
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
+import { assertSafeAgentId } from '../../../lib/agents/agent-state-read.js';
 import {
   AntigravityCredentialError,
   checkAgySignIn,
   invalidateAgySignInCache,
+  readAgyKeyringMarker,
+  readAntigravityLaunchCredential,
   resolveAntigravityCredential,
+  runAgyCommand,
+  type AgyKeyringMarker,
   type AntigravityAuthMethod,
 } from '../../../lib/antigravity-auth.js';
 import { isAntigravityAuthMode, saveAntigravityAuthSetting, type AntigravityAuthMode } from '../../../lib/antigravity-auth-setting.js';
+import { invalidateAntigravityServedModels } from '../../../lib/antigravity-served-models.js';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { resolveHarnessBinary } from '../../../lib/harness-binary.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -44,6 +55,8 @@ export interface AntigravityAuthStatusBody {
   method: AntigravityAuthMethod | null;
   ready: boolean;
   error: string | null;
+  keyringUnavailable: { recordedAt: string; retryAt: string } | null;
+  autoFallback: { reason: 'not-signed-in' | 'keyring-unavailable' } | null;
 }
 
 const AGY_LOGOUT_TIMEOUT_MS = 10_000;
@@ -59,20 +72,16 @@ export async function readAntigravityAuthStatusBody(): Promise<AntigravityAuthSt
   const bin = await resolveHarnessBinary('antigravity');
   const signedIn = bin ? await checkAgySignIn({ binaryPath: bin, fresh: true }) : false;
   const setting = (await loadConfigNoMigration()).config.antigravityAuth ?? 'auto';
-  if (!bin) return { installed: false, signedIn, setting, method: null, ready: false, error: NOT_INSTALLED };
+  const marker: AgyKeyringMarker | null = bin && !signedIn ? await readAgyKeyringMarker() : null;
+  const keyringUnavailable = marker ? { recordedAt: marker.recordedAt, retryAt: marker.retryAt } : null;
+  if (!bin) return { installed: false, signedIn, setting, method: null, ready: false, error: NOT_INSTALLED, keyringUnavailable, autoFallback: null };
   try {
-    const credential = await resolveAntigravityCredential({ binaryPath: bin, checkSignIn: async () => signedIn });
-    return { installed: true, signedIn, setting, method: credential.method, ready: true, error: null };
+    const credential = await resolveAntigravityCredential({ binaryPath: bin, checkSignIn: async () => signedIn, keyringMarker: async () => marker });
+    return { installed: true, signedIn, setting, method: credential.method, ready: true, error: null, keyringUnavailable, autoFallback: credential.fallback ?? null };
   } catch (error) {
     if (!(error instanceof AntigravityCredentialError)) throw error;
-    return { installed: true, signedIn, setting, method: null, ready: false, error: error.message };
+    return { installed: true, signedIn, setting, method: null, ready: false, error: error.message, keyringUnavailable, autoFallback: null };
   }
-}
-
-function runAgyLogout(bin: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    execFile(bin, ['logout'], { timeout: AGY_LOGOUT_TIMEOUT_MS }, (error) => resolve(error === null));
-  });
 }
 
 const readJsonBody = Effect.gen(function* () {
@@ -104,6 +113,7 @@ const postSignInRoute = HttpRouter.add(
     const bin = yield* Effect.promise(() => resolveHarnessBinary('antigravity'));
     if (!bin) return jsonResponse({ error: NOT_INSTALLED }, { status: 409 });
     if (bin.includes("'")) return jsonResponse({ error: 'agy path cannot be quoted' }, { status: 500 });
+    invalidateAntigravityServedModels();
     const command = `'${bin}' login${isHeadlessAuthHost() ? ' --no-browser' : ''}`;
     const { sessionName, cookie } = yield* Effect.promise(() => startAuthTerminal(command));
     return jsonResponse({ sessionName }, { headers: { 'Set-Cookie': cookie } });
@@ -118,8 +128,9 @@ const postSignOutRoute = HttpRouter.add(
     if (refused) return refused;
     const bin = yield* Effect.promise(() => resolveHarnessBinary('antigravity'));
     if (!bin) return jsonResponse({ error: NOT_INSTALLED }, { status: 409 });
-    const signedOut = yield* Effect.promise(() => runAgyLogout(bin));
+    const signedOut = yield* Effect.promise(() => runAgyCommand(bin, ['logout'], AGY_LOGOUT_TIMEOUT_MS).then((r) => r.code === 0));
     invalidateAgySignInCache();
+    invalidateAntigravityServedModels();
     if (!signedOut) return jsonResponse({ error: 'agy logout failed' }, { status: 500 });
     return jsonResponse(yield* Effect.promise(() => readAntigravityAuthStatusBody()));
   })),
@@ -141,4 +152,28 @@ const putModeRoute = HttpRouter.add(
   })),
 );
 
-export const antigravityAuthRouteLayer = Layer.mergeAll(getStatusRoute, postSignInRoute, postSignOutRoute, putModeRoute);
+const getLaunchCredentialRoute = HttpRouter.add(
+  'GET',
+  '/api/agents/:id/antigravity-credential',
+  httpHandler(Effect.gen(function* () {
+    const refused = rejectInvalidOrigin(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
+    const id = (yield* HttpRouter.params)['id'] ?? '';
+    try {
+      assertSafeAgentId(id);
+    } catch {
+      return jsonResponse({ error: 'invalid agent id' }, { status: 400 });
+    }
+    const record = yield* Effect.promise(() => readAntigravityLaunchCredential(id));
+    if (!record) return jsonResponse({ error: 'no Antigravity launch recorded' }, { status: 404 });
+    return jsonResponse(record);
+  })),
+);
+
+export const antigravityAuthRouteLayer = Layer.mergeAll(
+  getStatusRoute,
+  postSignInRoute,
+  postSignOutRoute,
+  putModeRoute,
+  getLaunchCredentialRoute,
+);

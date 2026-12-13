@@ -12,7 +12,7 @@
 
 import type { PlanUsageWindow } from '@overdeck/contracts';
 
-import { readAntigravityAuthStatus } from '../antigravity-auth.js';
+import { readAntigravityAuthStatus, withAgyCliLock } from '../antigravity-auth.js';
 import {
   errorAccount,
   notConfigured,
@@ -109,12 +109,12 @@ async function collectAntigravity(ctx: CollectorContext): Promise<CollectedAccou
   if (bin === null) return [notConfigured('antigravity', 'Antigravity')];
   const status = await readAntigravityAuthStatus({
     binaryPath: bin,
-    checkSignIn: async () => (await ctx.execFile(bin, ['login', '--status']).catch(() => ({ code: 1 }))).code === 0,
+    checkSignIn: async () => (await withAgyCliLock(() => ctx.execFile(bin, ['login', '--status'])).catch(() => ({ code: 1 }))).code === 0,
   });
   // Same account key, but not labeled as a sign-in: this machine is not using one.
   if (status.method !== 'google-sign-in') return [unavailableAccount({ ...BASE, label: 'Antigravity' }, ANTIGRAVITY_NO_LIMITS)];
 
-  const usage = await ctx.execFile(bin, ['usage', '--json']).catch(() => null);
+  const usage = await withAgyCliLock(() => ctx.execFile(bin, ['usage', '--json'])).catch(() => null);
   if (!usage || usage.code !== 0) return [errorAccount(BASE, 'agy usage failed')];
   let body: unknown;
   try {

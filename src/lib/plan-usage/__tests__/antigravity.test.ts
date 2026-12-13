@@ -27,6 +27,7 @@ vi.mock('../../antigravity-auth.js', async (importOriginal) => {
   };
 });
 
+import { withAgyCliLock } from '../../antigravity-auth.js';
 import { ANTIGRAVITY_NO_LIMITS, antigravityCollector, parseAntigravityUsage } from '../antigravity.js';
 import { fakeContext } from './helpers/collector-context.js';
 
@@ -171,5 +172,21 @@ describe('antigravityCollector (PAN-6434 D9)', () => {
     const ctx = fakeContext();
     expect(await antigravityCollector.collect(ctx)).toEqual([expect.objectContaining({ key: 'antigravity:native', status: 'not_configured' })]);
     expect(ctx.execFile).toHaveBeenCalledTimes(0);
+  });
+
+  it('does not call ctx.execFile until a pending withAgyCliLock body resolves (PAN-6468 D13 ac3)', async () => {
+    const ctx = fakeContext({ resolveBinary: vi.fn(async () => AGY), execFile: agyExec(0) });
+    let release!: () => void;
+    const held = withAgyCliLock(() => new Promise<void>((resolve) => { release = resolve; }));
+
+    const collecting = antigravityCollector.collect(ctx);
+    // Let every microtask that does not depend on the held lock run its course.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ctx.execFile).not.toHaveBeenCalled();
+
+    release();
+    await held;
+    await collecting;
+    expect(ctx.execFile).toHaveBeenCalledWith(AGY, ['login', '--status']);
   });
 });

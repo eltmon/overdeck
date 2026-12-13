@@ -35769,6 +35769,7 @@ function compareVersions(left, right) {
 }
 //#endregion
 //#region ../../src/lib/antigravity-models.ts
+/** Overdeck ids `agy acp` can serve, mapped to its `model` config value (PAN-5587 D8; Claude ids in sign-in mode, PAN-6468 D5). */
 const ANTIGRAVITY_MODEL_IDS = {
 	"gemini-4-argon": "gemini-4-argon",
 	"gemini-4-neon": "gemini-4-neon",
@@ -35776,7 +35777,9 @@ const ANTIGRAVITY_MODEL_IDS = {
 	"gemini-4-hydrogen": "gemini-4-hydrogen",
 	"gemini-3.8-flash": "gemini-3.8-flash",
 	"gemini-3.6-flash": "gemini-3.6-flash",
-	"gemini-3.1-pro-preview": "gemini-3.1-pro"
+	"gemini-3.1-pro-preview": "gemini-3.1-pro",
+	"claude-opus-5-5": "claude-opus-5-5",
+	"claude-sonnet-5-5": "claude-sonnet-5-5"
 };
 function isAntigravityModel(modelId) {
 	return Object.hasOwn(ANTIGRAVITY_MODEL_IDS, modelId);
@@ -35837,8 +35840,8 @@ const PRIME_AGENT_ANTHROPIC_SUBSCRIPTION_BLOCK = {
 	reason: "Claude Code subscription Terms of Service restrict Anthropic models to the Claude Code harness — Prime Agent cannot run Anthropic models under subscription auth. To proceed, switch the Anthropic provider to API-key auth, or pick a non-Anthropic model for Prime Agent."
 };
 PRIME_AGENT_ANTHROPIC_SUBSCRIPTION_BLOCK.reason;
-/** PAN-5587 D9: Antigravity runs only the Google ids its CLI serves. */
-const ANTIGRAVITY_MODEL_BLOCK_REASON = `Antigravity runs only the Gemini models its CLI serves: ${antigravityModelIds().join(", ")}. Select one of them, or another harness for this model.`;
+/** PAN-5587 D9, PAN-6468 D5: Antigravity runs only the ids its CLI can serve. */
+const ANTIGRAVITY_MODEL_BLOCK_REASON = `Antigravity runs only the models its CLI can serve: ${antigravityModelIds().join(", ")}. Select one of them, or another harness for this model.`;
 const ACP_KIMI_ONLY_BLOCK = {
 	allowed: false,
 	reason: "ACP currently supports the Kimi provider only. Pick a Kimi model or use the provider's supported harness."

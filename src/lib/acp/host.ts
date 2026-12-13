@@ -31,7 +31,7 @@ import {
   isRejectPermissionOption,
   selectAutoPermissionOutcome,
 } from "./permissions.js";
-import { resolveAcpModelId, resolveAcpProviderSupport, type AcpProviderSupport } from "./providers.js";
+import { AntigravityModelNotServedError, resolveAcpModelId, resolveAcpProviderSupport, type AcpProviderSupport } from "./providers.js";
 import { collectSessionConfigOptionValues } from "./runtime-model.js";
 import { ANTIGRAVITY_AUTH_REQUIRED } from "../antigravity-auth.js";
 import { appendSessionIdToHistory } from "../session-history.js";
@@ -219,7 +219,7 @@ export class AcpHost {
         ? "Kimi authentication is required. Run `kimi`, then /login, and retry."
         : this.options.provider === "grok" && isAuthenticationFailure(error)
           ? "Grok sign-in is required. Run grok login, then retry."
-          : this.options.provider === "antigravity" && isAuthenticationFailure(error)
+          : this.options.provider === "antigravity" && !(error instanceof AntigravityModelNotServedError) && isAuthenticationFailure(error)
             ? ANTIGRAVITY_AUTH_REQUIRED
             : errorMessage(error);
       this.writePaneLine(`[error] ${launchError}`);
@@ -904,7 +904,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   let hostStarted = false;
   try {
     // Resolved before the runtime is built, so a credential failure never spawns the agent (PAN-5587 D5).
-    const credential = support.resolveCredential ? await support.resolveCredential({ binaryPath: args.binaryPath }) : undefined;
+    const credential = support.resolveCredential ? await support.resolveCredential({ binaryPath: args.binaryPath, agentId: args.agentId }) : undefined;
     const runtime = await Effect.runPromise(
       Effect.gen(function* () {
         const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
