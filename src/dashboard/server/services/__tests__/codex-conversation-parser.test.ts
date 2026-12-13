@@ -632,6 +632,11 @@ describe('parseCodexConversationActivity (PAN-6479)', () => {
     expect(wide.snapshot.inconclusive).toBe(false);
   });
 
+  it('rejects when the file ends before the requested range (it shrank after stat)', async () => {
+    const shrunk = { read: async () => ({ bytesRead: 0, buffer: Buffer.alloc(0) }) } as unknown as Pick<FileHandle, 'read'>;
+    await expect(readCodexActivityTail(shrunk, 3, Date.now())).rejects.toThrow('changed during activity read');
+  });
+
   it('is inconclusive when the 4 MiB window holds no recognized record and does not reach byte 0 (D13)', async () => {
     const head = [userMessage('go'), agentMessage('Done.'), taskComplete()];
 

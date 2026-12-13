@@ -458,16 +458,16 @@ interface CodexTailScan {
   readonly recognized: number;
 }
 
-/** Read bytes [from, to) of the file. */
+/** Read bytes [from, to) of the file. Rejects when the file ends early (it shrank after stat). */
 async function readCodexRange(handle: Pick<FileHandle, 'read'>, from: number, to: number): Promise<Buffer> {
   const buffer = Buffer.allocUnsafe(to - from);
   let filled = 0;
   while (filled < buffer.length) {
     const { bytesRead } = await handle.read(buffer, filled, buffer.length - filled, from + filled);
-    if (bytesRead === 0) break;
+    if (bytesRead === 0) throw new Error('Codex rollout changed during activity read');
     filled += bytesRead;
   }
-  return buffer.subarray(0, filled);
+  return buffer;
 }
 
 /**

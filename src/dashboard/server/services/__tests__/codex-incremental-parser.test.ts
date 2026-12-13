@@ -95,6 +95,40 @@ describe('incremental Codex history', () => {
     expect(create).toHaveBeenCalledTimes(10);
   });
 
+  it('counts an unfinished last record against the entry budget, but caches a small one', async () => {
+    const create = vi.fn(createCodexConversationAccumulator);
+    const read = createIncrementalTranscriptReader(create, { maxEntryRetainedChars: 4000 });
+    const partial = (bytes: number) => '{"type":"event_msg","payload":{"type":"user_message","message":"' + 'x'.repeat(bytes);
+    const large = join(dir, 'large-partial.jsonl');
+    const small = join(dir, 'small-partial.jsonl');
+    await writeFile(large, message('First') + partial(8000));
+    await writeFile(small, message('First') + partial(10));
+
+    await read(large);
+    await read(large); // over the budget with its pending bytes: never cached, so it is rebuilt
+    expect(create).toHaveBeenCalledTimes(2);
+
+    await read(small);
+    await read(small); // a small unfinished record stays cached
+    expect(create).toHaveBeenCalledTimes(3);
+  });
+
+  it('counts unfinished last records against the cache budget', async () => {
+    const create = vi.fn(createCodexConversationAccumulator);
+    const read = createIncrementalTranscriptReader(create, { maxCacheRetainedChars: 12_000 });
+    const partial = '{"type":"event_msg","payload":{"type":"user_message","message":"' + 'x'.repeat(7000);
+    const a = join(dir, 'a.jsonl');
+    const b = join(dir, 'b.jsonl');
+    await writeFile(a, message('A') + partial);
+    await writeFile(b, message('B') + partial);
+
+    await read(a);
+    await read(b); // a + b pending bytes exceed the budget: a is evicted
+    expect(create).toHaveBeenCalledTimes(2);
+    await read(a);
+    expect(create).toHaveBeenCalledTimes(3);
+  });
+
   it('keeps 32 small transcripts warm by default and evicts the least recently used', async () => {
     const create = vi.fn(createCodexConversationAccumulator);
     const read = createIncrementalTranscriptReader(create);

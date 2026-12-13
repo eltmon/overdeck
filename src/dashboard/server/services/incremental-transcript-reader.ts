@@ -188,6 +188,15 @@ export function createIncrementalTranscriptReader(
   const pending = new Map<string, Promise<ParseResult>>();
   let generation = 0;
   const maxFiles = Math.max(1, options.maxFiles ?? DEFAULT_INCREMENTAL_READER_MAX_FILES);
+  /**
+   * PAN-6479: retained rows plus the bytes of an unfinished last record the splitter holds. A byte is
+   * counted as one character, which never undercounts the decoded text.
+   */
+  const entryRetained = (entry: Entry): number => {
+    let pendingBytes = 0;
+    for (const piece of entry.splitter.pending()) pendingBytes += piece.length;
+    return entry.parser.retainedChars() + pendingBytes;
+  };
 
   const newEntry = (file: string, stats: { dev: number; ino: number; mtimeMs: number }, start: number): Entry => {
     const parser = create(file, { historyStartOffset: start });
@@ -256,14 +265,14 @@ export function createIncrementalTranscriptReader(
       }
       // PAN-5211: an entry over the hard cap is returned but never cached, so no single
       // transcript can hold more than the cap between reads.
-      if (entry.parser.retainedChars() > maxEntryRetainedChars) return entry.result!;
+      if (entryRetained(entry) > maxEntryRetainedChars) return entry.result!;
       cache.set(file, entry);
       let retained = 0;
-      for (const item of cache.values()) retained += item.parser.retainedChars();
+      for (const item of cache.values()) retained += entryRetained(item);
       for (const [key, item] of cache) {
         if (cache.size <= maxFiles && retained <= maxCacheRetainedChars) break;
         if (key === file) continue;
-        retained -= item.parser.retainedChars();
+        retained -= entryRetained(item);
         cache.delete(key);
       }
       return entry.result!;
