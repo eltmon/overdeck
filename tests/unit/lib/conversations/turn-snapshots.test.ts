@@ -4,7 +4,7 @@
  * Fixture git calls run isolated from the session running the tests.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -138,6 +138,17 @@ describe('captureTurnSnapshot (PAN-6022 FR-1, FR-3)', () => {
     const plain = tempDir('pan-turn-plain-');
     await expect(captureTurnSnapshot(conv(plain), 'begin')).resolves.toBeNull();
     await expect(captureTurnSnapshot(conv(plain), 'end')).resolves.toBeNull();
+    expect(spawned.git).toBe(0);
+    expect(turnSnapshotGeneration(SESSION)).toBe(0);
+  });
+
+  it('skips a directory under a broken parent .git lacking HEAD with 0 git spawns (PAN-6483)', async () => {
+    const parent = tempDir('pan-turn-broken-');
+    mkdirSync(join(parent, '.git', 'info'), { recursive: true });
+    const child = join(parent, 'child-play-i1');
+    mkdirSync(child);
+    await expect(captureTurnSnapshot(conv(child), 'end')).resolves.toBeNull();
+    await expect(listTurnSnapshots(child, SESSION)).resolves.toEqual([]);
     expect(spawned.git).toBe(0);
     expect(turnSnapshotGeneration(SESSION)).toBe(0);
   });
