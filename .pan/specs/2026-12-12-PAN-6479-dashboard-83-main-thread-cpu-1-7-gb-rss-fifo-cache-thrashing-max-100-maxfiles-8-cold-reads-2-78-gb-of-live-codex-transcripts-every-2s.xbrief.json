@@ -4,17 +4,17 @@
     "created": "2026-12-12T23:04:20Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6479: Dashboard 83% main-thread CPU & 1.7 GB RSS: FIFO cache thrashing (max=100 / maxFiles=8) cold-reads 2.78 GB of live Codex transcripts every 2s",
-    "updated": "2026-12-12T23:16:21.519Z"
+    "updated": "2026-12-12T23:16:49.208Z"
   },
   "plan": {
     "id": "pan-6479",
     "title": "Dashboard 83% main-thread CPU & 1.7 GB RSS: FIFO cache thrashing (max=100 / maxFiles=8) cold-reads 2.78 GB of live Codex transcripts every 2s",
-    "status": "proposed",
+    "status": "running",
     "uid": "18744591-aa9b-42da-8dc7-2bf5f25b3e54",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T23:04:20Z",
-    "updated": "2026-12-12T23:16:21.519Z",
+    "updated": "2026-12-12T23:16:49.208Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6479",
@@ -517,5 +517,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
