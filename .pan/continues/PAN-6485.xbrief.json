@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6485",
   "created": "2026-12-13T04:38:48.094Z",
-  "updated": "2026-12-13T04:45:26.178Z",
+  "updated": "2026-12-13T04:45:34.711Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,11 @@
     "truncate-read-model-snapshot.ac3": {
       "status": "completed",
       "doneAt": "2026-12-13T04:45:26.177Z"
+    },
+    "issue-record-type-and-refetch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6485",
+      "claimedAt": "2026-12-13T04:45:34.710Z"
     }
   }
 }
