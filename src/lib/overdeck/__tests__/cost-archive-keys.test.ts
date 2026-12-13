@@ -407,4 +407,30 @@ describe('createCostArchiveKeyIndex (PAN-6437)', () => {
     expect(first.has('request:req-old')).toBe(false);
     expect(first.has('request:req-new')).toBe(true);
   });
+  it('grows an empty identity after the first append so a same-inode rewrite clears the stale key (PAN-6461)', () => {
+    const storedWatermark = (): { head_len: number; offset: number } => {
+      const db = openDatabase(costArchiveKeyIndexPath(filePath()));
+      try {
+        return db.prepare('SELECT head_len, offset FROM archive_watermark WHERE id = 1').get() as { head_len: number; offset: number };
+      } finally {
+        db.close();
+      }
+    };
+    writeFileSync(filePath(), '');
+    const index = openIndex();
+    index.sync(filePath());
+    expect(storedWatermark().head_len).toBe(0);
+
+    appendFileSync(filePath(), line({ requestId: 'A' }));
+    index.recordAppended(filePath(), ['request:A']);
+    expect(storedWatermark().head_len).toBeGreaterThan(0);
+    expect(storedWatermark().offset).toBe(0);
+
+    const ino = statSync(filePath()).ino;
+    writeFileSync(filePath(), line({ requestId: 'B' }));
+    expect(statSync(filePath()).ino).toBe(ino);
+    index.sync(filePath());
+    expect(index.has('request:A')).toBe(false);
+    expect(index.has('request:B')).toBe(true);
+  });
 });

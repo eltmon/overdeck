@@ -179,6 +179,7 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
       watermark: row.path == null ? null : { path: row.path, ino: row.ino, head_len: row.head_len, head: row.head, offset: row.offset },
     };
   };
+  const updateHeadStmt = db.prepare('UPDATE archive_watermark SET head_len = ?, head = ? WHERE id = 1');
   const currentGeneration = (): number => (readGenStmt.get() as { gen: number }).gen;
   const insertIdentity = (archivePath: string, identity: ArchiveIdentity): void => {
     insertIdentityStmt.run(archivePath, identity.ino, identity.headLen, identity.head);
@@ -323,11 +324,19 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
     },
 
     recordAppended(archivePath: string, keys: readonly string[]): void {
-      const st = statSync(archivePath, { bigint: true });
-      const identity = currentIdentity(archivePath, st.ino, Number(st.size));
       immediate(() => {
+        const st = statSync(archivePath, { bigint: true });
+        const size = Number(st.size);
+        const identity = currentIdentity(archivePath, st.ino, size);
+        const { watermark } = readState();
         for (const key of keys) insertKey.run(key);
-        insertIdentity(archivePath, identity);
+        if (watermark == null) {
+          insertIdentity(archivePath, identity);
+        } else if (watermark.head_len < identity.headLen && !isReplaced(watermark, archivePath, st.ino, size)) {
+          // PAN-6461 (Finding 7): an identity recorded while the archive was shorter (or empty)
+          // grows to the bytes that exist now, so a same-inode rewrite is detected. Offset unchanged.
+          updateHeadStmt.run(identity.headLen, identity.head);
+        }
       });
     },
 
