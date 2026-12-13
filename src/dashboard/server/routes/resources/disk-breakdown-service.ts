@@ -34,6 +34,12 @@ import { loadClosedIssueIds } from './reclaim.js';
 import { isResourcesViewerActive } from './viewer-activity.js';
 
 export const DISK_DU_CONCURRENCY = 1;
+/**
+ * PAN-6483: the most never-measured or overdue worktrees one tick measures, so
+ * a cold boot or the first tick after an idle spell does not queue every
+ * worktree's `du` at once. On-slot and resampled worktrees are not counted.
+ */
+export const DISK_WORKTREE_MAX_PER_TICK = 4;
 /** PAN-6438 FR-10: the collector measures only while /api/resources had a viewer this recently. */
 export const DISK_BREAKDOWN_VIEWER_TTL_MS = 5 * 60_000;
 
@@ -60,6 +66,8 @@ export interface DiskBreakdownCollectorDeps {
   warn: (message: string) => void;
   /** PAN-6438: false ⇒ skip du/Docker/listing; omitted ⇒ always true (test harnesses). */
   isViewerActive?: () => boolean;
+  /** PAN-6483: backlog worktrees measured per tick; omitted ⇒ DISK_WORKTREE_MAX_PER_TICK. */
+  maxWorktreesPerTick?: number;
 }
 
 export const defaultDiskBreakdownCollectorDeps = (): DiskBreakdownCollectorDeps => ({
@@ -480,9 +488,17 @@ async function runTick(current: CollectorState): Promise<void> {
     markMeasured(current, DOCKER_KEY, tickStart, DISK_CADENCE_MS.docker);
     work.push(readDockerSources(current).then(() => publish(current)));
   }
+  const maxBacklog = current.deps.maxWorktreesPerTick ?? DISK_WORKTREE_MAX_PER_TICK;
+  let backlogScheduled = 0;
   for (const worktree of current.worktrees) {
     const key = worktreeSourceId(worktree.path);
-    if (!isDue(current, key, tickStart)) continue;
+    const resampled = resampleKeys.has(key);
+    const due = current.nextDue.get(key);
+    if (!resampled && due !== undefined && due > tickStart) continue;
+    // PAN-6483: on-slot worktrees always run; never-measured or overdue ones are paced.
+    const backlog = !resampled && (due === undefined || tickStart - due >= DISK_CADENCE_MS.tick);
+    if (backlog && backlogScheduled >= maxBacklog) continue;
+    if (backlog) backlogScheduled += 1;
     current.nextDue.set(key, nextWorktreeSlot(tickStart, worktreeSlot(current, worktree.path)));
     work.push(measureWorktreeSource(current, worktree));
   }
