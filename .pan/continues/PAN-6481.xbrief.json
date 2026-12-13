@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6481",
   "created": "2026-12-13T01:30:57.068Z",
-  "updated": "2026-12-13T01:30:57.069Z",
+  "updated": "2026-12-13T01:35:13.222Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "porcelain-ahead": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6481",
-      "claimedAt": "2026-12-13T01:30:57.068Z"
+      "claimedAt": "2026-12-13T01:30:57.068Z",
+      "doneAt": "2026-12-13T01:35:13.222Z"
+    },
+    "porcelain-ahead.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:35:13.222Z"
+    },
+    "porcelain-ahead.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:35:13.222Z"
+    },
+    "porcelain-ahead.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:35:13.222Z"
     }
   }
 }
