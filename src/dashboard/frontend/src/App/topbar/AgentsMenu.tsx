@@ -21,7 +21,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
 
 import { selectIssues, useDashboardStore } from '../../lib/store';
-import { useAgentsWorking, type WorkingRole, type WorkingRow } from '../../lib/selectors/agentsWorking';
+import { CONVERSATIONS_SHARED_STALE_MS, useAgentsWorking, type WorkingRole, type WorkingRow } from '../../lib/selectors/agentsWorking';
 import { formatIssueRef } from '../../lib/issueLabel';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import { navigateToIssue, relativeTime } from '../../components/AgentPillPopoverRow';
@@ -139,11 +139,12 @@ function AgentsMenuPopover({ rows, count, onClose, triggerRef }: {
   const tick = useSharedTick();
   const agentsById = useDashboardStore((s) => s.agentsById) as unknown as Record<string, Agent | undefined>;
   const issues = useDashboardStore(selectIssues) as unknown as Issue[];
-  // Same key and interval as useAgentsWorking, so the fetch is shared.
+  // PAN-6485: read the ['conversations'] cache useAgentsWorking keeps fresh; no
+  // second 10 s poller, and no refetch on open while the data is fresh.
   const { data: conversations } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: 10000,
+    staleTime: CONVERSATIONS_SHARED_STALE_MS,
   });
   const { data: projects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects });
 
