@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-13T09:19:49Z · model: claude-opus-5-5 · open: 804_
+_Last sequenced: 2026-12-13T09:49:47Z · model: claude-opus-5-5 · open: 803_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -808,7 +808,6 @@ _Last sequenced: 2026-12-13T09:19:49Z · model: claude-opus-5-5 · open: 804_
 | 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 909 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
-| 910 | PAN-6484 | M | low | ok |  |  | Merged in PR #6503 and closed by close-out; verifying on main. Kept only until the manifest drops it. |
 
 ## Rationale detail
 
@@ -1139,10 +1138,10 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-13T09:19:49Z",
+  "generatedAt": "2026-12-13T09:49:47Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 804,
+  "openCount": 803,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -11315,19 +11314,6 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "dependsOn": [],
       "why": "Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work.",
       "rationale": "Kept at rank 909 and dependency on PAN-6448 cleared: PR #6454 merged to main (b382fbe8f1a) with the fix and a covering test, so this issue only needs closing.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6484",
-      "rank": 910,
-      "size": "M",
-      "importance": "low",
-      "score": 5,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged in PR #6503 and closed by close-out; verifying on main. Kept only until the manifest drops it.",
-      "rationale": "Moved from rank 13 to the tail: the cost-stats and reconcile-sweep fix merged in PR #6503 and the issue is closed, so nothing is left to pick up.",
       "gate": "auto",
       "planning": "auto"
     }
