@@ -137,7 +137,8 @@ export function AntigravityAuthPanel({ googleEnabled }: { googleEnabled: boolean
             Uses: {status.method ? METHOD_LABEL[status.method] : 'no credential'}
             {status.autoFallback && ` (automatic mode: ${AUTO_FALLBACK_TEXT[status.autoFallback.reason]})`}
           </p>
-          {!status.ready && status.error && <p className="text-xs text-warning-foreground">{status.error}</p>}
+          {/* Explicit google-sign-in with an active marker: status.error is antigravityKeyringUnavailableMessage, already shown above. */}
+          {!status.ready && status.error && !status.keyringUnavailable && <p className="text-xs text-warning-foreground">{status.error}</p>}
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-foreground">Antigravity credential</span>
             <select
