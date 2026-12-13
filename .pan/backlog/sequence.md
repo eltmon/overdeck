@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-13T04:22:46Z · model: claude-opus-5-5 · open: 806_
+_Last sequenced: 2026-12-13T05:00:18Z · model: claude-opus-5-5 · open: 806_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -27,7 +27,6 @@ _Last sequenced: 2026-12-13T04:22:46Z · model: claude-opus-5-5 · open: 806_
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
 | 12 | PAN-6344 | M | high | ok |  |  | No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row. |
-| 12 | PAN-6480 | M | high | ok |  |  | GET /api/agents times out: reads 3 files for all 4,574 agent dirs and runs 349 sequential glab calls before filtering stopped agents. |
 | 12 | PAN-6483 | L | high | ok |  |  | Lane worktrees still drive 211-286 git spawns/min, 8.65 MB turn-diff WS bursts, dropped activity.entry events and a boot du storm. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 13 | PAN-6346 | XS | high | ok |  |  | Skill ends idle loops with phase=idle but the watchdog stands down only on phase=stopping, so it re-sends /pan-flywheel every 20 min. |
@@ -103,6 +102,7 @@ _Last sequenced: 2026-12-13T04:22:46Z · model: claude-opus-5-5 · open: 806_
 | 20 | PAN-6485 | M | high | ok |  |  | GET /api/issues ships 4.1 MB of full descriptions; expanding a 98-lane parent renders every nested row outside the virtual list. |
 | 21 | PAN-6461 | M | high | ok |  |  | 9 CodeRabbit findings (7 Major) on merged PAN-6437 PR #6460: cost archive key generation races, reindex vs worker ordering. |
 | 21 | PAN-6494 | S | high | ok |  |  | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
+| 21 | PAN-6499 | S | high | ok |  |  | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 24 | PAN-6093 | S | high | needs-refinement |  |  | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
@@ -902,10 +902,6 @@ New issue, ranked beside PAN-6338: four dashboard route guards and the committed
 
 Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate row now exists on main and this issue is unblocked; rank held at 12 beside sibling PAN-6341.
 
-### PAN-6480 (rank 12)
-
-New measured substrate bug: the agents list does per-agent fs reads and sequential GitLab calls for historical agents before filtering them out, so the route exceeds 30 s. High rather than critical because the work is a read path, but every agents view and the CLI listing depend on it.
-
 ### PAN-6483 (rank 12)
 
 New measured substrate follow-up to merged PAN-6185 and PAN-6438: change-totals, turn-diff and boot disk-walk paths still spawn git and du at high rates across lane worktrees. It is larger than the other wave-2 items because it touches five subsystems, so it is sized L and ranks just behind the timeout fixes.
@@ -1134,6 +1130,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
+### PAN-6094 (rank 19)
+
+New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1141,7 +1141,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-13T04:22:46Z",
+  "generatedAt": "2026-12-13T05:00:18Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 806,
@@ -1429,19 +1429,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row.",
       "rationale": "Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate row now exists on main and this issue is unblocked; rank held at 12 beside sibling PAN-6341.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6480",
-      "rank": 12,
-      "size": "M",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "GET /api/agents times out: reads 3 files for all 4,574 agent dirs and runs 349 sequential glab calls before filtering stopped agents.",
-      "rationale": "New measured substrate bug: the agents list does per-agent fs reads and sequential GitLab calls for historical agents before filtering them out, so the route exceeds 30 s. High rather than critical because the work is a read path, but every agents view and the CLI listing depend on it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2417,6 +2404,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline.",
       "rationale": "New follow-up on a critical substrate performance fix. Two Major findings could bring back stale or failed lanes reads, so it ranks with the other high CodeRabbit follow-ups on merged substrate work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6499",
+      "rank": 21,
+      "size": "S",
+      "importance": "high",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement.",
+      "rationale": "New auto-filed follow-up to the PAN-6461 cost-archive fix, which merged before its CodeRabbit review settled. One Major finding (first-write keys recorded against an unverified replacement) can still drop or double-count cost events, so it sits beside its parent; the four Minor findings keep it small.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12664,15 +12664,15 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "confidence": 0.4
     },
     {
-      "from": "PAN-6464",
-      "to": "PAN-6114",
+      "from": "PAN-6461",
+      "to": "PAN-6499",
       "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
+      "source": "github-ref",
+      "confidence": 1
     },
     {
-      "from": "PAN-6480",
-      "to": "PAN-6484",
+      "from": "PAN-6464",
+      "to": "PAN-6114",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
