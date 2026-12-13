@@ -1537,6 +1537,8 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
         turnId: string
         completedAt: string
         files: Array<{ path: string; kind?: string; additions?: number; deletions?: number }>
+        totalFiles?: number
+        filesTruncated?: boolean
         checkpointRef?: string
         assistantMessageId?: string
         checkpointTurnCount?: number
@@ -1546,6 +1548,8 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
         turnId: p.turnId,
         completedAt: p.completedAt,
         files: p.files,
+        ...(p.totalFiles !== undefined ? { totalFiles: p.totalFiles } : {}),
+        ...(p.filesTruncated !== undefined ? { filesTruncated: p.filesTruncated } : {}),
         checkpointRef: p.checkpointRef,
         assistantMessageId: p.assistantMessageId ?? undefined,
         checkpointTurnCount: p.checkpointTurnCount,

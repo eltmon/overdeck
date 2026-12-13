@@ -615,6 +615,9 @@ export const AgentTurnDiffCompletedEvent = Schema.Struct({
       additions: Schema.optional(Schema.Number),
       deletions: Schema.optional(Schema.Number),
     })),
+    /** PAN-6483: `files` is capped at 50; these say how many there were and that the list is cut. */
+    totalFiles: Schema.optional(Schema.Number),
+    filesTruncated: Schema.optional(Schema.Boolean),
     checkpointRef: Schema.optional(Schema.String),
     assistantMessageId: Schema.optional(Schema.String),
     checkpointTurnCount: Schema.optional(Schema.Number),

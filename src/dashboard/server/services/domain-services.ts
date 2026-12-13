@@ -196,6 +196,20 @@ export function mapDomainEventToDetailed(event: StoredEvent): {
   }
 }
 
+/** PAN-6483: the most files one agent.turn_diff_completed event carries. */
+export const TURN_DIFF_EVENT_MAX_FILES = 50;
+
+/**
+ * The files an agent.turn_diff_completed event carries (PAN-6483): at most
+ * {@link TURN_DIFF_EVENT_MAX_FILES}, in git's order. A capped list adds
+ * `totalFiles` and `filesTruncated: true`; the Diff panel fetches the full list
+ * with `?filesOnly=1`.
+ */
+export function capTurnDiffFiles<T>(files: readonly T[]): { files: T[]; totalFiles?: number; filesTruncated?: boolean } {
+  if (files.length <= TURN_DIFF_EVENT_MAX_FILES) return { files: [...files] };
+  return { files: files.slice(0, TURN_DIFF_EVENT_MAX_FILES), totalFiles: files.length, filesTruncated: true };
+}
+
 /**
  * Capture a git checkpoint when an agent's activity changes (≤ 1 per agent per 10 s).
  *
@@ -244,7 +258,7 @@ export function startCheckpointCaptureOnActivity(
         // Only emit if there are actual changes
         if (files.length === 0) return;
 
-        // Emit turn_diff_completed event
+        // Emit turn_diff_completed event, its file list capped (PAN-6483)
         store.appendAsync({
           type: 'agent.turn_diff_completed',
           timestamp: new Date().toISOString(),
@@ -252,7 +266,7 @@ export function startCheckpointCaptureOnActivity(
             agentId,
             turnId,
             completedAt: new Date().toISOString(),
-            files,
+            ...capTurnDiffFiles(files),
             checkpointRef: `refs/pan/turn/${agentId}/${turnId}`,
             assistantMessageId: undefined,
             checkpointTurnCount: checkpoints.length,

@@ -12,6 +12,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http'
 import { jsonResponse } from '../http-helpers.js'
 import { ReadModelService } from '../read-model.js'
 import { getEventStore } from '../event-store.js'
+import { capTurnDiffFiles } from '../services/domain-services.js'
 import {
   captureCheckpoint,
   diffCheckpoints,
@@ -297,7 +298,7 @@ const postTestCheckpointRoute = HttpRouter.add(
             agentId,
             turnId,
             completedAt: new Date().toISOString(),
-            files,
+            ...capTurnDiffFiles(files),
             checkpointRef: `refs/pan/turn/${agentId}/${turnId}`,
             assistantMessageId: undefined,
             checkpointTurnCount: checkpoints.length,

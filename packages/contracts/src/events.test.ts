@@ -573,3 +573,42 @@ describe("activity.entry", () => {
     })])
   })
 })
+
+describe("agent.turn_diff_completed file cap (PAN-6483)", () => {
+  it("decodes totalFiles and filesTruncated and applyEvent keeps both on the summary", () => {
+    const event = {
+      type: "agent.turn_diff_completed" as const,
+      sequence: 7,
+      timestamp: "2026-12-13T00:00:00.000Z",
+      payload: {
+        agentId: "agent-pan-6483",
+        turnId: "turn-1",
+        completedAt: "2026-12-13T00:00:00.000Z",
+        files: Array.from({ length: 50 }, (_, i) => ({ path: `f${i}.ts`, kind: "modified", additions: 1, deletions: 0 })),
+        totalFiles: 2878,
+        filesTruncated: true,
+        checkpointRef: "refs/pan/turn/agent-pan-6483/turn-1",
+        checkpointTurnCount: 2,
+      },
+    }
+    const decoded = decodeDomainEvent(event)
+    expect(decoded).toEqual(event)
+    const state = applyEvent(INITIAL_READ_MODEL_STATE, decoded)
+    const [summary] = state.turnDiffSummariesByAgentId["agent-pan-6483"] ?? []
+    expect(summary?.files).toHaveLength(50)
+    expect(summary?.totalFiles).toBe(2878)
+    expect(summary?.filesTruncated).toBe(true)
+  })
+
+  it("leaves both fields off an uncapped summary", () => {
+    const decoded = decodeDomainEvent({
+      type: "agent.turn_diff_completed",
+      sequence: 8,
+      timestamp: "2026-12-13T00:00:00.000Z",
+      payload: { agentId: "agent-pan-6483", turnId: "turn-2", completedAt: "2026-12-13T00:00:00.000Z", files: [{ path: "a.ts" }] },
+    })
+    const [summary] = applyEvent(INITIAL_READ_MODEL_STATE, decoded).turnDiffSummariesByAgentId["agent-pan-6483"] ?? []
+    expect(summary).not.toHaveProperty("totalFiles")
+    expect(summary).not.toHaveProperty("filesTruncated")
+  })
+})
