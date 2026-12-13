@@ -17,7 +17,7 @@ import {
   type ConversationIndexProgress,
   type ConversationIndexResult,
 } from '../../../lib/conversation-search/indexer.js';
-import { runDashboardDbJob } from './dashboard-db-task.js';
+import { runDashboardDbJob, waitForDashboardDbLaneIdle } from './dashboard-db-task.js';
 import { ConversationDirectoryWatcher, isInterruptedPollError } from './conversation-directory-watcher.js';
 import { claudeProjectsRoot } from '../../../lib/runtimes/storage/claude-code.js';
 import { conversationSearchActivity, type ConversationSearchActivityTracker } from './conversation-search-activity.js';
@@ -30,12 +30,13 @@ interface WatcherLike {
 }
 
 type WatchFactory = (paths: string[], options: { ignoreInitial: boolean; awaitWriteFinish: { stabilityThreshold: number; pollInterval: number } }) => WatcherLike;
-type IndexAllFn = (options: { config: NormalizedConversationSearchConfig; roots: string[]; signal?: AbortSignal; modifiedSince?: number; onProgress?: (progress: ConversationIndexProgress) => void }) => Promise<ConversationIndexResult>;
+type IndexAllFn = (options: { config: NormalizedConversationSearchConfig; roots: string[]; signal?: AbortSignal; modifiedSince?: number; providerGeneration?: number; onProgress?: (progress: ConversationIndexProgress) => void }) => Promise<ConversationIndexResult>;
 type IndexFileFn = (options: {
   filePath: string;
   config: NormalizedConversationSearchConfig;
   signal?: AbortSignal;
   modifiedSince?: number;
+  providerGeneration?: number;
 }) => Promise<ConversationIndexResult>;
 type RemoveFileFn = (options: { filePath: string; config: NormalizedConversationSearchConfig }) => Promise<void>;
 
@@ -90,6 +91,8 @@ const CATCH_UP_MARGIN_MS = 5_000;
 let activeWatcher: ConversationSearchWatcher | null = null;
 /** Set by startConversationSearchWatcher({ startUpgrade: true }); syncs then restart the upgrade with the watcher. */
 let upgradeEnabled = false;
+/** PAN-6461: each watcher instance takes the next value. */
+let nextWatcherGeneration = 0;
 
 /**
  * PAN-6437: the default index, prune and remove run on the DB worker's serial
@@ -97,10 +100,15 @@ let upgradeEnabled = false;
  * and embedding provider. The dashboard main thread never opens embeddings.db
  * or loads sqlite-vec for the watcher.
  */
-const workerIndexFile: IndexFileFn = ({ filePath, config, signal, modifiedSince }) =>
+const workerIndexFile: IndexFileFn = ({ filePath, config, signal, modifiedSince, providerGeneration }) =>
   runDashboardDbJob<ConversationIndexResult>(
     'indexConversationFile',
-    { filePath, config, ...(modifiedSince != null ? { modifiedSince } : {}) },
+    {
+      filePath,
+      config,
+      ...(modifiedSince != null ? { modifiedSince } : {}),
+      ...(providerGeneration != null ? { providerGeneration } : {}),
+    },
     undefined,
     { signal },
   );
@@ -114,7 +122,7 @@ const workerRemoveFile: RemoveFileFn = async ({ filePath, config }) => {
  * A full sweep: discovery and progress stay on the main thread, and each file
  * is its own worker job, so an abort stops the sweep at the next file.
  */
-const workerIndexAll: IndexAllFn = async ({ config, roots, signal, modifiedSince, onProgress }) => {
+const workerIndexAll: IndexAllFn = async ({ config, roots, signal, modifiedSince, providerGeneration, onProgress }) => {
   const files = await discoverConversationJsonlFiles(roots, signal);
   return runConversationSweep({
     files,
@@ -130,7 +138,7 @@ const workerIndexAll: IndexAllFn = async ({ config, roots, signal, modifiedSince
         );
         return pruned.available ? { pruned: pruned.value } : { unavailableReason: pruned.reason };
       },
-      indexFile: (filePath) => workerIndexFile({ filePath, config, signal, modifiedSince }),
+      indexFile: (filePath) => workerIndexFile({ filePath, config, signal, modifiedSince, providerGeneration }),
     },
   });
 };
@@ -189,6 +197,10 @@ export class ConversationSearchWatcher {
    * handle (PAN-5812's goal) is now the worker's cached handle.
    */
   private removeChain: Promise<void> = Promise.resolve();
+  /** PAN-6461: unlink removals not yet settled, per path; drainQueue holds that path's index until 0. */
+  private readonly pendingRemovals = new Map<string, number>();
+  /** PAN-6461: sent with every index job; see providerFor() in chunk-search-jobs.ts. */
+  private readonly providerGeneration = ++nextWatcherGeneration;
 
   constructor(options: ConversationSearchWatcherOptions = {}) {
     this.config = options.config ?? getConversationSearchConfig();
@@ -244,6 +256,7 @@ export class ConversationSearchWatcher {
       config: this.config,
       roots: this.roots,
       signal,
+      providerGeneration: this.providerGeneration,
       onProgress: (progress) => batch.progress(progress),
       ...(modifiedSince != null ? { modifiedSince } : {}),
     })
@@ -458,6 +471,7 @@ export class ConversationSearchWatcher {
     this.queued.delete(filePath);
     this.rerun.delete(filePath);
     this.reportQueue();
+    this.pendingRemovals.set(filePath, (this.pendingRemovals.get(filePath) ?? 0) + 1);
     const task: Promise<void> = this.removeChain = this.removeChain
       .then(() => this.removeFile({ filePath, config: this.config }))
       .catch((error: unknown) => {
@@ -465,6 +479,10 @@ export class ConversationSearchWatcher {
       })
       .finally(() => {
         this.activeTasks.delete(task);
+        const remaining = (this.pendingRemovals.get(filePath) ?? 1) - 1;
+        if (remaining > 0) this.pendingRemovals.set(filePath, remaining);
+        else this.pendingRemovals.delete(filePath);
+        this.drainQueue();
       });
     this.activeTasks.add(task);
   }
@@ -473,12 +491,20 @@ export class ConversationSearchWatcher {
     if (this.stopped || this.startupTask) return;
     const signal = this.abortController?.signal;
     while (this.activeIndexers < this.maxConcurrentIndexers && this.queued.size > 0) {
-      const filePath = this.queued.values().next().value as string;
+      // PAN-6461: a path with an unsettled unlink removal waits; other paths drain.
+      let filePath: string | undefined;
+      for (const candidate of this.queued) {
+        if (!this.pendingRemovals.has(candidate)) {
+          filePath = candidate;
+          break;
+        }
+      }
+      if (filePath === undefined) break;
       this.queued.delete(filePath);
       this.inFlight.add(filePath);
       this.activeIndexers += 1;
       this.reportQueue(filePath);
-      const task = this.indexFile({ filePath, config: this.config, signal })
+      const task = this.indexFile({ filePath, config: this.config, signal, providerGeneration: this.providerGeneration })
         .then((result) => {
           if (result.disabled) return;
           // PAN-5609: a stopped watcher's in-flight completions must not bleed
@@ -534,11 +560,18 @@ export function startConversationSearchWatcher(options: ConversationSearchWatche
   return activeWatcher;
 }
 
-export async function stopConversationSearchWatcher(): Promise<void> {
+/**
+ * Stop the watcher. `drainIndexLane` also waits for any conversation-index job
+ * the DB worker already accepted, so a caller that resets cursors next (the full
+ * reindex route) cannot be overwritten by a late write (PAN-6461). Shutdown and
+ * settings restarts do not drain.
+ */
+export async function stopConversationSearchWatcher(options: { drainIndexLane?: boolean } = {}): Promise<void> {
   const watcher = activeWatcher;
   activeWatcher = null;
   await stopConversationSearchUpgrade();
   if (watcher) await watcher.stop();
+  if (options.drainIndexLane) await waitForDashboardDbLaneIdle('conversation-index');
 }
 
 export async function syncConversationSearchWatcher(options: ConversationSearchWatcherOptions = {}): Promise<ConversationSearchWatcher | null> {

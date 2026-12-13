@@ -450,6 +450,15 @@ door that does not exist; a real record read door would be a separate change.
   main thread never opens `embeddings.db` or loads sqlite-vec for the watcher. An index job
   waits on embedding API calls, so it has its own lane instead of delaying `long`. Each
   embed batch (64 chunks) writes its chunks, vectors and cursor in one transaction.
+  Before a full reindex resets cursors, the reindex route calls
+  `stopConversationSearchWatcher({ drainIndexLane: true })`, which also waits
+  (`waitForDashboardDbLaneIdle`) for any index job the worker already accepted;
+  shutdown and settings restarts do not wait (PAN-6461). A file whose unlink
+  removal has not finished is not indexed until it does, so a removal never
+  deletes a recreated file's chunks. Each watcher sends its own
+  `providerGeneration` with every index job, and the worker keys its cached
+  embedding provider on it, so a restarted watcher never reuses a provider that
+  holds an old API key.
 - All three conversation lanes are **serial lanes**: `runDashboardDbJob` posts one job at a
   time to the lane's worker and keeps the rest in a main-thread FIFO. Callers pass an
   abort signal as the fourth parameter, `runDashboardDbJob(op, payload, onProgress,

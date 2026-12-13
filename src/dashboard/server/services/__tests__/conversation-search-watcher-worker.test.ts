@@ -6,10 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // PAN-6437: the watcher's default index, prune and remove are DB worker jobs on
 // the conversation-index lane. These tests mock the job surface and count any
 // main-thread embeddings.db open.
-const mocks = vi.hoisted(() => ({ runDashboardDbJob: vi.fn(), openEmbeddingsDb: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  runDashboardDbJob: vi.fn(),
+  openEmbeddingsDb: vi.fn(),
+  waitForDashboardDbLaneIdle: vi.fn(async (_lane: string) => undefined),
+}));
 vi.mock('../dashboard-db-task.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../dashboard-db-task.js')>()),
   runDashboardDbJob: mocks.runDashboardDbJob,
+  waitForDashboardDbLaneIdle: mocks.waitForDashboardDbLaneIdle,
 }));
 vi.mock('../../../../lib/overdeck/conversations-search.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/overdeck/conversations-search.js')>()),
@@ -17,7 +22,7 @@ vi.mock('../../../../lib/overdeck/conversations-search.js', async (importOrigina
 }));
 
 import type { NormalizedConversationSearchConfig } from '../../../../lib/config-yaml.js';
-import { ConversationSearchWatcher } from '../conversation-search-watcher.js';
+import { ConversationSearchWatcher, stopConversationSearchWatcher } from '../conversation-search-watcher.js';
 
 class FakeWatcher {
   handlers = new Map<string, Array<(arg: string) => void>>();
@@ -80,6 +85,8 @@ describe('conversation search watcher: worker dispatch (PAN-6437)', () => {
     vi.useFakeTimers();
     mocks.runDashboardDbJob.mockReset();
     mocks.openEmbeddingsDb.mockReset();
+    mocks.waitForDashboardDbLaneIdle.mockReset();
+    mocks.waitForDashboardDbLaneIdle.mockImplementation(async () => undefined);
     answerJobs();
   });
 
@@ -101,7 +108,7 @@ describe('conversation search watcher: worker dispatch (PAN-6437)', () => {
     await vi.advanceTimersByTimeAsync(25);
 
     expect(jobs('indexConversationFile')).toEqual([
-      ['indexConversationFile', { filePath: '/tmp/conversations/session-a.jsonl', config: config() }, undefined, { signal: expect.any(AbortSignal) }],
+      ['indexConversationFile', { filePath: '/tmp/conversations/session-a.jsonl', config: config(), providerGeneration: expect.any(Number) }, undefined, { signal: expect.any(AbortSignal) }],
     ]);
   });
 
@@ -170,5 +177,78 @@ describe('conversation search watcher: worker dispatch (PAN-6437)', () => {
     answerJobs();
     for (const release of releases.slice(1)) release();
     await vi.waitFor(() => expect(jobs('removeConversationSearchFile')).toHaveLength(40));
+  });
+  it('stopConversationSearchWatcher({ drainIndexLane: true }) waits for the conversation-index lane; a plain stop does not (PAN-6461)', async () => {
+    let release!: () => void;
+    mocks.waitForDashboardDbLaneIdle.mockImplementationOnce(() => new Promise<undefined>((resolve) => { release = () => resolve(undefined); }));
+
+    let stopped = false;
+    const drained = stopConversationSearchWatcher({ drainIndexLane: true }).then(() => { stopped = true; });
+    await vi.waitFor(() => expect(mocks.waitForDashboardDbLaneIdle).toHaveBeenCalledWith('conversation-index'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stopped).toBe(false);
+
+    release();
+    await drained;
+    expect(stopped).toBe(true);
+
+    mocks.waitForDashboardDbLaneIdle.mockClear();
+    await stopConversationSearchWatcher();
+    expect(mocks.waitForDashboardDbLaneIdle).not.toHaveBeenCalled();
+  });
+  it('a second watcher sends a larger providerGeneration than the first (PAN-6461)', async () => {
+    const generationOf = async (): Promise<number> => {
+      mocks.runDashboardDbJob.mockClear();
+      const { watcher: active, fakeWatcher } = defaultWatcher([emptyRoot()]);
+      active.start();
+      await vi.waitFor(() => expect(jobs('pruneConversationSearchSessions')).toHaveLength(1));
+      await vi.advanceTimersByTimeAsync(0);
+      fakeWatcher.emit('change', '/tmp/conversations/session-gen.jsonl');
+      await vi.advanceTimersByTimeAsync(25);
+      const [, payload] = jobs('indexConversationFile')[0] as [string, { providerGeneration: number }];
+      await active.stop();
+      watcher = undefined;
+      rmSync(tmpRoot!, { recursive: true, force: true });
+      tmpRoot = undefined;
+      return payload.providerGeneration;
+    };
+
+    const first = await generationOf();
+    const second = await generationOf();
+    expect(typeof first).toBe('number');
+    expect(second).toBeGreaterThan(first);
+  });
+  it('a recreated file is indexed only after its pending unlink removal, while other files still index (PAN-6461)', async () => {
+    const holds = new Map<string, () => void>();
+    answerJobs((filePath) => new Promise<void>((resolve) => holds.set(filePath, resolve)));
+    const { watcher: active, fakeWatcher } = defaultWatcher([emptyRoot()]);
+    active.start();
+    await vi.waitFor(() => expect(jobs('pruneConversationSearchSessions')).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(0);
+
+    const fileA = '/tmp/conversations/session-a.jsonl';
+    const fileB = '/tmp/conversations/session-b.jsonl';
+    const fileC = '/tmp/conversations/session-c.jsonl';
+    fakeWatcher.emit('unlink', fileB);
+    fakeWatcher.emit('unlink', fileA);
+    fakeWatcher.emit('add', fileA);
+    fakeWatcher.emit('change', fileC);
+    await vi.advanceTimersByTimeAsync(25);
+
+    const indexedPaths = () => jobs('indexConversationFile').map(([, payload]) => (payload as { filePath: string }).filePath);
+    expect(indexedPaths()).toEqual([fileC]);
+
+    holds.get(fileB)!();
+    await vi.waitFor(() => expect(holds.has(fileA)).toBe(true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(indexedPaths()).toEqual([fileC]);
+
+    holds.get(fileA)!();
+    await vi.waitFor(() => expect(indexedPaths()).toEqual([fileC, fileA]));
+
+    const order = mocks.runDashboardDbJob.mock.calls
+      .map(([op, payload]) => `${op as string}:${(payload as { filePath?: string }).filePath ?? ''}`);
+    expect(order.indexOf(`removeConversationSearchFile:${fileA}`))
+      .toBeLessThan(order.indexOf(`indexConversationFile:${fileA}`));
   });
 });

@@ -4,7 +4,7 @@
  * blocking boot, and getOverdeckDatabaseSync follows them with a report-only
  * schema audit that warns about drift without mutating the database.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { isMainThread } from 'node:worker_threads';
@@ -32,7 +32,7 @@ import { toCostArchiveEvent } from './cost-archive-event.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
 import { ensureCostSessionRollup } from './cost-session-rollup.js';
 import { OVERDECK_PERFORMANCE_INDEX_DDL } from './performance-indexes.js';
-import { archiveKey, costArchiveKeyIndexPath, createCostArchiveKeyIndex, type CostArchiveKeyIndex } from './cost-archive-keys.js';
+import { appendCostArchiveEvents, costArchiveKeyIndexPath, createCostArchiveKeyIndex, type CostArchiveKeyIndex } from './cost-archive-keys.js';
 import { getOverdeckDatabasePath, OVERDECK_MIGRATION_PATH } from './paths.js';
 
 export const overdeckEvents = sqliteTable('events', {
@@ -932,23 +932,7 @@ export const CostArchiveLive = Layer.succeed(
 
     const appendMany = (events: ReadonlyArray<unknown>) => Effect.sync(() => {
       const path = costArchivePath();
-      const index = keyIndex(path);
-      index.sync(path);
-      const lines: string[] = [];
-      const keys: string[] = [];
-      const batchKeys = new Set<string>();
-      for (const event of events) {
-        const normalized = toCostArchiveEvent(event as Record<string, unknown>);
-        const key = archiveKey(normalized);
-        if (key && (batchKeys.has(key) || index.has(key))) continue;
-        if (key) { batchKeys.add(key); keys.push(key); }
-        lines.push(JSON.stringify(normalized));
-      }
-      if (lines.length === 0) return;
-      mkdirSync(dirname(path), { recursive: true });
-      // appendFileSync creates a missing file; keys enter the index only after the write succeeds.
-      appendFileSync(path, `${lines.join('\n')}\n`, 'utf8');
-      index.recordAppended(path, keys);
+      appendCostArchiveEvents(keyIndex(path), path, events.map((event) => toCostArchiveEvent(event as Record<string, unknown>)));
     });
 
     return { append: (event) => appendMany([event]), appendMany };
