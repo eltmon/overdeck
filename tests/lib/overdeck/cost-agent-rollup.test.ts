@@ -13,6 +13,11 @@ import {
   installCostAgentRollup,
   readCostAgentRollupSnapshot,
 } from '../../../src/lib/overdeck/cost-agent-rollup.js';
+import {
+  agentCostStatsSql,
+  getAgentCostStats,
+  getAgentCostStatsFullScan,
+} from '../../../src/lib/overdeck/cost-agent-stats.js';
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../src/lib/overdeck/infra.js';
 import { getOverdeckDatabasePath } from '../../../src/lib/overdeck/paths.js';
 
@@ -40,7 +45,8 @@ afterEach(() => {
 type AgentRow = { agent_id: string; calls: number; billable_cost: number };
 
 function rollupRows(db: SqliteDatabase): AgentRow[] {
-  return db.prepare('SELECT agent_id, calls, billable_cost FROM cost_agent_rollup ORDER BY agent_id')
+  // billable_cost + billable_err is the Neumaier-compensated true total (PAN-6484).
+  return db.prepare('SELECT agent_id, calls, billable_cost + billable_err AS billable_cost FROM cost_agent_rollup ORDER BY agent_id')
     .all<AgentRow>();
 }
 
@@ -228,5 +234,56 @@ describe('cost_agent_rollup install (PAN-6484)', () => {
       db.exec('ROLLBACK');
       throw error;
     }
+  });
+});
+
+describe('getAgentCostStats over cost_agent_rollup (PAN-6484)', () => {
+  it('matches getAgentCostStatsFullScan across billable, subscription-covered-only, zero-cost, outside-window, and missing agents', () => {
+    const db = getOverdeckDatabase();
+    const nowMs = 10_000_000;
+    const cutoff = nowMs - 30 * 60_000;
+    // billable, recent
+    db.prepare(RAW_INSERT).run(cutoff + 1_000, 'PAN-1', 'agent-billable', 0.25, 'req-b1', 'claude-code');
+    db.prepare(RAW_INSERT).run(cutoff + 2_000, 'PAN-1', 'agent-billable', 1.5, 'req-b2', 'claude-code');
+    // subscription-covered only (calls, zero billable cost), recent
+    db.prepare(RAW_INSERT).run(cutoff + 1_000, 'PAN-1', 'agent-covered', 3.75, 'req-c1', 'subscription-covered');
+    // zero-cost rows
+    db.prepare(RAW_INSERT).run(cutoff + 1_000, 'PAN-1', 'agent-zero', null, 'req-z1', 'claude-code');
+    // billable but outside the 30-minute window
+    db.prepare(RAW_INSERT).run(cutoff - 1_000, 'PAN-1', 'agent-old', 5, 'req-o1', 'claude-code');
+
+    const agentIds = ['agent-billable', 'agent-covered', 'agent-zero', 'agent-old', 'agent-missing'];
+    const actual = getAgentCostStats({ agentIds, nowMs });
+    expect(actual).toEqual(getAgentCostStatsFullScan({ agentIds, nowMs }));
+    const byId = new Map(actual);
+    expect(byId.get('agent-billable')).toEqual({ burnUsdPerHour: 3.5, hypotheticalUsdPerHour: 0, totalUsd: 1.75 });
+    expect(byId.get('agent-covered')).toEqual({ burnUsdPerHour: 0, hypotheticalUsdPerHour: 7.5, totalUsd: 0 });
+    expect(byId.get('agent-zero')).toEqual({ burnUsdPerHour: 0, hypotheticalUsdPerHour: 0, totalUsd: 0 });
+    expect(byId.get('agent-old')).toEqual({ burnUsdPerHour: 0, hypotheticalUsdPerHour: 0, totalUsd: 5 });
+    expect(byId.has('agent-missing')).toBe(false);
+  });
+
+  it('EXPLAIN QUERY PLAN of agentCostStatsSql(2) names cost_agent_rollup and contains idx_cost_agent_id (agent_id=? AND ts>?)', () => {
+    const db = getOverdeckDatabase();
+    const details = db.prepare(`EXPLAIN QUERY PLAN ${agentCostStatsSql(2)}`)
+      .all<{ detail: string }>('agent-1', 'agent-2', 0, 'agent-1', 'agent-2')
+      .map((row) => row.detail);
+    expect(details.some((detail) => detail.includes('cost_agent_rollup'))).toBe(true);
+    expect(details.some((detail) => detail.includes('idx_cost_agent_id'))).toBe(true);
+    expect(details.some((detail) => detail.includes('SCAN cost_events'))).toBe(false);
+  });
+
+  it('getAgentCostStats reads the lifetime total and 30-minute window with one combined statement', () => {
+    const db = getOverdeckDatabase();
+    insertRaw(db, 'agent-1', 0.25);
+    ensureCostAgentRollup(db); // install before spying, so the fast-path sqlite_master check is isolated
+    const prepareSpy = vi.spyOn(db, 'prepare');
+    getAgentCostStats({ agentIds: ['agent-1'], nowMs: 10_000_000 });
+    // One call is ensureCostAgentRollup's already-installed sqlite_master check (installState);
+    // the other is the combined agentCostStatsSql read. Only one statement ever reads cost data,
+    // so the lifetime total and the window sum come from the same SQLite snapshot (PAN-6484).
+    expect(prepareSpy).toHaveBeenCalledTimes(2);
+    const dataReads = prepareSpy.mock.calls.filter(([sql]) => sql.includes('cost_agent_rollup') && sql.includes('FROM cost_events'));
+    expect(dataReads).toHaveLength(1);
   });
 });

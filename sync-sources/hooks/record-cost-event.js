@@ -45837,7 +45837,8 @@ const COST_AGENT_ROLLUP_V1_OBJECTS = [
 const CREATE_TABLE_SQL = `CREATE TABLE \`cost_agent_rollup\` (
   \`agent_id\` text PRIMARY KEY NOT NULL,
   \`calls\` integer NOT NULL DEFAULT 0,
-  \`billable_cost\` real NOT NULL DEFAULT 0
+  \`billable_cost\` real NOT NULL DEFAULT 0,
+  \`billable_err\` real NOT NULL DEFAULT 0
 )`;
 /** The same aggregate limited to ids at or below a watermark; read outside the write lock. */
 const SNAPSHOT_SELECT_SQL = `SELECT agent_id,
@@ -45846,31 +45847,56 @@ const SNAPSHOT_SELECT_SQL = `SELECT agent_id,
 FROM cost_events
 WHERE agent_id IS NOT NULL AND id <= ?
 GROUP BY agent_id`;
+/**
+* The paired SET-clause expressions for a Neumaier compensated add of `x` to
+* running sum `sum` with carried error `err`. Both expressions read the
+* pre-update values of `sum`/`err`, so they can be used together in one
+* UPDATE (or one ON CONFLICT DO UPDATE) statement. Pass a negated `x` to
+* subtract. `sum`/`err` are bare column references (the row being updated);
+* `x` is any SQL expression, including one referencing `excluded` or `NEW`.
+*/
+function neumaierStep(sum, err, x) {
+	const t = `(${sum} + (${x}))`;
+	return {
+		sum: t,
+		err: `${err} + (CASE WHEN ABS(${sum}) >= ABS(${x}) THEN ((${sum} - ${t}) + (${x})) ELSE (((${x}) - ${t}) + ${sum}) END)`
+	};
+}
+const BILLABLE_COST_EXPR = (prefix) => `CASE WHEN ${prefix}.source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(${prefix}.cost, 0) END`;
 /** Rows inserted after the snapshot (AUTOINCREMENT ids only grow), added inside the lock. */
-const DELTA_UPSERT_SQL = `INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost)
+const deltaAdd = neumaierStep("billable_cost", "billable_err", "excluded.billable_cost");
+const DELTA_UPSERT_SQL = `INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost, billable_err)
 SELECT agent_id,
        COUNT(*),
-       COALESCE(SUM(CASE WHEN source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(cost, 0) END), 0)
+       COALESCE(SUM(CASE WHEN source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(cost, 0) END), 0),
+       0
 FROM cost_events
 WHERE agent_id IS NOT NULL AND id > ?
 GROUP BY agent_id
 ON CONFLICT(agent_id) DO UPDATE SET
   calls = calls + excluded.calls,
-  billable_cost = billable_cost + excluded.billable_cost`;
+  billable_err = ${deltaAdd.err},
+  billable_cost = ${deltaAdd.sum}`;
+const aiAdd = neumaierStep("billable_cost", "billable_err", "excluded.billable_cost");
+const auSub = neumaierStep("billable_cost", "billable_err", `-(${BILLABLE_COST_EXPR("OLD")})`);
+const auAdd = neumaierStep("billable_cost", "billable_err", "excluded.billable_cost");
+const adSub = neumaierStep("billable_cost", "billable_err", `-(${BILLABLE_COST_EXPR("OLD")})`);
 const ROLLUP_TRIGGERS_SQL = [
 	{
 		name: "cost_agent_rollup_ai_v1",
 		sql: `CREATE TRIGGER \`cost_agent_rollup_ai_v1\` AFTER INSERT ON \`cost_events\`
 WHEN NEW.agent_id IS NOT NULL BEGIN
-  INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost)
+  INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost, billable_err)
   VALUES (
     NEW.agent_id,
     1,
-    CASE WHEN NEW.source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(NEW.cost, 0) END
+    ${BILLABLE_COST_EXPR("NEW")},
+    0
   )
   ON CONFLICT(agent_id) DO UPDATE SET
     calls = calls + 1,
-    billable_cost = billable_cost + excluded.billable_cost;
+    billable_err = ${aiAdd.err},
+    billable_cost = ${aiAdd.sum};
 END`
 	},
 	{
@@ -45880,19 +45906,22 @@ AFTER UPDATE OF agent_id, source_file, cost
 ON \`cost_events\` BEGIN
   UPDATE cost_agent_rollup SET
     calls = calls - 1,
-    billable_cost = billable_cost - (CASE WHEN OLD.source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(OLD.cost, 0) END)
+    billable_err = ${auSub.err},
+    billable_cost = ${auSub.sum}
   WHERE OLD.agent_id IS NOT NULL AND agent_id = OLD.agent_id;
   DELETE FROM cost_agent_rollup
   WHERE OLD.agent_id IS NOT NULL AND agent_id = OLD.agent_id AND calls <= 0;
-  INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost)
+  INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost, billable_err)
   SELECT
     NEW.agent_id,
     1,
-    CASE WHEN NEW.source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(NEW.cost, 0) END
+    ${BILLABLE_COST_EXPR("NEW")},
+    0
   WHERE NEW.agent_id IS NOT NULL
   ON CONFLICT(agent_id) DO UPDATE SET
     calls = calls + 1,
-    billable_cost = billable_cost + excluded.billable_cost;
+    billable_err = ${auAdd.err},
+    billable_cost = ${auAdd.sum};
 END`
 	},
 	{
@@ -45901,7 +45930,8 @@ END`
 WHEN OLD.agent_id IS NOT NULL BEGIN
   UPDATE cost_agent_rollup SET
     calls = calls - 1,
-    billable_cost = billable_cost - (CASE WHEN OLD.source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(OLD.cost, 0) END)
+    billable_err = ${adSub.err},
+    billable_cost = ${adSub.sum}
   WHERE agent_id = OLD.agent_id;
   DELETE FROM cost_agent_rollup
   WHERE agent_id = OLD.agent_id AND calls <= 0;
@@ -45940,12 +45970,14 @@ function readCostAgentRollupSnapshot(db) {
 * Correct because no code updates `agent_id`, `source_file` or `cost` of an
 * existing `cost_events` row or deletes one (only `issue_id` is updated, by
 * `reclassifyUnknownCostEvents`); a change to that rule needs a `_v2` install.
+* Snapshot and delta rows carry `billable_err = 0`: both come from a single
+* `SUM()` aggregate, already exact.
 */
 function installCostAgentRollup(db, snapshot) {
 	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(`DROP TRIGGER IF EXISTS \`${trigger.name}\``);
 	db.exec(`DROP TABLE IF EXISTS \`${COST_AGENT_ROLLUP_TABLE}\``);
 	db.exec(CREATE_TABLE_SQL);
-	const insert = db.prepare("INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost) VALUES (?, ?, ?)");
+	const insert = db.prepare("INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost, billable_err) VALUES (?, ?, ?, 0)");
 	for (const row of snapshot.rows) insert.run(row.agent_id, row.calls, row.billable_cost);
 	db.prepare(DELTA_UPSERT_SQL).run(snapshot.watermarkId);
 	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(trigger.sql);
