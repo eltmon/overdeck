@@ -207,6 +207,9 @@ export async function fetchConversations(): Promise<Conversation[]> {
   return res.json();
 }
 
+/** PAN-6485: coalesce bursts of conversation.created events (e.g. gauntlet lane launches) into one refetch. */
+export const CONVERSATION_CREATED_INVALIDATE_DEBOUNCE_MS = 750;
+
 export async function updateConversationTitle(name: string, title: string): Promise<void> {
   const res = await fetch(`/api/conversations/${encodeURIComponent(name)}`, {
     method: 'PATCH',
@@ -506,14 +509,17 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     staleTime: 60000,
   });
 
-  // Refresh the list the instant a conversation is created (server emits a
-  // `conversation.created` domain event that bumps this revision), instead of
-  // waiting up to 10s for the next poll tick.
+  // Refresh the list shortly after a conversation is created (the server's
+  // `conversation.created` event bumps this revision). PAN-6485: debounced
+  // 750 ms so a burst of lane launches costs one refetch; creators in this tab
+  // also invalidate directly after their own POST.
   const conversationsListRevision = useDashboardStore((s) => s.conversationsListRevision);
   useEffect(() => {
-    if (conversationsListRevision > 0) {
+    if (conversationsListRevision <= 0) return;
+    const timer = setTimeout(() => {
       void queryClient.invalidateQueries({ queryKey: ['conversations'] });
-    }
+    }, CONVERSATION_CREATED_INVALIDATE_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
   }, [conversationsListRevision, queryClient]);
 
   const handleSortChange = useCallback((e: React.ChangeEvent<HTMLSelectElement>) => {
