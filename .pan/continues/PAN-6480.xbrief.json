@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6480",
   "created": "2026-12-13T01:24:11.684Z",
-  "updated": "2026-12-13T02:29:09.480Z",
+  "updated": "2026-12-13T02:37:05.274Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,9 +166,18 @@
       "doneAt": "2026-12-13T02:29:03.663Z"
     },
     "agents-row-lazy-health": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6480",
-      "claimedAt": "2026-12-13T02:29:09.479Z"
+      "claimedAt": "2026-12-13T02:29:09.479Z",
+      "doneAt": "2026-12-13T02:37:05.273Z"
+    },
+    "agents-row-lazy-health.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T02:37:05.273Z"
+    },
+    "agents-row-lazy-health.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T02:37:05.273Z"
     }
   }
 }
