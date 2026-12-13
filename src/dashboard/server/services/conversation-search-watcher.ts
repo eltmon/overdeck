@@ -17,7 +17,7 @@ import {
   type ConversationIndexProgress,
   type ConversationIndexResult,
 } from '../../../lib/conversation-search/indexer.js';
-import { runDashboardDbJob } from './dashboard-db-task.js';
+import { runDashboardDbJob, waitForDashboardDbLaneIdle } from './dashboard-db-task.js';
 import { ConversationDirectoryWatcher, isInterruptedPollError } from './conversation-directory-watcher.js';
 import { claudeProjectsRoot } from '../../../lib/runtimes/storage/claude-code.js';
 import { conversationSearchActivity, type ConversationSearchActivityTracker } from './conversation-search-activity.js';
@@ -534,11 +534,18 @@ export function startConversationSearchWatcher(options: ConversationSearchWatche
   return activeWatcher;
 }
 
-export async function stopConversationSearchWatcher(): Promise<void> {
+/**
+ * Stop the watcher. `drainIndexLane` also waits for any conversation-index job
+ * the DB worker already accepted, so a caller that resets cursors next (the full
+ * reindex route) cannot be overwritten by a late write (PAN-6461). Shutdown and
+ * settings restarts do not drain.
+ */
+export async function stopConversationSearchWatcher(options: { drainIndexLane?: boolean } = {}): Promise<void> {
   const watcher = activeWatcher;
   activeWatcher = null;
   await stopConversationSearchUpgrade();
   if (watcher) await watcher.stop();
+  if (options.drainIndexLane) await waitForDashboardDbLaneIdle('conversation-index');
 }
 
 export async function syncConversationSearchWatcher(options: ConversationSearchWatcherOptions = {}): Promise<ConversationSearchWatcher | null> {

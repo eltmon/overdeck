@@ -6,10 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // PAN-6437: the watcher's default index, prune and remove are DB worker jobs on
 // the conversation-index lane. These tests mock the job surface and count any
 // main-thread embeddings.db open.
-const mocks = vi.hoisted(() => ({ runDashboardDbJob: vi.fn(), openEmbeddingsDb: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  runDashboardDbJob: vi.fn(),
+  openEmbeddingsDb: vi.fn(),
+  waitForDashboardDbLaneIdle: vi.fn(async (_lane: string) => undefined),
+}));
 vi.mock('../dashboard-db-task.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../dashboard-db-task.js')>()),
   runDashboardDbJob: mocks.runDashboardDbJob,
+  waitForDashboardDbLaneIdle: mocks.waitForDashboardDbLaneIdle,
 }));
 vi.mock('../../../../lib/overdeck/conversations-search.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/overdeck/conversations-search.js')>()),
@@ -17,7 +22,7 @@ vi.mock('../../../../lib/overdeck/conversations-search.js', async (importOrigina
 }));
 
 import type { NormalizedConversationSearchConfig } from '../../../../lib/config-yaml.js';
-import { ConversationSearchWatcher } from '../conversation-search-watcher.js';
+import { ConversationSearchWatcher, stopConversationSearchWatcher } from '../conversation-search-watcher.js';
 
 class FakeWatcher {
   handlers = new Map<string, Array<(arg: string) => void>>();
@@ -80,6 +85,8 @@ describe('conversation search watcher: worker dispatch (PAN-6437)', () => {
     vi.useFakeTimers();
     mocks.runDashboardDbJob.mockReset();
     mocks.openEmbeddingsDb.mockReset();
+    mocks.waitForDashboardDbLaneIdle.mockReset();
+    mocks.waitForDashboardDbLaneIdle.mockImplementation(async () => undefined);
     answerJobs();
   });
 
@@ -170,5 +177,23 @@ describe('conversation search watcher: worker dispatch (PAN-6437)', () => {
     answerJobs();
     for (const release of releases.slice(1)) release();
     await vi.waitFor(() => expect(jobs('removeConversationSearchFile')).toHaveLength(40));
+  });
+  it('stopConversationSearchWatcher({ drainIndexLane: true }) waits for the conversation-index lane; a plain stop does not (PAN-6461)', async () => {
+    let release!: () => void;
+    mocks.waitForDashboardDbLaneIdle.mockImplementationOnce(() => new Promise<undefined>((resolve) => { release = () => resolve(undefined); }));
+
+    let stopped = false;
+    const drained = stopConversationSearchWatcher({ drainIndexLane: true }).then(() => { stopped = true; });
+    await vi.waitFor(() => expect(mocks.waitForDashboardDbLaneIdle).toHaveBeenCalledWith('conversation-index'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stopped).toBe(false);
+
+    release();
+    await drained;
+    expect(stopped).toBe(true);
+
+    mocks.waitForDashboardDbLaneIdle.mockClear();
+    await stopConversationSearchWatcher();
+    expect(mocks.waitForDashboardDbLaneIdle).not.toHaveBeenCalled();
   });
 });
