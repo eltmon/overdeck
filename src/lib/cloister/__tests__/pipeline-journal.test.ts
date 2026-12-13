@@ -138,6 +138,39 @@ describe('tryReadPipelineJournal (PAN-5648 journal-read-null.ac1)', () => {
     expect(tryReadPipelineJournal(workspace)).toEqual([]);
     expect(readPipelineJournal(workspace)).toEqual([]);
   });
+
+  it('returns null (fail-closed) on non-ENOENT stat errors while readPipelineJournal falls back to [] (PAN-6482)', () => {
+    // A real ENOTDIR: .overdeck is a file, so stat of .overdeck/pipeline.jsonl fails with ENOTDIR.
+    const blocked = mkdtempSync(join(tmpdir(), 'pan-6482-journal-'));
+    try {
+      writeFileSync(join(blocked, '.overdeck'), 'not a directory');
+      expect(tryReadPipelineJournal(blocked)).toBeNull();
+      expect(readPipelineJournal(blocked)).toEqual([]);
+    } finally {
+      rmSync(blocked, { recursive: true, force: true });
+    }
+
+    // EACCES and EIO, injected; each also evicts the cached copy of the journal.
+    appendPipelineEntry(workspace, { type: 'review.dispatched', issueId: 'PAN-1' });
+    for (const code of ['EACCES', 'EIO']) {
+      expect(tryReadPipelineJournal(workspace)).toHaveLength(1);
+      const statSpy = vi.spyOn(fs, 'statSync').mockImplementationOnce(() => {
+        throw Object.assign(new Error(code), { code });
+      });
+      try {
+        expect(tryReadPipelineJournal(workspace)).toBeNull();
+      } finally {
+        statSpy.mockRestore();
+      }
+      const readSpy = vi.spyOn(fs, 'readFileSync');
+      try {
+        expect(tryReadPipelineJournal(workspace)).toHaveLength(1);
+        expect(readSpy.mock.calls.some((call) => call[0] === pipelineJournalPath(workspace))).toBe(true);
+      } finally {
+        readSpy.mockRestore();
+      }
+    }
+  });
 });
 
 describe('lastPipelineEntry', () => {
