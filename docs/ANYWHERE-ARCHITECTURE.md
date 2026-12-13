@@ -1593,6 +1593,9 @@ every 5 s as the operator while the link is online (at most 20 reports per poll)
 off 1 s doubling to 300 s (±20 %) while unreachable, never giving up. 404 `unknown-lane`
 marks the mirror `gone`. It never stops a remote lane when its parent ends, as local lanes
 do not stop. `POST /api/lanes` starts following a new launch at once (`followRemoteLane`).
+The follower drops the lane view cache (`invalidateLaneViews`) when it mirrors a new report
+and when the lane goes `gone`; a poll with no new report leaves the cache alone, so a remote
+lane's activity change shows on a later refresh, as a local one does.
 
 ### Views, CLI, stop and reap (D-4638-6/13/15)
 
