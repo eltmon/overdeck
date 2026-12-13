@@ -1,0 +1,783 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-13T01:11:29Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6481: GET /api/lanes times out (>30s) and causes 49% of all git spawns (30,027 in 107m) via self-expiring 3s memo and 4x git calls over FUSE",
+    "updated": "2026-12-13T01:30:24.287Z"
+  },
+  "plan": {
+    "id": "pan-6481",
+    "title": "GET /api/lanes times out (>30s) and causes 49% of all git spawns (30,027 in 107m) via self-expiring 3s memo and 4x git calls over FUSE",
+    "status": "proposed",
+    "uid": "40ae3721-1748-4ef6-8473-52b4a7c5ea1f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-13T01:11:29Z",
+    "updated": "2026-12-13T01:30:24.287Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6481",
+        "label": "PAN-6481",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6481/.pan/drafts/pan-6481.md",
+        "label": "PRD draft (.pan/drafts/pan-6481.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "performance",
+      "lanes",
+      "dashboard-server",
+      "git",
+      "fuse",
+      "cache"
+    ],
+    "metadata": {
+      "sizeJustification": "18 distinct files across lib/lanes, lib/overdeck, lib/agents/worker, dashboard server routes/services and docs; one performance bug whose memo, git reader and invalidation sites must land together for GET /api/lanes to stop timing out.",
+      "canonicalFilename": "2026-12-13-PAN-6481-get-api-lanes-times-out-30s-and-causes-49-of-all-git-spawns-30-027-in-107m-via-self-expiring-3s-memo-and-4x-git-calls-over-fuse.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "With ~100 gauntlet lanes on single-threaded FUSE bindfs, GET /api/lanes times out after 30 s. src/lib/lanes/views.ts stamps its 3 s memo at build start, so any build slower than 3 s is expired when it resolves and the next request starts an overlapping build. Each build runs 4 sequential git spawns per unarchived git-backed lane (readLaneGitFacts), blocks on a full conversation-list rebuild, runs one group query per (run, key), and re-reads every report file of every lane including 594 archived ones. invalidateLaneViews() clears the memo, orphaning a running build so the next caller starts another in parallel. Measured: 30,027 git spawns in 107 minutes, 49% of all git spawns on the host.",
+      "Proposal": "Follow PRD revision 2 (.pan/drafts/pan-6481.md). (1) A generation-guarded, completion-stamped, single-flight memo: fresh 20 s, SWR up to 120 s, and invalidation that queues exactly one rebuild behind a running build. (2) A new src/lib/lanes/git-facts.ts: one `git --no-optional-locks status --porcelain=v2 --branch -z` per read, parsed by the existing parsePorcelainV2BranchStatus extended with `ahead`, plus a module-level spawn-free fingerprint cache keyed by cwd (a real read reused up to 60 s, or 5 min when read and requested while the lane is settled) and one in-flight read per cwd across builds and filter keys; every git fact comes from a real read. (3) buildLaneViews reads git once per cwd at the highest need, passes allowStale to getEnrichedConversationList, skips laneGroupsOf without parent/role filters, and caches each lane's newest report, validated by the mtime of its reports directory. (4) latestWorkerReport reads from the newest sequence down. (5) Missing invalidation sites: a background watcher on the self lane-report job (invalidates on exit code 0), owner-side launch, remote follower (new report, gone). (6) Docs and changelog.",
+      "NonGoals": "- Changing FUSE bindfs mounts or lane worktree creation (src/lib/lanes/worktree.ts)\n- Changing pan lane reap's git safety checks (src/lib/lanes/reap.ts) or builder done-report checks (src/lib/lanes/report.ts)\n- Changing the LaneView or LaneGitFacts response shapes\n- Adding query parameters (such as includeArchived) to GET /api/lanes\n- Invalidating the memo from out-of-process writers (pan lane report in a lane shell, pan unarchive-conversation)\n- Changing getEnrichedConversationList, readRepoState caching or the conversation-changes pump\n- Returning git facts that did not come from a real git status read (no report-based or fingerprint-only shortcut)\n- Reusing a cached git read without a time limit\n- Clearing the git-facts or report caches on invalidateLaneViews()\n- Editing changelog.mdx directly\n- Invalidating the lane view memo on remote or local activity changes"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fresh TTL 20 s and stale maximum 120 s for the lane view memo.",
+        "rationale": "Issue requires >= 15 s. waitForLaneSet reads reports from disk and waitForLane compares idle age to a 10-minute grace, so a result at most 20 s plus one build old changes no wait outcome; SWR starts the refresh on the first stale answer."
+      },
+      {
+        "summary": "invalidateLaneViews() increments a generation and keeps the memo map; callers arriving during an older-generation build share one queued rebuild.",
+        "rationale": "PRD revision 1 cleared the map, so every lane report during a running build would start another parallel build, re-creating the storm. Queuing bounds N invalidations during one build to 2 builds."
+      },
+      {
+        "summary": "Every lane git fact comes from a real git status read; a cached read is reused for at most 60 s, or 5 min when both read and requested while the lane is settled.",
+        "rationale": "The plan critic reproduced a nested tracked-file edit that changes neither the index nor the checkout-root mtime, so neither the fingerprint nor a builder done report can vouch for the tree indefinitely; time limits bound the staleness of such edits."
+      },
+      {
+        "summary": "Drop the includeArchived filter from the plan.",
+        "rationale": "No caller would pass it; the archived-report cache and the existing archived git skip already remove archived lanes' cost."
+      },
+      {
+        "summary": "The remote lane follower invalidates on a new mirrored report and on gone; never on an activity change or an unchanged poll.",
+        "rationale": "Local activity changes do not invalidate either, and each invalidation makes every filter key rebuild; remote activity shows within the 20 s fresh window like local activity."
+      },
+      {
+        "summary": "Extend parsePorcelainV2BranchStatus with ahead instead of adding a second porcelain parser.",
+        "rationale": "CLAUDE.md: one variant per operation in src/lib. Its only caller (readState) ignores the extra field."
+      },
+      {
+        "summary": "No separate hook-bundle plan item; node scripts/check-hook-bundles.mjs is a whole-branch check.",
+        "rationale": "No sync-sources/hooks source imports the touched modules, so a hook-bundle item would have no diff and no Item: commit for pan task done."
+      },
+      {
+        "summary": "Out-of-process writers (pan lane report in a lane shell, pan unarchive-conversation, conversation end outside lanes routes) accept staleness of at most the fresh TTL plus one build.",
+        "rationale": "They run in other processes and cannot reach the dashboard's in-process memo; every dashboard-side lane mutation invalidates."
+      },
+      {
+        "summary": "Git spawns are bounded by a module-level cache with a 60 s reuse window and one in-flight read per cwd, shared across filter keys.",
+        "rationale": "Builds are per filter key (?run=, {run,key,role}, {parentName}); without a cross-build bound the same live lane is read once per key. 60 s gives ~100 spawns/min at 100 live lanes, below the measured ~280 git spawns/min."
+      },
+      {
+        "summary": "Report cache for every lane, validated by the reports directory's mtime, instead of an archived-only cache keyed by archivedAt.",
+        "rationale": "reportLane can append reports to an archived lane; writeWorkerReport creates a file (temp + rename) so a new report always changes the directory mtime, and an unchanged lane costs one stat."
+      },
+      {
+        "summary": "Self lane-report invalidation runs in a background watcher that loops on jobs.wait until done and invalidates only on exitCode 0.",
+        "rationale": "The request's own wait stops after 50 s or on abort, and SelfJobs marks failed runs done too."
+      }
+    ],
+    "items": [
+      {
+        "id": "porcelain-ahead",
+        "title": "parsePorcelainV2BranchStatus returns ahead from # branch.ab",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:11:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6481",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-change-repo-state.ts",
+            "tests/unit/lib/overdeck/conversation-change-repo-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-change-repo-state.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-change-repo-state.test.ts passes including the new ahead cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 1. In src/lib/overdeck/conversation-change-repo-state.ts add exported interface PorcelainV2BranchStatus extends RepoState { ahead: number | null } and make parsePorcelainV2BranchStatus (anchor `export function parsePorcelainV2BranchStatus(raw: string): RepoState {`) return it, parsing `# branch.ab +<n> -<m>` into ahead = n (null when the record is absent). readState keeps returning RepoState. Add tests to tests/unit/lib/overdeck/conversation-change-repo-state.test.ts."
+        },
+        "items": [
+          {
+            "id": "porcelain-ahead.ac1",
+            "title": "Given raw output with `# branch.ab +3 -1`, when parsePorcelainV2BranchStatus runs, then it returns ahead: 3 alongside the existing head and branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "porcelain-ahead.ac2",
+            "title": "Given raw output with no `# branch.ab` record, when parsePorcelainV2BranchStatus runs, then it returns ahead: null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "porcelain-ahead.ac3",
+            "title": "Given the existing head, branch and status fixtures in conversation-change-repo-state.test.ts, then the parser returns the same head, branch and status values as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lane-git-facts-module",
+        "title": "New src/lib/lanes/git-facts.ts: single-spawn reader plus fingerprint cache",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:11:29Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6481",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "views-git-wiring"
+          ],
+          "files_scope": [
+            "src/lib/lanes/git-facts.ts",
+            "src/lib/lanes/__tests__/git-facts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lanes/__tests__/git-facts.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "git-facts.test.ts passes all 8 cases from PRD work item 2",
+            "lint:changed exits 0 (including the circular-import check)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2: create src/lib/lanes/git-facts.ts exactly as the PRD snippet (readLaneGitFacts with `git --no-optional-locks status --porcelain=v2 --branch -z` and no --untracked-files=all; laneGitFingerprint via readGitDirs/readHeadFs/stat; LaneGitNeed 'live'|'settled'; GIT_FACTS_REUSE_MS = 60_000 and SETTLED_GIT_FACTS_REUSE_MS = 300_000; readLaneGitFactsCached with reusable() (fingerprint equal, head not null, age under the window), one module-level in-flight read per cwd, 512-entry cap; no done-report or other zero-spawn path; __resetLaneGitFactsCacheForTests). Do NOT edit views.ts in this item. Write src/lib/lanes/__tests__/git-facts.test.ts against real temporary git repos with the 8 cases listed in the PRD."
+        },
+        "items": [
+          {
+            "id": "lane-git-facts-module.ac1",
+            "title": "Given a clean temp repo, readLaneGitFacts returns { branch, head (40 hex), ahead: null, dirty: false }; after an untracked file is written it returns dirty: true; for a non-repo or a repo with no commits it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lane-git-facts-module.ac2",
+            "title": "readLaneGitFacts spawns git with the argv ['--no-optional-locks','status','--porcelain=v2','--branch','-z'] and the test shows .git/index mtime unchanged after a tracked file's mtime changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lane-git-facts-module.ac3",
+            "title": "Given an unchanged fingerprint, readLaneGitFactsCached returns the cached facts with 0 more runGit calls for a live read at +59_999 ms and for a settled read of a settled entry at +299_999 ms; two concurrent reads of one cwd call runGit once; a missing cwd returns null with 0 calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lane-git-facts-module.ac4",
+            "title": "When a reuse window ends or the fingerprint changes, readLaneGitFactsCached spawns git once more: a live read at +60_000 ms, a settled read at +300_000 ms, a settled read at +60_000 ms whose only entry was read under live, any read after a commit changes HEAD, and a cold read with an empty cache",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lane-git-facts-module.ac5",
+            "title": "Given a clean settled read and then a rewrite of tracked file sub/file.txt that leaves the root and index mtimes unchanged, the settled read at +300_000 ms calls runGit and returns dirty: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "views-memo",
+        "title": "listLaneViews: completion-stamped single-flight SWR memo with queued rebuild on invalidation",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:11:29Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6481",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "views-build-reads",
+            "views-git-wiring"
+          ],
+          "files_scope": [
+            "src/lib/lanes/views.ts",
+            "src/lib/lanes/__tests__/views.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lanes/__tests__/views.test.ts src/lib/lanes/__tests__/views-pairing.test.ts src/lib/lanes/__tests__/views-remote.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "views.test.ts passes the 8 new memo tests from PRD work item 3; views-pairing and views-remote pass unchanged",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 3. In src/lib/lanes/views.ts replace MEMO_TTL_MS with exported LANE_VIEWS_FRESH_MS = 20_000 and LANE_VIEWS_STALE_MAX_MS = 120_000 plus MEMO_MAX_KEYS = 128; replace the memo section (anchor `const memo = new Map<string, { at: number; promise: Promise<LaneView[]> }>();` to the end of listLaneViews) with the PRD's LaneViewsMemo / generation / memoEntry (LRU, never evicts an entry with running or queued) / __resetLaneViewsForTests / runBuild / currentBuild / listLaneViews code; invalidateLaneViews() only increments the generation. Update the module header sentence `then memoized per filter for 3 s.` as the PRD states. Rewrite the `memoizes per filter for 3 s of the injected clock` test and add the 8 tests listed in the PRD using a mutable clock and an enrichedList gated on a deferred promise; beforeEach also calls __resetLaneViewsForTests()."
+        },
+        "items": [
+          {
+            "id": "views-memo.ac1",
+            "title": "Given a build that takes 25,000 ms of injected clock time, when listLaneViews is called at settledAt + 19_999, then it returns the same array and enrichedList was called once (completion stamping); three concurrent calls on a cold filter call enrichedList once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "views-memo.ac2",
+            "title": "Given a settled result, at settledAt + 20_000 listLaneViews returns the previous array immediately and starts exactly one background build; at settledAt + 120_000 it waits for and returns a new array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "views-memo.ac3",
+            "title": "Given a blocked build, when invalidateLaneViews() and listLaneViews are each called 5 times, then after release enrichedList was called exactly 2 times and every post-invalidation caller received the second build's array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "views-memo.ac4",
+            "title": "Given a settled result in the SWR window and an enrichedList that rejects, the call resolves to the previous array and the next call starts a new build; on a cold key a rejecting build rejects its caller and the next call starts a new build",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "views-memo.ac5",
+            "title": "Given 128 other filter keys created after it, a key that was hit again is still returned from the memo with no new build, and a key with a blocked build is not evicted (its callers share one build)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "views-build-reads",
+        "title": "buildLaneViews: allowStale liveness, skip redundant laneGroupsOf, mtime-validated report cache",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:11:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6481",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lanes/views.ts",
+            "src/lib/lanes/__tests__/views.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lanes/__tests__/views.test.ts src/lib/lanes/__tests__/views-pairing.test.ts src/lib/lanes/__tests__/views-remote.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "views.test.ts passes the allowStale and archived-report-cache tests; views-pairing and views-remote pass unchanged",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 4. In buildLaneViews (src/lib/lanes/views.ts): pass { allowStale: true } as the third argument of getEnrichedConversationList(500, 0); set `const context = filter.parentName !== undefined || filter.role !== undefined ? await laneGroupsOf(rows) : rows;`; add the module-level reportCache and cachedLatestReport (validated by stat(reportsDir('conv-<name>')).mtimeMs, max 4,096, oldest dropped) used for every row when deps.latestReport is not injected; add reportCache.clear() to __resetLaneViewsForTests(). Add the tests from the PRD to views.test.ts."
+        },
+        "items": [
+          {
+            "id": "views-build-reads.ac1",
+            "title": "Given deps.enrichedList is not injected, when listLaneViews builds, then the mocked getEnrichedConversationList is called with (500, 0, { allowStale: true })",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "views-build-reads.ac2",
+            "title": "Given an archived lane with one report, when a second report is written with writeWorkerReport, invalidateLaneViews() runs and the views rebuild, then the archived lane's view shows report.seq 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "views-build-reads.ac3",
+            "title": "Given a lane whose 0001.json is overwritten in place (reports directory mtime unchanged, asserted) with status blocked, when the views rebuild after invalidateLaneViews(), then the view still shows report.status done from the cache",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "views-build-reads.ac4",
+            "title": "buildLaneViews calls laneGroupsOf only when filter.parentName or filter.role is defined, and the existing pairing, superseded and iteration tests in views.test.ts and views-pairing.test.ts still return the same views",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "views-git-wiring",
+        "title": "buildLaneViews reads git once per cwd through readLaneGitFactsCached and drops the 4-spawn reader",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:11:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6481",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lanes/views.ts",
+            "src/lib/lanes/__tests__/views-git.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lanes/__tests__/views-git.test.ts src/lib/lanes/__tests__/views.test.ts src/lib/lanes/__tests__/views-remote.test.ts src/lib/lanes/__tests__/views-pairing.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck",
+            "node scripts/check-hook-bundles.mjs"
+          ],
+          "expected_outputs": [
+            "views-git.test.ts passes; views, views-remote and views-pairing pass unchanged",
+            "grep -c rev-parse src/lib/lanes/views.ts prints 0",
+            "typecheck completes without errors",
+            "check-hook-bundles.mjs exits 0 (no hook bundle imports the touched modules)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-3",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 5. In src/lib/lanes/views.ts delete the execFile/promisify imports, execFileAsync, GIT_TIMEOUT_MS, git() and readLaneGitFacts (lines ~107-124); set GIT_CONCURRENCY = 6; import readLaneGitFactsCached and LaneGitNeed from ./git-facts.js; add LIVE_ACTIVITIES and gitNeedOf (live for working/needs-you/starting or unreported idle, else settled); before the final rows.map compute gitByCwd (one read per cwd, live wins on disagreement, withConcurrencyLimit GIT_CONCURRENCY) when deps.gitFacts is not injected; in the row mapper use deps.gitFacts(row.cwd) when injected, else gitByCwd.get(row.cwd); compute activityOf(row) once per row. Create src/lib/lanes/__tests__/views-git.test.ts with the vi.mock of ../git-facts.js shown in the PRD."
+        },
+        "items": [
+          {
+            "id": "views-git-wiring.ac1",
+            "title": "Given two unarchived builder rows with the same cwd, when listLaneViews builds without deps.gitFacts, then readLaneGitFactsCached is called once for that cwd and both views carry its facts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "views-git-wiring.ac2",
+            "title": "Given a working row and an ended row sharing a cwd, then readLaneGitFactsCached is called once with need 'live'; an idle lane with no report is read with need 'live'; an idle lane with a report and an ended lane are read with need 'settled'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "views-git-wiring.ac3",
+            "title": "Given an archived git-backed lane or a remote lane, then readLaneGitFactsCached is not called for it and its git field is null or the mirror's git respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "views-git-wiring.ac4",
+            "title": "src/lib/lanes/views.ts contains no `rev-parse` and no `execFile`, and views-remote.test.ts still observes deps.gitFacts called exactly once with the builder cwd",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "report-latest-reverse",
+        "title": "latestWorkerReport reads from the newest sequence down",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T01:11:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6481",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/worker/report.ts",
+            "src/lib/agents/worker/__tests__/report.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/worker/__tests__/report.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "report.test.ts passes including the empty-highest and malformed-highest cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 6. Replace the body of latestWorkerReport in src/lib/agents/worker/report.ts (anchor `export async function latestWorkerReport(id: string): Promise<WorkerReport | null> {`) with the reverse loop over reportSeqs(id) shown in the PRD, using the existing reportFileName, reportsDir and parseReport helpers. Add the three tests to src/lib/agents/worker/__tests__/report.test.ts."
+        },
+        "items": [
+          {
+            "id": "report-latest-reverse.ac1",
+            "title": "Given three written reports, latestWorkerReport returns the report with seq 3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-latest-reverse.ac2",
+            "title": "Given reports 1-2 and an empty 0003.json (a claimed sequence), latestWorkerReport returns seq 2; given a malformed highest file it returns the previous valid report",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-latest-reverse.ac3",
+            "title": "Given a worker with no reports, latestWorkerReport returns null (existing test still passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "invalidate-self-report",
+        "title": "Self lane-report job invalidates lane views when it succeeds",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T01:11:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6481",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/self-lanes.ts",
+            "src/dashboard/server/__tests__/self-lanes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/self-lanes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "self-lanes.test.ts passes including the three invalidation cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 7. In src/dashboard/server/routes/self-lanes.ts add `invalidateViews?: () => void;` to SelfLaneReportDeps, import invalidateLaneViews on line 36, add the module-level invalidateWhenReported(jobs, jobId, caller, invalidate) helper from the PRD (loops on jobs.wait(jobId, caller, WAIT_CHUNK_MS) with no abort signal until status done; invalidates only when exitCode === 0), and call it right after the `if (!started.ok)` 429 return and before the request's own jobs.wait. The request's response is unchanged. Add the 3 tests to src/dashboard/server/__tests__/self-lanes.test.ts."
+        },
+        "items": [
+          {
+            "id": "invalidate-self-report.ac1",
+            "title": "Given a fake jobs whose wait answers running, running, then done with exitCode 0, when handleSelfLaneReport runs, then the response reports the job as running and the injected invalidateViews is later called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "invalidate-self-report.ac2",
+            "title": "Given a fake jobs whose wait answers done with exitCode 1, then invalidateViews is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "invalidate-self-report.ac3",
+            "title": "Given a fake jobs whose wait answers done with exitCode 0 at once, then the response status is 200 and invalidateViews is called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "invalidate-owner-launch",
+        "title": "Owner-side lane launch door invalidates lane views",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T01:11:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6481",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/machines-work-lanes.ts",
+            "src/dashboard/server/__tests__/machines-work-lanes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/machines-work-lanes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "machines-work-lanes.test.ts passes including the launch invalidation cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 8. In src/dashboard/server/routes/machines-work-lanes.ts add `invalidateViews?: () => void;` to LaneDoorDeps; in handleWorkLaneLaunch call `(deps.invalidateViews ?? invalidateLaneViews)()` after `const result = await deps.launch(...)` succeeds and before the 201 response; change handleWorkLaneReap's `invalidateLaneViews()` (line ~246) to the same form. Add tests to src/dashboard/server/__tests__/machines-work-lanes.test.ts."
+        },
+        "items": [
+          {
+            "id": "invalidate-owner-launch.ac1",
+            "title": "Given a machine credential and a launch dep that resolves, when handleWorkLaneLaunch runs, then it responds 201 and the injected invalidateViews is called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "invalidate-owner-launch.ac2",
+            "title": "Given a launch dep that throws, when handleWorkLaneLaunch runs, then it returns the error response and invalidateViews is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "invalidate-remote-follower",
+        "title": "Remote lane follower invalidates lane views on a new report or gone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T01:11:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6481",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/remote-lane-follower.ts",
+            "src/dashboard/server/__tests__/remote-lane-follower.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/remote-lane-follower.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "remote-lane-follower.test.ts passes the 3 invalidation cases",
+            "lint:changed exits 0 (no new import cycle)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 9. In src/dashboard/server/services/remote-lane-follower.ts add `invalidateViews?: () => void;` to RemoteLaneFollowerDeps; set `invalidateViews: invalidateLaneViews` in defaultRemoteLaneFollowerDeps (import from '../../../lib/lanes/views.js'); in poll() call `this.deps.invalidateViews?.()` after the gone writeMirror, and after the final writeMirror only when `lastSeq > mirror.lastSeq`. Do not invalidate on an activity change. Add 3 tests to src/dashboard/server/__tests__/remote-lane-follower.test.ts."
+        },
+        "items": [
+          {
+            "id": "invalidate-remote-follower.ac1",
+            "title": "Given a poll whose status carries a report with seq above mirror.lastSeq, then invalidateViews is called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "invalidate-remote-follower.ac2",
+            "title": "Given a poll with no new report, whether the activity is unchanged or changes from working to idle, then invalidateViews is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "invalidate-remote-follower.ac3",
+            "title": "Given the owner answers 404 with code unknown-lane, then the mirror is written as gone and invalidateViews is called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the lane view cache and git read policy; add changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T01:11:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6481",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "reference/lanes.mdx",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "changelog.d/pan-6481.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'fresh for 20 seconds' reference/lanes.mdx",
+            "grep -c invalidateLaneViews docs/ANYWHERE-ARCHITECTURE.md",
+            "grep -c 'at most one `git status` a minute' reference/lanes.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep on reference/lanes.mdx prints 1",
+            "grep on docs/ANYWHERE-ARCHITECTURE.md prints at least 1",
+            "grep for the git status sentence on reference/lanes.mdx prints 1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 10. Add the quoted paragraph to reference/lanes.mdx after the paragraph that lists `GET /api/lanes?run=&parent=&key=&role=`; add the follower sentence to docs/ANYWHERE-ARCHITECTURE.md after `POST /api/lanes` starts following a new launch at once (`followRemoteLane`).; create changelog.d/pan-6481.md with the exact text in the PRD. The views.ts module header is updated by views-memo, not here."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "reference/lanes.mdx contains a paragraph stating that GET /api/lanes results stay fresh for 20 seconds after the build finishes, that dashboard-side launches, stops, reaps and reports make the next request wait for a new build, that results up to 2 minutes old are answered while one rebuild runs, and that a working lane runs at most one git status a minute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "docs/ANYWHERE-ARCHITECTURE.md's follower section contains a sentence naming invalidateLaneViews with its two triggers (a new mirrored report, gone) and stating that a poll with no new report leaves the cache alone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-6481.md exists with exactly one `#### Fixed` heading and one bullet ending with ([#6481](https://github.com/eltmon/overdeck/issues/6481)), and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "porcelain-ahead",
+        "to": "lane-git-facts-module",
+        "type": "blocks"
+      },
+      {
+        "from": "views-memo",
+        "to": "views-build-reads",
+        "type": "blocks"
+      },
+      {
+        "from": "views-build-reads",
+        "to": "views-git-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "lane-git-facts-module",
+        "to": "views-git-wiring",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
