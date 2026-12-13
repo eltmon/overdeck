@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6481",
   "created": "2026-12-13T01:30:57.068Z",
-  "updated": "2026-12-13T01:49:03.005Z",
+  "updated": "2026-12-13T01:49:07.977Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,6 +98,11 @@
     "views-build-reads.ac4": {
       "status": "completed",
       "doneAt": "2026-12-13T01:49:03.005Z"
+    },
+    "views-git-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6481",
+      "claimedAt": "2026-12-13T01:49:07.977Z"
     }
   }
 }
