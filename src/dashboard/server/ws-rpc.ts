@@ -881,7 +881,13 @@ const PanRpcLayer = PanRpcGroup.toLayer(
                 durationMs: result.durationMs,
               },
             } as ScanCompleteEvent));
-            return result;
+            return {
+              inserted: result.inserted,
+              updated: result.updated,
+              skipped: result.skipped,
+              errors: result.errors,
+              durationMs: result.durationMs,
+            };
           })),
         ),
 

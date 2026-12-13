@@ -43,9 +43,9 @@ export type ScanMode = 'targeted' | 'watched' | 'system';
 export interface ScanOptions {
   mode: ScanMode;
   /** For 'targeted' mode: absolute paths to scan under */
-  dirs?: string[];
+  dirs?: readonly string[];
   /** Directories configured in watchDirs (for 'watched' mode) */
-  watchDirs?: string[];
+  watchDirs?: readonly string[];
   /** If true, do not write to DB */
   dryRun?: boolean;
   /** Override parallelism from system-probe */
@@ -429,7 +429,7 @@ function projectDirMatchesAnyTarget(projectDir: string, targetEncodings: string[
   return targetEncodings.some((enc) => hash === enc || hash.startsWith(enc + '-'));
 }
 
-function workspaceUnderAnyDir(workspacePath: string | null, dirs: string[]): boolean {
+function workspaceUnderAnyDir(workspacePath: string | null, dirs: readonly string[]): boolean {
   if (!workspacePath) return false;
   const normalizedWorkspace = resolve(normalizeDir(workspacePath));
   return dirs.map((dir) => resolve(normalizeDir(dir))).some((dir) => {
