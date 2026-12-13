@@ -1,11 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-13T13:29:36Z · model: claude-opus-5-5 · open: 804_
+_Last sequenced: 2026-12-13T21:50:03Z · model: claude-opus-5-5 · open: 823_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
+| 1 | PAN-6505 | XL | medium | needs-refinement | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -365,6 +366,9 @@ _Last sequenced: 2026-12-13T13:29:36Z · model: claude-opus-5-5 · open: 804_
 | 283 | PAN-5079 | S | high | ok |  |  | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
 | 284 | PAN-5446 | S | medium | ok |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
 | 284 | PAN-6139 | XL | medium | ok | ✓ |  | Epic: hand work to Overdeck from Slack and Linear (Pogon gap); intake child PAN-6140 merged, PAN-6146 is next. |
+| 284 | PAN-6506 | L | medium | needs-refinement |  |  | Campaign root: tracker-neutral delegation events. PRD not linked yet; held for release checkpoint. |
+| 284 | PAN-6510 | L | medium | needs-refinement |  |  | Campaign root: one Work page for Board/Pipeline/Loop. PRD not linked yet; held for release checkpoint. |
+| 284 | PAN-6512 | M | medium | needs-refinement |  |  | Campaign root: xBRIEF ACs link to versioned scenarios. PRD not linked yet; held for release checkpoint. |
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
 | 285 | PAN-6146 | M | medium | ok |  |  | Linear agent: machine-side integration intake (sealed frames, token client) plus install and allowlist in Settings. Unblocked. |
 | 286 | PAN-6147 | M | medium | ok |  | PAN-6146 | Linear agent: delegating an issue to Overdeck runs it via pan start; a stop signal stops it. Owns the session map. |
@@ -374,12 +378,23 @@ _Last sequenced: 2026-12-13T13:29:36Z · model: claude-opus-5-5 · open: 804_
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
 | 288 | PAN-6149 | S | medium | ok |  | PAN-6147, PAN-6148 | Linear agent: Linear replies answer pending questions or steer; an @mention starts a project conversation. |
 | 290 | PAN-6150 | S | medium | ok |  | PAN-6146, PAN-6147, PAN-6148, PAN-6149 | Linear agent: register Overdeck's Linear app, set Worker secrets, run live end-to-end check on a test workspace. |
+| 291 | PAN-6507 | M | medium | needs-refinement |  | PAN-6146 | GitHub Issues delegation; after PAN-6146 intake. PRD not linked yet; held for release checkpoint. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 292 | PAN-6141 | L | medium | ok |  |  | Slack bot: @mention or DM Overdeck in Slack to start work; questions and approvals arrive as DMs with buttons. |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
+| 293 | PAN-6508 | M | medium | needs-refinement |  | PAN-6146 | Jira delegation with status/comment replies. PRD not linked yet; held for release checkpoint. |
+| 296 | PAN-6511 | M | medium | needs-refinement |  | PAN-6510 | Loop decision controls reused on Board. PRD not linked yet; held for release checkpoint. |
+| 296 | PAN-6513 | L | medium | needs-refinement |  | PAN-6512 | Independent acceptance checks with replay evidence. PRD not linked yet; held for release checkpoint. |
+| 297 | PAN-6516 | L | medium | needs-refinement |  | PAN-6512 | Versioned project workflows per work type. PRD not linked yet; held for release checkpoint. |
+| 298 | PAN-6514 | M | medium | needs-refinement |  | PAN-6513 | Opt-in merge gate on fresh acceptance evidence. PRD not linked yet; held for release checkpoint. |
+| 298 | PAN-6518 | L | medium | needs-refinement |  | PAN-6513 | Post-deploy health checks feed regression cases. PRD not linked yet; held for release checkpoint. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
+| 299 | PAN-6517 | M | medium | needs-refinement |  | PAN-6516 | Opt-in run/project/order-book budgets; warn default. PRD not linked yet; held for release checkpoint. |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
+| 300 | PAN-6515 | M | medium | needs-refinement |  | PAN-6511, PAN-6513 | Acceptance results and replay actions in Work. PRD not linked yet; held for release checkpoint. |
+| 300 | PAN-6522 | M | medium | needs-refinement |  | PAN-6506, PAN-6510 | Customer feedback grouped into issue proposals. PRD not linked yet; held for release checkpoint. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
+| 301 | PAN-6519 | M | medium | needs-refinement |  | PAN-6515, PAN-6517, PAN-6518 | Delivery time, effort, cost and regression report. PRD not linked yet; held for release checkpoint. |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 310 | PAN-6138 | L | low | ok |  |  | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
@@ -394,6 +409,7 @@ _Last sequenced: 2026-12-13T13:29:36Z · model: claude-opus-5-5 · open: 804_
 | 318 | PAN-4886 | S | medium | ok |  |  | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
 | 319 | PAN-1435 | XS | high | ok |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
 | 320 | PAN-6071 | M | medium | ok |  |  | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane; P2, P3 and P8 have landed. |
+| 320 | PAN-6509 | M | low | needs-refinement |  | PAN-6146 | Rally delegation; niche tracker. PRD not linked yet; held for release checkpoint. |
 | 322 | PAN-4297 | L | medium | ok |  |  | Hosted encrypted vault on overdeck.ai in tester mode; account service built 2026-10-02, billing no longer a prerequisite |
 | 323 | PAN-2350 | L | high | needs-refinement | ✓ |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
 | 324 | PAN-1217 | XS | high | ok |  |  | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
@@ -416,6 +432,7 @@ _Last sequenced: 2026-12-13T13:29:36Z · model: claude-opus-5-5 · open: 804_
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 347 | PAN-630 | M | high | ok |  |  | Multi-tenant workspace isolation with ACLs |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
+| 349 | PAN-6520 | L | medium | needs-refinement |  | PAN-630, PAN-6511, PAN-6146 | Shared team queue; after PAN-630 ACL isolation. PRD not linked yet; held for release checkpoint. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
 | 362 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
 | 363 | PAN-3701 | L | high | ok |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
@@ -512,7 +529,9 @@ _Last sequenced: 2026-12-13T13:29:36Z · model: claude-opus-5-5 · open: 804_
 | 463 | PAN-4151 | L | medium | needs-refinement |  |  | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
 | 464 | PAN-1330 | S | medium | ok |  |  | CLI cannot address planning-*/specialist-* sessions |
 | 465 | PAN-4971 | S | medium | ok |  |  | Viewer header shows only host + count; roster of all participants with host/controller marked. Frontend-only, payload exists. |
+| 466 | PAN-6521 | L | medium | needs-refinement |  | PAN-6520, PAN-4971 | Team notes, mentions, presence; after PAN-6520. PRD not linked yet; held for release checkpoint. |
 | 467 | PAN-1173 | S | medium | ok |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
+| 468 | PAN-6523 | L | medium | needs-refinement |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6514, PAN-6519, PAN-6521, PAN-6522 | Cross-provider pilot scorecard; final campaign check. PRD not linked yet; held for release checkpoint. |
 | 469 | PAN-3354 | XS | medium | ok |  |  | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
 | 470 | PAN-3178 | XL | medium | ok |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
 | 470 | PAN-5571 | XS | medium | ok |  |  | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
@@ -815,6 +834,10 @@ _Last sequenced: 2026-12-13T13:29:36Z · model: claude-opus-5-5 · open: 804_
 ### PAN-6469 (rank 1)
 
 New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; a contained MCP tool and route fix with reproduction and acceptance tests.
+
+### PAN-6505 (rank 1)
+
+New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
 ### PAN-5566 (rank 7)
 
@@ -1128,10 +1151,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 
 New substrate issue: small change that removes an admission wait from about 17% of verifications.
 
-### PAN-6116 (rank 19)
-
-New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1139,10 +1158,10 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-13T13:29:36Z",
+  "generatedAt": "2026-12-13T21:50:03Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 804,
+  "openCount": 823,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1156,6 +1175,20 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; a contained MCP tool and route fix with reproduction and acceptance tests.",
       "gate": "auto",
       "planning": "auto"
+    },
+    {
+      "issue": "PAN-6505",
+      "rank": 1,
+      "size": "XL",
+      "importance": "medium",
+      "score": 58,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint.",
+      "rationale": "New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
     },
     {
       "issue": "PAN-5566",
@@ -5787,6 +5820,45 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "isEpic": true
     },
     {
+      "issue": "PAN-6506",
+      "rank": 284,
+      "size": "L",
+      "importance": "medium",
+      "score": 58,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Campaign root: tracker-neutral delegation events. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6510",
+      "rank": 284,
+      "size": "L",
+      "importance": "medium",
+      "score": 55,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Campaign root: one Work page for Board/Pipeline/Loop. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6512",
+      "rank": 284,
+      "size": "M",
+      "importance": "medium",
+      "score": 56,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Campaign root: xBRIEF ACs link to versioned scenarios. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4778",
       "rank": 285,
       "size": "S",
@@ -5918,6 +5990,21 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "planning": "auto"
     },
     {
+      "issue": "PAN-6507",
+      "rank": 291,
+      "size": "M",
+      "importance": "medium",
+      "score": 52,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6146"
+      ],
+      "why": "GitHub Issues delegation; after PAN-6146 intake. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2754",
       "rank": 292,
       "size": "S",
@@ -5955,6 +6042,96 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "planning": "auto"
     },
     {
+      "issue": "PAN-6508",
+      "rank": 293,
+      "size": "M",
+      "importance": "medium",
+      "score": 46,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6146"
+      ],
+      "why": "Jira delegation with status/comment replies. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6511",
+      "rank": 296,
+      "size": "M",
+      "importance": "medium",
+      "score": 50,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6510"
+      ],
+      "why": "Loop decision controls reused on Board. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6513",
+      "rank": 296,
+      "size": "L",
+      "importance": "medium",
+      "score": 52,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6512"
+      ],
+      "why": "Independent acceptance checks with replay evidence. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6516",
+      "rank": 297,
+      "size": "L",
+      "importance": "medium",
+      "score": 48,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6512"
+      ],
+      "why": "Versioned project workflows per work type. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6514",
+      "rank": 298,
+      "size": "M",
+      "importance": "medium",
+      "score": 48,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6513"
+      ],
+      "why": "Opt-in merge gate on fresh acceptance evidence. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6518",
+      "rank": 298,
+      "size": "L",
+      "importance": "medium",
+      "score": 46,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6513"
+      ],
+      "why": "Post-deploy health checks feed regression cases. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1766",
       "rank": 299,
       "size": "S",
@@ -5963,6 +6140,21 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "condition": "ok",
       "dependsOn": [],
       "why": "work agents hang on Claude Code settings-file protection when editing .claude/**",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6517",
+      "rank": 299,
+      "size": "M",
+      "importance": "medium",
+      "score": 46,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6516"
+      ],
+      "why": "Opt-in run/project/order-book budgets; warn default. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5980,6 +6172,38 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "planning": "auto"
     },
     {
+      "issue": "PAN-6515",
+      "rank": 300,
+      "size": "M",
+      "importance": "medium",
+      "score": 46,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6511",
+        "PAN-6513"
+      ],
+      "why": "Acceptance results and replay actions in Work. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6522",
+      "rank": 300,
+      "size": "M",
+      "importance": "medium",
+      "score": 42,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6506",
+        "PAN-6510"
+      ],
+      "why": "Customer feedback grouped into issue proposals. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2266",
       "rank": 301,
       "size": "M",
@@ -5988,6 +6212,23 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "condition": "ok",
       "dependsOn": [],
       "why": "feat: add zcode harness and make it the default for glm-5.2",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6519",
+      "rank": 301,
+      "size": "M",
+      "importance": "medium",
+      "score": 44,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6515",
+        "PAN-6517",
+        "PAN-6518"
+      ],
+      "why": "Delivery time, effort, cost and regression report. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6163,6 +6404,21 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "dependsOn": [],
       "why": "Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane; P2, P3 and P8 have landed.",
       "rationale": "Rank unchanged; dropped PAN-6039 from dependsOn because P3 browser chrome merged (#6189) and closed, so no open blocker remains.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6509",
+      "rank": 320,
+      "size": "M",
+      "importance": "low",
+      "score": 38,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6146"
+      ],
+      "why": "Rally delegation; niche tracker. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6440,6 +6696,23 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "condition": "ok",
       "dependsOn": [],
       "why": "Cost reconciler: auto-trigger on agent lifecycle events with debounce",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6520",
+      "rank": 349,
+      "size": "L",
+      "importance": "medium",
+      "score": 44,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-630",
+        "PAN-6511",
+        "PAN-6146"
+      ],
+      "why": "Shared team queue; after PAN-630 ACL isolation. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7649,6 +7922,22 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "planning": "auto"
     },
     {
+      "issue": "PAN-6521",
+      "rank": 466,
+      "size": "L",
+      "importance": "medium",
+      "score": 40,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6520",
+        "PAN-4971"
+      ],
+      "why": "Team notes, mentions, presence; after PAN-6520. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1173",
       "rank": 467,
       "size": "S",
@@ -7657,6 +7946,29 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "condition": "ok",
       "dependsOn": [],
       "why": "pan show <bare-number> derives wrong agent ID for PAN-prefixed issues",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6523",
+      "rank": 468,
+      "size": "L",
+      "importance": "medium",
+      "score": 40,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6507",
+        "PAN-6508",
+        "PAN-6509",
+        "PAN-6150",
+        "PAN-6141",
+        "PAN-6514",
+        "PAN-6519",
+        "PAN-6521",
+        "PAN-6522"
+      ],
+      "why": "Cross-provider pilot scorecard; final campaign check. PRD not linked yet; held for release checkpoint.",
+      "rationale": "New child of PAN-6505; ranked as medium P3 feature work after its order-book prerequisites and held until the campaign PRD and release checkpoint land.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11509,6 +11821,13 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "confidence": 0.9
     },
     {
+      "from": "PAN-2608",
+      "to": "PAN-630",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-2626",
       "to": "PAN-4924",
       "type": "informs",
@@ -11983,6 +12302,13 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-4971",
+      "to": "PAN-6521",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
     },
     {
       "from": "PAN-5048",
@@ -12468,6 +12794,13 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "confidence": 1
     },
     {
+      "from": "PAN-6141",
+      "to": "PAN-6523",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
       "from": "PAN-6146",
       "to": "PAN-6141",
       "type": "unblocks",
@@ -12487,6 +12820,34 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6146",
+      "to": "PAN-6507",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6146",
+      "to": "PAN-6508",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6146",
+      "to": "PAN-6509",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6146",
+      "to": "PAN-6520",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
     },
     {
       "from": "PAN-6147",
@@ -12531,11 +12892,25 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "confidence": 1
     },
     {
+      "from": "PAN-6150",
+      "to": "PAN-6523",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
       "from": "PAN-6302",
       "to": "PAN-6303",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-630",
+      "to": "PAN-6520",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
     },
     {
       "from": "PAN-6341",
@@ -12634,6 +13009,293 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6506",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6507",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6508",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6509",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6510",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6511",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6512",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6513",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6514",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6515",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6516",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6517",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6518",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6519",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6520",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6521",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6522",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6505",
+      "to": "PAN-6523",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6506",
+      "to": "PAN-6146",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6506",
+      "to": "PAN-6522",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6507",
+      "to": "PAN-6523",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6508",
+      "to": "PAN-6523",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6509",
+      "to": "PAN-6523",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6510",
+      "to": "PAN-6511",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6510",
+      "to": "PAN-6522",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6511",
+      "to": "PAN-6515",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6511",
+      "to": "PAN-6520",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6512",
+      "to": "PAN-6513",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6512",
+      "to": "PAN-6516",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6513",
+      "to": "PAN-6514",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6513",
+      "to": "PAN-6515",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6513",
+      "to": "PAN-6518",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6514",
+      "to": "PAN-6523",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6515",
+      "to": "PAN-6519",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6516",
+      "to": "PAN-6517",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6517",
+      "to": "PAN-6519",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6518",
+      "to": "PAN-6519",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6519",
+      "to": "PAN-6523",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6520",
+      "to": "PAN-6521",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6521",
+      "to": "PAN-6523",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6522",
+      "to": "PAN-6523",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
     },
     {
       "from": "PAN-750",
