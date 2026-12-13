@@ -160,4 +160,47 @@ describe('useIssueRecord with a cached, truncated description (PAN-6446)', () =>
     expect(result.current.issue?.description).toBe(prefix)
     expect((result.current.issue as { descriptionTruncated?: boolean }).descriptionTruncated).toBe(true)
   })
+
+  it('refetches the full record when the listed truncated row has a newer updatedAt', async () => {
+    const prefix = 'p'.repeat(512)
+    useDashboardStore.setState({
+      issuesRaw: [{ ...issue({ id: 'pan-5', identifier: 'PAN-5', title: 'Cached', description: prefix, updatedAt: '2026-12-12T10:00:00Z' }), descriptionTruncated: true }],
+    } as never)
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => issue({ id: 'pan-5', identifier: 'PAN-5', title: 'Cached', description: 'old', updatedAt: '2026-12-12T09:00:00Z' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => issue({ id: 'pan-5', identifier: 'PAN-5', title: 'Cached', description: 'new', updatedAt: '2026-12-12T10:00:00Z' }),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { result } = renderHook(() => useIssueRecord('PAN-5'), { wrapper: wrapper(queryClient()) })
+
+    await waitFor(() => expect(result.current.issue?.description).toBe('new'))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not refetch when the record is as new as the listed row', async () => {
+    const prefix = 'p'.repeat(512)
+    useDashboardStore.setState({
+      issuesRaw: [{ ...issue({ id: 'pan-6', identifier: 'PAN-6', title: 'Cached', description: prefix, updatedAt: '2026-12-12T10:00:00Z' }), descriptionTruncated: true }],
+    } as never)
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => issue({ id: 'pan-6', identifier: 'PAN-6', title: 'Cached', description: 'full', updatedAt: '2026-12-12T10:00:00Z' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { result } = renderHook(() => useIssueRecord('PAN-6'), { wrapper: wrapper(queryClient()) })
+
+    await waitFor(() => expect(result.current.issue?.description).toBe('full'))
+    await act(async () => { await Promise.resolve() })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
 })

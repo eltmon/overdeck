@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 
 import { selectIssues, useDashboardStore } from '../../lib/store'
 import type { Issue } from '../../types'
@@ -40,7 +41,7 @@ export function useIssueRecord(issueId: string | null): IssueHeaderRecord {
   const listed = useDashboardStore((s) => (issueId ? findListedIssue(selectIssues(s) as Issue[], issueId) : null))
   // PAN-6446: a list entry restored from the startup snapshot cache may carry
   // a 512-character description prefix; read the full row for it.
-  const truncated = (listed as { descriptionTruncated?: boolean } | null)?.descriptionTruncated === true
+  const truncated = listed?.descriptionTruncated === true
   const query = useQuery({
     queryKey: issueRecordQueryKey(issueId ?? ''),
     queryFn: () => fetchIssueRecord(issueId as string),
@@ -48,6 +49,15 @@ export function useIssueRecord(issueId: string | null): IssueHeaderRecord {
     staleTime: 30_000,
     retry: false,
   })
+  // PAN-6485: list rows carry a description prefix, so the full record is the
+  // only live copy of a long description. Refetch it when the list row is newer.
+  const queryClient = useQueryClient()
+  const listedUpdatedAt = listed?.updatedAt
+  const recordUpdatedAt = query.data?.updatedAt
+  useEffect(() => {
+    if (!issueId || !truncated || !listedUpdatedAt || !recordUpdatedAt) return
+    if (listedUpdatedAt > recordUpdatedAt) void queryClient.invalidateQueries({ queryKey: issueRecordQueryKey(issueId) })
+  }, [issueId, truncated, listedUpdatedAt, recordUpdatedAt, queryClient])
   if (!issueId) return { issue: null, status: 'unavailable' }
   // Until the full read lands (or if it fails), the prefix stays marked
   // descriptionTruncated, so a consumer can show it as partial.
