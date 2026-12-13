@@ -239,9 +239,10 @@ function defaultCreateWorker(script: string, options: WorkerOptions): InotifySca
 /**
  * Runs the /proc walk in a worker. The worker stops itself at `deadlineMs`; if
  * it does not answer by `deadlineMs + WORKER_TERMINATE_GRACE_MS` the host
- * terminates it and resolves null. The worker stays ref'd while the scan runs
- * so a short-lived CLI (`pan doctor`) awaiting it does not exit before the
- * answer arrives; the guard bounds that to about 6 s.
+ * terminates it and resolves null. As a precaution the worker stays ref'd
+ * until it settles, so a short-lived CLI (`pan doctor`) awaiting the scan
+ * keeps its event loop alive for the answer; the guard bounds that to about
+ * 6 s, and the worker is unref'd once settled.
  */
 function sampleInotifyInWorker(
   deadlineMs: number,
