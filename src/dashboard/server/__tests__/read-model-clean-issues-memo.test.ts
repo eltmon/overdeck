@@ -34,6 +34,20 @@ describe('cleanIssues memo', () => {
     expect(cleaned).toEqual({ at: '2026-11-13T00:00:00.000Z', n: null, nested: { ok: true } });
   });
 
+  it('cleanIssues projects descriptions over 512 chars to 512 chars with descriptionTruncated: true', () => {
+    const long = 'a'.repeat(2000);
+    const short = 'b'.repeat(100);
+    const issues = [{ id: 'PAN-1', description: long }, { id: 'PAN-2', description: short }];
+
+    const cleaned = cleanIssues(issues) as Array<Record<string, unknown>>;
+
+    expect(cleaned[0].description).toBe(long.slice(0, 512));
+    expect(cleaned[0].descriptionTruncated).toBe(true);
+    expect(cleaned[1].description).toBe(short);
+    expect('descriptionTruncated' in cleaned[1]).toBe(false);
+    expect(cleanIssues(issues)).toBe(cleaned);
+  });
+
   it('accepts a frozen input array', () => {
     const issues = Object.freeze([{ id: 'PAN-1', title: 'one' }]);
 
