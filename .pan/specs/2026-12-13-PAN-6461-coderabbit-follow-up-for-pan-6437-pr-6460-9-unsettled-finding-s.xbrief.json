@@ -1,0 +1,937 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-13T03:47:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6461: CodeRabbit follow-up for PAN-6437 (PR #6460): 9 unsettled finding(s)",
+    "updated": "2026-12-13T03:53:51.820Z"
+  },
+  "plan": {
+    "id": "pan-6461",
+    "title": "CodeRabbit follow-up for PAN-6437 (PR #6460): 9 unsettled finding(s)",
+    "status": "proposed",
+    "uid": "b39803cf-4e67-4fa6-b790-cf809f8e633c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-13T03:47:00Z",
+    "updated": "2026-12-13T03:53:51.820Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6461",
+        "label": "PAN-6461",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6461/.pan/drafts/pan-6461.md",
+        "label": "PRD draft (.pan/drafts/pan-6461.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6460#pullrequestreview-6312700818",
+        "label": "CodeRabbit review on PR #6460",
+        "type": "review"
+      }
+    ],
+    "tags": [
+      "coderabbit-followup",
+      "conversation-search",
+      "cost-archive",
+      "concurrency",
+      "data-integrity"
+    ],
+    "narratives": {
+      "Problem": "CodeRabbit found nine concurrency and data-integrity bugs in PAN-6437 (PR #6460) that merged unsettled. Conversation search: the full reindex can reset cursors while an accepted worker index job still writes EOF cursors; a stale unlink removal can delete a recreated file's new chunks; a watcher restart reuses a worker embedding provider holding an old API key. Cost archive key index: scan commits and recordAppended are not bound to the archive generation, the replacement check runs outside the write lock, unterminated-tail keys are stored permanently, an empty identity is never refreshed after an append, and appends can join an unterminated line so keys suppress events that no parseable record holds.",
+      "Proposal": "Fix each finding in its own item, following the PRD .pan/drafts/pan-6461.md. Conversation search: export waitForDashboardDbLaneIdle and drain the conversation-index lane only on the full-reindex path; hold a path's index while its unlink removal is pending; key the worker provider cache on a per-watcher providerGeneration. Cost archive: extract appendMany into appendCostArchiveEvents, add an archive_generation counter bumped by clear() that every scan commit and recordAppended checks under BEGIN IMMEDIATE, recheck replacement under the lock before clearing, keep tail keys in a process-local set, grow a short stored identity on append, return a generation token from sync and replay on mismatch, and start every append on a newline boundary. Rebuild the hook bundle and document the behavior.",
+      "NonGoals": "- Do not drain the conversation-index lane in ConversationSearchWatcher.stop(), dashboard shutdown or settings-save restarts.\n- Do not add a timeout to waitForDashboardDbLaneIdle.\n- Do not move fullReindexConversationSearch off the main thread.\n- Do not change the Claude Code hook's own appendCostEvent path (costs/events.ts).\n- Do not change loadCostArchiveKeys, KEY_FLUSH_BATCH, HEAD_BYTES or the idle-worker TTL.\n- Do not repair lines already joined in existing archives.\n- Do not take a write lock on the duplicate-only sync path.\n- Do not grow src/lib/overdeck/infra.ts or add a file-size allowlist row.\n- Do not add file locking around the archive append."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Drain the conversation-index lane only on the full-reindex path via stopConversationSearchWatcher({ drainIndexLane: true }), not inside ConversationSearchWatcher.stop().",
+        "rationale": "Only the reindex route resets cursors; draining in stop() would make shutdown and every settings save wait on an in-flight embedding call. CodeRabbit asked that stop() not release the full-reindex caller early, which this satisfies."
+      },
+      {
+        "summary": "Fix Finding 2 by ordering the recreated file's index after its pending removal, not by dropping the removal.",
+        "rationale": "CodeRabbit offered both; indexer.ts:273-277 skips a smaller recreated file when its old cursor survives, so dropping the removal is wrong."
+      },
+      {
+        "summary": "Fix Finding 3 with a per-watcher providerGeneration in the job payload and cache key.",
+        "rationale": "CodeRabbit's first suggested option; avoids sending or hashing the API key across worker IPC."
+      },
+      {
+        "summary": "Use a separate archive_generation table and check only the generation in scan commits (no per-batch file stat).",
+        "rationale": "clear() deletes the watermark row, so the counter needs its own row; an unsynced replacement is already caught by isReplaced on the next sync."
+      },
+      {
+        "summary": "Narrow Finding 5 to a locked recheck before clear(), leaving the duplicate-only sync path lock-free.",
+        "rationale": "CodeRabbit asked to validate the watermark under the write lock before clearing; locking every sync would add a write lock to every cost hook call."
+      },
+      {
+        "summary": "Prepend '\\n' to the append payload when the archive does not end with a newline (Finding 8).",
+        "rationale": "CodeRabbit asked that each new event start on a JSONL boundary with duplicate-only calls byte-identical; prepending keeps one appendFileSync per call and repairs the file."
+      },
+      {
+        "summary": "sync() throws after 4 consecutive generation conflicts; appendCostArchiveEvents ends with a plain sync() after 4 failed recordAppended attempts.",
+        "rationale": "Four resets in a row need four concurrent archive replacements; surfacing an error beats silently publishing unverified keys or appending duplicates."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "13 items across 2 independent chains share one root issue (the 9 findings of one review); files_scope stays at 15 files.",
+      "canonicalFilename": "2026-12-13-PAN-6461-coderabbit-follow-up-for-pan-6437-pr-6460-9-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "lane-idle-wait",
+        "title": "Export waitForDashboardDbLaneIdle from dashboard-db-task.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T03:47:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "tests/unit/dashboard/db-task-abort.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/db-task-abort.test.ts tests/unit/dashboard/db-task-lanes.test.ts tests/unit/dashboard/db-task-idle-reap.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "db-task-abort.test.ts passes including the two PAN-6461 tests",
+            "db-task-lanes.test.ts and db-task-idle-reap.test.ts pass unchanged",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item W1 (FR-1). In src/dashboard/server/services/dashboard-db-task.ts add laneIdleWaiters, laneHasWork, notifyLaneIdle and the exported waitForDashboardDbLaneIdle(lane) exactly as the PRD snippet shows, and call notifyLaneIdle in terminateWorkers, the worker 'message' handler (after scheduleIdleReap), the 'error' and 'exit' handlers (after resetting outstanding/laneInFlight/laneWaiters as listed) and onAbort (before reject). Add the two named tests to tests/unit/dashboard/db-task-abort.test.ts using FakeWorker and forceWorkerPath(true). The exit test must attach a rejection handler to the accepted job before emitting 'exit' (failPendingForLane rejects it)."
+        },
+        "items": [
+          {
+            "id": "lane-idle-wait.ac1",
+            "title": "Given an accepted conversation-index job whose caller aborted, when waitForDashboardDbLaneIdle('conversation-index') is called, then the promise stays pending until the FakeWorker answers that job and then resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lane-idle-wait.ac2",
+            "title": "Given a lane with no accepted and no queued job, waitForDashboardDbLaneIdle returns a promise that resolves without any worker message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lane-idle-wait.ac3",
+            "title": "Given a lane with one accepted job, when the lane's worker emits 'exit' with code 1, then the pending waitForDashboardDbLaneIdle promise resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reindex-drains-index-lane",
+        "title": "Reindex route drains the conversation-index lane before resetting cursors",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T03:47:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-search-watcher.ts",
+            "src/dashboard/server/routes/conversation-search-reindex.ts",
+            "src/dashboard/server/routes/__tests__/settings-conversation-search-reindex.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-watcher-worker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/settings-conversation-search-reindex.test.ts src/dashboard/server/services/__tests__/conversation-search-watcher-worker.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "settings-conversation-search-reindex.test.ts passes with the drainIndexLane assertion",
+            "conversation-search-watcher-worker.test.ts passes including the drain test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item W2 (FR-2). Add the options parameter { drainIndexLane?: boolean } to stopConversationSearchWatcher in conversation-search-watcher.ts (await waitForDashboardDbLaneIdle('conversation-index') after watcher.stop() when set, even if no watcher was active). Change the reindex route (conversation-search-reindex.ts line 114) to call stopConversationSearchWatcher({ drainIndexLane: true }). Do NOT drain inside ConversationSearchWatcher.stop(), main.ts shutdown or syncConversationSearchWatcher. Add the route assertion and the watcher-worker test named in the PRD."
+        },
+        "items": [
+          {
+            "id": "reindex-drains-index-lane.ac1",
+            "title": "When the POST /api/settings/conversation-search/reindex route runs, then it calls stopConversationSearchWatcher with { drainIndexLane: true } before fullReindexConversationSearch (the route test asserts toHaveBeenCalledWith)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reindex-drains-index-lane.ac2",
+            "title": "Given waitForDashboardDbLaneIdle is held on a deferred promise, stopConversationSearchWatcher({ drainIndexLane: true }) stays pending until the deferred resolves, then resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reindex-drains-index-lane.ac3",
+            "title": "Given no options, when stopConversationSearchWatcher() runs, then waitForDashboardDbLaneIdle is never called; main.ts line 811 still contains the no-argument call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "provider-generation",
+        "title": "Watcher restart invalidates the worker's cached embedding provider",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T03:47:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversation-search/chunk-search-jobs.ts",
+            "src/dashboard/server/services/conversation-search-watcher.ts",
+            "src/lib/conversation-search/__tests__/chunk-search-jobs.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-watcher-worker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/chunk-search-jobs.test.ts src/dashboard/server/services/__tests__/conversation-search-watcher-worker.test.ts src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "chunk-search-jobs.test.ts passes including the providerGeneration test",
+            "both watcher test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item W3 (FR-4). In chunk-search-jobs.ts give providerFor a providerGeneration parameter included in the cache key and add providerGeneration?: number to ConversationIndexFileJobInput; pass input.providerGeneration from indexConversationFileJob. In conversation-search-watcher.ts add the module counter nextWatcherGeneration, a per-instance providerGeneration field, and send it through workerIndexFile/workerIndexAll from runFullIndex and drainQueue. Update the exact payload assertion at conversation-search-watcher-worker.test.ts line 104 and add the two named tests."
+        },
+        "items": [
+          {
+            "id": "provider-generation.ac1",
+            "title": "Given two indexConversationFileJob calls with providerGeneration 1, createConversationEmbeddingProvider is called exactly once; a third call with providerGeneration 2 makes the call count 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provider-generation.ac2",
+            "title": "The indexConversationFile payload a watcher posts contains providerGeneration, and a watcher constructed later posts a strictly larger value than an earlier one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provider-generation.ac3",
+            "title": "conversation-search-watcher.test.ts passes unchanged (its indexFile/indexAll assertions use objectContaining)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "unlink-index-ordering",
+        "title": "Index a recreated file only after its pending unlink removal",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T03:47:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-search-watcher.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-watcher-worker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-search-watcher-worker.test.ts src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-search-watcher-worker.test.ts passes including the ordering test",
+            "conversation-search-watcher.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item W4 (FR-3). In conversation-search-watcher.ts add the pendingRemovals map, increment it in remove() before chaining, decrement and call drainQueue() in the chain's finally, and make drainQueue() pick the first queued path without a pending removal (break when none). Keep removals serialized on removeChain; add no stopped-guard. Add the ordering test named in the PRD to conversation-search-watcher-worker.test.ts. The test must first wait for the startup sweep (pruneConversationSearchSessions job, then advanceTimersByTimeAsync(0)) because drainQueue() returns early while startupTask is set."
+        },
+        "items": [
+          {
+            "id": "unlink-index-ordering.ac1",
+            "title": "Given unlink B (held open), unlink A, add A and change C, when the debounce elapses, then an indexConversationFile job is posted for C and none for A",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unlink-index-ordering.ac2",
+            "title": "When B's and then A's removals are released, then the removeConversationSearchFile job for A is posted before the indexConversationFile job for A in runDashboardDbJob's call order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unlink-index-ordering.ac3",
+            "title": "The existing 'runs at most one remove job at a time during an unlink burst' test passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cost-append-extract",
+        "title": "Move CostArchiveLive.appendMany's body into appendCostArchiveEvents",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T03:47:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/infra.ts",
+            "src/lib/overdeck/cost-archive-keys.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-archive-live.test.ts src/lib/overdeck/__tests__/cost-archive-keys.test.ts",
+            "wc -l src/lib/overdeck/infra.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both cost-archive test files pass unchanged",
+            "infra.ts line count <= 986"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item C1 (NFR-1, Decision 11). Pure refactor, no behavior change: add exported appendCostArchiveEvents(index, archivePath, events) to src/lib/overdeck/cost-archive-keys.ts with the exact body from the PRD, make CostArchiveLive.appendMany in infra.ts call it, remove appendFileSync and archiveKey from infra.ts imports (keep mkdirSync, dirname, existsSync, readFileSync)."
+        },
+        "items": [
+          {
+            "id": "cost-append-extract.ac1",
+            "title": "src/lib/overdeck/infra.ts no longer imports appendFileSync or archiveKey, and `wc -l src/lib/overdeck/infra.ts` prints a count at or below 986",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-append-extract.ac2",
+            "title": "cost-archive-live.test.ts passes with no test edits, and cost-archive-keys.test.ts passes with no test edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-append-extract.ac3",
+            "title": "appendMany still issues exactly one appendFileSync for a batch of new events (existing PAN-6109 test passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "archive-generation-locked-replace",
+        "title": "Add archive_generation and recheck replacement under the write lock",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T03:47:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6461",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/cost-archive-keys.ts",
+            "src/lib/overdeck/__tests__/cost-archive-keys.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-archive-keys.test.ts src/lib/overdeck/__tests__/cost-archive-live.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cost-archive-keys.test.ts passes including both PAN-6461 tests",
+            "cost-archive-live.test.ts passes",
+            "typecheck exits 0 (sync's return type changed)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "scan-commits-check-generation",
+            "generation-bound-record-appended"
+          ],
+          "parallelSafeReason": "Touches only cost-archive-keys.ts and its test; the conversation-search chain shares no file with it, and the blocks edges serialize it with the other cost items."
+        },
+        "narrative": {
+          "Action": "PRD work item C2 (FR-6). In cost-archive-keys.ts add the archive_generation table and seed row, MAX_SYNC_ATTEMPTS, ObsoleteArchiveGenerationError, ArchiveGenerationToken, readStateStmt (single SELECT ... LEFT JOIN), readGenStmt, bumpGenStmt, readState/currentGeneration helpers; make clear() bump gen; restructure sync into syncOnce + retry loop returning a token, with the missing-file and replaced-archive branches rechecking under BEGIN IMMEDIATE exactly as the PRD snippet shows. Leave the scan code unchanged in this item. Add the openSync-hook race test and the generation-persistence test."
+        },
+        "items": [
+          {
+            "id": "archive-generation-locked-replace.ac1",
+            "title": "Given first decided 'replaced' and second rebuilt the same-inode rewrite before first took the lock, when first.sync() finishes, then archive_generation.gen grew by exactly 1 and first.has('request:B-longer-than-a') returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-generation-locked-replace.ac2",
+            "title": "Given the archive is deleted, when sync runs, then archive_generation.gen increases, and a newly opened index on the same archive-keys.db returns the increased value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-generation-locked-replace.ac3",
+            "title": "A sync whose archive is unchanged and has no new bytes runs no BEGIN IMMEDIATE (the existing 'a second sync with no new bytes reads nothing' test passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-generation-locked-replace.ac4",
+            "title": "sync() returns an object with path and a numeric generation equal to the stored gen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "provisional-tail-keys",
+        "title": "Keep unterminated-tail keys in memory only",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T03:47:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost-archive-keys.ts",
+            "src/lib/overdeck/__tests__/cost-archive-keys.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-archive-keys.test.ts src/lib/overdeck/__tests__/cost-archive-live.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost-archive-keys.test.ts passes including the provisional tail test",
+            "cost-archive-live.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item C3 (FR-7). Add provisionalTailKeys and scanProvisionalTail to createCostArchiveKeyIndex, clear the set at the top of syncOnce, replace the trailing-line scanKeys(..., true) call with a conditional scanProvisionalTail (still only when result.byteOffset < size), and make has() check the set first. Add the tail test and extend the existing unterminated-line test as the PRD describes."
+        },
+        "items": [
+          {
+            "id": "provisional-tail-keys.ac1",
+            "title": "Given a >4 KiB prefix and an unterminated req-tail line, after sync has('request:req-tail') returns true and SELECT from archive_keys for that key returns no row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provisional-tail-keys.ac2",
+            "title": "After another object is joined onto that tail line with a newline and sync runs, has('request:req-tail') returns false in the same instance and in a newly opened instance",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provisional-tail-keys.ac3",
+            "title": "After the tail line is terminated with '\\n' and sync runs, archive_keys contains request:req-tail and the stored offset moves past it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scan-commits-check-generation",
+        "title": "Reject scan commits from an obsolete index generation",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T03:47:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost-archive-keys.ts",
+            "src/lib/overdeck/__tests__/cost-archive-keys.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-archive-keys.test.ts src/lib/overdeck/__tests__/cost-archive-live.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost-archive-keys.test.ts passes including the mid-scan reset test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item C4 (FR-5). Replace scanKeys with the PRD after-snippet: signature (archivePath, startOffset, generation, finish), includeTrailingLine false, every batch and the final commit check currentGeneration() === generation inside immediate() and throw ObsoleteArchiveGenerationError otherwise. Update the single caller in syncOnce to pass the sync's generation. Add the mid-scan reset test (one-shot scanJsonlLinesSync mock that FIRST runs the real scan so G's req-old-2 is buffered, THEN rename-replaces the archive with H and runs second.sync(), then returns the real result; replacing before scanning makes the test pass without the fix)."
+        },
+        "items": [
+          {
+            "id": "scan-commits-check-generation.ac1",
+            "title": "Given another instance resets and rebuilds the index while first is mid-scan, when first.sync() returns, then first.has('request:req-old-2') and first.has('request:req-old') return false and first.has('request:req-new') returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scan-commits-check-generation.ac2",
+            "title": "Every pre-existing createCostArchiveKeyIndex test passes, including 'indexes only the bytes another writer appended since the last sync' with exactly one scanJsonlLinesSync call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "refresh-empty-identity",
+        "title": "recordAppended grows an empty or short stored identity",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T03:47:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost-archive-keys.ts",
+            "src/lib/overdeck/__tests__/cost-archive-keys.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-archive-keys.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost-archive-keys.test.ts passes including the identity refresh test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item C5 (FR-8). Add updateHeadStmt and rewrite recordAppended per the PRD: inside immediate, stat, read state, insert keys, insertIdentity when no watermark, else UPDATE head_len/head (never offset) when the stored head_len is shorter than the live identity and the archive is not replaced. Add the empty-archive same-inode rewrite test."
+        },
+        "items": [
+          {
+            "id": "refresh-empty-identity.ac1",
+            "title": "Given an empty archive synced with head_len 0, after appending line A and recordAppended(['request:A']), archive_watermark.head_len is greater than 0 and offset is still 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refresh-empty-identity.ac2",
+            "title": "Given that state, after the same inode is truncated and rewritten with line B and sync runs, has('request:A') returns false and has('request:B') returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "generation-bound-record-appended",
+        "title": "Bind recordAppended to the sync token and replay on mismatch",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T03:47:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost-archive-keys.ts",
+            "src/lib/overdeck/__tests__/cost-archive-keys.test.ts",
+            "src/lib/overdeck/__tests__/cost-archive-live.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-archive-keys.test.ts src/lib/overdeck/__tests__/cost-archive-live.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both cost-archive test files pass including the three PAN-6461 tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ],
+          "parallelSafeReason": "Touches only cost-archive-keys.ts and its two test files; the conversation-search chain shares no file with it, and the blocks edges serialize it with the other cost items."
+        },
+        "narrative": {
+          "Action": "PRD work item C6 (FR-9). Change recordAppended to (archivePath, keys, expected?) => boolean with the PRD implementation (commit only when gen matches expected.generation and the live archive is not replaced relative to the watermark), and turn appendCostArchiveEvents into the bounded sync->append->recordAppended loop with a final sync() after MAX_SYNC_ATTEMPTS. Add the two keys tests and the live replay test (hoisted afterCostLogAppend hook in the appendFileSync mock)."
+        },
+        "items": [
+          {
+            "id": "generation-bound-record-appended.ac1",
+            "title": "Given token = first.sync() on G, x appended to G, G rename-replaced by H, and second.sync() run, first.recordAppended(path, ['request:x'], token) returns false and second.has('request:x') returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "generation-bound-record-appended.ac2",
+            "title": "Given the same steps without second.sync(), recordAppended returns false and stores no key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "generation-bound-record-appended.ac3",
+            "title": "Given the archive is replaced by an empty file right after the first appendFileSync, appendMany of req-replay leaves exactly one req-replay line in events.jsonl, and a second append of req-replay makes no appendFileSync call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "append-on-jsonl-boundary",
+        "title": "Start every archive append on a newline boundary",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T03:47:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost-archive-keys.ts",
+            "src/lib/overdeck/__tests__/cost-archive-live.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-archive-live.test.ts src/lib/overdeck/__tests__/cost-archive-keys.test.ts",
+            "wc -l src/lib/overdeck/infra.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost-archive-live.test.ts passes including the rewritten and the reopen test",
+            "infra.ts line count <= 986"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-12",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item C7 (FR-10, FR-12 header). Add needsLeadingNewline (openSync + fstatSync + 1-byte readSync from node:fs, never readFileSync) and prepend '\\n' to the single appendFileSync payload when the last byte is not 0x0A. Append the PAN-6461 paragraph from the PRD to the cost-archive-keys.ts header comment. Rewrite the 'appends exactly one new line whose requestId is req-3' test as the PRD describes and add the reopen test."
+        },
+        "items": [
+          {
+            "id": "append-on-jsonl-boundary.ac1",
+            "title": "Given events.jsonl holding req-1 and an unterminated req-2, after appending req-3 the file equals initial + '\\n' + req-3 JSON + '\\n' and every non-empty line parses as JSON giving req-1, req-2, req-3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "append-on-jsonl-boundary.ac2",
+            "title": "Given vi.resetModules() and a second append of req-3, then the file contains exactly one req-3 line and costLogAppends has length 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "append-on-jsonl-boundary.ac3",
+            "title": "Re-appending req-1 and req-2 to the unterminated fixture leaves the file byte-identical (existing test passes unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "append-on-jsonl-boundary.ac4",
+            "title": "The header comment of src/lib/overdeck/cost-archive-keys.ts contains a PAN-6461 paragraph naming archive_generation and appendCostArchiveEvents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hook-bundle",
+        "title": "Rebuild the record-cost-event hook bundle",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T03:47:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-6461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/record-cost-event.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:scripts",
+            "node scripts/check-hook-bundles.mjs",
+            "npx vitest run tests/unit/hooks/record-cost-event-bundle.test.ts"
+          ],
+          "expected_outputs": [
+            "check-hook-bundles exits 0",
+            "bundle test passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item B1 (FR-11). Run npm run build:scripts after C7 and commit sync-sources/hooks/record-cost-event.js. Rebuild again after any rebase or pan sync-main; never hand-merge a bundle conflict."
+        },
+        "items": [
+          {
+            "id": "hook-bundle.ac1",
+            "title": "node scripts/check-hook-bundles.mjs exits 0 on the branch head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-bundle.ac2",
+            "title": "grep -c archive_generation sync-sources/hooks/record-cost-event.js prints a number of at least 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-bundle.ac3",
+            "title": "tests/unit/hooks/record-cost-event-bundle.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the drain, ordering and provider generation; add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T03:47:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6461.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c drainIndexLane docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints at least 1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item D1 (FR-12). Append the PRD paragraph to the conversation-index lane bullet in docs/DASHBOARD-ARCHITECTURE.md (line 445, grep 'The `conversation-index` lane (PAN-6437)') and create changelog.d/pan-6461.md with the exact text from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the strings drainIndexLane, waitForDashboardDbLaneIdle and providerGeneration inside the conversation-index lane bullet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "changelog.d/pan-6461.md contains a '#### Fixed' heading and a bullet that ends with the #6461 issue link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "lane-idle-wait",
+        "to": "reindex-drains-index-lane",
+        "type": "blocks"
+      },
+      {
+        "from": "reindex-drains-index-lane",
+        "to": "provider-generation",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-generation",
+        "to": "unlink-index-ordering",
+        "type": "blocks"
+      },
+      {
+        "from": "cost-append-extract",
+        "to": "archive-generation-locked-replace",
+        "type": "blocks"
+      },
+      {
+        "from": "archive-generation-locked-replace",
+        "to": "provisional-tail-keys",
+        "type": "blocks"
+      },
+      {
+        "from": "provisional-tail-keys",
+        "to": "scan-commits-check-generation",
+        "type": "blocks"
+      },
+      {
+        "from": "scan-commits-check-generation",
+        "to": "refresh-empty-identity",
+        "type": "blocks"
+      },
+      {
+        "from": "refresh-empty-identity",
+        "to": "generation-bound-record-appended",
+        "type": "blocks"
+      },
+      {
+        "from": "generation-bound-record-appended",
+        "to": "append-on-jsonl-boundary",
+        "type": "blocks"
+      },
+      {
+        "from": "append-on-jsonl-boundary",
+        "to": "hook-bundle",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
