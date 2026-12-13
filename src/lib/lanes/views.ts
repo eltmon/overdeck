@@ -7,7 +7,10 @@
  * archived rows, so it cannot be the row source. Liveness fields are joined
  * from the enriched list by name. Nothing here is stored: activity (D10),
  * the newest report, the iteration (D7) and git facts are computed per read,
- * then memoized per filter for 3 s.
+ * then memoized per filter: a result is fresh for 20 s after its build
+ * finishes, is answered up to 2 min old while one rebuild runs, and
+ * invalidateLaneViews() makes callers wait for a build that starts after it
+ * (PAN-6481).
  *
  * PAN-4638 WI-6: a lane on another machine comes from its stand-in. Its
  * activity, git facts, cost and last activity come from the follower's
@@ -31,7 +34,9 @@ import type { LaneGitFacts } from './types.js';
 
 const execFileAsync = promisify(execFile);
 
-const MEMO_TTL_MS = 3_000;
+export const LANE_VIEWS_FRESH_MS = 20_000;
+export const LANE_VIEWS_STALE_MAX_MS = 120_000;
+const MEMO_MAX_KEYS = 128;
 const GIT_TIMEOUT_MS = 10_000;
 const GIT_CONCURRENCY = 8;
 const GIT_BACKED_ROLES: ReadonlySet<LaneRole> = new Set(['builder', 'critic', 'verifier', 'orchestrator']);
@@ -254,22 +259,86 @@ async function buildLaneViews(filter: LaneViewFilter, deps: LaneViewDeps, now: n
   }), GIT_CONCURRENCY);
 }
 
-const memo = new Map<string, { at: number; promise: Promise<LaneView[]> }>();
+interface LaneViewsMemo {
+  settled: { views: LaneView[]; settledAt: number; gen: number } | null;
+  running: { promise: Promise<LaneView[]>; gen: number } | null;
+  queued: Promise<LaneView[]> | null;
+}
 
-/** Drops every memoized view list, e.g. after a launch or a reap. */
-export function invalidateLaneViews(): void {
+const memo = new Map<string, LaneViewsMemo>();
+let generation = 0;
+
+/** LRU lookup: a hit moves the key to the newest position; eviction skips entries with a build in progress. */
+function memoEntry(key: string): LaneViewsMemo {
+  let entry = memo.get(key);
+  if (entry) {
+    memo.delete(key);
+  } else {
+    entry = { settled: null, running: null, queued: null };
+  }
+  memo.set(key, entry);
+  if (memo.size > MEMO_MAX_KEYS) {
+    for (const [oldKey, old] of memo) {
+      if (oldKey !== key && !old.running && !old.queued) {
+        memo.delete(oldKey);
+        break;
+      }
+    }
+  }
+  return entry;
+}
+
+/** Test seam: empties the memo. */
+export function __resetLaneViewsForTests(): void {
   memo.clear();
 }
 
-export function listLaneViews(filter: LaneViewFilter = {}, deps: LaneViewDeps = {}): Promise<LaneView[]> {
-  const now = (deps.now ?? Date.now)();
-  const key = JSON.stringify([filter.run ?? null, filter.parentName ?? null, filter.key ?? null, filter.role ?? null]);
-  const hit = memo.get(key);
-  if (hit && now - hit.at < MEMO_TTL_MS) return hit.promise;
-  const entry = { at: now, promise: buildLaneViews(filter, deps, now) };
-  memo.set(key, entry);
-  entry.promise.catch(() => {
-    if (memo.get(key) === entry) memo.delete(key);
+/** Marks every memoized view list stale (e.g. after a launch, report, stop or reap). A running build finishes; callers wait for one rebuild after it. */
+export function invalidateLaneViews(): void {
+  generation += 1;
+}
+
+function runBuild(entry: LaneViewsMemo, filter: LaneViewFilter, deps: LaneViewDeps, clock: () => number): Promise<LaneView[]> {
+  const gen = generation;
+  const promise = buildLaneViews(filter, deps, clock()).then((views) => {
+    // PAN-6481: stamp completion, not start, so a slow build is not born expired.
+    if (!entry.settled || entry.settled.gen <= gen) entry.settled = { views, settledAt: clock(), gen };
+    return views;
   });
-  return entry.promise;
+  entry.running = { promise, gen };
+  void promise.then(
+    () => { if (entry.running?.promise === promise) entry.running = null; },
+    () => { if (entry.running?.promise === promise) entry.running = null; },
+  );
+  return promise;
+}
+
+/** A build that started under the current generation: join the running one, queue one behind an older one, or start one. */
+function currentBuild(entry: LaneViewsMemo, filter: LaneViewFilter, deps: LaneViewDeps, clock: () => number): Promise<LaneView[]> {
+  if (entry.running && entry.running.gen === generation) return entry.running.promise;
+  if (entry.running) {
+    entry.queued ??= entry.running.promise.then(() => undefined, () => undefined).then(() => {
+      entry.queued = null;
+      return currentBuild(entry, filter, deps, clock);
+    });
+    return entry.queued;
+  }
+  return runBuild(entry, filter, deps, clock);
+}
+
+export function listLaneViews(filter: LaneViewFilter = {}, deps: LaneViewDeps = {}): Promise<LaneView[]> {
+  const clock = deps.now ?? Date.now;
+  const now = clock();
+  const key = JSON.stringify([filter.run ?? null, filter.parentName ?? null, filter.key ?? null, filter.role ?? null]);
+  const entry = memoEntry(key);
+  const settled = entry.settled;
+  if (settled && settled.gen === generation) {
+    const age = now - settled.settledAt;
+    if (age < LANE_VIEWS_FRESH_MS) return Promise.resolve(settled.views);
+    if (age < LANE_VIEWS_STALE_MAX_MS) {
+      if (!entry.running && !entry.queued) void currentBuild(entry, filter, deps, clock).catch(() => undefined);
+      return Promise.resolve(settled.views);
+    }
+  }
+  return currentBuild(entry, filter, deps, clock);
 }

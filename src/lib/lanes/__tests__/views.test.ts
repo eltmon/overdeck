@@ -21,7 +21,7 @@ const {
   updateSpawnError,
 } = await import('../../overdeck/conversations.js');
 const { writeWorkerReport } = await import('../../agents/worker/report.js');
-const { invalidateLaneViews, listLaneViews } = await import('../views.js');
+const { __resetLaneViewsForTests, invalidateLaneViews, listLaneViews } = await import('../views.js');
 
 type Role = 'builder' | 'critic' | 'verifier' | 'play' | 'orchestrator';
 const GIT = { branch: 'hotel/663', head: 'abc1234', ahead: 0, dirty: false };
@@ -42,7 +42,28 @@ function deps(enriched: unknown[] = [], now = Date.now()) {
   };
 }
 
+/**
+ * Deps whose enriched list blocks until the test settles each call, on a
+ * mutable clock: a build stays running until `settle(i)` or `fail(i)`.
+ */
+function gatedDeps(clock: () => number) {
+  const calls: Array<{ resolve: (rows: unknown[]) => void; reject: (error: Error) => void }> = [];
+  const enrichedList = vi.fn(() => new Promise<readonly unknown[]>((resolve, reject) => { calls.push({ resolve, reject }); }));
+  return {
+    deps: { enrichedList, gitFacts: vi.fn(async () => GIT), now: clock },
+    enrichedList,
+    settle: (i: number) => calls[i]!.resolve([]),
+    fail: (i: number) => calls[i]!.reject(new Error(`build ${i} failed`)),
+  };
+}
+
+/** Lets a build that was started reach its enriched-list call (row reads do real I/O), so a count can prove no build started. */
+async function flushBuilds(): Promise<void> {
+  for (let i = 0; i < 50; i++) await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
 beforeEach(() => {
+  __resetLaneViewsForTests();
   invalidateLaneViews();
 });
 
@@ -122,13 +143,140 @@ describe('listLaneViews (PAN-4223 WI-5)', () => {
     expect(injected.gitFacts).toHaveBeenCalledTimes(1);
   });
 
-  it('memoizes per filter for 3 s of the injected clock', async () => {
-    root('memo-root');
-    lane('memo-lane', 'memo-root', 'memo', 'k');
-    const now = Date.now();
-    const first = await listLaneViews({ run: 'memo' }, deps([], now));
-    expect(await listLaneViews({ run: 'memo' }, deps([], now + 2_999))).toBe(first);
-    expect(await listLaneViews({ run: 'memo' }, deps([], now + 3_000))).not.toBe(first);
+  describe('memo (PAN-6481 FR-1)', () => {
+    it('stamps completion: a 25 s build is fresh until settledAt + 19_999; cold concurrent callers share one build (ac1)', async () => {
+      root('memo-root');
+      lane('memo-lane', 'memo-root', 'memo', 'k');
+      let t = Date.now();
+      const gate = gatedDeps(() => t);
+
+      const callers = [0, 1, 2].map(() => listLaneViews({ run: 'memo' }, gate.deps));
+      await vi.waitFor(() => expect(gate.enrichedList).toHaveBeenCalledTimes(1));
+      t += 25_000;
+      gate.settle(0);
+      const [first, second, third] = await Promise.all(callers);
+      expect(second).toBe(first);
+      expect(third).toBe(first);
+
+      t += 19_999;
+      expect(await listLaneViews({ run: 'memo' }, gate.deps)).toBe(first);
+      await flushBuilds();
+      expect(gate.enrichedList).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers a 20 s old result at once with one background build, and waits for a build at 120 s (ac2)', async () => {
+      root('swr-root');
+      lane('swr-lane', 'swr-root', 'swr', 'k');
+      let t = Date.now();
+      const gate = gatedDeps(() => t);
+      const cold = listLaneViews({ run: 'swr' }, gate.deps);
+      await vi.waitFor(() => expect(gate.enrichedList).toHaveBeenCalledTimes(1));
+      gate.settle(0);
+      const first = await cold;
+
+      t += 20_000;
+      expect(await listLaneViews({ run: 'swr' }, gate.deps)).toBe(first);
+      expect(await listLaneViews({ run: 'swr' }, gate.deps)).toBe(first);
+      await vi.waitFor(() => expect(gate.enrichedList).toHaveBeenCalledTimes(2));
+      await flushBuilds();
+      expect(gate.enrichedList).toHaveBeenCalledTimes(2);
+      gate.settle(1);
+      await vi.waitFor(async () => expect(await listLaneViews({ run: 'swr' }, gate.deps)).not.toBe(first));
+      expect(gate.enrichedList).toHaveBeenCalledTimes(2);
+      const second = await listLaneViews({ run: 'swr' }, gate.deps);
+
+      t += 120_000;
+      const waiting = listLaneViews({ run: 'swr' }, gate.deps);
+      await vi.waitFor(() => expect(gate.enrichedList).toHaveBeenCalledTimes(3));
+      gate.settle(2);
+      const third = await waiting;
+      expect(third).not.toBe(second);
+      expect(third).not.toBe(first);
+    });
+
+    it('queues one rebuild for five invalidations during a running build (ac3)', async () => {
+      root('inval-root');
+      lane('inval-lane', 'inval-root', 'inval', 'k');
+      const t = Date.now();
+      const gate = gatedDeps(() => t);
+      const before = listLaneViews({ run: 'inval' }, gate.deps);
+      await vi.waitFor(() => expect(gate.enrichedList).toHaveBeenCalledTimes(1));
+
+      const after: Array<Promise<unknown>> = [];
+      for (let i = 0; i < 5; i++) {
+        invalidateLaneViews();
+        after.push(listLaneViews({ run: 'inval' }, gate.deps));
+      }
+      expect(gate.enrichedList).toHaveBeenCalledTimes(1);
+      gate.settle(0);
+      const first = await before;
+      await vi.waitFor(() => expect(gate.enrichedList).toHaveBeenCalledTimes(2));
+      gate.settle(1);
+      const results = await Promise.all(after);
+
+      expect(gate.enrichedList).toHaveBeenCalledTimes(2);
+      expect(results[0]).not.toBe(first);
+      for (const result of results) expect(result).toBe(results[0]);
+    });
+
+    it('keeps the previous result when a background build fails, and rejects a cold caller; the next call builds again (ac4)', async () => {
+      root('fail-root');
+      lane('fail-lane', 'fail-root', 'fail', 'k');
+      let t = Date.now();
+      const gate = gatedDeps(() => t);
+      const cold = listLaneViews({ run: 'fail' }, gate.deps);
+      await vi.waitFor(() => expect(gate.enrichedList).toHaveBeenCalledTimes(1));
+      gate.settle(0);
+      const first = await cold;
+
+      t += 20_000;
+      expect(await listLaneViews({ run: 'fail' }, gate.deps)).toBe(first);
+      await vi.waitFor(() => expect(gate.enrichedList).toHaveBeenCalledTimes(2));
+      gate.fail(1);
+      await vi.waitFor(async () => {
+        expect(await listLaneViews({ run: 'fail' }, gate.deps)).toBe(first);
+        expect(gate.enrichedList).toHaveBeenCalledTimes(3);
+      });
+      gate.settle(2);
+
+      const coldFail = listLaneViews({ run: 'fail', key: 'k' }, gate.deps);
+      await vi.waitFor(() => expect(gate.enrichedList).toHaveBeenCalledTimes(4));
+      gate.fail(3);
+      await expect(coldFail).rejects.toThrow('build 3 failed');
+      const retry = listLaneViews({ run: 'fail', key: 'k' }, gate.deps);
+      await vi.waitFor(() => expect(gate.enrichedList).toHaveBeenCalledTimes(5));
+      gate.settle(4);
+      expect(await retry).toHaveLength(1);
+    });
+
+    it('keeps 128 keys in least-recently-used order and never evicts a key with a running build (ac5)', async () => {
+      root('lru-root');
+      lane('lru-lane', 'lru-root', 'lru', 'k');
+      lane('lru-blocked', 'lru-root', 'lru-blocked', 'k');
+      const t = Date.now();
+      const kept = deps([], t);
+      const first = await listLaneViews({ run: 'lru' }, kept);
+      const gate = gatedDeps(() => t);
+      const blocked = listLaneViews({ run: 'lru-blocked' }, gate.deps);
+      await vi.waitFor(() => expect(gate.enrichedList).toHaveBeenCalledTimes(1));
+
+      const others: Array<{ run: string }> = Array.from({ length: 128 }, (_, i) => ({ run: `lru-other-${i}` }));
+      const empty = await listLaneViews(others[0], deps([], t));
+      for (const filter of others.slice(1, 126)) await listLaneViews(filter, deps([], t));
+      expect(await listLaneViews({ run: 'lru' }, kept)).toBe(first);
+      for (const filter of others.slice(126)) await listLaneViews(filter, deps([], t));
+
+      expect(await listLaneViews({ run: 'lru' }, kept)).toBe(first);
+      await flushBuilds();
+      expect(kept.enrichedList).toHaveBeenCalledTimes(1);
+      expect(await listLaneViews(others[0], deps([], t))).not.toBe(empty);
+
+      const joined = listLaneViews({ run: 'lru-blocked' }, gate.deps);
+      await flushBuilds();
+      gate.settle(0);
+      expect(await joined).toBe(await blocked);
+      expect(gate.enrichedList).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('flags a superseded, ended, reported builder i1 as reapable, pointing at i2; i2 is never reapable (view-reapable.ac1)', async () => {
