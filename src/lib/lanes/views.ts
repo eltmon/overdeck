@@ -18,10 +18,12 @@
  * names, so a remote critic pairs with a local builder and the reverse.
  */
 import { execFile } from 'node:child_process';
+import { stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 
 import { LANE_STARTING_GRACE_MS, laneActivityOf, type LaneActivity } from '@overdeck/contracts';
 
+import { reportsDir } from '../agents/worker/ids.js';
 import { latestWorkerReport, type WorkerReport, type WorkerReportStatus } from '../agents/worker/report.js';
 import { withConcurrencyLimit } from '../concurrency.js';
 import { getEnrichedConversationList } from '../overdeck/conversation-list.js';
@@ -149,6 +151,26 @@ async function laneGroupsOf(rows: readonly LaneRow[]): Promise<LaneRow[]> {
   return context;
 }
 
+const REPORT_CACHE_MAX = 4_096;
+/**
+ * PAN-6481: each lane's newest report, valid while its reports directory's mtime
+ * is unchanged. writeWorkerReport creates a file there (temp file + rename), so a
+ * new report always changes the mtime; an unchanged lane costs one stat.
+ */
+const reportCache = new Map<string, { dirMtimeMs: number | null; report: WorkerReport | null }>();
+
+async function cachedLatestReport(name: string): Promise<WorkerReport | null> {
+  const id = `conv-${name}`;
+  const dirMtimeMs = await stat(reportsDir(id)).then((info) => info.mtimeMs, () => null);
+  const hit = reportCache.get(name);
+  if (hit && hit.dirMtimeMs === dirMtimeMs) return hit.report;
+  const report = await latestWorkerReport(id);
+  reportCache.delete(name);
+  reportCache.set(name, { dirMtimeMs, report });
+  if (reportCache.size > REPORT_CACHE_MAX) reportCache.delete(reportCache.keys().next().value!);
+  return report;
+}
+
 /** WI-6 step 2: a remote lane's activity from its stand-in, never from this machine. */
 function remoteActivity(row: LaneRow, now: number): LaneActivity {
   const mirror = row.remote?.mirror ?? null;
@@ -160,16 +182,17 @@ function remoteActivity(row: LaneRow, now: number): LaneActivity {
 async function buildLaneViews(filter: LaneViewFilter, deps: LaneViewDeps, now: number): Promise<LaneView[]> {
   const rows = await listAllLaneRows(filter);
   if (rows.length === 0) return [];
-  const enriched = await (deps.enrichedList ?? (() => getEnrichedConversationList(500, 0)))();
+  const enriched = await (deps.enrichedList ?? (() => getEnrichedConversationList(500, 0, { allowStale: true })))();
   const liveness = new Map<string, EnrichedLiveness>();
   for (const entry of enriched as EnrichedLiveness[]) liveness.set(entry.name, entry);
-  const context = await laneGroupsOf(rows);
+  // PAN-6481: without a parent or role filter, rows already hold every lane of every (run, key) group.
+  const context = filter.parentName !== undefined || filter.role !== undefined ? await laneGroupsOf(rows) : rows;
   const iterations = laneIterations(context);
-  const latestReport = deps.latestReport ?? latestWorkerReport;
   const gitFacts = deps.gitFacts ?? readLaneGitFacts;
   const reports = new Map<string, WorkerReport | null>();
+  const readReport = deps.latestReport ? (name: string) => deps.latestReport!(`conv-${name}`) : cachedLatestReport;
   await withConcurrencyLimit(context.map((row) => async () => {
-    reports.set(row.name, await latestReport(`conv-${row.name}`));
+    reports.set(row.name, await readReport(row.name));
   }), GIT_CONCURRENCY);
   const activityOf = (row: LaneRow): LaneActivity => {
     if (!row.local) return remoteActivity(row, now);
@@ -288,9 +311,10 @@ function memoEntry(key: string): LaneViewsMemo {
   return entry;
 }
 
-/** Test seam: empties the memo. */
+/** Test seam: empties the memo and the report cache. */
 export function __resetLaneViewsForTests(): void {
   memo.clear();
+  reportCache.clear();
 }
 
 /** Marks every memoized view list stale (e.g. after a launch, report, stop or reap). A running build finishes; callers wait for one rebuild after it. */

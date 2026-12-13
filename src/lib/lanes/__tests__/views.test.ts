@@ -3,7 +3,7 @@
  * OVERDECK_HOME; the enriched list, reports' git facts and the clock are injected.
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -12,6 +12,11 @@ process.env.OVERDECK_HOME = TEST_HOME;
 mkdirSync(TEST_HOME, { recursive: true });
 
 vi.mock('../../overdeck/conversation-list.js', () => ({ getEnrichedConversationList: vi.fn(async () => []) }));
+// A pass-through spy: tests count the row reads a build makes (PAN-6481 FR-4).
+vi.mock('../lane-rows.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lane-rows.js')>();
+  return { ...actual, listAllLaneRows: vi.fn(actual.listAllLaneRows) };
+});
 
 const { closeOverdeckDatabase } = await import('../../overdeck/infra.js');
 const {
@@ -21,6 +26,9 @@ const {
   updateSpawnError,
 } = await import('../../overdeck/conversations.js');
 const { writeWorkerReport } = await import('../../agents/worker/report.js');
+const { reportsDir } = await import('../../agents/worker/ids.js');
+const { getEnrichedConversationList } = await import('../../overdeck/conversation-list.js');
+const { listAllLaneRows } = await import('../lane-rows.js');
 const { __resetLaneViewsForTests, invalidateLaneViews, listLaneViews } = await import('../views.js');
 
 type Role = 'builder' | 'critic' | 'verifier' | 'play' | 'orchestrator';
@@ -315,5 +323,69 @@ describe('listLaneViews (PAN-4223 WI-5)', () => {
     const views = await listLaneViews({ run: 'reap3' }, deps([{ name: 'reap3-i1', sessionAlive: true }]));
     const byName = Object.fromEntries(views.map((view) => [view.name, view]));
     expect(byName['reap3-i1']).toMatchObject({ archived: true, reapable: false, supersededBy: null });
+  });
+
+  describe('build reads (PAN-6481 FR-4)', () => {
+    it('reads liveness from the enriched list with allowStale (ac1)', async () => {
+      root('stale-root');
+      lane('stale-lane', 'stale-root', 'stale', 'k');
+      vi.mocked(getEnrichedConversationList).mockClear();
+
+      await listLaneViews({ run: 'stale' }, { gitFacts: vi.fn(async () => GIT), now: () => Date.now() });
+      expect(getEnrichedConversationList).toHaveBeenCalledWith(500, 0, { allowStale: true });
+    });
+
+    it('shows a new report on an archived lane after it is written (ac2)', async () => {
+      root('rep-root');
+      lane('rep-lane', 'rep-root', 'rep', 'k');
+      await writeWorkerReport('conv-rep-lane', { body: 'first' });
+      archiveConversation('rep-lane');
+      const [before] = await listLaneViews({ run: 'rep' }, { enrichedList: async () => [], now: () => Date.now() });
+      expect(before?.report?.seq).toBe(1);
+
+      await writeWorkerReport('conv-rep-lane', { body: 'second', status: 'blocked' });
+      invalidateLaneViews();
+      const [after] = await listLaneViews({ run: 'rep' }, { enrichedList: async () => [], now: () => Date.now() });
+      expect(after?.report).toMatchObject({ seq: 2, status: 'blocked' });
+    });
+
+    it('answers a lane whose reports directory is unchanged from the cache, without reading its files (ac3)', async () => {
+      root('hit-root');
+      lane('hit-lane', 'hit-root', 'hit', 'k');
+      await writeWorkerReport('conv-hit-lane', { body: 'done' });
+      const views = { enrichedList: async () => [], gitFacts: vi.fn(async () => GIT), now: () => Date.now() };
+      const [before] = await listLaneViews({ run: 'hit' }, views);
+      expect(before?.report?.status).toBe('done');
+
+      const dir = reportsDir('conv-hit-lane');
+      const dirMtime = statSync(dir).mtimeMs;
+      const file = join(dir, '0001.json');
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), status: 'blocked' }));
+      expect(statSync(dir).mtimeMs).toBe(dirMtime);
+      invalidateLaneViews();
+
+      const [after] = await listLaneViews({ run: 'hit' }, views);
+      expect(after?.report?.status).toBe('done');
+    });
+
+    it('reads the (run, key) groups again only for a parent or role filter (ac4)', async () => {
+      root('grp-root');
+      lane('grp-builder', 'grp-root', 'grp', 'k');
+      lane('grp-critic', 'grp-root', 'grp', 'k', 'critic');
+      const rowReads = vi.mocked(listAllLaneRows);
+
+      rowReads.mockClear();
+      expect(await listLaneViews({ run: 'grp' }, deps())).toHaveLength(2);
+      expect(rowReads).toHaveBeenCalledTimes(1);
+
+      rowReads.mockClear();
+      expect(await listLaneViews({ parentName: 'grp-root' }, deps())).toHaveLength(2);
+      expect(rowReads).toHaveBeenCalledTimes(2);
+      expect(rowReads).toHaveBeenLastCalledWith({ run: 'grp', key: 'k' });
+
+      rowReads.mockClear();
+      expect(await listLaneViews({ run: 'grp', role: 'critic' }, deps())).toHaveLength(1);
+      expect(rowReads).toHaveBeenCalledTimes(2);
+    });
   });
 });
