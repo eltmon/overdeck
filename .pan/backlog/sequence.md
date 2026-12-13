@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-13T01:51:16Z · model: claude-opus-5-5 · open: 806_
+_Last sequenced: 2026-12-13T02:52:20Z · model: claude-opus-5-5 · open: 807_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -23,7 +23,6 @@ _Last sequenced: 2026-12-13T01:51:16Z · model: claude-opus-5-5 · open: 806_
 | 11 | PAN-6127 | S | critical | ok |  |  | Close-out main-verify fallback walks --first-parent, misses green CI behind a merge commit on main, so pan close is refused. |
 | 11 | PAN-6338 | S | critical | ok |  |  | Verification-stuck pause counts any 3 red CI runs, so an agent fixing a different failure each run is paused on an approved PR. |
 | 11 | PAN-6383 | S | critical | ok |  |  | Single-repo merge door tells the work agent to git rebase and force-push, which the git guard refuses, so non-clean merges stall. |
-| 11 | PAN-6481 | M | critical | ok |  |  | GET /api/lanes times out; a 3s memo stamped at start expires mid-build, so ~400 git spawns per call make 49% of all git spawns. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
@@ -103,6 +102,7 @@ _Last sequenced: 2026-12-13T01:51:16Z · model: claude-opus-5-5 · open: 806_
 | 20 | PAN-6334 | S | high | ok |  |  | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
 | 20 | PAN-6485 | M | high | ok |  |  | GET /api/issues ships 4.1 MB of full descriptions; expanding a 98-lane parent renders every nested row outside the virtual list. |
 | 21 | PAN-6461 | M | high | ok |  |  | 9 CodeRabbit findings (7 Major) on merged PAN-6437 PR #6460: cost archive key generation races, reindex vs worker ordering. |
+| 21 | PAN-6494 | S | high | ok |  |  | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 24 | PAN-6093 | S | high | needs-refinement |  |  | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
@@ -811,6 +811,7 @@ _Last sequenced: 2026-12-13T01:51:16Z · model: claude-opus-5-5 · open: 806_
 | 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 909 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
+| 909 | PAN-6481 | XS | low | ok |  |  | Fixed: PR #6493 merged and the issue was closed out on 2026-12-13. Nothing left to pick; its 8 CodeRabbit findings are PAN-6494. |
 
 ## Rationale detail
 
@@ -885,10 +886,6 @@ New pipeline-stall bug with a named cause in ci-failure-feedback.ts and clear ac
 ### PAN-6383 (rank 11)
 
 New issue. The merge door's non-CLEAN single-repo path sends rebase and --force-with-lease instructions that launcher-git-guard refuses, so every approved PR behind main stalls until someone intervenes. PAN-5815 already fixed the polyrepo twin by having the server merge the target itself, so the fix is a well-scoped port; it sits in the critical merge-stall tier beside PAN-6062 and PAN-6079.
-
-### PAN-6481 (rank 11)
-
-New measured substrate bug: the lanes view memo is already stale when its build finishes, so back-to-back builds spawn about 400 git processes each and produce half the host's git load. That CPU pressure feeds the governor that refuses lane launches, so it ranks in the critical tier next to PAN-6479.
 
 ### PAN-4733 (rank 12)
 
@@ -1134,6 +1131,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 
 PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
 
+### PAN-6084 (rank 19)
+
+Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1141,10 +1142,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-13T01:51:16Z",
+  "generatedAt": "2026-12-13T02:52:20Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 806,
+  "openCount": 807,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1377,19 +1378,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "dependsOn": [],
       "why": "Single-repo merge door tells the work agent to git rebase and force-push, which the git guard refuses, so non-clean merges stall.",
       "rationale": "New issue. The merge door's non-CLEAN single-repo path sends rebase and --force-with-lease instructions that launcher-git-guard refuses, so every approved PR behind main stalls until someone intervenes. PAN-5815 already fixed the polyrepo twin by having the server merge the target itself, so the fix is a well-scoped port; it sits in the critical merge-stall tier beside PAN-6062 and PAN-6079.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6481",
-      "rank": 11,
-      "size": "M",
-      "importance": "critical",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "GET /api/lanes times out; a 3s memo stamped at start expires mid-build, so ~400 git spawns per call make 49% of all git spawns.",
-      "rationale": "New measured substrate bug: the lanes view memo is already stale when its build finishes, so back-to-back builds spawn about 400 git processes each and produce half the host's git load. That CPU pressure feeds the governor that refuses lane launches, so it ranks in the critical tier next to PAN-6479.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2417,6 +2405,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "dependsOn": [],
       "why": "9 CodeRabbit findings (7 Major) on merged PAN-6437 PR #6460: cost archive key generation races, reindex vs worker ordering.",
       "rationale": "New auto-filed follow-up to the just-merged PAN-6437 substrate fix; seven Major findings are races in cost-archive dedup keys and the embeddings worker that can drop or double-count cost events, so it ranks beside its parent like PAN-5833.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6494",
+      "rank": 21,
+      "size": "S",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline.",
+      "rationale": "New follow-up on a critical substrate performance fix. Two Major findings could bring back stale or failed lanes reads, so it ranks with the other high CodeRabbit follow-ups on merged substrate work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11358,6 +11359,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "rationale": "Kept at rank 909 and dependency on PAN-6448 cleared: PR #6454 merged to main (b382fbe8f1a) with the fix and a covering test, so this issue only needs closing.",
       "gate": "auto",
       "planning": "auto"
+    },
+    {
+      "issue": "PAN-6481",
+      "rank": 909,
+      "size": "XS",
+      "importance": "low",
+      "score": 5,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Fixed: PR #6493 merged and the issue was closed out on 2026-12-13. Nothing left to pick; its 8 CodeRabbit findings are PAN-6494.",
+      "rationale": "Rank dropped from 11 because the lanes memo fix merged in PR #6493 and the issue closed; follow-up review findings moved to PAN-6494.",
+      "gate": "auto",
+      "planning": "auto"
     }
   ],
   "edges": [
@@ -12683,6 +12697,13 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6481",
+      "to": "PAN-6494",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6482",
