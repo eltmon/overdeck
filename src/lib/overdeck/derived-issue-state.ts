@@ -89,7 +89,7 @@ import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { deriveWorkStart, readWorkStartFacts, type WorkStartFacts } from './work-start-state.js';
 import { pipelineBranchFor, readPrOutsidePipeline } from './pr-outside-pipeline.js';
 import { readFeatureBranchesCached } from './feature-branch-cache.js';
-import { type LoadedPr, readMrWithGlab } from './gitlab-mr-listing.js';
+import { type GlabMrRow, loadGitLabPrsForIssues, type LoadedPr, readMrWithGlab } from './gitlab-mr-listing.js';
 import { type GhPrRow, listRepoPullRequests, readMergedPullRequestForBranch } from './pr-listing.js';
 
 export {
@@ -109,9 +109,11 @@ export {
   type GlabMrListingApi,
   type GlabMrRow,
   listRepoMergeRequests,
+  loadGitLabPrsForIssues,
   type LoadedPr,
   mrFromGlabRow,
   readRepoMergeRequests,
+  readRepoMergeRequestsStaleOk,
   toChecksStateFromPipeline,
 } from './gitlab-mr-listing.js';
 
@@ -753,13 +755,19 @@ export async function loadIssueStatesForProject(
     readonly perIssuePrIds?: ReadonlySet<string>;
     /** The per-issue merged-PR read; `readMergedPrForIssue` when omitted. */
     readonly readMergedPr?: (issueId: string, projectPath: string) => Promise<LoadedPr | null>;
+    /** PAN-6480: the GitLab MR listing per repo; `readRepoMergeRequests` when omitted. */
+    readonly readMergeRequests?: (repoPath: string) => Promise<readonly GlabMrRow[] | null>;
   } = {},
 ): Promise<Map<string, DerivedIssueState>> {
   const now = (deps.now ?? Date.now)();
+  const normalizedIds = issueIds.map((raw) => raw.toUpperCase());
   const gitlab = forgeForProject(projectPath) === 'gitlab';
-  const rows = gitlab ? [] : await (deps.listPullRequests ?? listRepoPullRequests)(projectPath);
-  const prByIssue = new Map<string, LoadedPr>();
+  // PAN-6480: one listing read per member repo for the whole batch.
+  const prByIssue = gitlab && !deps.readPr
+    ? await loadGitLabPrsForIssues(projectPath, normalizedIds, { readMergeRequests: deps.readMergeRequests })
+    : new Map<string, LoadedPr>();
   if (!gitlab) {
+    const rows = await (deps.listPullRequests ?? listRepoPullRequests)(projectPath);
     // PAN-5279: the same choice the single-issue loader makes for a branch
     // that carries several PRs (an epic's slices).
     const rowsByBranch = new Map<string, { issueId: string; rows: GhPrRow[] }>();
@@ -796,12 +804,11 @@ export async function loadIssueStatesForProject(
     return branchMapPromise.then((branches) => branches.get(branch) ?? null);
   };
 
-  for (const raw of issueIds) {
-    const issueId = raw.toUpperCase();
+  for (const issueId of normalizedIds) {
     const pr = prByIssue.get(issueId)
-      ?? (gitlab
-        ? await (deps.readPr ?? forgeReader(projectPath))(issueId, projectPath, featureBranchFor(issueId))
-        : deps.perIssuePrIds?.has(issueId)
+      ?? (gitlab && deps.readPr
+        ? await deps.readPr(issueId, projectPath, featureBranchFor(issueId))
+        : !gitlab && deps.perIssuePrIds?.has(issueId)
           ? await (deps.readMergedPr ?? readMergedPrForIssue)(issueId, projectPath)
           : null);
     const branch = pr

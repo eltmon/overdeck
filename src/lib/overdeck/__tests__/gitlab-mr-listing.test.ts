@@ -225,6 +225,31 @@ describe('loadGitLabPrsForIssues (PAN-6480)', () => {
   });
 });
 
+describe('loadIssueStatesForProject reads GitLab through deps.readMergeRequests (PAN-6480)', () => {
+  beforeEach(() => {
+    mockFindProjectByPath.mockReset();
+  });
+
+  it('reads each GitLab listing once through deps.readMergeRequests for a 50-issue batch', async () => {
+    mockFindProjectByPath.mockReturnValue({ name: 'single', path: '/single-batch', gitlab_repo: 'me/single' });
+    const issueIds = Array.from({ length: 50 }, (_, index) => `MIN-${index + 1}`);
+    const readMergeRequests = vi.fn(async () => [] as GlabMrRow[]);
+
+    await loadIssueStatesForProject('/single-batch', issueIds, {
+      readMergeRequests,
+      panes: [],
+      issues: Object.fromEntries(issueIds.map((id) => [id, { open: true, labels: [] }])),
+      isDeftPipeline: async () => false,
+      readPrOutsidePipeline: async () => undefined,
+      readBranch: async () => null,
+      readWorkStart: () => null,
+    });
+
+    expect(readMergeRequests).toHaveBeenCalledTimes(1);
+    expect(readMergeRequests).toHaveBeenCalledWith('/single-batch');
+  });
+});
+
 describe('gitLabMrSources (PAN-5680)', () => {
   beforeEach(() => {
     mockFindProjectByPath.mockReset();

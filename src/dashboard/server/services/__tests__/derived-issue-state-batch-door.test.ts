@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   getBackendPanes: vi.fn(),
   libLoad: vi.fn(),
   staleOk: vi.fn(),
+  mrStaleOk: vi.fn(),
 }));
 
 vi.mock('../issue-service-singleton.js', () => ({
@@ -26,6 +27,7 @@ vi.mock('../../../../lib/overdeck/derived-issue-state.js', async (importOriginal
   ...(await importOriginal<typeof import('../../../../lib/overdeck/derived-issue-state.js')>()),
   loadIssueStatesForProject: mocks.libLoad,
   listRepoPullRequestsStaleOk: mocks.staleOk,
+  readRepoMergeRequestsStaleOk: mocks.mrStaleOk,
 }));
 
 import { loadIssueStatesForIssues, loadIssueStatesForProject } from '../derived-issue-state.js';
@@ -52,6 +54,15 @@ describe('loadIssueStatesForProject (server adapter)', () => {
     const own = vi.fn(async () => []);
     await loadIssueStatesForProject('/repos/overdeck', ['PAN-1'], { listPullRequests: own });
     expect(mocks.libLoad.mock.calls[1]?.[2]?.listPullRequests).toBe(own);
+  });
+
+  it('reads the GitLab MR listing stale-while-revalidate unless the caller supplies one', async () => {
+    await loadIssueStatesForProject('/repos/overdeck', ['PAN-1']);
+    expect(mocks.libLoad.mock.calls[0]?.[2]?.readMergeRequests).toBe(mocks.mrStaleOk);
+
+    const own = vi.fn(async () => []);
+    await loadIssueStatesForProject('/repos/overdeck', ['PAN-1'], { readMergeRequests: own });
+    expect(mocks.libLoad.mock.calls[1]?.[2]?.readMergeRequests).toBe(own);
   });
 });
 
