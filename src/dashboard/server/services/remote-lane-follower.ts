@@ -34,6 +34,7 @@ import {
   type RemoteLaneMirror,
 } from '../../../lib/lanes/remote-lanes.js';
 import type { LaneGitFacts } from '../../../lib/lanes/types.js';
+import { invalidateLaneViews } from '../../../lib/lanes/views.js';
 import { FOLLOW_POLL_MS, followBackoffMs } from './remote-worker-follower.js';
 
 const STATUS_TIMEOUT_MS = 10_000;
@@ -49,6 +50,8 @@ export interface RemoteLaneFollowerDeps {
   now: () => Date;
   random: () => number;
   log: (message: string) => void;
+  /** PAN-6481: drops the lane view memo when a lane goes gone or a new report is mirrored. */
+  invalidateViews?: () => void;
 }
 
 interface StatusAnswer {
@@ -189,6 +192,7 @@ export class RemoteLaneFollower {
     if (answer?.status === 404 && (answer.json as { code?: unknown } | null)?.code === 'unknown-lane') {
       // The owner no longer has the lane: nothing more will arrive.
       await this.deps.writeMirror(name, { ...mirror, state: 'gone', activity: 'stopped', unreachableSince: null, lastSeenAt: this.deps.now().toISOString() });
+      this.deps.invalidateViews?.();
       this.tracked.delete(name);
       return;
     }
@@ -216,6 +220,8 @@ export class RemoteLaneFollower {
       lastAssistantMessage: status.lastAssistantMessage,
       spawnError: status.spawnError,
     });
+    // An activity change alone does not invalidate: it shows on a later refresh, as for local lanes.
+    if (lastSeq > mirror.lastSeq) this.deps.invalidateViews?.();
     this.schedule(name, FOLLOW_POLL_MS);
   }
 }
@@ -230,6 +236,7 @@ export const defaultRemoteLaneFollowerDeps = (isOnline: (environmentId: string) 
   now: () => new Date(),
   random: Math.random,
   log: (message) => console.warn(`[anywhere] ${message}`),
+  invalidateViews: invalidateLaneViews,
 });
 
 let current: RemoteLaneFollower | null = null;
