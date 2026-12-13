@@ -41,7 +41,13 @@ vi.mock('node:child_process', async (importOriginal) => ({
 }));
 
 import { gitLabMrSources, loadIssueStatesForProject, readRepoMergeRequests } from '../derived-issue-state.js';
-import { _resetGitLabMrListingCacheForTests, type GlabMrRow, readMrWithGlab, readRepoMergeRequestsStaleOk } from '../gitlab-mr-listing.js';
+import {
+  _resetGitLabMrListingCacheForTests,
+  type GlabMrRow,
+  loadGitLabPrsForIssues,
+  readMrWithGlab,
+  readRepoMergeRequestsStaleOk,
+} from '../gitlab-mr-listing.js';
 import { _resetGitLabMrFactsCacheForTests, type GitLabMrFactsReader } from '../gitlab-mr-facts-cache.js';
 import type { PrFacts } from '../../cloister/pr-facts.js';
 
@@ -150,6 +156,72 @@ describe('readRepoMergeRequestsStaleOk (PAN-6480)', () => {
 
     api.mockImplementation(openOnlyApi(rowsFresh));
     expect(await readRepoMergeRequestsStaleOk('/swr/stale', undefined, api)).toEqual(rowsFresh);
+  });
+});
+
+describe('loadGitLabPrsForIssues (PAN-6480)', () => {
+  beforeEach(() => {
+    mockFindProjectByPath.mockReset();
+    mockFindProjectByPath.mockReturnValue({ name: 'myn', path: '/batch', gitlab_repo: 'me/myn', workspace: { type: 'polyrepo' } });
+    _resetGitLabMrFactsCacheForTests();
+  });
+
+  /** The batch's two member repos, each issue's own branch in the polyrepo rule. */
+  function batchRepos(issueId: string): ResolvedProjectRepo[] {
+    const sourceBranch = `feature/${issueId.toLowerCase()}`;
+    return [
+      repo('fe', true, { repoPath: '/batch/fe', sourceBranch }),
+      repo('api', true, { repoPath: '/batch/api', sourceBranch }),
+    ];
+  }
+
+  it('reads each member repo listing once for 350 issues and reads facts only for open MRs', async () => {
+    const issueIds = Array.from({ length: 350 }, (_, index) => `MIN-${index + 1}`);
+    const feRows: GlabMrRow[] = [
+      { iid: 1, state: 'opened', source_branch: 'feature/min-1', sha: 'o1' },
+      { iid: 10, state: 'merged', source_branch: 'feature/min-3', sha: 'm3' },
+      { iid: 11, state: 'merged', source_branch: 'feature/min-4', sha: 'm4' },
+    ];
+    const apiRows: GlabMrRow[] = [
+      { iid: 2, state: 'opened', source_branch: 'feature/min-2', sha: 'o2' },
+      { iid: 12, state: 'merged', source_branch: 'feature/min-5', sha: 'm5' },
+    ];
+    const readMergeRequests = vi.fn(async (repoPath: string) => (repoPath === '/batch/fe' ? feRows : repoPath === '/batch/api' ? apiRows : []));
+    const readFacts = vi.fn<GitLabMrFactsReader>(async (_issueId, row) => mrFacts({ headSha: row.sha ?? null, checks: 'green', mergeable: true }));
+
+    const result = await loadGitLabPrsForIssues('/batch', issueIds, { readMergeRequests, readFacts, resolveRepos: batchRepos });
+
+    expect(readMergeRequests).toHaveBeenCalledTimes(2);
+    expect(readFacts).toHaveBeenCalledTimes(2);
+    expect(result.get('MIN-1')).toMatchObject({ number: 1, checks: 'green', mergeable: true });
+    expect(result.get('MIN-2')).toMatchObject({ number: 2, checks: 'green', mergeable: true });
+    expect(result.get('MIN-3')).toMatchObject({ number: 10, merged: true });
+    expect(result.get('MIN-4')).toMatchObject({ number: 11, merged: true });
+    expect(result.get('MIN-5')).toMatchObject({ number: 12, merged: true });
+    expect(result.has('MIN-6')).toBe(false);
+    expect(result.size).toBe(5);
+  });
+
+  it('reports no MR when another member listing returned null', async () => {
+    const issueId = 'MIN-9';
+    const feRows: GlabMrRow[] = [{ iid: 20, state: 'merged', source_branch: 'feature/min-9', sha: 'm9' }];
+    const readMergeRequests = vi.fn(async (repoPath: string) => (repoPath === '/batch/fe' ? feRows : null));
+
+    const result = await loadGitLabPrsForIssues('/batch', [issueId], { readMergeRequests, resolveRepos: batchRepos });
+
+    expect(result.has(issueId)).toBe(false);
+  });
+
+  it('prefers an open MR in one member over a merged MR in another', async () => {
+    const issueId = 'MIN-9';
+    const feRows: GlabMrRow[] = [{ iid: 21, state: 'merged', source_branch: 'feature/min-9', sha: 'm9' }];
+    const apiRows: GlabMrRow[] = [{ iid: 22, state: 'opened', source_branch: 'feature/min-9', sha: 'o9' }];
+    const readMergeRequests = vi.fn(async (repoPath: string) => (repoPath === '/batch/fe' ? feRows : apiRows));
+    const readFacts = vi.fn<GitLabMrFactsReader>(async (_issueId, row) => mrFacts({ headSha: row.sha ?? null, checks: 'green', mergeable: true }));
+
+    const result = await loadGitLabPrsForIssues('/batch', [issueId], { readMergeRequests, readFacts, resolveRepos: batchRepos });
+
+    expect(result.get(issueId)).toMatchObject({ number: 22, merged: false });
   });
 });
 
