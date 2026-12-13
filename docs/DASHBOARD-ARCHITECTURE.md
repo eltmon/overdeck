@@ -1205,7 +1205,7 @@ marker so the no-loss gate proves that no existing surface disappeared.
 
 **God View:** `/god-view` centers the Confluence production canvas from [PAN-3447](https://github.com/eltmon/overdeck/issues/3447); its deliberate style-guide exemption and live-data contract are documented in `docs/GOD-VIEW.md`.
 
-**Derived issue state on board routes (PAN-3925):** routes that derive many issues go through the server adapter's batch doors in `services/derived-issue-state.ts`: `loadIssueStatesForProject` for one project, and `loadIssueStatesForIssues` for ids from many projects (one batch per project, the projects in parallel). A batch costs the open plus the closed PR listing per repo (PAN-5042: measured open 0.75s, closed 2.1s on a busy repo — a combined `--state all` read with `statusCheckRollup` measured an HTTP 504 at ~11s instead), one `git for-each-ref` call (two on git older than 2.41), shared through a 5 s per-project branch map (`src/lib/overdeck/feature-branch-cache.ts`, PAN-6151), and no per-issue spawn. The server's single-issue door reads branch facts from the same map, so `getDerivedIssueState` costs no per-issue `git` on the server; only the CLI (`pan show`) still runs `readBranchWithGit`. The server batch doors read the PR listing stale-while-revalidate (`listRepoPullRequestsStaleOk`): once the 30s TTL passes, reads get the last combined listing immediately while a single refresh runs. A read waits for the forge only when no listing is younger than two minutes. Gates that act on readiness (merge scheduling, the ready set) keep the strict `listRepoPullRequests`, or `readOpenRepoPullRequests` when only open PRs matter. Route code must not call `getDerivedIssueState` in a loop.
+**Derived issue state on board routes (PAN-3925):** routes that derive many issues go through the server adapter's batch doors in `services/derived-issue-state.ts`: `loadIssueStatesForProject` for one project, and `loadIssueStatesForIssues` for ids from many projects (one batch per project, the projects in parallel). A batch costs the open plus the closed PR listing per repo (PAN-5042: measured open 0.75s, closed 2.1s on a busy repo — a combined `--state all` read with `statusCheckRollup` measured an HTTP 504 at ~11s instead), one `git for-each-ref` call (two on git older than 2.41), shared through a 5 s per-project branch map (`src/lib/overdeck/feature-branch-cache.ts`, PAN-6151), and no per-issue spawn. The server's single-issue door reads branch facts from the same map, so `getDerivedIssueState` costs no per-issue `git` on the server; only the CLI (`pan show`) still runs `readBranchWithGit`. The server batch doors read the PR listing stale-while-revalidate (`listRepoPullRequestsStaleOk`): once the 30s TTL passes, reads get the last combined listing immediately while a single refresh runs. A read waits for the forge only when no listing is younger than two minutes. Gates that act on readiness (merge scheduling, the ready set) keep the strict `listRepoPullRequests`, or `readOpenRepoPullRequests` when only open PRs matter. Route code must not call `getDerivedIssueState` in a loop. GitLab projects resolve a batch from one MR listing per member repo (`loadGitLabPrsForIssues`, PAN-6480), and the server batch doors read that listing stale-while-revalidate (`readRepoMergeRequestsStaleOk`, the same two-minute rule as GitHub). A batch reads panes, `.pan/parked.md`, `.pan/specs/` and `workspaces/` once, and skips the work-start and Deft pipeline reads where the derivation ignores them.
 
 **Session lifecycle rules:**
 - On WebSocket close, do NOT kill the PTY — the tmux session survives independently.
@@ -4264,7 +4264,16 @@ per agent. PRD: `.pan/drafts/pan-6440.md`.
   rows at most 8 at a time, then reads run costs with one `readAgentRunCosts()`
   call over the visible rows only. Concurrent cold-cache requests share one
   build (`agentsCache.inFlight`); a build that `invalidateAgentsCache()`
-  superseded never writes the cache.
+  superseded never writes the cache. PAN-6480: before any per-agent read, the
+  route drops historical agents: an agent stopped over an hour ago whose issue
+  the tracker cache reports closed, or one stopped over 7 days ago whose issue
+  the cache does not know. An agent whose `remote-state.json` says
+  `location: 'remote'` is never dropped, because a remote relaunch can leave
+  an old local stop in `state.json`. Every stopped agent is aged by one
+  timestamp (`agentStopTimestampMs`: pane state change, runtime activity,
+  stamped `lastActivity`, then `stoppedAt`). Only agents stopped over an hour
+  ago reach `loadIssueStatesForIssues`, `health.json` is read only for
+  returned rows, and the 5 s cache runs from when the build finished.
 - **Pending-input scans**: `scanPendingInputs()` stats the transcript
   asynchronously and returns a cached result while its `(size, mtimeMs)` holds
   (`src/lib/pending-inputs-cache.ts`, 512-entry LRU, structured clones). A
