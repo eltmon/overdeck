@@ -223,6 +223,10 @@ export interface TurnDiffSummary {
   completedAt: string;
   status?: string;
   files: TurnDiffFileChange[];
+  /** PAN-6483: the file count before `files` was capped at 50; set only when capped. */
+  totalFiles?: number;
+  /** PAN-6483: true when `files` is cut; the Diff panel fetches the full list. */
+  filesTruncated?: boolean;
   checkpointRef?: string;
   assistantMessageId?: string;
   checkpointTurnCount?: number;

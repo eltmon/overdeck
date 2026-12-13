@@ -298,9 +298,12 @@ export function DiffPanel({
   // Fetch the diff for the selected turn, vs-main, or full conversation
   // When no file is selected, skip the expensive full-diff fetch for turn diffs
   // (the file list is already in the summary). For vs-main/full, fetch file list only.
+  // A summary whose file list was capped at 50 (PAN-6483) fetches the turn's full
+  // file list instead, with ?filesOnly=1 (no patch is computed).
   const baseUrl = diffUrlPrefix ?? `/api/agents/${encodeURIComponent(agentId)}/diffs`
   const needsFilePicker = !selectedFilePath
-  const skipTurnDiffFetch = needsFilePicker && !!selectedTurn
+  const truncatedTurn = !!selectedTurn?.filesTruncated
+  const skipTurnDiffFetch = needsFilePicker && !!selectedTurn && !truncatedTurn
 
   const { data: diffResponse, isLoading: isLoadingDiff, error: diffError } = useQuery({
     queryKey: isCompare
@@ -322,7 +325,11 @@ export function DiffPanel({
             repo: repoPath, base: diffBase, head: diffHead, mode: diffMode ?? 'two-dot',
             file: selectedFilePath, ignoreWhitespace: whitespace,
           })
-        : buildDiffFetchUrl(path, { file: selectedFilePath, ignoreWhitespace: whitespace })
+        : buildDiffFetchUrl(path, {
+            file: selectedFilePath,
+            ignoreWhitespace: whitespace,
+            filesOnly: selectedTurn && needsFilePicker && truncatedTurn ? '1' : null,
+          })
       const res = await fetch(url)
       const body = await res.json().catch(() => null) as { diff?: string; files?: TurnDiffFileChange[]; error?: string } | null
       // The compare route explains 400s (unknown ref, disallowed repo) in `error`.
@@ -333,9 +340,10 @@ export function DiffPanel({
   })
   const compareError = isCompare && diffError instanceof Error ? diffError.message : null
 
-  // For turn diffs without a file selected, use the summary's file list
+  // For turn diffs without a file selected, use the summary's file list; a
+  // truncated summary prefers the fetched full list (PAN-6483).
   const filePickerFiles: TurnDiffFileChange[] | undefined = needsFilePicker
-    ? (selectedTurn?.files ?? diffResponse?.files)
+    ? (truncatedTurn ? (diffResponse?.files ?? selectedTurn?.files) : (selectedTurn?.files ?? diffResponse?.files))
     : undefined
 
   const selectedPatch = diffResponse?.diff
@@ -356,7 +364,8 @@ export function DiffPanel({
     )
   }, [selectedPatch, selectedFilePath, resolvedTheme])
 
-  const listKind = (selectedTurn?.files ?? diffResponse?.files)?.find((f) => f.path === selectedFilePath)?.kind
+  const listKind = (truncatedTurn ? (diffResponse?.files ?? selectedTurn?.files) : (selectedTurn?.files ?? diffResponse?.files))
+    ?.find((f) => f.path === selectedFilePath)?.kind
 
   const previewable =
     !!selectedFilePath &&
