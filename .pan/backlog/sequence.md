@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-13T02:52:20Z · model: claude-opus-5-5 · open: 807_
+_Last sequenced: 2026-12-13T03:22:14Z · model: claude-opus-5-5 · open: 806_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -811,7 +811,6 @@ _Last sequenced: 2026-12-13T02:52:20Z · model: claude-opus-5-5 · open: 807_
 | 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 909 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
-| 909 | PAN-6481 | XS | low | ok |  |  | Fixed: PR #6493 merged and the issue was closed out on 2026-12-13. Nothing left to pick; its 8 CodeRabbit findings are PAN-6494. |
 
 ## Rationale detail
 
@@ -1142,10 +1141,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-13T02:52:20Z",
+  "generatedAt": "2026-12-13T03:22:14Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 807,
+  "openCount": 806,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -11359,19 +11358,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "rationale": "Kept at rank 909 and dependency on PAN-6448 cleared: PR #6454 merged to main (b382fbe8f1a) with the fix and a covering test, so this issue only needs closing.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-6481",
-      "rank": 909,
-      "size": "XS",
-      "importance": "low",
-      "score": 5,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fixed: PR #6493 merged and the issue was closed out on 2026-12-13. Nothing left to pick; its 8 CodeRabbit findings are PAN-6494.",
-      "rationale": "Rank dropped from 11 because the lanes memo fix merged in PR #6493 and the issue closed; follow-up review findings moved to PAN-6494.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -12690,20 +12676,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-6481",
-      "to": "PAN-6483",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6481",
-      "to": "PAN-6494",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6482",

@@ -168,8 +168,8 @@ function parseJournalLine(line: string): PipelineJournalEntry | null {
 /**
  * Read the journal, oldest entry first. A malformed line is skipped rather
  * than throwing — a half-written line must not blind every reader. Returns
- * `null` when the journal exists but cannot be read (e.g. it is a directory,
- * or a permissions error), so a caller that must fail closed can tell that
+ * `null` when the journal cannot be read or stat'd for any reason other than
+ * not existing (it is a directory, a permissions error, an I/O error), so a caller that must fail closed can tell that
  * apart from a workspace that simply has no journal yet. Use
  * `readPipelineJournal` when an empty result is an acceptable stand-in for
  * "unreadable". Each call returns a fresh array.
@@ -184,10 +184,11 @@ export function tryReadPipelineJournal(
   let stat: Stats;
   try {
     stat = statSync(path);
-  } catch {
-    // Absent (or unstattable, as `existsSync` reads it): no journal yet.
+  } catch (err) {
     journalCache.delete(path);
-    return [];
+    // PAN-6482: only ENOENT means "no journal yet". Any other stat error
+    // (EACCES, EIO, ENOTDIR, ...) means the journal cannot be verified: fail closed.
+    return (err as NodeJS.ErrnoException | null)?.code === 'ENOENT' ? [] : null;
   }
   const cached = cachedJournal(path, stat);
   if (cached) return slice(cached.entries);

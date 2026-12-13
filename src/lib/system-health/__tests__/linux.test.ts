@@ -1,12 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   buildProcessTreeIndex,
   collectDescendantPids,
   createHostHealthCollector,
 } from '../collector.js';
+import type { InotifySample } from '../inotify.js';
 import {
   createLinuxHostHealthCollector,
+  INOTIFY_REFRESH_MS,
+  INOTIFY_WAIT_MS,
   parseMemoryPressure,
   type LinuxCollectorAdapters,
 } from '../linux.js';
@@ -49,7 +52,6 @@ function adapters(
     ...overrides,
   };
   const reads = new Map<string, number>();
-  let now = 0;
 
   return {
     async readFile(path) {
@@ -62,10 +64,10 @@ function adapters(
     async readPageSizeBytes() {
       return 4096;
     },
+    // One minute per completed sample, however often a sample reads the clock:
+    // each sample reads /proc/meminfo exactly once, after taking sampledAtMs.
     now() {
-      const value = now;
-      now += 60_000;
-      return value;
+      return (reads.get('/proc/meminfo') ?? 0) * 60_000;
     },
     async sampleInotify() {
       return null;
@@ -184,5 +186,132 @@ describe('Linux host health collector', () => {
 
     expect(collectDescendantPids(10, index)).toEqual(new Set([10, 11, 12, 13]));
     expect(index.childrenByParent.get(10)).toEqual([11, 12]);
+  });
+});
+
+describe('inotify cache and single-flight (PAN-6482)', () => {
+  const INOTIFY: InotifySample = {
+    watchesUsed: 70_000,
+    watchesMax: 1_048_576,
+    instancesUsed: 300,
+    instancesMax: 8_192,
+    topConsumers: [],
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Fixed /proc fixtures on every read, a settable clock and a controllable inotify scan. */
+  function controllable() {
+    let clockMs = 0;
+    const pending: Array<(sample: InotifySample | null) => void> = [];
+    const sampleInotify = vi.fn(() => new Promise<InotifySample | null>((resolve) => {
+      pending.push(resolve);
+    }));
+    const fixtures: Record<string, string> = {
+      '/proc/meminfo': MEMINFO,
+      '/proc/stat': FIRST_CPU,
+      '/proc/pressure/memory': QUIET_PRESSURE,
+      '/proc/vmstat': 'pswpin 100\npswpout 200',
+      '/proc/loadavg': '4.00 3.00 2.00 1/100 1',
+    };
+    const adapters: LinuxCollectorAdapters = {
+      async readFile(path) {
+        const value = fixtures[path];
+        if (value == null) throw new Error(`No fixture for ${path}`);
+        return value;
+      },
+      async readPageSizeBytes() {
+        return 4096;
+      },
+      now: () => clockMs,
+      sampleInotify,
+    };
+    return {
+      collector: createLinuxHostHealthCollector(adapters),
+      sampleInotify,
+      setClock(ms: number) {
+        clockMs = ms;
+      },
+      /** Settles the oldest pending scan. */
+      finishScan(sample: InotifySample | null) {
+        pending.shift()!(sample);
+      },
+    };
+  }
+
+  it('stamps the cache on completion so a scan slower than 60 s is cached for a full 60 s after finishing', async () => {
+    const host = controllable();
+    const first = host.collector.sample();
+    await vi.advanceTimersByTimeAsync(INOTIFY_WAIT_MS);
+    expect((await first).inotifyWatchesUsed.status).toBe('unavailable');
+
+    // The scan started at 0 s and finishes at 90 s.
+    host.setClock(90_000);
+    host.finishScan(INOTIFY);
+    await vi.advanceTimersByTimeAsync(0);
+
+    host.setClock(90_000 + INOTIFY_REFRESH_MS - 1);
+    const cached = await host.collector.sample();
+    expectAvailable(cached.inotifyWatchesUsed, 70_000);
+    expect(host.sampleInotify).toHaveBeenCalledTimes(1);
+
+    host.setClock(90_000 + INOTIFY_REFRESH_MS);
+    const refreshing = host.collector.sample();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.sampleInotify).toHaveBeenCalledTimes(2);
+    host.finishScan({ ...INOTIFY, watchesUsed: 71_000 });
+    expectAvailable((await refreshing).inotifyWatchesUsed, 71_000);
+  });
+
+  it('deduplicates concurrent scans and never blocks a second caller on an in-flight scan', async () => {
+    const host = controllable();
+    let firstDone = false;
+    const first = host.collector.sample().then((sample) => {
+      firstDone = true;
+      return sample;
+    });
+
+    const second = await host.collector.sample();
+    expect(firstDone).toBe(false);
+    expect(host.sampleInotify).toHaveBeenCalledTimes(1);
+    expect(second.inotifyWatchesUsed.status).toBe('unavailable');
+    expectAvailable(second.memoryUsedPercent, 50);
+    expectAvailable(second.loadAverage1m, 4);
+
+    host.finishScan(INOTIFY);
+    expectAvailable((await first).inotifyWatchesUsed, 70_000);
+    expect(host.sampleInotify).toHaveBeenCalledTimes(1);
+  });
+
+  it('bounds the initiating sample wait to INOTIFY_WAIT_MS when the scan hangs, then caches its late result', async () => {
+    const host = controllable();
+    let done = false;
+    const first = host.collector.sample().then((sample) => {
+      done = true;
+      return sample;
+    });
+
+    await vi.advanceTimersByTimeAsync(INOTIFY_WAIT_MS - 1);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toBe(true);
+    const bounded = await first;
+    expect(bounded.inotifyWatchesUsed.status).toBe('unavailable');
+    expectAvailable(bounded.memoryUsedPercent, 50);
+    expectAvailable(bounded.loadAverage1m, 4);
+
+    host.setClock(20_000);
+    host.finishScan(INOTIFY);
+    await vi.advanceTimersByTimeAsync(0);
+
+    host.setClock(30_000);
+    const later = await host.collector.sample();
+    expectAvailable(later.inotifyWatchesUsed, 70_000);
+    expect(host.sampleInotify).toHaveBeenCalledTimes(1);
   });
 });
