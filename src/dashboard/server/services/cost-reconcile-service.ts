@@ -12,11 +12,12 @@ import {
 } from '../../../lib/costs/reconciler.js';
 import type { CostEvent, SkipVerdictEntry } from '../../../lib/overdeck/cost.js';
 import { createCostWritePacer } from '../../../lib/overdeck/cost-batch.js';
-import { recordFileReconcileState } from '../../../lib/costs/skip-cache.js';
+import { recordFileReconcileStates } from '../../../lib/costs/skip-cache.js';
 import { runDashboardDbJob } from './dashboard-db-task.js';
 
 const RECONCILE_INTERVAL_MS = 5 * 60_000;
 const RECONCILE_BATCH_EVENTS = 250;
+const RECONCILE_BATCH_VERDICTS = 100;
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let inFlight: Promise<void> | null = null;
@@ -33,15 +34,15 @@ async function runCostReconcileOnce(reason: 'startup' | 'interval'): Promise<voi
       errors: [] as PiCollectResult['errors'],
     };
     const piCollected = await runDashboardDbJob<PiCollectResult>('costReconcileSweep', {
-      source: 'pi', maxEvents: RECONCILE_BATCH_EVENTS,
+      source: 'pi', maxEvents: RECONCILE_BATCH_EVENTS, maxVerdicts: RECONCILE_BATCH_VERDICTS,
     }, async (progress) => {
       const batch = progress as PiCollectBatch;
-      const recorded = await recordCollectedCostEvents(batch.events, { pacer });
-      result.eventsImported += recorded.inserted;
-      result.duplicatesSkipped += recorded.duplicates;
-      for (const verdict of batch.verdicts) {
-        recordFileReconcileState(verdict);
+      if (batch.events.length > 0) {
+        const recorded = await recordCollectedCostEvents(batch.events, { pacer });
+        result.eventsImported += recorded.inserted;
+        result.duplicatesSkipped += recorded.duplicates;
       }
+      recordFileReconcileStates(batch.verdicts);
     });
     result.cacheSkipped += piCollected.stats.cacheSkipped;
     result.errors.push(...piCollected.errors);
@@ -71,17 +72,17 @@ async function runCostReconcileOnce(reason: 'startup' | 'interval'): Promise<voi
       const codexResult = await runDashboardDbJob<{
         stats: { scanned: number; cacheSkipped: number };
       }>('costReconcileSweep', {
-        source: 'codex', maxEvents: RECONCILE_BATCH_EVENTS,
+        source: 'codex', maxEvents: RECONCILE_BATCH_EVENTS, maxVerdicts: RECONCILE_BATCH_VERDICTS,
       }, async (progress) => {
         const batch = progress as CodexBatch;
-        const recorded = await recordOverdeckCostEvents(
-          batch.events.map((event) => ({ ...event, ts: new Date(event.ts) })),
-          { pacer },
-        );
-        imported += recorded.inserted;
-        for (const verdict of batch.verdicts) {
-          recordFileReconcileState(verdict);
+        if (batch.events.length > 0) {
+          const recorded = await recordOverdeckCostEvents(
+            batch.events.map((event) => ({ ...event, ts: new Date(event.ts) })),
+            { pacer },
+          );
+          imported += recorded.inserted;
         }
+        recordFileReconcileStates(batch.verdicts);
       });
       console.log(
         `[cost-reconciler] ${reason} codex sweep: ${codexResult.stats.scanned} scanned, ` +

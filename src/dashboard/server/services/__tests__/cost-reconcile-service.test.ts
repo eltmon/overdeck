@@ -112,4 +112,42 @@ describe('cost reconcile service (PAN-6109)', () => {
       path: '/fixture/pi.jsonl', mtimeMs: 1, size: 2, verdict: 'imported', inode: 11, byteOffset: 2, prefixHash: null,
     });
   });
+
+  it('a verdict-only batch writes no cost events and persists its verdicts', async () => {
+    mocks.runDashboardDbJob.mockReset();
+    mocks.runDashboardDbJob.mockImplementation(async (
+      op: string, payload: { source: string }, onProgress?: (p: unknown) => Promise<void>,
+    ) => {
+      if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
+      if (payload.source === 'pi') {
+        await onProgress!({
+          events: [],
+          verdicts: [
+            { path: '/fixture/a.jsonl', mtimeMs: 1, size: 2, verdict: 'no-usage' },
+            { path: '/fixture/b.jsonl', mtimeMs: 3, size: 4, verdict: 'no-usage' },
+          ],
+        });
+        return { events: [], verdicts: [], stats: { scanned: 2, cacheSkipped: 0, sessionsWithData: 0 }, errors: [] };
+      }
+      return { stats: { scanned: 0, cacheSkipped: 0 } };
+    });
+
+    startCostReconcileService();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(mocks.recordCollectedCostEvents).not.toHaveBeenCalled();
+    expect(lookupFileReconcileState('/fixture/a.jsonl')).toMatchObject({ verdict: 'no-usage' });
+    expect(lookupFileReconcileState('/fixture/b.jsonl')).toMatchObject({ verdict: 'no-usage' });
+  });
+
+  it('passes maxVerdicts 100 in both sweep payloads', async () => {
+    startCostReconcileService();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const sweepCalls = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+    expect(sweepCalls).toHaveLength(2);
+    for (const [, payload] of sweepCalls) {
+      expect(payload).toMatchObject({ maxEvents: 250, maxVerdicts: 100 });
+    }
+  });
 });
