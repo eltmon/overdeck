@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6485",
   "created": "2026-12-13T04:38:48.094Z",
-  "updated": "2026-12-13T04:53:34.856Z",
+  "updated": "2026-12-13T04:56:10.287Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,9 +122,22 @@
       "doneAt": "2026-12-13T04:53:31.215Z"
     },
     "debounce-conversation-created-invalidation": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6485",
-      "claimedAt": "2026-12-13T04:53:34.856Z"
+      "claimedAt": "2026-12-13T04:53:34.856Z",
+      "doneAt": "2026-12-13T04:56:10.286Z"
+    },
+    "debounce-conversation-created-invalidation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:56:10.286Z"
+    },
+    "debounce-conversation-created-invalidation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:56:10.286Z"
+    },
+    "debounce-conversation-created-invalidation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:56:10.286Z"
     }
   }
 }
