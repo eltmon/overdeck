@@ -6,6 +6,8 @@
  * (`ready-set.ts`) and the derived state's MR read. A polyrepo issue's MR is
  * read from its member repos (`gitLabMrSources`), never from the polyrepo
  * root, which is a wrapper directory and not a git repo.
+ * PAN-6480: `readRepoMergeRequestsStaleOk` serves the last listing for up to
+ * two minutes while one refresh runs.
  */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -17,7 +19,7 @@ import { gitLabMergeable } from '../cloister/gitlab-merge-status.js';
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { findProjectByPath } from '../projects.js';
 import { gitLabReposInOrder, resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
-import { PR_CACHE_TTL_MS } from './pr-listing.js';
+import { PR_CACHE_TTL_MS, PR_LISTING_MAX_STALE_MS } from './pr-listing.js';
 import { readCachedGitLabMrFacts, type GitLabMrFactsReader } from './gitlab-mr-facts-cache.js';
 import { tryGitLabRepoApi } from './gitlab-http-client.js';
 
@@ -53,6 +55,9 @@ export interface GlabMrRow {
 }
 
 const cachedRepoMergeRequests = createSettledTtlPromiseCache<string, readonly GlabMrRow[] | null>(PR_CACHE_TTL_MS);
+
+/** PAN-6480: the last settled non-null listing per repo, for the stale-while-revalidate read. */
+const lastRepoMergeRequests = new Map<string, { readonly rows: readonly GlabMrRow[]; readonly settledAt: number }>();
 
 /** GitLab pipeline status → the aggregate check state. */
 export function toChecksStateFromPipeline(status: string | undefined): PrChecksState {
@@ -144,6 +149,7 @@ export async function readRepoMergeRequests(
     try {
       const rows = await fetchRepoMergeRequests((query) => api(projectPath, query));
       if (failingMrListings.delete(projectPath)) console.log(`[mr-listing] ${projectPath}: GitLab MR listing read again`);
+      lastRepoMergeRequests.set(projectPath, { rows, settledAt: Date.now() });
       return rows;
     } catch (error) {
       if (!failingMrListings.has(projectPath)) {
@@ -158,6 +164,30 @@ export async function readRepoMergeRequests(
 /** The repo's MR listing; empty when the read failed. */
 export async function listRepoMergeRequests(projectPath: string): Promise<readonly GlabMrRow[]> {
   return (await readRepoMergeRequests(projectPath)) ?? [];
+}
+
+/**
+ * Stale-while-revalidate wrapper over `readRepoMergeRequests` (PAN-6480):
+ * mirrors `listRepoPullRequestsStaleOk` so board and agent reads never block
+ * on `glab` while a settled listing younger than `maxStaleMs` exists.
+ */
+export async function readRepoMergeRequestsStaleOk(
+  projectPath: string,
+  maxStaleMs: number = PR_LISTING_MAX_STALE_MS,
+  api: GlabMrListingApi = defaultGlabMrListingApi,
+): Promise<readonly GlabMrRow[] | null> {
+  const fresh = readRepoMergeRequests(projectPath, api);
+  const last = lastRepoMergeRequests.get(projectPath);
+  if (!last || Date.now() - last.settledAt > maxStaleMs) return fresh;
+  void fresh.catch(() => {});
+  return last.rows;
+}
+
+/** Test seam: drop cached GitLab MR listings and SWR snapshots. */
+export function _resetGitLabMrListingCacheForTests(): void {
+  cachedRepoMergeRequests.invalidate(undefined, { includeInFlight: true });
+  lastRepoMergeRequests.clear();
+  failingMrListings.clear();
 }
 
 /**

@@ -41,7 +41,7 @@ vi.mock('node:child_process', async (importOriginal) => ({
 }));
 
 import { gitLabMrSources, loadIssueStatesForProject, readRepoMergeRequests } from '../derived-issue-state.js';
-import { readMrWithGlab } from '../gitlab-mr-listing.js';
+import { _resetGitLabMrListingCacheForTests, type GlabMrRow, readMrWithGlab, readRepoMergeRequestsStaleOk } from '../gitlab-mr-listing.js';
 import { _resetGitLabMrFactsCacheForTests, type GitLabMrFactsReader } from '../gitlab-mr-facts-cache.js';
 import type { PrFacts } from '../../cloister/pr-facts.js';
 
@@ -100,6 +100,56 @@ describe('readRepoMergeRequests failure logging (PAN-5680)', () => {
       'projects/:fullpath/merge_requests?state=opened&per_page=100&page=1',
       'projects/:fullpath/merge_requests?state=merged&order_by=updated_at&per_page=100',
     ]);
+  });
+});
+
+describe('readRepoMergeRequestsStaleOk (PAN-6480)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    _resetGitLabMrListingCacheForTests();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Open-only row set: the mock returns it for `state=opened`, nothing for `state=merged`. */
+  function openOnlyApi(rows: readonly GlabMrRow[]): (path: string, query: string) => Promise<readonly GlabMrRow[]> {
+    return async (_path, query) => (query.includes('state=opened') ? rows : []);
+  }
+
+  it('serves the last listing past the 30 s TTL while one refresh runs', async () => {
+    const rowsA: readonly GlabMrRow[] = [{ iid: 1 }];
+    const rowsB: readonly GlabMrRow[] = [{ iid: 2 }];
+    const api = vi.fn<(path: string, query: string) => Promise<readonly GlabMrRow[]>>();
+    api.mockImplementation(openOnlyApi(rowsA));
+
+    expect(await readRepoMergeRequestsStaleOk('/swr/fe', undefined, api)).toEqual(rowsA);
+    await vi.advanceTimersByTimeAsync(31_000);
+    const callsBeforeRefresh = api.mock.calls.length;
+
+    api.mockImplementation(openOnlyApi(rowsB));
+    const stale = await readRepoMergeRequestsStaleOk('/swr/fe', undefined, api);
+    expect(stale).toEqual(rowsA);
+    await vi.advanceTimersByTimeAsync(0);
+    // One more background read: one open-MR page plus the merged page.
+    expect(api.mock.calls.length - callsBeforeRefresh).toBe(2);
+
+    const refreshed = await readRepoMergeRequestsStaleOk('/swr/fe', undefined, api);
+    expect(refreshed).toEqual(rowsB);
+    expect(api.mock.calls.length - callsBeforeRefresh).toBe(2);
+  });
+
+  it('waits for the forge when the last listing is older than maxStaleMs', async () => {
+    const rowsA: readonly GlabMrRow[] = [{ iid: 1 }];
+    const rowsFresh: readonly GlabMrRow[] = [{ iid: 3 }];
+    const api = vi.fn<(path: string, query: string) => Promise<readonly GlabMrRow[]>>();
+    api.mockImplementation(openOnlyApi(rowsA));
+
+    expect(await readRepoMergeRequestsStaleOk('/swr/stale', undefined, api)).toEqual(rowsA);
+    await vi.advanceTimersByTimeAsync(2 * 60_000 + 1_000);
+
+    api.mockImplementation(openOnlyApi(rowsFresh));
+    expect(await readRepoMergeRequestsStaleOk('/swr/stale', undefined, api)).toEqual(rowsFresh);
   });
 });
 
