@@ -124,6 +124,15 @@ describe('createCostArchiveKeyIndex (PAN-6437)', () => {
     }
   }
 
+  function storedKey(key: string): boolean {
+    const db = openDatabase(costArchiveKeyIndexPath(filePath()));
+    try {
+      return db.prepare('SELECT 1 AS found FROM archive_keys WHERE key = ?').get(key) != null;
+    } finally {
+      db.close();
+    }
+  }
+
   function storedGeneration(): number {
     const db = openDatabase(costArchiveKeyIndexPath(filePath()));
     try {
@@ -198,6 +207,8 @@ describe('createCostArchiveKeyIndex (PAN-6437)', () => {
     appendFileSync(filePath(), '\n');
     index.sync(filePath());
     expect(storedOffset()).toBe(Buffer.byteLength(complete + JSON.stringify({ requestId: 'req-tail' }) + '\n'));
+    // PAN-6461: once terminated, the key is stored, not only held in memory.
+    expect(storedKey('request:req-tail')).toBe(true);
   });
 
   it('rebuilds from offset 0 when the archive is truncated or replaced by a new file', () => {
@@ -351,5 +362,25 @@ describe('createCostArchiveKeyIndex (PAN-6437)', () => {
     writeFileSync(filePath(), line({ requestId: 'req-2' }));
     expect(reopened.sync(filePath()).generation).toBe(storedGeneration());
     expect(storedGeneration()).toBeGreaterThan(genBefore);
+  });
+  it('keeps an unterminated tail key out of archive_keys and drops it when the tail turns malformed (PAN-6461)', () => {
+    let prefix = '';
+    for (let i = 0; Buffer.byteLength(prefix) < 5_000; i += 1) prefix += line({ requestId: `req-prefix-${i}` });
+    writeFileSync(filePath(), prefix + JSON.stringify({ requestId: 'req-tail' }));
+    const index = openIndex();
+
+    index.sync(filePath());
+    expect(index.has('request:req-tail')).toBe(true);
+    expect(storedKey('request:req-tail')).toBe(false);
+
+    // Another writer joins an object onto the unterminated line: neither parses.
+    appendFileSync(filePath(), `${JSON.stringify({ requestId: 'req-join' })}\n`);
+    index.sync(filePath());
+    expect(index.has('request:req-tail')).toBe(false);
+
+    const reopened = openIndex();
+    reopened.sync(filePath());
+    expect(reopened.has('request:req-tail')).toBe(false);
+    expect(reopened.has('request:req-prefix-0')).toBe(true);
   });
 });

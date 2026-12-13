@@ -201,6 +201,24 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
     bumpGenStmt.run();
   };
 
+  /** PAN-6461 (Finding 6): keys of an unterminated last line. Process-local, never stored; every sync attempt rebuilds it. */
+  const provisionalTailKeys = new Set<string>();
+
+  const scanProvisionalTail = (archivePath: string, startOffset: number): void => {
+    scanJsonlLinesSync(archivePath, {
+      startOffset,
+      includeTrailingLine: true,
+      visitor: (line) => {
+        try {
+          const key = archiveKey(JSON.parse(line) as Record<string, unknown>);
+          if (key) provisionalTailKeys.add(key);
+        } catch {
+          // A malformed tail stores nothing.
+        }
+      },
+    });
+  };
+
   /** Insert the keys of every parsable line from `startOffset`; returns the scan result. */
   const scanKeys = (archivePath: string, startOffset: number, includeTrailingLine: boolean, finish?: (byteOffset: number) => void) => {
     let batch: string[] = [];
@@ -235,6 +253,7 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
   };
 
   const syncOnce = (archivePath: string): ArchiveGenerationToken => {
+    provisionalTailKeys.clear();
     const st = statSync(archivePath, { bigint: true, throwIfNoEntry: false });
     if (!st) {
       // The archive is gone, so no key can be in it. Recheck under the lock:
@@ -278,9 +297,9 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
       const identity = currentIdentity(archivePath, st.ino, size);
       upsertWatermarkStmt.run(archivePath, identity.ino, identity.headLen, identity.head, byteOffset);
     });
-    // An unterminated last line counts as seen, but the watermark stays at the
-    // last newline so the line is read again once it is complete.
-    if (result.byteOffset < size) scanKeys(archivePath, result.byteOffset, true);
+    // An unterminated last line counts as seen by this process only; the watermark
+    // stays at the last newline, and the key is stored once the line is terminated.
+    if (result.byteOffset < size) scanProvisionalTail(archivePath, result.byteOffset);
     return { path: archivePath, generation };
   };
 
@@ -296,7 +315,7 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
     },
 
     has(key: string): boolean {
-      return hasKey.get(key) != null;
+      return provisionalTailKeys.has(key) || hasKey.get(key) != null;
     },
 
     recordAppended(archivePath: string, keys: readonly string[]): void {
