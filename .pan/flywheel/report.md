@@ -1,42 +1,34 @@
-# Flywheel report — 2026-12-12
+# Flywheel report: Performance wave 2 and follow-ups
 
-## Shipped (merged, deployed and closed)
+Order book `2026-12-12-performance-wave-2-and-follow-ups` (Lane A, concurrency 2). Run ended 2026-12-13.
 
-**v0.96.2 release:** GPT-6.3 Astra support (PAN-6432). All four npm packages are at 0.96.2, the GitHub Release is published, and the clean `npx @overdeck/core@0.96.2` install check passed.
+## Shipped
 
-**Order book "Performance overhaul and Antigravity sign-in" (2026-12-12): all 13 items done.**
-- PAN-6434: Antigravity harness Google sign-in mode.
-- PAN-6436: SQLite performance (cost rollup trigger, indexes, PRAGMAs).
-- PAN-6444: frontend bundle splitting (12 MB eager load cut).
-- PAN-6185: Changes path git process storm.
-- PAN-6443: CLI startup latency.
-- PAN-6440: sync FS storms, N+1 scans, duplicate pollers.
-- PAN-6437: embeddings DB stats and dashboard RSS.
-- PAN-6438: Resources snapshot poller storms.
-- PAN-6439: event bus and ReadModel hot paths.
-- PAN-6445: frontend rendering (root re-renders, Shiki cache, XTerm).
-- PAN-6442: incremental cost reconciliation and bounded tracker API reads.
-- PAN-6446: frontend polling and lists.
-- PAN-6441: Deacon and Cloister patrol efficiency, done as a supervised handoff (pipeline machinery). Patrols were verified healthy after the deploy.
+All 9 items merged, deployed with `pan reload`, verified live by `buildCommit`, and closed out.
 
-## Substrate fixes this run
-
-- PAN-6435: the browser engine is never gated on CPU or memory (operator decision).
-- PAN-6447: per-item `lint:changed`. Local full lint took 30–45 min per run.
-- PAN-6448: gate admission. A many-file Vitest run was sized as the full suite, could never be admitted, and blocked the queue.
-- PAN-6449: workspace UI containers start only on demand (1.3 GB Vite per workspace).
-- PAN-6465: resume offer after a reboot. An OS-shutdown SIGTERM followed by a boot more than 10 min later was classified as a deliberate clean exit.
-
-## Open, needs the operator
-
-- Remove the lane and trigger CPU gates too? (`src/lib/lanes/launch.ts`, `owner-launch.ts`, `src/lib/triggers/deliver.ts`)
-- PAN-6464: CodeRabbit feedback lands after the review approves, so almost every PR pays a second verify+review+CI cycle (seen on 6 PRs today). Pipeline machinery, so it needs a supervised handoff.
-
-## Operations today
-
-- 14:01 UTC global OOM from a 15 GB-per-call ffmpeg loop in the forts25-28 video conversation, then an operator reboot. Resumed 21 conversations. The DF stream stack (29 `dfai-*` units, OBS, DF) was stopped on the operator's request, and `df_off` and `offair` are set in ~/Projects/dfai.
-- Disk: 37 GB → 122 GB free. Closed out 5 merged workspaces, removed the od101 containers, and moved cold agent dirs, old scratch and the HF cache to /mnt/data/overdeck-offload.
+| Issue | PR | What changed |
+| --- | --- | --- |
+| PAN-6468 | #6491 | Antigravity sign-in mode: the model picker lists only models agy serves, and a keyring timeout no longer reads as a sign-out. |
+| PAN-6479 | #6492 | Ended the transcript-cache thrashing (max=100, maxFiles=8) that cold-read 2.78 GB of live Codex transcripts every 2 s, driving the dashboard to 83% main-thread CPU and 1.7 GB RSS. |
+| PAN-6481 | #6493 | `GET /api/lanes` no longer times out; the self-expiring 3 s memo that drove about half of all git spawns is gone. |
+| PAN-6482 | #6495 | The system-health inotify sampler is bounded and reports the same values; `sampledAtMs` ordering fixed. Shipped by supervised handoff (deacon, TENET-10). |
+| PAN-6480 | #6496 | `GET /api/agents` went from over 30 s (timeout) to 4.5 s on the live build: no scan of all 4,574 historical agent dirs, no 349 sequential `glab` calls. |
+| PAN-6461 | #6498 | Settled the 9 open CodeRabbit findings on PAN-6437 (PR #6460). |
+| PAN-6485 | #6500 | `GET /api/issues` no longer ships 4.1 MB of descriptions in the list, and expanded nested lanes in ConversationList are virtualized. |
+| PAN-6483 | #6501 | Removed the multi-worktree git storm (211-286 per minute), the 8.65 MB `agent.turn_diff_completed` WebSocket bursts, the `activity.entry` drops, and the boot `du` storm. |
+| PAN-6484 | #6503 | Faster `getAgentCostStats`, no 6,866-dir `costReconcileSweep` walk or per-file IPC flush, chunked `scanConversations`. Review caught a real rounding bug in the new `cost_agent_rollup` seed (1.95 vs 1.96) before merge. |
 
 ## In flight
 
 Nothing.
+
+## Parked / needs the operator
+
+- Remove the lane and trigger CPU gates too? (The browser gate was already removed in PAN-6435.)
+- PAN-6464 needs a supervised handoff (pipeline machinery): re-review after a post-approval re-push.
+
+## Notes from this run
+
+- PR #6496 failed once on a Vitest `EnvironmentTeardownError` ("Closing rpc while onUserConsoleLog was pending") from `conversation-messages-read-by-id.test.ts`: every test passed, but the shard exited 1. It cleared on the next push.
+- PR #6503 first failed the dashboard server typecheck ratchet (14 errors against a baseline of 12). The work agent fixed it after one `pan tell` with the reproduce command.
+- The scratchpad merge watcher counted CodeRabbit's COMMENTED review at the head as the head's verdict and never merged. It now reads only Overdeck's own review.
