@@ -78,7 +78,14 @@ export const STOPPED_AGENT_DERIVED_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 function trackerOpenLookup(): (issueId: string) => boolean | null {
   if (!isSharedIssueServiceStarted()) return () => null;
   try {
-    const index = buildTrackerOpenIndex(getSharedIssueService());
+    const service = getSharedIssueService();
+    // PAN-6480 (CodeRabbit): getCachedTrackerIssues() omits an issue backfilled
+    // on demand (PAN-3659) outside the active fetch window. getIssues({ cycle:
+    // 'all' }) already merges fetched and backfilled rows, fetched winning on
+    // a collision — the same precedence getTrackerIssue's per-issue fallback
+    // gives, without a per-agent scan or touching issue-data-service.ts (its
+    // line count is at the file-size allowlist cap).
+    const index = buildTrackerOpenIndex({ getCachedTrackerIssues: () => service.getIssues({ cycle: 'all' }) });
     return (issueId) => index.get(issueId.toUpperCase()) ?? null;
   } catch {
     return () => null;

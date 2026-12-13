@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   getAgentRuntimeState: vi.fn(),
   readRemoteAgentState: vi.fn(),
   isSharedIssueServiceStarted: vi.fn(),
-  getCachedTrackerIssues: vi.fn(),
+  getIssues: vi.fn(),
   readFile: vi.fn(),
 }));
 
@@ -57,7 +57,7 @@ vi.mock('../../../../lib/agent-enrichment.js', async (importOriginal) => ({
 
 vi.mock('../../services/issue-service-singleton.js', () => ({
   isSharedIssueServiceStarted: mocks.isSharedIssueServiceStarted,
-  getSharedIssueService: () => ({ getCachedTrackerIssues: mocks.getCachedTrackerIssues }),
+  getSharedIssueService: () => ({ getIssues: mocks.getIssues }),
 }));
 
 const { agentStopTimestampMs, getAgentsRoute } = await import('../agents/listing.js');
@@ -177,7 +177,7 @@ describe('GET /api/agents drops historical stopped agents before any per-agent r
     mocks.getAgentRuntimeState.mockReturnValue(Effect.succeed(null));
     mocks.readRemoteAgentState.mockResolvedValue({});
     mocks.isSharedIssueServiceStarted.mockReturnValue(true);
-    mocks.getCachedTrackerIssues.mockReturnValue([]);
+    mocks.getIssues.mockReturnValue([]);
     mocks.readFile.mockRejectedValue(new Error('ENOENT'));
   });
 
@@ -186,7 +186,7 @@ describe('GET /api/agents drops historical stopped agents before any per-agent r
     mocks.listAgentStatesAsync.mockResolvedValue([
       stoppedAgent('agent-pan-1', 'PAN-1', { stoppedAt: twoHoursAgo }),
     ]);
-    mocks.getCachedTrackerIssues.mockReturnValue([{ identifier: 'PAN-1', state: 'Done' }]);
+    mocks.getIssues.mockReturnValue([{ identifier: 'PAN-1', state: 'Done' }]);
 
     const ids = (await getAgents()).map((agent) => agent.id);
 
@@ -203,7 +203,7 @@ describe('GET /api/agents drops historical stopped agents before any per-agent r
     mocks.listAgentStatesAsync.mockResolvedValue([
       stoppedAgent('agent-pan-2', 'PAN-2', { stoppedAt: thirtyDaysAgo, lastActivity: thirtyDaysAgo }),
     ]);
-    mocks.getCachedTrackerIssues.mockReturnValue([{ identifier: 'PAN-2', state: 'Done' }]);
+    mocks.getIssues.mockReturnValue([{ identifier: 'PAN-2', state: 'Done' }]);
     mocks.readRemoteAgentState.mockResolvedValue({ location: 'remote', status: 'running', startedAt: tenMinutesAgo, vmName: 'vm-1' });
 
     const rows = await getAgents() as Array<{ id: string; remote?: boolean; vmName?: string }>;
@@ -219,7 +219,7 @@ describe('GET /api/agents drops historical stopped agents before any per-agent r
     mocks.listAgentStatesAsync.mockResolvedValue([
       stoppedAgent('agent-pan-3', 'PAN-3', { stoppedAt: thirtyDaysAgo, lastActivity: thirtyDaysAgo }),
     ]);
-    mocks.getCachedTrackerIssues.mockReturnValue([{ identifier: 'PAN-3', state: 'In Progress' }]);
+    mocks.getIssues.mockReturnValue([{ identifier: 'PAN-3', state: 'In Progress' }]);
     mocks.loadIssueStatesForIssues.mockResolvedValue(new Map([
       ['PAN-3', { issueId: 'PAN-3', state: 'in-review', pr: { url: 'https://github.com/o/r/pull/3', number: 3, reviewState: 'none', checks: 'pending', mergeable: null } }],
     ]));
@@ -227,6 +227,27 @@ describe('GET /api/agents drops historical stopped agents before any per-agent r
     const ids = (await getAgents()).map((agent) => agent.id);
 
     expect(ids).toEqual(['agent-pan-3']);
+  });
+
+  // CodeRabbit (PR #6496): getIssues({ cycle: 'all' }) merges a row backfilled
+  // on demand (PAN-3659) that getCachedTrackerIssues() alone would omit, so an
+  // open issue outside the active fetch window still reads as open and its
+  // long-stopped agent is never dropped as historical.
+  it('keeps an agent stopped 30 days ago whose issue is open only in the backfilled rows getIssues({ cycle: "all" }) merges in', async () => {
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    mocks.listAgentStatesAsync.mockResolvedValue([
+      stoppedAgent('agent-pan-3b', 'PAN-3B', { stoppedAt: thirtyDaysAgo, lastActivity: thirtyDaysAgo }),
+    ]);
+    // Absent from getCachedTrackerIssues()'s fetched rows; present only via backfill.
+    mocks.getIssues.mockReturnValue([{ identifier: 'PAN-3B', state: 'In Progress' }]);
+    mocks.loadIssueStatesForIssues.mockResolvedValue(new Map([
+      ['PAN-3B', { issueId: 'PAN-3B', state: 'in-review', pr: { url: 'https://github.com/o/r/pull/3', number: 3, reviewState: 'none', checks: 'pending', mergeable: null } }],
+    ]));
+
+    const ids = (await getAgents()).map((agent) => agent.id);
+
+    expect(ids).toEqual(['agent-pan-3b']);
+    expect(mocks.getIssues).toHaveBeenCalledWith({ cycle: 'all' });
   });
 
   it('drops an unknown-tracker agent stopped 8 days ago but keeps one stopped 2 days ago', async () => {
@@ -237,7 +258,7 @@ describe('GET /api/agents drops historical stopped agents before any per-agent r
       stoppedAgent('agent-pan-5', 'PAN-5', { stoppedAt: twoDaysAgo, lastActivity: twoDaysAgo }),
     ]);
     // Neither PAN-4 nor PAN-5 appears in the cached tracker rows: unknown.
-    mocks.getCachedTrackerIssues.mockReturnValue([]);
+    mocks.getIssues.mockReturnValue([]);
     // PAN-5 survives the prefilter (2 days < the 7-day unknown-tracker cutoff) and
     // reaches the batch; its row stays visible because its PR is in play.
     mocks.loadIssueStatesForIssues.mockResolvedValue(new Map([
