@@ -4,7 +4,7 @@ import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, 
 import { execFile, execFileSync } from "child_process";
 import { basename, dirname, join, resolve, sep } from "path";
 import { homedir, totalmem } from "os";
-import { appendFileSync as appendFileSync$1, closeSync as closeSync$1, existsSync as existsSync$1, mkdirSync as mkdirSync$1, openSync as openSync$1, readFileSync as readFileSync$1, readSync as readSync$1, readdirSync, renameSync, statSync as statSync$1, writeFileSync as writeFileSync$1 } from "node:fs";
+import { appendFileSync as appendFileSync$1, closeSync as closeSync$1, existsSync as existsSync$1, fstatSync as fstatSync$1, mkdirSync as mkdirSync$1, openSync as openSync$1, readFileSync as readFileSync$1, readSync as readSync$1, readdirSync, renameSync, statSync as statSync$1, writeFileSync as writeFileSync$1 } from "node:fs";
 import { basename as basename$1, dirname as dirname$1, isAbsolute, join as join$1, relative, resolve as resolve$1 } from "node:path";
 import { fileURLToPath } from "url";
 import { readFile } from "node:fs/promises";
@@ -45906,12 +45906,30 @@ function scanJsonlLinesSync(path, options = {}) {
 * hash catches a delete and recreate that reuses the inode number (ext4 hands
 * the freed number straight back); appends never change those bytes. Our own appends never move the watermark,
 * because other writers append to the same file without dedup.
+*
+* PAN-6461: `archive_generation` counts index resets. Every scan batch, every
+* watermark write and every recordAppended commits only while the generation it
+* started from is current, and the replacement check that clears the index runs
+* again under the write lock. A key on an unterminated last line is held in
+* memory only until the line is terminated. recordAppended grows an identity
+* recorded while the archive was empty, without moving the offset.
+* appendCostArchiveEvents starts every append on a line boundary and replays an
+* append whose generation changed before its keys were recorded.
 */
 function archiveKey(event) {
 	if (typeof event.requestId === "string" && event.requestId.length > 0) return `request:${event.requestId}`;
 	const source = typeof event.sourceFile === "string" ? event.sourceFile : typeof event.source === "string" ? event.source : null;
 	return source ? `source:${source}` : null;
 }
+/** Sync attempts before giving up when other processes keep resetting the index (PAN-6461). */
+const MAX_SYNC_ATTEMPTS = 4;
+/** Thrown inside a transaction when another process reset the index, or a recheck changed the plan; sync() retries. */
+var ObsoleteArchiveGenerationError = class extends Error {
+	constructor() {
+		super("cost archive key index was reset by another process");
+		this.name = "ObsoleteArchiveGenerationError";
+	}
+};
 /** The key index file for an archive: `archive-keys.db` in the archive's directory. */
 function costArchiveKeyIndexPath(archivePath) {
 	return join$1(dirname$1(archivePath), "archive-keys.db");
@@ -45969,6 +45987,11 @@ function createCostArchiveKeyIndex(indexPath) {
         head TEXT NOT NULL,
         offset INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS archive_generation (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        gen INTEGER NOT NULL
+      );
+      INSERT OR IGNORE INTO archive_generation(id, gen) VALUES (1, 1);
     `);
 	} catch (err) {
 		db.close();
@@ -45976,9 +45999,28 @@ function createCostArchiveKeyIndex(indexPath) {
 	}
 	const insertKey = db.prepare("INSERT OR IGNORE INTO archive_keys(key) VALUES (?)");
 	const hasKey = db.prepare("SELECT 1 AS found FROM archive_keys WHERE key = ? LIMIT 1");
-	const readWatermark = db.prepare("SELECT path, ino, head_len, head, offset FROM archive_watermark WHERE id = 1");
 	const insertIdentityStmt = db.prepare("INSERT OR IGNORE INTO archive_watermark(id, path, ino, head_len, head, offset) VALUES (1, ?, ?, ?, ?, 0)");
 	const upsertWatermarkStmt = db.prepare("INSERT OR REPLACE INTO archive_watermark(id, path, ino, head_len, head, offset) VALUES (1, ?, ?, ?, ?, ?)");
+	const readStateStmt = db.prepare(`SELECT g.gen AS gen, w.path AS path, w.ino AS ino, w.head_len AS head_len, w.head AS head, w.offset AS offset
+    FROM archive_generation g LEFT JOIN archive_watermark w ON w.id = 1 WHERE g.id = 1`);
+	const readGenStmt = db.prepare("SELECT gen FROM archive_generation WHERE id = 1");
+	const bumpGenStmt = db.prepare("UPDATE archive_generation SET gen = gen + 1 WHERE id = 1");
+	const readState = () => {
+		const row = readStateStmt.get();
+		if (row == null) throw new Error("archive_generation row missing");
+		return {
+			gen: row.gen,
+			watermark: row.path == null ? null : {
+				path: row.path,
+				ino: row.ino,
+				head_len: row.head_len,
+				head: row.head,
+				offset: row.offset
+			}
+		};
+	};
+	const updateHeadStmt = db.prepare("UPDATE archive_watermark SET head_len = ?, head = ? WHERE id = 1");
+	const currentGeneration = () => readGenStmt.get().gen;
 	const insertIdentity = (archivePath, identity) => {
 		insertIdentityStmt.run(archivePath, identity.ino, identity.headLen, identity.head);
 	};
@@ -45994,84 +46036,192 @@ function createCostArchiveKeyIndex(indexPath) {
 			throw err;
 		}
 	};
+	/** Drop every key and the watermark, and start a new generation. Call inside `immediate`. */
 	const clear = () => {
 		db.exec("DELETE FROM archive_keys; DELETE FROM archive_watermark;");
+		bumpGenStmt.run();
 	};
-	/** Insert the keys of every parsable line from `startOffset`; returns the scan result. */
-	const scanKeys = (archivePath, startOffset, includeTrailingLine, finish) => {
-		let batch = [];
-		const flush = () => {
-			const keys = batch;
-			batch = [];
-			if (keys.length > 0) immediate(() => {
+	/** PAN-6461 (Finding 6): keys of an unterminated last line. Process-local, never stored; every sync attempt rebuilds it. */
+	const provisionalTailKeys = /* @__PURE__ */ new Set();
+	const scanProvisionalTail = (archivePath, startOffset) => {
+		scanJsonlLinesSync(archivePath, {
+			startOffset,
+			includeTrailingLine: true,
+			visitor: (line) => {
+				try {
+					const key = archiveKey(JSON.parse(line));
+					if (key) provisionalTailKeys.add(key);
+				} catch {}
+			}
+		});
+	};
+	/**
+	* Insert the keys of every newline-terminated parsable line from `startOffset`.
+	* Every commit (each KEY_FLUSH_BATCH and the final one, which also runs `finish`)
+	* first checks that the index generation is still `generation`; a reset by another
+	* process throws ObsoleteArchiveGenerationError and sync() starts over (PAN-6461, Finding 4).
+	*/
+	const scanKeys = (archivePath, startOffset, generation, finish) => {
+		const commit = (keys, byteOffset) => {
+			immediate(() => {
+				if (currentGeneration() !== generation) throw new ObsoleteArchiveGenerationError();
 				for (const key of keys) insertKey.run(key);
+				if (byteOffset !== void 0) finish(byteOffset);
 			});
 		};
+		let batch = [];
 		const result = scanJsonlLinesSync(archivePath, {
 			startOffset,
-			includeTrailingLine,
+			includeTrailingLine: false,
 			visitor: (line) => {
 				let key = null;
 				try {
 					key = archiveKey(JSON.parse(line));
 				} catch {}
 				if (key) batch.push(key);
-				if (batch.length >= KEY_FLUSH_BATCH) flush();
+				if (batch.length >= KEY_FLUSH_BATCH) {
+					const keys = batch;
+					batch = [];
+					commit(keys);
+				}
 			}
 		});
-		const keys = batch;
-		batch = [];
-		if (keys.length > 0 || finish) immediate(() => {
-			for (const key of keys) insertKey.run(key);
-			finish?.(result.byteOffset);
-		});
+		commit(batch, result.byteOffset);
 		return result;
+	};
+	const syncOnce = (archivePath) => {
+		provisionalTailKeys.clear();
+		const st = statSync$1(archivePath, {
+			bigint: true,
+			throwIfNoEntry: false
+		});
+		if (!st) {
+			let generation = 0;
+			immediate(() => {
+				if (statSync$1(archivePath, { throwIfNoEntry: false })) throw new ObsoleteArchiveGenerationError();
+				clear();
+				generation = currentGeneration();
+			});
+			return {
+				path: archivePath,
+				generation
+			};
+		}
+		const size = Number(st.size);
+		const state = readState();
+		let generation = state.gen;
+		let start;
+		if (state.watermark == null) {
+			insertIdentity(archivePath, currentIdentity(archivePath, st.ino, size));
+			start = 0;
+		} else if (isReplaced(state.watermark, archivePath, st.ino, size)) {
+			immediate(() => {
+				const locked = readState();
+				const live = statSync$1(archivePath, {
+					bigint: true,
+					throwIfNoEntry: false
+				});
+				if (!live || live.ino !== st.ino || Number(live.size) < size) throw new ObsoleteArchiveGenerationError();
+				if (locked.watermark != null && !isReplaced(locked.watermark, archivePath, st.ino, size)) throw new ObsoleteArchiveGenerationError();
+				clear();
+				insertIdentity(archivePath, currentIdentity(archivePath, st.ino, size));
+				generation = currentGeneration();
+			});
+			start = 0;
+		} else start = state.watermark.offset;
+		if (start >= size) return {
+			path: archivePath,
+			generation
+		};
+		const result = scanKeys(archivePath, start, generation, (byteOffset) => {
+			const identity = currentIdentity(archivePath, st.ino, size);
+			upsertWatermarkStmt.run(archivePath, identity.ino, identity.headLen, identity.head, byteOffset);
+		});
+		if (result.byteOffset < size) scanProvisionalTail(archivePath, result.byteOffset);
+		return {
+			path: archivePath,
+			generation
+		};
 	};
 	return {
 		sync(archivePath) {
-			const st = statSync$1(archivePath, {
-				bigint: true,
-				throwIfNoEntry: false
-			});
-			if (!st) {
-				immediate(clear);
-				return;
+			for (let attempt = 1;; attempt += 1) try {
+				return syncOnce(archivePath);
+			} catch (err) {
+				if (!(err instanceof ObsoleteArchiveGenerationError) || attempt >= MAX_SYNC_ATTEMPTS) throw err;
 			}
-			const size = Number(st.size);
-			let start;
-			const watermark = readWatermark.get();
-			if (watermark == null) {
-				insertIdentity(archivePath, currentIdentity(archivePath, st.ino, size));
-				start = 0;
-			} else if (isReplaced(watermark, archivePath, st.ino, size)) {
-				immediate(() => {
-					clear();
-					insertIdentity(archivePath, currentIdentity(archivePath, st.ino, size));
-				});
-				start = 0;
-			} else start = watermark.offset;
-			if (start >= size) return;
-			const result = scanKeys(archivePath, start, false, (byteOffset) => {
-				const identity = currentIdentity(archivePath, st.ino, size);
-				upsertWatermarkStmt.run(archivePath, identity.ino, identity.headLen, identity.head, byteOffset);
-			});
-			if (result.byteOffset < size) scanKeys(archivePath, result.byteOffset, true);
 		},
 		has(key) {
-			return hasKey.get(key) != null;
+			return provisionalTailKeys.has(key) || hasKey.get(key) != null;
 		},
-		recordAppended(archivePath, keys) {
-			const st = statSync$1(archivePath, { bigint: true });
-			const identity = currentIdentity(archivePath, st.ino, Number(st.size));
+		recordAppended(archivePath, keys, expected) {
+			let committed = false;
 			immediate(() => {
+				const st = statSync$1(archivePath, {
+					bigint: true,
+					throwIfNoEntry: false
+				});
+				if (!st) return;
+				const size = Number(st.size);
+				const { gen, watermark } = readState();
+				if (expected && (expected.path !== archivePath || gen !== expected.generation)) return;
+				if (watermark != null && isReplaced(watermark, archivePath, st.ino, size)) return;
+				const identity = currentIdentity(archivePath, st.ino, size);
 				for (const key of keys) insertKey.run(key);
-				insertIdentity(archivePath, identity);
+				if (watermark == null) insertIdentity(archivePath, identity);
+				else if (watermark.head_len < identity.headLen) updateHeadStmt.run(identity.headLen, identity.head);
+				committed = true;
 			});
+			return committed;
 		},
 		close() {
 			db.close();
 		}
 	};
+}
+/** PAN-6461 (Finding 8): true when `archivePath` exists, is non-empty, and does not end with a newline. */
+function needsLeadingNewline(archivePath) {
+	let fd;
+	try {
+		fd = openSync$1(archivePath, "r");
+	} catch {
+		return false;
+	}
+	try {
+		const size = fstatSync$1(fd).size;
+		if (size === 0) return false;
+		const last = Buffer.alloc(1);
+		return readSync$1(fd, last, 0, 1, size - 1) === 1 && last[0] !== 10;
+	} finally {
+		closeSync$1(fd);
+	}
+}
+/**
+* Dedup `events` (already normalized with toCostArchiveEvent) against the archive
+* and append the new ones in one appendFileSync. Keys enter the index only after
+* the write succeeds. CostArchiveLive's appendMany (PAN-6461 moved it here).
+*/
+function appendCostArchiveEvents(index, archivePath, events) {
+	for (let attempt = 1; attempt <= MAX_SYNC_ATTEMPTS; attempt += 1) {
+		const token = index.sync(archivePath);
+		const lines = [];
+		const keys = [];
+		const batchKeys = /* @__PURE__ */ new Set();
+		for (const event of events) {
+			const key = archiveKey(event);
+			if (key && (batchKeys.has(key) || index.has(key))) continue;
+			if (key) {
+				batchKeys.add(key);
+				keys.push(key);
+			}
+			lines.push(JSON.stringify(event));
+		}
+		if (lines.length === 0) return;
+		mkdirSync$1(dirname$1(archivePath), { recursive: true });
+		appendFileSync$1(archivePath, `${needsLeadingNewline(archivePath) ? "\n" : ""}${lines.join("\n")}\n`, "utf8");
+		if (index.recordAppended(archivePath, keys, token)) return;
+	}
+	index.sync(archivePath);
 }
 //#endregion
 //#region ../../src/lib/overdeck/paths.ts
@@ -46547,25 +46697,7 @@ succeed$1(CostArchive, CostArchive.of((() => {
 	};
 	const appendMany = (events) => sync(() => {
 		const path = costArchivePath();
-		const index = keyIndex(path);
-		index.sync(path);
-		const lines = [];
-		const keys = [];
-		const batchKeys = /* @__PURE__ */ new Set();
-		for (const event of events) {
-			const normalized = toCostArchiveEvent(event);
-			const key = archiveKey(normalized);
-			if (key && (batchKeys.has(key) || index.has(key))) continue;
-			if (key) {
-				batchKeys.add(key);
-				keys.push(key);
-			}
-			lines.push(JSON.stringify(normalized));
-		}
-		if (lines.length === 0) return;
-		mkdirSync$1(dirname$1(path), { recursive: true });
-		appendFileSync$1(path, `${lines.join("\n")}\n`, "utf8");
-		index.recordAppended(path, keys);
+		appendCostArchiveEvents(keyIndex(path), path, events.map((event) => toCostArchiveEvent(event)));
 	});
 	return {
 		append: (event) => appendMany([event]),
