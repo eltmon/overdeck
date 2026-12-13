@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6481",
   "created": "2026-12-13T01:30:57.068Z",
-  "updated": "2026-12-13T02:05:52.848Z",
+  "updated": "2026-12-13T02:05:54.027Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -188,6 +188,11 @@
     "invalidate-remote-follower.ac3": {
       "status": "completed",
       "doneAt": "2026-12-13T02:05:52.848Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6481",
+      "claimedAt": "2026-12-13T02:05:54.027Z"
     }
   }
 }
