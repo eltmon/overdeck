@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
+import type { BackendPane } from '@overdeck/contracts';
 
 /**
  * PAN-6438 FR-2: the Resources snapshot service runs a full build every 3 s
@@ -17,6 +18,9 @@ const notifyDiskBreakdownViewerActive = vi.hoisted(() => vi.fn());
 /** Read once per tick, light or full. */
 const readHostDiskUsage = vi.hoisted(() => vi.fn(async () => ({ usedBytes: 300, freeBytes: 700 })));
 const getBackendPanes = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
+/** PAN-6484: the idle light tick must never census, and must cost-read only when agent panes exist. */
+const getRuntimeCensus = vi.hoisted(() => vi.fn(async () => ({ sessionNames: new Set(), processesByPid: new Map() })));
+const getAgentCostStatsSnapshot = vi.hoisted(() => vi.fn(async (_agentIds: string[]): Promise<Array<[string, unknown]>> => []));
 
 vi.mock('../../../../src/lib/agents.js', () => ({ listAgentStates: () => [] }));
 vi.mock('../../../../src/lib/tmux.js', () => ({
@@ -26,7 +30,7 @@ vi.mock('../../../../src/lib/tmux.js', () => ({
   listPaneValues: async () => [],
 }));
 vi.mock('../../../../src/lib/runtime-census.js', () => ({
-  getRuntimeCensus: async () => ({ sessionNames: new Set(), processesByPid: new Map() }),
+  getRuntimeCensus,
   getRuntimeCensusSnapshot: () => null,
   panePidsForSession: () => [],
   descendantPidsForSession: () => new Set(),
@@ -56,7 +60,7 @@ vi.mock('../../../../src/dashboard/server/services/backend-inventory.js', () => 
   getBackendPanes,
 }));
 vi.mock('../../../../src/dashboard/server/services/dashboard-poll-snapshots.js', () => ({
-  getAgentCostStatsSnapshot: async () => [],
+  getAgentCostStatsSnapshot,
 }));
 vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
   getSharedIssueService: () => ({ getIssues }),
@@ -104,6 +108,7 @@ const {
   startResourcesSnapshotService,
   stopResourcesSnapshotService,
   buildResourcesPayloadEffect,
+  recordIdleResourcesSample,
 } = await import('../../../../src/dashboard/server/routes/resources/snapshot.js');
 const { resetHostProcessRetention } = await import('../../../../src/dashboard/server/routes/resources/host-processes.js');
 
@@ -136,6 +141,9 @@ describe('resources snapshot viewer cadence (PAN-6438)', () => {
     getBackendPanes.mockResolvedValue([]);
     readHostDiskUsage.mockReset();
     readHostDiskUsage.mockResolvedValue({ usedBytes: 300, freeBytes: 700 });
+    getRuntimeCensus.mockClear();
+    getAgentCostStatsSnapshot.mockReset();
+    getAgentCostStatsSnapshot.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -306,5 +314,53 @@ describe('resources snapshot viewer cadence (PAN-6438)', () => {
     // Idle for more than 5 minutes: the next viewer wakes it once.
     noteResourcesViewer(t + 60_000 + 5 * 60_000 + 1);
     expect(notifyDiskBreakdownViewerActive).toHaveBeenCalledTimes(2);
+  });
+
+  describe('idle light tick agent stats (PAN-6484)', () => {
+    const livePane: BackendPane = {
+      id: 'w1:p1',
+      agentId: 'agent-pan-1',
+      issue: 'PAN-1',
+      role: 'work',
+      harness: 'claude-code',
+      model: 'claude-opus-5',
+      state: 'working',
+      terminalId: 'term-w1p1',
+    };
+
+    it('idle light tick with a live agent pane records burnUsdPerHour without a runtime census', async () => {
+      getBackendPanes.mockResolvedValue([livePane]);
+      getAgentCostStatsSnapshot.mockResolvedValue([
+        ['agent-pan-1', { burnUsdPerHour: 1.5, hypotheticalUsdPerHour: 0, totalUsd: 3 }],
+      ]);
+
+      await recordIdleResourcesSample();
+
+      expect(getRuntimeCensus).not.toHaveBeenCalled();
+      expect(getAgentCostStatsSnapshot).toHaveBeenCalledTimes(1);
+      expect(getAgentCostStatsSnapshot).toHaveBeenCalledWith(['agent-pan-1']);
+      expect(recordResourceHistorySample).toHaveBeenCalledTimes(1);
+      const sample = recordResourceHistorySample.mock.calls[0]![0] as { costUsdPerHour: number | null };
+      expect(sample.costUsdPerHour).toBe(1.5);
+    });
+
+    it('idle light tick with no live agent panes never reads agent cost', async () => {
+      getBackendPanes.mockResolvedValue([]);
+
+      await recordIdleResourcesSample();
+
+      expect(getAgentCostStatsSnapshot).not.toHaveBeenCalled();
+      expect(getRuntimeCensus).not.toHaveBeenCalled();
+    });
+
+    it('full build keeps its agent rows', async () => {
+      getBackendPanes.mockResolvedValue([livePane]);
+
+      const payload = await Effect.runPromise(buildResourcesPayloadEffect());
+
+      const row = payload.agents.find((agent) => agent.id === 'w1:p1');
+      expect(row).toBeDefined();
+      expect(row?.resourceStats).toMatchObject({ id: 'w1:p1', agentId: 'agent-pan-1' });
+    });
   });
 });

@@ -31,6 +31,7 @@ import { CONVERSATION_STARTED_BY_BACKFILL_SQL } from './conversation-started-by.
 import { toCostArchiveEvent } from './cost-archive-event.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
 import { ensureCostSessionRollup } from './cost-session-rollup.js';
+import { ensureCostAgentRollup } from './cost-agent-rollup.js';
 import { OVERDECK_PERFORMANCE_INDEX_DDL } from './performance-indexes.js';
 import { appendCostArchiveEvents, costArchiveKeyIndexPath, createCostArchiveKeyIndex, type CostArchiveKeyIndex } from './cost-archive-keys.js';
 import { getOverdeckDatabasePath, OVERDECK_MIGRATION_PATH } from './paths.js';
@@ -123,6 +124,7 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   // PAN-4724: trigger-maintained per-issue cost rollup (installed once, atomically with its backfill).
   ensureCostIssueRollup(db);
   ensureCostSessionRollup(db); // PAN-6436: per-session rollup for getConversationLedgerCosts.
+  ensureCostAgentRollup(db); // PAN-6484: per-agent billable rollup for getAgentCostStats.
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `cost_reconcile_file_state` (`path` text PRIMARY KEY NOT NULL, `mtime_ms` integer NOT NULL, `size` integer NOT NULL, `verdict` text NOT NULL)');
   // PAN-6442: byte-offset cursors for append-only transcript tailing (nullable: older rows re-read once).
   runSchemaTopUp(db, 'ALTER TABLE `cost_reconcile_file_state` ADD COLUMN `inode` integer');

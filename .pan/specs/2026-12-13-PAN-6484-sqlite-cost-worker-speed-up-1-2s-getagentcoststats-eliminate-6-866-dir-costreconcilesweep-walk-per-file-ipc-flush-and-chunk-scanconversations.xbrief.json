@@ -1,0 +1,1156 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-13T05:45:02Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6484: SQLite & cost worker: speed up 1-2s getAgentCostStats, eliminate 6,866-dir costReconcileSweep walk & per-file IPC flush, and chunk scanConversations",
+    "updated": "2026-12-13T06:04:50.784Z"
+  },
+  "plan": {
+    "id": "pan-6484",
+    "title": "SQLite & cost worker: speed up 1-2s getAgentCostStats, eliminate 6,866-dir costReconcileSweep walk & per-file IPC flush, and chunk scanConversations",
+    "status": "running",
+    "uid": "8732ea7c-74f2-4d53-8519-0acc7f2ea42e",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-13T05:45:02Z",
+    "updated": "2026-12-13T06:04:50.784Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6484",
+        "label": "PAN-6484",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6484/.pan/drafts/pan-6484.md",
+        "label": "PRD draft (.pan/drafts/pan-6484.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "performance",
+      "sqlite",
+      "costs",
+      "db-worker",
+      "conversations",
+      "resources"
+    ],
+    "metadata": {
+      "sizeJustification": "One issue whose acceptance spans three independent areas (agent cost stats + idle tick, cost reconcile sweep, conversation scan chunking). The finalize lint counts each docs file as its own subsystem, so even one vertical slice of this issue crosses the 6-subsystem limit; splitting into sibling issues would add three PRDs and reviews without reducing any slice below the limit. The only edge between the three areas is one shared-file edge (sweep-payload-forwarding -> discover-files-job, both edit the two DB-task files), so the work agent can fan out the rest in parallel, and every item is a small single-purpose change with its own tests.",
+      "canonicalFilename": "2026-12-13-PAN-6484-sqlite-cost-worker-speed-up-1-2s-getagentcoststats-eliminate-6-866-dir-costreconcilesweep-walk-per-file-ipc-flush-and-chunk-scanconversations.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "On a live 1.6 GB overdeck.db (2.15M cost_events rows, 6,913 agent-dir entries), getAgentCostStats scans every historical cost row of each live agent (1-2 s on the poll lane) and still runs on idle /resources light ticks together with a ps census and Herdr probes; the 5-minute costReconcileSweep walks every agent directory, reads 3,226 state.json files and re-opens non-transcript .jsonl files every time, and makes one worker-to-main IPC round trip and one SQLite commit per changed file (6 s average, 22 s max on the long lane); and scanConversations holds the single-concurrency long lane for 8-33 s at boot, starving cost sweeps and search-index upgrades.",
+      "Proposal": "Add a trigger-maintained cost_agent_rollup (calls, billable_cost per agent) so getAgentCostStats reads lifetime totals by primary key and only a 30-minute window from cost_events; make idle Resources ticks skip agent stats and read fleet cost only with live agent panes; batch cost-collector flushes (250 events / 100 verdicts) and write verdicts in one transaction; skip appserver-events.jsonl and acp-session.jsonl by name and read agent state.json only for changed transcripts; scope 5-minute sweeps to agents live in the last 30 minutes with startup and hourly full sweeps; make agent-dir discovery read each directory once with bounded concurrency; and run conversation scans as one discovery job plus 1,000-file chunk jobs on the long lane.",
+      "NonGoals": "- No new SkipVerdict value; the pi collector never writes skip-cache rows for paths it does not parse (the 'non-transcript' verdict from the first PRD draft is retired).\n- No change to reconcile() (the manual pan cost reconcile Claude sweep) or to the Cloister scoped reconciler in src/lib/cloister/pi-cost-reconciler.ts.\n- No new worker lane or thread; scanConversations stays on the long lane.\n- No change to cost_events schema, 0000_overdeck_init.sql or OVERDECK_TABLE_COUNT.\n- No change to the cost math: rounding to cents, the inclusive 30-minute window and subscription-covered exclusion stay exactly as today.\n- No change to which agent directories the collectors visit beyond agentIds scoping: the pi collector keeps following symlinked agent directories, and discovery and the codex collector keep skipping them.\n- No change to the 3 s full-build / 30 s idle-tick cadence or to the /api/resources payload shape.\n- No UV_THREADPOOL_SIZE or other process-level tuning.\n- No allowlist raise for any file-size ceiling."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep one plan with plan.metadata.sizeJustification instead of splitting into sibling issues.",
+        "rationale": "The surface lint counts each docs file as a subsystem, so every slice would still exceed 6 subsystems; the three areas share only one shared-file edge inside the DAG and otherwise run in parallel."
+      },
+      {
+        "summary": "Replace the PRD's 'non-transcript' skip-cache verdict with a filename skip list (ACP_TRANSCRIPT_FILE, CODEX_APPSERVER_EVENTS_FILE).",
+        "rationale": "The skip cache is keyed by path and shared; acp-turn-usage-collector owns acp-session.jsonl rows, so a pi-sweep verdict on that path would make the ACP collector miss appended usage."
+      },
+      {
+        "summary": "Interval sweeps scope to agents seen live in the last 30 minutes, with startup and hourly unscoped sweeps, instead of copying Cloister's 10-minute unscoped catch-up.",
+        "rationale": "Cloister already reconciles running ohmypi and codex agents every tick, so the dashboard sweep is a safety net; a 10-minute unscoped cadence would keep most of the walk cost."
+      },
+      {
+        "summary": "reclassifyUnknownCostEvents keeps running on every tick, even when both scoped collector sweeps are skipped.",
+        "rationale": "It takes no write lock when there are no UNKNOWN rows, and hook-written conversation rows can need it while no agent pane is live."
+      },
+      {
+        "summary": "AGENT_DIR_CONCURRENCY is 8, not 16.",
+        "rationale": "The dashboard runs with the default 4 libuv threads shared with the main thread; the gain comes from fewer fs calls per directory, and 8 keeps the pool busy without queueing main-thread fs work behind discovery."
+      },
+      {
+        "summary": "Fold the hook bundle rebuild into the rollup item.",
+        "rationale": "The bundle inlines only infra.ts and the rollups (verified by grep), so no other item changes it."
+      }
+    ],
+    "items": [
+      {
+        "id": "agent-cost-rollup",
+        "title": "Add trigger-maintained cost_agent_rollup table and rebuild the cost hook bundle",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6484",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/cost-agent-rollup.ts",
+            "src/lib/overdeck/infra.ts",
+            "tests/lib/overdeck/cost-agent-rollup.test.ts",
+            "sync-sources/hooks/record-cost-event.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/overdeck/cost-agent-rollup.test.ts tests/lib/overdeck/cost-session-rollup.test.ts tests/unit/hooks/record-cost-event-bundle.test.ts",
+            "node scripts/check-hook-bundles.mjs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost-agent-rollup.test.ts, cost-session-rollup.test.ts and record-cost-event-bundle.test.ts pass",
+            "check-hook-bundles.mjs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-11",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "agent-cost-stats-read"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/lib/overdeck/cost-agent-rollup.ts exactly as the PRD's code block: table, three _v1 triggers, readCostAgentRollupSnapshot (MAX(id) watermark and the per-agent aggregate in one deferred read transaction, never under the write lock), installCostAgentRollup (inside BEGIN IMMEDIATE: create table, insert snapshot rows, upsert rows with id > watermark, create triggers), and ensureCostAgentRollup with the sqlite_master fast path and a re-check after taking the lock. Import and call ensureCostAgentRollup(db) right after ensureCostSessionRollup(db) in ensureRuntimeIndexesSync (infra.ts lines 33 and 125). Run npm run build:scripts and commit the regenerated sync-sources/hooks/record-cost-event.js in the same commit. Add tests/lib/overdeck/cost-agent-rollup.test.ts with the seven named install/parity/fast-path/concurrency tests, using cent-exact fixture costs."
+        },
+        "items": [
+          {
+            "id": "agent-cost-rollup.ac1",
+            "title": "Given a fresh database, when ensureRuntimeIndexesSync runs, then sqlite_master contains cost_agent_rollup and its three _v1 triggers and OVERDECK_TABLE_COUNT is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-cost-rollup.ac2",
+            "title": "Given pre-existing rows with NULL agent_id and subscription-covered rows, when the rollup installs and rows are then inserted, updated (cost, source_file, agent_id moves and NULL transitions) and deleted, then cost_agent_rollup equals COST_AGENT_ROLLUP_GRAIN_SELECT_SQL after each step (covered rows count as calls with no cost, NULL agent_id rows produce no row, an agent whose rows are all deleted has no row)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-cost-rollup.ac3",
+            "title": "Given a snapshot read by readCostAgentRollupSnapshot and three rows inserted afterwards through a second connection, when installCostAgentRollup runs under BEGIN IMMEDIATE, then cost_agent_rollup equals COST_AGENT_ROLLUP_GRAIN_SELECT_SQL including those rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-cost-rollup.ac4",
+            "title": "Given the snapshot aggregate read transaction is open, when a second connection with busy_timeout 0 inserts a cost_events row, then the insert succeeds; and a second ensureCostAgentRollup call returns true without taking the write lock",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-cost-rollup.ac5",
+            "title": "node scripts/check-hook-bundles.mjs exits 0, sync-sources/hooks/record-cost-event.js contains cost_agent_rollup, and wc -l src/lib/overdeck/infra.ts prints 1000 or fewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-cost-stats-read",
+        "title": "Read lifetime agent cost from cost_agent_rollup and only the 30-minute window from cost_events",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost-agent-stats.ts",
+            "tests/lib/overdeck/cost-agent-rollup.test.ts",
+            "tests/lib/overdeck/cost-agent-stats-fallback.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/overdeck/cost-agent-rollup.test.ts tests/lib/overdeck/cost-agent-stats-fallback.test.ts tests/lib/overdeck/cost-sync.test.ts src/lib/overdeck/__tests__/cost-agent-run-costs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost-agent-rollup.test.ts, cost-agent-stats-fallback.test.ts, cost-sync.test.ts and cost-agent-run-costs.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/lib/overdeck/cost-agent-stats.ts, rename the current query to exported getAgentCostStatsFullScan (oracle and fallback) and rewrite getAgentCostStats per the PRD's After block: ONE statement built by exported agentCostStatsSql(count), cost_agent_rollup left-joined with the 30-minute window aggregate from cost_events (agent_id IN (...) AND ts >= cutoff), so both totals come from one SQLite snapshot; round to cents exactly as before; when ensureCostAgentRollup returns false, warn once and return the full scan. Add the parity and EXPLAIN QUERY PLAN tests to cost-agent-rollup.test.ts and a new cost-agent-stats-fallback.test.ts mirroring conversation-ledger-costs-fallback.test.ts."
+        },
+        "items": [
+          {
+            "id": "agent-cost-stats-read.ac1",
+            "title": "Given billable, subscription-covered-only, zero-cost, outside-window and unknown agents, when getAgentCostStats runs, then it returns the same entries as getAgentCostStatsFullScan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-cost-stats-read.ac2",
+            "title": "EXPLAIN QUERY PLAN of agentCostStatsSql(2) contains cost_agent_rollup and idx_cost_agent_id (agent_id=? AND ts>?) and no full SCAN cost_events, and getAgentCostStats prepares exactly one statement per call once the rollup exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-cost-stats-read.ac3",
+            "title": "Given ensureCostAgentRollup returns false, when getAgentCostStats runs twice, then it falls back to the full-scan result both times and logs one warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resources-idle-light-tick",
+        "title": "Idle Resources light tick skips agent stats and reads fleet cost only with live agent panes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/snapshot.ts",
+            "src/dashboard/server/routes/resources/agents-stats.ts",
+            "tests/unit/dashboard/routes/resources-snapshot-cadence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-snapshot-cadence.test.ts tests/unit/dashboard/routes/resources-snapshot-history.test.ts tests/unit/dashboard/routes/resources-agent-panes.test.ts tests/unit/dashboard/routes/resources-agents.test.ts tests/unit/dashboard/routes/resources-snapshot-held.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the five resources test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Export minimalAgentFromPane(pane) from agents-stats.ts and use it in listAgentPanes. In snapshot.ts give buildHostVitalsInputsEffect an options argument { includeAgentStats }: read getBackendPanes once; full builds pass the panes to getAgentStatsSnapshotEffect via deps.listAgents; idle ticks never call getAgentStatsSnapshotEffect and, only when live agent panes exist, call getAgentCostStatsSnapshot once and sum burn, hypothetical and total into agentFleet. buildResourcesPayloadEffect passes includeAgentStats true and reads agentStats?.agents ?? []; recordIdleResourcesSample passes false. Add the three cadence tests."
+        },
+        "items": [
+          {
+            "id": "resources-idle-light-tick.ac1",
+            "title": "Given one live agent pane, when recordIdleResourcesSample runs, then getRuntimeCensus is never called, getAgentCostStatsSnapshot receives ['agent-pan-1'] once, and the recorded history sample's costUsdPerHour contains that agent's burn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-idle-light-tick.ac2",
+            "title": "Given no live agent panes, when recordIdleResourcesSample runs, then neither getAgentCostStatsSnapshot nor getRuntimeCensus is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-idle-light-tick.ac3",
+            "title": "Given one live agent pane, when one full build (buildResourcesPayloadEffect) runs, then the payload's agent rows contain that pane's id and agent key, as before the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skip-cache-batch-writer",
+        "title": "Add recordFileReconcileStates: one transaction per batch of skip-cache states",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/skip-cache.ts",
+            "tests/unit/lib/costs/skip-cache.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/costs/skip-cache.test.ts tests/unit/lib/costs/reconciler-skip-cache.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "skip-cache.test.ts and reconciler-skip-cache.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In src/lib/costs/skip-cache.ts hoist the upsert SQL into UPSERT_STATE_SQL, keep recordFileReconcileState's behavior, and add exported recordFileReconcileStates(states) that returns immediately for an empty list and otherwise upserts every state inside one BEGIN IMMEDIATE / COMMIT with ROLLBACK and rethrow on failure. Do not change SkipVerdict. Add the three named tests to tests/unit/lib/costs/skip-cache.test.ts."
+        },
+        "items": [
+          {
+            "id": "skip-cache-batch-writer.ac1",
+            "title": "Given three states, when recordFileReconcileStates runs, then lookupFileReconcileState returns each path with its mtime, size, inode and byte offset",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skip-cache-batch-writer.ac2",
+            "title": "Given a batch where one state violates NOT NULL, when recordFileReconcileStates runs, then it throws and no path of that batch has a row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skip-cache-batch-writer.ac3",
+            "title": "Given an empty list, when recordFileReconcileStates runs, then it returns without writing and the row count stays 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-batch-flush",
+        "title": "Codex cost collector flushes per batch thresholds instead of per changed file",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/codex-collector.ts",
+            "tests/unit/lib/costs/codex-skip-cache.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/costs/codex-skip-cache.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "codex-skip-cache.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In src/lib/costs/codex-collector.ts add the maxVerdicts option (default 100 when onBatch is set, unbounded otherwise) and a maybeFlush helper that flushes only when events reach maxEvents or verdicts reach maxVerdicts. Replace the two per-file await flush() calls (no-usage branch and after the imported verdict) with await maybeFlush(); keep the maxEvents flush inside the event loop and the final flush. Add the two batching tests to tests/unit/lib/costs/codex-skip-cache.test.ts."
+        },
+        "items": [
+          {
+            "id": "codex-batch-flush.ac1",
+            "title": "Given three changed rollouts with one usage event each and maxEvents 10, maxVerdicts 10, when collectCodexCostEvents runs, then onBatch receives exactly one batch with 3 events and 3 verdicts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-batch-flush.ac2",
+            "title": "Given three no-usage rollouts and maxVerdicts 2, when collectCodexCostEvents runs, then onBatch receives verdict batches of sizes [2, 1]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pi-walk-lazy-scope",
+        "title": "Pi cost collector skips known non-transcripts by name, reads agent state lazily, and accepts agentIds",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6484",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/reconciler.ts",
+            "src/lib/runtimes/storage/codex.ts",
+            "src/lib/codex/app-server-host.ts",
+            "tests/unit/lib/costs/reconciler-collect.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/costs/reconciler-collect.test.ts src/lib/costs/__tests__/reconciler-pi.test.ts tests/unit/lib/costs/reconciler-skip-cache.test.ts src/lib/costs/__tests__/reconciler-effort.test.ts src/lib/costs/__tests__/reconciler-buckets.test.ts",
+            "npm run lint:harness-storage",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the five reconciler test files pass",
+            "lint:harness-storage exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "foundationFor": [
+            "pi-batch-flush",
+            "sweep-payload-forwarding"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add CODEX_APPSERVER_EVENTS_FILE to src/lib/runtimes/storage/codex.ts and use it in app-server-host.ts line 812. In reconciler.ts: replace findPiTranscriptFiles' three-name check with a NON_TRANSCRIPT_JSONL set that also holds ACP_TRANSCRIPT_FILE and CODEX_APPSERVER_EVENTS_FILE (no verdict is ever recorded for them); add the agentIds option to collectPiCostEvents while keeping name-based readdirSync listing; delete the eager state.json loop and add the metaForAgent memo; move resolveUnmappedSessionIssueId below the plan.unchanged check and call metaForAgent only there, so an unchanged transcript never reads state.json or queries the conversations DB. Add the four reconciler-collect tests."
+        },
+        "items": [
+          {
+            "id": "pi-walk-lazy-scope.ac1",
+            "title": "Given an agent dir with a pi session, appserver-events.jsonl and acp-session.jsonl, when collectPiCostEvents runs, then result.verdicts contains only the pi session path and stats.scanned is 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pi-walk-lazy-scope.ac2",
+            "title": "Given two agent dirs with pi sessions, when collectPiCostEvents runs with agentIds ['agent-pan-1'], then it returns events only for agent-pan-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pi-walk-lazy-scope.ac3",
+            "title": "Given an unchanged cached transcript whose state.json now says PAN-9999, when the collector runs, then it imports 0 events; when one usage line is appended and it runs again, then the new event records issueId PAN-9999",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pi-walk-lazy-scope.ac4",
+            "title": "Given an agent directory reached through a symlink in agents/, when collectPiCostEvents runs, then its pi session is collected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pi-batch-flush",
+        "title": "Pi cost collector flushes per batch thresholds and reconcilePiTranscripts writes verdicts in one transaction",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/reconciler.ts",
+            "tests/unit/lib/costs/reconciler-collect.test.ts",
+            "src/lib/costs/__tests__/reconciler-batching.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/costs/reconciler-collect.test.ts src/lib/costs/__tests__/reconciler-batching.test.ts src/lib/costs/__tests__/reconciler-pi.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "reconciler-collect.test.ts, reconciler-batching.test.ts and reconciler-pi.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In collectPiCostEvents add the maxVerdicts option (default 100 when onBatch is set) and a maybeFlush helper; replace the two per-file await flush() calls with await maybeFlush(), keeping the maxEvents flush and the final flush, so a verdict always travels with or after its file's events. In reconcilePiTranscripts replace the per-verdict loop with recordFileReconcileStates(collected.verdicts). Add the batching test to reconciler-collect.test.ts and the verdict-persistence assertion to reconciler-batching.test.ts."
+        },
+        "items": [
+          {
+            "id": "pi-batch-flush.ac1",
+            "title": "Given three changed pi transcripts with one usage event each and maxEvents 10, maxVerdicts 10, when collectPiCostEvents runs, then onBatch receives exactly one batch with 3 events and 3 verdicts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pi-batch-flush.ac2",
+            "title": "Given one transcript with two events and maxEvents 1, when collectPiCostEvents runs, then the batch event counts are [1, 1, 0] and the last batch contains the file's verdict",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pi-batch-flush.ac3",
+            "title": "When reconcilePiTranscripts runs over a pi collection, then every collected verdict persists in cost_reconcile_file_state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-payload-forwarding",
+        "title": "DB worker and inline task forward agentIds, maxEvents and maxVerdicts to the cost collectors",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/dashboard-db-worker.ts",
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "tests/unit/dashboard/cost-reconcile-sweep-job.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/cost-reconcile-sweep-job.test.ts tests/unit/dashboard/db-task-lanes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost-reconcile-sweep-job.test.ts and db-task-lanes.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In dashboard-db-worker.ts (case at lines 202-205) and dashboard-db-task.ts (case at lines 529-532) replace the costReconcileSweep case with a block that casts payload to { source; maxEvents?; maxVerdicts?; agentIds? } and passes only { maxEvents, maxVerdicts, agentIds, onBatch } to collectPiCostEvents or collectCodexCostEvents, never the source key. Add the two forwarding tests to tests/unit/dashboard/cost-reconcile-sweep-job.test.ts."
+        },
+        "items": [
+          {
+            "id": "sweep-payload-forwarding.ac1",
+            "title": "Given a pi sweep payload with maxEvents 250, maxVerdicts 100 and agentIds ['agent-pan-1'], when runDashboardDbJob('costReconcileSweep') runs, then collectPiCostEvents receives those three values and no source key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-payload-forwarding.ac2",
+            "title": "Given the same payload with source codex, when the job runs, then collectCodexCostEvents receives those three values and no source key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reconcile-service-batch-writes",
+        "title": "Cost reconcile service persists each batch's verdicts in one transaction and skips empty event writes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/cost-reconcile-service.ts",
+            "src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost-reconcile-service.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In src/dashboard/server/services/cost-reconcile-service.ts import recordFileReconcileStates, add RECONCILE_BATCH_VERDICTS = 100 and pass maxVerdicts in both costReconcileSweep payloads, and in both progress callbacks call the cost-event writer only when batch.events is non-empty and replace the per-verdict loop with recordFileReconcileStates(batch.verdicts). Add the two tests to cost-reconcile-service.test.ts."
+        },
+        "items": [
+          {
+            "id": "reconcile-service-batch-writes.ac1",
+            "title": "Given a pi progress batch with no events and two verdicts, when the startup sweep runs, then recordCollectedCostEvents is never called and both verdicts persist in the skip cache",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reconcile-service-batch-writes.ac2",
+            "title": "When the startup sweep runs, then both costReconcileSweep payloads contain maxVerdicts 100 and maxEvents 250",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reconcile-service-scoping",
+        "title": "Cost reconcile service scopes 5-minute sweeps to recently live agents with hourly full sweeps",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/cost-reconcile-service.ts",
+            "src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost-reconcile-service.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. In cost-reconcile-service.ts add FULL_SWEEP_INTERVAL_MS (60 min), RECENT_AGENT_GRACE_MS (30 min), lastFullSweepAtMs and a recentlyLiveAgents map fed from getBackendPanes via paneAgentKey of live agent panes (never pane.id). Startup and any tick 60 minutes after the last successful full sweep run unscoped; other ticks pass agentIds and skip both collectors when the set is empty; reclassifyUnknownCostEvents runs every tick; lastFullSweepAtMs is stamped only when neither collector job threw. stopCostReconcileService resets the state. Add the six fake-timer tests."
+        },
+        "items": [
+          {
+            "id": "reconcile-service-scoping.ac1",
+            "title": "When the service starts, then neither startup costReconcileSweep payload contains agentIds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reconcile-service-scoping.ac2",
+            "title": "Given agent-pan-1 live at startup and agent-pan-2 live at 5 minutes, when the 5-minute tick runs, then both payloads carry agentIds ['agent-pan-1', 'agent-pan-2'], and at the 35-minute tick agent-pan-1 is no longer in agentIds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reconcile-service-scoping.ac3",
+            "title": "Given no live agent panes, when the 5-minute tick runs, then no costReconcileSweep job is dispatched and reclassifyUnknownCostEvents is still called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reconcile-service-scoping.ac4",
+            "title": "When 60 minutes pass after a successful full sweep, then the next tick's payloads contain no agentIds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reconcile-service-scoping.ac5",
+            "title": "Given the startup codex sweep rejects, when the 5-minute tick runs, then it runs an unscoped full sweep",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-dir-discovery",
+        "title": "Conversation discovery reads each agent directory once with bounded concurrency",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/harness-discovery.ts",
+            "src/lib/conversations/__tests__/harness-discovery.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversations/__tests__/harness-discovery.test.ts tests/unit/lib/agents/codex-agent-home-golden.test.ts",
+            "npm run lint:harness-storage",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "harness-discovery.test.ts and codex-agent-home-golden.test.ts pass",
+            "lint:harness-storage exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. In src/lib/conversations/harness-discovery.ts replace collectAgentDirFiles and collectAgentRootFiles with the PRD's collectAgentDirFiles (AGENT_DIR_CONCURRENCY = 8 workers writing per-index buckets) and collectOneAgentDir (one readdir per agent dir; state.json and the conversation lookup only when a pi sessions dir, pi root file or ACP file exists; codex and muse walks only when their subdirectory is listed, counting a symlinked subdirectory as listed; an invalid Muse name is skipped). Use basename of the storage helpers, never the literal directory names. Add the three discovery tests."
+        },
+        "items": [
+          {
+            "id": "agent-dir-discovery.ac1",
+            "title": "Given a mixed agents root with pi sessions, pi root files, acp-session.jsonl, a codex-home rollout and a muse session, when discovery runs, then it returns exactly the expected jsonlPath and harness list in the same order as the sequential implementation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-dir-discovery.ac2",
+            "title": "Given an agent dir holding only state.json and activity.jsonl, when discovery runs, then its state.json is never read while a sibling pi agent dir is still discovered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-dir-discovery.ac3",
+            "title": "Given an agent dir named bad.name beside a valid pi agent dir, when discovery runs, then it returns the pi agent's files and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-dir-discovery.ac4",
+            "title": "Given an agent dir whose sessions entry is a symlink to a directory holding a pi session, when discovery runs, then that session is discovered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scan-prediscovered-files",
+        "title": "Scanner exports discoverScanFiles and scans a pre-discovered file slice",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/scanner.ts",
+            "src/lib/conversations/__tests__/scanner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversations/__tests__/scanner.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "scanner.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. In src/lib/conversations/scanner.ts add prediscoveredFiles to ScanOptions, narrow filterByMode and targetEncodingsForMode to Pick<ScanOptions, 'mode' | 'dirs' | 'watchDirs'>, export discoverScanFiles(opts) returning { files, warnings }, and make scan use opts.prediscoveredFiles when present and discoverScanFiles otherwise (appending its warnings). Add the two scanner tests."
+        },
+        "items": [
+          {
+            "id": "scan-prediscovered-files.ac1",
+            "title": "Given two transcripts on disk and prediscoveredFiles holding one of them, when scan runs, then inserted is 1 and only that path persists in discovered_sessions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scan-prediscovered-files.ac2",
+            "title": "When discoverScanFiles runs with mode targeted and a dirs list, then it returns the same mode-filtered files scan would process",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "discover-files-job",
+        "title": "Add the discoverConversationFiles DB-worker operation on the long lane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "src/dashboard/server/services/dashboard-db-worker.ts",
+            "tests/unit/dashboard/db-task-lanes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/db-task-lanes.test.ts tests/unit/dashboard/cost-reconcile-sweep-job.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "db-task-lanes.test.ts and cost-reconcile-sweep-job.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. Add 'discoverConversationFiles' to DashboardDbOperation in dashboard-db-task.ts and to the worker's operation union, add it to COALESCED_OPERATIONS so workerLane returns 'long', and add the inline and worker cases that call discoverScanFiles(payload). Add the operation to the long-lane list in tests/unit/dashboard/db-task-lanes.test.ts."
+        },
+        "items": [
+          {
+            "id": "discover-files-job.ac1",
+            "title": "When workerLane('discoverConversationFiles') is called, then it returns 'long'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "discover-files-job.ac2",
+            "title": "Given inline execution, when runDashboardDbJob('discoverConversationFiles', { mode: 'system' }) runs against a temp home with one transcript, then it returns { files, warnings } containing that transcript",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chunked-scan-runner",
+        "title": "Add runChunkedConversationScan: one discovery job then 1,000-file scan jobs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6484",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-scan-chunks.ts",
+            "src/dashboard/server/services/__tests__/conversation-scan-chunks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-scan-chunks.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-scan-chunks.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ],
+          "foundationFor": [
+            "chunked-scan-callers"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. Create src/dashboard/server/services/conversation-scan-chunks.ts exactly as the PRD's code block: SCAN_CONVERSATIONS_CHUNK_SIZE = 1_000, one discoverConversationFiles job, then sequential scanConversations jobs with prediscoveredFiles slices, summed results, kept warnings, progress mapped to whole-scan totals, and a shouldStop hook checked between chunks; the processed offset advances by each chunk's last reported dirsProcessed, not chunk.length. Add conversation-scan-chunks.test.ts with the six named tests, mocking runDashboardDbJob."
+        },
+        "items": [
+          {
+            "id": "chunked-scan-runner.ac1",
+            "title": "Given 2,500 discovered files, when runChunkedConversationScan runs, then it dispatches one discoverConversationFiles job and three scanConversations jobs whose prediscoveredFiles lengths are 1000, 1000 and 500",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chunked-scan-runner.ac2",
+            "title": "When chunk results come back, then the returned result contains the summed inserted, updated, skipped and errors counts and every chunk's warnings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chunked-scan-runner.ac3",
+            "title": "Given chunk 1 last reports dirsProcessed 1000 and chunk 2 reports dirsProcessed 10, when it reaches onProgress, then it shows dirsProcessed 1010 and dirsTotal 2500; given chunk 1 last reports 999 (one file failed to stat), chunk 2's report of 1 shows as 1000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chunked-scan-runner.ac4",
+            "title": "Given shouldStop returns true after the first chunk, when the scan runs, then exactly one scanConversations job is dispatched, and given an empty discovery no scanConversations job is dispatched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chunked-scan-callers",
+        "title": "Route the rescan scheduler, the scan route and the scan RPC through runChunkedConversationScan",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-rescan-scheduler.ts",
+            "src/dashboard/server/routes/discovered-sessions.ts",
+            "src/dashboard/server/ws-rpc.ts",
+            "src/dashboard/server/services/__tests__/conversation-rescan-scheduler.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-rescan-scheduler.test.ts src/dashboard/server/services/__tests__/conversation-scan-chunks.test.ts",
+            "wc -l src/dashboard/server/ws-rpc.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-rescan-scheduler.test.ts and conversation-scan-chunks.test.ts pass",
+            "ws-rpc.ts line count is 1083 or fewer",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15. Replace the direct runDashboardDbJob('scanConversations') calls in conversation-rescan-scheduler.ts (shouldStop: () => stopped), routes/discovered-sessions.ts and ws-rpc.ts (same throttled scan.progress emission through onProgress) with runChunkedConversationScan, drop the inline result type literal and now-unused imports, and keep ws-rpc.ts at or below 1,083 lines. Update conversation-rescan-scheduler.test.ts to mock runChunkedConversationScan so every existing test still passes."
+        },
+        "items": [
+          {
+            "id": "chunked-scan-callers.ac1",
+            "title": "When the boot rescan fires, then runChunkedConversationScan receives { mode: 'system' } and the scheduler logs the summed result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chunked-scan-callers.ac2",
+            "title": "git grep -n \"'scanConversations'\" -- src/dashboard/server ':!**/__tests__/**' prints only dashboard-db-task.ts, dashboard-db-worker.ts and conversation-scan-chunks.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chunked-scan-callers.ac3",
+            "title": "wc -l src/dashboard/server/ws-rpc.ts prints 1083 or fewer and the scan RPC still emits scan.started, scan.progress and scan.complete events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document cost_agent_rollup, idle ticks, scoped batched reconciliation and chunked scans",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-13T05:45:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6484",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/overdeck-db-erd-notes.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6484.md",
+            ".overdeck/context/codebase/architecture.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c cost_agent_rollup docs/overdeck-db-erd-notes.md docs/DASHBOARD-ARCHITECTURE.md .overdeck/context/codebase/architecture.md .overdeck/context/codebase/concerns.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "each grep count is 1 or more"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16. Add the exact sentences the PRD gives to docs/overdeck-db-erd-notes.md (after the cost_session_rollup paragraph), docs/DASHBOARD-ARCHITECTURE.md (the costReconcileSweep, agent resource costs, discovered-sessions rescan and Resources viewers paragraphs), the codebase map files .overdeck/context/codebase/architecture.md and concerns.md (rollup lists; last-verified lines unchanged), and create changelog.d/pan-6484.md with the PRD's #### Improved entry."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/overdeck-db-erd-notes.md contains a cost_agent_rollup paragraph stating one row per non-null agent_id, the delete trigger, and that getAgentCostStats reads it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains discoverConversationFiles, the 100-verdict batch limit, the hourly full sweep with 30-minute scope, and the idle tick running no process census",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-6484.md contains an #### Improved bullet linking issue 6484 and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac4",
+            "title": "Each of .overdeck/context/codebase/architecture.md and concerns.md contains cost_agent_rollup and preserves its original last-verified line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "agent-cost-rollup",
+        "to": "agent-cost-stats-read",
+        "type": "blocks"
+      },
+      {
+        "from": "skip-cache-batch-writer",
+        "to": "pi-batch-flush",
+        "type": "blocks"
+      },
+      {
+        "from": "pi-walk-lazy-scope",
+        "to": "pi-batch-flush",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-batch-flush",
+        "to": "sweep-payload-forwarding",
+        "type": "blocks"
+      },
+      {
+        "from": "pi-batch-flush",
+        "to": "sweep-payload-forwarding",
+        "type": "blocks"
+      },
+      {
+        "from": "skip-cache-batch-writer",
+        "to": "reconcile-service-batch-writes",
+        "type": "blocks"
+      },
+      {
+        "from": "reconcile-service-batch-writes",
+        "to": "reconcile-service-scoping",
+        "type": "blocks"
+      },
+      {
+        "from": "scan-prediscovered-files",
+        "to": "discover-files-job",
+        "type": "blocks"
+      },
+      {
+        "from": "sweep-payload-forwarding",
+        "to": "discover-files-job",
+        "type": "blocks"
+      },
+      {
+        "from": "discover-files-job",
+        "to": "chunked-scan-runner",
+        "type": "blocks"
+      },
+      {
+        "from": "chunked-scan-runner",
+        "to": "chunked-scan-callers",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

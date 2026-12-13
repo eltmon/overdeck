@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { parseSessionJsonl } from '../jsonl-async.js';
-import { scan, validateEstimatedCost } from '../scanner.js';
+import { discoverScanFiles, scan, validateEstimatedCost } from '../scanner.js';
 import { discoverJsonlFiles, type DiscoveredFile } from '../harness-discovery.js';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
 import {
@@ -210,6 +210,38 @@ describe('scanner', () => {
     expect(sess).toBeDefined();
     expect(sess!.messageCount).toBe(2);
     expect(sess!.toolsUsed).toContain('Read');
+  });
+
+  it('scan with prediscoveredFiles processes only that slice', async () => {
+    const p1 = join(fakeClaudeDir, '-home-user-Projects-myapp', 'sess1.jsonl');
+    const p2 = join(fakeClaudeDir, '-home-user-Projects-otherapp', 'sess2.jsonl');
+    writeFileSync(p1, SESSION_JSONL, 'utf8');
+    writeFileSync(p2, SESSION_JSONL, 'utf8');
+
+    const result = await scan({
+      mode: 'system', watchDirs: [],
+      prediscoveredFiles: [{ jsonlPath: p1, projectDir: dirname(p1), harness: 'claude-code' }],
+    });
+
+    expect(result.inserted).toBe(1);
+    const sessions = findDiscoveredSessions();
+    expect(sessions.map((s) => s.jsonlPath)).toEqual([p1]);
+  });
+
+  it('discoverScanFiles returns the mode-filtered list scan would use', async () => {
+    const target = join(fakeClaudeDir, '-home-user-Projects-myapp', 'discover-target.jsonl');
+    const outside = join(fakeClaudeDir, '-home-user-Projects-otherapp', 'discover-outside.jsonl');
+    writeFileSync(target, SESSION_JSONL, 'utf8');
+    writeFileSync(outside, SESSION_JSONL, 'utf8');
+
+    const { files, warnings } = await discoverScanFiles({ mode: 'targeted', dirs: ['/home/user/Projects/myapp'] });
+
+    expect(files.map((f) => f.jsonlPath)).toContain(target);
+    expect(files.map((f) => f.jsonlPath)).not.toContain(outside);
+    expect(warnings).toEqual([]);
+
+    const result = await scan({ mode: 'targeted', dirs: ['/home/user/Projects/myapp'], watchDirs: [] });
+    expect(result.inserted + result.updated).toBe(files.length);
   });
 
   it('dispatches ACP transcripts to the ACP parser without disturbing Claude parsing', async () => {

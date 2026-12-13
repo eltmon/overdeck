@@ -45586,7 +45586,7 @@ const COST_ISSUE_ROLLUP_GRAIN_SELECT_SQL = `SELECT UPPER(issue_id) AS issue_key,
        COALESCE(SUM(input + output + cache_read + cache_write), 0) AS tokens, MAX(ts) AS last_ts
 FROM cost_events
 GROUP BY UPPER(issue_id), model, session_type, provider`;
-const CREATE_TABLE_SQL$1 = `CREATE TABLE \`cost_issue_rollup\` (
+const CREATE_TABLE_SQL$2 = `CREATE TABLE \`cost_issue_rollup\` (
   \`issue_key\` text, \`model\` text, \`session_type\` text, \`provider\` text,
   \`calls\` integer NOT NULL DEFAULT 0, \`cost\` real NOT NULL DEFAULT 0,
   \`input\` integer NOT NULL DEFAULT 0, \`output\` integer NOT NULL DEFAULT 0,
@@ -45598,7 +45598,7 @@ const BACKFILL_SQL$1 = `INSERT INTO cost_issue_rollup (issue_key, model, session
   input, output, cache_read, cache_write, tokens, last_ts)
 ${COST_ISSUE_ROLLUP_GRAIN_SELECT_SQL}`;
 /** Trigger names and DDL, in install order. */
-const ROLLUP_TRIGGERS_SQL$1 = [{
+const ROLLUP_TRIGGERS_SQL$2 = [{
 	name: "cost_issue_rollup_ai_v1",
 	sql: `CREATE TRIGGER \`cost_issue_rollup_ai_v1\` AFTER INSERT ON \`cost_events\` BEGIN
   INSERT INTO cost_issue_rollup (issue_key, model, session_type, provider, last_ts)
@@ -45661,7 +45661,7 @@ ON \`cost_events\` BEGIN
 END`
 }];
 /** One `sqlite_master` read: is `cost_events` there, and does every v1 object exist? */
-function installState$1(db) {
+function installState$2(db) {
 	const names = ["cost_events", ...COST_ISSUE_ROLLUP_V1_OBJECTS];
 	const found = new Set(db.prepare(`SELECT name FROM sqlite_master WHERE name IN (${names.map(() => "?").join(", ")})`).all(...names).map((row) => row.name));
 	if (!found.has("cost_events")) return "no-cost-events";
@@ -45669,12 +45669,12 @@ function installState$1(db) {
 }
 /** Drop any partial v1 objects, then create, backfill, and arm the triggers. */
 function installInTransaction$1(db) {
-	for (const trigger of ROLLUP_TRIGGERS_SQL$1) db.exec(`DROP TRIGGER IF EXISTS \`${trigger.name}\``);
+	for (const trigger of ROLLUP_TRIGGERS_SQL$2) db.exec(`DROP TRIGGER IF EXISTS \`${trigger.name}\``);
 	db.exec(`DROP TABLE IF EXISTS \`${COST_ISSUE_ROLLUP_TABLE}\``);
-	db.exec(CREATE_TABLE_SQL$1);
+	db.exec(CREATE_TABLE_SQL$2);
 	db.exec(CREATE_INDEX_SQL);
 	db.exec(BACKFILL_SQL$1);
-	for (const trigger of ROLLUP_TRIGGERS_SQL$1) db.exec(trigger.sql);
+	for (const trigger of ROLLUP_TRIGGERS_SQL$2) db.exec(trigger.sql);
 }
 /**
 * Install the rollup once. Returns true when it is installed, false when
@@ -45682,13 +45682,13 @@ function installInTransaction$1(db) {
 * An already-installed rollup costs one `sqlite_master` read and no write lock.
 */
 function ensureCostIssueRollup(db) {
-	const state = installState$1(db);
+	const state = installState$2(db);
 	if (state === "no-cost-events") return false;
 	if (state === "installed") return true;
 	try {
 		db.exec("BEGIN IMMEDIATE");
 		try {
-			if (installState$1(db) === "missing") installInTransaction$1(db);
+			if (installState$2(db) === "missing") installInTransaction$1(db);
 			db.exec("COMMIT");
 		} catch (error) {
 			db.exec("ROLLBACK");
@@ -45718,7 +45718,7 @@ const COST_SESSION_ROLLUP_GRAIN_SELECT_SQL = `SELECT session_id,
 FROM cost_events
 WHERE session_id IS NOT NULL
 GROUP BY session_id`;
-const CREATE_TABLE_SQL = `CREATE TABLE \`cost_session_rollup\` (
+const CREATE_TABLE_SQL$1 = `CREATE TABLE \`cost_session_rollup\` (
   \`session_id\` text PRIMARY KEY NOT NULL,
   \`calls\` integer NOT NULL DEFAULT 0,
   \`cost\` real NOT NULL DEFAULT 0,
@@ -45727,7 +45727,7 @@ const CREATE_TABLE_SQL = `CREATE TABLE \`cost_session_rollup\` (
 const BACKFILL_SQL = `INSERT INTO cost_session_rollup (session_id, calls, cost, tokens)
 ${COST_SESSION_ROLLUP_GRAIN_SELECT_SQL}`;
 /** Trigger names and DDL, in install order. */
-const ROLLUP_TRIGGERS_SQL = [
+const ROLLUP_TRIGGERS_SQL$1 = [
 	{
 		name: "cost_session_rollup_ai_v1",
 		sql: `CREATE TRIGGER \`cost_session_rollup_ai_v1\` AFTER INSERT ON \`cost_events\`
@@ -45785,7 +45785,7 @@ END`
 	}
 ];
 /** One `sqlite_master` read: is `cost_events` there, and does every v1 object exist? */
-function installState(db) {
+function installState$1(db) {
 	const names = ["cost_events", ...COST_SESSION_ROLLUP_V1_OBJECTS];
 	const found = new Set(db.prepare(`SELECT name FROM sqlite_master WHERE name IN (${names.map(() => "?").join(", ")})`).all(...names).map((row) => row.name));
 	if (!found.has("cost_events")) return "no-cost-events";
@@ -45793,11 +45793,11 @@ function installState(db) {
 }
 /** Drop any partial v1 objects, then create, backfill, and arm the triggers. */
 function installInTransaction(db) {
-	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(`DROP TRIGGER IF EXISTS \`${trigger.name}\``);
+	for (const trigger of ROLLUP_TRIGGERS_SQL$1) db.exec(`DROP TRIGGER IF EXISTS \`${trigger.name}\``);
 	db.exec(`DROP TABLE IF EXISTS \`${COST_SESSION_ROLLUP_TABLE}\``);
-	db.exec(CREATE_TABLE_SQL);
+	db.exec(CREATE_TABLE_SQL$1);
 	db.exec(BACKFILL_SQL);
-	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(trigger.sql);
+	for (const trigger of ROLLUP_TRIGGERS_SQL$1) db.exec(trigger.sql);
 }
 /**
 * Install the per-session rollup once. Returns true when it is installed, false
@@ -45806,13 +45806,13 @@ function installInTransaction(db) {
 * read and no write lock.
 */
 function ensureCostSessionRollup(db) {
-	const state = installState(db);
+	const state = installState$1(db);
 	if (state === "no-cost-events") return false;
 	if (state === "installed") return true;
 	try {
 		db.exec("BEGIN IMMEDIATE");
 		try {
-			if (installState(db) === "missing") installInTransaction(db);
+			if (installState$1(db) === "missing") installInTransaction(db);
 			db.exec("COMMIT");
 		} catch (error) {
 			db.exec("ROLLBACK");
@@ -45821,6 +45821,210 @@ function ensureCostSessionRollup(db) {
 		return true;
 	} catch (error) {
 		console.error(`[cost-session-rollup] install failed: ${error instanceof Error ? error.message : String(error)}`);
+		return false;
+	}
+}
+//#endregion
+//#region ../../src/lib/overdeck/cost-agent-rollup.ts
+/** JS mirror of `neumaierStep`, for folding raw `cost_events` rows one at a time. */
+function neumaierAdd(sum, err, x) {
+	const t = sum + x;
+	return Math.abs(sum) >= Math.abs(x) ? {
+		sum: t,
+		err: err + (sum - t + x)
+	} : {
+		sum: t,
+		err: err + (x - t + sum)
+	};
+}
+const COST_AGENT_ROLLUP_TABLE = "cost_agent_rollup";
+/** Every object the v1 install creates; the install is complete only when all exist. */
+const COST_AGENT_ROLLUP_V1_OBJECTS = [
+	"cost_agent_rollup",
+	"cost_agent_rollup_ai_v1",
+	"cost_agent_rollup_au_v1",
+	"cost_agent_rollup_ad_v1"
+];
+const CREATE_TABLE_SQL = `CREATE TABLE \`cost_agent_rollup\` (
+  \`agent_id\` text PRIMARY KEY NOT NULL,
+  \`calls\` integer NOT NULL DEFAULT 0,
+  \`billable_cost\` real NOT NULL DEFAULT 0,
+  \`billable_err\` real NOT NULL DEFAULT 0
+)`;
+/**
+* One row per matching `cost_events` row (not aggregated), in `id` order —
+* the same order the AFTER INSERT trigger would have seen them — so folding
+* these with `neumaierAdd` reproduces continuous trigger accumulation exactly.
+* `SNAPSHOT_PER_ROW_SQL` reads outside the write lock (ids at or below the
+* watermark); `DELTA_PER_ROW_SQL` reads the rows newer than it, under the lock.
+*/
+const PER_ROW_BILLABLE_SQL = `SELECT agent_id,
+       CASE WHEN source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(cost, 0) END AS billable
+FROM cost_events
+WHERE agent_id IS NOT NULL AND`;
+const SNAPSHOT_PER_ROW_SQL = `${PER_ROW_BILLABLE_SQL} id <= ? ORDER BY id`;
+const DELTA_PER_ROW_SQL = `${PER_ROW_BILLABLE_SQL} id > ? ORDER BY id`;
+/** Fold every row `sql` returns (in `id` order) into `folds`, continuing each agent's running state. */
+function foldBillableRows(db, folds, sql, watermarkId) {
+	for (const row of db.prepare(sql).iterate(watermarkId)) {
+		const prev = folds.get(row.agent_id) ?? {
+			calls: 0,
+			sum: 0,
+			err: 0
+		};
+		const next = neumaierAdd(prev.sum, prev.err, row.billable);
+		folds.set(row.agent_id, {
+			calls: prev.calls + 1,
+			sum: next.sum,
+			err: next.err
+		});
+	}
+}
+/**
+* The paired SET-clause expressions for a Neumaier compensated add of `x` to
+* running sum `sum` with carried error `err`. Both expressions read the
+* pre-update values of `sum`/`err`, so they can be used together in one
+* UPDATE (or one ON CONFLICT DO UPDATE) statement. Pass a negated `x` to
+* subtract. `sum`/`err` are bare column references (the row being updated);
+* `x` is any SQL expression, including one referencing `excluded` or `NEW`.
+*/
+function neumaierStep(sum, err, x) {
+	const t = `(${sum} + (${x}))`;
+	return {
+		sum: t,
+		err: `${err} + (CASE WHEN ABS(${sum}) >= ABS(${x}) THEN ((${sum} - ${t}) + (${x})) ELSE (((${x}) - ${t}) + ${sum}) END)`
+	};
+}
+const BILLABLE_COST_EXPR = (prefix) => `CASE WHEN ${prefix}.source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(${prefix}.cost, 0) END`;
+const aiAdd = neumaierStep("billable_cost", "billable_err", "excluded.billable_cost");
+const auSub = neumaierStep("billable_cost", "billable_err", `-(${BILLABLE_COST_EXPR("OLD")})`);
+const auAdd = neumaierStep("billable_cost", "billable_err", "excluded.billable_cost");
+const adSub = neumaierStep("billable_cost", "billable_err", `-(${BILLABLE_COST_EXPR("OLD")})`);
+const ROLLUP_TRIGGERS_SQL = [
+	{
+		name: "cost_agent_rollup_ai_v1",
+		sql: `CREATE TRIGGER \`cost_agent_rollup_ai_v1\` AFTER INSERT ON \`cost_events\`
+WHEN NEW.agent_id IS NOT NULL BEGIN
+  INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost, billable_err)
+  VALUES (
+    NEW.agent_id,
+    1,
+    ${BILLABLE_COST_EXPR("NEW")},
+    0
+  )
+  ON CONFLICT(agent_id) DO UPDATE SET
+    calls = calls + 1,
+    billable_err = ${aiAdd.err},
+    billable_cost = ${aiAdd.sum};
+END`
+	},
+	{
+		name: "cost_agent_rollup_au_v1",
+		sql: `CREATE TRIGGER \`cost_agent_rollup_au_v1\`
+AFTER UPDATE OF agent_id, source_file, cost
+ON \`cost_events\` BEGIN
+  UPDATE cost_agent_rollup SET
+    calls = calls - 1,
+    billable_err = ${auSub.err},
+    billable_cost = ${auSub.sum}
+  WHERE OLD.agent_id IS NOT NULL AND agent_id = OLD.agent_id;
+  DELETE FROM cost_agent_rollup
+  WHERE OLD.agent_id IS NOT NULL AND agent_id = OLD.agent_id AND calls <= 0;
+  INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost, billable_err)
+  SELECT
+    NEW.agent_id,
+    1,
+    ${BILLABLE_COST_EXPR("NEW")},
+    0
+  WHERE NEW.agent_id IS NOT NULL
+  ON CONFLICT(agent_id) DO UPDATE SET
+    calls = calls + 1,
+    billable_err = ${auAdd.err},
+    billable_cost = ${auAdd.sum};
+END`
+	},
+	{
+		name: "cost_agent_rollup_ad_v1",
+		sql: `CREATE TRIGGER \`cost_agent_rollup_ad_v1\` AFTER DELETE ON \`cost_events\`
+WHEN OLD.agent_id IS NOT NULL BEGIN
+  UPDATE cost_agent_rollup SET
+    calls = calls - 1,
+    billable_err = ${adSub.err},
+    billable_cost = ${adSub.sum}
+  WHERE agent_id = OLD.agent_id;
+  DELETE FROM cost_agent_rollup
+  WHERE agent_id = OLD.agent_id AND calls <= 0;
+END`
+	}
+];
+function installState(db) {
+	const names = ["cost_events", ...COST_AGENT_ROLLUP_V1_OBJECTS];
+	const found = new Set(db.prepare(`SELECT name FROM sqlite_master WHERE name IN (${names.map(() => "?").join(", ")})`).all(...names).map((row) => row.name));
+	if (!found.has("cost_events")) return "no-cost-events";
+	return COST_AGENT_ROLLUP_V1_OBJECTS.every((name) => found.has(name)) ? "installed" : "missing";
+}
+/**
+* PAN-6484: fold history in one read transaction, without the write lock.
+* Folding every row individually (rather than a grouped `SUM()`) is what lets
+* `installCostAgentRollup` continue the exact same compensated accumulation
+* for the rows newer than the watermark (see the module doc comment); it also
+* takes longer than a grouped `SUM()` on 2M+ rows, which is why it must not
+* run under `BEGIN IMMEDIATE`.
+*/
+function readCostAgentRollupSnapshot(db) {
+	db.exec("BEGIN");
+	try {
+		const watermarkId = db.prepare("SELECT COALESCE(MAX(id), 0) AS id FROM cost_events").get()?.id ?? 0;
+		const folds = /* @__PURE__ */ new Map();
+		foldBillableRows(db, folds, SNAPSHOT_PER_ROW_SQL, watermarkId);
+		db.exec("COMMIT");
+		return {
+			watermarkId,
+			folds
+		};
+	} catch (error) {
+		db.exec("ROLLBACK");
+		throw error;
+	}
+}
+/**
+* Continue the snapshot's fold with every row newer than its watermark, then
+* write the result. Runs inside BEGIN IMMEDIATE; holds the lock for about 8k
+* row inserts plus the (normally small) delta fold. Correct because no code
+* updates `agent_id`, `source_file` or `cost` of an existing `cost_events`
+* row or deletes one (only `issue_id` is updated, by
+* `reclassifyUnknownCostEvents`); a change to that rule needs a `_v2` install.
+*/
+function installCostAgentRollup(db, snapshot) {
+	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(`DROP TRIGGER IF EXISTS \`${trigger.name}\``);
+	db.exec(`DROP TABLE IF EXISTS \`${COST_AGENT_ROLLUP_TABLE}\``);
+	db.exec(CREATE_TABLE_SQL);
+	foldBillableRows(db, snapshot.folds, DELTA_PER_ROW_SQL, snapshot.watermarkId);
+	const insert = db.prepare("INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost, billable_err) VALUES (?, ?, ?, ?)");
+	for (const [agentId, fold] of snapshot.folds) insert.run(agentId, fold.calls, fold.sum, fold.err);
+	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(trigger.sql);
+}
+/**
+* Install the per-agent rollup once. Returns true when installed, false when
+* `cost_events` is absent (silently) or install failed (logged).
+*/
+function ensureCostAgentRollup(db) {
+	const state = installState(db);
+	if (state === "no-cost-events") return false;
+	if (state === "installed") return true;
+	try {
+		const snapshot = readCostAgentRollupSnapshot(db);
+		db.exec("BEGIN IMMEDIATE");
+		try {
+			if (installState(db) === "missing") installCostAgentRollup(db, snapshot);
+			db.exec("COMMIT");
+		} catch (error) {
+			db.exec("ROLLBACK");
+			throw error;
+		}
+		return true;
+	} catch (error) {
+		console.error(`[cost-agent-rollup] install failed: ${error instanceof Error ? error.message : String(error)}`);
 		return false;
 	}
 }
@@ -46308,6 +46512,7 @@ function ensureRuntimeIndexesSync(db) {
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `conv_files_locator_idx` ON `conversation_files` (`locator`)");
 	ensureCostIssueRollup(db);
 	ensureCostSessionRollup(db);
+	ensureCostAgentRollup(db);
 	runSchemaTopUp(db, "CREATE TABLE IF NOT EXISTS `cost_reconcile_file_state` (`path` text PRIMARY KEY NOT NULL, `mtime_ms` integer NOT NULL, `size` integer NOT NULL, `verdict` text NOT NULL)");
 	runSchemaTopUp(db, "ALTER TABLE `cost_reconcile_file_state` ADD COLUMN `inode` integer");
 	runSchemaTopUp(db, "ALTER TABLE `cost_reconcile_file_state` ADD COLUMN `byte_offset` integer");

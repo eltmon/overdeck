@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -37,6 +37,7 @@ describe('dashboard database worker lanes', () => {
 
   it.each([
     'scanConversations',
+    'discoverConversationFiles',
     'enrichSessions',
     'embedSessions',
     'costReconcileSweep',
@@ -130,6 +131,29 @@ describe('dashboard database worker lanes', () => {
     } finally {
       closeChunkSearchHandles();
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('runs discoverConversationFiles inline against a temp home with one transcript (PAN-6484)', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'pan-db-task-discover-'));
+    const savedHome = process.env.HOME;
+    process.env.HOME = home;
+    const projectDir = join(home, '.claude', 'projects', '-home-user-Projects-myapp');
+    mkdirSync(projectDir, { recursive: true });
+    const transcriptPath = join(projectDir, 'sess1.jsonl');
+    writeFileSync(transcriptPath, '{}\n', 'utf8');
+
+    try {
+      const result = await runDashboardDbJob<{ files: Array<{ jsonlPath: string }>; warnings: string[] }>(
+        'discoverConversationFiles',
+        { mode: 'system' },
+      );
+
+      expect(result.files.map((f) => f.jsonlPath)).toContain(transcriptPath);
+    } finally {
+      if (savedHome === undefined) delete process.env.HOME;
+      else process.env.HOME = savedHome;
+      rmSync(home, { recursive: true, force: true });
     }
   });
 });

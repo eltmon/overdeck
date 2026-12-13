@@ -61,6 +61,7 @@ export async function collectCodexCostEvents(opts: {
   extraRoots?: string[];
   extraRootSpecs?: CostReconcileExtraRoot[];
   maxEvents?: number;
+  maxVerdicts?: number;
   onBatch?: (batch: CodexCollectBatch) => Promise<void>;
   /** Only these agents' codex sessions; agents/ is not listed and global roots are skipped (PAN-6442). */
   agentIds?: readonly string[];
@@ -87,6 +88,7 @@ export async function collectCodexCostEvents(opts: {
   const candidates = roots.flatMap(root => walkJsonl(root.root).map(file => ({ file, root })))
     .sort((a, b) => a.file.localeCompare(b.file));
   const maxEvents = opts.maxEvents ?? Number.POSITIVE_INFINITY;
+  const maxVerdicts = opts.maxVerdicts ?? (opts.onBatch ? 100 : Number.POSITIVE_INFINITY);
   const effortLookups = new Map<string, (sessionId?: string | null) => EffortLevel | undefined>();
   const effortForRoot = (agentName: string): (sessionId?: string | null) => EffortLevel | undefined => {
     let lookup = effortLookups.get(agentName);
@@ -103,9 +105,22 @@ export async function collectCodexCostEvents(opts: {
     verdicts = [];
     await opts.onBatch(batch);
   };
+  // PAN-6484: one worker→main round trip per batch, not one per changed file.
+  const maybeFlush = async () => {
+    if (events.length >= maxEvents || verdicts.length >= maxVerdicts) await flush();
+  };
   for (const { file, root } of candidates) {
     scanned++;
-    const stat = statSync(file);
+    let stat;
+    try { stat = statSync(file); }
+    catch (cause) {
+      // PAN-6484 CodeRabbit: a dangling symlink or a file removed mid-sweep must
+      // not abort the whole candidate loop, or every already-buffered file below
+      // this one loses its events and verdict to the batching change (maybeFlush
+      // defers the flush that used to happen right after each file).
+      errors.push(`${file}: ${cause instanceof Error ? cause.message : String(cause)}`);
+      continue;
+    }
     if (resolveIncrementalOffset(known.get(file) ?? null, stat).unchanged) { cacheSkipped++; continue; }
     let parsed;
     let cwd: string | undefined;
@@ -115,7 +130,7 @@ export async function collectCodexCostEvents(opts: {
     if (parsed.length === 0) {
       skipped.push({ file, reason: 'no-usage' });
       verdicts.push({ path: file, mtimeMs: stat.mtimeMs, size: stat.size, verdict: 'no-usage', ...cursor });
-      await flush();
+      await maybeFlush();
       continue;
     }
     const unknown = parsed.some(event => event.model === 'unknown');
@@ -133,7 +148,7 @@ export async function collectCodexCostEvents(opts: {
       if (events.length >= maxEvents) await flush();
     }
     verdicts.push({ path: file, mtimeMs: stat.mtimeMs, size: stat.size, verdict: unknown ? 'unknown-model' : 'imported', ...cursor });
-    await flush();
+    await maybeFlush();
   }
   await flush();
   return { events, verdicts, stats: { scanned, cacheSkipped }, skipped, errors };

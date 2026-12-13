@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -143,5 +143,68 @@ describe('codex reconcile skip cache', () => {
     expect(result.stats.scanned).toBe(1);
     expect(vi.mocked(parseCodexSessionCostEventsWithMeta).mock.calls.map(([file]) => file)).toEqual([sessionFile]);
     expect(result.verdicts).toEqual([expect.objectContaining({ path: sessionFile, byteOffset: 3 })]);
+  });
+
+  describe('batched flushing (PAN-6484)', () => {
+    /** Three more agent rollout files beside the beforeEach fixture's. */
+    function makeExtraRollouts(count: number): string[] {
+      return Array.from({ length: count }, (_, index) => {
+        const dir = join(testHome, 'agents', `agent-pan-640${index}`, 'codex-home', 'sessions');
+        mkdirSync(dir, { recursive: true });
+        const file = join(dir, 'rollout.jsonl');
+        writeFileSync(file, '{}\n');
+        return file;
+      });
+    }
+
+    it('Given three changed rollouts with one usage event each and maxEvents 10, maxVerdicts 10, when collectCodexCostEvents runs, then onBatch receives exactly one batch with 3 events and 3 verdicts', async () => {
+      const files = makeExtraRollouts(3);
+      vi.mocked(parseCodexSessionCostEventsWithMeta).mockImplementation((file) => ({
+        events: [{ ...usageEvent(), requestId: `codex:${file}:0` }],
+      }));
+      const onBatch = vi.fn(async () => {});
+
+      await collectCodexCostEvents({ agentIds: ['agent-pan-6400', 'agent-pan-6401', 'agent-pan-6402'], maxEvents: 10, maxVerdicts: 10, onBatch });
+
+      expect(onBatch).toHaveBeenCalledTimes(1);
+      const batch = onBatch.mock.calls[0]![0] as { events: unknown[]; verdicts: unknown[] };
+      expect(batch.events).toHaveLength(3);
+      expect(batch.verdicts).toHaveLength(3);
+      expect(files).toHaveLength(3);
+    });
+
+    it('Given three no-usage rollouts and maxVerdicts 2, when collectCodexCostEvents runs, then onBatch receives verdict batches of sizes [2, 1]', async () => {
+      makeExtraRollouts(3);
+      vi.mocked(parseCodexSessionCostEventsWithMeta).mockReturnValue({ events: [] });
+      const onBatch = vi.fn(async () => {});
+
+      await collectCodexCostEvents({ agentIds: ['agent-pan-6400', 'agent-pan-6401', 'agent-pan-6402'], maxVerdicts: 2, onBatch });
+
+      expect(onBatch).toHaveBeenCalledTimes(2);
+      const sizes = onBatch.mock.calls.map(([batch]) => (batch as { verdicts: unknown[] }).verdicts.length);
+      expect(sizes).toEqual([2, 1]);
+    });
+
+    it('keeps an earlier pending batch when a later candidate cannot be statted (PAN-6484 CodeRabbit)', async () => {
+      const [firstFile] = makeExtraRollouts(1);
+      vi.mocked(parseCodexSessionCostEventsWithMeta).mockImplementation(() => ({
+        events: [{ ...usageEvent(), requestId: 'codex:a:0' }],
+      }));
+      // 'agent-pan-9999' sorts after 'agent-pan-6400', so this dangling symlink
+      // is processed after firstFile's event and verdict are already buffered
+      // (below both thresholds, so maybeFlush has not flushed them yet).
+      const danglingDir = join(testHome, 'agents', 'agent-pan-9999', 'codex-home', 'sessions');
+      mkdirSync(danglingDir, { recursive: true });
+      const danglingLink = join(danglingDir, 'rollout.jsonl');
+      symlinkSync(join(danglingDir, 'does-not-exist.jsonl'), danglingLink);
+
+      const result = await collectCodexCostEvents({ agentIds: ['agent-pan-6400', 'agent-pan-9999'] });
+
+      expect(firstFile).toBeDefined();
+      expect(result.events).toHaveLength(1);
+      expect(result.events[0]).toMatchObject({ requestId: 'codex:a:0' });
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]).toContain(danglingLink);
+    });
   });
 });

@@ -92,28 +92,39 @@ export function loadAllFileReconcileStates(): Map<string, FileReconcileState> {
   return new Map(rows.map((row) => [row.path, toState(row)]));
 }
 
+const UPSERT_STATE_SQL = `
+  INSERT INTO cost_reconcile_file_state (path, mtime_ms, size, verdict, inode, byte_offset, prefix_hash)
+  VALUES (?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(path) DO UPDATE SET
+    mtime_ms = excluded.mtime_ms,
+    size = excluded.size,
+    verdict = excluded.verdict,
+    inode = excluded.inode,
+    byte_offset = excluded.byte_offset,
+    prefix_hash = excluded.prefix_hash
+`;
+
+function stateParams(state: FileReconcileStateInput): unknown[] {
+  return [state.path, state.mtimeMs, state.size, state.verdict, state.inode ?? null, state.byteOffset ?? null, state.prefixHash ?? null];
+}
+
 export function recordFileReconcileState(state: FileReconcileStateInput): void {
-  getOverdeckDatabase()
-    .prepare(`
-      INSERT INTO cost_reconcile_file_state (path, mtime_ms, size, verdict, inode, byte_offset, prefix_hash)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(path) DO UPDATE SET
-        mtime_ms = excluded.mtime_ms,
-        size = excluded.size,
-        verdict = excluded.verdict,
-        inode = excluded.inode,
-        byte_offset = excluded.byte_offset,
-        prefix_hash = excluded.prefix_hash
-    `)
-    .run(
-      state.path,
-      state.mtimeMs,
-      state.size,
-      state.verdict,
-      state.inode ?? null,
-      state.byteOffset ?? null,
-      state.prefixHash ?? null,
-    );
+  getOverdeckDatabase().prepare(UPSERT_STATE_SQL).run(...stateParams(state));
+}
+
+/** PAN-6484: persist many reconcile states in one transaction; an empty list takes no lock. */
+export function recordFileReconcileStates(states: ReadonlyArray<FileReconcileStateInput>): void {
+  if (states.length === 0) return;
+  const db = getOverdeckDatabase();
+  const stmt = db.prepare(UPSERT_STATE_SQL);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const state of states) stmt.run(...stateParams(state));
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 }
 
 /** Records a verdict with no cursor; any stored cursor is cleared, so the next growth reads from byte 0. */

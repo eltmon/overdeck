@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { isAgentPane } from '@overdeck/contracts';
+import { isAgentPane, paneAgentKey } from '@overdeck/contracts';
 import { HttpRouter } from 'effect/unstable/http';
 
 import { getOverdeckHome } from '../../../../lib/paths.js';
@@ -9,10 +9,11 @@ import { getSupervisedConversationByTmuxSession } from '../../../../lib/overdeck
 import { getRuntimeCensusSnapshot } from '../../../../lib/runtime-census.js';
 import { readCpuPsi } from '../../../../lib/system-health/cpu-psi.js';
 import { getBackendPanes } from '../../services/backend-inventory.js';
+import { getAgentCostStatsSnapshot } from '../../services/dashboard-poll-snapshots.js';
 import { getSharedIssueService } from '../../services/issue-service-singleton.js';
 import { jsonResponse, jsonStringResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
-import { getAgentStatsSnapshotEffect } from './agents-stats.js';
+import { getAgentStatsSnapshotEffect, minimalAgentFromPane, type AgentStatsSnapshot } from './agents-stats.js';
 import { getCoreServicesSnapshot } from './core-services.js';
 import {
   DISK_BREAKDOWN_VIEWER_TTL_MS,
@@ -25,7 +26,7 @@ import { buildCapacityForecast } from './forecast.js';
 import { buildHeldResources, markPaidOwnersLive, type HeldResources } from './held-by-issue.js';
 import { getHostProcessesSnapshot } from './host-processes.js';
 import { recordResourceHistorySample, startResourceHistory } from './history.js';
-import { buildHostVitalsSnapshot, readHostDiskUsage, type HostVitalsSnapshot } from './host-vitals.js';
+import { buildHostVitalsSnapshot, readHostDiskUsage, type HostVitalsAgentFleet, type HostVitalsSnapshot } from './host-vitals.js';
 import { enrichContainersWithLimits } from './limits.js';
 import {
   getPaidResourcesSnapshot,
@@ -92,17 +93,15 @@ function readConversationForPane(agentId: string): { id: number; name: string; t
   }
 }
 
-/** PAN-6438: the inputs both the full build and the idle light tick need. */
-function buildHostVitalsInputsEffect() {
+/** PAN-6438 / PAN-6484: the inputs both the full build and the idle light tick need. */
+function buildHostVitalsInputsEffect(options: { includeAgentStats: boolean }) {
   return Effect.gen(function* () {
     const containers = enrichContainersWithLimits(getCurrentDockerStats());
-    const agentStats = yield* getAgentStatsSnapshotEffect();
     const healthEvidence = yield* getResourcesHealthEvidenceEffect();
 
     // PAN-3917 FR-12: the agent inventory is the terminal backend's, read
-    // live. There is no agents table and no tmux cross-check — a pane in the
-    // inventory is the agent, and its state is the backend's answer.
-    // PAN-5842: a shell Overdeck never stamped (a restored pane) is not an agent.
+    // live. PAN-5842: a shell Overdeck never stamped is not an agent.
+    // PAN-6484: read once per tick and shared with the agent stats below.
     const allPanes = yield* Effect.promise(() => getBackendPanes());
     const panes = allPanes.filter((pane) => pane.state !== 'exited' && isAgentPane(pane));
     const agents = panes.map((pane) => ({
@@ -116,6 +115,18 @@ function buildHostVitalsInputsEffect() {
       terminalId: pane.terminalId,
       lastActivity: pane.stateSince === undefined ? undefined : new Date(pane.stateSince).toISOString(),
     }));
+    let agentStats: AgentStatsSnapshot | null = null;
+    let agentFleet: HostVitalsAgentFleet = { burnUsdPerHour: 0, hypotheticalUsdPerHour: 0, totalUsd: 0 };
+    if (options.includeAgentStats) {
+      const minimalAgents = panes.map(minimalAgentFromPane);
+      agentStats = yield* getAgentStatsSnapshotEffect({ listAgents: async () => minimalAgents });
+      agentFleet = agentStats.hostVitals.agents;
+    } else if (panes.length > 0) {
+      // PAN-6484 D2: an idle tick runs no ps census, Herdr shell-pid probe or
+      // idle-age read; it reads only the fleet cost the history sample needs.
+      const costStats = yield* Effect.promise(() => getAgentCostStatsSnapshot(panes.map(paneAgentKey)));
+      agentFleet = sumFleetCosts(costStats.map(([, stat]) => stat));
+    }
     // PAN-5839: a failed statfs leaves the disk unknown (zeros) for this tick.
     const disk = yield* Effect.promise(() => readHostDiskUsage(getOverdeckHome()).catch(() => undefined));
     const baseHostVitals = buildHostVitalsSnapshot({
@@ -124,19 +135,32 @@ function buildHostVitalsInputsEffect() {
       dockerStale: isDockerStatsStale(),
       disk,
       agents: agents.map((agent) => ({ id: agent.id, state: agent.state })),
-      agentFleet: agentStats.hostVitals.agents,
+      agentFleet,
     });
     return { containers, agentStats, healthEvidence, allPanes, panes, agents, baseHostVitals };
   });
 }
 
+function roundCents(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function sumFleetCosts(stats: ReadonlyArray<{ burnUsdPerHour: number; hypotheticalUsdPerHour: number; totalUsd: number }>): HostVitalsAgentFleet {
+  return {
+    burnUsdPerHour: roundCents(stats.reduce((sum, stat) => sum + stat.burnUsdPerHour, 0)),
+    hypotheticalUsdPerHour: roundCents(stats.reduce((sum, stat) => sum + stat.hypotheticalUsdPerHour, 0)),
+    totalUsd: roundCents(stats.reduce((sum, stat) => sum + stat.totalUsd, 0)),
+  };
+}
+
 /** Build the resources payload from cached collectors and the live backend inventory. */
 export function buildResourcesPayloadEffect() {
   return Effect.gen(function* () {
-    const { containers, agentStats, healthEvidence, allPanes, panes, agents, baseHostVitals } = yield* buildHostVitalsInputsEffect();
+    const { containers, agentStats, healthEvidence, allPanes, panes, agents, baseHostVitals } = yield* buildHostVitalsInputsEffect({ includeAgentStats: true });
+    const agentRows = agentStats?.agents ?? [];
     const spawnGate = yield* getSpawnGatePayloadEffect(healthEvidence);
     const stoppedContainers: unknown[] = [];
-    const agentStatsById = new Map(agentStats.agents.map((agent) => [agent.id, agent]));
+    const agentStatsById = new Map(agentRows.map((agent) => [agent.id, agent]));
     // PAN-5843: the Deacon and dashboard core-service rows' CPU/memory come
     // from this same host census, not a hardcoded zero — read as a PEEK of
     // the last sample (never forcing a fresh one). getAgentStatsSnapshotEffect
@@ -160,7 +184,7 @@ export function buildResourcesPayloadEffect() {
     const held = buildHeldResources({
       panes: allPanes,
       // A row with no process root measured nothing: its memory is "not measured", not 0.
-      memoryByPaneId: new Map(agentStats.agents.filter((row) => row.rootPid !== null).map((row) => [row.id, row.memoryBytes])),
+      memoryByPaneId: new Map(agentRows.filter((row) => row.rootPid !== null).map((row) => [row.id, row.memoryBytes])),
       stacks,
       paidMachines: paidSnapshot?.machines ?? [],
       remoteAgents: paidSnapshot?.remoteAgents ?? [],
@@ -230,7 +254,7 @@ export function refreshResourcesSnapshot(): Promise<void> {
 
 /** PAN-6438 D1: idle mode — one history sample, no full build, no serialization. */
 export function recordIdleResourcesSample(): Promise<void> {
-  return Effect.runPromise(buildHostVitalsInputsEffect())
+  return Effect.runPromise(buildHostVitalsInputsEffect({ includeAgentStats: false }))
     .then(({ baseHostVitals }) => {
       // Fact 18: keep the host-process burst retention fed while nobody looks (pure, no I/O).
       getHostProcessesSnapshot(getRunawaySnapshot());

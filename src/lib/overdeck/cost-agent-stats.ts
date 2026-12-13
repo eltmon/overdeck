@@ -1,4 +1,5 @@
 /** Canonical resource-cost read: aggregate in SQLite; never materialize ledger events. */
+import { ensureCostAgentRollup } from './cost-agent-rollup.js';
 import { getOverdeckDatabase } from './infra.js';
 
 export interface AgentCostStats {
@@ -7,11 +8,26 @@ export interface AgentCostStats {
   totalUsd: number;
 }
 
-export function getAgentCostStats(input: {
+const BURN_WINDOW_MS = 30 * 60_000;
+let agentRollupFallbackWarned = false;
+
+function warnAgentRollupFallbackOnce(): void {
+  if (agentRollupFallbackWarned) return;
+  agentRollupFallbackWarned = true;
+  console.warn('[cost-agent-rollup] rollup unavailable; using full-scan aggregate');
+}
+
+function roundCents(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/** Reference full-scan aggregate (pre-PAN-6484). Fallback and test oracle. */
+export function getAgentCostStatsFullScan(input: {
   agentIds: string[];
   nowMs: number;
 }): Array<[string, AgentCostStats]> {
   if (input.agentIds.length === 0) return [];
+  const cutoff = input.nowMs - BURN_WINDOW_MS;
   const rows = getOverdeckDatabase().prepare(`
     SELECT agent_id AS agentId,
       SUM(CASE WHEN source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(cost, 0) END) AS totalUsd,
@@ -20,7 +36,7 @@ export function getAgentCostStats(input: {
     FROM cost_events
     WHERE agent_id IN (${input.agentIds.map(() => '?').join(',')})
     GROUP BY agent_id
-  `).all(input.nowMs - 30 * 60_000, input.nowMs - 30 * 60_000, ...input.agentIds) as Array<{
+  `).all(cutoff, cutoff, ...input.agentIds) as Array<{
     agentId: string; totalUsd: number; recentBillable: number; recentHypothetical: number;
   }>;
   // Preserve rounding to cents, the inclusive 30-minute window,
@@ -28,10 +44,60 @@ export function getAgentCostStats(input: {
   // The ledger stores covered usage in source_file; hypotheticalCost and
   // subscriptionCovered are only fields on the pure builder's input events.
   return rows.map(row => [row.agentId, {
-    burnUsdPerHour: Math.round(row.recentBillable * 2 * 100) / 100,
-    hypotheticalUsdPerHour: Math.round(row.recentHypothetical * 2 * 100) / 100,
-    totalUsd: Math.round(row.totalUsd * 100) / 100,
+    burnUsdPerHour: roundCents(row.recentBillable * 2),
+    hypotheticalUsdPerHour: roundCents(row.recentHypothetical * 2),
+    totalUsd: roundCents(row.totalUsd),
   }]);
+}
+
+/**
+ * PAN-6484: lifetime billable totals come from the trigger-maintained
+ * cost_agent_rollup table; only the 30-minute burn/hypothetical window still
+ * scans cost_events, over idx_cost_agent_id(agent_id, ts). Falls back to the
+ * full scan (warning once) if the rollup cannot be installed.
+ */
+export function getAgentCostStats(input: {
+  agentIds: string[];
+  nowMs: number;
+}): Array<[string, AgentCostStats]> {
+  if (input.agentIds.length === 0) return [];
+  const db = getOverdeckDatabase();
+  if (!ensureCostAgentRollup(db)) {
+    warnAgentRollupFallbackOnce();
+    return getAgentCostStatsFullScan(input);
+  }
+  const cutoff = input.nowMs - BURN_WINDOW_MS;
+  // One statement reads one SQLite snapshot, so a concurrent insert can never
+  // land between the lifetime total and the 30-minute window (PAN-6484).
+  const rows = db.prepare(agentCostStatsSql(input.agentIds.length))
+    .all(...input.agentIds, cutoff, ...input.agentIds) as Array<{
+      agentId: string; totalUsd: number; recentBillable: number; recentHypothetical: number;
+    }>;
+  return rows.map(row => [row.agentId, {
+    burnUsdPerHour: roundCents(row.recentBillable * 2),
+    hypotheticalUsdPerHour: roundCents(row.recentHypothetical * 2),
+    totalUsd: roundCents(row.totalUsd),
+  }]);
+}
+
+/** Lifetime totals from cost_agent_rollup joined with the 30-minute window from cost_events. Params: ids, cutoff, ids. */
+export function agentCostStatsSql(count: number): string {
+  const ids = Array.from({ length: count }, () => '?').join(',');
+  return `
+    SELECT r.agent_id AS agentId,
+      r.billable_cost + r.billable_err AS totalUsd,
+      COALESCE(w.recentBillable, 0) AS recentBillable,
+      COALESCE(w.recentHypothetical, 0) AS recentHypothetical
+    FROM cost_agent_rollup r
+    LEFT JOIN (
+      SELECT agent_id,
+        SUM(CASE WHEN source_file IS NOT 'subscription-covered' THEN COALESCE(cost, 0) ELSE 0 END) AS recentBillable,
+        SUM(CASE WHEN source_file IS 'subscription-covered' THEN COALESCE(cost, 0) ELSE 0 END) AS recentHypothetical
+      FROM cost_events
+      WHERE agent_id IN (${ids}) AND ts >= ?
+      GROUP BY agent_id
+    ) w ON w.agent_id = r.agent_id
+    WHERE r.agent_id IN (${ids})`;
 }
 
 export interface AgentRunCost {

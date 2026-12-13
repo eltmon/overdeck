@@ -520,15 +520,21 @@ door that does not exist; a real record read door would be a separate change.
   `[db-jobs] slow: op=<operation> lane=<lane> waitMs=<n> runMs=<n> depth=<n>`.
   The line identifies whether queue delay or worker execution caused the slowdown.
 - `costReconcileSweep` walks and parses transcript files in the `long` lane. The main
-  thread records bounded 250-event progress batches through the canonical write doors and
-  acknowledges each batch before the worker continues its single-pass scan. This limits
-  transfer memory without repeated parsing while preserving EventBus publication and
-  durable skip-cache updates. Each file's state row stores `(mtime, size, verdict, inode,
-  byte_offset)` (PAN-6442). Claude, pi and ACP transcripts are read from `byte_offset`
-  when the same inode grew and the stored hash of the 4 KiB before the cursor still
-  matches, and from byte 0 otherwise (a new inode, a shrink, or a rewrite in place).
-  Codex, Prime Agent and oh-my-pi files are re-parsed in full when changed, because their
-  cost is computed from the whole file.
+  thread records progress batches of up to 250 events or 100 file verdicts (one worker
+  round trip per batch, not per file) and writes each batch's verdicts in one transaction
+  (`recordFileReconcileStates`) through the canonical write doors, acknowledging each
+  batch before the worker continues its single-pass scan. This limits transfer memory
+  without repeated parsing while preserving EventBus publication and durable skip-cache
+  updates. Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
+  (PAN-6442). Claude, pi and ACP transcripts are read from `byte_offset` when the same
+  inode grew and the stored hash of the 4 KiB before the cursor still matches, and from
+  byte 0 otherwise (a new inode, a shrink, or a rewrite in place). Codex, Prime Agent and
+  oh-my-pi files are re-parsed in full when changed, because their cost is computed from
+  the whole file. The startup sweep and one sweep an hour walk every agent directory; the
+  5-minute sweeps in between walk only agents seen live in the last 30 minutes and are
+  skipped when there are none (PAN-6484). The pi collector reads an agent's `state.json`
+  only when one of its transcripts changed, and never opens `appserver-events.jsonl` or
+  `acp-session.jsonl`.
 - Cost polling, conversation-list ledger totals, and search counters use shared worker
   snapshots on the `poll` lane. Concurrent refreshes coalesce. Cost snapshots refresh
   after 15 seconds; search counters refresh after 60 seconds and read `lastIndexedAt`
@@ -544,7 +550,9 @@ door that does not exist; a real record read door would be a separate change.
   invalidated when agent membership changes. Hourly burn remains twice the sum in the
   last 30 minutes, with the inclusive cutoff and rounding to cents preserved. SQLite's
   more accurate summation can correct a cent at a half-cent floating-point boundary.
-  Resource polling no longer materializes each agent's full ledger history.
+  Resource polling no longer materializes each agent's full ledger history. Lifetime
+  totals come from the trigger-maintained `cost_agent_rollup`; only the 30-minute window
+  reads `cost_events`, over `idx_cost_agent_id` (PAN-6484).
 - `subscribeConversationMessages` resolves the conversation row with a `read`-lane point
   lookup (`getConversationByName`), then resolves transcript paths on the main thread and
   shares worker parse results across subscribers. The Claude initial transcript snapshot
@@ -721,7 +729,10 @@ door that does not exist; a real record read door would be a separate change.
     re-checks every minute and waits up to 15 minutes (PAN-5974). `scan()` reports
     progress at most once per 500 ms plus the final state: each report waits for a
     main-thread acknowledgement, and one per skipped transcript held a 20,000-file
-    rescan to about 200 s on a busy dashboard.
+    rescan to about 200 s on a busy dashboard. Every scan (boot, interval, Scan button,
+    `pan conv scan` over RPC) runs as one `discoverConversationFiles` job and then
+    1,000-file `scanConversations` jobs (`runChunkedConversationScan`, PAN-6484), so
+    other `long`-lane jobs run between chunks.
   - `/diffs` polls only while the conversation's session is alive (an ended conversation
     cannot gain new edits), runs one `git diff` pair per repo across every edited turn
     instead of one pair per turn, and caches its result for 30 seconds keyed by the
@@ -1585,8 +1596,9 @@ and the disk breakdown collector both import it, so neither imports the other. W
 the last 90 s (`RESOURCES_VIEWER_TTL_MS`), the service runs a full build every 3 s
 (`RESOURCES_SNAPSHOT_INTERVAL_MS`). Otherwise it runs a light tick every 30 s
 (`RESOURCES_IDLE_INTERVAL_MS`): it reads only the host vitals, records one history sample and feeds the
-host-process burst retention, with no stacks, held resources, reclaim, forecast, titles or
-`JSON.stringify`. Startup runs a light tick. A `GET` or action preview that finds the cached snapshot
+host-process burst retention, and runs no process census, Herdr shell-pid probe or idle-age read: it
+reads agent cost only when a live agent pane exists, for the history's cost-per-hour series (PAN-6484),
+with no stacks, held resources, reclaim, forecast, titles or `JSON.stringify`. Startup runs a light tick. A `GET` or action preview that finds the cached snapshot
 missing or older than 15 s (`RESOURCES_STALE_AFTER_MS`) awaits one full build (shared with any build in
 flight) and then answers; a failed build serves the previous snapshot. Every `GET /api/resources`
 caller counts as a viewer, including the Command Deck's container-stats poll (`useContainerStats`).

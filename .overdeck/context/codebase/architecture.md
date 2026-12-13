@@ -170,7 +170,9 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   `toCostEventRow`, PAN-6109),
   `overdeck/cost-issue-rollup.ts` (trigger-maintained `cost_issue_rollup` table read by
   `getCostsByIssue`, PAN-4724), `overdeck/cost-session-rollup.ts` (trigger-maintained
-  `cost_session_rollup` table read by `getConversationLedgerCosts`, PAN-6436).
+  `cost_session_rollup` table read by `getConversationLedgerCosts`, PAN-6436),
+  `overdeck/cost-agent-rollup.ts` (trigger-maintained `cost_agent_rollup` table read by
+  `getAgentCostStats`, PAN-6484).
   Live triggers: claude via the PostToolUse `heartbeat-hook` →
   `sync-sources/hooks/record-cost-event.js` (byte-offset tail of the session's
   main transcript plus `<session>/subagents/**` via

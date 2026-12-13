@@ -4,6 +4,7 @@
  * write door and persists path/mtime/size verdicts and byte-offset cursors for
  * later sweeps.
  */
+import { isAgentPane, paneAgentKey } from '@overdeck/contracts';
 import {
   recordCollectedCostEvents,
   recordOverdeckCostEvents,
@@ -12,18 +13,44 @@ import {
 } from '../../../lib/costs/reconciler.js';
 import type { CostEvent, SkipVerdictEntry } from '../../../lib/overdeck/cost.js';
 import { createCostWritePacer } from '../../../lib/overdeck/cost-batch.js';
-import { recordFileReconcileState } from '../../../lib/costs/skip-cache.js';
+import { recordFileReconcileStates } from '../../../lib/costs/skip-cache.js';
+import { getBackendPanes } from './backend-inventory.js';
 import { runDashboardDbJob } from './dashboard-db-task.js';
 
 const RECONCILE_INTERVAL_MS = 5 * 60_000;
 const RECONCILE_BATCH_EVENTS = 250;
+const RECONCILE_BATCH_VERDICTS = 100;
+/** Startup and this often: an unscoped sweep of every agent dir (PAN-6484). */
+export const FULL_SWEEP_INTERVAL_MS = 60 * 60_000;
+/** An agent id stays in the interval sweep scope this long after it was last seen live. */
+export const RECENT_AGENT_GRACE_MS = 30 * 60_000;
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let inFlight: Promise<void> | null = null;
+let lastFullSweepAtMs: number | null = null;
+const recentlyLiveAgents = new Map<string, number>();
+
+/** Record the live agent panes and return every agent id seen live within the grace window. */
+async function refreshRecentlyLiveAgents(nowMs: number): Promise<string[]> {
+  const panes = await getBackendPanes().catch(() => []);
+  for (const pane of panes) {
+    if (pane.state !== 'exited' && isAgentPane(pane)) recentlyLiveAgents.set(paneAgentKey(pane), nowMs);
+  }
+  for (const [agentId, seenAtMs] of recentlyLiveAgents) {
+    if (nowMs - seenAtMs > RECENT_AGENT_GRACE_MS) recentlyLiveAgents.delete(agentId);
+  }
+  return [...recentlyLiveAgents.keys()].sort();
+}
 
 async function runCostReconcileOnce(reason: 'startup' | 'interval'): Promise<void> {
   if (inFlight) return inFlight;
   inFlight = (async () => {
+    const nowMs = Date.now();
+    const recentAgentIds = await refreshRecentlyLiveAgents(nowMs);
+    const fullSweep = reason === 'startup' || lastFullSweepAtMs === null || nowMs - lastFullSweepAtMs >= FULL_SWEEP_INTERVAL_MS;
+    const scope = fullSweep ? {} : { agentIds: recentAgentIds };
+    const runCollectors = fullSweep || recentAgentIds.length > 0;
+    let sweepFailed = false;
     // One pacer per sweep: each batch is one paced write, never one commit per event (PAN-6109).
     const pacer = createCostWritePacer();
     const result = {
@@ -32,22 +59,24 @@ async function runCostReconcileOnce(reason: 'startup' | 'interval'): Promise<voi
       cacheSkipped: 0,
       errors: [] as PiCollectResult['errors'],
     };
-    const piCollected = await runDashboardDbJob<PiCollectResult>('costReconcileSweep', {
-      source: 'pi', maxEvents: RECONCILE_BATCH_EVENTS,
-    }, async (progress) => {
-      const batch = progress as PiCollectBatch;
-      const recorded = await recordCollectedCostEvents(batch.events, { pacer });
-      result.eventsImported += recorded.inserted;
-      result.duplicatesSkipped += recorded.duplicates;
-      for (const verdict of batch.verdicts) {
-        recordFileReconcileState(verdict);
-      }
-    });
-    result.cacheSkipped += piCollected.stats.cacheSkipped;
-    result.errors.push(...piCollected.errors);
+    if (runCollectors) {
+      const piCollected = await runDashboardDbJob<PiCollectResult>('costReconcileSweep', {
+        source: 'pi', maxEvents: RECONCILE_BATCH_EVENTS, maxVerdicts: RECONCILE_BATCH_VERDICTS, ...scope,
+      }, async (progress) => {
+        const batch = progress as PiCollectBatch;
+        if (batch.events.length > 0) {
+          const recorded = await recordCollectedCostEvents(batch.events, { pacer });
+          result.eventsImported += recorded.inserted;
+          result.duplicatesSkipped += recorded.duplicates;
+        }
+        recordFileReconcileStates(batch.verdicts);
+      });
+      result.cacheSkipped += piCollected.stats.cacheSkipped;
+      result.errors.push(...piCollected.errors);
+    }
     if (result.eventsImported > 0 || result.cacheSkipped > 0 || result.errors.length > 0) {
       console.log(
-        `[cost-reconciler] ${reason} sweep: ${result.eventsImported} imported, ` +
+        `[cost-reconciler] ${reason} ${fullSweep ? 'full' : `scoped(${recentAgentIds.length})`} sweep: ${result.eventsImported} imported, ` +
         `${result.cacheSkipped} cache-skipped, ${result.duplicatesSkipped} duplicate(s), ` +
         `${result.errors.length} error(s)`,
       );
@@ -57,39 +86,44 @@ async function runCostReconcileOnce(reason: 'startup' | 'interval'): Promise<voi
         console.warn(`[cost-reconciler] ${err.path}: ${err.error}`);
       }
     }
-    // PAN-6436: off the main thread, on the 'long' DB worker lane.
+    // PAN-6436: off the main thread, on the 'long' DB worker lane. Runs every
+    // tick regardless of runCollectors (Decision 9).
     const backfillResult = await runDashboardDbJob<{ updated: number }>('reclassifyUnknownCostEvents');
     if (backfillResult.updated > 0) {
       console.log(`[cost-reconciler] ${reason} UNKNOWN backfill: ${backfillResult.updated} updated`);
     }
-    try {
-      type CodexBatch = {
-        events: CostEvent[];
-        verdicts: SkipVerdictEntry[];
-      };
-      let imported = 0;
-      const codexResult = await runDashboardDbJob<{
-        stats: { scanned: number; cacheSkipped: number };
-      }>('costReconcileSweep', {
-        source: 'codex', maxEvents: RECONCILE_BATCH_EVENTS,
-      }, async (progress) => {
-        const batch = progress as CodexBatch;
-        const recorded = await recordOverdeckCostEvents(
-          batch.events.map((event) => ({ ...event, ts: new Date(event.ts) })),
-          { pacer },
+    if (runCollectors) {
+      try {
+        type CodexBatch = {
+          events: CostEvent[];
+          verdicts: SkipVerdictEntry[];
+        };
+        let imported = 0;
+        const codexResult = await runDashboardDbJob<{
+          stats: { scanned: number; cacheSkipped: number };
+        }>('costReconcileSweep', {
+          source: 'codex', maxEvents: RECONCILE_BATCH_EVENTS, maxVerdicts: RECONCILE_BATCH_VERDICTS, ...scope,
+        }, async (progress) => {
+          const batch = progress as CodexBatch;
+          if (batch.events.length > 0) {
+            const recorded = await recordOverdeckCostEvents(
+              batch.events.map((event) => ({ ...event, ts: new Date(event.ts) })),
+              { pacer },
+            );
+            imported += recorded.inserted;
+          }
+          recordFileReconcileStates(batch.verdicts);
+        });
+        console.log(
+          `[cost-reconciler] ${reason} ${fullSweep ? 'full' : `scoped(${recentAgentIds.length})`} codex sweep: ` +
+          `${codexResult.stats.scanned} scanned, ${codexResult.stats.cacheSkipped} cache-skipped, ${imported} imported`,
         );
-        imported += recorded.inserted;
-        for (const verdict of batch.verdicts) {
-          recordFileReconcileState(verdict);
-        }
-      });
-      console.log(
-        `[cost-reconciler] ${reason} codex sweep: ${codexResult.stats.scanned} scanned, ` +
-        `${codexResult.stats.cacheSkipped} cache-skipped, ${imported} imported`,
-      );
-    } catch (err) {
-      console.warn('[cost-reconciler] codex sweep failed:', err instanceof Error ? err.message : err);
+      } catch (err) {
+        sweepFailed = true;
+        console.warn('[cost-reconciler] codex sweep failed:', err instanceof Error ? err.message : err);
+      }
     }
+    if (fullSweep && !sweepFailed) lastFullSweepAtMs = nowMs;
   })().finally(() => {
     inFlight = null;
   });
@@ -114,4 +148,6 @@ export function stopCostReconcileService(): void {
     clearInterval(timer);
     timer = null;
   }
+  lastFullSweepAtMs = null;
+  recentlyLiveAgents.clear();
 }

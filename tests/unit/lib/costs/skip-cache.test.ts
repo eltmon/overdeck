@@ -10,6 +10,7 @@ import {
   lookupFileReconcileState,
   lookupSkipVerdict,
   recordFileReconcileState,
+  recordFileReconcileStates,
   recordSkipVerdict,
   resolveIncrementalOffset,
   type SkipVerdict,
@@ -155,6 +156,35 @@ describe('cost reconcile skip cache', () => {
     expect(states.get('/sessions/b.jsonl')).toEqual({
       path: '/sessions/b.jsonl', mtimeMs: 2_000, size: 300, verdict: 'no-usage', inode: null, byteOffset: null, prefixHash: null,
     });
+  });
+
+  it('recordFileReconcileStates persists every state in one call', () => {
+    recordFileReconcileStates([
+      { path: '/sessions/a.jsonl', mtimeMs: 1_000, size: 200, verdict: 'imported', inode: 7, byteOffset: 120 },
+      { path: '/sessions/b.jsonl', mtimeMs: 2_000, size: 300, verdict: 'no-usage', inode: 8, byteOffset: 300 },
+      { path: '/sessions/c.jsonl', mtimeMs: 3_000, size: 400, verdict: 'unknown-model', inode: 9, byteOffset: 400 },
+    ]);
+
+    expect(lookupFileReconcileState('/sessions/a.jsonl')).toMatchObject({ mtimeMs: 1_000, size: 200, inode: 7, byteOffset: 120 });
+    expect(lookupFileReconcileState('/sessions/b.jsonl')).toMatchObject({ mtimeMs: 2_000, size: 300, inode: 8, byteOffset: 300 });
+    expect(lookupFileReconcileState('/sessions/c.jsonl')).toMatchObject({ mtimeMs: 3_000, size: 400, inode: 9, byteOffset: 400 });
+  });
+
+  it('recordFileReconcileStates rolls back the whole batch when one row fails', () => {
+    expect(() => recordFileReconcileStates([
+      { path: '/sessions/ok-1.jsonl', mtimeMs: 1_000, size: 200, verdict: 'imported' },
+      { path: '/sessions/bad.jsonl', mtimeMs: 1_000, size: null as never, verdict: 'imported' },
+      { path: '/sessions/ok-2.jsonl', mtimeMs: 1_000, size: 200, verdict: 'imported' },
+    ])).toThrow();
+
+    expect(lookupFileReconcileState('/sessions/ok-1.jsonl')).toBeNull();
+    expect(lookupFileReconcileState('/sessions/bad.jsonl')).toBeNull();
+    expect(lookupFileReconcileState('/sessions/ok-2.jsonl')).toBeNull();
+  });
+
+  it('recordFileReconcileStates with an empty list writes nothing', () => {
+    expect(() => recordFileReconcileStates([])).not.toThrow();
+    expect(loadAllFileReconcileStates().size).toBe(0);
   });
 });
 

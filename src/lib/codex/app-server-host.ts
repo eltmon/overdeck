@@ -25,7 +25,7 @@ import { parseArgs, readDeveloperInstructions } from './app-server-host-args.js'
 import { handleRewindHostOp, openForkedOwnerThread, readForkFromRequest } from './app-server-host-rewind.js';
 import { BRIDGE_TOKEN_HEADER } from '../bridge-token.js';
 import { waitForCodexRollout } from '../runtimes/codex.js';
-import { codexHome } from '../runtimes/storage/codex.js';
+import { CODEX_APPSERVER_EVENTS_FILE, codexHome } from '../runtimes/storage/codex.js';
 import { calculateCost, getPricing } from '../cost.js';
 import { recordAgentActivity } from '../agents/agent-state.js';
 import { appendSessionIdToHistory } from '../session-history.js';
@@ -809,7 +809,7 @@ export class CodexAppServerHost {
     const line = JSON.stringify({ ts: new Date().toISOString(), type, ...data });
     try {
       await mkdir(this.agentDir(), { recursive: true });
-      await appendFile(join(this.agentDir(), 'appserver-events.jsonl'), `${line}\n`, 'utf-8');
+      await appendFile(join(this.agentDir(), CODEX_APPSERVER_EVENTS_FILE), `${line}\n`, 'utf-8');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
