@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6461",
   "created": "2026-12-13T03:54:25.976Z",
-  "updated": "2026-12-13T04:05:42.287Z",
+  "updated": "2026-12-13T04:05:43.295Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,6 +98,11 @@
     "cost-append-extract.ac3": {
       "status": "completed",
       "doneAt": "2026-12-13T04:05:42.286Z"
+    },
+    "archive-generation-locked-replace": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T04:05:43.294Z"
     }
   }
 }
