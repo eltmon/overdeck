@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6480",
   "created": "2026-12-13T01:24:11.684Z",
-  "updated": "2026-12-13T02:05:10.113Z",
+  "updated": "2026-12-13T02:06:13.489Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,6 +120,11 @@
     "tracker-open-index.ac3": {
       "status": "completed",
       "doneAt": "2026-12-13T02:05:10.113Z"
+    },
+    "agents-stop-timestamp": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6480",
+      "claimedAt": "2026-12-13T02:06:13.489Z"
     }
   }
 }
