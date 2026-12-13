@@ -451,7 +451,7 @@ function buildStoppedAgentLifecycle(
 
 async function readRemoteAgentState(agentId: string): Promise<Record<string, unknown>> {
   const remoteStateFile = join(homedir(), '.overdeck', 'agents', agentId, 'remote-state.json');
-  if (!existsSync(remoteStateFile)) return {};
+  // PAN-6480: a missing file rejects the read; no sync stat on the event loop.
   try {
     return JSON.parse(await readFile(remoteStateFile, 'utf-8')) as Record<string, unknown>;
   } catch {
