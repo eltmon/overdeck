@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6485",
   "created": "2026-12-13T04:38:48.094Z",
-  "updated": "2026-12-13T04:56:10.287Z",
+  "updated": "2026-12-13T04:56:14.395Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "debounce-conversation-created-invalidation.ac3": {
       "status": "completed",
       "doneAt": "2026-12-13T04:56:10.286Z"
+    },
+    "breadcrumb-passive-conversations-read": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6485",
+      "claimedAt": "2026-12-13T04:56:14.395Z"
     }
   }
 }
