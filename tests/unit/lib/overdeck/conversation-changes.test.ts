@@ -38,6 +38,7 @@ import type { ConversationChanges } from '@overdeck/contracts';
 
 import { seedWorkflowFixture, type SeedResult } from '../../../../scripts/dev/seed-workflow-fixture.js';
 import {
+  __setChangeTotalsForTests,
   getChangeTotals,
   getConversationChanges,
   resetConversationChangesCachesForTests,
@@ -426,6 +427,33 @@ describe('stampChangeTotals', () => {
     expect(stamped[0]?.changeTotals).toBeDefined();
     expect(stamped[1]).not.toHaveProperty('changeTotals');
     await release();
+  });
+
+  it('refreshes long-idle ended, not-live and idle nested rows every 5 min, others every 30 s (PAN-6483)', async () => {
+    const base = clock;
+    const tenMinAgo = iso(base - 10 * 60_000);
+    const rows = [
+      { name: 'idle-live', lastActivityAt: tenMinAgo, sessionAlive: true },
+      { name: 'idle-dead', lastActivityAt: tenMinAgo, sessionAlive: false },
+      { name: 'idle-ended', lastActivityAt: tenMinAgo, endedAt: tenMinAgo },
+      { name: 'idle-child', lastActivityAt: tenMinAgo, parentConversationName: 'parent', isWorking: false },
+      { name: 'working-lane', lastActivityAt: tenMinAgo, laneKey: 'builder-2', isWorking: true },
+      { name: 'recent-ended', lastActivityAt: iso(base - 60_000), endedAt: iso(base - 30_000) },
+    ];
+    const totals = { files: 1, additions: 1, deletions: 0, uncommittedFiles: 0, commitsLocal: 0 };
+    for (const row of rows) __setChangeTotalsForTests(row.name, totals, base);
+
+    const { state, compute, release } = deferredCompute();
+    clock = base + 35_000;
+    stampChangeTotals(rows, deps(), compute);
+    await release();
+    expect([...state.calls].sort()).toEqual(['idle-live', 'recent-ended', 'working-lane']);
+
+    state.calls.length = 0;
+    clock = base + 300_000;
+    stampChangeTotals(rows, deps(), compute);
+    await release();
+    expect(state.calls).toEqual(expect.arrayContaining(['idle-dead', 'idle-ended', 'idle-child']));
   });
 
   it('computes at most 20 rows per call with at most 2 running at once', async () => {
