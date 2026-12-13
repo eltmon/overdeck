@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6484",
   "created": "2026-12-13T06:05:12.726Z",
-  "updated": "2026-12-13T06:59:16.449Z",
+  "updated": "2026-12-13T07:04:41.805Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,9 +144,18 @@
       "doneAt": "2026-12-13T06:59:06.057Z"
     },
     "sweep-payload-forwarding": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6484",
-      "claimedAt": "2026-12-13T06:59:16.449Z"
+      "claimedAt": "2026-12-13T06:59:16.449Z",
+      "doneAt": "2026-12-13T07:04:41.805Z"
+    },
+    "sweep-payload-forwarding.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:04:41.805Z"
+    },
+    "sweep-payload-forwarding.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:04:41.805Z"
     }
   }
 }
