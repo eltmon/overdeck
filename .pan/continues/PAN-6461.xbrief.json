@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6461",
   "created": "2026-12-13T03:54:25.976Z",
-  "updated": "2026-12-13T03:57:18.226Z",
+  "updated": "2026-12-13T03:59:51.475Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,22 @@
       "doneAt": "2026-12-13T03:57:14.059Z"
     },
     "reindex-drains-index-lane": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6461",
-      "claimedAt": "2026-12-13T03:57:18.226Z"
+      "claimedAt": "2026-12-13T03:57:18.226Z",
+      "doneAt": "2026-12-13T03:59:51.475Z"
+    },
+    "reindex-drains-index-lane.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T03:59:51.475Z"
+    },
+    "reindex-drains-index-lane.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T03:59:51.475Z"
+    },
+    "reindex-drains-index-lane.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T03:59:51.475Z"
     }
   }
 }
