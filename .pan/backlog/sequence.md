@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-13T06:14:17Z · model: claude-opus-5-5 · open: 805_
+_Last sequenced: 2026-12-13T06:57:28Z · model: claude-opus-5-5 · open: 804_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -27,7 +27,6 @@ _Last sequenced: 2026-12-13T06:14:17Z · model: claude-opus-5-5 · open: 805_
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
 | 12 | PAN-6344 | M | high | ok |  |  | No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row. |
-| 12 | PAN-6483 | L | high | ok |  |  | Lane worktrees still drive 211-286 git spawns/min, 8.65 MB turn-diff WS bursts, dropped activity.entry events and a boot du storm. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 13 | PAN-6346 | XS | high | ok |  |  | Skill ends idle loops with phase=idle but the watchdog stands down only on phase=stopping, so it re-sends /pan-flywheel every 20 min. |
 | 13 | PAN-6484 | M | high | ok |  |  | getAgentCostStats takes 1-2s on 2.1M rows; costReconcileSweep walks 6,866 agent dirs with per-file IPC flushes, holding the long lane. |
@@ -901,10 +900,6 @@ New issue, ranked beside PAN-6338: four dashboard route guards and the committed
 
 Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate row now exists on main and this issue is unblocked; rank held at 12 beside sibling PAN-6341.
 
-### PAN-6483 (rank 12)
-
-New measured substrate follow-up to merged PAN-6185 and PAN-6438: change-totals, turn-diff and boot disk-walk paths still spawn git and du at high rates across lane worktrees. It is larger than the other wave-2 items because it touches five subsystems, so it is sized L and ranks just behind the timeout fixes.
-
 ### PAN-4710 (rank 13)
 
 New issue, ranked into the rank-10 slot beside PAN-4554. When pan start --plan auto finishes planning while the pipeline is busy, the deferred hand-off retries without the agent_count_high/memory_tight acknowledgement the first attempt sends, so it is refused below the ceiling until the attempt cap gives up with no operator signal; PAN-4663 and PAN-4670 sat three hours without work agents. It is substrate work with a precise root cause and testable ACs, but it carries needs-handoff (TENET-10), so it lands through a supervised handoff, and a manual second pan start is a working fallback, so it ranks high rather than critical.
@@ -1133,6 +1128,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 
 New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
 
+### PAN-6115 (rank 19)
+
+New substrate issue: small change that removes an admission wait from about 17% of verifications.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1140,10 +1139,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-13T06:14:17Z",
+  "generatedAt": "2026-12-13T06:57:28Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 805,
+  "openCount": 804,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1428,19 +1427,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "dependsOn": [],
       "why": "No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row.",
       "rationale": "Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate row now exists on main and this issue is unblocked; rank held at 12 beside sibling PAN-6341.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6483",
-      "rank": 12,
-      "size": "L",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Lane worktrees still drive 211-286 git spawns/min, 8.65 MB turn-diff WS bursts, dropped activity.entry events and a boot du storm.",
-      "rationale": "New measured substrate follow-up to merged PAN-6185 and PAN-6438: change-totals, turn-diff and boot disk-walk paths still spawn git and du at high rates across lane worktrees. It is larger than the other wave-2 items because it touches five subsystems, so it is sized L and ranks just behind the timeout fixes.",
       "gate": "auto",
       "planning": "auto"
     },
