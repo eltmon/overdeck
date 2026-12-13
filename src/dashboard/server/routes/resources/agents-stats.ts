@@ -1,5 +1,5 @@
 import { Data, Effect } from 'effect';
-import { isAgentPane, paneAgentKey } from '@overdeck/contracts';
+import { isAgentPane, paneAgentKey, type BackendPane } from '@overdeck/contracts';
 
 import { getBackendPanes } from '../../services/backend-inventory.js';
 import type { CostEvent } from '../../../../lib/costs/events.js';
@@ -78,19 +78,24 @@ export interface MinimalAgentState {
   terminalId?: string;
 }
 
+/** PAN-6484: the one pane → agent-stats row mapping (listAgentPanes and the Resources snapshot). */
+export function minimalAgentFromPane(pane: BackendPane): MinimalAgentState {
+  return {
+    id: pane.id,
+    agentKey: paneAgentKey(pane),
+    issueId: pane.issue ?? '',
+    status: pane.state,
+    role: pane.role ?? 'terminal',
+    model: pane.model,
+    ...(pane.terminalId !== undefined ? { terminalId: pane.terminalId } : {}),
+  };
+}
+
 /** The live inventory's agent panes, in the shape the stats snapshot reads (PAN-5842: no bare shells). */
 export async function listAgentPanes(): Promise<MinimalAgentState[]> {
   return (await getBackendPanes())
     .filter((pane) => pane.state !== 'exited' && isAgentPane(pane))
-    .map((pane) => ({
-      id: pane.id,
-      agentKey: paneAgentKey(pane),
-      issueId: pane.issue ?? '',
-      status: pane.state,
-      role: pane.role ?? 'terminal',
-      model: pane.model,
-      ...(pane.terminalId !== undefined ? { terminalId: pane.terminalId } : {}),
-    }));
+    .map(minimalAgentFromPane);
 }
 
 export interface AgentResourceRow {
