@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6480",
   "created": "2026-12-13T01:24:11.684Z",
-  "updated": "2026-12-13T01:24:11.684Z",
+  "updated": "2026-12-13T01:29:27.340Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "gitlab-mr-swr": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6480",
-      "claimedAt": "2026-12-13T01:24:11.684Z"
+      "claimedAt": "2026-12-13T01:24:11.684Z",
+      "doneAt": "2026-12-13T01:29:27.340Z"
+    },
+    "gitlab-mr-swr.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:29:27.340Z"
+    },
+    "gitlab-mr-swr.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:29:27.340Z"
+    },
+    "gitlab-mr-swr.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:29:27.340Z"
     }
   }
 }
