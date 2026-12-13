@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-13T05:00:18Z · model: claude-opus-5-5 · open: 806_
+_Last sequenced: 2026-12-13T05:30:42Z · model: claude-opus-5-5 · open: 805_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -100,7 +100,6 @@ _Last sequenced: 2026-12-13T05:00:18Z · model: claude-opus-5-5 · open: 806_
 | 20 | PAN-6332 | S | high | ok |  |  | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
 | 20 | PAN-6334 | S | high | ok |  |  | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
 | 20 | PAN-6485 | M | high | ok |  |  | GET /api/issues ships 4.1 MB of full descriptions; expanding a 98-lane parent renders every nested row outside the virtual list. |
-| 21 | PAN-6461 | M | high | ok |  |  | 9 CodeRabbit findings (7 Major) on merged PAN-6437 PR #6460: cost archive key generation races, reindex vs worker ordering. |
 | 21 | PAN-6494 | S | high | ok |  |  | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
 | 21 | PAN-6499 | S | high | ok |  |  | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
@@ -1141,10 +1140,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-13T05:00:18Z",
+  "generatedAt": "2026-12-13T05:30:42Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 806,
+  "openCount": 805,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -2378,19 +2377,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "dependsOn": [],
       "why": "GET /api/issues ships 4.1 MB of full descriptions; expanding a 98-lane parent renders every nested row outside the virtual list.",
       "rationale": "New measured frontend and payload perf issue from the same wave-2 audit. It builds on merged PAN-6446's on-demand description fetch. It ranks below the server-side fixes because it costs UI responsiveness, not pipeline throughput.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6461",
-      "rank": 21,
-      "size": "M",
-      "importance": "high",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "9 CodeRabbit findings (7 Major) on merged PAN-6437 PR #6460: cost archive key generation races, reindex vs worker ordering.",
-      "rationale": "New auto-filed follow-up to the just-merged PAN-6437 substrate fix; seven Major findings are races in cost-archive dedup keys and the embeddings worker that can drop or double-count cost events, so it ranks beside its parent like PAN-5833.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12655,20 +12641,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-6461",
-      "to": "PAN-6484",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
-      "from": "PAN-6461",
-      "to": "PAN-6499",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6464",
