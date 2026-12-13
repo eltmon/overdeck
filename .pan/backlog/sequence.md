@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-13T03:22:14Z · model: claude-opus-5-5 · open: 806_
+_Last sequenced: 2026-12-13T04:22:46Z · model: claude-opus-5-5 · open: 806_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -10,7 +10,7 @@ _Last sequenced: 2026-12-13T03:22:14Z · model: claude-opus-5-5 · open: 806_
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
-| 9 | PAN-6482 | M | critical | ok |  |  | inotify cache stamped at scan start never ages fresh, so sampleInotify loops forever (270s) and starves libuv; stamp on completion, dedupe. |
+| 9 | PAN-6497 | S | high | ok |  |  | Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -834,9 +834,9 @@ Rank held but condition set to needs-refinement and score lowered: PAN-6134 merg
 
 Its prerequisite PAN-6177 merged (PR #6489, phase and whole-collection bounds), so the leaf-read timeouts here are now the remaining work for a spawn gate that cannot hang; rank 9 kept, dependency dropped.
 
-### PAN-6482 (rank 9)
+### PAN-6497 (rank 9)
 
-New measured substrate bug: the inotify scan is re-triggered on completion forever and holds the 4-thread libuv pool, which stalls every fs call in the dashboard and pins health collection. It sits at rank 9 beside PAN-6476, which bounds the same inotify leaf reads, and both should land without conflicting edits in system-health.
+New CI flake that turns green PR test shards red, which bounces PRs back as verification feedback and slows every merge; it takes rank 9, freed by the closed PAN-6482, because a reliable CI suite is pipeline substrate and the fix is a scoped scaffolding change with clear acceptance.
 
 ### PAN-3522 (rank 10)
 
@@ -1141,7 +1141,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-13T03:22:14Z",
+  "generatedAt": "2026-12-13T04:22:46Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 806,
@@ -1212,15 +1212,15 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
-      "issue": "PAN-6482",
+      "issue": "PAN-6497",
       "rank": 9,
-      "size": "M",
-      "importance": "critical",
-      "score": 80,
+      "size": "S",
+      "importance": "high",
+      "score": 76,
       "condition": "ok",
       "dependsOn": [],
-      "why": "inotify cache stamped at scan start never ages fresh, so sampleInotify loops forever (270s) and starves libuv; stamp on completion, dedupe.",
-      "rationale": "New measured substrate bug: the inotify scan is re-triggered on completion forever and holds the 4-thread libuv pool, which stalls every fs call in the dashboard and pins health collection. It sits at rank 9 beside PAN-6476, which bounds the same inotify leaf reads, and both should land without conflicting edits in system-health.",
+      "why": "Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669.",
+      "rationale": "New CI flake that turns green PR test shards red, which bounces PRs back as verification feedback and slows every merge; it takes rank 9, freed by the closed PAN-6482, because a reliable CI suite is pipeline substrate and the fix is a scoped scaffolding change with clear acceptance.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12676,13 +12676,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-6482",
-      "to": "PAN-6476",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
     },
     {
       "from": "PAN-750",
