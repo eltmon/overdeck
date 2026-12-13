@@ -4,17 +4,17 @@
     "created": "2026-12-13T01:06:23Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6480: GET /api/agents times out (>30s): scans all 4,574 historical agent dirs and runs 349 sequential glab calls for stopped GitLab agents",
-    "updated": "2026-12-13T01:23:18.573Z"
+    "updated": "2026-12-13T01:23:42.458Z"
   },
   "plan": {
     "id": "pan-6480",
     "title": "GET /api/agents times out (>30s): scans all 4,574 historical agent dirs and runs 349 sequential glab calls for stopped GitLab agents",
-    "status": "proposed",
+    "status": "running",
     "uid": "b3c85d2b-64e9-4d06-ae90-3815be7062d0",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-13T01:06:23Z",
-    "updated": "2026-12-13T01:23:18.573Z",
+    "updated": "2026-12-13T01:23:42.458Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6480",
@@ -1063,5 +1063,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
