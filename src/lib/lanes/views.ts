@@ -17,9 +17,7 @@
  * mirror; nothing runs git or reads liveness here for it. Pairing keys on
  * names, so a remote critic pairs with a local builder and the reverse.
  */
-import { execFile } from 'node:child_process';
 import { stat } from 'node:fs/promises';
-import { promisify } from 'node:util';
 
 import { LANE_STARTING_GRACE_MS, laneActivityOf, type LaneActivity } from '@overdeck/contracts';
 
@@ -30,17 +28,15 @@ import { getEnrichedConversationList } from '../overdeck/conversation-list.js';
 import type { LaneRole } from '../overdeck/conversations.js';
 import { laneIterations } from './iteration.js';
 import { listAllLaneRows, type LaneRow } from './lane-rows.js';
+import { readLaneGitFactsCached, type LaneGitNeed } from './git-facts.js';
 import { judgedIteration, pairBuilder, type CriticSummary, type PairingRow, type VerdictState } from './pairing.js';
 import { supersededLanes } from './reapable.js';
 import type { LaneGitFacts } from './types.js';
 
-const execFileAsync = promisify(execFile);
-
 export const LANE_VIEWS_FRESH_MS = 20_000;
 export const LANE_VIEWS_STALE_MAX_MS = 120_000;
 const MEMO_MAX_KEYS = 128;
-const GIT_TIMEOUT_MS = 10_000;
-const GIT_CONCURRENCY = 8;
+const GIT_CONCURRENCY = 6;
 const GIT_BACKED_ROLES: ReadonlySet<LaneRole> = new Set(['builder', 'critic', 'verifier', 'orchestrator']);
 
 export type { LaneActivity };
@@ -111,23 +107,11 @@ export interface LaneViewDeps {
   now?: () => number;
 }
 
-async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, timeout: GIT_TIMEOUT_MS });
-  return stdout.trim();
-}
+const LIVE_ACTIVITIES: ReadonlySet<LaneActivity> = new Set(['working', 'needs-you', 'starting']);
 
-/** NFR-3: branch, head, ahead of upstream and dirtiness; null when the directory is not a readable git worktree. */
-export async function readLaneGitFacts(cwd: string): Promise<LaneGitFacts | null> {
-  let head: string;
-  try {
-    head = await git(cwd, ['rev-parse', 'HEAD']);
-  } catch {
-    return null;
-  }
-  const branch = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']).then((name) => (name === 'HEAD' ? null : name), () => null);
-  const ahead = await git(cwd, ['rev-list', '--count', '@{u}..HEAD']).then((count) => Number(count), () => null);
-  const dirty = await git(cwd, ['status', '--porcelain']).then((status) => status.length > 0, () => false);
-  return { branch, head, ahead: Number.isFinite(ahead) ? ahead : null, dirty };
+/** `live` for an active lane or an idle one that has not reported; `settled` otherwise. */
+function gitNeedOf(activity: LaneActivity, reported: boolean): LaneGitNeed {
+  return LIVE_ACTIVITIES.has(activity) || (activity === 'idle' && !reported) ? 'live' : 'settled';
 }
 
 /**
@@ -188,7 +172,6 @@ async function buildLaneViews(filter: LaneViewFilter, deps: LaneViewDeps, now: n
   // PAN-6481: without a parent or role filter, rows already hold every lane of every (run, key) group.
   const context = filter.parentName !== undefined || filter.role !== undefined ? await laneGroupsOf(rows) : rows;
   const iterations = laneIterations(context);
-  const gitFacts = deps.gitFacts ?? readLaneGitFacts;
   const reports = new Map<string, WorkerReport | null>();
   const readReport = deps.latestReport ? (name: string) => deps.latestReport!(`conv-${name}`) : cachedLatestReport;
   await withConcurrencyLimit(context.map((row) => async () => {
@@ -226,13 +209,32 @@ async function buildLaneViews(filter: LaneViewFilter, deps: LaneViewDeps, now: n
     reported: (reports.get(row.name) ?? null) !== null,
   })));
 
+  // PAN-6481: one read per cwd; `live` wins when rows sharing a cwd disagree.
+  const gitByCwd = new Map<string, LaneGitFacts | null>();
+  if (!deps.gitFacts) {
+    const wanted = new Map<string, LaneGitNeed>();
+    for (const row of rows) {
+      if (row.remote || row.archivedAt !== null || !GIT_BACKED_ROLES.has(row.role)) continue;
+      const need = gitNeedOf(activityOf(row), reports.get(row.name) != null);
+      if (wanted.get(row.cwd) !== 'live') wanted.set(row.cwd, need);
+    }
+    await withConcurrencyLimit([...wanted].map(([cwd, need]) => async () => {
+      gitByCwd.set(cwd, await readLaneGitFactsCached({ cwd, need, now }));
+    }), GIT_CONCURRENCY);
+  }
+
   return withConcurrencyLimit(rows.map((row) => async (): Promise<LaneView> => {
     const archived = row.archivedAt !== null;
     const { role, local, remote } = row;
     const live = archived || !local ? undefined : liveness.get(row.name);
     const mirror = remote?.mirror ?? null;
     const report = reports.get(row.name) ?? null;
-    const git = remote ? (mirror?.git ?? null) : !archived && GIT_BACKED_ROLES.has(role) ? await gitFacts(row.cwd) : null;
+    const activity = activityOf(row);
+    const git = remote
+      ? (mirror?.git ?? null)
+      : archived || !GIT_BACKED_ROLES.has(role)
+        ? null
+        : deps.gitFacts ? await deps.gitFacts(row.cwd) : (gitByCwd.get(row.cwd) ?? null);
     const pairing = pairingByName.get(row.name);
     const judge = role === 'critic' || role === 'verifier';
     const judged = judge && pairing?.criticOfName ? pairingByName.get(pairing.criticOfName) : undefined;
@@ -254,7 +256,7 @@ async function buildLaneViews(filter: LaneViewFilter, deps: LaneViewDeps, now: n
       effort: row.effort,
       projectKey: row.projectKey,
       cwd: row.cwd,
-      activity: activityOf(row),
+      activity,
       report: report
         ? { seq: report.seq, at: report.at, status: report.status, head: report.git?.head ?? null, branch: report.git?.branch ?? null }
         : null,
