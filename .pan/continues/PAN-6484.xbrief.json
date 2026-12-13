@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6484",
   "created": "2026-12-13T06:05:12.726Z",
-  "updated": "2026-12-13T07:39:22.731Z",
+  "updated": "2026-12-13T07:39:32.867Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -246,6 +246,11 @@
     "discover-files-job.ac2": {
       "status": "completed",
       "doneAt": "2026-12-13T07:39:22.730Z"
+    },
+    "chunked-scan-runner": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T07:39:32.867Z"
     }
   }
 }
