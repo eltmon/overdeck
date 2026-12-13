@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6480",
   "created": "2026-12-13T01:24:11.684Z",
-  "updated": "2026-12-13T02:29:03.664Z",
+  "updated": "2026-12-13T02:29:09.480Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,6 +164,11 @@
     "agents-listing-prefilter.ac4": {
       "status": "completed",
       "doneAt": "2026-12-13T02:29:03.663Z"
+    },
+    "agents-row-lazy-health": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6480",
+      "claimedAt": "2026-12-13T02:29:09.479Z"
     }
   }
 }
