@@ -23,6 +23,8 @@ import {
 } from "./session-runtime.js";
 import type { AcpTurnUsage } from "./transcript.js";
 
+import { ANTIGRAVITY_MODEL_IDS } from "../antigravity-models.js";
+
 export { translateAntigravityModelId as translateAntigravityAcpModelId } from "../antigravity-models.js";
 
 export interface AntigravityAcpRuntimeInput extends Omit<AcpSessionRuntimeOptions, "authMethodId" | "spawn"> {
@@ -128,9 +130,17 @@ export function antigravityOfferedModels(options: ReadonlyArray<EffectAcpSchema.
   return values;
 }
 
-/** D6: the launch-time error for a model agy does not offer under the launch credential's method. */
+/** agy values with an Overdeck id (ANTIGRAVITY_MODEL_IDS' values): the ones the operator can actually pick. */
+const SELECTABLE_ANTIGRAVITY_VALUES = new Set(Object.values(ANTIGRAVITY_MODEL_IDS));
+
+/**
+ * D6: the launch-time error for a model agy does not offer under the launch credential's
+ * method. Lists only the offered values with an Overdeck id (never agy's orchestrator ids,
+ * which Non-goal 3 gives no Overdeck id and the operator cannot select).
+ */
 export function antigravityModelNotServedMessage(model: string, method: AntigravityAuthMethod, offered: readonly string[]): string {
-  return `Antigravity does not serve "${model}" with ${ANTIGRAVITY_METHOD_LABELS[method]}. It serves: ${offered.join(", ")}. Choose another "— Antigravity" model, or change Settings → Google → Antigravity credential.`;
+  const selectable = offered.filter((value) => SELECTABLE_ANTIGRAVITY_VALUES.has(value));
+  return `Antigravity does not serve "${model}" with ${ANTIGRAVITY_METHOD_LABELS[method]}. It serves: ${selectable.join(", ")}. Choose another "— Antigravity" model, or change Settings → Google → Antigravity credential.`;
 }
 
 /**
@@ -139,6 +149,19 @@ export function antigravityModelNotServedMessage(model: string, method: Antigrav
  * `antigravityModelNotServedMessage` instead of agy's own "Invalid value". Extracted from
  * `makeAntigravityAcpRuntime` so it can be exercised against a runtime fake in tests.
  */
+/**
+ * D6: a model agy does not offer under the current credential. Its own class, not a plain
+ * Error, so the host's `isAuthenticationFailure` check (which the D6 text's "credential"
+ * word would otherwise match) can let it through unmasked instead of overwriting it with
+ * `ANTIGRAVITY_AUTH_REQUIRED`.
+ */
+export class AntigravityModelNotServedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AntigravityModelNotServedError";
+  }
+}
+
 export function antigravityCheckedSetModel(
   runtime: Pick<AcpSessionRuntime["Service"], "getConfigOptions" | "setModel">,
   method: AntigravityAuthMethod,
@@ -147,7 +170,7 @@ export function antigravityCheckedSetModel(
     Effect.flatMap((options) => {
       const offered = antigravityOfferedModels(options);
       return offered && !offered.includes(model)
-        ? Effect.die(new Error(antigravityModelNotServedMessage(model, method, offered)))
+        ? Effect.die(new AntigravityModelNotServedError(antigravityModelNotServedMessage(model, method, offered)))
         : runtime.setModel(model);
     }),
   );

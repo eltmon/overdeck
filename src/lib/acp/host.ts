@@ -31,7 +31,7 @@ import {
   isRejectPermissionOption,
   selectAutoPermissionOutcome,
 } from "./permissions.js";
-import { resolveAcpModelId, resolveAcpProviderSupport, type AcpProviderSupport } from "./providers.js";
+import { AntigravityModelNotServedError, resolveAcpModelId, resolveAcpProviderSupport, type AcpProviderSupport } from "./providers.js";
 import { collectSessionConfigOptionValues } from "./runtime-model.js";
 import { ANTIGRAVITY_AUTH_REQUIRED } from "../antigravity-auth.js";
 import { appendSessionIdToHistory } from "../session-history.js";
@@ -219,7 +219,7 @@ export class AcpHost {
         ? "Kimi authentication is required. Run `kimi`, then /login, and retry."
         : this.options.provider === "grok" && isAuthenticationFailure(error)
           ? "Grok sign-in is required. Run grok login, then retry."
-          : this.options.provider === "antigravity" && isAuthenticationFailure(error)
+          : this.options.provider === "antigravity" && !(error instanceof AntigravityModelNotServedError) && isAuthenticationFailure(error)
             ? ANTIGRAVITY_AUTH_REQUIRED
             : errorMessage(error);
       this.writePaneLine(`[error] ${launchError}`);

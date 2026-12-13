@@ -14,6 +14,7 @@ import type * as EffectAcpSchema from 'effect-acp/schema';
 import { ANTIGRAVITY_AUTH_REQUIRED, antigravityGeminiDir, type AntigravityCredential } from '../../antigravity-auth.js';
 import {
   ANTIGRAVITY_EFFORT_CONFIG_ID,
+  AntigravityModelNotServedError,
   antigravityCheckedSetModel,
   antigravityModelNotServedMessage,
   antigravityOfferedModels,
@@ -266,6 +267,13 @@ describe('antigravityModelNotServedMessage (PAN-6468 D6)', () => {
     expect(antigravityModelNotServedMessage('x', 'gemini-api-key', [])).toContain('the Gemini API key');
     expect(antigravityModelNotServedMessage('x', 'agent-platform', [])).toContain('Agent Platform');
   });
+
+  it('omits the orchestrator ids, which have no Overdeck id the operator can pick', () => {
+    const message = antigravityModelNotServedMessage('gemini-4-argon', 'google-sign-in', FINDING_1_MODEL_VALUES);
+    expect(message).not.toContain('orchestrator');
+    expect(message).toContain('gemini-4-neon');
+    expect(message).toContain('claude-sonnet-5-5');
+  });
 });
 
 describe('antigravityCheckedSetModel (PAN-6468 D6)', () => {
@@ -284,6 +292,11 @@ describe('antigravityCheckedSetModel (PAN-6468 D6)', () => {
     expect(message).toContain('Google sign-in');
     expect(message).toContain('claude-opus-5-5');
     expect(setModel).not.toHaveBeenCalled();
+    // A dedicated class (PAN-6468 D6), not a plain Error: the host's isAuthenticationFailure
+    // check (which the D6 text's "credential" word would otherwise match) tests for it by
+    // class, not message, so it never masks this error as a generic sign-in failure.
+    const defect = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
+    expect(defect).toBeInstanceOf(AntigravityModelNotServedError);
   });
 
   it('calls the inner setModel once for an offered model (ac2)', async () => {

@@ -24,6 +24,7 @@ import {
 } from "./kimi.js";
 import {
   ANTIGRAVITY_EFFORT_CONFIG_ID,
+  AntigravityModelNotServedError,
   buildAntigravityAcpSpawnInput,
   clampAntigravityThoughtLevel,
   extractAntigravityTurnUsage,
@@ -31,6 +32,7 @@ import {
   resolveAntigravityAuthMethodId,
   translateAntigravityAcpModelId,
 } from "./antigravity.js";
+export { AntigravityModelNotServedError };
 import { resolveAntigravityCredential, writeAntigravityLaunchCredential, type AntigravityCredential } from "../antigravity-auth.js";
 import type { AcpTurnUsage } from "./transcript.js";
 
