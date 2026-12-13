@@ -42,6 +42,7 @@ import { embed } from '../../../lib/conversations/embeddings/providers.js';
 import { validateOrigin } from './origin-validation.js';
 import { rejectUnauthorizedDashboardRequest } from './dashboard-auth.js';
 import { runDashboardDbJob } from '../services/dashboard-db-task.js';
+import { runChunkedConversationScan } from '../services/conversation-scan-chunks.js';
 import { parseConversationMessages } from '../services/conversation-service.js';
 
 function getRequestHeader(
@@ -606,34 +607,30 @@ const postScanRoute = HttpRouter.add(
     yield* Effect.promise(() => Effect.runPromise(eventStore.appendAsync(startedEvent as ScanStartedEvent)));
 
     const result = yield* Effect.promise(() =>
-      runDashboardDbJob<{ inserted: number; updated: number; skipped: number; errors: number; durationMs: number }>('scanConversations', {
+      runChunkedConversationScan({
         mode,
         watchDirs,
         dirs: body.dirs,
         dryRun: body.dryRun,
         maxParallel,
-      }, async (rawProgress) => {
-        const progress = rawProgress as {
-          dirsProcessed: number;
-          dirsTotal: number;
-          sessionsFound: number;
-          elapsedMs: number;
-        };
-        const now = Date.now();
-        const complete = progress.dirsProcessed >= progress.dirsTotal;
-        if (!complete && now - lastProgressEmit < 500) return;
-        lastProgressEmit = now;
-        const progressEvent: Omit<ScanProgressEvent, 'sequence'> = {
-          type: 'scan.progress',
-          timestamp: new Date().toISOString(),
-          payload: {
-            dirsProcessed: progress.dirsProcessed,
-            dirsTotal: progress.dirsTotal,
-            sessionsFound: progress.sessionsFound,
-            elapsedMs: progress.elapsedMs,
-          },
-        };
-        await Effect.runPromise(eventStore.appendAsync(progressEvent as ScanProgressEvent));
+      }, {
+        onProgress: async (progress) => {
+          const now = Date.now();
+          const complete = progress.dirsProcessed >= progress.dirsTotal;
+          if (!complete && now - lastProgressEmit < 500) return;
+          lastProgressEmit = now;
+          const progressEvent: Omit<ScanProgressEvent, 'sequence'> = {
+            type: 'scan.progress',
+            timestamp: new Date().toISOString(),
+            payload: {
+              dirsProcessed: progress.dirsProcessed,
+              dirsTotal: progress.dirsTotal,
+              sessionsFound: progress.sessionsFound,
+              elapsedMs: progress.elapsedMs,
+            },
+          };
+          await Effect.runPromise(eventStore.appendAsync(progressEvent as ScanProgressEvent));
+        },
       }),
     );
 

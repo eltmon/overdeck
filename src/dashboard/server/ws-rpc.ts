@@ -48,6 +48,7 @@ import type { SessionsFeedRow } from '../../lib/overdeck/sessions-feed.js';
 import { authorizeRpcUpgrade, restrictedRpcGroup, selectRpcHandler, withRpcRevocation } from './ws-rpc-auth.js';
 import { jsonResponse } from './http-helpers.js';
 import { runDashboardDbJob } from './services/dashboard-db-task.js';
+import { runChunkedConversationScan } from './services/conversation-scan-chunks.js';
 import { readWorkspaceFileEffect } from './services/read-workspace-file.js';
 import { readFileAtPathEffect, writeFileAtPathEffect } from './services/file-at-path.js';
 import { explorerRpcHandlers } from './ws-rpc-explorer.js';
@@ -850,34 +851,24 @@ const PanRpcLayer = PanRpcGroup.toLayer(
               payload: { mode: input.mode, dirs: input.dirs ?? [] },
             } as ScanStartedEvent));
             let lastProgressEmit = 0;
-            const result = await runDashboardDbJob<{
-              inserted: number;
-              updated: number;
-              skipped: number;
-              errors: number;
-              durationMs: number;
-            }>('scanConversations', {
+            const result = await runChunkedConversationScan({
               mode: input.mode,
               dirs: input.dirs,
               dryRun: input.dryRun,
               watchDirs: config.watchDirs,
               maxParallel: config.scanMaxParallel,
-            }, async (rawProgress) => {
-              const progress = rawProgress as {
-                dirsProcessed: number;
-                dirsTotal: number;
-                sessionsFound: number;
-                elapsedMs: number;
-              };
-              const now = Date.now();
-              const complete = progress.dirsProcessed >= progress.dirsTotal;
-              if (!complete && now - lastProgressEmit < 500) return;
-              lastProgressEmit = now;
-              await Effect.runPromise(eventStore.appendAsync({
-                type: 'scan.progress',
-                timestamp: new Date().toISOString(),
-                payload: progress,
-              } as ScanProgressEvent));
+            }, {
+              onProgress: async (progress) => {
+                const now = Date.now();
+                const complete = progress.dirsProcessed >= progress.dirsTotal;
+                if (!complete && now - lastProgressEmit < 500) return;
+                lastProgressEmit = now;
+                await Effect.runPromise(eventStore.appendAsync({
+                  type: 'scan.progress',
+                  timestamp: new Date().toISOString(),
+                  payload: progress,
+                } as ScanProgressEvent));
+              },
             });
             await Effect.runPromise(eventStore.appendAsync({
               type: 'scan.complete',
