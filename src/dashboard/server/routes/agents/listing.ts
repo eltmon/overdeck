@@ -15,6 +15,7 @@ import {
   type AgentState,
 } from '../../../../lib/agents.js';
 import { readAgentRunCosts, resolveAgentLiveFigures } from '../../../../lib/agents/agent-live-figures.js';
+import { getRuntimeSnapshot, isAgentStateServiceInProcess } from '../../../../lib/agent-runtime-mirror.js';
 import { getBackendPanes } from '../../services/backend-inventory.js';
 import { computeAgentEnrichment, isBlockedOnPendingInput } from '../../../../lib/agent-enrichment.js';
 import { normalizeAwaitingInputPrompt } from '../../../../lib/agent-input-detection.js';
@@ -64,12 +65,41 @@ function issueIdOf(state: AgentState): string {
 
 const AGENT_LISTING_CONCURRENCY = 8;
 
+/** A stopped agent stays visible this long without asking the forge. */
+export const STOPPED_AGENT_RECENT_WINDOW_MS = 60 * 60 * 1000;
+
+function parseTimestampMs(value: string | number | undefined | null): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (!value) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * PAN-6480: the one instant the listing ages a non-live agent by — the pane's
+ * last state change, else the runtime's last activity, else the stamped
+ * `lastActivity`, else `stoppedAt`. Null when none is known.
+ */
+export function agentStopTimestampMs(
+  paneStateSince: number | undefined,
+  runtimeLastActivity: string | undefined,
+  state: Pick<AgentState, 'lastActivity' | 'stoppedAt'>,
+): number | null {
+  return parseTimestampMs(paneStateSince ?? runtimeLastActivity ?? state.lastActivity ?? state.stoppedAt);
+}
+
 /** The cache-miss body of GET /api/agents: one row per registered agent/planning/strike state. */
 async function computeAgentsList(now: number): Promise<unknown[]> {
   // PAN-3917 (FR-12): the terminal backend is the inventory. `listAgentStatesAsync`
   // still supplies the PERMANENT facts stamped at spawn (issue, workspace,
   // role, harness, model, branch); every liveness and state answer below
   // comes from the pane.
+  // PAN-6480: the runtime's last activity without an HTTP call — the in-process
+  // mirror on the server (the value getAgentRuntimeState returns there), else unknown.
+  const inProcessMirror = Effect.runSync(isAgentStateServiceInProcess());
+  const runtimeLastActivityFor = (id: string): string | undefined =>
+    inProcessMirror ? Effect.runSync(getRuntimeSnapshot(id))?.lastActivity : undefined;
+
   const panes = await getBackendPanes();
   const paneById = indexPanesByAgentKey(panes);
   const specialistIssues = new Set(
@@ -92,7 +122,12 @@ async function computeAgentsList(now: number): Promise<unknown[]> {
   const derivedFor = (issueId: string): Promise<DerivedIssueState | null> => {
     derivedBatch ??= loadIssueStatesForIssues(
       registeredStates
-        .filter((state) => { const pane = paneById.get(state.id); return pane === undefined || pane.state === 'exited'; })
+        .filter((state) => {
+          const pane = paneById.get(state.id);
+          if (pane !== undefined && pane.state !== 'exited') return false;
+          const stoppedMs = agentStopTimestampMs(pane?.stateSince, runtimeLastActivityFor(state.id), state);
+          return stoppedMs !== null && (now - stoppedMs) > STOPPED_AGENT_RECENT_WINDOW_MS;
+        })
         .map(issueIdOf),
     ).catch(() => new Map<string, DerivedIssueState>());
     return derivedBatch.then((states) => states.get(issueId) ?? null);
@@ -128,18 +163,14 @@ async function computeAgentsList(now: number): Promise<unknown[]> {
       // persisted `starting`/`error` status any more — a pane either
       // exists in the backend or it does not.
       if (!live && !isRemote) {
-        const stoppedTimestamp = pane?.stateSince
-          ? new Date(pane.stateSince).toISOString()
-          : runtimeData?.lastActivity ?? state.lastActivity;
-        const stoppedAt = stoppedTimestamp ? new Date(stoppedTimestamp) : null;
-        // Keep a recently-stopped agent visible while its PR is still in
-        // play: that is the forge's answer, not a stored status row.
-        const derived = await derivedFor(issueId);
-        const keepStoppedAgentVisible = derived !== null
-          && derived.state !== 'merged'
-          && derived.state !== 'closed'
-          && derived.pr !== undefined;
-        if (stoppedAt && (now - stoppedAt.getTime()) > 60 * 60 * 1000 && !keepStoppedAgentVisible) return null;
+        const stoppedMs = agentStopTimestampMs(pane?.stateSince, runtimeData?.lastActivity, state);
+        if (stoppedMs !== null && (now - stoppedMs) > STOPPED_AGENT_RECENT_WINDOW_MS) {
+          // Keep a long-stopped agent visible while its PR is still in play.
+          const derived = await derivedFor(issueId);
+          const keepStoppedAgentVisible = derived !== null
+            && derived.state !== 'merged' && derived.state !== 'closed' && derived.pr !== undefined;
+          if (!keepStoppedAgentVisible) return null;
+        }
         const lifecycle = buildStoppedAgentLifecycle(name, state, runtimeData ?? {});
         const needsInput = runtimeData?.resolution === 'needs_input';
         const pendingQuestionPrompt = needsInput
