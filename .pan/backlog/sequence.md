@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-13T06:57:28Z · model: claude-opus-5-5 · open: 804_
+_Last sequenced: 2026-12-13T09:19:49Z · model: claude-opus-5-5 · open: 804_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -29,7 +29,6 @@ _Last sequenced: 2026-12-13T06:57:28Z · model: claude-opus-5-5 · open: 804_
 | 12 | PAN-6344 | M | high | ok |  |  | No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 13 | PAN-6346 | XS | high | ok |  |  | Skill ends idle loops with phase=idle but the watchdog stands down only on phase=stopping, so it re-sends /pan-flywheel every 20 min. |
-| 13 | PAN-6484 | M | high | ok |  |  | getAgentCostStats takes 1-2s on 2.1M rows; costReconcileSweep walks 6,866 agent dirs with per-file IPC flushes, holding the long lane. |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
@@ -809,6 +808,7 @@ _Last sequenced: 2026-12-13T06:57:28Z · model: claude-opus-5-5 · open: 804_
 | 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 909 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
+| 910 | PAN-6484 | M | low | ok |  |  | Merged in PR #6503 and closed by close-out; verifying on main. Kept only until the manifest drops it. |
 
 ## Rationale detail
 
@@ -907,10 +907,6 @@ New issue, ranked into the rank-10 slot beside PAN-4554. When pan start --plan a
 ### PAN-6346 (rank 13)
 
 New substrate bug: the Flywheel watchdog nudges an idle-stopped loop every 20 minutes forever, each nudge costing a full orient pass. The fix is a one-line skill text change plus a watchdog test and docs, so it ranks at 13 with the other small substrate-hardening fixes; needs-handoff because it touches the Flywheel loop.
-
-### PAN-6484 (rank 13)
-
-New measured substrate bug: the cost reconciler and agent-cost stats hold the poll and long lanes for seconds at a time and delay conversation-search upgrades. Ranked high beside PAN-6461, which fixes races in the same cost archive code.
 
 ### PAN-4554 (rank 14)
 
@@ -1132,6 +1128,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 
 New substrate issue: small change that removes an admission wait from about 17% of verifications.
 
+### PAN-6116 (rank 19)
+
+New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1139,7 +1139,7 @@ New substrate issue: small change that removes an admission wait from about 17% 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-13T06:57:28Z",
+  "generatedAt": "2026-12-13T09:19:49Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 804,
@@ -1453,19 +1453,6 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "dependsOn": [],
       "why": "Skill ends idle loops with phase=idle but the watchdog stands down only on phase=stopping, so it re-sends /pan-flywheel every 20 min.",
       "rationale": "New substrate bug: the Flywheel watchdog nudges an idle-stopped loop every 20 minutes forever, each nudge costing a full orient pass. The fix is a one-line skill text change plus a watchdog test and docs, so it ranks at 13 with the other small substrate-hardening fixes; needs-handoff because it touches the Flywheel loop.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6484",
-      "rank": 13,
-      "size": "M",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "getAgentCostStats takes 1-2s on 2.1M rows; costReconcileSweep walks 6,866 agent dirs with per-file IPC flushes, holding the long lane.",
-      "rationale": "New measured substrate bug: the cost reconciler and agent-cost stats hold the poll and long lanes for seconds at a time and delay conversation-search upgrades. Ranked high beside PAN-6461, which fixes races in the same cost archive code.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11328,6 +11315,19 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "dependsOn": [],
       "why": "Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work.",
       "rationale": "Kept at rank 909 and dependency on PAN-6448 cleared: PR #6454 merged to main (b382fbe8f1a) with the fix and a covering test, so this issue only needs closing.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6484",
+      "rank": 910,
+      "size": "M",
+      "importance": "low",
+      "score": 5,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Merged in PR #6503 and closed by close-out; verifying on main. Kept only until the manifest drops it.",
+      "rationale": "Moved from rank 13 to the tail: the cost-stats and reconcile-sweep fix merged in PR #6503 and the issue is closed, so nothing is left to pick up.",
       "gate": "auto",
       "planning": "auto"
     }
