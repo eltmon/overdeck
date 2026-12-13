@@ -383,4 +383,28 @@ describe('createCostArchiveKeyIndex (PAN-6437)', () => {
     expect(reopened.has('request:req-tail')).toBe(false);
     expect(reopened.has('request:req-prefix-0')).toBe(true);
   });
+  it('a scan whose index was reset by another process mid-scan commits nothing stale and retries (PAN-6461)', async () => {
+    const { scanJsonlLinesSync: actualScan } = await vi.importActual<typeof import('../../costs/jsonl-line-scan.js')>('../../costs/jsonl-line-scan.js');
+    writeFileSync(filePath(), line({ requestId: 'req-old' }));
+    const first = openIndex();
+    const second = openIndex();
+    first.sync(filePath());
+    appendFileSync(filePath(), line({ requestId: 'req-old-2' }));
+
+    vi.mocked(scanJsonlLinesSync).mockImplementationOnce((path, options) => {
+      // The real scan runs first, so the visitor has buffered req-old-2 from G.
+      const result = actualScan(path, options);
+      const replacement = join(dir, 'events.jsonl.new');
+      writeFileSync(replacement, line({ requestId: 'req-new' }));
+      renameSync(replacement, filePath());
+      second.sync(filePath());
+      return result;
+    });
+
+    first.sync(filePath());
+
+    expect(first.has('request:req-old-2')).toBe(false);
+    expect(first.has('request:req-old')).toBe(false);
+    expect(first.has('request:req-new')).toBe(true);
+  });
 });

@@ -219,17 +219,24 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
     });
   };
 
-  /** Insert the keys of every parsable line from `startOffset`; returns the scan result. */
-  const scanKeys = (archivePath: string, startOffset: number, includeTrailingLine: boolean, finish?: (byteOffset: number) => void) => {
-    let batch: string[] = [];
-    const flush = (): void => {
-      const keys = batch;
-      batch = [];
-      if (keys.length > 0) immediate(() => { for (const key of keys) insertKey.run(key); });
+  /**
+   * Insert the keys of every newline-terminated parsable line from `startOffset`.
+   * Every commit (each KEY_FLUSH_BATCH and the final one, which also runs `finish`)
+   * first checks that the index generation is still `generation`; a reset by another
+   * process throws ObsoleteArchiveGenerationError and sync() starts over (PAN-6461, Finding 4).
+   */
+  const scanKeys = (archivePath: string, startOffset: number, generation: number, finish: (byteOffset: number) => void) => {
+    const commit = (keys: readonly string[], byteOffset?: number): void => {
+      immediate(() => {
+        if (currentGeneration() !== generation) throw new ObsoleteArchiveGenerationError();
+        for (const key of keys) insertKey.run(key);
+        if (byteOffset !== undefined) finish(byteOffset);
+      });
     };
+    let batch: string[] = [];
     const result = scanJsonlLinesSync(archivePath, {
       startOffset,
-      includeTrailingLine,
+      includeTrailingLine: false,
       visitor: (line) => {
         let key: string | null = null;
         try {
@@ -238,17 +245,14 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
           // Malformed lines are skipped, as every archive reader does.
         }
         if (key) batch.push(key);
-        if (batch.length >= KEY_FLUSH_BATCH) flush();
+        if (batch.length >= KEY_FLUSH_BATCH) {
+          const keys = batch;
+          batch = [];
+          commit(keys);
+        }
       },
     });
-    const keys = batch;
-    batch = [];
-    if (keys.length > 0 || finish) {
-      immediate(() => {
-        for (const key of keys) insertKey.run(key);
-        finish?.(result.byteOffset);
-      });
-    }
+    commit(batch, result.byteOffset);
     return result;
   };
 
@@ -293,7 +297,7 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
     }
     if (start >= size) return { path: archivePath, generation };
 
-    const result = scanKeys(archivePath, start, false, (byteOffset) => {
+    const result = scanKeys(archivePath, start, generation, (byteOffset) => {
       const identity = currentIdentity(archivePath, st.ino, size);
       upsertWatermarkStmt.run(archivePath, identity.ino, identity.headLen, identity.head, byteOffset);
     });
