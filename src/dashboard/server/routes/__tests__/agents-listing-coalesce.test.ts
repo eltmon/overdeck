@@ -4,7 +4,7 @@
  */
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   listAgentStatesAsync: vi.fn(),
@@ -139,5 +139,39 @@ describe('GET /api/agents coalescing (PAN-6440)', () => {
     }
     expect(await request).toHaveLength(20);
     expect(peak).toBe(8);
+  });
+});
+
+describe('GET /api/agents cache timestamp (PAN-6480)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    invalidateAgentsCache();
+    mocks.getAgentRuntimeState.mockReturnValue(Effect.succeed(null));
+    mocks.getBackendPanes.mockResolvedValue([]);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('stamps the cache timestamp when the build completes, not when it started', async () => {
+    mocks.listAgentStatesAsync.mockImplementation(() => new Promise((resolve) => {
+      setTimeout(() => resolve([agent('agent-pan-1')]), 4000);
+    }));
+
+    const firstRequest = getAgents();
+    await vi.advanceTimersByTimeAsync(4000);
+    const first = await firstRequest;
+    expect(first.map((row) => row.id)).toEqual(['agent-pan-1']);
+    const completionTimestamp = agentsCache.timestamp;
+    expect(completionTimestamp).toBe(Date.now());
+
+    await vi.advanceTimersByTimeAsync(1000);
+    const second = await getAgents();
+
+    expect(mocks.listAgentStatesAsync).toHaveBeenCalledTimes(1);
+    expect(second).toEqual(first);
+    expect(agentsCache.timestamp).toBe(completionTimestamp);
   });
 });

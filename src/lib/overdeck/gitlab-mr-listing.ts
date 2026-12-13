@@ -6,6 +6,9 @@
  * (`ready-set.ts`) and the derived state's MR read. A polyrepo issue's MR is
  * read from its member repos (`gitLabMrSources`), never from the polyrepo
  * root, which is a wrapper directory and not a git repo.
+ * PAN-6480: `readRepoMergeRequestsStaleOk` serves the last listing for up to
+ * two minutes while one refresh runs. `loadGitLabPrsForIssues` resolves a
+ * whole batch of issues from one listing read per member repo.
  */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -14,10 +17,10 @@ import type { DerivedPrState, PrChecksState } from '@overdeck/contracts';
 
 import { checksPass } from '../cloister/member-ci.js';
 import { gitLabMergeable } from '../cloister/gitlab-merge-status.js';
-import { createSettledTtlPromiseCache } from '../concurrency.js';
+import { createSettledTtlPromiseCache, withConcurrencyLimit } from '../concurrency.js';
 import { findProjectByPath } from '../projects.js';
 import { gitLabReposInOrder, resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
-import { PR_CACHE_TTL_MS } from './pr-listing.js';
+import { PR_CACHE_TTL_MS, PR_LISTING_MAX_STALE_MS } from './pr-listing.js';
 import { readCachedGitLabMrFacts, type GitLabMrFactsReader } from './gitlab-mr-facts-cache.js';
 import { tryGitLabRepoApi } from './gitlab-http-client.js';
 
@@ -53,6 +56,12 @@ export interface GlabMrRow {
 }
 
 const cachedRepoMergeRequests = createSettledTtlPromiseCache<string, readonly GlabMrRow[] | null>(PR_CACHE_TTL_MS);
+
+/** PAN-6480: the last settled non-null listing per repo, for the stale-while-revalidate read. */
+const lastRepoMergeRequests = new Map<string, { readonly rows: readonly GlabMrRow[]; readonly settledAt: number }>();
+
+/** PAN-6480: how many issues' own-facts reads (`combineOpenMrs`) run at once in a batch. */
+const OPEN_MR_FACTS_CONCURRENCY = 6;
 
 /** GitLab pipeline status → the aggregate check state. */
 export function toChecksStateFromPipeline(status: string | undefined): PrChecksState {
@@ -144,6 +153,7 @@ export async function readRepoMergeRequests(
     try {
       const rows = await fetchRepoMergeRequests((query) => api(projectPath, query));
       if (failingMrListings.delete(projectPath)) console.log(`[mr-listing] ${projectPath}: GitLab MR listing read again`);
+      lastRepoMergeRequests.set(projectPath, { rows, settledAt: Date.now() });
       return rows;
     } catch (error) {
       if (!failingMrListings.has(projectPath)) {
@@ -158,6 +168,30 @@ export async function readRepoMergeRequests(
 /** The repo's MR listing; empty when the read failed. */
 export async function listRepoMergeRequests(projectPath: string): Promise<readonly GlabMrRow[]> {
   return (await readRepoMergeRequests(projectPath)) ?? [];
+}
+
+/**
+ * Stale-while-revalidate wrapper over `readRepoMergeRequests` (PAN-6480):
+ * mirrors `listRepoPullRequestsStaleOk` so board and agent reads never block
+ * on `glab` while a settled listing younger than `maxStaleMs` exists.
+ */
+export async function readRepoMergeRequestsStaleOk(
+  projectPath: string,
+  maxStaleMs: number = PR_LISTING_MAX_STALE_MS,
+  api: GlabMrListingApi = defaultGlabMrListingApi,
+): Promise<readonly GlabMrRow[] | null> {
+  const fresh = readRepoMergeRequests(projectPath, api);
+  const last = lastRepoMergeRequests.get(projectPath);
+  if (!last || Date.now() - last.settledAt > maxStaleMs) return fresh;
+  void fresh.catch(() => {});
+  return last.rows;
+}
+
+/** Test seam: drop cached GitLab MR listings and SWR snapshots. */
+export function _resetGitLabMrListingCacheForTests(): void {
+  cachedRepoMergeRequests.invalidate(undefined, { includeInFlight: true });
+  lastRepoMergeRequests.clear();
+  failingMrListings.clear();
 }
 
 /**
@@ -271,4 +305,75 @@ export async function readMrWithGlab(
   }
   if (open.length > 0) return combineOpenMrs(issueId, open, readFacts);
   return unread ? null : merged;
+}
+
+/**
+ * PAN-6480: resolve GitLab MRs for a batch of issues with one cached listing
+ * read per unique member repo (in parallel), rows indexed by `source_branch`.
+ * `combineOpenMrs` (bounded) runs only for issues that have an open MR.
+ * Applies `readMrWithGlab`'s rules: open MRs win over merged ones across
+ * repos, and an unread member rules out the merged fallback.
+ */
+export async function loadGitLabPrsForIssues(
+  projectPath: string,
+  issueIds: readonly string[],
+  options: {
+    readonly readMergeRequests?: (repoPath: string) => Promise<readonly GlabMrRow[] | null>;
+    readonly readFacts?: GitLabMrFactsReader;
+    readonly resolveRepos?: (issueId: string) => readonly ResolvedProjectRepo[] | null;
+  } = {},
+): Promise<Map<string, LoadedPr>> {
+  const out = new Map<string, LoadedPr>();
+  if (issueIds.length === 0) return out;
+
+  const sourcesByIssue = new Map<string, ReturnType<typeof gitLabMrSources>>();
+  const uniqueRepoPaths = new Set<string>();
+  for (const raw of issueIds) {
+    const issueId = raw.toUpperCase();
+    if (sourcesByIssue.has(issueId)) continue;
+    const sources = gitLabMrSources(issueId, projectPath, `feature/${issueId.toLowerCase()}`, options.resolveRepos);
+    sourcesByIssue.set(issueId, sources);
+    for (const source of sources) uniqueRepoPaths.add(source.repoPath);
+  }
+
+  const readListing = options.readMergeRequests ?? ((repoPath: string) => readRepoMergeRequests(repoPath));
+  const indexedByRepo = new Map<string, Map<string, GlabMrRow[]>>();
+  await Promise.all([...uniqueRepoPaths].map(async (repoPath) => {
+    const rows = await readListing(repoPath);
+    if (rows === null) return;
+    const byBranch = new Map<string, GlabMrRow[]>();
+    for (const row of rows) {
+      if (!row.source_branch) continue;
+      const bucket = byBranch.get(row.source_branch);
+      if (bucket) bucket.push(row); else byBranch.set(row.source_branch, [row]);
+    }
+    indexedByRepo.set(repoPath, byBranch);
+  }));
+
+  const openIssues: Array<{ issueId: string; open: OpenMr[] }> = [];
+  for (const [issueId, sources] of sourcesByIssue) {
+    let merged: LoadedPr | null = null;
+    let unread = false;
+    const open: OpenMr[] = [];
+    for (const source of sources) {
+      const byBranch = indexedByRepo.get(source.repoPath);
+      if (!byBranch) { unread = true; continue; }
+      for (const row of byBranch.get(source.branch) ?? []) {
+        const mr = mrFromGlabRow(row);
+        if (!mr) continue;
+        if (!mr.merged) {
+          open.push({ pr: mr, row, repoPath: source.repoPath, ...(source.ciNone ? { ciNone: true } : {}) });
+          break;
+        }
+        merged ??= mr;
+      }
+    }
+    if (open.length > 0) openIssues.push({ issueId, open });
+    else if (!unread && merged) out.set(issueId, merged);
+  }
+
+  await withConcurrencyLimit(openIssues.map(({ issueId, open }) => async () => {
+    out.set(issueId, await combineOpenMrs(issueId, open, options.readFacts));
+  }), OPEN_MR_FACTS_CONCURRENCY);
+  return out;
 }

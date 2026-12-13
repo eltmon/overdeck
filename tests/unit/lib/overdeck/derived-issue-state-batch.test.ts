@@ -10,7 +10,7 @@
  * reported, and keep the injected `deps.readBranch` seam per-issue (and
  * git-free).
  */
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -84,6 +84,8 @@ import {
   choosePrForBranch,
   getDerivedIssueState,
   loadIssueStatesForProject,
+  parkedListedIn,
+  specExistsFor,
   type GhPrRow,
 } from '../../../../src/lib/overdeck/derived-issue-state.js';
 
@@ -769,5 +771,147 @@ describe('the batch door reads a deferred verification that needs you (PAN-5762)
 
     expect(states.get('PAN-7')?.attention).toBe('needs-you');
     expect(states.get('PAN-8')?.attention).toBeUndefined();
+  });
+});
+
+describe('batch door pre-indexing (PAN-6480)', () => {
+  let projectPath: string;
+
+  beforeEach(() => {
+    projectPath = mkdtempSync(join(tmpdir(), 'derived-issue-state-batch-preindex-'));
+    git.calls.length = 0;
+    git.handler = gitListings({});
+  });
+
+  afterEach(() => {
+    rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  it('derives specExists for a promoted root spec, a workspace spec, and absence, equal to specExistsFor', async () => {
+    const specsDir = join(projectPath, '.pan', 'specs');
+    mkdirSync(specsDir, { recursive: true });
+    writeFileSync(join(specsDir, '2026-12-12-PAN-7-slug.xbrief.json'), '{}\n', 'utf8');
+    writeFileSync(join(specsDir, 'pan-8.xbrief.json'), '{}\n', 'utf8');
+    const workspaceSpecsDir = join(projectPath, 'workspaces', 'feature-pan-9', '.pan', 'specs');
+    mkdirSync(workspaceSpecsDir, { recursive: true });
+    writeFileSync(join(workspaceSpecsDir, 'pan-9.xbrief.json'), '{}\n', 'utf8');
+
+    const ids = ['PAN-7', 'PAN-8', 'PAN-9', 'PAN-10'];
+    const states = await loadIssueStatesForProject(projectPath, ids, {
+      panes: [], issues: openIssues(ids), listPullRequests: async () => [], readBranch: async () => null, isDeftPipeline: async () => false,
+    });
+
+    for (const id of ids) {
+      expect(states.get(id)?.state === 'planned').toBe(specExistsFor(id, projectPath));
+    }
+    expect(states.get('PAN-7')?.state).toBe('planned');
+    expect(states.get('PAN-8')?.state).toBe('planned');
+    expect(states.get('PAN-9')?.state).toBe('planned');
+    expect(states.get('PAN-10')?.state).toBe('backlog');
+  });
+
+  it('derives parked only for the issue named in parked.md, equal to parkedListedIn', async () => {
+    mkdirSync(join(projectPath, '.pan'), { recursive: true });
+    writeFileSync(join(projectPath, '.pan', 'parked.md'), '- PAN-11: waiting on an answer\n', 'utf8');
+
+    const ids = ['PAN-11', 'PAN-12'];
+    const states = await loadIssueStatesForProject(projectPath, ids, {
+      panes: [], issues: openIssues(ids), listPullRequests: async () => [], readBranch: async () => null, isDeftPipeline: async () => false,
+    });
+
+    for (const id of ids) {
+      expect(states.get(id)?.state === 'parked').toBe(parkedListedIn(id, projectPath));
+    }
+    expect(states.get('PAN-11')?.state).toBe('parked');
+    expect(states.get('PAN-12')?.state).not.toBe('parked');
+  });
+
+  it('derives each state from exactly its own issue panes, for 100 panes across 50 of 500 issues', async () => {
+    const livePane = (issueId: string, index: number) => ({
+      id: `${issueId}:p${index}`, issue: issueId, role: 'work' as const, harness: 'claude-code',
+      model: 'opus', state: 'working' as const, stateSince: 0, terminalId: `${issueId}:p${index}`,
+    });
+    const liveIds = Array.from({ length: 50 }, (_, index) => `PAN-${index + 1}`);
+    const panes = liveIds.flatMap((issueId) => [livePane(issueId, 0), livePane(issueId, 1)]);
+    const ids = Array.from({ length: 500 }, (_, index) => `PAN-${index + 1}`);
+
+    const states = await loadIssueStatesForProject(projectPath, ids, {
+      panes, issues: openIssues(ids), listPullRequests: async () => [], readBranch: async () => null, isDeftPipeline: async () => false,
+    });
+
+    for (const issueId of liveIds) expect(states.get(issueId)?.state).toBe('working');
+    for (const issueId of ids.slice(50)) expect(states.get(issueId)?.state).not.toBe('working');
+  });
+});
+
+describe('batch door skips reads the derivation ignores (PAN-6480)', () => {
+  let projectPath: string;
+
+  beforeEach(() => {
+    projectPath = mkdtempSync(join(tmpdir(), 'derived-issue-state-batch-skip-'));
+    git.calls.length = 0;
+    git.handler = gitListings({});
+  });
+
+  afterEach(() => {
+    rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  it('calls isDeftPipeline only for open-PR ids and readWorkStart only for open, PR-less, pane-less ids', async () => {
+    const closedIds = Array.from({ length: 200 }, (_, index) => `CLS-${index + 1}`);
+    const openPrIds = Array.from({ length: 100 }, (_, index) => `OPN-${index + 1}`);
+    const mergedPrIds = Array.from({ length: 50 }, (_, index) => `MRG-${index + 1}`);
+    const liveIds = Array.from({ length: 50 }, (_, index) => `LIV-${index + 1}`);
+    const plainIds = Array.from({ length: 100 }, (_, index) => `PLN-${index + 1}`);
+    const ids = [...closedIds, ...openPrIds, ...mergedPrIds, ...liveIds, ...plainIds];
+
+    const issues: Record<string, { open: boolean; labels: string[] }> = {
+      ...Object.fromEntries(closedIds.map((id) => [id, { open: false, labels: [] }])),
+      ...openIssues([...openPrIds, ...mergedPrIds, ...liveIds, ...plainIds]),
+    };
+    const rows: GhPrRow[] = [
+      ...openPrIds.map((id, index): GhPrRow => ({
+        number: 10_000 + index, url: `https://github.com/o/r/pull/${10_000 + index}`, state: 'OPEN',
+        headRefName: `feature/${id.toLowerCase()}`, headRefOid: sha('c'), mergeable: 'MERGEABLE', reviewDecision: '',
+        statusCheckRollup: [{ status: 'IN_PROGRESS' }],
+      })),
+      ...mergedPrIds.map((id, index): GhPrRow => ({
+        number: 20_000 + index, url: `https://github.com/o/r/pull/${20_000 + index}`, state: 'MERGED',
+        mergedAt: '2026-11-13T00:00:00Z', headRefName: `feature/${id.toLowerCase()}`, headRefOid: sha('b'),
+      })),
+    ];
+    const panes = liveIds.map((id, index) => ({
+      id: `${id}:p0`, issue: id, role: 'work' as const, harness: 'claude-code',
+      model: 'opus', state: 'working' as const, stateSince: index, terminalId: `${id}:p0`,
+    }));
+    const isDeftPipeline = vi.fn(async () => false);
+    const readWorkStart = vi.fn(() => null);
+
+    await loadIssueStatesForProject(projectPath, ids, {
+      panes, issues, listPullRequests: async () => rows, readBranch: async () => null, isDeftPipeline, readWorkStart,
+    });
+
+    expect(isDeftPipeline).toHaveBeenCalledTimes(100);
+    expect(isDeftPipeline.mock.calls.map(([id]) => id).sort()).toEqual([...openPrIds].sort());
+    expect(readWorkStart).toHaveBeenCalledTimes(100);
+    expect(readWorkStart.mock.calls.map(([id]) => id).sort()).toEqual([...plainIds].sort());
+  });
+
+  it('matches single-id batch results for 500 open PR-less ids with 5 workspace dirs present', async () => {
+    const ids = Array.from({ length: 500 }, (_, index) => `PLN-${index + 1}`);
+    for (let i = 0; i < 5; i += 1) mkdirSync(join(projectPath, 'workspaces', `feature-pln-${i + 1}`), { recursive: true });
+
+    const readWorkStart = vi.fn(() => null);
+    const readBranch = vi.fn(async () => null);
+    const isDeftPipeline = vi.fn(async () => false);
+    const deps = { issues: openIssues(ids), listPullRequests: async () => [], readBranch, isDeftPipeline, readWorkStart };
+
+    const batch = await loadIssueStatesForProject(projectPath, ids, { panes: [], ...deps });
+    expect(batch.size).toBe(500);
+
+    for (const issueId of ids) {
+      const single = await loadIssueStatesForProject(projectPath, [issueId], { panes: [], ...deps });
+      expect(batch.get(issueId)).toEqual(single.get(issueId));
+    }
   });
 });
