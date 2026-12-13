@@ -612,3 +612,33 @@ describe("agent.turn_diff_completed file cap (PAN-6483)", () => {
     expect(summary).not.toHaveProperty("filesTruncated")
   })
 })
+
+describe("activity.entry object details (PAN-6483)", () => {
+  it("decodes object details and keeps them an object", () => {
+    const event = {
+      type: "activity.entry" as const,
+      sequence: 9,
+      timestamp: "2026-12-13T00:00:00.000Z",
+      payload: {
+        id: "act-1",
+        source: "resources",
+        level: "warn",
+        message: "CPU spike",
+        details: { category: "resources", targetKind: "host-process", targetId: "python3" },
+      },
+    }
+    const decoded = decodeDomainEvent(event)
+    expect(decoded).toEqual(event)
+    expect(typeof (decoded.payload as { details?: unknown }).details).toBe("object")
+  })
+
+  it("still decodes string details", () => {
+    const event = {
+      type: "activity.entry" as const,
+      sequence: 10,
+      timestamp: "2026-12-13T00:00:00.000Z",
+      payload: { id: "act-2", source: "agent", level: "info", message: "hello", details: "plain text" },
+    }
+    expect(decodeDomainEvent(event)).toEqual(event)
+  })
+})

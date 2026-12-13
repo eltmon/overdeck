@@ -12,7 +12,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { inferCategory, mergeActivitiesById, applyPinWarnings, ActivityPanel } from './ActivityPanel';
+import { inferCategory, mergeActivitiesById, applyPinWarnings, ActivityPanel, formatActivityDetails } from './ActivityPanel';
 import type { ActivityEntry, TtsEntry } from './ActivityPanel';
 
 // ── ActivityPanel component tests ─────────────────────────────────────────────
@@ -201,6 +201,42 @@ describe('ActivityPanel stream queries (PAN-6446)', () => {
 
     await waitFor(() => expect(streamRequests(fetchMock)).toContain('/api/activity/tts'));
     expect(streamRequests(fetchMock)).not.toContain('/api/activity/detailed');
+  });
+});
+
+describe('ActivityPanel object details (PAN-6483)', () => {
+  const resourceDetails = { category: 'resources', targetKind: 'host-process', targetId: 'python3' };
+
+  beforeEach(() => {
+    dashboardState.recentActivity = [];
+    dashboardState.detailedActivity = [];
+    dashboardState.ttsActivity = [];
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('formats string, object and missing details', () => {
+    expect(formatActivityDetails('plain')).toBe('plain');
+    expect(formatActivityDetails(resourceDetails)).toBe(JSON.stringify(resourceDetails, null, 2));
+    expect(formatActivityDetails(null)).toBe('');
+    expect(formatActivityDetails(undefined)).toBe('');
+  });
+
+  it('renders object details as JSON and finds the entry by a value inside them', () => {
+    dashboardState.recentActivity = [
+      { id: 'res-1', timestamp: '2026-12-12T00:00:00.000Z', source: 'resources', level: 'warn', message: 'CPU spike', details: resourceDetails },
+      { id: 'other-1', timestamp: '2026-12-12T00:00:01.000Z', source: 'agent', level: 'info', message: 'Unrelated' },
+    ];
+    renderPanel();
+
+    expect(screen.getByText(/"targetId": "python3"/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Filter'));
+    fireEvent.change(screen.getByPlaceholderText('Search…'), { target: { value: 'python3' } });
+    expect(screen.getByText('CPU spike')).toBeInTheDocument();
+    expect(screen.queryByText('Unrelated')).toBeNull();
   });
 });
 

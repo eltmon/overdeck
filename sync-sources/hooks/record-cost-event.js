@@ -16948,7 +16948,7 @@ const ActivityEntryEvent = Struct({
 		])),
 		command: optional(String$1),
 		message: String$1,
-		details: optional(String$1),
+		details: optional(Union([String$1, Record(String$1, Unknown)])),
 		output: optional(String$1),
 		issueId: optional(IssueId),
 		workspaceId: optional(String$1),
