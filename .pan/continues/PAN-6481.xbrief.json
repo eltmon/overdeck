@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6481",
   "created": "2026-12-13T01:30:57.068Z",
-  "updated": "2026-12-13T02:00:24.092Z",
+  "updated": "2026-12-13T02:00:28.051Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -156,6 +156,11 @@
     "invalidate-self-report.ac3": {
       "status": "completed",
       "doneAt": "2026-12-13T02:00:24.091Z"
+    },
+    "invalidate-owner-launch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6481",
+      "claimedAt": "2026-12-13T02:00:28.050Z"
     }
   }
 }
