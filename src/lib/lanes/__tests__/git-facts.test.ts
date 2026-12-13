@@ -27,6 +27,24 @@ const saved = vi.hoisted(() => {
   return before;
 });
 
+/** Argument lists of every promisified `execFile('git', ...)` the subject runs. */
+const gitArgv = vi.hoisted(() => [] as string[][]);
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  const { promisify } = await import('node:util');
+  const custom = (actual.execFile as unknown as Record<symbol, (...a: unknown[]) => unknown>)[promisify.custom]!;
+  const execFile = Object.assign(
+    (...args: unknown[]) => (actual.execFile as unknown as (...a: unknown[]) => unknown)(...args),
+    {
+      [promisify.custom]: (file: string, args: string[], options: unknown) => {
+        if (file === 'git') gitArgv.push([...args]);
+        return custom(file, args, options);
+      },
+    },
+  );
+  return { ...actual, execFile };
+});
+
 import type { LaneGitFacts } from '../types.js';
 import {
   GIT_FACTS_REUSE_MS,
@@ -107,6 +125,7 @@ describe('readLaneGitFacts', () => {
 
   it('leaves .git/index unchanged when a tracked file has a new mtime (--no-optional-locks)', async () => {
     const repo = makeRepo();
+    gitArgv.length = 0;
     const index = join(repo, '.git', 'index');
     const past = new Date(Date.now() - 60_000);
     utimesSync(index, past, past);
@@ -115,6 +134,7 @@ describe('readLaneGitFacts', () => {
     utimesSync(join(repo, 'sub', 'file.txt'), future, future);
 
     expect(await readLaneGitFacts(repo)).toMatchObject({ dirty: false });
+    expect(gitArgv).toEqual([['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z']]);
     expect(statSync(index).mtimeMs).toBe(indexBefore);
   });
 });
