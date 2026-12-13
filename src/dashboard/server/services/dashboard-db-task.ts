@@ -18,7 +18,7 @@ import { getSessionsFeedFacets, listSessionsFeed } from '../../../lib/overdeck/s
 import type { SessionsFeedFilter } from '../../../lib/overdeck/sessions-feed.js';
 import { searchSessions } from '../../../lib/conversations/search.js';
 import type { SearchQuery } from '../../../lib/conversations/search.js';
-import { scan } from '../../../lib/conversations/scanner.js';
+import { discoverScanFiles, scan } from '../../../lib/conversations/scanner.js';
 import type { ScanOptions } from '../../../lib/conversations/scanner.js';
 import { enrichSessions, CostThresholdError } from '../../../lib/conversations/enrichment/index.js';
 import type { EnrichOptions } from '../../../lib/conversations/enrichment/index.js';
@@ -49,6 +49,7 @@ export type DashboardDbOperation =
   | 'searchSessions'
   | 'searchSessionsSemantic'
   | 'scanConversations'
+  | 'discoverConversationFiles'
   | 'enrichSessions'
   | 'embedSessions'
   | 'getConversationByName'
@@ -135,6 +136,7 @@ const COALESCED_OPERATIONS = new Set<DashboardDbOperation>([
   'getConversationSearchStats',
   'getConversationLedgerCosts',
   'scanConversations',
+  'discoverConversationFiles',
   'enrichSessions',
   'embedSessions',
   'searchSessionsSemantic',
@@ -495,6 +497,8 @@ async function executeInline(
       return searchSessions(payload as SearchQuery);
     case 'scanConversations':
       return scan({ ...(payload as ScanOptions), onProgress });
+    case 'discoverConversationFiles':
+      return discoverScanFiles(payload as Pick<ScanOptions, 'mode' | 'dirs' | 'watchDirs'>);
     case 'enrichSessions':
       return enrichSessions({ ...(payload as EnrichOptions), onProgress });
     case 'embedSessions':
