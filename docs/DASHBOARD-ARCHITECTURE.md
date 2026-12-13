@@ -589,12 +589,24 @@ door that does not exist; a real record read door would be a separate change.
       "omitted" marker) through `services/conversation/tool-result-bounds.ts`, for Codex,
       pi, prime-agent, ohmypi and kimi. ACP keeps its 500-character cap.
     - The reader cache and the main-thread snapshot cache (`shared-transcript-parser.ts`)
-      budget retained characters, not file bytes: 32 Mi characters in total, a 16 Mi hard
-      cap per entry (an entry over it is returned and then dropped), and 8 files. Each
-      budget applies per cache. There are four caches: the reader cache on the main
-      thread, the reader cache in the worker parse lane, the snapshot cache, and
-      `messagesCache` in `conversation-reads.ts`, which evicts by count (100 entries) and
-      has no character budget. There is no dashboard-wide limit.
+      budget retained characters, not file bytes: 32 Mi characters in total and a 16 Mi
+      hard cap per entry (an entry over it is returned and then dropped). The reader cache
+      keeps at most 32 files by default (`DEFAULT_INCREMENTAL_READER_MAX_FILES`, which the
+      `maxFiles` option overrides), and the snapshot cache (`MAX_SNAPSHOTS` in
+      `shared-transcript-parser.ts`) keeps 8. Each budget applies per cache. There are
+      four caches: the reader cache on the main thread, the reader cache in the worker
+      parse lane, the snapshot cache, and `messagesCache` in `conversation-reads.ts`,
+      which evicts by count (100 entries) and has no character budget. There is no
+      dashboard-wide limit.
+    - List enrichment's activity summary (`services/conversation/activity-summary.ts`,
+      PAN-6479) keeps a 512-entry LRU (`ACTIVITY_SUMMARY_CACHE_MAX`) of scalar facts
+      only — last message id, message count, raw working and tool state, mtimes — never
+      messages. Each call re-applies the 30 s tool, 180 s working and 300 s ACP stall
+      rules at the current time, so a cache hit never freezes a spinner. For Codex it
+      calls `parseCodexConversationActivity` (`services/codex-conversation-parser.ts`),
+      which reads the last 512 KiB of the rollout (the preceding 3.5 MiB too when that
+      window has no message, turn-end or tool record). Only when even that 4 MiB holds no
+      such record does it fall back to the chat-panel parser for that file.
     - Codex rows carry record-offset sequences: a row's `sequence` is the byte offset of
       the record that created it, and its id is `codex-user-@<offset>`,
       `codex-agent-@<offset>` (or the `call_id` for tool rows), so a record has the same id

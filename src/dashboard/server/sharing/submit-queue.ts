@@ -238,7 +238,7 @@ export function productionSubmitQueueDeps(conversationName: string): SubmitQueue
       if (!file) return { working: false, lastMessageId: null };
       try {
         const summary = await summarizeConversationActivity(file, { harness: 'claude-code' });
-        return { working: summary.isWorking, lastMessageId: summary.messages.at(-1)?.id ?? null };
+        return { working: summary.isWorking, lastMessageId: summary.lastMessageId };
       } catch {
         return { working: false, lastMessageId: null };
       }

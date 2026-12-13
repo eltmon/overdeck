@@ -24,6 +24,7 @@ const parseCodexConversationMessages = vi.fn(async () => ({
 }));
 vi.mock('../../services/codex-conversation-parser.js', () => ({
   parseCodexConversationMessages: (...args: unknown[]) => parseCodexConversationMessages(...(args as [])),
+  parseCodexConversationActivity: vi.fn(),
 }));
 
 import { buildAgentConversationResult } from '../agents/conversation.js';

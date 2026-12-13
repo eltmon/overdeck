@@ -51,10 +51,9 @@ describe('summarizeConversationActivity — ACP', () => {
     expect(summary.streaming).toBe(false);
     expect(summary.isWorking).toBe(false);
     expect(summary.currentTool).toBeNull();
-    expect(summary.messages.at(-1)).toEqual(expect.objectContaining({
-      role: 'assistant',
-      completedAt: '2026-07-18T00:00:02.000Z',
-    }));
+    expect(summary.messageCount).toBeGreaterThanOrEqual(1);
+    expect(summary.lastMessageId).toEqual(expect.any(String));
+    expect(summary).not.toHaveProperty('messages');
   });
 
   it('uses the ACP parser and exposes an active tool as current work', async () => {
@@ -80,9 +79,8 @@ describe('summarizeConversationActivity — ACP', () => {
       harness: 'acp',
     });
 
-    expect(summary.messages).toEqual([
-      expect.objectContaining({ role: 'user', text: 'Inspect the repository' }),
-    ]);
+    expect(summary.messageCount).toBe(1);
+    expect(summary.lastMessageId).toEqual(expect.any(String));
     expect(summary.isWorking).toBe(true);
     expect(summary.currentTool).toBe('Read');
     expect(summary.stalledSince).toBeUndefined();
