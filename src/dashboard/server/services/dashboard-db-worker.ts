@@ -199,10 +199,13 @@ async function runJob(
       const { unshareArtifactBySlugJob } = await import('./artifact-index-jobs.js');
       return unshareArtifactBySlugJob(payload as string);
     }
-    case 'costReconcileSweep':
-      return (payload as { source: 'codex' | 'pi' }).source === 'pi'
-        ? collectPiCostEvents({ ...(payload as { maxEvents?: number }), onBatch: emitProgress })
-        : collectCodexCostEvents({ ...(payload as { maxEvents?: number }), onBatch: emitProgress });
+    case 'costReconcileSweep': {
+      const sweep = payload as { source: 'codex' | 'pi'; maxEvents?: number; maxVerdicts?: number; agentIds?: string[] };
+      const options = { maxEvents: sweep.maxEvents, maxVerdicts: sweep.maxVerdicts, agentIds: sweep.agentIds };
+      return sweep.source === 'pi'
+        ? collectPiCostEvents({ ...options, onBatch: emitProgress })
+        : collectCodexCostEvents({ ...options, onBatch: emitProgress });
+    }
     case 'reclassifyUnknownCostEvents':
       return reclassifyUnknownCostEvents();
     case 'searchConversationBm25':

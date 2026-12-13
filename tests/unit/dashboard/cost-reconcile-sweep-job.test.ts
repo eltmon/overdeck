@@ -38,4 +38,22 @@ describe('cost reconcile worker job', () => {
     expect(collectPiCostEvents).toHaveBeenCalledOnce();
     expect(result).toMatchObject({ stats: { scanned: 2, cacheSkipped: 1 } });
   });
+
+  it('forwards agentIds, maxEvents and maxVerdicts to the pi collector', async () => {
+    await runDashboardDbJob('costReconcileSweep', { source: 'pi', maxEvents: 250, maxVerdicts: 100, agentIds: ['agent-pan-1'] });
+
+    expect(collectPiCostEvents).toHaveBeenCalledOnce();
+    const options = vi.mocked(collectPiCostEvents).mock.calls[0]![0] as Record<string, unknown>;
+    expect(options).toMatchObject({ maxEvents: 250, maxVerdicts: 100, agentIds: ['agent-pan-1'] });
+    expect(options).not.toHaveProperty('source');
+  });
+
+  it('forwards agentIds, maxEvents and maxVerdicts to the codex collector', async () => {
+    await runDashboardDbJob('costReconcileSweep', { source: 'codex', maxEvents: 250, maxVerdicts: 100, agentIds: ['agent-pan-1'] });
+
+    expect(collectCodexCostEvents).toHaveBeenCalledOnce();
+    const options = vi.mocked(collectCodexCostEvents).mock.calls[0]![0] as Record<string, unknown>;
+    expect(options).toMatchObject({ maxEvents: 250, maxVerdicts: 100, agentIds: ['agent-pan-1'] });
+    expect(options).not.toHaveProperty('source');
+  });
 });

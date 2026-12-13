@@ -526,10 +526,13 @@ async function executeInline(
       const { unshareArtifactBySlugJob } = await import('./artifact-index-jobs.js');
       return unshareArtifactBySlugJob(payload as string);
     }
-    case 'costReconcileSweep':
-      return (payload as { source: 'codex' | 'pi' }).source === 'pi'
-        ? collectPiCostEvents({ ...(payload as { maxEvents?: number }), onBatch: async batch => onProgress?.(batch) })
-        : collectCodexCostEvents({ ...(payload as { maxEvents?: number }), onBatch: async batch => onProgress?.(batch) });
+    case 'costReconcileSweep': {
+      const sweep = payload as { source: 'codex' | 'pi'; maxEvents?: number; maxVerdicts?: number; agentIds?: string[] };
+      const options = { maxEvents: sweep.maxEvents, maxVerdicts: sweep.maxVerdicts, agentIds: sweep.agentIds };
+      return sweep.source === 'pi'
+        ? collectPiCostEvents({ ...options, onBatch: async batch => onProgress?.(batch) })
+        : collectCodexCostEvents({ ...options, onBatch: async batch => onProgress?.(batch) });
+    }
     case 'reclassifyUnknownCostEvents': {
       const { reclassifyUnknownCostEvents } = await import('../../../lib/costs/attribution.js');
       return reclassifyUnknownCostEvents();
