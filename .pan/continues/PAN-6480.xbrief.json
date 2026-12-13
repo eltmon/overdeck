@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6480",
   "created": "2026-12-13T01:24:11.684Z",
-  "updated": "2026-12-13T01:29:36.244Z",
+  "updated": "2026-12-13T01:35:09.947Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,22 @@
       "doneAt": "2026-12-13T01:29:27.340Z"
     },
     "gitlab-mr-batch-loader": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6480",
-      "claimedAt": "2026-12-13T01:29:36.244Z"
+      "claimedAt": "2026-12-13T01:29:36.244Z",
+      "doneAt": "2026-12-13T01:35:09.946Z"
+    },
+    "gitlab-mr-batch-loader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:35:09.946Z"
+    },
+    "gitlab-mr-batch-loader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:35:09.946Z"
+    },
+    "gitlab-mr-batch-loader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T01:35:09.946Z"
     }
   }
 }
