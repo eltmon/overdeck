@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6485",
   "created": "2026-12-13T04:38:48.094Z",
-  "updated": "2026-12-13T04:53:31.216Z",
+  "updated": "2026-12-13T04:53:34.856Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,6 +120,11 @@
     "flatten-conversation-lanes.ac4": {
       "status": "completed",
       "doneAt": "2026-12-13T04:53:31.215Z"
+    },
+    "debounce-conversation-created-invalidation": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6485",
+      "claimedAt": "2026-12-13T04:53:34.856Z"
     }
   }
 }
