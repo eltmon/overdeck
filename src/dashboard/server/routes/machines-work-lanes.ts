@@ -66,6 +66,8 @@ export interface LaneDoorDeps extends WorkDoorDeps {
   lastAssistantMessage: (name: string) => Promise<string | null>;
   reap: (name: string, options: LaneReapOptions) => Promise<LaneReapResult>;
   antigravitySignInRefusal: (launch: LinkedLaunch) => Promise<string | null>;
+  /** PAN-6481: drops the lane view memo after a launch or reap; a test seam. */
+  invalidateViews?: () => void;
 }
 
 /** The newest assistant text of a conversation, from the reader behind `GET /api/conversations/:name/messages`. */
@@ -177,6 +179,7 @@ export async function handleWorkLaneLaunch(
   if (refusal) return antigravitySignInRefused(refusal);
   try {
     const result = await deps.launch(parsed.spec, { projectKey: preflight.projectKey, startedBy: credential.environmentId });
+    (deps.invalidateViews ?? invalidateLaneViews)();
     return jsonResponse(result, { status: 201 });
   } catch (error: unknown) {
     return laneErrorResponse(error, 'launch');
@@ -243,7 +246,7 @@ export async function handleWorkLaneReap(
   if (!ownLaneRow(credential, name, deps)) return unknownLane();
   try {
     const result = await deps.reap(name, { park: options['park'] === true, keep: options['keep'] === true });
-    invalidateLaneViews();
+    (deps.invalidateViews ?? invalidateLaneViews)();
     return jsonResponse(result);
   } catch (error: unknown) {
     return laneErrorResponse(error, 'reap');
