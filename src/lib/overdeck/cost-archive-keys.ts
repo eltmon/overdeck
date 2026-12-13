@@ -14,10 +14,19 @@
  * hash catches a delete and recreate that reuses the inode number (ext4 hands
  * the freed number straight back); appends never change those bytes. Our own appends never move the watermark,
  * because other writers append to the same file without dedup.
+ *
+ * PAN-6461: `archive_generation` counts index resets. Every scan batch, every
+ * watermark write and every recordAppended commits only while the generation it
+ * started from is current, and the replacement check that clears the index runs
+ * again under the write lock. A key on an unterminated last line is held in
+ * memory only until the line is terminated. recordAppended grows an identity
+ * recorded while the archive was empty, without moving the offset.
+ * appendCostArchiveEvents starts every append on a line boundary and replays an
+ * append whose generation changed before its keys were recorded.
  */
 
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, mkdirSync, openSync, readSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { scanJsonlLinesSync } from '../costs/jsonl-line-scan.js';
@@ -358,6 +367,24 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
   };
 }
 
+/** PAN-6461 (Finding 8): true when `archivePath` exists, is non-empty, and does not end with a newline. */
+function needsLeadingNewline(archivePath: string): boolean {
+  let fd: number;
+  try {
+    fd = openSync(archivePath, 'r');
+  } catch {
+    return false;
+  }
+  try {
+    const size = fstatSync(fd).size;
+    if (size === 0) return false;
+    const last = Buffer.alloc(1);
+    return readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 0x0a;
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /**
  * Dedup `events` (already normalized with toCostArchiveEvent) against the archive
  * and append the new ones in one appendFileSync. Keys enter the index only after
@@ -382,7 +409,9 @@ export function appendCostArchiveEvents(
     if (lines.length === 0) return;
     mkdirSync(dirname(archivePath), { recursive: true });
     // appendFileSync creates a missing file; keys enter the index only after the write succeeds.
-    appendFileSync(archivePath, `${lines.join('\n')}\n`, 'utf8');
+    // Start on a line boundary, so an unterminated last line never swallows our events.
+    const prefix = needsLeadingNewline(archivePath) ? '\n' : '';
+    appendFileSync(archivePath, `${prefix}${lines.join('\n')}\n`, 'utf8');
     // PAN-6461 (Finding 9): publish keys only against the generation that received them.
     if (index.recordAppended(archivePath, keys, token)) return;
   }

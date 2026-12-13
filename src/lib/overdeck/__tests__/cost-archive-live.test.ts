@@ -118,7 +118,7 @@ describe('CostArchiveLive archive key index (PAN-6090, PAN-6437)', () => {
     expect(realFs.readFileSync(logPath(), 'utf8')).toBe(initial);
   });
 
-  it('appends exactly one new line whose requestId is req-3', async () => {
+  it('terminates an unterminated last line before appending req-3 (PAN-6461)', async () => {
     const req1 = makeRequestEvent('req-1');
     const req2 = makeRequestEvent('req-2');
     const initial = `${JSON.stringify(req1)}\n${JSON.stringify(req2)}`; // unterminated trailing line
@@ -127,17 +127,28 @@ describe('CostArchiveLive archive key index (PAN-6090, PAN-6437)', () => {
     const req3 = makeRequestEvent('req-3');
     await appendViaArchive(req3);
 
-    // append() never repairs an unterminated last line (out of scope for this
-    // item, PAN-6090 hazard), so the bytes it writes land directly after the
-    // existing unterminated req-2 line. Assert on what append appended rather
-    // than re-splitting the whole file on '\n'.
     const realFs = await vi.importActual<typeof import('node:fs')>('node:fs');
     const content = realFs.readFileSync(logPath(), 'utf8');
-    expect(content.startsWith(initial)).toBe(true);
-    const added = content.slice(initial.length);
-    expect(added.endsWith('\n')).toBe(true);
-    expect(added.slice(0, -1)).not.toContain('\n'); // exactly one line added
-    expect((JSON.parse(added) as { requestId: string }).requestId).toBe('req-3');
+    expect(content).toBe(`${initial}\n${JSON.stringify(req3)}\n`);
+    const ids = content.split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { requestId: string }).requestId);
+    expect(ids).toEqual(['req-1', 'req-2', 'req-3']);
+  });
+
+  it('an event appended after an unterminated line stays parseable and deduped after reopen (PAN-6461)', async () => {
+    const req1 = makeRequestEvent('req-1');
+    const req2 = makeRequestEvent('req-2');
+    writeFileSync(logPath(), `${JSON.stringify(req1)}\n${JSON.stringify(req2)}`);
+    const req3 = makeRequestEvent('req-3');
+
+    await appendViaArchive(req3);
+    vi.resetModules();
+    await appendViaArchive(req3);
+
+    const realFs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    const ids = realFs.readFileSync(logPath(), 'utf8').split('\n').filter(Boolean)
+      .map((l) => (JSON.parse(l) as { requestId: string }).requestId);
+    expect(ids).toEqual(['req-1', 'req-2', 'req-3']);
+    expect(costLogAppends).toHaveLength(1);
   });
 
   async function appendManyViaArchive(events: ReadonlyArray<ReturnType<typeof makeRequestEvent>>) {
