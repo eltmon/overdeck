@@ -63,6 +63,8 @@ vi.mock('../styles/command-deck.module.css', () => ({
     featureCost: 'featureCost',
     convProjectGroupHeader: 'convProjectGroupHeader',
     convProjectGroupOpen: 'convProjectGroupOpen',
+    convTreeDepth1: 'convTreeDepth1',
+    convTreeDepth2: 'convTreeDepth2',
   },
 }));
 
@@ -626,6 +628,22 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
     expect(screen.queryByText('Lane 12')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '▸ 3 lanes' })).toHaveAttribute('aria-expanded', 'false');
     expect(JSON.parse(localStorage.getItem('commandDeck.groups.collapsed') ?? '[]')).toEqual(['orchestrator']);
+  });
+
+  it('virtualizes an expanded 100-lane group into flat rows', () => {
+    const lanes = Array.from({ length: 100 }, (_, index) => lane(11 + index));
+    renderRows([parent, ...lanes, lane(200, { parentConversationId: 11 })]);
+
+    fireEvent.click(screen.getByRole('button', { name: /^▸ \d+ lanes/ }));
+
+    const toggle = screen.getByRole('button', { name: /^▾ / });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const mounted = document.querySelectorAll('[data-component="conversation-list-rows"] [data-index]').length;
+    expect(mounted).toBeGreaterThan(10);
+    expect(mounted).toBeLessThan(50);
+    const nested = document.querySelector('[data-component="conversation-list-rows"] .convTreeDepth1');
+    expect(nested).not.toBeNull();
+    expect(nested).toHaveAttribute('data-section');
   });
 
   it('collapses a group with a working successor by default', () => {
