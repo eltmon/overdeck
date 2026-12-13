@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6485",
   "created": "2026-12-13T04:38:48.094Z",
-  "updated": "2026-12-13T04:45:34.711Z",
+  "updated": "2026-12-13T04:46:40.459Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -67,6 +67,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6485",
       "claimedAt": "2026-12-13T04:45:34.710Z"
+    },
+    "deep-search-full-descriptions": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6485",
+      "claimedAt": "2026-12-13T04:46:40.458Z"
     }
   }
 }
