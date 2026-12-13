@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6461",
   "created": "2026-12-13T03:54:25.976Z",
-  "updated": "2026-12-13T03:54:25.976Z",
+  "updated": "2026-12-13T03:57:14.059Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "lane-idle-wait": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6461",
-      "claimedAt": "2026-12-13T03:54:25.975Z"
+      "claimedAt": "2026-12-13T03:54:25.975Z",
+      "doneAt": "2026-12-13T03:57:14.059Z"
+    },
+    "lane-idle-wait.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T03:57:14.059Z"
+    },
+    "lane-idle-wait.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T03:57:14.059Z"
+    },
+    "lane-idle-wait.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T03:57:14.059Z"
     }
   }
 }
