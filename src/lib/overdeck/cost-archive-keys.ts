@@ -55,9 +55,26 @@ export function loadCostArchiveKeys(path: string): Set<string> {
   return keys;
 }
 
+/** Sync attempts before giving up when other processes keep resetting the index (PAN-6461). */
+const MAX_SYNC_ATTEMPTS = 4;
+
+/** Thrown inside a transaction when another process reset the index, or a recheck changed the plan; sync() retries. */
+class ObsoleteArchiveGenerationError extends Error {
+  constructor() {
+    super('cost archive key index was reset by another process');
+    this.name = 'ObsoleteArchiveGenerationError';
+  }
+}
+
+/** The index generation a sync indexed; recordAppended commits only while it is current (PAN-6461). */
+export interface ArchiveGenerationToken {
+  readonly path: string;
+  readonly generation: number;
+}
+
 export interface CostArchiveKeyIndex {
-  /** Index every key the archive gained since the last sync; resets on truncation or a new inode. */
-  sync(archivePath: string): void;
+  /** Index every key the archive gained since the last sync; resets on truncation or replacement. Returns the generation it indexed. */
+  sync(archivePath: string): ArchiveGenerationToken;
   has(key: string): boolean;
   /** Record keys this process just appended to `archivePath`. Records the archive's identity if none is stored; never moves the offset. */
   recordAppended(archivePath: string, keys: readonly string[]): void;
@@ -133,6 +150,11 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
         head TEXT NOT NULL,
         offset INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS archive_generation (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        gen INTEGER NOT NULL
+      );
+      INSERT OR IGNORE INTO archive_generation(id, gen) VALUES (1, 1);
     `);
   } catch (err) {
     db.close();
@@ -141,9 +163,23 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
 
   const insertKey = db.prepare('INSERT OR IGNORE INTO archive_keys(key) VALUES (?)');
   const hasKey = db.prepare('SELECT 1 AS found FROM archive_keys WHERE key = ? LIMIT 1');
-  const readWatermark = db.prepare('SELECT path, ino, head_len, head, offset FROM archive_watermark WHERE id = 1');
   const insertIdentityStmt = db.prepare('INSERT OR IGNORE INTO archive_watermark(id, path, ino, head_len, head, offset) VALUES (1, ?, ?, ?, ?, 0)');
   const upsertWatermarkStmt = db.prepare('INSERT OR REPLACE INTO archive_watermark(id, path, ino, head_len, head, offset) VALUES (1, ?, ?, ?, ?, ?)');
+  // One statement, so the generation and the watermark come from the same snapshot.
+  const readStateStmt = db.prepare(`SELECT g.gen AS gen, w.path AS path, w.ino AS ino, w.head_len AS head_len, w.head AS head, w.offset AS offset
+    FROM archive_generation g LEFT JOIN archive_watermark w ON w.id = 1 WHERE g.id = 1`);
+  const readGenStmt = db.prepare('SELECT gen FROM archive_generation WHERE id = 1');
+  const bumpGenStmt = db.prepare('UPDATE archive_generation SET gen = gen + 1 WHERE id = 1');
+  const readState = (): { gen: number; watermark: Watermark | null } => {
+    // bun:sqlite answers a missing row with null, node:sqlite with undefined.
+    const row = readStateStmt.get() as ({ gen: number; path: string | null } & Omit<Watermark, 'path'>) | null | undefined;
+    if (row == null) throw new Error('archive_generation row missing');
+    return {
+      gen: row.gen,
+      watermark: row.path == null ? null : { path: row.path, ino: row.ino, head_len: row.head_len, head: row.head, offset: row.offset },
+    };
+  };
+  const currentGeneration = (): number => (readGenStmt.get() as { gen: number }).gen;
   const insertIdentity = (archivePath: string, identity: ArchiveIdentity): void => {
     insertIdentityStmt.run(archivePath, identity.ino, identity.headLen, identity.head);
   };
@@ -159,8 +195,10 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
     }
   };
 
+  /** Drop every key and the watermark, and start a new generation. Call inside `immediate`. */
   const clear = (): void => {
     db.exec('DELETE FROM archive_keys; DELETE FROM archive_watermark;');
+    bumpGenStmt.run();
   };
 
   /** Insert the keys of every parsable line from `startOffset`; returns the scan result. */
@@ -196,41 +234,65 @@ export function createCostArchiveKeyIndex(indexPath: string): CostArchiveKeyInde
     return result;
   };
 
-  return {
-    sync(archivePath: string): void {
-      const st = statSync(archivePath, { bigint: true, throwIfNoEntry: false });
-      if (!st) {
-        // The archive is gone, so no key can be in it.
-        immediate(clear);
-        return;
-      }
-      const size = Number(st.size);
-      let start: number;
-      // bun:sqlite answers a missing row with null, node:sqlite with undefined.
-      const watermark = readWatermark.get() as Watermark | null | undefined;
-      if (watermark == null) {
-        // First build. Record the archive identity first and delete nothing:
-        // another process may be building too, and its committed keys must survive.
-        insertIdentity(archivePath, currentIdentity(archivePath, st.ino, size));
-        start = 0;
-      } else if (isReplaced(watermark, archivePath, st.ino, size)) {
-        immediate(() => {
-          clear();
-          insertIdentity(archivePath, currentIdentity(archivePath, st.ino, size));
-        });
-        start = 0;
-      } else {
-        start = watermark.offset;
-      }
-      if (start >= size) return;
-
-      const result = scanKeys(archivePath, start, false, (byteOffset) => {
-        const identity = currentIdentity(archivePath, st.ino, size);
-        upsertWatermarkStmt.run(archivePath, identity.ino, identity.headLen, identity.head, byteOffset);
+  const syncOnce = (archivePath: string): ArchiveGenerationToken => {
+    const st = statSync(archivePath, { bigint: true, throwIfNoEntry: false });
+    if (!st) {
+      // The archive is gone, so no key can be in it. Recheck under the lock:
+      // another process may have recreated it meanwhile (PAN-6461, Finding 5).
+      let generation = 0;
+      immediate(() => {
+        if (statSync(archivePath, { throwIfNoEntry: false })) throw new ObsoleteArchiveGenerationError();
+        clear();
+        generation = currentGeneration();
       });
-      // An unterminated last line counts as seen, but the watermark stays at the
-      // last newline so the line is read again once it is complete.
-      if (result.byteOffset < size) scanKeys(archivePath, result.byteOffset, true);
+      return { path: archivePath, generation };
+    }
+    const size = Number(st.size);
+    const state = readState();
+    let generation = state.gen;
+    let start: number;
+    if (state.watermark == null) {
+      // First build. Record the archive identity first and delete nothing:
+      // another process may be building too, and its committed keys must survive.
+      insertIdentity(archivePath, currentIdentity(archivePath, st.ino, size));
+      start = 0;
+    } else if (isReplaced(state.watermark, archivePath, st.ino, size)) {
+      immediate(() => {
+        // PAN-6461 (Finding 5): decide again under the write lock. If another process
+        // already installed this archive's identity, clear nothing and start over.
+        const locked = readState();
+        const live = statSync(archivePath, { bigint: true, throwIfNoEntry: false });
+        if (!live || live.ino !== st.ino || Number(live.size) < size) throw new ObsoleteArchiveGenerationError();
+        if (locked.watermark != null && !isReplaced(locked.watermark, archivePath, st.ino, size)) throw new ObsoleteArchiveGenerationError();
+        clear();
+        insertIdentity(archivePath, currentIdentity(archivePath, st.ino, size));
+        generation = currentGeneration();
+      });
+      start = 0;
+    } else {
+      start = state.watermark.offset;
+    }
+    if (start >= size) return { path: archivePath, generation };
+
+    const result = scanKeys(archivePath, start, false, (byteOffset) => {
+      const identity = currentIdentity(archivePath, st.ino, size);
+      upsertWatermarkStmt.run(archivePath, identity.ino, identity.headLen, identity.head, byteOffset);
+    });
+    // An unterminated last line counts as seen, but the watermark stays at the
+    // last newline so the line is read again once it is complete.
+    if (result.byteOffset < size) scanKeys(archivePath, result.byteOffset, true);
+    return { path: archivePath, generation };
+  };
+
+  return {
+    sync(archivePath: string): ArchiveGenerationToken {
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          return syncOnce(archivePath);
+        } catch (err) {
+          if (!(err instanceof ObsoleteArchiveGenerationError) || attempt >= MAX_SYNC_ATTEMPTS) throw err;
+        }
+      }
     },
 
     has(key: string): boolean {

@@ -8,11 +8,19 @@ import { appendFileSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSyn
 import { join } from 'path';
 import { tmpdir } from 'os';
 
+// PAN-6461: openSync is wrapped so a test can run another index's sync while
+// this one is inside its unlocked replacement check (hashHead opens the archive).
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>();
+  return { ...actual, openSync: vi.fn(actual.openSync) };
+});
+
 vi.mock('../../costs/jsonl-line-scan.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../costs/jsonl-line-scan.js')>();
   return { ...actual, scanJsonlLinesSync: vi.fn(actual.scanJsonlLinesSync) };
 });
 
+import { openSync } from 'node:fs';
 import { scanJsonlLinesSync } from '../../costs/jsonl-line-scan.js';
 import { openDatabase } from '../../database/driver.js';
 import {
@@ -116,8 +124,20 @@ describe('createCostArchiveKeyIndex (PAN-6437)', () => {
     }
   }
 
-  beforeEach(() => {
+  function storedGeneration(): number {
+    const db = openDatabase(costArchiveKeyIndexPath(filePath()));
+    try {
+      return (db.prepare('SELECT gen FROM archive_generation WHERE id = 1').get() as { gen: number }).gen;
+    } finally {
+      db.close();
+    }
+  }
+
+  beforeEach(async () => {
     vi.mocked(scanJsonlLinesSync).mockClear();
+    const actualFs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    vi.mocked(openSync).mockReset();
+    vi.mocked(openSync).mockImplementation(actualFs.openSync);
   });
 
   afterEach(() => {
@@ -289,5 +309,47 @@ describe('createCostArchiveKeyIndex (PAN-6437)', () => {
     expect(first.has('request:x')).toBe(true);
     expect(second.has('request:x')).toBe(true);
     expect(second.has('request:req-1')).toBe(true);
+  });
+  it('a sync that decided "replaced" but lost the race to another process clears nothing (PAN-6461)', async () => {
+    const actualFs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    writeFileSync(filePath(), line({ requestId: 'A' }));
+    const first = openIndex();
+    const second = openIndex();
+    first.sync(filePath());
+    const ino = statSync(filePath()).ino;
+
+    // Same inode, larger size, different head: isReplaced must hash the head to decide.
+    writeFileSync(filePath(), line({ requestId: 'B-longer-than-a' }));
+    expect(statSync(filePath()).ino).toBe(ino);
+    const genBefore = storedGeneration();
+    // `second` rebuilds while `first` is inside its unlocked head hash.
+    vi.mocked(openSync).mockImplementationOnce((...args: Parameters<typeof actualFs.openSync>) => {
+      second.sync(filePath());
+      return actualFs.openSync(...args);
+    });
+
+    first.sync(filePath());
+
+    expect(storedGeneration()).toBe(genBefore + 1);
+    expect(first.has('request:B-longer-than-a')).toBe(true);
+    expect(first.has('request:A')).toBe(false);
+  });
+
+  it('the generation increases on every clear and survives reopening the index (PAN-6461)', () => {
+    writeFileSync(filePath(), line({ requestId: 'req-1' }));
+    const index = openIndex();
+    const token = index.sync(filePath());
+    const genBefore = storedGeneration();
+    expect(token).toEqual({ path: filePath(), generation: genBefore });
+
+    rmSync(filePath());
+    const cleared = index.sync(filePath());
+    expect(storedGeneration()).toBeGreaterThan(genBefore);
+    expect(cleared).toEqual({ path: filePath(), generation: storedGeneration() });
+
+    const reopened = openIndex();
+    writeFileSync(filePath(), line({ requestId: 'req-2' }));
+    expect(reopened.sync(filePath()).generation).toBe(storedGeneration());
+    expect(storedGeneration()).toBeGreaterThan(genBefore);
   });
 });
