@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-13T00:29:12Z · model: claude-opus-5-5 · open: 809_
+_Last sequenced: 2026-12-13T00:58:40Z · model: claude-opus-5-5 · open: 808_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -10,7 +10,6 @@ _Last sequenced: 2026-12-13T00:29:12Z · model: claude-opus-5-5 · open: 809_
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
-| 8 | PAN-6162 | S | critical | ok |  |  | Merged on main via PR #6488 and closed out 2026-12-13; mount-point placeholders are now excluded at launch. Nothing left to pick up. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 9 | PAN-6482 | M | critical | ok |  |  | inotify cache stamped at scan start never ages fresh, so sampleInotify loops forever (270s) and starves libuv; stamp on completion, dedupe. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
@@ -837,10 +836,6 @@ New substrate issue ranked in the critical tier: since agent isolation went live
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
 
-### PAN-6162 (rank 8)
-
-Rank kept at 8 (manifest still lists it open), but the work merged in PR #6488 and passed verification on main, so it no longer gates PAN-6490 or the PAN-6132 isolation re-enable.
-
 ### PAN-6476 (rank 9)
 
 Its prerequisite PAN-6177 merged (PR #6489, phase and whole-collection bounds), so the leaf-read timeouts here are now the remaining work for a spawn gate that cannot hang; rank 9 kept, dependency dropped.
@@ -1137,6 +1132,10 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
 
+### PAN-5969 (rank 19)
+
+New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1144,10 +1143,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-13T00:29:12Z",
+  "generatedAt": "2026-12-13T00:58:40Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 809,
+  "openCount": 808,
   "nodes": [
     {
       "issue": "PAN-6468",
@@ -1211,19 +1210,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close.",
       "rationale": "Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6162",
-      "rank": 8,
-      "size": "S",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged on main via PR #6488 and closed out 2026-12-13; mount-point placeholders are now excluded at launch. Nothing left to pick up.",
-      "rationale": "Rank kept at 8 (manifest still lists it open), but the work merged in PR #6488 and passed verification on main, so it no longer gates PAN-6490 or the PAN-6132 isolation re-enable.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12599,27 +12585,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-6162",
-      "to": "PAN-6132",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6162",
-      "to": "PAN-6133",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6162",
-      "to": "PAN-6490",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6302",
