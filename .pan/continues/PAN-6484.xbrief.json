@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6484",
   "created": "2026-12-13T06:05:12.726Z",
-  "updated": "2026-12-13T06:59:06.057Z",
+  "updated": "2026-12-13T06:59:16.449Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -142,6 +142,11 @@
     "pi-batch-flush.ac3": {
       "status": "completed",
       "doneAt": "2026-12-13T06:59:06.057Z"
+    },
+    "sweep-payload-forwarding": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T06:59:16.449Z"
     }
   }
 }
