@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6484",
   "created": "2026-12-13T06:05:12.726Z",
-  "updated": "2026-12-13T06:12:50.659Z",
+  "updated": "2026-12-13T06:12:57.435Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "agent-cost-rollup.ac5": {
       "status": "completed",
       "doneAt": "2026-12-13T06:12:50.658Z"
+    },
+    "agent-cost-stats-read": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T06:12:57.435Z"
     }
   }
 }
