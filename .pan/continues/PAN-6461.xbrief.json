@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6461",
   "created": "2026-12-13T03:54:25.976Z",
-  "updated": "2026-12-13T04:12:53.960Z",
+  "updated": "2026-12-13T04:13:57.809Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -186,9 +186,26 @@
       "doneAt": "2026-12-13T04:12:53.032Z"
     },
     "append-on-jsonl-boundary": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6461",
-      "claimedAt": "2026-12-13T04:12:53.960Z"
+      "claimedAt": "2026-12-13T04:12:53.960Z",
+      "doneAt": "2026-12-13T04:13:57.808Z"
+    },
+    "append-on-jsonl-boundary.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:13:57.808Z"
+    },
+    "append-on-jsonl-boundary.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:13:57.808Z"
+    },
+    "append-on-jsonl-boundary.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:13:57.808Z"
+    },
+    "append-on-jsonl-boundary.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:13:57.808Z"
     }
   }
 }
