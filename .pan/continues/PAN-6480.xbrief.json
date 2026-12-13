@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6480",
   "created": "2026-12-13T01:24:11.684Z",
-  "updated": "2026-12-13T01:53:48.908Z",
+  "updated": "2026-12-13T02:00:40.634Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,9 +86,22 @@
       "doneAt": "2026-12-13T01:53:41.527Z"
     },
     "batch-door-skip-ignored-reads": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6480",
-      "claimedAt": "2026-12-13T01:53:48.908Z"
+      "claimedAt": "2026-12-13T01:53:48.908Z",
+      "doneAt": "2026-12-13T02:00:40.634Z"
+    },
+    "batch-door-skip-ignored-reads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T02:00:40.634Z"
+    },
+    "batch-door-skip-ignored-reads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T02:00:40.634Z"
+    },
+    "batch-door-skip-ignored-reads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T02:00:40.634Z"
     }
   }
 }
