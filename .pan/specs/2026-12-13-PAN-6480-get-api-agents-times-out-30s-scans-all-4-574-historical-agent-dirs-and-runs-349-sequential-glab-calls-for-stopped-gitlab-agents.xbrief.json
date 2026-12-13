@@ -1,0 +1,1067 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-13T01:06:23Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6480: GET /api/agents times out (>30s): scans all 4,574 historical agent dirs and runs 349 sequential glab calls for stopped GitLab agents",
+    "updated": "2026-12-13T01:23:18.573Z"
+  },
+  "plan": {
+    "id": "pan-6480",
+    "title": "GET /api/agents times out (>30s): scans all 4,574 historical agent dirs and runs 349 sequential glab calls for stopped GitLab agents",
+    "status": "proposed",
+    "uid": "b3c85d2b-64e9-4d06-ae90-3815be7062d0",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-13T01:06:23Z",
+    "updated": "2026-12-13T01:23:18.573Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6480",
+        "label": "PAN-6480",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6480/.pan/drafts/pan-6480.md",
+        "label": "PRD draft (.pan/drafts/pan-6480.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard-server",
+      "agents-listing",
+      "derived-issue-state",
+      "gitlab"
+    ],
+    "narratives": {
+      "Problem": "GET /api/agents times out after 30 s on a machine with ~4,600 agent dirs. It reads remote-state.json (sync existsSync), runtime and health.json for every historical agent before dropping old rows, sends ~3,200 stopped issue ids to loadIssueStatesForIssues, and the batch door then runs per-issue sync FS reads (spec dir scan of 781 files, parked.md, journals), an O(N x P) pane filter, sequential isDeftPipeline calls, and for GitLab a one-at-a-time MR read per issue.",
+      "Proposal": "Drop historical agents in memory first (tracker-closed after 1 h, tracker-unknown after 7 d, using a one-pass tracker-open index and one shared stop-timestamp helper), send only long-stopped candidates to the batch door, read health.json only for returned rows, and stamp the cache on completion. In the batch door, resolve GitLab MRs from one listing per member repo (with a server-side SWR read), pre-index panes/parked/specs/workspaces once per batch, and skip work-start and Deft reads the derivation ignores.",
+      "NonGoals": "- Deleting or garbage-collecting directories under ~/.overdeck/agents/\n- Changing the JSON response shape of GET /api/agents or DerivedIssueState\n- Changing GET /api/agents/:id/* routes, buildAgentDirectory, or listAgentStatesAsync\n- Editing src/dashboard/server/services/issue-data-service.ts or replacing cachedTrackerIssue in the server batch adapter\n- Changing the single-issue loader loadIssueStateFacts / getDerivedIssueState\n- Switching strict readiness reads (merge scheduling, ready set) to the SWR GitLab listing\n- Editing changelog.mdx or docs/overdeck-remodel/services/agents.md\n- Raising any scripts/file-size-allowlist.txt row"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Tracker-open lookup is a new module (src/dashboard/server/services/tracker-open-index.ts) built once per request from getCachedTrackerIssues().",
+        "rationale": "getTrackerIssue is a linear scan per call; issue-data-service.ts is at its allowlisted cap (1,754) and agents may not raise it."
+      },
+      {
+        "summary": "One agentStopTimestampMs helper (pane.stateSince, runtime lastActivity, state.lastActivity, state.stoppedAt) used by the prefilter, batch-id selection and row age check.",
+        "rationale": "Divergent formulas would make the row call derivedFor for an id the batch never loaded and drop an agent whose PR is open; the stoppedAt fallback ages out 837 ancient rows shown forever today."
+      },
+      {
+        "summary": "7-day horizon for unknown-tracker stopped agents; open-tracker agents are never dropped; closed-tracker agents drop after 1 h.",
+        "rationale": "The tracker cache keeps closed issues for 14 days, so unknown issues older than 7 days are almost always long closed; deriveState returns closed for closed issues anyway."
+      },
+      {
+        "summary": "Docs land in docs/DASHBOARD-ARCHITECTURE.md (PAN-3925 paragraph and PAN-6440 GET /api/agents bullet), not docs/overdeck-remodel/services/agents.md.",
+        "rationale": "The remodel doc is a June design snapshot; DASHBOARD-ARCHITECTURE.md is the live reference that already documents both code paths."
+      },
+      {
+        "summary": "Before dropping an agent, the prefilter reads its remote-state.json once (async, concurrency 16) and keeps it when location is remote; the row builder reuses that read.",
+        "rationale": "Plan critique: a remote relaunch writes only remote-state.json, leaving an old local stop, so local timestamps alone can hide a running remote agent; today the route treats any location remote agent as remote regardless of age."
+      }
+    ],
+    "items": [
+      {
+        "id": "gitlab-mr-swr",
+        "title": "Add readRepoMergeRequestsStaleOk stale-while-revalidate GitLab listing read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:06:23Z",
+        "metadata": {
+          "issueLabel": "pan-6480",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/gitlab-mr-listing.ts",
+            "src/lib/overdeck/__tests__/gitlab-mr-listing.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/gitlab-mr-listing.test.ts src/lib/overdeck/__tests__/gitlab-mr-listing-direct.test.ts src/lib/overdeck/__tests__/gitlab-mr-listing-mergeability.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "gitlab-mr-listing.test.ts passes including the two new readRepoMergeRequestsStaleOk tests",
+            "gitlab-mr-listing-direct.test.ts and gitlab-mr-listing-mergeability.test.ts pass",
+            "lint:changed exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 1. In src/lib/overdeck/gitlab-mr-listing.ts import PR_LISTING_MAX_STALE_MS, add the lastRepoMergeRequests Map recorded in readRepoMergeRequests on success, and add exported readRepoMergeRequestsStaleOk(projectPath, maxStaleMs = PR_LISTING_MAX_STALE_MS, api) and _resetGitLabMrListingCacheForTests() exactly as the PRD snippet shows. Add the module-header sentence. Tests use vi.useFakeTimers() and an injected api function; never real sleeps."
+        },
+        "items": [
+          {
+            "id": "gitlab-mr-swr.ac1",
+            "title": "Given a listing settled 31 s ago, when readRepoMergeRequestsStaleOk is called and the API now returns different rows, then it returns the previous rows immediately and the API runs exactly once more in the background",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-mr-swr.ac2",
+            "title": "Given the last settled listing is older than PR_LISTING_MAX_STALE_MS (2 minutes), when readRepoMergeRequestsStaleOk is called, then it waits and returns the freshly fetched rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-mr-swr.ac3",
+            "title": "Given _resetGitLabMrListingCacheForTests() was called, when readRepoMergeRequestsStaleOk is called, then it waits for the API (no stale snapshot is served)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gitlab-mr-batch-loader",
+        "title": "Add loadGitLabPrsForIssues batch MR resolver (one listing read per member repo)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:06:23Z",
+        "metadata": {
+          "issueLabel": "pan-6480",
+          "inspectionDepth": "deep",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "batch-door-gitlab"
+          ],
+          "traces": [
+            "FR-4",
+            "NFR-3"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/gitlab-mr-listing.ts",
+            "src/lib/overdeck/__tests__/gitlab-mr-listing.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/gitlab-mr-listing.test.ts src/lib/overdeck/__tests__/gitlab-mr-listing-direct.test.ts src/lib/overdeck/__tests__/gitlab-mr-listing-mergeability.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three new loadGitLabPrsForIssues tests pass",
+            "all existing gitlab-mr-listing*.test.ts cases pass unchanged"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2. Import withConcurrencyLimit, add OPEN_MR_FACTS_CONCURRENCY = 6 and the exported loadGitLabPrsForIssues(projectPath, issueIds, { readMergeRequests?, readFacts?, resolveRepos? }) from the PRD snippet. It must apply readMrWithGlab's rules exactly: listing rows in order, first open MR per source wins (break), merged fallback only when no member listing returned null, combineOpenMrs only for issues with an open MR. Branch literal is feature/<lowercase id>, matching featureBranchFor in derived-issue-state.ts. The default listing read is the strict readRepoMergeRequests."
+        },
+        "items": [
+          {
+            "id": "gitlab-mr-batch-loader.ac1",
+            "title": "Given 350 MIN-* issue ids on a polyrepo with 2 member repos, when loadGitLabPrsForIssues runs, then readMergeRequests is called exactly 2 times and readFacts is called only for the open MRs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-mr-batch-loader.ac2",
+            "title": "Given one member listing returns null and the other holds a merged MR for the issue, when loadGitLabPrsForIssues runs, then the result has no entry for that issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-mr-batch-loader.ac3",
+            "title": "Given one member holds an open MR and another a merged MR for the same issue, when loadGitLabPrsForIssues runs, then the result for that issue is the open MR (merged: false)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "batch-door-gitlab",
+        "title": "Use loadGitLabPrsForIssues in loadIssueStatesForProject and pass the SWR read from the server adapter",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:06:23Z",
+        "metadata": {
+          "issueLabel": "pan-6480",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/dashboard/server/services/derived-issue-state.ts",
+            "src/dashboard/server/services/__tests__/derived-issue-state-batch-door.test.ts",
+            "src/lib/overdeck/__tests__/gitlab-mr-listing.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/gitlab-mr-listing.test.ts src/dashboard/server/services/__tests__/derived-issue-state-batch-door.test.ts tests/unit/lib/overdeck/derived-issue-state-batch.test.ts src/dashboard/server/services/__tests__/derived-issue-state-server-facts.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all four named test files pass",
+            "typecheck completes without errors (new exported deps field readMergeRequests)"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 3. In src/lib/overdeck/derived-issue-state.ts: add readMergeRequests to the loadIssueStatesForProject deps type, compute normalizedIds once, fill prByIssue from loadGitLabPrsForIssues when the project forge is gitlab and deps.readPr is not injected, keep the deps.readPr per-issue path and the GitHub path unchanged, iterate normalizedIds, and re-export loadGitLabPrsForIssues and readRepoMergeRequestsStaleOk. In src/dashboard/server/services/derived-issue-state.ts pass readMergeRequests: deps.readMergeRequests ?? readRepoMergeRequestsStaleOk. Remove only imports this change orphans."
+        },
+        "items": [
+          {
+            "id": "batch-door-gitlab.ac1",
+            "title": "Given a single-repo GitLab project, a 50-issue batch and deps.readMergeRequests as a vi.fn spy, when loadIssueStatesForProject runs, then the spy is called exactly once with the repo path (it is never called before this change)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batch-door-gitlab.ac2",
+            "title": "Given no readMergeRequests in the caller deps, when the server adapter loadIssueStatesForProject runs, then the library receives readMergeRequests equal to readRepoMergeRequestsStaleOk; given a caller function, then the library receives that function",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batch-door-gitlab.ac3",
+            "title": "Given the existing polyrepo loadIssueStatesForProject cases in gitlab-mr-listing.test.ts, when the suite runs, then they pass with no edits to their assertions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "batch-door-preindex",
+        "title": "Pre-index panes, parked.md, .pan/specs and workspaces once per batch in loadIssueStatesForProject",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:06:23Z",
+        "metadata": {
+          "issueLabel": "pan-6480",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-8",
+            "NFR-2"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/derived-issue-state.ts",
+            "tests/unit/lib/overdeck/derived-issue-state-batch.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/derived-issue-state-batch.test.ts src/lib/overdeck/__tests__/gitlab-mr-listing.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "derived-issue-state-batch.test.ts passes including the new pre-indexing describe block",
+            "gitlab-mr-listing.test.ts still passes"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 4. Add node:fs/promises readdir/readFile and parseXBriefFilename imports, add issueMatchesParkedText, listPromotedSpecIssues and specExistsInWorkspace helpers, replace the panes read with one Promise.all of panes, parked.md text, promoted spec id Set and workspaces dir Set, index panes into a Map by pane.issue, and use them in the loop. Workspace spec, operatorDecisionOpenFor and verificationDeferralNeedsYouFor run only when feature-<issue> is in the workspaces Set. Leave exported specExistsFor and parkedListedIn unchanged. Update the loadIssueStatesForProject JSDoc."
+        },
+        "items": [
+          {
+            "id": "batch-door-preindex.ac1",
+            "title": "Given .pan/specs holds 2026-12-12-PAN-7-slug.xbrief.json and pan-8.xbrief.json and workspaces/feature-pan-9 holds a spec, when the batch derives PAN-7..PAN-10, then the spec fact is true for PAN-7, PAN-8, PAN-9 and false for PAN-10, equal to specExistsFor for each id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batch-door-preindex.ac2",
+            "title": "Given .pan/parked.md names PAN-11, when the batch derives PAN-11 and PAN-12, then only PAN-11 carries the parked fact, equal to parkedListedIn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batch-door-preindex.ac3",
+            "title": "Given 100 panes across 50 issues and 500 ids, when the batch runs, then each derived state is computed from exactly its own issue's panes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batch-door-preindex.ac4",
+            "title": "Given the diff for this item, when a reviewer reads loadIssueStatesForProject, then it contains no panes.filter( and no call to parkedListedIn( or specExistsFor( (diff check, not a source-reading test)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "batch-door-skip-ignored-reads",
+        "title": "Skip readWorkStart and isDeftPipeline where deriveIssueState ignores them",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:06:23Z",
+        "metadata": {
+          "issueLabel": "pan-6480",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-9",
+            "NFR-1"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/derived-issue-state.ts",
+            "tests/unit/lib/overdeck/derived-issue-state-batch.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/derived-issue-state-batch.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "derived-issue-state-batch.test.ts passes including the 500-id skip test and the scale equivalence test"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 5. In the batch loop only: call readWorkStart only when issue?.open !== false, no PR, and no live pane (isLive); call isDeftPipeline only when pr exists and !pr.merged. Do not change loadIssueStateFacts (single-issue loader)."
+        },
+        "items": [
+          {
+            "id": "batch-door-skip-ignored-reads.ac1",
+            "title": "Given 500 ids (200 closed, 100 open PR, 50 merged PR, 50 live pane, 100 open with nothing), when the batch runs, then isDeftPipeline is called exactly 100 times, only for the open-PR ids",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batch-door-skip-ignored-reads.ac2",
+            "title": "Given the same 500 ids, when the batch runs, then readWorkStart is called exactly 100 times, only for the open, PR-less, pane-less ids",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batch-door-skip-ignored-reads.ac3",
+            "title": "Given 500 open PR-less ids with 5 workspace dirs present, when the batch runs, then it returns 500 states equal to those from single-id batches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tracker-open-index",
+        "title": "Add buildTrackerOpenIndex: one-pass tracker open/closed Map from cached tracker rows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:06:23Z",
+        "metadata": {
+          "issueLabel": "pan-6480",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-10"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/tracker-open-index.ts",
+            "src/dashboard/server/services/__tests__/tracker-open-index.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/tracker-open-index.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tracker-open-index.test.ts passes"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 6. Create src/dashboard/server/services/tracker-open-index.ts exporting TrackerIssueRows and buildTrackerOpenIndex(source) exactly as the PRD snippet: one pass over getCachedTrackerIssues(), identifier upper-cased, first row wins, open = getCanonicalStatus(state ?? canonicalStatus ?? status, stateType) not done/canceled. Do NOT edit issue-data-service.ts (allowlist cap)."
+        },
+        "items": [
+          {
+            "id": "tracker-open-index.ac1",
+            "title": "Given cached rows with open, done and canceled statuses, when buildTrackerOpenIndex runs, then it returns true, false and false for their upper-cased identifiers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-open-index.ac2",
+            "title": "Given two rows with the same identifier in different case, when buildTrackerOpenIndex runs, then the first row's value is kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-open-index.ac3",
+            "title": "Given a row with no identifier, when buildTrackerOpenIndex runs, then the Map has no entry for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents-stop-timestamp",
+        "title": "Add agentStopTimestampMs and use it for the row age check and the batch-id selection in GET /api/agents",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:06:23Z",
+        "metadata": {
+          "issueLabel": "pan-6480",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "agents-listing-prefilter",
+            "agents-row-lazy-health",
+            "agents-listing-scale-test"
+          ],
+          "traces": [
+            "FR-11",
+            "FR-2"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/agents/listing.ts",
+            "src/dashboard/server/routes/__tests__/agents-listing-prefilter.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/agents-listing-prefilter.test.ts src/dashboard/server/routes/__tests__/agents-listing-derived-batch.test.ts src/dashboard/server/routes/__tests__/agents-listing-live-figures.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "agents-listing-prefilter.test.ts (new) passes",
+            "agents-listing-derived-batch.test.ts and agents-listing-live-figures.test.ts pass unchanged"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 7. In listing.ts export STOPPED_AGENT_RECENT_WINDOW_MS and agentStopTimestampMs(paneStateSince, runtimeLastActivity, state) = first of pane.stateSince, runtime lastActivity, state.lastActivity, state.stoppedAt. Add the runtimeLastActivityFor closure (in-process runtime mirror only). Use the helper in the row stopped branch (call derivedFor only when older than 60 min) and in the derivedFor batch-id selection, so all sites age agents identically. Decision D1: stoppedAt fallback is deliberate."
+        },
+        "items": [
+          {
+            "id": "agents-stop-timestamp.ac1",
+            "title": "Given a stopped agent with only stoppedAt set two hours ago and no PR in play, when GET /api/agents builds, then its row is not returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-stop-timestamp.ac2",
+            "title": "Given a stopped agent whose lastActivity is five minutes old, when GET /api/agents builds, then its row is returned and its issue id is absent from the loadIssueStatesForIssues id list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-stop-timestamp.ac3",
+            "title": "Given a stopped agent with neither lastActivity nor stoppedAt, when GET /api/agents builds, then its row is returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-stop-timestamp.ac4",
+            "title": "Given pane.stateSince, runtime lastActivity, lastActivity and stoppedAt values, when agentStopTimestampMs is called, then it returns the first present one in that order and null for unparseable input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents-listing-prefilter",
+        "title": "Drop historical stopped agents in GET /api/agents before any per-agent read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:06:23Z",
+        "metadata": {
+          "issueLabel": "pan-6480",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "agents-row-lazy-health",
+            "agents-listing-scale-test"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/agents/listing.ts",
+            "src/dashboard/server/routes/__tests__/agents-listing-prefilter.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/agents-listing-prefilter.test.ts src/dashboard/server/routes/__tests__/agents-listing-derived-batch.test.ts src/dashboard/server/routes/__tests__/agents-listing-coalesce.test.ts src/dashboard/server/routes/__tests__/agents-listing-async-states.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "agents-listing-prefilter.test.ts passes including the tracker cases",
+            "the three existing listing suites pass unchanged"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 8. Export STOPPED_AGENT_DERIVED_MAX_AGE_MS (7 days) and isHistoricalStoppedAgent(stoppedMs, trackerOpen, now); add trackerOpenLookup() built once per request from buildTrackerOpenIndex(getSharedIssueService()) only when isSharedIssueServiceStarted(), else always null. Build candidateStates right after the state read with withConcurrencyLimit(..., REMOTE_STATE_CHECK_CONCURRENCY = 16): live agents and non-historical agents are kept without I/O; an agent the age/tracker rules would drop is kept only when readRemoteAgentState(id).location === 'remote' (a remote relaunch writes only remote-state.json; plan critique). Store each prefilter read in remoteStateById and reuse it in the row builder (remoteStateById.get(name) ?? await readRemoteAgentState(name)). Use candidateStates for the batch-id selection and the row withConcurrencyLimit. Add the JSDoc sentence on computeAgentsList. Code is in PRD work item 8."
+        },
+        "items": [
+          {
+            "id": "agents-listing-prefilter.ac1",
+            "title": "Given an agent stopped 2 hours ago whose issue the tracker cache reports closed and whose remote state is {}, when GET /api/agents builds, then readRemoteAgentState is called once for it, getAgentRuntimeState is never called with its id, and its issue id is not passed to loadIssueStatesForIssues",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-listing-prefilter.ac2",
+            "title": "Given an agent whose state.json stopped 30 days ago, whose issue the tracker reports closed, and whose remote-state.json says location remote and status running, when GET /api/agents builds, then its row is returned with remote: true and readRemoteAgentState is called exactly once for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-listing-prefilter.ac3",
+            "title": "Given an agent stopped 30 days ago whose issue the tracker cache reports open and loadIssueStatesForIssues reports an in-review PR, when GET /api/agents builds, then its row is returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-listing-prefilter.ac4",
+            "title": "Given an agent stopped 8 days ago with an unknown tracker issue and no remote state, when GET /api/agents builds, then it is dropped; given one stopped 2 days ago, or any 2-hour-old agent while the issue service is not started, then its issue id reaches loadIssueStatesForIssues",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents-row-lazy-health",
+        "title": "Read health.json only for rows GET /api/agents returns",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:06:23Z",
+        "metadata": {
+          "issueLabel": "pan-6480",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-2"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/agents/listing.ts",
+            "src/dashboard/server/routes/__tests__/agents-listing-prefilter.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/agents-listing-prefilter.test.ts src/dashboard/server/routes/__tests__/agents-listing-health-status.test.ts src/dashboard/server/routes/__tests__/agents-listing-live-pane.test.ts src/dashboard/server/routes/__tests__/agents-listing-live-figures.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all four named listing suites pass"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 9. Extract readAgentHealth(name) and call it on the stopped branch after the visibility check and at the top of the live/remote branch. killCount output is unchanged."
+        },
+        "items": [
+          {
+            "id": "agents-row-lazy-health.ac1",
+            "title": "Given a stopped agent 2 hours old with no PR in play, when GET /api/agents builds, then no health.json path for that agent is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-row-lazy-health.ac2",
+            "title": "Given one returned stopped row and one live row with health.json fixtures, when GET /api/agents builds, then each health.json is read once and each row reports the fixture killCount",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents-cache-completion-stamp",
+        "title": "Stamp the GET /api/agents cache timestamp when the build completes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:06:23Z",
+        "metadata": {
+          "issueLabel": "pan-6480",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "trivial",
+          "kind": "backend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-2"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/agents/listing.ts",
+            "src/dashboard/server/routes/__tests__/agents-listing-coalesce.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/agents-listing-coalesce.test.ts src/dashboard/server/routes/__tests__/agents-listing-prefilter.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "agents-listing-coalesce.test.ts passes including the new completion-stamp test"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 10. Change agentsCache.timestamp = now to agentsCache.timestamp = Date.now() in getAgentsRoute with the PAN-6480 comment. Test with vi.useFakeTimers(); no real sleeps."
+        },
+        "items": [
+          {
+            "id": "agents-cache-completion-stamp.ac1",
+            "title": "Given a build whose state read resolves after 4 s of fake time, when a second request arrives 1 s after the build completes, then it is served from cache and listAgentStatesAsync is not called again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-cache-completion-stamp.ac2",
+            "title": "Given a build completes, when agentsCache.timestamp is read, then it equals the fake clock at completion, not at request start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote-state-async",
+        "title": "Remove the synchronous existsSync from readRemoteAgentState",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:06:23Z",
+        "metadata": {
+          "issueLabel": "pan-6480",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "trivial",
+          "kind": "backend",
+          "requiresInspection": false,
+          "traces": [
+            "NFR-2"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/agents/shared.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/agents-listing-live-pane.test.ts src/dashboard/server/routes/__tests__/agents-listing-coalesce.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both listing suites pass",
+            "grep -n \"existsSync(remoteStateFile)\" src/dashboard/server/routes/agents/shared.ts prints nothing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 11. Delete the existsSync(remoteStateFile) guard in readRemoteAgentState; the existing try/catch around readFile returns {} for a missing file. Keep the existsSync import (other uses remain)."
+        },
+        "items": [
+          {
+            "id": "remote-state-async.ac1",
+            "title": "Given the change, when grep -n \"existsSync(remoteStateFile)\" runs on shared.ts, then it prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remote-state-async.ac2",
+            "title": "Given the diff for this item, when a reviewer reads readRemoteAgentState, then the try/catch around readFile is unchanged and still returns {} on a missing file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents-listing-scale-test",
+        "title": "Scale test: 4,500 historical agents cost zero per-agent reads in GET /api/agents",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:06:23Z",
+        "metadata": {
+          "issueLabel": "pan-6480",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "test",
+          "requiresInspection": false,
+          "traces": [
+            "NFR-1"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/__tests__/agents-listing-scale.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/agents-listing-scale.test.ts"
+          ],
+          "expected_outputs": [
+            "agents-listing-scale.test.ts passes"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 12. Mocked read-count proof; real-file timing is item agents-listing-real-fs-timing. New test file with 4,500 agents last active 30 days ago (tracker unknown), 5 live, 3 stopped 10 minutes ago, 2 stopped 2 days ago. Mocks copied from agents-listing-derived-batch.test.ts with getAgentRuntimeState and readRemoteAgentState as spies. Wall time = smallest of three builds (reset agentsCache between runs), per ws-rpc-snapshot-event-loop.test.ts:218."
+        },
+        "items": [
+          {
+            "id": "agents-listing-scale-test.ac1",
+            "title": "Given the 4,510-agent fixture, when GET /api/agents builds, then readRemoteAgentState is called exactly once per agent (4,510 calls, no id twice) and getAgentRuntimeState exactly 10 times, never with a historical id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-listing-scale-test.ac2",
+            "title": "Given the same fixture, when GET /api/agents builds, then loadIssueStatesForIssues is called once with exactly the 2 two-day-old issue ids",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-listing-scale-test.ac3",
+            "title": "Given the same fixture, when the build runs three times, then the smallest wall time is under 500 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the /api/agents prefilter and GitLab batch reads in DASHBOARD-ARCHITECTURE.md and add the changelog entry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:06:23Z",
+        "metadata": {
+          "issueLabel": "pan-6480",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "traces": [
+            "FR-6"
+          ],
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6480.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 13. Append the PRD's sentences to the PAN-3925 \"Derived issue state on board routes\" paragraph (~line 1208) and to the PAN-6440 GET /api/agents bullet (~line 4263) of docs/DASHBOARD-ARCHITECTURE.md, and create changelog.d/pan-6480.md with the PRD's #### Fixed entry (&lt; before digits). Do not edit changelog.mdx or docs/overdeck-remodel/services/agents.md."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "Given the change, when npm run lint:docs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when its PAN-3925 paragraph is read, then it names loadGitLabPrsForIssues and readRepoMergeRequestsStaleOk and says a batch reads parked.md, .pan/specs and workspaces once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when its GET /api/agents bullet is read, then it states the 1-hour closed-tracker and 7-day unknown-tracker drop rules, says an agent whose remote-state.json says remote is never dropped, and names agentStopTimestampMs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac4",
+            "title": "Given changelog.d/pan-6480.md, when it is read, then it has one #### Fixed heading and one bullet ending with the #6480 issue link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents-listing-real-fs-timing",
+        "title": "Slow test: time GET /api/agents over 4,500 real temp agent dirs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:06:23Z",
+        "metadata": {
+          "issueLabel": "pan-6480",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "test",
+          "requiresInspection": false,
+          "traces": [
+            "NFR-1"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/__tests__/agents-listing-real-fs.slow.test.ts"
+          ],
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/dashboard/server/routes/__tests__/agents-listing-real-fs.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "agents-listing-real-fs.slow.test.ts passes and logs the cold build time"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 15 (answers the plan critique on the mocked scale test). New .slow.test.ts (excluded from the default run by vitest.config.ts unless VITEST_INCLUDE_SLOW=1). Create a mkdtempSync root, set OVERDECK_HOME=<root>/.overdeck, mock node:os homedir to <root>, write 4,500 historical state.json dirs, 10 candidates, and agent-remote-1 (30-day-old state.json plus remote-state.json location remote/running). Keep the real listAgentStatesAsync and readRemoteAgentState; mock panes, loadIssueStatesForIssues, enrichment, workspace location, git status and the ledger. One cold build (logged only), then three warm builds with agentsCache reset. afterAll rmSync on the test-created root variable."
+        },
+        "items": [
+          {
+            "id": "agents-listing-real-fs-timing.ac1",
+            "title": "Given 4,500 real historical agent dirs, 10 candidates and one stale-local remote agent, when three warm builds run, then the smallest build time is under 500 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-listing-real-fs-timing.ac2",
+            "title": "Given the same fixture, when GET /api/agents builds, then it returns exactly the 5 live rows, the 3 recent rows and agent-remote-1 (9 rows)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-listing-real-fs-timing.ac3",
+            "title": "Given the cold build, when it finishes, then the test logs its time with console.info and asserts nothing on it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hook-bundle",
+        "title": "Rebuild and commit sync-sources/hooks bundles after the src/lib changes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-13T01:06:23Z",
+        "metadata": {
+          "issueLabel": "pan-6480",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "medium",
+          "readiness": "sequential",
+          "difficulty": "trivial",
+          "kind": "infra",
+          "requiresInspection": false,
+          "traces": [
+            "FR-7"
+          ],
+          "files_scope": [
+            "sync-sources/hooks/record-cost-event.js"
+          ],
+          "verify_commands": [
+            "npm run build:scripts",
+            "node scripts/check-hook-bundles.mjs"
+          ],
+          "expected_outputs": [
+            "check-hook-bundles.mjs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 14. Run npm run build:scripts after every src/lib item has landed and commit any changed files under sync-sources/hooks/. Re-run after any rebase or pan sync-main; never hand-resolve a bundle conflict. Sequential: it must run last among the src/lib items."
+        },
+        "items": [
+          {
+            "id": "hook-bundle.ac1",
+            "title": "Given all src/lib items are committed, when node scripts/check-hook-bundles.mjs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-bundle.ac2",
+            "title": "Given npm run build:scripts produced changes under sync-sources/hooks/, when the item is committed, then those files are in the commit carrying Item: hook-bundle",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "gitlab-mr-swr",
+        "to": "gitlab-mr-batch-loader",
+        "type": "blocks"
+      },
+      {
+        "from": "gitlab-mr-swr",
+        "to": "batch-door-gitlab",
+        "type": "blocks"
+      },
+      {
+        "from": "gitlab-mr-batch-loader",
+        "to": "batch-door-gitlab",
+        "type": "blocks"
+      },
+      {
+        "from": "batch-door-gitlab",
+        "to": "batch-door-preindex",
+        "type": "blocks"
+      },
+      {
+        "from": "batch-door-preindex",
+        "to": "batch-door-skip-ignored-reads",
+        "type": "blocks"
+      },
+      {
+        "from": "tracker-open-index",
+        "to": "agents-listing-prefilter",
+        "type": "blocks"
+      },
+      {
+        "from": "agents-stop-timestamp",
+        "to": "agents-listing-prefilter",
+        "type": "blocks"
+      },
+      {
+        "from": "agents-listing-prefilter",
+        "to": "agents-row-lazy-health",
+        "type": "blocks"
+      },
+      {
+        "from": "agents-row-lazy-health",
+        "to": "agents-cache-completion-stamp",
+        "type": "blocks"
+      },
+      {
+        "from": "agents-row-lazy-health",
+        "to": "agents-listing-scale-test",
+        "type": "blocks"
+      },
+      {
+        "from": "agents-row-lazy-health",
+        "to": "agents-listing-real-fs-timing",
+        "type": "blocks"
+      },
+      {
+        "from": "remote-state-async",
+        "to": "agents-listing-real-fs-timing",
+        "type": "blocks"
+      },
+      {
+        "from": "gitlab-mr-swr",
+        "to": "hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "gitlab-mr-batch-loader",
+        "to": "hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "batch-door-gitlab",
+        "to": "hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "batch-door-preindex",
+        "to": "hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "batch-door-skip-ignored-reads",
+        "to": "hook-bundle",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-13-PAN-6480-get-api-agents-times-out-30s-scans-all-4-574-historical-agent-dirs-and-runs-349-sequential-glab-calls-for-stopped-gitlab-agents.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
