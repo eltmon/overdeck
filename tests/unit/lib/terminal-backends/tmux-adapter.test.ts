@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Effect } from 'effect';
 
+import { inventoryCacheGeneration } from '../../../../src/lib/terminal-backends/inventory-cache.js';
 import { isUnsupported } from '../../../../src/lib/terminal-backends/types.js';
 
 /**
@@ -131,6 +132,23 @@ describe('tmux adapter — workspace and start', () => {
 
     expect(created[0]!.command).toBe("bash '/home/x/My Overdeck/agents/planning-pan-3960/it'\\''s-launcher.sh'");
   });
+
+  it('invalidates the live-agent inventory cache on startAgent (PAN-6482)', async () => {
+    const backend = new TmuxBackend();
+    const workspace = await Effect.runPromise(backend.workspaceFor('PAN-6482', '/w'));
+    if (isUnsupported(workspace)) throw new Error('workspaceFor must be supported on tmux');
+    const before = inventoryCacheGeneration();
+
+    await Effect.runPromise(backend.startAgent(workspace, {
+      kind: 'claude-code',
+      argv: ['bash', '/home/x/.overdeck/agents/agent-pan-6482/launcher.sh'],
+      env: {},
+      tokens: { issue: 'PAN-6482', role: 'work', harness: 'claude-code', model: 'claude-opus-5' },
+      name: 'agent-pan-6482',
+    }));
+
+    expect(inventoryCacheGeneration()).toBeGreaterThan(before);
+  });
 });
 
 describe('tmux adapter — states', () => {
@@ -250,6 +268,18 @@ describe('tmux adapter — close', () => {
       agentName: 'agent-pan-3917',
     }));
     expect(killed).toEqual(['agent-pan-3917']);
+  });
+
+  it('invalidates the live-agent inventory cache on close (PAN-6482)', async () => {
+    const before = inventoryCacheGeneration();
+    await Effect.runPromise(new TmuxBackend().close({
+      backend: 'tmux',
+      workspaceId: 'agent-pan-6482',
+      paneId: 'agent-pan-6482',
+      terminalId: 'agent-pan-6482',
+      agentName: 'agent-pan-6482',
+    }));
+    expect(inventoryCacheGeneration()).toBeGreaterThan(before);
   });
 });
 
