@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6480",
   "created": "2026-12-13T01:24:11.684Z",
-  "updated": "2026-12-13T01:53:41.527Z",
+  "updated": "2026-12-13T01:53:48.908Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,6 +84,11 @@
     "batch-door-preindex.ac4": {
       "status": "completed",
       "doneAt": "2026-12-13T01:53:41.527Z"
+    },
+    "batch-door-skip-ignored-reads": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6480",
+      "claimedAt": "2026-12-13T01:53:48.908Z"
     }
   }
 }
