@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6461",
   "created": "2026-12-13T03:54:25.976Z",
-  "updated": "2026-12-13T03:59:51.475Z",
+  "updated": "2026-12-13T03:59:52.685Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "reindex-drains-index-lane.ac3": {
       "status": "completed",
       "doneAt": "2026-12-13T03:59:51.475Z"
+    },
+    "provider-generation": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T03:59:52.684Z"
     }
   }
 }
