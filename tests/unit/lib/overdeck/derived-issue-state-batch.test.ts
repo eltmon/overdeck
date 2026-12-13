@@ -843,3 +843,75 @@ describe('batch door pre-indexing (PAN-6480)', () => {
     for (const issueId of ids.slice(50)) expect(states.get(issueId)?.state).not.toBe('working');
   });
 });
+
+describe('batch door skips reads the derivation ignores (PAN-6480)', () => {
+  let projectPath: string;
+
+  beforeEach(() => {
+    projectPath = mkdtempSync(join(tmpdir(), 'derived-issue-state-batch-skip-'));
+    git.calls.length = 0;
+    git.handler = gitListings({});
+  });
+
+  afterEach(() => {
+    rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  it('calls isDeftPipeline only for open-PR ids and readWorkStart only for open, PR-less, pane-less ids', async () => {
+    const closedIds = Array.from({ length: 200 }, (_, index) => `CLS-${index + 1}`);
+    const openPrIds = Array.from({ length: 100 }, (_, index) => `OPN-${index + 1}`);
+    const mergedPrIds = Array.from({ length: 50 }, (_, index) => `MRG-${index + 1}`);
+    const liveIds = Array.from({ length: 50 }, (_, index) => `LIV-${index + 1}`);
+    const plainIds = Array.from({ length: 100 }, (_, index) => `PLN-${index + 1}`);
+    const ids = [...closedIds, ...openPrIds, ...mergedPrIds, ...liveIds, ...plainIds];
+
+    const issues: Record<string, { open: boolean; labels: string[] }> = {
+      ...Object.fromEntries(closedIds.map((id) => [id, { open: false, labels: [] }])),
+      ...openIssues([...openPrIds, ...mergedPrIds, ...liveIds, ...plainIds]),
+    };
+    const rows: GhPrRow[] = [
+      ...openPrIds.map((id, index): GhPrRow => ({
+        number: 10_000 + index, url: `https://github.com/o/r/pull/${10_000 + index}`, state: 'OPEN',
+        headRefName: `feature/${id.toLowerCase()}`, headRefOid: sha('c'), mergeable: 'MERGEABLE', reviewDecision: '',
+        statusCheckRollup: [{ status: 'IN_PROGRESS' }],
+      })),
+      ...mergedPrIds.map((id, index): GhPrRow => ({
+        number: 20_000 + index, url: `https://github.com/o/r/pull/${20_000 + index}`, state: 'MERGED',
+        mergedAt: '2026-11-13T00:00:00Z', headRefName: `feature/${id.toLowerCase()}`, headRefOid: sha('b'),
+      })),
+    ];
+    const panes = liveIds.map((id, index) => ({
+      id: `${id}:p0`, issue: id, role: 'work' as const, harness: 'claude-code',
+      model: 'opus', state: 'working' as const, stateSince: index, terminalId: `${id}:p0`,
+    }));
+    const isDeftPipeline = vi.fn(async () => false);
+    const readWorkStart = vi.fn(() => null);
+
+    await loadIssueStatesForProject(projectPath, ids, {
+      panes, issues, listPullRequests: async () => rows, readBranch: async () => null, isDeftPipeline, readWorkStart,
+    });
+
+    expect(isDeftPipeline).toHaveBeenCalledTimes(100);
+    expect(isDeftPipeline.mock.calls.map(([id]) => id).sort()).toEqual([...openPrIds].sort());
+    expect(readWorkStart).toHaveBeenCalledTimes(100);
+    expect(readWorkStart.mock.calls.map(([id]) => id).sort()).toEqual([...plainIds].sort());
+  });
+
+  it('matches single-id batch results for 500 open PR-less ids with 5 workspace dirs present', async () => {
+    const ids = Array.from({ length: 500 }, (_, index) => `PLN-${index + 1}`);
+    for (let i = 0; i < 5; i += 1) mkdirSync(join(projectPath, 'workspaces', `feature-pln-${i + 1}`), { recursive: true });
+
+    const readWorkStart = vi.fn(() => null);
+    const readBranch = vi.fn(async () => null);
+    const isDeftPipeline = vi.fn(async () => false);
+    const deps = { issues: openIssues(ids), listPullRequests: async () => [], readBranch, isDeftPipeline, readWorkStart };
+
+    const batch = await loadIssueStatesForProject(projectPath, ids, { panes: [], ...deps });
+    expect(batch.size).toBe(500);
+
+    for (const issueId of ids) {
+      const single = await loadIssueStatesForProject(projectPath, [issueId], { panes: [], ...deps });
+      expect(batch.get(issueId)).toEqual(single.get(issueId));
+    }
+  });
+});

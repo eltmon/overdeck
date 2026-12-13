@@ -860,12 +860,17 @@ export async function loadIssueStatesForProject(
       : await (deps.readBranch ?? readBranchBatched)(projectPath, featureBranchFor(issueId));
 
     const issue = deps.issues?.[issueId] ?? null;
-    const workStartFacts = !pr ? readWorkStart(issueId, projectPath) : null;
+    const issuePanes = panesByIssue.get(issueId) ?? [];
+    // PAN-6480: deriveIssueState discards workStart for a closed issue, an issue with a PR, and a live-pane issue.
+    const workStartFacts = issue?.open !== false && !pr && !issuePanes.some(isLive)
+      ? readWorkStart(issueId, projectPath)
+      : null;
     const workStart = workStartFacts ? deriveWorkStart(workStartFacts, now) : undefined;
     const prOutsidePipeline = qualifiesForOutsidePrCheck(issueId, pr)
       ? await readOutsidePr({ issueId, projectPath, prNumber: pr.number, listWorktrees })
       : undefined;
-    const issuePanes = panesByIssue.get(issueId) ?? [];
+    // PAN-6480: deriveState reads deftPipeline only for an open (unmerged) PR.
+    const deftPipeline = pr && !pr.merged ? await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId) : false;
     const workspaceDirName = `feature-${issueId.toLowerCase()}`;
     const hasWorkspaceDir = workspaceDirs.has(workspaceDirName);
     const specExists = promotedSpecIssues.has(issueId)
@@ -888,7 +893,7 @@ export async function loadIssueStatesForProject(
       ...(hasWorkspaceDir && verificationDeferralNeedsYouFor(issueId, projectPath) ? { verificationDeferralNeedsYou: true } : {}),
       ...(workStart ? { workStart } : {}),
       ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
-      ...((await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId)) ? { deftPipeline: true } : {}),
+      ...(deftPipeline ? { deftPipeline: true } : {}),
     };
     out.set(issueId, deriveIssueState(facts));
   }
