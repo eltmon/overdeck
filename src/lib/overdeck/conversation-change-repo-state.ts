@@ -55,22 +55,32 @@ async function git(repoRoot: string, args: string[]): Promise<string | null> {
   }
 }
 
+/** RepoState plus the commits ahead of the upstream; null when the branch has no upstream. */
+export interface PorcelainV2BranchStatus extends RepoState {
+  ahead: number | null;
+}
+
 /** `git status --porcelain=v2 --branch -z` output as a RepoState; header records are removed from `status`. */
-export function parsePorcelainV2BranchStatus(raw: string): RepoState {
+export function parsePorcelainV2BranchStatus(raw: string): PorcelainV2BranchStatus {
   let oid = '';
   let headName = '';
+  let ahead: number | null = null;
   const fields = raw.split('\0');
   let start = 0;
   while (start < fields.length && fields[start]!.startsWith('# ')) {
     const field = fields[start]!;
     if (field.startsWith('# branch.oid ')) oid = field.slice('# branch.oid '.length).trim();
     else if (field.startsWith('# branch.head ')) headName = field.slice('# branch.head '.length).trim();
+    else if (field.startsWith('# branch.ab ')) {
+      const match = /^# branch\.ab \+(\d+) -\d+$/.exec(field.trim());
+      if (match) ahead = Number(match[1]);
+    }
     start++;
   }
   const head = oid === '(initial)' ? '' : oid;
   // An unborn branch has no branch: the old `rev-parse --abbrev-ref HEAD` failed there.
   const branch = head === '' || headName === '' || headName === '(detached)' ? null : headName;
-  return { head, branch, status: fields.slice(start).join('\0') };
+  return { head, branch, status: fields.slice(start).join('\0'), ahead };
 }
 
 async function readState(repoRoot: string): Promise<RepoState> {
