@@ -22,6 +22,8 @@ import { normalizeAwaitingInputPrompt } from '../../../../lib/agent-input-detect
 import { getWorkAgentLifecycleState } from '../../../../lib/work-agent-lifecycle.js';
 import { resolveAgentGitInfo } from '../../services/git-info.js';
 import { loadIssueStatesForIssues } from '../../services/derived-issue-state.js';
+import { getSharedIssueService, isSharedIssueServiceStarted } from '../../services/issue-service-singleton.js';
+import { buildTrackerOpenIndex } from '../../services/tracker-open-index.js';
 import { withConcurrencyLimit } from '../../../../lib/concurrency.js';
 import {
   AGENTS_CACHE_TTL_MS,
@@ -64,9 +66,37 @@ function issueIdOf(state: AgentState): string {
 // ─── Route: GET /api/agents ───────────────────────────────────────────────────
 
 const AGENT_LISTING_CONCURRENCY = 8;
+const REMOTE_STATE_CHECK_CONCURRENCY = 16;
 
 /** A stopped agent stays visible this long without asking the forge. */
 export const STOPPED_AGENT_RECENT_WINDOW_MS = 60 * 60 * 1000;
+
+/** Unknown-tracker stopped agents older than this are historical. */
+export const STOPPED_AGENT_DERIVED_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** PAN-6480: the tracker-open index for this request, or an always-unknown lookup. */
+function trackerOpenLookup(): (issueId: string) => boolean | null {
+  if (!isSharedIssueServiceStarted()) return () => null;
+  try {
+    const index = buildTrackerOpenIndex(getSharedIssueService());
+    return (issueId) => index.get(issueId.toUpperCase()) ?? null;
+  } catch {
+    return () => null;
+  }
+}
+
+/**
+ * PAN-6480: true when a non-live agent is historical and must be dropped
+ * before any per-agent file read or forge query.
+ */
+export function isHistoricalStoppedAgent(stoppedMs: number | null, trackerOpen: boolean | null, now: number): boolean {
+  if (stoppedMs === null) return false;
+  const ageMs = now - stoppedMs;
+  if (ageMs <= STOPPED_AGENT_RECENT_WINDOW_MS) return false;
+  if (trackerOpen === true) return false;
+  if (trackerOpen === false) return true;
+  return ageMs > STOPPED_AGENT_DERIVED_MAX_AGE_MS;
+}
 
 function parseTimestampMs(value: string | number | undefined | null): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
@@ -88,7 +118,11 @@ export function agentStopTimestampMs(
   return parseTimestampMs(paneStateSince ?? runtimeLastActivity ?? state.lastActivity ?? state.stoppedAt);
 }
 
-/** The cache-miss body of GET /api/agents: one row per registered agent/planning/strike state. */
+/**
+ * The cache-miss body of GET /api/agents: one row per registered agent/planning/strike state.
+ * PAN-6480: historical agents (closed tracker issue after 60 minutes, or
+ * unknown tracker after 7 days) are dropped before any per-agent read.
+ */
 async function computeAgentsList(now: number): Promise<unknown[]> {
   // PAN-3917 (FR-12): the terminal backend is the inventory. `listAgentStatesAsync`
   // still supplies the PERMANENT facts stamped at spawn (issue, workspace,
@@ -115,13 +149,28 @@ async function computeAgentsList(now: number): Promise<unknown[]> {
   const registeredStates = (await listAgentStatesAsync({ skip: (name) => !isListedAgent(name) }))
     .filter((state) => isListedAgent(state.id));
 
+  // PAN-6480: drop historical agents before the runtime, health and forge reads.
+  // A remote relaunch writes only remote-state.json, so a stale local stop can
+  // belong to a running remote agent: check that one file before dropping.
+  const trackerOpen = trackerOpenLookup();
+  const remoteStateById = new Map<string, Record<string, unknown>>();
+  const candidateStates = (await withConcurrencyLimit(registeredStates.map((state) => async () => {
+    const pane = paneById.get(state.id);
+    if (pane !== undefined && pane.state !== 'exited') return state;
+    const stoppedMs = agentStopTimestampMs(pane?.stateSince, runtimeLastActivityFor(state.id), state);
+    if (!isHistoricalStoppedAgent(stoppedMs, trackerOpen(issueIdOf(state)), now)) return state;
+    const remoteState = await readRemoteAgentState(state.id);
+    remoteStateById.set(state.id, remoteState);
+    return remoteState.location === 'remote' ? state : null;
+  }), REMOTE_STATE_CHECK_CONCURRENCY)).filter((state): state is AgentState => state !== null);
+
   // PAN-3925: every stopped agent's issue derives in one batch per
   // project, started by the first stopped agent that needs it, instead
   // of a single-issue derivation (three spawns) per agent.
   let derivedBatch: Promise<Map<string, DerivedIssueState>> | null = null;
   const derivedFor = (issueId: string): Promise<DerivedIssueState | null> => {
     derivedBatch ??= loadIssueStatesForIssues(
-      registeredStates
+      candidateStates
         .filter((state) => {
           const pane = paneById.get(state.id);
           if (pane !== undefined && pane.state !== 'exited') return false;
@@ -136,14 +185,14 @@ async function computeAgentsList(now: number): Promise<unknown[]> {
   // PAN-6440: at most AGENT_LISTING_CONCURRENCY rows build at once. No per-row catch: a throwing
   // row rejects the request, as the unbounded Promise.all did.
   const results = await withConcurrencyLimit(
-    registeredStates.map((state) => async () => {
+    candidateStates.map((state) => async () => {
       const name = state.id;
       const isPlanning = name.startsWith('planning-');
       const isStrike = name.startsWith('strike-');
       const issueId = issueIdOf(state);
       const pane = paneById.get(name);
       const live = pane !== undefined && pane.state !== 'exited';
-      const remoteState = await readRemoteAgentState(name);
+      const remoteState = remoteStateById.get(name) ?? await readRemoteAgentState(name);
       const isRemote = remoteState.location === 'remote';
       const runtimeData = await Effect.runPromise(getAgentRuntimeState(name));
       const startedAt = state.startedAt
