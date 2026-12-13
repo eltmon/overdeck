@@ -4,17 +4,17 @@
     "created": "2026-12-13T04:32:08Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6485: Dashboard UI & payload perf: trim 4.1 MB descriptions from GET /api/issues list and virtualize expanded nested lanes in ConversationList",
-    "updated": "2026-12-13T04:38:11.280Z"
+    "updated": "2026-12-13T04:38:32.984Z"
   },
   "plan": {
     "id": "pan-6485",
     "title": "Dashboard UI & payload perf: trim 4.1 MB descriptions from GET /api/issues list and virtualize expanded nested lanes in ConversationList",
-    "status": "proposed",
+    "status": "running",
     "uid": "62756e06-28cd-4996-b829-ef039d04f6eb",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-13T04:32:08Z",
-    "updated": "2026-12-13T04:38:11.280Z",
+    "updated": "2026-12-13T04:38:32.984Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6485",
@@ -735,5 +735,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
