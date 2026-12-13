@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6484",
   "created": "2026-12-13T06:05:12.726Z",
-  "updated": "2026-12-13T07:50:42.642Z",
+  "updated": "2026-12-13T07:50:53.320Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -286,6 +286,11 @@
     "chunked-scan-callers.ac3": {
       "status": "completed",
       "doneAt": "2026-12-13T07:50:42.641Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T07:50:53.320Z"
     }
   }
 }
