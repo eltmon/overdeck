@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4918",
   "created": "2026-12-14T15:24:42.664Z",
-  "updated": "2026-12-14T15:57:39.384Z",
+  "updated": "2026-12-14T15:57:44.176Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -206,6 +206,11 @@
     "owner-archive-cache.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T15:57:39.384Z"
+    },
+    "viewer-archive-cache": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:57:44.176Z"
     }
   }
 }
