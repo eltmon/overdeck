@@ -4,17 +4,17 @@
     "created": "2026-12-14T15:17:41Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6567: Frontend test:playwright lists every spec on one package.json line, so concurrent PRs always conflict",
-    "updated": "2026-12-14T15:27:26.382Z"
+    "updated": "2026-12-14T15:27:47.948Z"
   },
   "plan": {
     "id": "pan-6567",
     "title": "Frontend test:playwright lists every spec on one package.json line, so concurrent PRs always conflict",
-    "status": "proposed",
+    "status": "running",
     "uid": "8b1dae82-10f0-4bcf-bafc-12490475d4d5",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T15:17:41Z",
-    "updated": "2026-12-14T15:27:26.382Z",
+    "updated": "2026-12-14T15:27:47.948Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6567",
@@ -420,5 +420,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
