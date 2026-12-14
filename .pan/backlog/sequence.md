@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T10:07:51Z · model: claude-opus-5-5 · open: 814_
+_Last sequenced: 2026-12-14T10:37:50Z · model: claude-opus-5-5 · open: 814_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
+| 1 | PAN-6550 | XS | high | ok |  |  | CI flake: reactCompilerCoverage baseline test hits the 5 s default timeout under load and turned main red. In pipeline. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -375,8 +376,7 @@ _Last sequenced: 2026-12-14T10:07:51Z · model: claude-opus-5-5 · open: 814_
 | 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
 | 287 | PAN-6528 | M | medium | ok |  |  | Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
-| 288 | PAN-6149 | S | medium | ok |  |  | Linear agent: Linear replies answer questions or steer; an @mention starts a conversation. Campaign lane B. |
-| 290 | PAN-6150 | S | medium | ok |  | PAN-6149, PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
+| 290 | PAN-6150 | S | medium | ok |  | PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
 | 291 | PAN-6507 | M | medium | ok |  |  | GitHub Issues delegation; after PAN-6146 intake. PRD committed; held while order book drains for npm checkpoint. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 292 | PAN-6141 | L | medium | ok |  |  | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so). |
@@ -830,6 +830,10 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
+### PAN-6550 (rank 1)
+
+New in-pipeline substrate fix: a load-dependent timeout in a repo-wide contract test made main red on 2026-12-14, which empties the merge gate for every PR, so it is pinned at rank 1.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1138,10 +1142,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 
 PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
 
-### PAN-6084 (rank 19)
-
-Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1149,7 +1149,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T10:07:51Z",
+  "generatedAt": "2026-12-14T10:37:50Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 814,
@@ -1180,6 +1180,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
+    },
+    {
+      "issue": "PAN-6550",
+      "rank": 1,
+      "size": "XS",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "CI flake: reactCompilerCoverage baseline test hits the 5 s default timeout under load and turned main red. In pipeline.",
+      "rationale": "New in-pipeline substrate fix: a load-dependent timeout in a repo-wide contract test made main red on 2026-12-14, which empties the merge gate for every PR, so it is pinned at rank 1.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-5566",
@@ -5930,19 +5943,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
-      "issue": "PAN-6149",
-      "rank": 288,
-      "size": "S",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Linear agent: Linear replies answer questions or steer; an @mention starts a conversation. Campaign lane B.",
-      "rationale": "Dependency PAN-6147 closed, so it is removed from dependsOn; the rank is unchanged because PAN-6148 still gates this issue.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6150",
       "rank": 290,
       "size": "S",
@@ -5950,7 +5950,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "score": 50,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6149",
         "PAN-6528"
       ],
       "why": "Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain.",
@@ -12575,13 +12574,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "from": "PAN-6139",
-      "to": "PAN-6149",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6139",
       "to": "PAN-6150",
       "type": "contains",
       "source": "github-ref",
@@ -12600,20 +12592,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-6149",
-      "to": "PAN-6150",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6149",
-      "to": "PAN-6547",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6150",
@@ -12730,13 +12708,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     {
       "from": "PAN-6505",
       "to": "PAN-6141",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
-      "to": "PAN-6149",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
