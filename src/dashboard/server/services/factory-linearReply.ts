@@ -87,6 +87,7 @@ export const conversationFailedError = (id: string): string =>
   `Overdeck could not start a conversation about ${id}. Open the Overdeck dashboard on this machine for details.`;
 export const followUpThought = (id: string): string => `Passed your reply to the conversation about ${id}.`;
 export const CONVERSATION_ENDED_RESPONSE = 'That conversation has ended. Mention Overdeck again to start a new one.';
+export const CONVERSATION_STOPPED_RESPONSE = 'Stopped the conversation. Its transcript stays in the Overdeck dashboard on this machine.';
 
 export type LinearReplyInput =
   | { readonly kind: 'reply'; readonly text: string; readonly record: LinearSessionRecord | null }
@@ -575,4 +576,15 @@ function followUp(run: ReplyRun, record: LinearSessionRecord, text: string): Int
     await run.postBestEffort({ type: 'error', body: deliveryFailedError(id) });
   });
   return run.done('followup_queued');
+}
+
+/**
+ * D-18: a comment that mentions Overdeck on an issue delegated to it, while its agent already runs,
+ * reaches that agent as one keyed message; the follower posts "Sent your reply" as a thought.
+ */
+export function scheduleDelegatedMention(run: ReplyRun, id: string, agentId: string, text: string): void {
+  schedule(run, agentId, async () => {
+    const result = await steerAgent(run, agentId, mentionMessage(id, text));
+    await postSteerResult(run, id, result, { type: 'thought', body: replySentThought(id) });
+  });
 }

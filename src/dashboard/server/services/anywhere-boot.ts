@@ -41,6 +41,7 @@ import { integrationHandlers } from './integration-handlers.js';
 import { IntegrationInstalls, setIntegrationInstalls } from './integration-installs.js';
 import { IntegrationLedgerStore } from './integration-ledger.js';
 import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js';
+import { LinearMirrorLedger } from './linear-mirror-ledger.js';
 import { type LinearMirror, startLinearMirror } from './linear-mirror-service.js';
 import { LinearSessionStore, setLinearSessions } from './linear-sessions.js';
 import { startMcpRelayTunnel, stopMcpRelayTunnel } from './mcp-relay-service.js';
@@ -147,9 +148,11 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   // PAN-6147: the Linear delegation handler and its session map, registered before the intake starts.
   linearSessions = new LinearSessionStore();
   setLinearSessions(linearSessions);
-  unregisterLinearHandler = integrationHandlers.register(createLinearHandler({ sessions: linearSessions }));
+  // PAN-6149 D-14: one mirror ledger, shared, so a Linear reply sees the question keys the mirror wrote.
+  const linearMirrorLedger = new LinearMirrorLedger();
+  unregisterLinearHandler = integrationHandlers.register(createLinearHandler({ sessions: linearSessions, ledger: linearMirrorLedger }));
   // PAN-6148: mirror progress, plan, questions, PR and result into each delegated issue's Linear session.
-  linearMirror = startLinearMirror({ sessions: linearSessions, tokens: integrationTokens });
+  linearMirror = startLinearMirror({ sessions: linearSessions, tokens: integrationTokens, ledger: linearMirrorLedger });
   integrationIntake = new IntegrationIntake(directory, {
     keyPair: ensureMachineKey,
     environmentId: async () => (await ensureEnvironmentIdentity()).environmentId,
