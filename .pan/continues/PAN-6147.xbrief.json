@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6147",
   "created": "2026-12-14T03:51:30.023Z",
-  "updated": "2026-12-14T04:33:31.259Z",
+  "updated": "2026-12-14T04:33:32.646Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -194,6 +194,11 @@
     "boot-register.ac2": {
       "status": "completed",
       "doneAt": "2026-12-14T04:33:31.259Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6147",
+      "claimedAt": "2026-12-14T04:33:32.646Z"
     }
   }
 }
