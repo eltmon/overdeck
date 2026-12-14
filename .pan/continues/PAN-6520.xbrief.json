@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6520",
   "created": "2026-12-14T09:16:20.330Z",
-  "updated": "2026-12-14T09:21:01.750Z",
+  "updated": "2026-12-14T09:21:10.943Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "ownership-store.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T09:21:01.749Z"
+    },
+    "audit-fields": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6520",
+      "claimedAt": "2026-12-14T09:21:10.943Z"
     }
   }
 }
