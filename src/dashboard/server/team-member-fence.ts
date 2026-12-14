@@ -1,0 +1,89 @@
+/**
+ * The team member fence (PAN-630 D-5, D-6).
+ *
+ * A teammate's member credential reaches only the member routes below (and the
+ * `/ws/terminal` upgrade, which `ws-terminal.ts` judges on its own). Every other
+ * route answers 403 `{ error: TEAM_ROUTE_NOT_SHARED_MESSAGE, code:
+ * 'team-route-not-shared' }`. The route handler of a member route then calls
+ * `authorizeWorkspace` with the resource it resolved.
+ *
+ * `teamMemberFence` is a pure predicate: true refuses. It never judges a
+ * credential that is not `kind: 'member'`, so the host operator's requests are
+ * unchanged (D-1). A route pattern's `:param` matches one non-empty segment;
+ * matching is exact and case-sensitive, like `route-scopes.ts`.
+ *
+ * The code that builds a member 403 appends the one `denied` audit line with
+ * `auditMemberRouteRefusal` (D-26): the remote request gate where it maps the
+ * rejection to JSON, and `rejectUnauthorizedDashboardRequest` where it refuses
+ * (reached by a member only on paths the gate does not judge), so one request
+ * never writes two lines. The write is fire-and-forget: a refusal changes no state.
+ *
+ * Takes the credential structurally and imports nothing from `routes/dashboard-auth.ts`,
+ * which imports this module.
+ */
+import { appendTeamAudit } from '../../lib/teams/team-audit.js';
+import type { TeamAction } from './team-access.js';
+
+export interface MemberRoute {
+  method: 'GET' | 'POST';
+  pattern: string;
+  /** `principal`: the route needs only a live member credential, no project. */
+  action: TeamAction | 'principal';
+}
+
+/** Exactly the six HTTP member routes of D-6. */
+export const MEMBER_ROUTES: readonly MemberRoute[] = [
+  { method: 'GET', pattern: '/api/team/me', action: 'principal' },
+  { method: 'GET', pattern: '/api/team/projects/:projectKey/work', action: 'read' },
+  { method: 'GET', pattern: '/api/team/projects/:projectKey/events', action: 'read' },
+  { method: 'POST', pattern: '/api/team/projects/:projectKey/issues/:issueId/start', action: 'act' },
+  { method: 'POST', pattern: '/api/team/projects/:projectKey/agents/:agentId/message', action: 'act' },
+  { method: 'POST', pattern: '/api/team/projects/:projectKey/agents/:agentId/stop', action: 'own' },
+];
+
+export const TEAM_ROUTE_NOT_SHARED_MESSAGE = "A teammate's access reaches only the shared-project routes";
+
+/** The 403 body every member refusal answers with. */
+export const TEAM_ROUTE_NOT_SHARED_BODY = { error: TEAM_ROUTE_NOT_SHARED_MESSAGE, code: 'team-route-not-shared' } as const;
+
+function matches(pattern: string, pathname: string): boolean {
+  const want = pattern.split('/');
+  const got = pathname.split('/');
+  if (want.length !== got.length) return false;
+  return want.every((segment, i) => (segment.startsWith(':') ? got[i] !== '' : segment === got[i]));
+}
+
+/** The member route `METHOD pathname` names, or null when it names none. */
+export function matchMemberRoute(method: string, pathname: string): MemberRoute | null {
+  return MEMBER_ROUTES.find((route) => route.method === method && matches(route.pattern, pathname)) ?? null;
+}
+
+/** True refuses: a member credential on a path that is not a member route. Never true for another kind. */
+export function teamMemberFence(credential: { kind: string }, method: string, pathname: string): boolean {
+  return credential.kind === 'member' && matchMemberRoute(method, pathname) === null;
+}
+
+/**
+ * Append the one `denied` line for a member request the gate refused (D-26): by default the fence's 403; a revoked
+ * member credential's 401 passes `{ status: 401, reason: 'revoked' }`. Never throws.
+ */
+export function auditMemberRouteRefusal(
+  member: { tokenId: string; userId: string; login: string },
+  method: string,
+  path: string,
+  refusal: { status: number; reason: string } = { status: 403, reason: 'team-route-not-shared' },
+): void {
+  void appendTeamAudit({
+    actor: { kind: 'member', userId: member.userId, login: member.login },
+    action: 'team.route',
+    method,
+    path,
+    projectKey: null,
+    tokenId: member.tokenId,
+    outcome: 'denied',
+    status: refusal.status,
+    reason: refusal.reason,
+  }).catch((error: unknown) => {
+    console.error(`[team-member-fence] team audit write failed: ${error instanceof Error ? error.message : String(error)}`);
+  });
+}

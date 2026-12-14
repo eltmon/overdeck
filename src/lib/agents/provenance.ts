@@ -40,3 +40,20 @@ export function planningHandoffStartedBy(
     ? FLYWHEEL_STARTED_BY
     : PLANNING_AUTO_HANDOFF_STARTED_BY;
 }
+
+/** PAN-630 D-9: the `startedBy` prefix of an agent a teammate started from their member credential. */
+export const MEMBER_STARTED_BY_PREFIX = 'operator:member:';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** `operator:member:<userId>`: a teammate is a human operator to every hold and consent rule (`isOperatorStartedBy`). */
+export function memberStartedBy(userId: string): string {
+  return `${MEMBER_STARTED_BY_PREFIX}${userId}`;
+}
+
+/** The teammate's account id behind a `startedBy`, or null when a teammate did not start it. */
+export function memberOfStartedBy(startedBy: string | null | undefined): string | null {
+  if (!startedBy?.startsWith(MEMBER_STARTED_BY_PREFIX)) return null;
+  const userId = startedBy.slice(MEMBER_STARTED_BY_PREFIX.length);
+  return UUID.test(userId) ? userId : null;
+}

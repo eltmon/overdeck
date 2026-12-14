@@ -17,6 +17,11 @@
  *   but not another device, an access token may revoke none, and the internal
  *   token and root session may revoke any.
  *
+ * PAN-630 D-14: a member pairing code (minted by the Team section's dashboard-access route) exchanges
+ * into a teammate's `member` access token, never an admin device. The exchange first awaits an
+ * `access.exchanged` audit line (a failed write answers 503 `audit-unavailable` and creates nothing),
+ * then awaits a membership refresh of the org so the teammate's first request does not answer 503.
+ *
  * No pairing response is cacheable, and none ever contains the internal token.
  * A code issued for an Overdeck connector never pairs a browser (PAN-4927 W-CONN1).
  */
@@ -25,6 +30,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstab
 
 import { createAccessToken, isPairedDeviceRecord, listAccessTokens, revokeAccessToken, type PublicAccessTokenRecord } from '../../../lib/access-tokens.js';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
+import { appendTeamAudit } from '../../../lib/teams/team-audit.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { capturePhoneRemoved } from '../../../lib/telemetry/anywhere.js';
 import { closeChannelsForPeer } from '../channel-listener.js';
@@ -32,7 +38,7 @@ import { isConnectorCode } from '../connector-pairing.js';
 import { closeDeviceConnections } from '../device-connections.js';
 import { jsonResponse } from '../http-helpers.js';
 import {
-  consumePairingCredential,
+  consumePairingCredentialWithBinding,
   isPairingExchangeRateLimited,
   issuePairingCredential,
   recordPairingExchangeFailure,
@@ -46,6 +52,7 @@ import {
 } from './dashboard-auth.js';
 import { isHttpsRequest } from './dashboard-session.js';
 import { isRemotePlainHttpBrowser } from '../plain-http-guard.js';
+import { teamMembership } from '../services/team-membership.js';
 import { validateOrigin } from './origin-validation.js';
 
 const MAX_LABEL_LENGTH = 200;
@@ -131,12 +138,50 @@ const exchangePairingCredentialRoute = HttpRouter.add(
       return noStore(jsonResponse({ error: 'this pairing code is for an Overdeck connector; run pan mcp connector pair with it', code: 'connector-code' }, { status: 403 }));
     }
 
-    const outcome = consumePairingCredential(credential);
+    const { outcome, member } = consumePairingCredentialWithBinding(credential);
     if (outcome !== 'ok') {
       recordPairingExchangeFailure();
       return outcome === 'expired'
         ? noStore(jsonResponse({ error: 'pairing credential expired; run pan pair again' }, { status: 410 }))
         : noStore(jsonResponse({ error: 'unknown or already used pairing credential' }, { status: 401 }));
+    }
+
+    if (member) {
+      // PAN-630 D-29: the audit line lands before the credential exists; a failed write grants nothing.
+      const audited = yield* Effect.promise(() => appendTeamAudit({
+        actor: { kind: 'member', userId: member.userId, login: member.login },
+        action: 'access.exchanged',
+        projectKey: member.projectKey,
+        outcome: 'allowed',
+        status: 200,
+      }).then(() => true, (error: unknown) => {
+        console.error(`[pairing] team audit write failed: ${error instanceof Error ? error.message : String(error)}`);
+        return false;
+      }));
+      if (!audited) return noStore(jsonResponse({ error: 'audit-unavailable' }, { status: 503 }));
+      const created = yield* Effect.promise(() => createAccessToken({
+        name: `Teammate ${member.login}`,
+        kind: 'member',
+        scopes: [],
+        memberUserId: member.userId,
+        memberLogin: member.login,
+        orgId: member.orgId,
+      }));
+      // So the teammate's first request finds a fresh snapshot instead of 503 team-unavailable.
+      yield* Effect.promise(() => teamMembership().refreshNow(member.orgId));
+      emitActivityEntry({
+        source: 'dashboard',
+        level: 'info',
+        message: `Teammate ${member.login} paired a dashboard`,
+        details: JSON.stringify({ tokenId: created.record.id, projectKey: member.projectKey }),
+      });
+      const memberPayload = { kind: 'member' as const, tokenId: created.record.id, csrfToken: dashboardCsrfToken() };
+      if (delivery === 'bearer') return noStore(jsonResponse({ ...memberPayload, token: created.token }));
+      return noStore(HttpServerResponse.setHeader(
+        jsonResponse(memberPayload),
+        'Set-Cookie',
+        dashboardDeviceCookieHeader(created.token, { secure: isHttpsRequest(request) }),
+      ));
     }
 
     const { token, record } = yield* Effect.promise(() => createAccessToken({ name: label, scopes: ['admin'], kind: 'device' }));

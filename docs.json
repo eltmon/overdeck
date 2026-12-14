@@ -71,6 +71,7 @@
               "cli/devices",
               "cli/machines",
               "cli/token",
+              "cli/team",
               "cli/mcp",
               "cli/bot",
               "cli/triggers"

@@ -96,6 +96,9 @@ const ERROR_TEXT: Record<string, string> = {
   member_not_found: 'That person is no longer a member.',
   org_not_found: 'This team no longer exists.',
   project_not_found: 'That project is not in this team.',
+  // PAN-630 dashboard access.
+  'no-access': 'That person has no access to this project. Give them project access first.',
+  'audit-unavailable': 'The access log cannot be written right now, so nothing was changed. Try again.',
 };
 
 export function describeTeamError(code: string, status: number): string {

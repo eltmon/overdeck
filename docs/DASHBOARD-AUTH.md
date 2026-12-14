@@ -60,6 +60,11 @@ defend, and what they do not. User-facing guide:
   (PAN-4927 W-CONN1)" below.
 - **Agent token** (PAN-4927) — a managed agent's or conversation's own
   `odk_<64 hex>` token; see "Agent tokens (PAN-4927)" below.
+- **Member credential** (PAN-630) — a teammate's `odk_<64 hex>` token: a
+  `kind: 'member'` record bound to the teammate's overdeck.ai account
+  (`memberUserId`), GitHub login (`memberLogin`) and org (`orgId`), minted by
+  exchanging a member pairing code. It carries **no scopes**: the team ACLs
+  judge it, never a scope. See "Member credentials (PAN-630)" below.
 - **CSRF token** — an HMAC token returned by the session mint and sent back on
   mutating requests as `x-overdeck-csrf-token`. Only checked for mutations
   (`rejectUnsafeDashboardMutationRequest`); WebSocket upgrades never carry it.
@@ -73,8 +78,11 @@ request arrived on (`channelOfRequest`, `channel-peer.ts`) or `null`. It returns
 `{ kind: 'device', deviceId, scopes }`, `{ kind: 'token', tokenId, scopes }`,
 `{ kind: 'machine', tokenId, machineKey, environmentId, access, scopes }`,
 `{ kind: 'phone', tokenId, clientId, phoneKey, scopes }`,
-`{ kind: 'connector', tokenId, clientId, connectorKey, scopes }`, or `null`, in
-that precedence. A `machine` record needs `channel.mode === 'link'` and
+`{ kind: 'connector', tokenId, clientId, connectorKey, scopes }`,
+`{ kind: 'member', tokenId, userId, orgId, login, scopes: [] }`, or `null`, in
+that precedence. A `member` record (PAN-630) resolves only on a plain socket,
+from the `overdeck_device` cookie or the Bearer header; inside a channel it is
+`null`. A `machine` record needs `channel.mode === 'link'` and
 `channel.remoteKeyHex === record.machineKey`; a `phone` record (PAN-4835)
 needs the same channel mode and `channel.remoteKeyHex === record.phoneKey`; a
 `connector` record (PAN-4927) needs the same channel mode and
@@ -994,9 +1002,122 @@ token), so they are operator-only:
   device-token refusal is **409** `account-refused` (never a 401, which would
   read as the browser's own session ending).
 
-These routes manage durable roles. They do not yet enforce them on other
-dashboard routes, `/ws/rpc` events, terminals or the CLI; that is
-[PAN-630](https://github.com/eltmon/overdeck/issues/630).
+These routes manage durable roles. Since PAN-630 the roles are enforced for
+**member credentials** on this host's member routes, event stream and
+terminals (see "Member credentials (PAN-630)" below); every other credential
+is unchanged. PAN-630 adds four routes here, all with the same rules:
+
+| Route | Kind |
+| --- | --- |
+| `GET /api/projects/:projectKey/team/audit?limit=<1..500>` | read (the access log, newest first) |
+| `GET /api/projects/:projectKey/team/dashboard-access` | read (live member credentials of the project's org) |
+| `POST /api/projects/:projectKey/team/dashboard-access` | mutation: `{ userId }` → `{ code, expiresAt }` |
+| `DELETE /api/projects/:projectKey/team/dashboard-access/:tokenId` | mutation: revoke one member credential |
+
+A successful member change, member removal or unlink also marks the org's
+membership snapshot stale before the route replies (D-27).
+
+## Member credentials (PAN-630)
+
+A host operator can let a teammate reach the projects linked to a team. The
+teammate gets a **member credential**; nothing in this section applies to any
+other credential (the host operator is never judged, D-1).
+
+**Record and minting.** A member credential is a `kind: 'member'` record in
+`access-tokens.json` with `memberUserId` (UUID v4), `memberLogin` (1 to 100
+characters) and `orgId` (UUID v4), always with `scopes: []`. Those three
+fields are required on `member` and forbidden on every other kind; any
+violation makes the file corrupt and fails closed. Only the operator's browser
+session mints one: `POST …/team/dashboard-access { userId }` reads the org
+live (A3), answers **404** `member_not_found` or **409** `no-access`, awaits an
+`access.granted` audit line, then issues a 10-minute single-use member pairing
+code. The code is never indexed by pairing id, so it can never open a Noise
+pairing channel or become a machine, phone or connector (D-28).
+`POST /api/pairing/exchange` turns it into the member record (cookie or
+`delivery: 'bearer'`), after an awaited `access.exchanged` line.
+
+**Resolution.** On a plain socket the token resolves from the
+`overdeck_device` cookie or `Authorization: Bearer` to
+`{ kind: 'member', tokenId, userId, orgId, login, scopes: [] }`; inside a
+channel it is `null`. The session mint answers a member like a device: the
+CSRF token and a refreshed `overdeck_device` cookie, never the root
+`overdeck_session` cookie, even from a loopback peer (D-21). A live member
+record turns `require_token_mint` on (`autoReasons` `team-member`, D-25).
+
+**The fence.** `team-member-fence.ts` lists the six HTTP member routes
+(`MEMBER_ROUTES`). The remote request gate refuses a member credential on
+every other route with **403**
+`{ "error": "A teammate's access reaches only the shared-project routes", "code": "team-route-not-shared" }`,
+and passes it on a member route without a scope check;
+`rejectUnauthorizedDashboardRequest` does the same as defense in depth. Each
+refusal appends one `denied` audit line. A Bearer member skips the Origin and
+CSRF checks like a token; a cookie member does not (D-22).
+
+**Roles.** Each member route resolves its resource to one local project and
+calls `authorizeWorkspace` (`team-access.ts`):
+
+| Member route | Action | Minimum role |
+| --- | --- | --- |
+| `GET /api/team/me` | none (principal only) | any live member credential |
+| `GET /api/team/projects/:projectKey/work` | read | viewer |
+| `GET /api/team/projects/:projectKey/events` (SSE) | read | viewer |
+| `POST /api/team/projects/:projectKey/issues/:issueId/start` | act | editor |
+| `POST /api/team/projects/:projectKey/agents/:agentId/message` | act | editor |
+| `POST /api/team/projects/:projectKey/agents/:agentId/stop` | own | owner |
+| `/ws/terminal?session=<name>` upgrade | act | editor |
+
+A resource that maps to no project answers **403** `team-forbidden` with
+`reason: 'no-project-context'`; a project not linked to the member's org,
+`not-shared`; no effective access, `no-access`; a role below the minimum,
+`role-too-low`. A start ignores the request body and stamps
+`startedBy: operator:member:<userId>`; a message starting with `/` answers
+`composer-command`. Merge, deep-wipe, close, settings, project config, Team
+management, pairing and tokens are never reachable by a member.
+
+**Terminals.** `/ws/terminal` sends a member upgrade to
+`authorizeMemberTerminalUpgrade` (`ws-auth.ts`): the same Funnel, origin,
+configured-token and credential checks, then `act` on the agent whose id is
+the session name. A viewer, another project's agent, an unknown session and
+any `reauth-*` session get **403**. The socket is tracked, so a revoke closes
+it with **4401**.
+
+**Membership snapshot and fail-closed rule.** The gates never call the
+network. `services/team-membership.ts` reads each org that a live member
+credential names (A3, with the host's device token) at start and every **30 s**
+(`TEAM_MEMBERSHIP_REFRESH_MS`). An org never read, invalidated, or last read
+more than **90 s** ago (`TEAM_MEMBERSHIP_MAX_AGE_MS`) answers **503**
+`team-unavailable` for every member request of that org. With no member
+records it calls nothing.
+
+**Revocation.** A teammate removed from the org, or the org gone
+(`org_not_found`, `not_a_member`), has its credential revoked at the next
+refresh (audit `access.revoked`, actor `system`); revoking closes its sockets
+and streams. A changed role, or a change in the org's linked projects, closes
+that credential's connections once (`access.changed`) so they are judged
+again. `DELETE …/team/dashboard-access/:tokenId` revokes at once (actor
+`operator`). A local Team mutation invalidates the org at once (D-27).
+
+**Audit log.** `${OVERDECK_HOME}/logs/team-audit.jsonl`, written only through
+`appendTeamAudit` (`src/lib/teams/team-audit.ts`): append-only, one line per
+event, `seq` strictly increasing, no rotation, never rewritten. A line is
+`{ v: 1, seq, at, requestId?, actor, action, method?, path?, projectKey,
+issueId?, agentId?, tokenId?, outcome, status?, reason? }` with `outcome`
+`pending`, `allowed`, `denied` or `failed`. It never holds a token, a pairing
+code, message text or a request body. A member mutation (start, message,
+stop, terminal attach) first awaits a `pending` intent line and answers
+**503** `audit-unavailable` without acting when it cannot be written; the
+outcome line shares its `requestId` (D-29). The host operator's own requests
+are not audited.
+
+**Threat model.** With agent isolation off (the default), an agent or terminal
+a teammate can steer runs as the host's OS user. `editor` and `owner` access
+is therefore code execution on the host, including reading host secrets such
+as the internal token; the composer-command refusal is a UX guard, not a
+boundary. Only `viewer` is read-only (D-24).
+
+**Downgrade.** An older Overdeck reading a `member` record treats
+`access-tokens.json` as corrupt and refuses every token. Revoke all member
+access before downgrading (D-20).
 
 ## Phone credentials (PAN-4835)
 
@@ -1392,6 +1513,9 @@ D-8 in [MCP-RELAY.md](MCP-RELAY.md)).
   (`OVERDECK_MODE=development`, as `pan dev` starts it).
 
 **Does NOT defend:**
+- A teammate with `editor` or `owner` access (PAN-630): they steer agents and
+  terminals that run as this machine's OS user, so they can run any command
+  here. Give `viewer` to anyone you would not give a shell.
 - Any process running on this machine. It can mint a session as a loopback
   peer with zero credentials, then use that cookie on every upgrade — this
   gate closes the LAN hole, not the local-machine trust boundary.

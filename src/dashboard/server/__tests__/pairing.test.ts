@@ -18,7 +18,12 @@ vi.mock('../../../lib/activity-logger.js', () => ({ emitActivityEntry: vi.fn() }
 const { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken, PHONE_TOKEN_SCOPES, verifyAccessToken } = await import('../../../lib/access-tokens.js');
 const { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } = await import('../../../lib/internal-token.js');
 const { _resetDashboardSessionTokenForTests, dashboardCsrfToken } = await import('../routes/dashboard-auth.js');
-const { _resetPairingCredentialsForTests } = await import('../pairing-credentials.js');
+const { _resetPairingCredentialsForTests, issuePairingCredential, pairingCredentialState, takePairingById } = await import('../pairing-credentials.js');
+const { listActiveRecordsOfKind } = await import('../../../lib/access-tokens.js');
+const { startTeamMembershipService, stopTeamMembershipService, teamMembership } = await import('../services/team-membership.js');
+const { _resetTeamAuditForTests, readTeamAudit } = await import('../../../lib/teams/team-audit.js');
+const { pairingSecrets } = await import('@overdeck/anywhere-channel');
+const { nodeCrypto } = await import('@overdeck/anywhere-channel/node');
 const { pairingRouteLayer } = await import('../routes/pairing.js');
 const { _resetChannelListenerForTests, installChannelListener, liveChannelCount } = await import('../channel-listener.js');
 const { openChannel } = await import('../../../lib/anywhere/channel/open.js');
@@ -79,9 +84,11 @@ beforeEach(async () => {
   _resetAccessTokensForTests();
   _resetPairingCredentialsForTests();
   _resetChannelListenerForTests();
+  _resetTeamAuditForTests();
 });
 
 afterEach(async () => {
+  stopTeamMembershipService();
   vi.useRealTimers();
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   await _settleAccessTokenWritesForTests();
@@ -252,5 +259,82 @@ describe('phones in GET /api/devices and DELETE /api/devices/:id (PAN-4835 WI-9)
 
     const { record: tokenRecord } = await createAccessToken({ name: 'ci', scopes: ['admin'], kind: 'token' });
     expect((await admin(`/api/devices/${tokenRecord.id}`, 'DELETE')).status).toBe(404);
+  });
+});
+
+describe('member pairing codes (PAN-630 D-14, D-28)', () => {
+  const MEMBER = { userId: '0f8fad5b-d9cb-469f-a165-70867728950e', login: 'octo', orgId: '7c9e6679-7425-40de-944b-e07fc1f90ae7', projectKey: 'alpha' };
+
+  // AC member-pairing.ac1
+  it('exchanges a member code into a scope-less member record, and a plain code still into an admin device', async () => {
+    const { credential } = issuePairingCredential({ member: MEMBER });
+    const res = await exchange(credential, 'bearer');
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ kind: 'member', tokenId: expect.any(String), csrfToken: expect.any(String), token: expect.stringMatching(/^odk_[0-9a-f]{64}$/) });
+    const verified = verifyAccessToken(res.json.token);
+    expect(verified.ok && verified.record).toMatchObject({ kind: 'member', scopes: [], memberUserId: MEMBER.userId, memberLogin: 'octo', orgId: MEMBER.orgId, name: 'Teammate octo' });
+    expect((await exchange(credential, 'bearer')).status).toBe(401);
+    expect((await readTeamAudit({ projectKey: 'alpha', limit: 10 })).map((line) => line.action)).toEqual(['access.exchanged']);
+
+    const plain = await exchange((await issue()).json.credential, 'bearer');
+    expect(plain.status).toBe(200);
+    const device = verifyAccessToken(plain.json.token);
+    expect(device.ok && device.record).toMatchObject({ kind: 'device', scopes: ['admin'] });
+  });
+
+  it('sets a member code exchanged with cookie delivery as the overdeck_device cookie', async () => {
+    const { credential } = issuePairingCredential({ member: MEMBER });
+    const res = await exchange(credential, 'cookie');
+    expect(res.status).toBe(200);
+    expect(res.json).not.toHaveProperty('token');
+    expect(res.setCookie).toMatch(/^overdeck_device=odk_[0-9a-f]{64};/);
+  });
+
+  // AC member-pairing.ac2
+  it('never opens a pairing channel with a member code, which still exchanges at /api/pairing/exchange', async () => {
+    const { credential } = issuePairingCredential({ member: MEMBER });
+    const { pairingId } = pairingSecrets(nodeCrypto, credential);
+    expect(pairingCredentialState(pairingId)).toBe('gone');
+    expect(takePairingById(pairingId)).toBe('unknown');
+    expect((await exchange(credential, 'bearer')).status).toBe(200);
+  });
+
+  it('answers 503 audit-unavailable and creates nothing when the audit line cannot be written', async () => {
+    const { writeFile } = await import('node:fs/promises');
+    await writeFile(join(home, 'logs'), 'not a directory');
+    const { credential } = issuePairingCredential({ member: MEMBER });
+    const res = await exchange(credential, 'bearer');
+    expect(res.status).toBe(503);
+    expect(res.json).toEqual({ error: 'audit-unavailable' });
+    expect(listActiveRecordsOfKind('member')).toEqual([]);
+  });
+
+  // AC member-pairing.ac5
+  it('awaits a membership refresh, so the new member reads as fresh with no timer advance', async () => {
+    const getOrg = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        org: { orgId: MEMBER.orgId, name: 'Team', createdBy: MEMBER.userId, createdAt: 0 },
+        projects: [],
+        members: [{ userId: MEMBER.userId, githubLogin: 'octo', orgRole: 'member' as const, joinedAt: 0, access: [{ scope: 'instance' as const, projectId: null, role: 'viewer' as const }] }],
+      },
+    }));
+    startTeamMembershipService({
+      listMemberRecords: () => listActiveRecordsOfKind('member').map((r) => ({ id: r.id, memberUserId: r.memberUserId!, memberLogin: r.memberLogin!, orgId: r.orgId! })),
+      readTeamLinks: async () => ({ alpha: { orgId: MEMBER.orgId, projectId: 'p-alpha', linkedAt: '2026-09-29T00:00:00Z' } }),
+      readAccount: async () => ({ baseUrl: 'https://overdeck.example', accessToken: `odd_${'a'.repeat(64)}` }),
+      getOrg,
+      revokeAccessToken: async () => null,
+      closeDeviceConnections: () => 0,
+      appendTeamAudit: async () => undefined,
+      now: () => Date.now(),
+    });
+    await teamMembership().refreshNow();
+    expect(teamMembership().isFresh(MEMBER.orgId)).toBe(false);
+    expect(getOrg).not.toHaveBeenCalled();
+
+    const { credential } = issuePairingCredential({ member: MEMBER });
+    expect((await exchange(credential, 'bearer')).status).toBe(200);
+    expect(teamMembership().effectiveRole(MEMBER.orgId, MEMBER.userId, 'alpha')).toEqual({ fresh: true, linked: true, role: 'viewer' });
   });
 });
