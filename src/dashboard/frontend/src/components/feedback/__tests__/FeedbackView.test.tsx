@@ -142,6 +142,18 @@ describe('FeedbackView states', () => {
   });
 });
 
+describe('FeedbackView intake toggle', () => {
+  it('opens the Add feedback panel from the header, also when empty', async () => {
+    stubFetch(() => json(view([])));
+    render(<FeedbackView project="demo" query="" />);
+    await screen.findByTestId('feedback-empty');
+    expect(screen.queryByTestId('feedback-add-panel')).toBeNull();
+    await userEvent.click(screen.getByTestId('feedback-add-toggle'));
+    expect(screen.getByTestId('feedback-add-panel')).toBeTruthy();
+    expect(screen.getByTestId('feedback-add-toggle').getAttribute('aria-expanded')).toBe('true');
+  });
+});
+
 describe('FeedbackView proposals', () => {
   it('renders an excerpt as text and shows the provenance line', async () => {
     const xss = '<img src=x onerror=alert(1)>';
@@ -262,6 +274,8 @@ describe('FeedbackView proposals', () => {
     expect(within(cards[0] as HTMLElement).getByTestId('feedback-converted').textContent).toContain('Created PAN-9');
 
     const toggles = screen.getAllByTestId('feedback-proposal-toggle');
+    await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByTestId('feedback-add-toggle'));
     await userEvent.tab();
     expect(document.activeElement).toBe(toggles[0]);
     expect(toggles[0]?.getAttribute('aria-expanded')).toBe('true');
