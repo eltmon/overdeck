@@ -360,6 +360,15 @@ async function answerQuestion(
       await run.postBestEffort({ type: 'thought', body: answerSentThought(id) });
       return;
     }
+    // PAN-6520: on a project shared with a team, a task another person owns (or a question someone is answering
+    // right now) refuses the answer; the reply is not sent to the agent, and Linear gets the server's sentence.
+    const code = result.body['code'];
+    if (result.status === 409 && (code === 'owned-by-other' || code === 'decision-busy')) {
+      run.log('answer_owned');
+      const error = result.body['error'];
+      await run.postBestEffort({ type: 'error', body: typeof error === 'string' && error !== '' ? error : deliveryFailedError(id) });
+      return;
+    }
     // The question closed meanwhile (stale input): the reply still reaches the agent, as a message.
     if (result.status === 404 || result.status === 409) {
       run.log('answer_stale');

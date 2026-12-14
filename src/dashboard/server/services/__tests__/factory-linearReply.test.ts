@@ -246,6 +246,15 @@ describe('linearReply answers', () => {
     expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Sent your answer to the agent working on ENG-42.' }]);
   });
 
+  it('posts the owner sentence and does not steer when a teammate owns the task (PAN-6520)', async () => {
+    const error = 'Owned by octo-teammate. Reassign it to yourself in Project team → Shared queue first.';
+    const h = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-1:0'], answerResult: { status: 409, body: { error, code: 'owned-by-other' } } });
+    await h.reply('postgres');
+    await h.settle();
+    expect(bodies(h.linear)).toEqual([{ type: 'error', body: error }]);
+    expect(h.messageCalls).toEqual([]);
+  });
+
   it('passes a reply that names no option as free text, cut to 2000 characters', async () => {
     const h = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-1:0'] });
     await h.reply('  use MySQL  ');

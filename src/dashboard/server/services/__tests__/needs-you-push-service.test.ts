@@ -493,6 +493,20 @@ describe('needs-you push routing to a task owner (PAN-6520 D-7a)', () => {
     expect(await sentKinds((issueId) => issueId === 'PAN-1', 'PAN-1')).toEqual(['approval']);
   });
 
+  it('still pushes a Deft escalation on a teammate-owned task, and skips the routing read when no question is routable', async () => {
+    const provider = fakeProvider(true);
+    const events = fakeStore();
+    const routed = vi.fn(() => true);
+    startNeedsYouPushService({ readConversationFeed: vi.fn(async () => ({ body: [] })), store: events.store, providers: [provider], isPaused: () => false, routedToTeammate: routed });
+    events.emit({
+      type: 'agent.enrichment_changed',
+      payload: { agentId: 'agent-pan-1', issueId: 'PAN-1', pendingAskUserQuestion: { toolUseId: 'deft-escalation:esc-1', askedAt: new Date().toISOString(), questions: [] } },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(provider.sent.map((notification) => notification.kind)).toEqual(['question']);
+    expect(routed).not.toHaveBeenCalled();
+  });
+
   // AC push-routing.ac2
   it('observes both items of a task that is not routed', async () => {
     expect(await sentKinds((issueId) => issueId === 'PAN-1', 'PAN-2')).toEqual(['approval', 'question']);

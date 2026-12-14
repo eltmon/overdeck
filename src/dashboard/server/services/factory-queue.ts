@@ -179,7 +179,8 @@ function pruneAnswered(now: number): void {
   for (const [decisionId, at] of answered) if (now - at > ANSWERED_DECISION_TTL_MS) answered.delete(decisionId);
 }
 
-function isDeftToolId(toolId: string): boolean {
+/** D-4: Deft escalation and menu ids are never queue decisions. */
+export function isDeftToolId(toolId: string): boolean {
   return toolId.startsWith(DEFT_ESCALATION_TOOL_ID_PREFIX) || toolId.startsWith(DEFT_MENU_TOOL_ID_PREFIX);
 }
 
@@ -430,6 +431,9 @@ export async function submitDecisionAnswer(
       return refuse(forbiddenReply(403, 'no-project-context'), 'no-project-context');
     }
   }
+
+  // D-1, D-4: a Deft escalation or menu is host-operator-only; it is never claimed, gated or delivered here.
+  if (isDeftToolId(ref.decisionId)) return refuse(conflictReply('decision-closed', actor, null), 'decision-closed');
 
   // Step 2: one answer per decision.
   if (answered.has(ref.decisionId)) return refuse(conflictReply('decision-closed', actor, null), 'decision-closed');

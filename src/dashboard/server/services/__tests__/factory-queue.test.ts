@@ -302,6 +302,20 @@ describe('queue applies the configured behavior', () => {
     expect(world.store.size).toBe(0);
   });
 
+  it('a pending Deft escalation or menu is never claimed or delivered (D-1, D-4)', async () => {
+    world.pending.set('agent-pan-1', [question('deft-escalation:esc-1'), question('deft-menu:abc123def456')]);
+    for (const decisionId of ['deft-escalation:esc-1', 'deft-menu:abc123def456']) {
+      const reply = await submit(A, { ...REF, decisionId }, 0);
+      expect(reply.status).toBe(409);
+      expect(reply.body).toMatchObject({ code: 'decision-closed' });
+    }
+    const operator = await submit(OPERATOR, { ...REF, decisionId: 'deft-escalation:esc-1' }, null);
+    expect(operator.body).toMatchObject({ code: 'decision-closed' });
+    expect(world.deliverCalls).toBe(0);
+    expect(world.store.size).toBe(0);
+    expect(world.audit.map((line) => [line.outcome, line.reason])).toEqual([['denied', 'decision-closed'], ['denied', 'decision-closed'], ['denied', 'decision-closed']]);
+  });
+
   it('a decision that is no longer pending, or an agent of another issue, is refused', async () => {
     expect((await submit(A, { ...REF, decisionId: 'toolu_gone' })).body).toMatchObject({ code: 'decision-closed' });
     world.agents.push(agent('agent-pan-9', 'PAN-9'));
