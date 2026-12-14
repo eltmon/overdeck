@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T15:07:35Z · model: claude-opus-5-5 · open: 818_
+_Last sequenced: 2026-12-14T15:12:42Z · model: claude-opus-5-5 · open: 819_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -117,6 +117,7 @@ _Last sequenced: 2026-12-14T15:07:35Z · model: claude-opus-5-5 · open: 818_
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
 | 25 | PAN-6561 | XS | high | ok |  |  | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
+| 25 | PAN-6567 | S | high | ok |  |  | All Playwright specs sit on one package.json line, so any two PRs adding specs conflict; 3 PRs stalled at once on 2026-12-14. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 26 | PAN-6340 | S | medium | ok |  |  | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
@@ -1153,10 +1154,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T15:07:35Z",
+  "generatedAt": "2026-12-14T15:12:42Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 818,
+  "openCount": 819,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -2612,6 +2613,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix.",
       "rationale": "New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which stalls the merge pipeline, so it ranks with the other quality-gate-admission test hardening (PAN-4705) near the top; the fix is a small change to the drive budget or to fake-time-only admission in one test file.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6567",
+      "rank": 25,
+      "size": "S",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "All Playwright specs sit on one package.json line, so any two PRs adding specs conflict; 3 PRs stalled at once on 2026-12-14.",
+      "rationale": "New substrate-improvement issue. The single-line test:playwright script is a hot file: one merge (PAN-6528) put three open PRs into CONFLICTING at once, and each one pays an extra merge-main, CI and review cycle. That is a direct pipeline-throughput drag, so it ranks with the other CI-stall fixes (PAN-6561, PAN-4708). The fix is small and well scoped: a sorted one-per-line spec list read by playwright.config, plus a guard that no spec silently drops out.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11921,6 +11935,13 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-3532",
+      "to": "PAN-6567",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-3557",
