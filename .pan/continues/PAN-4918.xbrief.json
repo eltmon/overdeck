@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4918",
   "created": "2026-12-14T15:24:42.664Z",
-  "updated": "2026-12-14T15:48:09.171Z",
+  "updated": "2026-12-14T15:48:14.700Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,6 +144,11 @@
     "machines-row-access.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T15:48:09.171Z"
+    },
+    "machine-chip-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:48:14.700Z"
     }
   }
 }
