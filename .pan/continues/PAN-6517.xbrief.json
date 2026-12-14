@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6517",
   "created": "2026-12-14T09:52:52.265Z",
-  "updated": "2026-12-14T10:50:08.428Z",
+  "updated": "2026-12-14T10:50:09.657Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -286,6 +286,11 @@
     "cost-cli.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T10:50:08.428Z"
+    },
+    "needs-you-card": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6517",
+      "claimedAt": "2026-12-14T10:50:09.657Z"
     }
   }
 }
