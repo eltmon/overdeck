@@ -70,6 +70,8 @@ export function ruleGreen(checks: CommitCheckRuns, rule: MainVerifyRule): boolea
 export interface LaterGreenDeps {
   readCheckRuns: (ctx: LifecycleContext, commit: string) => Promise<CommitCheckRuns>;
   readContainingDefaultBranchCommits: (ctx: LifecycleContext, mergeCommit: string) => Promise<string[]>;
+  /** PAN-6591: a green candidate counts only when this resolves true; absent = no provenance check. */
+  confirmMainProvenance?: (ctx: LifecycleContext, mergeCommit: string, sha: string) => Promise<boolean>;
 }
 
 export async function findLaterGreenDefaultBranchRun(
@@ -87,6 +89,7 @@ export async function findLaterGreenDefaultBranchRun(
   }
 
   let probed = 0;
+  let unproven = 0;
   for (const sha of candidates.slice(0, LATER_GREEN_SCAN_LIMIT)) {
     if (probed >= LATER_GREEN_CANDIDATE_LIMIT) break;
     try {
@@ -96,6 +99,10 @@ export async function findLaterGreenDefaultBranchRun(
       if (!carriesCiRun(checks, rule)) continue;
       probed += 1;
       if (ruleGreen(checks, rule)) {
+        if (deps.confirmMainProvenance && !(await deps.confirmMainProvenance(ctx, mergeCommit, sha))) {
+          unproven += 1;
+          continue;
+        }
         return { run: { sha, total: checks.total }, note: '' };
       }
     } catch (error) {
@@ -103,11 +110,12 @@ export async function findLaterGreenDefaultBranchRun(
       return { run: null, note: `later-run evidence unavailable: ${message}` };
     }
   }
+  const unprovenNote = unproven > 0 ? `; ${unproven} green candidate(s) skipped: not CI-tested as a push to main` : '';
   return {
     run: null,
-    note: candidates.length === 0
+    note: (candidates.length === 0
       ? 'no later default-branch commit contains the merge'
-      : `no green CI run among the ${probed} newest default-branch commit(s) with a CI run containing the merge`,
+      : `no green CI run among the ${probed} newest default-branch commit(s) with a CI run containing the merge`) + unprovenNote,
   };
 }
 
