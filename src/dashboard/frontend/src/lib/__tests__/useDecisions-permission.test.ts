@@ -12,6 +12,7 @@ import { HARNESS_AUTO_UPDATE_QUERY_KEY } from '../harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from '../backendRestartRecovery';
 import { USAGE_LIMIT_HOLD_QUERY_KEY } from '../usageLimitHold';
 import { BOTS_ACCESS_REQUESTS_QUERY_KEY } from '../../components/Settings/anywhere/botsApi';
+import { BUDGET_HOLDS_QUERY_KEY } from '../budgetHolds';
 import { useDashboardStore } from '../store';
 import { useDecisions, usePendingInputSubjects, type ConversationPendingInputRow } from '../useDecisions';
 
@@ -50,6 +51,7 @@ function renderWithRows<T>(hook: () => T, rows: ConversationPendingInputRow[]) {
   queryClient.setQueryData(BACKEND_RESTART_RECOVERY_QUERY_KEY, null); // PAN-5091
   queryClient.setQueryData(USAGE_LIMIT_HOLD_QUERY_KEY, null); // PAN-5856
   queryClient.setQueryData(BOTS_ACCESS_REQUESTS_QUERY_KEY, []); // PAN-5686
+  queryClient.setQueryData(BUDGET_HOLDS_QUERY_KEY, []); // PAN-6517
   return renderHook(hook, {
     wrapper: ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: queryClient }, children),
   });
