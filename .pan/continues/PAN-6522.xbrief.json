@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6522",
+  "created": "2026-12-14T10:48:24.790Z",
+  "updated": "2026-12-14T10:48:24.790Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "signals-model": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T10:48:24.790Z"
+    }
+  }
+}
