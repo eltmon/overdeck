@@ -4,17 +4,17 @@
     "created": "2026-12-14T00:15:43Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6506: Make delegation independent of the tracker and messaging channel",
-    "updated": "2026-12-14T00:23:22.547Z"
+    "updated": "2026-12-14T00:23:47.176Z"
   },
   "plan": {
     "id": "pan-6506",
     "title": "Make delegation independent of the tracker and messaging channel",
-    "status": "proposed",
+    "status": "running",
     "uid": "bdd2c670-c178-4c79-bec2-ee0d92ec1df2",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T00:15:43Z",
-    "updated": "2026-12-14T00:23:22.547Z",
+    "updated": "2026-12-14T00:23:47.176Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6506",
@@ -765,5 +765,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
