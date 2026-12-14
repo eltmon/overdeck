@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6564",
   "created": "2026-12-14T15:12:36.217Z",
-  "updated": "2026-12-14T15:26:52.750Z",
+  "updated": "2026-12-14T15:26:57.951Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,11 @@
     "status-resolver.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T15:26:52.750Z"
+    },
+    "status-slot": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6564",
+      "claimedAt": "2026-12-14T15:26:57.951Z"
     }
   }
 }
