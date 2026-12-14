@@ -35,7 +35,9 @@ describe('the /loop route', () => {
   it('maps /loop to the loop tab and back', () => {
     window.history.replaceState(null, '', '/loop');
     expect(getTabFromPath()).toBe('loop');
-    expect(TAB_PATHS.loop).toBe('/loop');
+    window.history.replaceState(null, '', '/work/loop');
+    expect(getTabFromPath()).toBe('loop');
+    expect(TAB_PATHS.loop).toBe('/work/loop');
   });
 
   it('renders LoopPage for the loop tab and passes keyboardShortcutsDisabled', async () => {

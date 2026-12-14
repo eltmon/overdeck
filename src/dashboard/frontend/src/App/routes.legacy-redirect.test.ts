@@ -19,9 +19,40 @@ describe('legacy redirects', () => {
   });
 
   it('leaves other paths alone', () => {
-    window.history.replaceState(null, '', '/board?x=1');
+    window.history.replaceState(null, '', '/settings?x=1');
     normalizeCurrentRoute();
-    expect(`${window.location.pathname}${window.location.search}`).toBe('/board?x=1');
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/settings?x=1');
+  });
+
+  // PAN-6510: Board, Pipeline, Loop and Metrics moved under /work/<view>.
+  it('rewrites /board?x=1 to /work/board?x=1 on the kanban tab', () => {
+    window.history.replaceState(null, '', '/board?x=1');
+    expect(getTabFromPath()).toBe('kanban');
+    normalizeCurrentRoute();
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/board?x=1');
+    expect(getTabFromPath()).toBe('kanban');
+  });
+
+  it('keeps the issue drawer parameters when rewriting /pipeline', () => {
+    window.history.replaceState(null, '', '/pipeline?issue=PAN-1148&tab=overview');
+    normalizeCurrentRoute();
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/list?issue=PAN-1148&tab=overview');
+    expect(getTabFromPath()).toBe('pipeline');
+  });
+
+  it('resolves /metrics to the metrics tab and rewrites it to /work/analytics', () => {
+    window.history.replaceState(null, '', '/metrics');
+    expect(getTabFromPath()).toBe('metrics');
+    normalizeCurrentRoute();
+    expect(window.location.pathname).toBe('/work/analytics');
+    expect(getTabFromPath()).toBe('metrics');
+  });
+
+  it('rewrites bare /work to /work/board', () => {
+    window.history.replaceState(null, '', '/work');
+    expect(getTabFromPath()).toBe('kanban');
+    normalizeCurrentRoute();
+    expect(window.location.pathname).toBe('/work/board');
   });
 
   it('keeps Usage out of the experimental tabs', () => {

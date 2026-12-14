@@ -520,7 +520,7 @@ describe('App primary routing', () => {
 
     expect(window.location.pathname).toBe('/issues/PAN-1234');
     expect(window.location.search).toBe('');
-    await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-1234', '/pipeline', '/issues/PAN-1234'));
+    await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-1234', '/work/list', '/issues/PAN-1234'));
   });
 
   it('PAN-6444: syncs the drawer from ?issue= on initial load', () => {
@@ -554,7 +554,7 @@ describe('App primary routing', () => {
     window.dispatchEvent(new PopStateEvent('popstate'));
 
     expect(window.location.pathname).toBe('/issues/PAN-999');
-    await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-999', '/pipeline', '/issues/PAN-999'));
+    await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-999', '/work/list', '/issues/PAN-999'));
   });
 
   it('redirects direct experimental routes to Home when experimental features are off', async () => {
@@ -836,14 +836,14 @@ describe('App global lens chord shortcuts', () => {
     renderApp();
     fireEvent.keyDown(document, { key: 'g' });
     fireEvent.keyDown(document, { key: 'p' });
-    expect(window.location.pathname).toBe('/pipeline');
+    expect(window.location.pathname).toBe('/work/list');
   });
 
   it('navigates to Board with g b', () => {
     renderApp();
     fireEvent.keyDown(document, { key: 'g' });
     fireEvent.keyDown(document, { key: 'b' });
-    expect(window.location.pathname).toBe('/board');
+    expect(window.location.pathname).toBe('/work/board');
   });
 
   it('navigates to Agents with g a', () => {
