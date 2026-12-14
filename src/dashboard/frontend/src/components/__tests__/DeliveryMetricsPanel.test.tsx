@@ -29,7 +29,7 @@ function attempt(issueId: string, over: Partial<DeliveryAttempt> = {}): Delivery
 function ready(projectKey: string, attempts: DeliveryAttempt[]): DeliveryMetricsResponse {
   return {
     status: 'ready', projectKey, days: 30, startMs: NOW - 30 * DAY, endMs: NOW, nowMs: NOW,
-    captureStartedAt: NOW - 60 * DAY, releaseVerification: false, truncated: false, attempts,
+    captureStartedAt: NOW - 60 * DAY, releaseVerification: false, truncated: false, unavailableSources: [], attempts,
   };
 }
 
@@ -148,6 +148,43 @@ describe('DeliveryMetricsPanel', () => {
     expect(screen.getByTestId('delivery-metrics-group-by')).toHaveValue('cohort');
   });
 
+  it('shows the projects that answered when another fails, and keeps export off', async () => {
+    routes['/api/registered-projects'] = () => json([{ key: 'store', name: 'Store' }, { key: 'myn', name: 'MYN' }, { key: 'poly', name: 'Poly' }]);
+    routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', STORE_ATTEMPTS));
+    routes['/api/projects/myn/delivery-metrics'] = () => json({ error: 'delivery-metrics-unavailable' }, 500);
+    routes['/api/projects/poly/delivery-metrics'] = () => json({ status: 'unavailable', projectKey: 'poly', reason: 'unsupported-layout' });
+    renderPanel(null);
+    expect(await screen.findByTestId('delivery-tile-attempts')).toHaveTextContent('Attempts2');
+    const coverage = screen.getByTestId('delivery-metrics-coverage');
+    expect(coverage).toHaveTextContent('1 project could not be read');
+    expect(coverage).toHaveTextContent('1 project needs a single-repository layout');
+    expect(screen.getByTestId('delivery-metrics-export')).toBeDisabled();
+  });
+
+  it('names an unread source on the coverage line', async () => {
+    routes['/api/projects/store/delivery-metrics'] = () => json({ ...ready('store', STORE_ATTEMPTS), unavailableSources: ['merges'] });
+    renderPanel('store');
+    expect(await screen.findByTestId('delivery-metrics-coverage')).toHaveTextContent('merge history unavailable');
+  });
+
+  it('ignores a registry error once a project is selected', async () => {
+    routes['/api/registered-projects'] = () => json({ error: 'down' }, 500);
+    routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', STORE_ATTEMPTS));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = (project: string | null) => createElement(QueryClientProvider, { client }, createElement(DeliveryMetricsPanel, { project, query: '' }));
+    const { rerender } = render(view(null));
+    expect(await screen.findByTestId('delivery-metrics-error')).toBeInTheDocument();
+    rerender(view('store'));
+    expect(await screen.findByTestId('delivery-metrics-totals')).toBeInTheDocument();
+    expect(screen.getByTestId('delivery-metrics-export')).toBeEnabled();
+  });
+
+  it('shows review minutes as unknown when none were recorded', async () => {
+    routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', [attempt('STO-13', { outcome: 'cancelled' })]));
+    renderPanel('store');
+    expect(await screen.findByTestId('delivery-tile-review-minutes')).toHaveTextContent('Review minutesUnknown');
+  });
+
   it('asks again for the chosen window', async () => {
     routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', STORE_ATTEMPTS));
     renderPanel('store');
@@ -187,6 +224,7 @@ describe('anonymized delivery export', () => {
     expect(text).toContain('custom-1');
     expect(text).toContain('environment-1');
     expect(text).toContain('"group":"fix"');
+    expect(text).toContain('"group":"not-deployed"');
   });
 
   it('exports the counts and USD totals the panel shows', async () => {
@@ -211,6 +249,7 @@ describe('anonymized delivery export', () => {
     expect(screen.getByTestId('delivery-cost-cash')).toHaveTextContent('$' + String(exported.totals.cost.cashUsd));
     expect(screen.getByTestId('delivery-cost-plan')).toHaveTextContent('$' + String(exported.totals.cost.planUsd));
     expect(exported.groups.project).toEqual([expect.objectContaining({ group: 'project-1', attempts: 2, verified: 1 })]);
+    expect(exported.coverage).toEqual({ projectsIncluded: 1, projectsUnavailable: 0 });
     createObjectURL.mockRestore();
     revokeObjectURL.mockRestore();
     click.mockRestore();

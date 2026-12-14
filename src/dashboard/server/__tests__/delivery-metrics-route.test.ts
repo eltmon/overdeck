@@ -23,7 +23,7 @@ import {
 
 const READY: DeliveryMetricsResponse = {
   status: 'ready', projectKey: 'proj', days: 30, startMs: 0, endMs: 1, nowMs: 1,
-  captureStartedAt: null, releaseVerification: false, truncated: false, attempts: [],
+  captureStartedAt: null, releaseVerification: false, truncated: false, unavailableSources: [], attempts: [],
 };
 
 async function read(response: HttpServerResponse.HttpServerResponse): Promise<{ status: number; json: unknown }> {
@@ -77,7 +77,12 @@ describe('GET /api/projects/:projectKey/delivery-metrics (PAN-6519)', () => {
     expect(await read(await handleDeliveryMetricsRead('proj', '30.0', deps))).toEqual({ status: 400, json: { error: 'invalid-days' } });
     expect(deps.build).not.toHaveBeenCalled();
     expect(await read(await handleDeliveryMetricsRead('nope', '7', deps))).toEqual({ status: 404, json: { error: 'unknown-project' } });
-    expect(await read(await handleDeliveryMetricsRead('../x', '7', deps))).toEqual({ status: 404, json: { error: 'unknown-project' } });
+    expect(deps.build).toHaveBeenCalledWith('nope', 7);
+  });
+
+  it('accepts any key the registry holds, such as _internal', async () => {
+    const deps = readDeps({ build: vi.fn(async (projectKey: string) => (projectKey === '_internal' ? { ...READY, projectKey } : null)) });
+    expect((await handleDeliveryMetricsRead('_internal', '30', deps)).status).toBe(200);
   });
 
   it('answers 500 without logging the cause', async () => {

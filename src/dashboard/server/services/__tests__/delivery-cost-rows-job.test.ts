@@ -19,6 +19,8 @@ beforeEach(() => {
   insert.run(500, 'MIN-2', 8, 'api');
   insert.run(5_000, 'PAN-3', 16, 'api');
   insert.run(600, null, 32, 'api');
+  insert.run(700, 'F29698', 64, 'api');
+  insert.run(800, 'FOO-1', 128, 'api');
 });
 
 afterEach(() => db.close());
@@ -36,6 +38,13 @@ describe('listDeliveryCostRowsJob', () => {
   it('reads every prefix and skips rows without an issue when no prefix is known', () => {
     expect(listDeliveryCostRowsJob({ prefixes: ['PAN', 'MIN'], startMs: 0, endMs: 1_000 }, db).map((row) => row.issueId).sort())
       .toEqual(['MIN-2', 'PAN-1', 'PAN-1', 'PAN-1']);
-    expect(listDeliveryCostRowsJob({ prefixes: [], startMs: 0, endMs: 10_000 }, db).some((row) => row.issueId === 'NULL')).toBe(false);
+    expect(listDeliveryCostRowsJob({ prefixes: [], startMs: 0, endMs: 10_000 }, db).map((row) => row.issueId).sort())
+      .toEqual(['F29698', 'FOO-1', 'MIN-2', 'PAN-1', 'PAN-1', 'PAN-1', 'PAN-3']);
+  });
+
+  it('includes Rally-form ids of a Rally prefix and no other project ids', () => {
+    expect(listDeliveryCostRowsJob({ prefixes: ['F'], startMs: 0, endMs: 1_000 }, db)).toEqual([
+      { issueId: 'F29698', accountKey: 'api', cost: 64, unpriced: 0, firstTs: 700, lastTs: 700 },
+    ]);
   });
 });

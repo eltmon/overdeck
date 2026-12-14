@@ -36,6 +36,7 @@ import {
   type DeliveryDimension,
   type DeliveryGroup,
   type DeliveryMetrics,
+  NOT_DEPLOYED_KEY,
 } from './factory-metrics';
 import { matchesWorkQuery, workLink } from '../lib/work/workRoute';
 
@@ -89,10 +90,10 @@ function openIssue(event: MouseEvent<HTMLAnchorElement>, href: string) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
-function GroupRow({ group, dimension, projectOf }: { group: DeliveryGroup; dimension: DeliveryDimension; projectOf: Map<string, string> }) {
+function GroupRow({ group, dimension, index, projectOf }: { group: DeliveryGroup; dimension: DeliveryDimension; index: number; projectOf: Map<string, string> }) {
   const [open, setOpen] = useState(false);
   const a = group.aggregate;
-  const listId = `delivery-issues-${dimension}-${group.key}`;
+  const listId = `delivery-issues-${dimension}-${index}`;
   return (
     <>
       <tr data-testid="delivery-metrics-group" className="border-t border-border">
@@ -152,7 +153,7 @@ function Totals({ totals }: { totals: DeliveryAggregate }) {
         testId="delivery-tile-failed"
         label="Failed"
         value={String(totals.failed)}
-        note={`${totals.cancelled} cancelled · ${totals.abandoned} abandoned · ${totals.closedMergeNotFound} merge not found`}
+        note={`${totals.cancelled} cancelled · ${totals.abandoned} abandoned`}
       />
       <Tile
         testId="delivery-tile-request-to-verified"
@@ -163,7 +164,7 @@ function Totals({ totals }: { totals: DeliveryAggregate }) {
       <Tile
         testId="delivery-tile-review-minutes"
         label="Review minutes"
-        value={String(totals.reviewMinutes.total)}
+        value={totals.reviewMinutes.total === null ? 'Unknown' : String(totals.reviewMinutes.total)}
         note={`${totals.reviewMinutes.unknownEffort} with unknown effort`}
       />
       <Tile testId="delivery-tile-first-pass" label="First pass" value={formatRate(totals.firstPassRate, 'No reviewed attempts')} />
@@ -217,9 +218,16 @@ const NEUTRAL_WORKFLOWS = new Set(['unpinned', 'unknown']);
 
 export type AnonymizedAggregate = Omit<DeliveryAggregate, 'issueIds'>;
 
+/** Which projects the export covers; a partial report says so. */
+export interface DeliveryExportCoverage {
+  projectsIncluded: number;
+  projectsUnavailable: number;
+}
+
 export interface AnonymizedDeliveryExport {
   version: 1;
   groupBy: DeliveryDimension;
+  coverage: DeliveryExportCoverage;
   totals: AnonymizedAggregate;
   groups: Record<DeliveryDimension, Array<{ group: string } & AnonymizedAggregate>>;
 }
@@ -237,14 +245,18 @@ function anonymousNames(dimension: DeliveryDimension, keys: readonly string[]): 
     if (dimension === 'project') names.set(key, `project-${next++}`);
     else if (dimension === 'workflow') {
       names.set(key, BUILTIN_WORKFLOW_IDS.includes(key) || NEUTRAL_WORKFLOWS.has(key) ? key : `custom-${next++}`);
-    } else if (dimension === 'environment') names.set(key, key === 'not-deployed' ? key : `environment-${next++}`);
+    } else if (dimension === 'environment') names.set(key, key === NOT_DEPLOYED_KEY ? 'not-deployed' : `environment-${next++}`);
     else names.set(key, key);
   }
   return names;
 }
 
 /** The anonymized aggregates export: every dimension's groups, no identifying text (D-13). */
-export function anonymizeDeliveryAggregates(metrics: DeliveryMetrics, dimension: DeliveryDimension): AnonymizedDeliveryExport {
+export function anonymizeDeliveryAggregates(
+  metrics: DeliveryMetrics,
+  dimension: DeliveryDimension,
+  coverage: DeliveryExportCoverage = { projectsIncluded: 1, projectsUnavailable: 0 },
+): AnonymizedDeliveryExport {
   const groups = {} as AnonymizedDeliveryExport['groups'];
   for (const each of DELIVERY_DIMENSIONS) {
     const names = anonymousNames(each, metrics.groups[each].map((group) => group.key));
@@ -252,11 +264,11 @@ export function anonymizeDeliveryAggregates(metrics: DeliveryMetrics, dimension:
       .map((group) => ({ group: names.get(group.key) ?? group.key, ...anonymousAggregate(group.aggregate) }))
       .sort((a, b) => a.group.localeCompare(b.group));
   }
-  return { version: 1, groupBy: dimension, totals: anonymousAggregate(metrics.totals), groups };
+  return { version: 1, groupBy: dimension, coverage, totals: anonymousAggregate(metrics.totals), groups };
 }
 
-function downloadExport(metrics: DeliveryMetrics, dimension: DeliveryDimension, days: DeliveryWindowDays) {
-  const blob = new Blob([JSON.stringify(anonymizeDeliveryAggregates(metrics, dimension), null, 2)], { type: 'application/json' });
+function downloadExport(metrics: DeliveryMetrics, dimension: DeliveryDimension, days: DeliveryWindowDays, coverage: DeliveryExportCoverage) {
+  const blob = new Blob([JSON.stringify(anonymizeDeliveryAggregates(metrics, dimension, coverage), null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -289,20 +301,28 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
   const attempts: DeliveryAttempt[] = ready
     .flatMap((response) => response.attempts)
     .filter((attempt) => matchesWorkQuery([attempt.issueId], query));
+  // The earliest read time: a merge only counts as observed when every response saw its seven days close.
   const foldWindow = ready.length > 0
     ? {
       startMs: Math.min(...ready.map((response) => response.startMs)),
       endMs: Math.max(...ready.map((response) => response.endMs)),
-      nowMs: Math.max(...ready.map((response) => response.nowMs)),
+      nowMs: Math.min(...ready.map((response) => response.nowMs)),
     }
     : null;
   const metrics = foldWindow ? deriveDeliveryMetrics(attempts, foldWindow) : null;
   const projectOf = new Map(attempts.map((attempt) => [attempt.issueId, attempt.projectKey]));
 
+  // The registry is read only for All projects; a stale registry error never hides a selected project.
+  const registryError = !project && projectsQuery.isError;
   const pending = (!project && projectsQuery.isPending) || results.some((result) => result.isPending);
-  const denied = results.some((result) => [401, 403].includes(statusOf(result.error) ?? 0)) || [401, 403].includes(statusOf(projectsQuery.error) ?? 0);
-  const failed = results.some((result) => result.isError) || projectsQuery.isError;
-  const unavailable = results.length > 0 && results.every((result) => result.data?.status === 'unavailable');
+  const isDenied = (error: unknown) => [401, 403].includes(statusOf(error) ?? 0);
+  const denied = results.some((result) => isDenied(result.error)) || (registryError && isDenied(projectsQuery.error));
+  const failedCount = results.filter((result) => result.isError).length;
+  const unavailableCount = results.filter((result) => result.data?.status === 'unavailable').length;
+  // Every project failed (or the registry did): nothing to show. Some failed: show the rest and say so.
+  const failed = registryError || (results.length > 0 && failedCount === results.length);
+  const unavailable = results.length > 0 && unavailableCount === results.length;
+  const complete = !pending && !denied && failedCount === 0 && !registryError;
 
   const controls = (
     <div className="flex flex-wrap items-center gap-2">
@@ -333,9 +353,11 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
       <button
         type="button"
         data-testid="delivery-metrics-export"
-        disabled={!metrics || metrics.totals.attempts === 0}
+        disabled={!complete || !metrics || metrics.totals.attempts === 0}
         onClick={() => {
-          if (metrics) downloadExport(metrics, dimension, days);
+          if (complete && metrics) {
+            downloadExport(metrics, dimension, days, { projectsIncluded: ready.length, projectsUnavailable: unavailableCount });
+          }
         }}
         className="rounded-[var(--radius-sm)] border border-border bg-card px-2 py-1 text-[12px] text-foreground hover:bg-accent disabled:opacity-50"
       >
@@ -354,12 +376,26 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
   } else if (unavailable) {
     body = <p data-testid="delivery-metrics-unavailable" className="text-muted-foreground">Delivery metrics need a single-repository project.</p>;
   } else if (!metrics || metrics.totals.attempts === 0) {
-    body = <p data-testid="delivery-metrics-empty" className="text-muted-foreground">{`No delivery activity in the last ${days} days.`}</p>;
+    const left = [
+      failedCount > 0 ? `${failedCount} ${failedCount === 1 ? 'project' : 'projects'} could not be read` : null,
+      unavailableCount > 0 ? `${unavailableCount} ${unavailableCount === 1 ? 'project needs' : 'projects need'} a single-repository layout` : null,
+    ].filter(Boolean).join(' · ');
+    body = (
+      <p data-testid="delivery-metrics-empty" className="text-muted-foreground">
+        {`No delivery activity in the last ${days} days${left ? ` in the projects read (${left})` : ''}.`}
+      </p>
+    );
   } else {
     const { totals } = metrics;
     const captureStarts = ready.map((response) => response.captureStartedAt).filter((at): at is number => at !== null);
+    const unavailableSources = [...new Set(ready.flatMap((response) => response.unavailableSources))];
+    const sourceNames = { merges: 'merge history', tracker: 'tracker', release: 'release records' } as const;
     const coverage = [
+      failedCount > 0 ? `${failedCount} ${failedCount === 1 ? 'project' : 'projects'} could not be read` : null,
+      unavailableCount > 0 ? `${unavailableCount} ${unavailableCount === 1 ? 'project needs' : 'projects need'} a single-repository layout` : null,
+      unavailableSources.length > 0 ? `${unavailableSources.map((source) => sourceNames[source]).join(', ')} unavailable` : null,
       `${totals.requestToVerificationMs.missingTimestamp} verified without a request time`,
+      totals.closedMergeNotFound > 0 ? `${totals.closedMergeNotFound} closed with no merge found` : null,
       `${totals.reviewMinutes.unknownEffort} with unknown review effort`,
       captureStarts.length > 0
         ? `facts captured since ${new Date(Math.min(...captureStarts)).toISOString().slice(0, 10)}`
@@ -388,8 +424,8 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
               </tr>
             </thead>
             <tbody>
-              {metrics.groups[dimension].map((group) => (
-                <GroupRow key={`${dimension}:${group.key}`} group={group} dimension={dimension} projectOf={projectOf} />
+              {metrics.groups[dimension].map((group, index) => (
+                <GroupRow key={`${dimension}:${group.key}`} group={group} dimension={dimension} index={index} projectOf={projectOf} />
               ))}
             </tbody>
           </table>

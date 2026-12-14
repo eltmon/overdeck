@@ -28,16 +28,27 @@ export interface DeliveryCostRow {
   lastTs: number;
 }
 
+/** A prefix as a GLOB literal: `*`, `?` and `[` match themselves. */
+function globLiteral(value: string): string {
+  return value.replace(/[*?[]/g, (char) => `[${char}]`);
+}
+
 /** Window cost per upper-case issue id and account key. */
 export function listDeliveryCostRowsJob(query: DeliveryCostRowsQuery, db: SqliteDatabase = getOverdeckDatabase()): DeliveryCostRow[] {
+  // Each prefix matches `PREFIX-123` and the Rally form `PREFIX123`, which cost events keep
+  // as written (F29698); the caller's resolveProjectFromIssueSync drops other projects' ids.
   const prefixClause = query.prefixes.length > 0
-    ? ` AND (${query.prefixes.map(() => 'UPPER(issue_id) LIKE ?').join(' OR ')})`
+    ? ` AND (${query.prefixes.map(() => '(UPPER(issue_id) LIKE ? OR UPPER(issue_id) GLOB ?)').join(' OR ')})`
     : ' AND issue_id IS NOT NULL';
   const rows = db.prepare(
     'SELECT UPPER(issue_id) AS issueId, account_key AS accountKey, SUM(cost) AS cost, '
     + 'SUM(CASE WHEN COALESCE(cost, 0) = 0 THEN 1 ELSE 0 END) AS unpriced, MIN(ts) AS firstTs, MAX(ts) AS lastTs '
     + `FROM cost_events WHERE ts >= ? AND ts <= ?${prefixClause} GROUP BY UPPER(issue_id), account_key`,
-  ).all<DeliveryCostRow>(query.startMs, query.endMs, ...query.prefixes.map((prefix) => `${prefix.toUpperCase()}-%`));
+  ).all<DeliveryCostRow>(
+    query.startMs,
+    query.endMs,
+    ...query.prefixes.flatMap((prefix) => [`${prefix.toUpperCase()}-%`, `${globLiteral(prefix.toUpperCase())}[0-9]*`]),
+  );
   return rows.map((row) => ({
     issueId: String(row.issueId),
     accountKey: row.accountKey === null ? null : String(row.accountKey),

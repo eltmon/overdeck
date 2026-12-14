@@ -15,7 +15,7 @@ vi.mock('../../lib/selectors/projectOf', () => ({
   useProjectResolver: () => ({ issue: (id: string) => (id.startsWith('PAN-') ? 'overdeck' : undefined), conversation: () => undefined }),
 }));
 
-import { REVIEW_TICK_MS, ReviewActivityTracker, deriveDeliveryMetrics, isoWeek, nearestRank } from '../factory-metrics';
+import { REVIEW_POST_TIMEOUT_MS, REVIEW_TICK_MS, ReviewActivityTracker, deriveDeliveryMetrics, isoWeek, nearestRank } from '../factory-metrics';
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-12-14T00:00:00.000Z');
@@ -120,6 +120,7 @@ describe('deriveDeliveryMetrics', () => {
     expect(numbers.length).toBeGreaterThan(0);
     expect(numbers.every(Number.isFinite)).toBe(true);
 
+    expect(unknownWorkflow.aggregate.reviewMinutes.total).toBeNull();
     expect(groups.environment.map((group) => group.label)).toEqual(['Not deployed', 'production', 'staging']);
     expect(groups.cohort.map((group) => group.label)).toEqual(['2026-W46', '2026-W48', '2026-W49', 'Unknown']);
   });
@@ -210,5 +211,20 @@ describe('ReviewActivityTracker', () => {
     mount(false);
     for (let index = 0; index < 5; index += 1) await activeTick();
     expect(posts()).toBe(0);
+  });
+
+  it('aborts a hung POST so the next active minute is sent', async () => {
+    const signals: AbortSignal[] = [];
+    fetchMock.mockImplementationOnce((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+      signals.push(init.signal as AbortSignal);
+      (init.signal as AbortSignal).addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+    }));
+    mount(true);
+    await activeTick();
+    expect(posts()).toBe(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(REVIEW_POST_TIMEOUT_MS); });
+    expect(signals[0].aborted).toBe(true);
+    await activeTick();
+    expect(posts()).toBe(2);
   });
 });

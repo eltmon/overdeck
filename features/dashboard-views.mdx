@@ -284,15 +284,18 @@ verified attempt it says "No verified outcomes yet" instead of dividing by zero.
 
 A verified merge is **observing** until seven days have passed; its seven-day counts are not final,
 so they are left out. **Unknown is never zero**: a measure that could not be taken shows "Unknown",
-and the coverage line names what is missing (verified attempts without a request time, attempts with
-unknown review effort, and when fact capture started). Review minutes, reopens and interventions come
+and the coverage line names what is missing: verified attempts without a request time, closed issues
+whose merge was not found, attempts with unknown review effort, when fact capture started, any
+source that could not be read (merge history, tracker, release records) and, under **All projects**,
+projects that could not be read or need a single-repository layout. Review minutes show "Unknown"
+when no attempt has any recorded minutes. Review minutes, reopens and interventions come
 from facts Overdeck records from the moment this version first runs; earlier work shows them as
 unknown.
 
 For example, eight attempts over two projects in the last 30 days could read:
 
 ```text
-Attempts 8 · Verified 4 · Failed 2 (1 cancelled · 1 abandoned · 1 merge not found)
+Attempts 8 · Verified 4 · Failed 2 (1 cancelled · 1 abandoned)
 Request → verified 5.0 d median · p90 22.0 d
 Review minutes 37 (5 with unknown effort) · First pass 75% · Intervention-free 67%
 Seven days after merge: Regressions 1 · Reopens 1 · Rollbacks 1 · 1 observing
@@ -302,7 +305,8 @@ Per verified outcome: cash $4.25, plan $3.00, unknown $0.38
 
 Here 4 of the 8 attempts are verified, so each cost figure is divided by 4: 17 ÷ 4 = 4.25 cash,
 12 ÷ 4 = 3.00 plan and 1.50 ÷ 4 = 0.375 unknown (shown rounded). The cancelled and abandoned
-attempts are the 2 failed; the closed issue whose merge was not found is counted on its own. One
+attempts are the 2 failed; the closed issue whose merge was not found is not a failure and is named
+on the coverage line instead. One
 verified attempt has no request time, so the median and p90 use the other three (2, 5 and 22 days),
 and the attempt merged three days ago is still observing.
 
@@ -330,7 +334,10 @@ Limits:
 - Answers to an agent's own AskUserQuestion and plan approvals are not counted as interventions, so
   the intervention-free rate can be too high.
 - A merge is found by a first-parent commit on the base branch whose subject starts with the issue
-  ID. A closed issue whose merge subject lacks the ID shows as "merge not found".
+  ID. A closed issue whose merge subject lacks the ID is counted as "closed with no merge found".
+- Under **All projects**, a project that could not be read is left out and named on the coverage
+  line; **Export aggregates** stays off until every project has answered, and the file records how
+  many projects it covers.
 
 ### Customer feedback
 

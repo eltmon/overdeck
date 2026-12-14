@@ -1,7 +1,7 @@
 import type { DomainEvent } from '@overdeck/contracts';
 import { initEventStore } from '../dashboard/server/event-store.js';
 import { getWorkspaceForIssue } from './workspaces/resolver.js';
-import { recordDeliveryFact } from './cloister/delivery-facts.js';
+import { recordInterventionFact } from './cloister/delivery-facts.js';
 
 export type OperatorInterventionKind = 'tell' | 'pause' | 'restart' | 'manual_edit' | 'deep_wipe' | 'unpause' | 'untroubled';
 
@@ -27,13 +27,13 @@ export function operatorInterventionEvent(input: OperatorInterventionInput): Omi
 }
 
 /**
- * Append the `operator.intervention` event, then record an `intervention`
- * delivery fact (PAN-6519) for the intervention-free rate in Work → Analytics.
- * The fact write never throws.
+ * Append the `operator.intervention` event, then record its delivery fact
+ * (PAN-6519). The event store also records it for every persisted event
+ * (`initEventStore`); the shared dedupe key keeps the two writes to one row.
  */
 export async function appendOperatorInterventionEvent(input: OperatorInterventionInput): Promise<void> {
   const store = await initEventStore();
   const event = operatorInterventionEvent(input);
   await store.appendAsync(event);
-  recordDeliveryFact({ issueId: input.issueId, kind: 'intervention', actor: input.kind, at: Date.parse(event.timestamp) });
+  recordInterventionFact(event);
 }

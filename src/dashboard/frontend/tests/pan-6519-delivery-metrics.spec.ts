@@ -53,7 +53,7 @@ function attempt(issueId: string, over: Partial<DeliveryAttempt>): DeliveryAttem
 function ready(attempts: DeliveryAttempt[]): DeliveryMetricsResponse {
   return {
     status: 'ready', projectKey: 'overdeck', days: 30, startMs: NOW - 30 * DAY, endMs: NOW, nowMs: NOW,
-    captureStartedAt: NOW - 60 * DAY, releaseVerification: false, truncated: false, attempts,
+    captureStartedAt: NOW - 60 * DAY, releaseVerification: false, truncated: false, unavailableSources: [], attempts,
   };
 }
 

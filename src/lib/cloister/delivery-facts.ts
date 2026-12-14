@@ -6,8 +6,9 @@
  *
  * - `reopened`: `reopenWorkspaceState` (`src/lib/reopen.ts`), the one door
  *   both `pan reopen` and `POST /api/issues/:id/reopen` use.
- * - `intervention`: `appendOperatorInterventionEvent`
- *   (`src/lib/operator-interventions.ts`); `actor` is the intervention kind.
+ * - `intervention`: {@link recordInterventionFact}, which the event store calls
+ *   for every `operator.intervention` event it persists (`initEventStore`), so
+ *   every producer counts; `actor` is the intervention kind.
  * - `decision-answered`: `answerOperatorDecision`
  *   (`src/lib/cloister/operator-decision.ts`), keyed by question id.
  * - `review-minute`: one minute of active human review on the issue drawer's
@@ -127,4 +128,24 @@ export function listDeliveryFacts(
 export function deliveryCaptureStartedAt(db: SqliteDatabase = getOverdeckDatabase()): number | null {
   const row = db.prepare("SELECT at FROM delivery_facts WHERE dedupe_key = 'capture-started'").get<{ at: number }>();
   return row ? Number(row.at) : null;
+}
+
+/**
+ * Record the `intervention` fact of an `operator.intervention` event; any other
+ * event, or one without an issue or a valid time, is ignored. The dedupe key
+ * (issue, kind, time) makes a second call for the same event add nothing.
+ * Never throws.
+ */
+export function recordInterventionFact(event: { type: string; timestamp: string; payload?: unknown }): void {
+  if (event.type !== 'operator.intervention') return;
+  const payload = (event.payload ?? {}) as { issueId?: unknown; kind?: unknown };
+  if (typeof payload.issueId !== 'string' || payload.issueId === '') return;
+  const at = Date.parse(event.timestamp);
+  if (!Number.isFinite(at)) return;
+  recordDeliveryFact({
+    issueId: payload.issueId,
+    kind: 'intervention',
+    actor: typeof payload.kind === 'string' ? payload.kind : null,
+    at,
+  });
 }

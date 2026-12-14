@@ -58,6 +58,9 @@ export interface DeliveryAttempt {
   cost: DeliveryCost
 }
 
+/** A source the builder could not read; the fields it feeds are unknown for this response. */
+export type DeliverySourceName = "merges" | "tracker" | "release"
+
 export type DeliveryMetricsResponse =
   | {
       status: "ready"
@@ -69,6 +72,8 @@ export type DeliveryMetricsResponse =
       captureStartedAt: number | null
       releaseVerification: boolean
       truncated: boolean
+      /** Sources that could not be read: merges (git), tracker, release (release store). */
+      unavailableSources: DeliverySourceName[]
       attempts: DeliveryAttempt[]
     }
   | { status: "unavailable"; projectKey: string; reason: "unsupported-layout" }

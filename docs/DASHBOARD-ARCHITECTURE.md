@@ -4673,7 +4673,7 @@ fact measures of attempts whose first in-window activity precedes it are null (u
 | Kind | Writer | Dedupe key |
 | --- | --- | --- |
 | `reopened` | `reopenWorkspaceState` (`src/lib/reopen.ts`) | `reopened:<ISSUE>:<at>` |
-| `intervention` | `appendOperatorInterventionEvent` (`src/lib/operator-interventions.ts`); `actor` is the kind | `intervention:<ISSUE>:<kind>:<at>` |
+| `intervention` | `recordInterventionFact` (`delivery-facts.ts`): `initEventStore` subscribes it, so every `operator.intervention` any process persists counts (restart, deep wipe, stop, pause, context save); `appendOperatorInterventionEvent` also calls it. `actor` is the kind | `intervention:<ISSUE>:<kind>:<at>` |
 | `decision-answered` | `answerOperatorDecision` (`src/lib/cloister/operator-decision.ts`) | `decision-answered:<ISSUE>:<questionId>` |
 | `review-minute` | `POST …/review-activity` | `review-minute:<ISSUE>:<actor>:<minute>` |
 
@@ -4684,7 +4684,7 @@ guard before any read.
 
 | Route | Scope | Answers |
 | --- | --- | --- |
-| `GET /api/projects/:projectKey/delivery-metrics?days=7\|30\|90` | `read:costs` | `DeliveryMetricsResponse` (`@overdeck/contracts` `delivery-metrics.ts`): `ready` with up to 500 attempts (newest activity first, `truncated` beyond), or `unavailable` / `unsupported-layout` for a polyrepo project. `400 invalid-days`, `404 unknown-project`, `500 delivery-metrics-unavailable` (logs only the project key). |
+| `GET /api/projects/:projectKey/delivery-metrics?days=7\|30\|90` | `read:costs` | `DeliveryMetricsResponse` (`@overdeck/contracts` `delivery-metrics.ts`): `ready` with up to 500 attempts (newest activity first, `truncated` beyond) and `unavailableSources` (`merges`, `tracker`, `release`: sources that could not be read, named on the panel's coverage line), or `unavailable` / `unsupported-layout` for a polyrepo project. `400 invalid-days`, `404 unknown-project`, `500 delivery-metrics-unavailable` (logs only the project key). |
 | `POST /api/projects/:projectKey/delivery-metrics/review-activity` | `approve` | Body `{ issueId }`; records one `review-minute` fact with actor `operator`; `{ recorded }` (`false`: this minute is already recorded). `400 invalid-issue`, `404 not-in-project`. Agent tokens never hold `approve`. |
 
 **Builder** (`src/dashboard/server/services/delivery-attempts.ts`, `buildDeliveryAttempts`, an
@@ -4693,7 +4693,12 @@ a non-legacy review row, a merge or a fact inside the window. Outcome order: `ve
 an `APPROVED` verdict at or before the merge, or a legacy-import approval), `merged-unverified`,
 `cancelled`, `closed-merge-not-found`, `abandoned` (no activity for 14 days), `in-flight`. Seven-day
 counts are set only for a verified merge whose seven days have passed. A git failure leaves
-`mergedAt` null; a release store failure leaves the release fields null.
+`mergedAt` null; a release store failure leaves the release fields null; each is listed in
+`unavailableSources`. Tracker rows come from the issue cache with `cycle: 'all'`, so cancelled
+issues are read. Facts for the kept issues are read over their whole history (review minutes and
+interventions older than the merge lookback count), and fact measures are known only when the
+issue's oldest activity in any source is after capture start. The cost query matches each prefix
+in both `PREFIX-123` and the Rally form `PREFIX123`.
 
 **Frontend.** `components/factory-metrics.tsx` holds `deriveDeliveryMetrics` (the pure fold: dedupe
 by project and issue, failed = cancelled + abandoned, nearest-rank median and p90, null rates on a

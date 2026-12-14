@@ -6,6 +6,7 @@ vi.mock('../../dashboard/server/event-store.js', () => ({
   initEventStore: async () => ({ appendAsync: eventMocks.appendAsync }),
 }));
 
+import { recordInterventionFact } from '../cloister/delivery-facts.js';
 import { appendOperatorInterventionEvent, operatorInterventionEvent } from '../operator-interventions.js';
 import { createWorkspace, upsertProjectFromConfig } from '../workspaces/writer.js';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../../tests/helpers/overdeck-test-db.js';
@@ -86,6 +87,15 @@ describe('operatorInterventionEvent', () => {
       expect(eventMocks.appendAsync).toHaveBeenCalledWith(expect.objectContaining({ type: 'operator.intervention' }));
       const facts = odb.raw().prepare("SELECT issue_id, actor, at FROM delivery_facts WHERE kind = 'intervention'").all();
       expect(facts).toEqual([{ issue_id: 'PAN-2', actor: 'pause', at: Date.parse('2026-12-01T00:00:00.000Z') }]);
+    });
+
+    it('records a fact for an event a route appended directly, once per event', () => {
+      const event = operatorInterventionEvent({ issueId: 'PAN-3', kind: 'restart', source: 'dashboard', timestamp: '2026-12-02T00:00:00.000Z' });
+      recordInterventionFact(event);
+      recordInterventionFact(event);
+      recordInterventionFact({ type: 'agent.started', timestamp: event.timestamp, payload: { issueId: 'PAN-3' } });
+      const facts = odb.raw().prepare("SELECT issue_id, actor FROM delivery_facts WHERE kind = 'intervention'").all();
+      expect(facts).toEqual([{ issue_id: 'PAN-3', actor: 'restart' }]);
     });
 
     it('resolves when the fact store fails', async () => {

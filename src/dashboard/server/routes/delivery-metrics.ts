@@ -31,7 +31,6 @@ import { jsonResponse } from '../http-helpers.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
-const PROJECT_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const ISSUE_ID_PATTERN = /^[A-Z][A-Z0-9]{0,31}-\d{1,9}$/;
 
 export interface DeliveryMetricsRouteDeps {
@@ -62,12 +61,12 @@ export async function handleDeliveryMetricsRead(
   if (authError) return authError;
   const days = parseDeliveryDays(daysParam);
   if (days === null) return jsonResponse({ error: 'invalid-days' }, { status: 400 });
-  if (!PROJECT_KEY_PATTERN.test(projectKey)) return jsonResponse({ error: 'unknown-project' }, { status: 404 });
   try {
     const response = await deps.build(projectKey, days);
     if (!response) return jsonResponse({ error: 'unknown-project' }, { status: 404 });
     return jsonResponse(response);
   } catch {
+    // The builder resolved this key in the registry, so it is a registered project key.
     console.error(`[delivery-metrics] read failed for ${projectKey}`);
     return jsonResponse({ error: 'delivery-metrics-unavailable' }, { status: 500 });
   }
@@ -116,7 +115,8 @@ export async function handleReviewActivity(
   const deps = { ...defaultActivityDeps, ...overrides };
   const authError = deps.authorize();
   if (authError) return authError;
-  if (!PROJECT_KEY_PATTERN.test(projectKey) || !deps.projectExists(projectKey)) {
+  // The registry decides which keys exist; any registered key is accepted.
+  if (!deps.projectExists(projectKey)) {
     return jsonResponse({ error: 'unknown-project' }, { status: 404 });
   }
   const raw = body !== null && typeof body === 'object' ? (body as Record<string, unknown>)['issueId'] : undefined;

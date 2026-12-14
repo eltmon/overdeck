@@ -32,6 +32,7 @@ import type {
   DeliveryCost,
   DeliveryMetricsResponse,
   DeliveryOutcome,
+  DeliverySourceName,
   DeliveryWindowDays,
 } from '@overdeck/contracts';
 
@@ -87,7 +88,8 @@ export interface DeliveryAttemptsDeps {
   /** Per issue, the oldest and newest non-legacy review row recorded in the range. */
   listReviewActivity(startMs: number, endMs: number): Promise<Array<{ issueId: string; firstAt: number; lastAt: number }>>;
   listReviewRecords(issueIds: readonly string[]): Promise<ReviewRunRecord[]>;
-  listFacts(sinceMs: number): Promise<DeliveryFact[]>;
+  /** Facts at or after `sinceMs`, only for `issueIds` when given. */
+  listFacts(query: { issueIds?: readonly string[]; sinceMs: number }): Promise<DeliveryFact[]>;
   captureStartedAt(): Promise<number | null>;
   listReleaseRecords(projectKey: string, sinceIso: string): Promise<ReleaseRecord[]>;
   releaseEnabled(project: ProjectConfig): boolean;
@@ -98,7 +100,8 @@ export interface DeliveryAttemptsDeps {
 }
 
 function trackerRowsFromCache(): DeliveryTrackerRow[] {
-  const rows = getSharedIssueService().getIssues({ includeCompleted: true }) as Array<Record<string, unknown>>;
+  // cycle 'all': the default 'current' cycle drops cancelled rows, which D-4 needs.
+  const rows = getSharedIssueService().getIssues({ cycle: 'all', includeCompleted: true }) as Array<Record<string, unknown>>;
   const text = (value: unknown) => (typeof value === 'string' && value.length > 0 ? value : null);
   return rows.flatMap((row) => {
     const issueId = text(row['identifier']);
@@ -120,7 +123,7 @@ export const defaultDeliveryAttemptsDeps: DeliveryAttemptsDeps = {
   listCostRows: (query) => runDashboardDbJob<DeliveryCostRow[]>('listDeliveryCostRows', query),
   listReviewActivity: async (startMs, endMs) => reviewActivityBetween(startMs, endMs),
   listReviewRecords: async (issueIds) => listReviewRunRecordsForIssues(issueIds),
-  listFacts: async (sinceMs) => listDeliveryFacts({ sinceMs }),
+  listFacts: async (query) => listDeliveryFacts(query),
   captureStartedAt: async () => deliveryCaptureStartedAt(),
   listReleaseRecords: (projectKey, sinceIso) => listReleaseRecords(projectKey, { since: sinceIso }),
   releaseEnabled: (project) => resolveReleaseVerificationConfig(project).enabled,
@@ -191,6 +194,8 @@ export async function readWorkflows(
 interface IssueActivity {
   issueId: string;
   inWindow: number[];
+  /** Oldest activity seen in any source read, inside the window or not. */
+  firstSeenAt: number;
   lastActivityAt: number;
   cost: DeliveryCost;
 }
@@ -220,9 +225,10 @@ function collectActivity(sources: DeliverySources, startMs: number, endMs: numbe
     const id = issueId.toUpperCase();
     let entry = activity.get(id);
     if (!entry) {
-      entry = { issueId: id, inWindow: [], lastActivityAt: at, cost: emptyCost() };
+      entry = { issueId: id, inWindow: [], firstSeenAt: at, lastActivityAt: at, cost: emptyCost() };
       activity.set(id, entry);
     }
+    entry.firstSeenAt = Math.min(entry.firstSeenAt, at);
     entry.lastActivityAt = Math.max(entry.lastActivityAt, at);
     if (inWindow && at >= startMs && at <= endMs) entry.inWindow.push(at);
     return entry;
@@ -243,7 +249,12 @@ function collectActivity(sources: DeliverySources, startMs: number, endMs: numbe
 }
 
 /** Merges from `origin/<base>` and the local `<base>`, unioned by sha; one failing read never hides the other (D-3). */
-async function readMerges(deps: DeliveryAttemptsDeps, repoRoot: string, baseBranch: string, sinceMs: number): Promise<MergeCommit[]> {
+async function readMerges(
+  deps: DeliveryAttemptsDeps,
+  repoRoot: string,
+  baseBranch: string,
+  sinceMs: number,
+): Promise<{ merges: MergeCommit[]; available: boolean }> {
   const reads = await Promise.allSettled([
     deps.listMergeCommits(repoRoot, baseBranch, sinceMs),
     // `origin/refs/heads/<base>` is never a ref, so this read falls back to the local branch.
@@ -254,8 +265,9 @@ async function readMerges(deps: DeliveryAttemptsDeps, repoRoot: string, baseBran
     if (read.status === 'rejected') continue;
     for (const merge of read.value) if (!bySha.has(merge.sha)) bySha.set(merge.sha, merge);
   }
-  if (reads.every((read) => read.status === 'rejected')) console.warn('[delivery-metrics] merge commits unavailable');
-  return [...bySha.values()];
+  const available = reads.some((read) => read.status === 'fulfilled');
+  if (!available) console.warn('[delivery-metrics] merge commits unavailable');
+  return { merges: [...bySha.values()], available };
 }
 
 /** The oldest merge commit of each issue (D-3). */
@@ -343,6 +355,18 @@ export function releaseCountsAfterMerge(
   return { regressions: failed.length, rollbacks };
 }
 
+/** Group by upper-case issue id, appending to request-local buckets. */
+function groupByIssue<T extends { issueId: string }>(rows: readonly T[]): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const id = row.issueId.toUpperCase();
+    const bucket = groups.get(id);
+    if (bucket) bucket.push(row);
+    else groups.set(id, [row]);
+  }
+  return groups;
+}
+
 function tryPromise<T>(source: string, run: () => Promise<T>): Effect.Effect<T, DeliveryAttemptsError> {
   return Effect.tryPromise({ try: run, catch: () => new DeliveryAttemptsError({ source }) });
 }
@@ -377,10 +401,14 @@ export function buildDeliveryAttempts(
 
     const costRows = yield* tryPromise('cost', () => deps.listCostRows({ prefixes: projectPrefixes(project), startMs, endMs }));
     const reviewActivity = yield* tryPromise('review-activity', () => deps.listReviewActivity(startMs, endMs));
-    const facts = yield* tryPromise('facts', () => deps.listFacts(lookbackMs));
+    const facts = yield* tryPromise('facts', () => deps.listFacts({ sinceMs: lookbackMs }));
     const captureStartedAt = yield* tryPromise('capture-start', () => deps.captureStartedAt());
-    const merges = yield* Effect.promise(() => readMerges(deps, project.path, baseBranch, lookbackMs));
-    const tracker = yield* optional(() => deps.trackerRows(), [] as DeliveryTrackerRow[]);
+    const mergeRead = yield* Effect.promise(() => readMerges(deps, project.path, baseBranch, lookbackMs));
+    const merges = mergeRead.merges;
+    const tracker = yield* optional<DeliveryTrackerRow[] | null>(() => deps.trackerRows(), null);
+    const unavailableSources: DeliverySourceName[] = [];
+    if (!mergeRead.available) unavailableSources.push('merges');
+    if (tracker === null) unavailableSources.push('tracker');
 
     const sources: DeliverySources = {
       merges: merges.filter((merge) => inProject(merge.issueId)),
@@ -393,24 +421,17 @@ export function buildDeliveryAttempts(
     const kept = activity.slice(0, MAX_DELIVERY_ATTEMPTS);
     const ids = kept.map((entry) => entry.issueId);
 
-    const trackerById = new Map(tracker.map((row) => [row.issueId.toUpperCase(), row]));
+    const trackerById = new Map((tracker ?? []).map((row) => [row.issueId.toUpperCase(), row]));
     const workflows = yield* Effect.promise(() => readWorkflows(getProjectPanPaths(project.path).specsDir, ids, deps));
-    const reviewRecords = yield* tryPromise('review-records', () => deps.listReviewRecords(ids));
-    const recordsById = new Map<string, ReviewRunRecord[]>();
-    for (const record of reviewRecords) {
-      const id = record.issueId.toUpperCase();
-      recordsById.set(id, [...(recordsById.get(id) ?? []), record]);
-    }
+    const recordsById = groupByIssue(yield* tryPromise('review-records', () => deps.listReviewRecords(ids)));
     const mergedAtById = mergedAtByIssue(sources.merges);
     const releaseVerification = deps.releaseEnabled(project);
     const releaseRecords = releaseVerification
       ? yield* optional<ReleaseRecord[] | null>(() => deps.listReleaseRecords(projectKey, new Date(lookbackMs).toISOString()), null)
       : null;
-    const factsById = new Map<string, DeliveryFact[]>();
-    for (const fact of sources.facts) {
-      const id = fact.issueId.toUpperCase();
-      factsById.set(id, [...(factsById.get(id) ?? []), fact]);
-    }
+    if (releaseVerification && releaseRecords === null) unavailableSources.push('release');
+    // D-9: an issue's whole fact history, not only the facts inside the lookback.
+    const factsById = groupByIssue(ids.length > 0 ? yield* tryPromise('facts', () => deps.listFacts({ issueIds: ids, sinceMs: 0 })) : []);
 
     const attempts: DeliveryAttempt[] = kept.map((entry) => {
       const trackerRow = trackerById.get(entry.issueId);
@@ -420,8 +441,14 @@ export function buildDeliveryAttempts(
       const outcome = classifyOutcome({ mergedAt, records, tracker: trackerRow, lastActivityAt: entry.lastActivityAt, nowMs });
       const firstActivityAt = Math.min(...entry.inWindow);
       const issueFacts = factsById.get(entry.issueId) ?? [];
-      // D-8: facts are unknown for work that started before capture began here.
-      const factsKnown = captureStartedAt !== null && firstActivityAt >= captureStartedAt;
+      // D-8: facts are unknown for work that started before capture began here. "Started" is the
+      // oldest activity any source shows, never the window-clipped firstActivityAt.
+      const firstKnownAt = Math.min(
+        entry.firstSeenAt,
+        ...issueFacts.map((fact) => fact.at),
+        ...records.filter((record) => record.source !== 'legacy-import').map((record) => record.recordedAt),
+      );
+      const factsKnown = captureStartedAt !== null && firstKnownAt >= captureStartedAt;
       // D-10: seven-day counts only for a verified merge whose observation window has closed.
       const observed = outcome === 'verified' && mergedAt !== null && mergedAt + OBSERVATION_MS <= nowMs;
       const release = observed && releaseRecords !== null ? releaseCountsAfterMerge(releaseRecords, entry.issueId, mergedAt) : null;
@@ -462,6 +489,7 @@ export function buildDeliveryAttempts(
       captureStartedAt,
       releaseVerification,
       truncated: activity.length > MAX_DELIVERY_ATTEMPTS,
+      unavailableSources,
       attempts,
     } satisfies DeliveryMetricsResponse;
   });

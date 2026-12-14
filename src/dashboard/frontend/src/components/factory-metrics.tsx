@@ -54,7 +54,8 @@ export interface DeliveryAggregate {
   closedMergeNotFound: number;
   inFlight: number;
   requestToVerificationMs: { median: number | null; p90: number | null; measured: number; missingTimestamp: number };
-  reviewMinutes: { total: number; medianPerVerified: number | null; unknownEffort: number };
+  /** `total` is null when no attempt has recorded minutes (unknown, never 0). */
+  reviewMinutes: { total: number | null; medianPerVerified: number | null; unknownEffort: number };
   /** 0..1 */
   firstPassRate: number | null;
   /** 0..1 */
@@ -164,7 +165,7 @@ function aggregate(attempts: readonly DeliveryAttempt[], window: DeliveryWindow)
       missingTimestamp,
     },
     reviewMinutes: {
-      total: attempts.reduce((total, attempt) => total + (attempt.reviewMinutes ?? 0), 0),
+      total: sumKnown(attempts.map((attempt) => attempt.reviewMinutes)),
       medianPerVerified: nearestRank(
         verified.flatMap((attempt) => (attempt.reviewMinutes === null ? [] : [attempt.reviewMinutes])),
         0.5,
@@ -193,7 +194,8 @@ function aggregate(attempts: readonly DeliveryAttempt[], window: DeliveryWindow)
   };
 }
 
-const NOT_DEPLOYED = 'not-deployed';
+/** The group key of attempts with no environment; NUL cannot appear in a configured environment name. */
+export const NOT_DEPLOYED_KEY = '\u0000not-deployed';
 const UNKNOWN_COHORT = 'unknown';
 
 function groupKey(attempt: DeliveryAttempt, dimension: DeliveryDimension): string {
@@ -203,14 +205,14 @@ function groupKey(attempt: DeliveryAttempt, dimension: DeliveryDimension): strin
     case 'workflow':
       return attempt.workflow;
     case 'environment':
-      return attempt.environment ?? NOT_DEPLOYED;
+      return attempt.environment ?? NOT_DEPLOYED_KEY;
     case 'cohort':
       return attempt.requestedAt === null ? UNKNOWN_COHORT : isoWeek(attempt.requestedAt);
   }
 }
 
 function groupLabel(key: string, dimension: DeliveryDimension): string {
-  if (dimension === 'environment' && key === NOT_DEPLOYED) return 'Not deployed';
+  if (dimension === 'environment' && key === NOT_DEPLOYED_KEY) return 'Not deployed';
   if (dimension === 'cohort' && key === UNKNOWN_COHORT) return 'Unknown';
   return key;
 }
@@ -246,20 +248,28 @@ export function deriveDeliveryMetrics(attempts: readonly DeliveryAttempt[], wind
 
 /** The review tracker's tick, and how recent the last input must be to count the minute as active. */
 export const REVIEW_TICK_MS = 60_000;
+/** A review-minute POST still pending after this is aborted and dropped, so the next tick can send. */
+export const REVIEW_POST_TIMEOUT_MS = 20_000;
 const ACTIVITY_EVENTS = ['keydown', 'pointerdown', 'wheel', 'scroll'] as const;
 
 /** POST one review minute; the HTTP status, or null when the request failed (dropped, never replayed). */
 async function postReviewMinute(projectKey: string, issueId: string): Promise<number | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REVIEW_POST_TIMEOUT_MS);
+  let status: number | null = null;
   try {
     const response = await fetch(reviewActivityPath(projectKey), {
       method: 'POST',
       headers: await dashboardMutationJsonHeaders(),
       body: JSON.stringify({ issueId }),
+      signal: controller.signal,
     });
-    return response.status;
+    status = response.status;
   } catch {
-    return null;
+    // A timeout or a network error: dropped like any other failure.
   }
+  clearTimeout(timer);
+  return status;
 }
 
 /** Posts active human review minutes for `issueId` while mounted (D-9). Renders nothing. */

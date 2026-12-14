@@ -39,8 +39,8 @@ interface Fixture {
   merges?: { origin?: MergeCommit[] | Error; local?: MergeCommit[] | Error };
   captureStartedAt?: number | null;
   releaseEnabled?: boolean;
-  releaseRecords?: ReleaseRecord[];
-  tracker?: DeliveryTrackerRow[];
+  releaseRecords?: ReleaseRecord[] | Error;
+  tracker?: DeliveryTrackerRow[] | Error;
   specFiles?: string[];
   specs?: Record<string, XBriefDocument>;
   project?: ProjectConfig | null;
@@ -57,11 +57,18 @@ function deps(fixture: Fixture = {}): DeliveryAttemptsDeps & { listSpecFiles: Re
     listCostRows: async () => fixture.costRows ?? [],
     listReviewActivity: async () => fixture.reviewActivity ?? [],
     listReviewRecords: async (ids) => (fixture.reviewRecords ?? []).filter((record) => ids.includes(record.issueId)),
-    listFacts: async () => fixture.facts ?? [],
+    listFacts: async ({ issueIds, sinceMs }) =>
+      (fixture.facts ?? []).filter((fact) => fact.at >= sinceMs && (!issueIds || issueIds.includes(fact.issueId))),
     captureStartedAt: async () => (fixture.captureStartedAt === undefined ? NOW - 365 * DAY_MS : fixture.captureStartedAt),
-    listReleaseRecords: async () => fixture.releaseRecords ?? [],
+    listReleaseRecords: async () => {
+      if (fixture.releaseRecords instanceof Error) throw fixture.releaseRecords;
+      return fixture.releaseRecords ?? [];
+    },
     releaseEnabled: () => fixture.releaseEnabled ?? false,
-    trackerRows: async () => fixture.tracker ?? [],
+    trackerRows: async () => {
+      if (fixture.tracker instanceof Error) throw fixture.tracker;
+      return fixture.tracker ?? [];
+    },
     listSpecFiles: vi.fn(async () => fixture.specFiles ?? []),
     readSpecDocument: async (path) => {
       const name = path.slice(path.lastIndexOf('/') + 1);
@@ -259,6 +266,7 @@ describe('buildDeliveryAttempts: outcomes', () => {
       merges: { origin: new Error('exit 1'), local: new Error('exit 1') },
     });
     expect(attempt(response, 'PAN-1').mergedAt).toBeNull();
+    expect(response.unavailableSources).toEqual(['merges']);
     expect(warn).toHaveBeenCalledWith('[delivery-metrics] merge commits unavailable');
     warn.mockRestore();
   });
@@ -344,5 +352,44 @@ describe('buildDeliveryAttempts: seven-day counts and facts', () => {
       releaseRecords: [release({ id: 2, createdAt: recent + DAY_MS, state: 'failed', sha: 'new', issues: ['PAN-1'] })],
     });
     expect(attempt(response, 'PAN-1')).toMatchObject({ outcome: 'verified', regressions: null, reopensAfterMerge: null, environment: 'production' });
+  });
+});
+
+describe('buildDeliveryAttempts: coverage and fact history (PAN-6519 review)', () => {
+  const mergedAt = NOW - 20 * DAY_MS;
+  const verified = {
+    merges: { origin: [merge('PAN-1', mergedAt)] },
+    reviewRecords: [record('PAN-1', 1, { verdict: 'APPROVED' as const, recordedAt: mergedAt - DAY_MS })],
+  };
+
+  it('names the sources it could not read', async () => {
+    expect((await build({ costRows: [costRow('PAN-1', 'api', 1)] })).unavailableSources).toEqual([]);
+    const response = await build({ costRows: [costRow('PAN-1', 'api', 1)], tracker: new Error('cache down'), releaseEnabled: true, releaseRecords: new Error('store down') });
+    expect(response.unavailableSources).toEqual(['tracker', 'release']);
+    expect(attempt(response, 'PAN-1')).toMatchObject({ requestedAt: null, environment: null, regressions: null });
+  });
+
+  it('counts review minutes and interventions older than the merge lookback', async () => {
+    const response = await build({
+      ...verified,
+      costRows: [costRow('PAN-1', 'api', 1, NOW - DAY_MS)],
+      captureStartedAt: NOW - 400 * DAY_MS,
+      facts: [
+        { issueId: 'PAN-1', kind: 'review-minute', actor: 'operator', at: NOW - 150 * DAY_MS },
+        { issueId: 'PAN-1', kind: 'intervention', actor: 'pause', at: NOW - 150 * DAY_MS },
+      ],
+    }, 7);
+    expect(attempt(response, 'PAN-1')).toMatchObject({ reviewMinutes: 1, interventions: 1 });
+  });
+
+  it('treats facts as unknown when the issue started before capture, even if the window starts after it', async () => {
+    const response = await build({
+      ...verified,
+      captureStartedAt: NOW - 15 * DAY_MS,
+      facts: [{ issueId: 'PAN-1', kind: 'review-minute', actor: 'operator', at: NOW - 3 * DAY_MS }],
+    }, 7);
+    const pan1 = attempt(response, 'PAN-1');
+    expect(pan1.firstActivityAt).toBe(NOW - 3 * DAY_MS);
+    expect(pan1).toMatchObject({ interventions: null, reopensAfterMerge: null });
   });
 });
