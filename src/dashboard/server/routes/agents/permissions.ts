@@ -208,7 +208,8 @@ export async function handlePostAgentAnswerQuestion(
   const delivery = await deliverAgentMessage(id, message, 'ask-user-question-answer');
   // PAN-5111: note the question the handler answered, never a stale caller id.
   if (delivery.ok) noteOperatorAnswer(`auq:${questionSet.toolId}`);
-  return { body: { success: true, agentId: id, delivered: answers.length } };
+  // PAN-6149 D-20: additive; the Linear reply module reports a failed delivery instead of "Sent".
+  return { body: { success: true, agentId: id, delivered: answers.length, deliveryOk: delivery.ok } };
 }
 
 export const postAgentAnswerQuestionRoute = HttpRouter.add(

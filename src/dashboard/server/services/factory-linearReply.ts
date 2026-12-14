@@ -1,0 +1,275 @@
+/**
+ * Linear replies and mentions (PAN-6149 FR-1 to FR-5).
+ *
+ * The Linear delegation handler (`factory-linearStart.ts`) passes two kinds of input here:
+ *
+ * - A **reply** (a `prompted` event that is not a stop) in any session other than one that waits for
+ *   its project question. Before it reads any text, `replyLinear` checks that the stored session
+ *   belongs to the command's installation and issue (D-3, `failed session_mismatch`, nothing posted).
+ *   In a session of the issue's active run, a reply answers the agent's pending question when the
+ *   mirror showed that question in this session (D-6: matched by its immutable tool-use id through
+ *   the mirror ledger key `q:<toolId>:0`). A single-choice pick maps to its option label; anything
+ *   else is passed as free text (D-7). A question set with several questions takes one reply per
+ *   question, collected in memory only. Any other reply goes to the issue's running agent as one
+ *   message (D-8).
+ *
+ * Every delivery runs in a follower on a per-target promise chain (`LinearDeliveryQueue`), so
+ * `replyLinear` never waits for an agent: the intake answers Linear events one at a time, and a
+ * handler that waits would stall every later event. The follower posts the delivery's result to the
+ * session and never throws. `replyLinear` returns `retry` only before its first side effect, so the
+ * intake ledger's claim is what makes a redelivered reply land once (D-8, NFR-1).
+ *
+ * A reply never answers a permission prompt, a plan approval or a pane menu: the mirror never posts
+ * those, so no mirrored key matches them. No reply, comment, question or answer text is stored or
+ * logged; log lines are `[linear-agent] <deliveryId> <outcome>` (NFR-3).
+ */
+import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
+import type { IntegrationHandlerOutcome } from './integration-handlers.js';
+import { LinearCommandRun, NO_ISSUE_ERROR, type LinearRunDeps } from './linear-command-run.js';
+import type { LinearSessionRecord, LinearSessionStore } from './linear-sessions.js';
+
+/** D-7: an answer to a question is cut to this many characters. */
+export const ANSWER_MAX_CHARS = 2000;
+/** D-7: collected answers and answered question ids kept in memory, at most. */
+export const REPLY_MEMORY_MAX = 100;
+
+export const answerSentThought = (id: string): string => `Sent your answer to the agent working on ${id}.`;
+export const partialAnswerThought = (k: number, n: number): string =>
+  `Got your answer to question ${k} of ${n}. Reply with the answer to question ${k + 1}.`;
+export const deliveryFailedError = (id: string): string =>
+  `Overdeck could not deliver your message about ${id}. Open the Overdeck dashboard on this machine.`;
+
+export type LinearReplyInput =
+  | { readonly kind: 'reply'; readonly text: string; readonly record: LinearSessionRecord | null }
+  | { readonly kind: 'mention'; readonly id: string; readonly teamKey: string; readonly text: string; readonly context: string | null };
+
+/** Handler outcome codes (`done <code>`) of replyLinear; the follower's results are posted, not returned. */
+export type LinearReplyOutcome =
+  | 'answer_queued'
+  | 'answer_partial'
+  | 'steer_queued'
+  | 'no_agent'
+  | 'mention_queued'
+  | 'conversation'
+  | 'followup_queued';
+
+/** The answer path's result (`handlePostAgentAnswerQuestion`). */
+export interface AnswerPathResult {
+  readonly body: Record<string, unknown>;
+  readonly status?: number;
+}
+
+export interface LinearReplyDeps extends LinearRunDeps {
+  readonly sessions: Pick<LinearSessionStore, 'get' | 'upsert' | 'runOf' | 'setPendingTurn'>;
+  /** D-5: `agent-<id>` when the work agent runs, else `planning-<id>` when its pane is alive, else null. */
+  runningAgentOf(issueId: string): Promise<string | null>;
+  /** The agent's open question sets (`getAgentPendingQuestions`). */
+  pendingQuestions(agentId: string): Promise<readonly PendingQuestion[]>;
+  /** The mirror ledger's posted keys for a session (D-14: the ledger the mirror writes). */
+  mirroredKeys(sessionId: string): Promise<readonly string[]>;
+  /** The dashboard's answer path (`handlePostAgentAnswerQuestion`). */
+  answerQuestion(agentId: string, body: { readonly answers: string[]; readonly toolUseId: string }): Promise<AnswerPathResult>;
+  /** Receives each follower, so a caller (or a test) can wait for it. */
+  follow?(work: Promise<void>): void;
+  /** In-memory delivery chains and collected answers; one per process by default. */
+  readonly replyState?: LinearReplyState;
+}
+
+/**
+ * D-8: one promise chain per delivery target (an agent id or a conversation name), so two quick
+ * replies reach the target in order. A link never rejects.
+ */
+export class LinearDeliveryQueue {
+  private readonly chains = new Map<string, Promise<void>>();
+
+  run(target: string, work: () => Promise<void>): Promise<void> {
+    const previous = this.chains.get(target) ?? Promise.resolve();
+    const link = previous.then(work).catch(() => undefined);
+    this.chains.set(target, link);
+    void link.then(() => {
+      if (this.chains.get(target) === link) this.chains.delete(target);
+    });
+    return link;
+  }
+}
+
+/** D-7: what this process remembers between replies. Lost on a dashboard restart (documented). */
+export class LinearReplyState {
+  readonly deliveries = new LinearDeliveryQueue();
+  /** `<sessionId>:<toolId>` → the answers collected so far, in question order. */
+  private readonly collected = new Map<string, string[]>();
+  /** Question set ids this process answered from Linear. */
+  private readonly answered = new Set<string>();
+
+  collectedFor(sessionId: string, toolId: string): readonly string[] {
+    return this.collected.get(`${sessionId}:${toolId}`) ?? [];
+  }
+
+  setCollected(sessionId: string, toolId: string, answers: string[]): void {
+    const key = `${sessionId}:${toolId}`;
+    this.collected.delete(key);
+    this.collected.set(key, answers);
+    trim(this.collected);
+  }
+
+  /** Drops the session's collected answers for sets that are no longer pending. */
+  forgetClosed(sessionId: string, pendingToolIds: ReadonlySet<string>): void {
+    const prefix = `${sessionId}:`;
+    for (const key of [...this.collected.keys()]) {
+      if (key.startsWith(prefix) && !pendingToolIds.has(key.slice(prefix.length))) this.collected.delete(key);
+    }
+  }
+
+  wasAnswered(toolId: string): boolean {
+    return this.answered.has(toolId);
+  }
+
+  markAnswered(sessionId: string, toolId: string): void {
+    this.collected.delete(`${sessionId}:${toolId}`);
+    this.answered.add(toolId);
+    if (this.answered.size > REPLY_MEMORY_MAX) {
+      const oldest = this.answered.values().next();
+      if (!oldest.done) this.answered.delete(oldest.value);
+    }
+  }
+}
+
+function trim(map: Map<string, unknown>): void {
+  while (map.size > REPLY_MEMORY_MAX) {
+    const oldest = map.keys().next();
+    if (oldest.done) return;
+    map.delete(oldest.value);
+  }
+}
+
+const defaultReplyState = new LinearReplyState();
+
+type ReplyRun = LinearCommandRun<LinearReplyDeps>;
+
+function stateOf(run: ReplyRun): LinearReplyState {
+  return run.deps.replyState ?? defaultReplyState;
+}
+
+/** Schedules `work` on the target's chain and hands the link to `deps.follow`. */
+function schedule(run: ReplyRun, target: string, work: () => Promise<void>): void {
+  const link = stateOf(run).deliveries.run(target, async () => {
+    try {
+      await work();
+    } catch {
+      run.log('follower_failed');
+    }
+  });
+  run.deps.follow?.(link);
+}
+
+/** One reply or mention in, one handler outcome out. Never waits for a delivery; never throws after its first side effect. */
+export async function replyLinear(input: LinearReplyInput, run: ReplyRun): Promise<IntegrationHandlerOutcome> {
+  if (input.kind === 'mention') return run.failed('not_implemented');
+  return handleReply(run, input.text, input.record);
+}
+
+async function handleReply(run: ReplyRun, text: string, record: LinearSessionRecord | null): Promise<IntegrationHandlerOutcome> {
+  const subject = run.command.subject;
+  // D-3: the session must belong to this installation and issue before any text is read.
+  if (record !== null) {
+    if (record.installationId !== run.command.installationId) return run.failed('session_mismatch');
+    if (subject !== null && subject.ref.toUpperCase() !== record.issueId) return run.failed('session_mismatch');
+  } else if (subject === null) {
+    await run.postBestEffort({ type: 'error', body: NO_ISSUE_ERROR });
+    return run.failed('no_issue');
+  }
+
+  let inRun = false;
+  try {
+    if (record !== null && record.state === 'started' && record.runId !== null) {
+      const issueRun = await run.deps.sessions.runOf(record.issueId);
+      inRun = issueRun !== null && issueRun.state === 'active' && issueRun.runId === record.runId;
+    }
+  } catch {
+    return run.retry();
+  }
+  if (record !== null && inRun) return replyToAgent(run, record, text);
+  return run.failed('not_implemented');
+}
+
+/** D-5 to D-8: a reply in a session of the issue's active run. */
+async function replyToAgent(run: ReplyRun, record: LinearSessionRecord, text: string): Promise<IntegrationHandlerOutcome> {
+  const id = record.issueId;
+  let target: string | null;
+  let match: { readonly set: PendingQuestion; readonly collected: readonly string[] } | null;
+  try {
+    target = await run.deps.runningAgentOf(id);
+    match = target === null ? null : await matchQuestion(run, target);
+  } catch {
+    return run.retry();
+  }
+  if (target === null || match === null) return steerAgent(run);
+  return answerQuestion(run, id, target, match.set, [...match.collected, answerFor(match.set, match.collected.length, text)]);
+}
+
+/** D-6: the first pending set the mirror showed in this session and this process has not answered yet. */
+async function matchQuestion(
+  run: ReplyRun,
+  agentId: string,
+): Promise<{ readonly set: PendingQuestion; readonly collected: readonly string[] } | null> {
+  const sets = await run.deps.pendingQuestions(agentId);
+  const state = stateOf(run);
+  state.forgetClosed(run.sessionId, new Set(sets.map((set) => set.toolId)));
+  const keys = new Set(await run.deps.mirroredKeys(run.sessionId));
+  for (const set of sets) {
+    if (set.questions.length === 0 || !keys.has(`q:${set.toolId}:0`) || state.wasAnswered(set.toolId)) continue;
+    return { set, collected: state.collectedFor(run.sessionId, set.toolId) };
+  }
+  return null;
+}
+
+/** D-7: an option label when the reply names one (case ignored), else the reply as free text. */
+function answerFor(set: PendingQuestion, index: number, text: string): string {
+  const answer = text.trim().slice(0, ANSWER_MAX_CHARS);
+  const options = set.questions[index]?.options ?? [];
+  const exact = options.find((option) => option.label === answer);
+  if (exact) return exact.label;
+  const folded = answer.toLowerCase();
+  return options.find((option) => option.label.toLowerCase() === folded)?.label ?? answer;
+}
+
+async function answerQuestion(
+  run: ReplyRun,
+  id: string,
+  agentId: string,
+  set: PendingQuestion,
+  answers: string[],
+): Promise<IntegrationHandlerOutcome> {
+  const state = stateOf(run);
+  const total = set.questions.length;
+  if (answers.length < total) {
+    state.setCollected(run.sessionId, set.toolId, answers);
+    await run.postBestEffort({ type: 'thought', body: partialAnswerThought(answers.length, total) });
+    return run.done('answer_partial');
+  }
+  state.markAnswered(run.sessionId, set.toolId);
+  schedule(run, agentId, async () => {
+    let result: AnswerPathResult;
+    try {
+      result = await run.deps.answerQuestion(agentId, { answers, toolUseId: set.toolId });
+    } catch {
+      run.log('answer_failed');
+      await run.postBestEffort({ type: 'error', body: deliveryFailedError(id) });
+      return;
+    }
+    // D-9: only a 2xx answer whose delivery did not fail is "sent".
+    if (result.status === undefined && result.body['deliveryOk'] !== false) {
+      run.log('answer_sent');
+      await run.postBestEffort({ type: 'thought', body: answerSentThought(id) });
+      return;
+    }
+    run.log('answer_failed');
+    await run.postBestEffort({ type: 'error', body: deliveryFailedError(id) });
+  });
+  return run.done('answer_queued');
+}
+
+/** WI-4 replaces this: a reply with no matching question goes to the running agent as a message. */
+function steerAgent(run: ReplyRun): IntegrationHandlerOutcome {
+  return run.failed('not_implemented');
+}

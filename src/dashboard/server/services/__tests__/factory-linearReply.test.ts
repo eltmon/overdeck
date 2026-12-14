@@ -1,0 +1,274 @@
+/**
+ * PAN-6149: Linear replies and mentions through `replyLinear`, with stub deps, an in-memory session
+ * map and a fake Linear API that records every post. Deliveries run in followers (D-8), so every
+ * count of a delivery is taken after the collected followers settle.
+ */
+import { describe, expect, it } from 'vitest';
+import type { DelegationCommand, DelegationEffect } from '@overdeck/contracts';
+
+import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
+import {
+  answerSentThought,
+  deliveryFailedError,
+  LinearReplyState,
+  partialAnswerThought,
+  replyLinear,
+  type AnswerPathResult,
+  type LinearReplyDeps,
+} from '../factory-linearReply.js';
+import type { LinearActivity, LinearAgentApi } from '../linear-agent-api.js';
+import { LinearCommandRun } from '../linear-command-run.js';
+import type { LinearPendingTurn, LinearRun, LinearSessionRecord } from '../linear-sessions.js';
+
+const NOW = Date.UTC(2026, 11, 14, 12, 0, 0);
+
+class FakeLinear implements LinearAgentApi {
+  readonly posts: LinearActivity[] = [];
+  async postActivity(_installationId: string, _sessionId: string, activity: LinearActivity): Promise<void> {
+    this.posts.push(activity);
+  }
+  async updateSession(): Promise<void> {}
+  async issueDelegation(): Promise<null> {
+    return null;
+  }
+  async suggestRepositories(): Promise<readonly []> {
+    return [];
+  }
+}
+
+class MemorySessions {
+  readonly records = new Map<string, LinearSessionRecord>();
+  readonly runs = new Map<string, LinearRun>();
+  readonly pendingTurnCalls: Array<[string, LinearPendingTurn | null]> = [];
+  async get(sessionId: string): Promise<LinearSessionRecord | null> {
+    return this.records.get(sessionId) ?? null;
+  }
+  async upsert(record: LinearSessionRecord): Promise<void> {
+    this.records.set(record.sessionId, record);
+  }
+  async runOf(issueId: string): Promise<LinearRun | null> {
+    return this.runs.get(issueId) ?? null;
+  }
+  async setPendingTurn(sessionId: string, pendingTurn: LinearPendingTurn | null, now: number): Promise<void> {
+    this.pendingTurnCalls.push([sessionId, pendingTurn]);
+    const record = this.records.get(sessionId);
+    if (record === undefined) return;
+    const next: { -readonly [K in keyof LinearSessionRecord]: LinearSessionRecord[K] } = { ...record, updatedAt: now };
+    if (pendingTurn === null) delete next.pendingTurn;
+    else next.pendingTurn = pendingTurn;
+    this.records.set(sessionId, next);
+  }
+}
+
+function startedRecord(sessionId = 'sess-1', overrides: Partial<LinearSessionRecord> = {}): LinearSessionRecord {
+  return {
+    sessionId,
+    installationId: 'ws-1',
+    issueId: 'ENG-42',
+    teamKey: 'ENG',
+    projectKey: 'myn',
+    runId: 'run-1',
+    state: 'started',
+    createdAt: NOW,
+    updatedAt: NOW,
+    startedAt: NOW,
+    ...overrides,
+  };
+}
+
+function command(
+  action: 'start' | 'steer',
+  sessionId: string,
+  eventId: string,
+  extra: { readonly ref?: string | null; readonly text?: string } = {},
+): Extract<DelegationEffect, { kind: 'run' }>['command'] {
+  const ref = extra.ref === undefined ? 'ENG-42' : extra.ref;
+  const base = {
+    v: 1 as const,
+    provider: 'linear' as const,
+    installationId: 'ws-1',
+    event: { id: eventId, deliveryId: `delivery-${eventId}`, receivedAt: NOW },
+    actorId: 'u-allowed',
+    project: null,
+    subject: ref === null ? null : { tracker: 'linear' as const, ref, url: null },
+    sessionId,
+    replyTo: { kind: 'linear-agent-session' as const, sessionId },
+  };
+  const result: DelegationCommand =
+    action === 'steer' ? { ...base, action, text: extra.text ?? '' } : { ...base, action, ...(extra.text ? { text: extra.text } : {}) };
+  return result;
+}
+
+const DB_QUESTION: PendingQuestion = {
+  toolId: 'tu-1',
+  timestamp: '2026-12-14T12:00:00.000Z',
+  questions: [{ question: 'Which DB?', options: [{ label: 'Postgres' }, { label: 'SQLite' }], multiSelect: false }],
+} as PendingQuestion;
+
+const TWO_QUESTIONS: PendingQuestion = {
+  toolId: 'tu-2',
+  timestamp: '2026-12-14T12:00:00.000Z',
+  questions: [
+    { question: 'Which DB?', options: [{ label: 'Postgres' }, { label: 'SQLite' }], multiSelect: false },
+    { question: 'Which cache?', options: [{ label: 'Redis' }, { label: 'None' }], multiSelect: false },
+  ],
+} as PendingQuestion;
+
+interface Harness {
+  readonly linear: FakeLinear;
+  readonly sessions: MemorySessions;
+  readonly followers: Promise<void>[];
+  readonly logs: string[];
+  readonly answerCalls: Array<[string, { readonly answers: string[]; readonly toolUseId: string }]>;
+  readonly deps: LinearReplyDeps;
+  settle(): Promise<void>;
+  reply(text: string, eventId?: string, sessionId?: string, ref?: string | null): ReturnType<typeof replyLinear>;
+}
+
+function harness(
+  overrides: Partial<LinearReplyDeps> & {
+    readonly pending?: readonly PendingQuestion[];
+    readonly mirrored?: readonly string[];
+    readonly answerResult?: AnswerPathResult;
+  } = {},
+): Harness {
+  const linear = new FakeLinear();
+  const sessions = new MemorySessions();
+  sessions.records.set('sess-1', startedRecord());
+  sessions.runs.set('ENG-42', { runId: 'run-1', state: 'active', startedAt: NOW });
+  const followers: Promise<void>[] = [];
+  const logs: string[] = [];
+  const answerCalls: Harness['answerCalls'] = [];
+  const deps: LinearReplyDeps = {
+    sessions,
+    now: () => NOW,
+    log: (line) => logs.push(line),
+    follow: (work) => followers.push(work),
+    replyState: new LinearReplyState(),
+    runningAgentOf: async () => 'agent-eng-42',
+    pendingQuestions: async () => overrides.pending ?? [],
+    mirroredKeys: async () => overrides.mirrored ?? [],
+    answerQuestion: async (agentId, body) => {
+      answerCalls.push([agentId, body]);
+      return overrides.answerResult ?? { body: { success: true, deliveryOk: true } };
+    },
+    ...overrides,
+  };
+  return {
+    linear,
+    sessions,
+    followers,
+    logs,
+    answerCalls,
+    deps,
+    async settle() {
+      for (let i = 0; i < followers.length; i += 1) await followers[i];
+    },
+    async reply(text, eventId = `prompted:act-${text.length}`, sessionId = 'sess-1', ref = 'ENG-42') {
+      const cmd = command('steer', sessionId, eventId, { ref, text });
+      const run = new LinearCommandRun(cmd, sessionId, linear, deps);
+      return replyLinear({ kind: 'reply', text, record: await sessions.get(sessionId) }, run);
+    },
+  };
+}
+
+function bodies(linear: FakeLinear): Array<{ type: string; body: string }> {
+  return linear.posts.map((post) => ({ type: post.type, body: 'body' in post ? post.body : '' }));
+}
+
+describe('linearReply answers', () => {
+  it('answers a mirrored single-choice question with the option label, case ignored', async () => {
+    const h = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-1:0'] });
+    await expect(h.reply('postgres', 'prompted:act-1')).resolves.toEqual({ kind: 'done' });
+    expect(h.logs).toContain('[linear-agent] delivery-prompted:act-1 answer_queued');
+    await h.settle();
+    expect(h.answerCalls).toEqual([['agent-eng-42', { answers: ['Postgres'], toolUseId: 'tu-1' }]]);
+    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Sent your answer to the agent working on ENG-42.' }]);
+    expect(answerSentThought('ENG-42')).toBe('Sent your answer to the agent working on ENG-42.');
+  });
+
+  it('passes a reply that names no option as free text, cut to 2000 characters', async () => {
+    const h = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-1:0'] });
+    await h.reply('  use MySQL  ');
+    await h.settle();
+    expect(h.answerCalls).toEqual([['agent-eng-42', { answers: ['use MySQL'], toolUseId: 'tu-1' }]]);
+
+    const long = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-1:0'] });
+    await long.reply('x'.repeat(2500));
+    await long.settle();
+    expect(long.answerCalls[0]?.[1].answers[0]).toHaveLength(2000);
+  });
+
+  it('collects one answer per question of a multi-question set, then answers once in order', async () => {
+    const h = harness({ pending: [TWO_QUESTIONS], mirrored: ['q:tu-2:0', 'q:tu-2:1'] });
+    await expect(h.reply('sqlite', 'prompted:act-1')).resolves.toEqual({ kind: 'done' });
+    await h.settle();
+    expect(h.answerCalls).toEqual([]);
+    expect(bodies(h.linear)).toEqual([
+      { type: 'thought', body: 'Got your answer to question 1 of 2. Reply with the answer to question 2.' },
+    ]);
+    expect(partialAnswerThought(1, 2)).toBe('Got your answer to question 1 of 2. Reply with the answer to question 2.');
+
+    await h.reply('REDIS', 'prompted:act-2');
+    await h.settle();
+    expect(h.answerCalls).toEqual([['agent-eng-42', { answers: ['SQLite', 'Redis'], toolUseId: 'tu-2' }]]);
+  });
+
+  it('never answers a pending set the mirror did not show in this session', async () => {
+    const h = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-other:0'] });
+    await h.reply('postgres');
+    await h.settle();
+    expect(h.answerCalls).toEqual([]);
+  });
+
+  it('does not answer the same question set twice from Linear', async () => {
+    const h = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-1:0'] });
+    await h.reply('postgres', 'prompted:act-1');
+    await h.reply('sqlite', 'prompted:act-2');
+    await h.settle();
+    expect(h.answerCalls).toHaveLength(1);
+  });
+
+  it('refuses a session from another installation or another issue, posting nothing and delivering nothing', async () => {
+    const forged = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-1:0'] });
+    forged.sessions.records.set('sess-1', startedRecord('sess-1', { installationId: 'ws-other' }));
+    await expect(forged.reply('postgres', 'prompted:act-1')).resolves.toEqual({ kind: 'failed', reason: 'session_mismatch' });
+
+    const otherIssue = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-1:0'] });
+    await expect(otherIssue.reply('postgres', 'prompted:act-2', 'sess-1', 'ENG-43')).resolves.toEqual({
+      kind: 'failed',
+      reason: 'session_mismatch',
+    });
+
+    for (const h of [forged, otherIssue]) {
+      await h.settle();
+      expect(h.linear.posts).toEqual([]);
+      expect(h.answerCalls).toEqual([]);
+      expect(h.followers).toEqual([]);
+    }
+  });
+
+  it('posts the delivery error when the answer path fails or the answer did not reach the agent', async () => {
+    for (const answerResult of [{ body: { error: 'bad gateway' }, status: 502 }, { body: { success: true, deliveryOk: false } }]) {
+      const h = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-1:0'], answerResult });
+      await h.reply('postgres');
+      await h.settle();
+      expect(bodies(h.linear)).toEqual([
+        { type: 'error', body: 'Overdeck could not deliver your message about ENG-42. Open the Overdeck dashboard on this machine.' },
+      ]);
+      expect(bodies(h.linear).some((post) => post.body.startsWith('Sent your answer'))).toBe(false);
+    }
+    expect(deliveryFailedError('ENG-42')).toBe(
+      'Overdeck could not deliver your message about ENG-42. Open the Overdeck dashboard on this machine.',
+    );
+  });
+
+  it('returns retry when the session reads fail before any side effect', async () => {
+    const h = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-1:0'] });
+    h.sessions.runOf = async () => {
+      throw new Error('disk');
+    };
+    await expect(h.reply('postgres')).resolves.toMatchObject({ kind: 'retry' });
+    expect(h.answerCalls).toEqual([]);
+  });
+});
