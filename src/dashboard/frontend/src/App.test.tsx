@@ -196,6 +196,11 @@ vi.mock('./components/CommandDeck', () => ({
     </div>
   ),
 }));
+// PAN-6510: WorkView counts the Needs-you items its filter hides; the store mock has no plan usage.
+vi.mock('./lib/selectors/needsYou', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./lib/selectors/needsYou')>()),
+  useNeedsYouItems: () => [],
+}));
 vi.mock('./components/Pipeline/PipelineView', () => ({
   PipelineView: () => <div data-testid="pipeline-view" />,
 }));

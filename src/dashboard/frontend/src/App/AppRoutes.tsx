@@ -1,29 +1,24 @@
 import { lazy, Suspense } from 'react';
 import { BootstrapGate } from '../components/BootstrapGate';
 import { HomeSwitch } from '../components/simple/HomeSwitch';
-import { KanbanSkeleton } from '../components/skeletons/KanbanSkeleton';
 import { AgentsSkeleton } from '../components/skeletons/AgentsSkeleton';
-import { PipelineSkeleton } from '../components/skeletons/PipelineSkeleton';
 import { GodViewSkeleton } from '../components/skeletons/GodViewSkeleton';
 import { HomePage } from '../pages/HomePage';
 import { getNewWorkspaceProjectFromSearch } from './routes';
+import { isWorkTab, WORK_VIEW_BY_TAB } from '../lib/work/workRoute';
 import type { Tab } from '../components/Header';
 import type { ViewMode as ConversationViewMode } from '../components/chat/ConversationPanel';
 import { BackendConnectionBoundary } from './BackendConnectionBoundary';
 
-const KanbanBoard = lazy(() => import('../components/KanbanBoard').then((m) => ({ default: m.KanbanBoard })));
 const FleetAgentsView = lazy(() => import('../components/Agents/FleetAgentsView').then((m) => ({ default: m.FleetAgentsView })));
 const HealthDashboard = lazy(() => import('../components/HealthDashboard').then((m) => ({ default: m.HealthDashboard })));
 const SkillsList = lazy(() => import('../components/SkillsList').then((m) => ({ default: m.SkillsList })));
 const ActivityPanel = lazy(() => import('../components/ActivityPanel').then((m) => ({ default: m.ActivityPanel })));
-const MetricsSummaryRow = lazy(() => import('../components/MetricsSummaryRow').then((m) => ({ default: m.MetricsSummaryRow })));
-const MetricsPage = lazy(() => import('../components/MetricsPage').then((m) => ({ default: m.MetricsPage })));
 const UsagePage = lazy(() => import('../components/usage/UsagePage').then((m) => ({ default: m.UsagePage })));
 const SettingsPage = lazy(() => import('../components/Settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const BotsPage = lazy(() => import('../components/bots/BotsPage').then((m) => ({ default: m.BotsPage })));
 const CommandDeck = lazy(() => import('../components/CommandDeck').then((m) => ({ default: m.CommandDeck })));
-const PipelineView = lazy(() => import('../components/Pipeline/PipelineView').then((m) => ({ default: m.PipelineView })));
-const LoopPage = lazy(() => import('../components/loop/LoopPage').then((m) => ({ default: m.LoopPage })));
+const WorkView = lazy(() => import('./factory-work').then((m) => ({ default: m.WorkView })));
 const AwaitingMergePage = lazy(() => import('../components/AwaitingMergePage').then((m) => ({ default: m.AwaitingMergePage })));
 const ResourcesPanel = lazy(() => import('../components/ResourcesPanel').then((m) => ({ default: m.ResourcesPanel })));
 const GodViewPage = lazy(() => import('../components/GodView').then((m) => ({ default: m.GodViewPage })));
@@ -175,55 +170,24 @@ export function AppRoutes({
           <WorkspaceView workspaceId={workspaceRouteId} onBack={onWorkspaceViewBack} />
         </div>
       )}
-      {activeTab === 'loop' && (
-        <BootstrapGate fallback={<PipelineSkeleton />}>
-          <Suspense fallback={<PipelineSkeleton />}>
-            <div className="w-full h-full overflow-hidden">
-              <LoopPage keyboardShortcutsDisabled={keyboardShortcutsDisabled} />
-            </div>
-          </Suspense>
-        </BootstrapGate>
-      )}
-      {activeTab === 'pipeline' && (
-        <BootstrapGate fallback={<PipelineSkeleton />}>
-          <Suspense fallback={<PipelineSkeleton />}>
-            <div className="w-full h-full overflow-hidden">
-              <PipelineView onSearchOpen={onSearchOpen} keyboardShortcutsDisabled={keyboardShortcutsDisabled} />
-            </div>
-          </Suspense>
-        </BootstrapGate>
+      {/* PAN-6510: Board, List, Loop and Analytics are the four views of one Work page. */}
+      {isWorkTab(activeTab) && (
+        <div className="w-full h-full overflow-hidden">
+          <WorkView
+            view={WORK_VIEW_BY_TAB[activeTab]}
+            onTabChange={onTabChange}
+            onSearchOpen={onSearchOpen}
+            onOpenIssue={onOpenIssue}
+            onPlanDialogChange={onPlanDialogChange}
+            onOpenSettings={onOpenSettings}
+            keyboardShortcutsDisabled={keyboardShortcutsDisabled}
+          />
+        </div>
       )}
       {activeTab === 'awaiting-merge' && (
         <div className="w-full h-full overflow-auto">
           <AwaitingMergePage onOpenProject={onSelectProject} />
         </div>
-      )}
-      {activeTab === 'kanban' && (
-        <BootstrapGate fallback={
-          <div className="flex-1 overflow-auto p-6 w-full">
-            <KanbanSkeleton />
-          </div>
-        }>
-          <Suspense fallback={
-            <div className="flex-1 overflow-auto p-6 w-full">
-              <KanbanSkeleton />
-            </div>
-          }>
-            <>
-              <div className="flex-1 overflow-auto p-6 w-full">
-                <MetricsSummaryRow />
-                <KanbanBoard
-                  selectedIssue={null}
-                  onSelectIssue={(issueId) => {
-                    if (issueId) onOpenIssue(issueId);
-                  }}
-                  onPlanDialogChange={onPlanDialogChange}
-                  keyboardShortcutsDisabled={keyboardShortcutsDisabled}
-                />
-              </div>
-            </>
-          </Suspense>
-        </BootstrapGate>
       )}
       {activeTab === 'agents' && (
         <BootstrapGate fallback={<AgentsSkeleton />}>
@@ -267,11 +231,6 @@ export function AppRoutes({
       {activeTab === 'activity' && (
         <div className="w-full h-full">
           <ActivityPanel onClose={() => onTabChange('kanban')} selectedProjectKey={selectedProjectKey} />
-        </div>
-      )}
-      {activeTab === 'metrics' && (
-        <div className="w-full overflow-auto">
-          <MetricsPage />
         </div>
       )}
       {activeTab === 'usage' && (
