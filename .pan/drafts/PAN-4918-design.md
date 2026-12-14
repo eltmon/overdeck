@@ -1,0 +1,200 @@
+# PAN-4918 design notes (impeccable)
+
+**Issue:** [PAN-4918](https://github.com/eltmon/overdeck/issues/4918) · **PRD:** `.pan/drafts/PAN-4918.md` (W1, W12, D-17)
+
+## Setup and method
+
+- `impeccable context --target src/dashboard/frontend/src/components/newConversation/NewConversationDialog.tsx`
+  ran from the workspace root. It loaded `src/dashboard/frontend/PRODUCT.md` (Command Deck: calm
+  under load, dense, consequences in complete sentences). No DESIGN.md exists, so the incumbent
+  code-defined world is the visual authority; these are in-world refinements, so `new-work` was
+  not entered. No PRODUCT.md or DESIGN.md was created.
+- Mode: **Operate** for every surface. Ambition is precision and restraint; no new visual language.
+- Brief source: the PRD decisions (D-7, D-8, D-6b, D-13, D-16) are already a confirmed brief, so
+  shape ran without an interview round. Where impeccable wanted to change a decided point, the
+  PRD and the Broadsheet style guide (`pan-style-guide`) win; each such case is under Conflicts.
+- Inputs inspected: `NewConversationDialog.tsx` and its CSS module, `chat/FallbackModelNotice.tsx`,
+  `Settings/anywhere/MachinesPanel.tsx`, `CommandDeck/LinkedConversationRow.tsx`,
+  `CommandDeck/ConversationRow.tsx` (local archive menu item and confirm), and the filming
+  screenshot `~/Projects/overdeck-anywhere-video/bug-evidence/harness_codex.png`.
+- The OpenCode row label format (D-9, `{name} — {groupLabel}`) is fixed and was not reshaped.
+
+## Shape
+
+### New conversation dialog: Agent section
+
+**Job.** The operator sets up one conversation and must not be able to create a pair that cannot
+run. When the dialog changes a field on its own, the operator must see what changed and why, next
+to the fields that changed.
+
+**Layout.**
+
+- Order of the Agent grid stays Model, Harness, Effort. The pairing note is a new grid cell placed
+  directly after the Harness row and before Effort, in the field column (`grid-column: 2`), so it
+  reads as a caption of the two fields it explains. Under the dialog's existing
+  `@media (max-width: 600px)` rule, where the grid collapses to one column, the note spans the full
+  row (`grid-column: 1 / -1`). The cell renders nothing when there is no note, so the grid gap does
+  not leave an empty row.
+- The note is one line that may wrap; it never truncates (model ids are long).
+- The `FallbackModelNotice` card above the grid is unchanged. The pairing note is not a card: it
+  is a caption, quieter than the fallback notice, because it reports a completed, reversible change.
+- The blocked-Create message lives in the Modal `pinned` area, the same slot the create error uses,
+  so it stays visible while the body scrolls and sits next to the disabled Create button. When a
+  create error is shown, the error wins (D-8: `!pairFits && !error`).
+- The Create button gets `aria-describedby` pointing at the blocked message while blocked, so a
+  screen reader hears why the button is off. No tooltip on the disabled button (disabled buttons get
+  no hover or focus in most browsers).
+- No field gets a colored border or `aria-invalid`: the pinned message is the single signal.
+- Model list order (D-6b): groups whose provider harness equals the selected harness come first; the
+  rest keep their order. No extra header, divider or "recommended" label is added; the existing
+  provider group headers carry it.
+
+**Copy** (D-7 and D-8, kept; labels are the picker row label, else the raw id):
+
+- Harness pick changed the model:
+  `{HarnessLabel} can't run {oldModelLabel}, so the model is now {newModelLabel}.`
+  Example: "Codex can't run Claude Fable 5, so the model is now GPT-6.3 Astra."
+- Model pick changed the harness:
+  `{newModelLabel} runs on {HarnessLabel}, so the harness is now {HarnessLabel}.`
+  Example: "Claude Sonnet 5 — OpenCode Zen runs on OpenCode, so the harness is now OpenCode."
+- Create blocked: `{HarnessLabel} can't run {modelLabel}. Pick another model or harness.`
+  Example: "Codex can't run claude-fable-5. Pick another model or harness."
+
+**Tokens.**
+
+- Pairing note: `<p role="status" data-component="pairing-note">` with the existing `.hint` class
+  (12px, line-height 1.5, `--muted-foreground`, prose face, weight 400) plus a new
+  `.pairingNote` rule in `NewConversationDialog.module.css` that only sets the grid column (and
+  the one-column override in the existing 600px media query). No icon, no color: an automatic,
+  completed change is rest-state information, and blue would claim a machine is working.
+- Blocked message: `<p role="status" data-component="pair-blocked">` with a new `.blocked` rule
+  shaped exactly like the existing `.error` rule (margin 0, padding 9px 12px, radius 6px, 12.5px,
+  line-height 1.5) but tinted with the warning signal at the 8% / 32% formula:
+  `color: var(--warning-foreground)`, background `color-mix(in srgb, var(--warning) 8%,
+  transparent)`, border `1px solid color-mix(in srgb, var(--warning) 32%, transparent)`. Amber
+  because a human must act (pick a model or harness); red stays reserved for a failed create.
+  `role="status"`, not `alert`: it can be present at open, and it is not a failure.
+- Create disabled: the existing `.primaryButton:disabled` styling; nothing new.
+
+**States.**
+
+| State | Note | Pinned | Create |
+| --- | --- | --- | --- |
+| Pair fits, no automatic change | hidden | empty | on |
+| Automatic change just made (D-4 / D-5 rules 1, 3) | shown | empty | on |
+| Pair does not fit (stored at open, or D-5 rule 4, or D-4 with no default) | hidden or last note | blocked message | off |
+| Create failed | unchanged | error (red) | on |
+| Submitting | unchanged | Fly status line when Fly | off ("Creating…") |
+| Model list not loaded | hidden | empty unless the provider is known by prefix (D-8) | per D-2 |
+
+The note clears on the next manual model or harness pick and when the dialog closes (D-7).
+
+### Settings → Anywhere → Machines: row first meta line
+
+**Job.** The operator scans linked machines and must read each one's access level at a glance;
+the route URL is secondary and is fully listed in the Routes panel.
+
+**Layout** (D-16, kept): the first meta `<p>` becomes a one-line flex row,
+`flex min-w-0 items-baseline gap-1`:
+
+1. `via {kind} ·` — `shrink-0`;
+2. the route URL — `min-w-0 truncate`, keeps `title={link.currentRoute}`;
+3. `· {access label}` — `shrink-0 whitespace-nowrap`.
+
+When there is no route, `no route in use` takes slot 1 (`shrink-0`) and slot 2 is absent; slot 3 is
+unchanged. Only the URL ever ellipsizes. Keyboard and touch users who cannot hover the `title` get
+the full URL from the row's Routes panel, which already lists every route untruncated.
+
+**Copy.** Unchanged: "via {kind} · {url} · Operator-level" / "· Agent-fenced", "no route in use".
+The `·` separators stay inside the fixed spans so the gap never strands a dot at a line edge.
+
+**Tokens.** Unchanged from the incumbent row: the line inherits `text-[13px] leading-relaxed
+text-muted-foreground`; the URL keeps `font-mono text-xs text-body-foreground` (a technical
+identifier, so mono is correct). The access label is prose (no font class).
+
+### Linked conversation row menu
+
+**Job.** From the viewer, the operator can end and archive a conversation that runs on another
+machine, and can tell from the menu that this acts on that machine.
+
+**Layout** (D-13, kept): Copy link · separator · **Archive** · Hide this machine.
+
+- Archive uses the existing `MenuItemButton destructive` with the lucide `Archive` 14px icon,
+  matching the local row's Archive item exactly, so one action looks the same everywhere.
+- Pending: the `Loader2` icon with `conversationWorkingSpinner` and the label "Archiving…", item
+  disabled (same as the local row).
+- Owner offline (`isOfflineLinked(conv)`): the item stays in the menu, disabled, with
+  `title="{machine} is offline"`. It is not hidden, so the operator learns the action exists and why
+  it is off. The row itself already shows offline state (muted title, hollow dot, offline metadata),
+  so the reason is also visible without hovering.
+
+**Copy.** Item label "Archive" (no machine name: the row's machine chip already says where it
+runs, and the confirmation names the machine before anything happens).
+
+**Tokens.** Only existing ones: `MenuItemButton` destructive variant (red text is the one
+destructive action in the menu, which the style guide allows), `MenuSeparator`.
+
+### Linked Archive confirmation
+
+**Job.** Confirm a destructive action whose effect lands on another machine; the operator must not
+think it only hides the row here.
+
+**Layout.** The existing `useConfirm` dialog, `variant: 'destructive'`; no new component.
+
+**Copy** (D-13, kept), with `{machine}` = `chipMachineLabel(conv.machineLabel ?? 'another machine')`
+(drops `.local`):
+
+- Title: `Archive conversation on {machine}` (sentence case, no question mark, like the local
+  "Archive conversation").
+- Message: `Archive "{title}" on {machine}? This ends the session on {machine} and moves it to that
+  machine's archive.`
+- Buttons: confirm "Archive", cancel "Cancel" (as the local confirmation).
+
+Naming the machine twice in the message is deliberate: the first names where, the second names
+whose session ends.
+
+**Tokens.** The confirm dialog's existing destructive styling. Favorited rows are never linked, so
+there is no favorite variant.
+
+## Conflicts
+
+Each impeccable suggestion rejected, and why:
+
+- **Agent section — mark the mismatched field with an amber border or `aria-invalid`.** Rejected:
+  the style guide allows one colored signal per context, and the pinned blocked message is that
+  signal. D-8 places the explanation in the pinned area only.
+- **Agent section — dim or disable model rows the selected harness cannot run.** Rejected: D-5 makes
+  picking such a row move the harness instead of refusing it, and the non-goals keep
+  policy-blocked harness options inert as they are (PAN-2528). Dimming would hide valid picks.
+- **Agent section — a "Runs on {harness}" eyebrow or divider above the reordered groups.** Rejected:
+  D-6b is a plain stable sort; the provider group headers already name each group, and an extra
+  label adds a new pattern to the shared `ModelSelect`.
+- **Agent section — an info icon or blue tint on the pairing note.** Rejected by the style guide:
+  blue means a machine is working, and an icon would make the caption compete with the
+  `FallbackModelNotice` card. The note stays muted text.
+- **Agent section — shorten the note to "Model changed to {newModelLabel}."** Rejected: D-7 requires
+  the note to name the harness and say why (both models and the harness), and PRODUCT.md asks for
+  consequences in complete sentences.
+- **Agent section — red (`.error`) styling for the blocked-Create message.** Rejected by the style
+  guide's signal table: nothing failed; a human must pick, which is amber.
+- **Machines row — put the access label first ("Operator-level · via lan · url").** Rejected: D-16
+  fixes the order (route, then access) and only changes which part may shrink; moving it would
+  also change the inbound-row pattern that reads the same way.
+- **Machines row — let the line wrap instead of ellipsizing the URL.** Rejected: D-16 keeps the row
+  one line per fact, and the full URL is in the title and the Routes panel.
+- **Linked row menu — move Archive to the bottom, after Hide this machine, to match the local
+  row where Archive is last.** Rejected: D-13 places Archive after Copy link's separator and before
+  Hide this machine. The destructive styling still sets it apart.
+- **Linked row menu — label the item "Archive on {machine}".** Rejected: D-13 names the machine in
+  the confirmation, not the item; the row's machine chip already shows it, and a long machine
+  label would widen the menu.
+- **Archive confirmation — add "You can restore it from that machine's archive."** Rejected:
+  refinement must not add claims the PRD does not make; D-13 fixes the message.
+
+Observations outside this issue's scope (not changed, recorded for a follow-up):
+
+- `MachinesPanel.tsx` `LinkStateBadge` classes use `bg-warning/8 border-warning/32`, which emit no
+  CSS on `var()`-based tokens (PAN-6328); the named `badge-bg-*`/`badge-border-*` classes are the fix.
+- The inbound-token row in `MachinesPanel.tsx` puts the access label mid-line inside one
+  `truncate` paragraph ("fingerprint · access · last used"), the same shape as finding 4. A long
+  fingerprint is fixed-length, so it does not cut today.
