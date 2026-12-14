@@ -1,0 +1,734 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T02:19:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6146: Linear agent: machine-side integration intake, token client, and install + allowlist in Settings",
+    "updated": "2026-12-14T02:25:56.129Z"
+  },
+  "plan": {
+    "id": "pan-6146",
+    "title": "Linear agent: machine-side integration intake, token client, and install + allowlist in Settings",
+    "status": "proposed",
+    "uid": "c913473f-773b-4521-bb66-b0e6d2455972",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T02:19:00Z",
+    "updated": "2026-12-14T02:25:56.129Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6146",
+        "label": "PAN-6146",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6146/.pan/drafts/pan-6146.md",
+        "label": "PRD draft (.pan/drafts/pan-6146.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6528",
+        "label": "PAN-6528 (management surface split from this issue)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6140.md",
+        "label": "Wire contract (PAN-6140 PRD)",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/pan-6506.md",
+        "label": "Delegation contract (PAN-6506 PRD)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "anywhere",
+      "integrations",
+      "linear",
+      "connect",
+      "dashboard-server"
+    ],
+    "narratives": {
+      "Problem": "PAN-6140 built the connect Worker side of the Linear integration: install, token custody, signed webhook intake and sealed forward of integration-event frames held up to 24 hours. PAN-6506 added the provider-neutral delegation contract (decodeDelegation, applyDelegation). No machine code reads integration frames yet (grep finds no integration-event in src/), so held events are never acknowledged, never deduplicated and never reach a handler, and no machine can obtain an access token.",
+      "Proposal": "Add six small dashboard-server services under src/dashboard/server/services. integration-requests.ts correlates request frames with their answers. integration-installs.ts caches the account's installs. integration-tokens.ts holds sealed access tokens in memory, renews them 5 minutes early through the directory and retries a 401 once. integration-ledger.ts persists the delegation ledger, machine-level rejections and recorded requests atomically. integration-handlers.ts is the per-provider handler registry. factory-intake.ts holds receiveIntegration and the IntegrationIntake queue: open, check provider, staleness, install and target, decode, claim in the ledger, dispatch to the handler or the default recorder, then ack or nack. Wire them in anywhere-boot.ts before the directory socket opens. Document the machine side in docs/CONNECT-SERVICE.md and correct configuration/issue-trackers.mdx. The Settings panel, pan integrations, dashboard routes and member listing moved to PAN-6528.",
+      "NonGoals": "- No dashboard HTTP route, Settings panel, pan integrations verb, Linear member listing or configuration/linear-agent.mdx page (moved to PAN-6528)\n- No Linear handler, session map, start or stop execution, and no capability opt-in setting (PAN-6147)\n- No progress mirroring (PAN-6148) and no replies or mentions handling (PAN-6149)\n- No new Needs-you source for dashboard-disposition requests (D-9)\n- No change to services/connect or packages/contracts\n- No exactly-once guarantee across a process crash between the ledger claim and the handler answer (D-4: at most once)\n- No live Linear verification (PAN-6150)\n- No links from ProjectHome or ConversationPanel (FR-3 retired: the design reference is not on main and an install is account-wide)\n- Never write an access token to disk, a log line or an error message"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split the issue: PAN-6146 keeps the intake, installs cache and token client; PAN-6528 (filed 2026-12-14) takes the routes, Settings panel, pan integrations, member listing, linear-agent.mdx and Epic AC-6.",
+        "rationale": "The whole scope projected 33+ files and 9 subsystems (route and CLI gates force telemetry.ts, docs/TELEMETRY.md, the slash-command manifest and help stubs), over finalize's 25-file / 6-subsystem limit. The intake half is what PAN-6147 consumes and is shippable on its own. The PAN-6146 body and PAN-6150's dependencies were amended to match."
+      },
+      {
+        "summary": "Keep the campaign module name factory-intake.ts with receiveIntegration; supporting modules are integration-*.ts in src/dashboard/server/services.",
+        "rationale": "The carried PRD and the issue's AC-1 name factory-intake.ts; PAN-6147's PRD uses the same factory- prefix. Services tests live in src/dashboard/server/services/__tests__ (directory-client.test.ts precedent)."
+      },
+      {
+        "summary": "Dedupe by delegationKey through the PAN-6506 ledger; keep the delivery id in every audit entry.",
+        "rationale": "A held event re-sent after a lost ack keeps its delivery id, but a Worker retry after a failed forward gets a new one. The delegation key covers both."
+      },
+      {
+        "summary": "Claim in the persisted ledger before calling the handler; release the key and nack on a transient failure (at most once).",
+        "rationale": "applyDelegation marks a key seen at decision time; releasing on retry keeps redelivery working while a crash between claim and handler can never start the same work twice. A duplicate pan start is worse than a missed one."
+      },
+      {
+        "summary": "Ack every event that can never succeed; nack only when the installs cache cannot be read (60 s), the handler asks to retry (60-3600 s), or the handler or a ledger write throws (300 s).",
+        "rationale": "Mirrors handleInboxEvent in src/lib/triggers/inbox.ts, so an unprocessable event never loops for 24 hours in the Worker's hold."
+      },
+      {
+        "summary": "Machine-level rejections (unopenable, unknown_provider, stale, unknown_install, wrong_machine, cache_unavailable) are a separate intakeAudit list in the ledger file.",
+        "rationale": "DelegationRejectionCode is a closed contract union; widening it would touch packages/contracts and the Worker's import graph for codes only the machine produces."
+      },
+      {
+        "summary": "The intake records every dashboard-disposition request (and every run request with no registered handler) itself and acks; handlers are called only for run effects; no Needs-you source is added.",
+        "rationale": "Recording in the intake keeps the 'nothing runs, the request is listed' promise true after PAN-6147 registers a handler. needs-you-feed.ts reads only conversations and agents; a new source belongs with PAN-6528's panel or PAN-6147. The docs sentence promising the dashboard is corrected."
+      },
+      {
+        "summary": "Capabilities and project come from the registered handler's optional install(view); the allowlist comes from the cached install view.",
+        "rationale": "Capabilities default to unavailable (PAN-6506 FR-1); the handler that can run an action is the right owner of its opt-in. The install view is the authoritative installer plus allowlist."
+      },
+      {
+        "summary": "Reject envelopes older than INTEGRATION_HOLD_MS + 5 minutes as stale.",
+        "rationale": "The Worker posts 'nothing ran' to Linear for an expired created event (D-6140-9); running it later would contradict that message."
+      },
+      {
+        "summary": "Retire FR-3's navigation clauses and move its UI-quality checks to PAN-6528.",
+        "rationale": "docs/design/factory/work.html exists only on da33ad9bfe5, which is not on main, and has no integrations content; an install is account-wide, so there is no project or issue to preserve in a link from ProjectHome or ConversationPanel."
+      },
+      {
+        "summary": "Write the new services as plain async classes, not Effect services.",
+        "rationale": "They are driven by DirectoryClient's callback API like inbox-client.ts and directory-inbox.ts, and docs/EFFECT-BRIDGING.md forbids Effect facades over in-repo Promise code."
+      },
+      {
+        "summary": "Changelog file is changelog.d/pan-6146.md, not changelog.d/6146.md.",
+        "rationale": "changelog.d/README.md requires the lowercase prefixed issue id (PAN-6506 D-14 found the same draft error)."
+      },
+      {
+        "summary": "Treat unknown_install, wrong_machine and actor_not_allowed as final only on an install list fetched after the event arrived; otherwise refetch once.",
+        "rationale": "The connect Worker broadcasts integration-changed on install, removal and reconnect but not on allowlist edits (account-store.ts integration-allowlist case), so a cached allowlist can miss a newly added user; acking would delete an event the Worker authorized."
+      },
+      {
+        "summary": "The ledger store replaces in-memory state only after the file rename succeeds; release updates memory first.",
+        "rationale": "InboxDedupe.add updates memory before writing; copied, a failed write would mark the key seen and the redelivery after nack 300 would be acked as a duplicate without running."
+      }
+    ],
+    "items": [
+      {
+        "id": "request-helper",
+        "title": "Add requestIntegration: correlate integration request frames with their answers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T02:19:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6146",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/integration-requests.ts",
+            "src/dashboard/server/services/__tests__/integration-requests.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/integration-requests.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-requests.test.ts passes all six cases",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD section 7 WI-1. Create src/dashboard/server/services/integration-requests.ts exporting INTEGRATION_REQUEST_TIMEOUT_MS = 10_000, IntegrationDirectoryPort, IntegrationRequestError (code: ConnectErrorCode | 'offline' | 'timeout' | 'malformed_answer') and requestIntegration(directory, frameWithoutRequestId, timeoutMs?) typed so integration-install-start answers integration-install-url, integration-token answers integration-token-result, and list/allowlist/uninstall answer integration-installs. Mint requestId with randomBytes(8).toString('hex'). Copy the structure of src/dashboard/server/services/directory-inbox.ts: subscribe to the answer type and to 'error' before send, settle only on the matching requestId, clear the timer and every unsubscribe on every settle path. Offline or send()===false rejects 'offline' with the fixed message 'Sign in with pan account login and wait for the overdeck.ai directory to connect'. Add the module header naming PAN-6146. Write the test with a fake directory and vi.useFakeTimers()."
+        },
+        "items": [
+          {
+            "id": "request-helper.ac1",
+            "title": "Given a pending integration-list request, when an integration-installs frame with the same requestId arrives, then requestIntegration resolves with that frame, and a frame with a different requestId is ignored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-helper.ac2",
+            "title": "Given a pending request, when an error frame with its requestId and code reconnect_required arrives, then the promise rejects with IntegrationRequestError whose code is reconnect_required",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-helper.ac3",
+            "title": "Given no answer, when fake timers advance 10_000 ms, then the promise rejects with code timeout and the fake directory holds zero subscribers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-helper.ac4",
+            "title": "Given an offline directory, when requestIntegration is called, then it rejects with code offline and sends no frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "installs-cache",
+        "title": "Add IntegrationInstalls: the machine-side cache of the account's installs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T02:19:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6146",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/integration-installs.ts",
+            "src/dashboard/server/services/__tests__/integration-installs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/integration-installs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-installs.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD section 7 WI-2. Create src/dashboard/server/services/integration-installs.ts with class IntegrationInstalls(directory, request = requestIntegration): start() subscribes to 'integration-installs' (any requestId replaces the cache, because list, allowlist and uninstall all answer the full list), 'integration-changed' and 'welcome' (both mark the cache invalid); stop() unsubscribes; list() returns the cached list or sends one integration-list (single-flight: concurrent callers share one promise; a failure leaves the cache invalid and rejects); get(provider, workspaceId, { fresh? }) returns the matching IntegrationInstallView or null; fresh: true ignores the cache and sends a new integration-list (PRD D-16), still single-flight with any request already in flight that was sent after the call. Export setIntegrationInstalls / currentIntegrationInstalls like setDirectoryClient / currentDirectoryClient. Module header names PAN-6146 and FR-4."
+        },
+        "items": [
+          {
+            "id": "installs-cache.ac1",
+            "title": "Given an empty cache, when list() is called twice concurrently, then exactly one integration-list frame is sent and both calls resolve with the answered installs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "installs-cache.ac2",
+            "title": "Given a filled cache, when an integration-changed frame arrives and list() is called, then a new integration-list frame is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "installs-cache.ac3",
+            "title": "Given a filled cache, when an integration-installs frame answering an allowlist request arrives with a new allowlist, then get() returns the new allowlist without sending a frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "installs-cache.ac4",
+            "title": "Given a filled cache, when get() is called with { fresh: true }, then a new integration-list frame is sent; and given a list request that times out, the next list() sends a new integration-list frame instead of returning a cached failure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "token-client",
+        "title": "Add IntegrationTokens: in-memory sealed access tokens renewed through the directory",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T02:19:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6146",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/integration-tokens.ts",
+            "src/dashboard/server/services/__tests__/integration-tokens.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/integration-tokens.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-tokens.test.ts passes, including the expiry, forced-refresh and log-redaction cases",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD section 7 WI-3 and D-14. Create src/dashboard/server/services/integration-tokens.ts exporting TOKEN_RENEW_MARGIN_MS = 300_000, IntegrationAccessToken, ProviderUnauthorizedError, class IntegrationTokens({ directory, keyPair, now, request? }) and setIntegrationTokens / currentIntegrationTokens. get(provider, workspaceId, { forceRefresh? }) reuses a cached token while now < expiresAt - 300_000, else sends integration-token through requestIntegration (one in-flight promise per '<provider>:<workspaceId>'), opens the sealed answer with openSealed from src/lib/anywhere/sealed-box.ts, parses JSON and validates accessToken (non-empty string), expiresAt (finite number), appUserId (string); anything else rejects IntegrationRequestError('malformed_answer') with a fixed message. Directory errors propagate and clear that key. withToken(provider, workspaceId, call) calls call(token); on ProviderUnauthorizedError it gets a token with forceRefresh: true and calls once more; a second 401 propagates. start() subscribes to 'welcome' and 'integration-changed' to clear the whole cache. Never put a token in a log line, error message or file. Tests: seal IntegrationTokenPayload with sealTo from services/connect/src/seal.ts to a sodium crypto_box_seed_keypair key; use vi.useFakeTimers() and an injected now."
+        },
+        "items": [
+          {
+            "id": "token-client.ac1",
+            "title": "Given a cached token, when get() is called before expiresAt - 300_000 ms, then no integration-token frame is sent and the cached token is returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-client.ac2",
+            "title": "Given a cached token, when now reaches expiresAt - 300_000 ms and get() is called, then one integration-token frame with forceRefresh false is sent, the new token is returned, and a vi.spyOn(globalThis, 'fetch') spy records zero calls, so the machine never refreshes with Linear itself (Epic AC-8 machine half)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-client.ac3",
+            "title": "Given withToken whose call throws ProviderUnauthorizedError once, when it runs, then exactly one integration-token frame with forceRefresh true is sent and withToken returns the second call's result; with two 401s it rejects after exactly two calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-client.ac4",
+            "title": "Given an integration-changed frame, when get() is called next, then a new integration-token frame is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-client.ac5",
+            "title": "Given spies on console.log, console.warn and console.error across every test case, when the suite runs, then no captured line contains an access token value, and a malformed sealed answer rejects with code malformed_answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ledger-store",
+        "title": "Add IntegrationLedgerStore: persist the delegation ledger, intake rejections and recorded requests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T02:19:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6146",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/integration-ledger.ts",
+            "src/dashboard/server/services/__tests__/integration-ledger.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/integration-ledger.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-ledger.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD section 7 WI-4, D-4, D-12 and D-13. Create src/dashboard/server/services/integration-ledger.ts exporting DELEGATION_LEDGER_FILENAME = 'integrations/delegation-ledger.json', IntakeRejectionCode ('unopenable' | 'unknown_provider' | 'stale' | 'unknown_install' | 'wrong_machine' | 'cache_unavailable'), IntakeRejection, RecordedRequest (ids, action, disposition, actorId, subject tracker/ref/url; never text), DelegationLedgerFile { v: 1, ledger, intakeAudit, requests } and class IntegrationLedgerStore(path = () => join(getOverdeckHome(), DELEGATION_LEDGER_FILENAME)) with apply(result, now) (applyDelegation from @overdeck/contracts, then persist, then return effects), release(key) (delete from seen, keep audit, persist), reject(rejection), record(request), snapshot(). Commit rule (PRD D-17): apply, reject and record compute the next state, write it, and assign it to memory only after rename succeeds; release removes the key from memory first, then writes. Do NOT copy InboxDedupe.add's memory-first update. File handling like InboxDedupe in src/lib/triggers/inbox.ts: mkdir 0700, temp file '<path>.<pid>.<uuid>.tmp' mode 0600, rename, unlink temp on failure, writes chained on one promise. Missing file = empty; unparseable or v !== 1 = rename to '<path>.corrupt-<now>' and start empty with one console.warn line naming only the path. On write keep at most 5000 audit entries, 1000 intakeAudit and 100 requests (newest), and drop intakeAudit entries older than DELEGATION_DEDUPE_MS. node:fs/promises only."
+        },
+        "items": [
+          {
+            "id": "ledger-store.ac1",
+            "title": "Given a key applied by one store instance, when a second instance on the same path applies the same decode result, then it returns zero effects and the audit gains a duplicate entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ledger-store.ac2",
+            "title": "Given an applied key, when release(key) is called and the same result is applied again, then one effect is returned and the persisted audit holds two run entries for that key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ledger-store.ac3",
+            "title": "Given a ledger file containing invalid JSON, when the store loads, then the file is renamed to a .corrupt-<n> sibling and the store starts with an empty ledger",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ledger-store.ac4",
+            "title": "Given 101 recorded requests, when the file is written, then it keeps the newest 100 and the file mode is 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ledger-store.ac5",
+            "title": "Given a write that fails once (injected failing writer or a parent path that is a file), when apply() rejects and the same decode result is applied again after the write succeeds, then the second apply returns one effect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "handler-registry",
+        "title": "Add IntegrationHandlerRegistry: one handler per provider",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T02:19:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6146",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/integration-handlers.ts",
+            "src/dashboard/server/services/__tests__/integration-handlers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/integration-handlers.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-handlers.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD section 7 WI-5 and D-8. Create src/dashboard/server/services/integration-handlers.ts exporting IntegrationHandlerOutcome ({kind:'done'} | {kind:'retry', retryAfterSeconds} | {kind:'failed', reason}), IntegrationHandlerContext { install: IntegrationInstallView, tokens: IntegrationTokens | null, now }, IntegrationHandler { provider, install?(view) => { capabilities?, project? }, handle(effect: Extract<DelegationEffect, { kind: 'run' }>, context) — called only for run effects, the intake records dashboard effects itself (PRD D-9) }, class IntegrationHandlerRegistry { register(handler) => unregister (throws Error naming the provider when one is already registered), get(provider) => handler | null } and the process singleton integrationHandlers. Import IntegrationTokens as a type only. The doc comment on failed.reason says it is a fixed code-like string, never provider text, because the intake logs it."
+        },
+        "items": [
+          {
+            "id": "handler-registry.ac1",
+            "title": "Given an empty registry, when get('linear') is called, then it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-registry.ac2",
+            "title": "Given a registered linear handler, when a second linear handler is registered, then register throws and get('linear') still returns the first handler",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-registry.ac3",
+            "title": "Given a registered handler, when its returned unregister function is called, then get returns null for that provider",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "intake",
+        "title": "Add receiveIntegration and IntegrationIntake: deliver each integration event once and ack or nack it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T02:19:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6146",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "boot-wiring",
+            "docs"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/factory-intake.ts",
+            "src/dashboard/server/services/__tests__/factory-intake.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-intake.test.ts src/dashboard/server/services/__tests__/integration-ledger.test.ts src/dashboard/server/services/__tests__/integration-handlers.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-intake.test.ts passes, including 'intake applies the configured behavior' and 'intake preserves state on refusal or retry'",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD section 7 WI-6 and decisions D-4 to D-10 and D-15 to D-17. Create src/dashboard/server/services/factory-intake.ts exporting IntakeAnswer, IntakeDeps { keyPair, environmentId, installs: Pick<IntegrationInstalls,'get'>, ledger: IntegrationLedgerStore, handlers: Pick<IntegrationHandlerRegistry,'get'>, tokens, now, log? }, STALE_AFTER_MS = INTEGRATION_HOLD_MS + 300_000, receiveIntegration(frame, deps) and class IntegrationIntake(directory, deps) with start/stop/idle. receiveIntegration runs the WI-6 steps in order: openSealed (null -> unopenable, ack); JSON.parse (failure -> unopenable, ack); provider in DELEGATION_PROVIDERS (else unknown_provider, ack); receivedAt older than now - STALE_AFTER_MS -> stale, ack; installs.get (throw -> cache_unavailable, nack 60; null -> unknown_install; environmentId mismatch -> wrong_machine); build DelegationInstall with allowedActorIds = installer id plus allowlist ids and capabilities/project from handler.install?.(view) defaulting to {} and null; decodeDelegation. Refetch rule (D-16): if unknown_install, wrong_machine or actor_not_allowed came from a cached view, call installs.get(provider, workspaceId, { fresh: true }) once and redo from the install lookup; a throw is cache_unavailable, nack 60; a fresh unknown_install/wrong_machine is ledger.reject + ack; a fresh actor_not_allowed goes to ledger.apply like any decode rejection. Then ledger.apply (throw -> nack 300, nothing claimed); no effect -> ack; a dashboard effect, or a run effect with no handler -> ledger.record(RecordedRequest) and ack (D-9); a run effect with a handler -> handler.handle (throw counts as retry 300); done/failed -> ack; retry -> ledger.release(delegationKey(command)) then nack clamped to 60..3600. Log exactly one line per frame '[integrations] <provider> <eventId> <outcome>' with ids and codes only. IntegrationIntake.start subscribes to 'integration-event' and chains frames on one promise queue like InboxClient, sending integration-ack or integration-nack. Tests: Linear v1 created and prompted envelopes sealed with sealTo (import ../../../../../services/connect/src/seal.ts), a temp ledger path, a fake installs get that can return different cached and fresh views, a counting fake handler, and the exact test names 'intake applies the configured behavior' and 'intake preserves state on refusal or retry' (PRD AC-1 and AC-2)."
+        },
+        "items": [
+          {
+            "id": "intake.ac1",
+            "title": "Given one sealed created event delivered twice with the same eventId and once more with a new eventId for the same agent session, when the intake processes all three, then the registered handler is called exactly once and three integration-ack frames are sent (Epic AC-2 machine half)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "intake.ac2",
+            "title": "Given an install whose environmentId differs from this machine, an actor missing from both the cached and the fresh install list, or a receivedAt 25 hours old, when each event arrives, then each is acked with zero handler calls and the ledger records wrong_machine, actor_not_allowed and stale; and an actor missing only from the cached list but present in the fresh list reaches the handler exactly once after one extra integration-list frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "intake.ac3",
+            "title": "Given a handler answering retry with retryAfterSeconds 5, when the event arrives, then integration-nack is sent with retryAfterSeconds 60, the redelivery calls the handler again, and after done the persisted audit holds two run entries for the key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "intake.ac4",
+            "title": "Given no registered handler, or a registered handler whose install(view) returns no capabilities, when a created event arrives twice, then requests in the ledger file holds exactly one entry with disposition dashboard, the handler is called zero times, and both deliveries are acked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "intake.ac5",
+            "title": "Given an installs cache that rejects, or a ledger whose write throws, when an event arrives, then the intake sends integration-nack with 60 or 300 seconds respectively, and no captured log line contains the envelope body text or an actor name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "boot-wiring",
+        "title": "Start the installs cache, token client and intake in anywhere-boot before the directory socket opens",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T02:19:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6146",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/anywhere-boot.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD section 7 WI-7 and D-11. In src/dashboard/server/services/anywhere-boot.ts add module-level let integrationInstalls / integrationTokens / integrationIntake (null) next to 'let inbox: InboxClient | null = null;'. Between 'setDirectoryClient(directory);' and 'await directory.start();' construct and start IntegrationInstalls(directory), IntegrationTokens({ directory, keyPair: ensureMachineKey, now: Date.now }) and IntegrationIntake(directory, { keyPair: ensureMachineKey, environmentId: async () => (await ensureEnvironmentIdentity()).environmentId, installs, ledger: new IntegrationLedgerStore(), handlers: integrationHandlers, tokens, now: Date.now }), and call setIntegrationInstalls and setIntegrationTokens. In stopAnywhere(), next to 'inbox?.stop();', stop all three, null them, and call setIntegrationInstalls(null) and setIntegrationTokens(null). Add a one-line PAN-6146 comment above the block."
+        },
+        "items": [
+          {
+            "id": "boot-wiring.ac1",
+            "title": "Given anywhere-boot.ts, when grep -n is run for 'integrationIntake.start();' and 'await directory.start();', then the intake start line number is lower than the directory start line number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-wiring.ac2",
+            "title": "Given stopAnywhere(), when it runs, then it calls stop() on the intake, the token client and the installs cache and resets setIntegrationInstalls(null) and setIntegrationTokens(null), visible in the diff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-wiring.ac3",
+            "title": "Given the wired modules, when npm run typecheck runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the machine-side intake in CONNECT-SERVICE.md, correct issue-trackers.mdx, add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T02:19:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6146",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            "configuration/issue-trackers.mdx",
+            "changelog.d/pan-6146.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git diff --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "git diff --check prints nothing",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD section 7 WI-8 (AC-3). docs/CONNECT-SERVICE.md: after the '**Delegation commands (PAN-6506).**' paragraph add a '**Machine side (PAN-6146).**' paragraph covering the subscription before the socket opens, the WI-6 step order, the ack/nack rules of D-5 and D-6, the at-most-once claim (D-4), the ledger file ${OVERDECK_HOME}/integrations/delegation-ledger.json and its bounds, the installs cache, the token cache with its 5-minute margin and single 401 retry, and the default recorder; change '(consumer: PAN-6146)' to name src/dashboard/server/services/factory-intake.ts. configuration/issue-trackers.mdx 'Delegation from other tools': in Limitations replace the sentence 'the machine-side intake that runs these commands is [PAN-6146](...)' with one saying the machine receives and records each command once and running Linear delegations is PAN-6147; in 'When it is off' replace 'the request appears in the dashboard for a person to decide, and nothing runs' with the machine recording the request (who asked, which action, which issue) with nothing run, listed in Settings → Anywhere → Integrations (PAN-6528); in Recovery add a bullet that a redelivered or retried event never runs twice because the machine keeps a 48-hour record. changelog.d/pan-6146.md: one '#### Improved' bullet in the changelog.d/README.md format."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/CONNECT-SERVICE.md, when grep runs for 'Machine side (PAN-6146)' and 'delegation-ledger.json', then both match and '(consumer: PAN-6146)' no longer matches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given configuration/issue-trackers.mdx, when grep runs for 'the machine-side intake that runs these commands is', then it returns no match, and the 'When it is off' section names Settings → Anywhere → Integrations and PAN-6528",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given changelog.d/pan-6146.md, when npm run lint:changed runs, then it exits 0 and the file contains exactly one '#### Improved' heading with a bullet linking issue 6146",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "request-helper",
+        "to": "installs-cache",
+        "type": "blocks"
+      },
+      {
+        "from": "request-helper",
+        "to": "token-client",
+        "type": "blocks"
+      },
+      {
+        "from": "token-client",
+        "to": "handler-registry",
+        "type": "blocks"
+      },
+      {
+        "from": "installs-cache",
+        "to": "intake",
+        "type": "blocks"
+      },
+      {
+        "from": "token-client",
+        "to": "intake",
+        "type": "blocks"
+      },
+      {
+        "from": "ledger-store",
+        "to": "intake",
+        "type": "blocks"
+      },
+      {
+        "from": "handler-registry",
+        "to": "intake",
+        "type": "blocks"
+      },
+      {
+        "from": "intake",
+        "to": "boot-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "intake",
+        "to": "docs",
+        "type": "informs"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-14-PAN-6146-linear-agent-machine-side-integration-intake-token-client-and-install-allowlist-in-settings.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
