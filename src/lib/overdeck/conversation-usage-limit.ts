@@ -136,7 +136,7 @@ export async function readUsageLimitFromTranscript(
  * Such a turn is over, whatever the runtime activity still says.
  */
 export async function transcriptEndsOnUsageLimit(
-  harness: string | null | undefined,
+  harness: Parameters<typeof usageLimitDetectionFor>[0],
   sessionFile: string,
   readTail: TailReader = readTranscriptTail,
 ): Promise<boolean> {
