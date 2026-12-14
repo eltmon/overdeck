@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6510",
   "created": "2026-12-14T00:24:44.124Z",
-  "updated": "2026-12-14T01:00:01.653Z",
+  "updated": "2026-12-14T01:00:05.721Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -146,6 +146,11 @@
     "work-view-shell.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T01:00:01.652Z"
+    },
+    "nav-work-entry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T01:00:05.721Z"
     }
   }
 }
