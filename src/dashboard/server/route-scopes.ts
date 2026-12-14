@@ -46,6 +46,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence', scope: 'read:conversations' },
   // PAN-6519 D-12: delivery metrics carry cost totals.
   { method: 'GET', path: '/api/projects/:projectKey/delivery-metrics', scope: 'read:costs' },
+  // PAN-6519 D-12: only a person adds human review minutes; agent tokens never carry `approve`.
+  { method: 'POST', path: '/api/projects/:projectKey/delivery-metrics/review-activity', scope: 'approve' },
   { method: 'GET', path: '/api/agents', scope: 'read:state' },
   { method: 'GET', path: '/api/agent-directory', scope: 'read:state' },
   { method: 'GET', path: '/api/flywheel/status', scope: 'read:state' },
