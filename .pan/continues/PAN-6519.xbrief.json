@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6519",
   "created": "2026-12-14T12:23:13.002Z",
-  "updated": "2026-12-14T13:30:52.489Z",
+  "updated": "2026-12-14T13:30:54.278Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -324,6 +324,11 @@
     "browser-check.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T13:30:52.489Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T13:30:54.277Z"
     }
   }
 }
