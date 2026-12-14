@@ -1,0 +1,1023 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T12:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6521: Add team notes, mentions, follows and presence to Work",
+    "updated": "2026-12-14T11:55:06.038Z"
+  },
+  "plan": {
+    "id": "pan-6521",
+    "title": "Add team notes, mentions, follows and presence to Work",
+    "status": "proposed",
+    "uid": "6fddedb2-1d9c-4c52-a353-80a93daf247c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T12:30:00Z",
+    "updated": "2026-12-14T11:55:06.038Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6521",
+        "label": "PAN-6521",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6521/.pan/drafts/pan-6521.md",
+        "label": "PRD draft (.pan/drafts/pan-6521.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "teams",
+      "team-notes",
+      "mentions",
+      "presence",
+      "dashboard-auth",
+      "work",
+      "pan-6505"
+    ],
+    "metadata": {
+      "sizeJustification": "PRD D-16: the two stores, the service, the seven member routes and the five client surfaces (drawer Team tab, Team dialog inbox, conversation menu item, /team inbox and per-task notes) share one contract (the note, inbox and presence shapes and the refusal codes) and one invariant (one notification per note and recipient, re-authorized at read time). Splitting would ship a contract with no client or a client with no contract. The epic's order book lists PAN-6521 as one unit and PAN-6523 depends on it. Six of the counted files are the docs the docs gate requires, and most of the rest are the per-item test files.",
+      "canonicalFilename": "2026-12-14-PAN-6521-add-team-notes-mentions-follows-and-presence-to-work.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "On a project shared with a team (PAN-2608, PAN-630, PAN-6520), people can see the shared queue and answer agent questions, but they cannot talk to each other about a task without going outside Overdeck, cannot ask a specific teammate to look at something, cannot follow, pin or snooze tasks for themselves, and cannot tell who else is looking at the project right now. The campaign (PAN-6505 FR-25) requires project-scoped notes and notifications, pinning, snoozing and opt-in presence without sharing private transcripts and without notes ever reaching agents.",
+      "Proposal": "Add two primary-only file stores behind one door (src/lib/teams/team-social.ts: append-only team-notes.jsonl and team-social.json for follows, pins, snoozes, notifications and the presence opt-in), an in-memory presence registry (services/team-presence.ts, 60 s TTL), and a service (services/factory-social.ts, the stub's projectActivity) that resolves @login mentions to stable principal keys, fans out one notification per note and recipient, purges inactive teammates' subscriptions, re-authorizes every preview at read time and publishes presence only between opted-in eligible peers. Expose it through seven member routes (routes/team-social.ts) registered in the team member fence, and render it in five places: a Team tab in the Work issue drawer, a Team inbox panel in the Team dialog, a Team notes item in the conversation menu, and the inbox plus per-task notes on /team. Notes import no agent door. Projects that are not shared are unchanged.",
+      "NonGoals": "- Any change to Shared Sessions rooms, their presence, roster, contributor prompts or controller handoff (no file under src/dashboard/server/sharing/, services/share/, src/dashboard/frontend/src/components/chat/sharing/ or packages/contracts/src/sharing.ts changes).\n- Delivering a note, a mention or a notification to an agent, a hook, a prompt or a transcript.\n- Device push, email, Slack or tracker notifications for notes and mentions; any change to the Needs-you push service or dispatcher.\n- Editing or deleting notes; note threads, reactions, attachments, Markdown rendering; @-mention autocomplete.\n- Following a task automatically when posting a note.\n- An owner filter or owner badges in the host operator's Board, List and Loop views or on Needs-you cards (deferred by PAN-6520; out of scope here).\n- Team presence for projects that are not shared, or presence persisted across restarts.\n- A new event type or live push over /ws/rpc or /events/stream; clients poll.\n- Rate limiting note posts beyond the 4000-character body limit.\n- Any account-service (Worker) change, migration or deploy.\n- Cross-process locking between two dashboard processes sharing one OVERDECK_HOME.\n- Changing LoopPage.tsx, ProjectHome.tsx, ConversationPanel.tsx, HomeHeader.tsx, projectTeamDialog.tsx or src/dashboard/server/main.ts."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The stub's frontend module loop/factory-social.tsx and its LoopPage wiring move to the server: services/factory-social.ts exports projectActivity, and the stub's test names are kept verbatim in services/__tests__/factory-social.test.ts; LoopPage is not changed.",
+        "rationale": "Persistence, authorization, de-duplication and project isolation cannot be enforced in the browser; PAN-6520 D-17 reconciled its stub the same way; the Work issue drawer that holds the new Team tab opens from Board, List and Loop alike."
+      },
+      {
+        "summary": "People are identified by principal keys: member:<userId> for teammates and 'operator' for the host operator; logins are display only.",
+        "rationale": "FR-1 asks for stable member IDs; the operator has no account userId in the team model; the key shape matches PAN-6520's newOwner audit field."
+      },
+      {
+        "summary": "Writing a note needs editor access (act); reading, following, pinning, snoozing, the inbox and presence need viewer access (read).",
+        "rationale": "PAN-630/PAN-2608 treat viewers as read-only; personal subscriptions and presence change nothing shared."
+      },
+      {
+        "summary": "Presence is opt-in and reciprocal: someone who has not opted in is never shown and sees no one else; only issue ids are exposed, never titles.",
+        "rationale": "FR-2 requires opt-in and publication only to eligible peers; reciprocity prevents watching others unseen and keeps the privacy story one sentence long."
+      },
+      {
+        "summary": "Notifications are in-app only (Team inbox in the Team dialog and on /team); no device push.",
+        "rationale": "The Needs-you dispatcher is built for pending questions with rising edges; NFR-3 keeps PAN-6520's push routing unchanged; teammates have no push targets."
+      },
+      {
+        "summary": "Owner badges and an owner filter in Board, List and Loop, deferred to this issue by PAN-6520's NonGoals, stay out of scope.",
+        "rationale": "This issue's campaign requirements (FR-1..FR-3) do not ask for them and the Team tab does not need them; the owner is already shown on the Shared queue panel and on /team. Recorded so PAN-6523's acceptance run sees the gap."
+      },
+      {
+        "summary": "Stores load lazily on first use; nothing is primed from src/dashboard/server/main.ts.",
+        "rationale": "main.ts is exactly 1000 lines, the file-size ceiling; nothing in this feature needs a synchronous read at startup."
+      },
+      {
+        "summary": "Notes and notifications live in files under OVERDECK_HOME (team-notes.jsonl, team-social.json), not overdeck.db; presence lives only in memory.",
+        "rationale": "Notes are not derivable from git, the tracker or the PR and overdeck.db is a rebuildable cache (same reasoning as team-links.json and team-ownership.json); presence is ephemeral by definition."
+      },
+      {
+        "summary": "A person counts as here (team presence) only while one of their Team panels is open: the drawer Team tab, the Team dialog inbox or /team. An operator working on Board with no Team panel open is not shown.",
+        "rationale": "Presence is driven by panel heartbeats so it never needs a global client hook or a change to the operator shell; documented as a limit so PAN-6523 sees it."
+      },
+      {
+        "summary": "One issue with plan.metadata.sizeJustification instead of sibling issues.",
+        "rationale": "The surfaces share one contract; the order book lists PAN-6521 as one unit and PAN-6523 depends on it; PAN-6520 D-16 is the precedent."
+      }
+    ],
+    "items": [
+      {
+        "id": "social-store",
+        "title": "Add the team-social.ts store door for team-notes.jsonl and team-social.json",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:30:00Z",
+        "metadata": {
+          "issueLabel": "pan-6521",
+          "inspectionDepth": "deep",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "social-service",
+            "social-routes"
+          ],
+          "files_scope": [
+            "src/lib/teams/team-social.ts",
+            "tests/unit/lib/teams/team-social.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/teams/team-social.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "team-social.test.ts passes",
+            "typecheck completes with no errors (the store types are consumed by factory-social.ts)"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-4",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "New lib module and its own test only; nothing else in the plan edits these two files."
+        },
+        "narrative": {
+          "Action": "PRD work item 1 and D-3, implementing the `src/lib/teams/team-social.ts` contract in 'Target contracts' exactly. Model it on src/lib/teams/work-ownership.ts (serialized promise chain, temp file then rename, mode 0600, an Error naming the path for a corrupt file) and on readLines in src/lib/teams/team-audit.ts (skip a line that does not parse). Import only Node built-ins (fs/promises, crypto, path) and ../paths.js (getOverdeckHome). team-notes.jsonl is append-only: appendTeamNote runs on the serialized chain, returns the stored note with the same (author, clientNoteId) when one exists (duplicate: true), else appends one JSON line (creating the file with mode 0o600) and returns it. Keep a process cache of parsed notes refreshed when the file's (size, mtimeMs) from stat() changes; readTaskNotes filters by taskKey and returns oldest first; findTeamNote looks up by id. team-social.json holds { v: 1, principals: Record<key, PrincipalSocialState> }; readTeamSocial returns { v: 1, principals: {} } when missing and throws an Error containing teamSocialPath() when corrupt; updateTeamSocial reads inside the chain, calls decide, writes only when next is non-null. No prime function and no edit to src/dashboard/server/main.ts (exactly 1000 lines). New test tests/unit/lib/teams/team-social.test.ts uses a temporary OVERDECK_HOME from mkdtemp(join(tmpdir(), 'pan-6521-'))."
+        },
+        "items": [
+          {
+            "id": "social-store.ac1",
+            "title": "Given no files, readTaskNotes('alpha','PAN-1') resolves [] and readTeamSocial() resolves { v: 1, principals: {} }; two appendTeamNote calls with the same author and clientNoteId started without awaiting in between store exactly one line and the second resolves duplicate: true with the first note's id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "social-store.ac2",
+            "title": "Given a team-notes.jsonl whose last line is truncated mid-JSON, readTaskNotes returns every earlier note and skips the torn line; both files are created with mode 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "social-store.ac3",
+            "title": "When updateTeamSocial's decide returns { next: null } the file bytes stay unchanged, and when rename is made to fail it rejects and preserves the previous file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "social-store.ac4",
+            "title": "Given a corrupt team-social.json, readTeamSocial and updateTeamSocial reject with an Error whose message contains the file path and write nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "audit-note-id",
+        "title": "Add the noteId field to team audit lines",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:30:00Z",
+        "metadata": {
+          "issueLabel": "pan-6521",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/teams/team-audit.ts",
+            "tests/unit/lib/teams/team-audit.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/teams/team-audit.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "team-audit.test.ts passes including the new noteId cases"
+          ],
+          "traces": [
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2 and D-15. In src/lib/teams/team-audit.ts add `noteId?: string` to `export interface TeamAuditLine {` with a comment '/** PAN-6521 D-15: the note a `team.note` line is about. */', and in `function storedLine(` after the newOwner line add: `if (typeof entry.noteId === 'string' && NOTE_ID_PATTERN.test(entry.noteId)) line.noteId = entry.noteId;` with `const NOTE_ID_PATTERN = /^[0-9a-f-]{36}$/;` beside NEW_OWNER_PATTERN. Add cases to tests/unit/lib/teams/team-audit.test.ts; keep every existing assertion unchanged."
+        },
+        "items": [
+          {
+            "id": "audit-note-id.ac1",
+            "title": "Given an entry with action 'team.note' and a UUID noteId, appendTeamAudit stores a line that contains that noteId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit-note-id.ac2",
+            "title": "Given noteId 'not-a-uuid' or an extra body property, the stored line drops them, and an entry without noteId produces exactly the PAN-6520 line shape (existing assertions still pass)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "presence-registry",
+        "title": "Add the in-memory team presence registry team-presence.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:30:00Z",
+        "metadata": {
+          "issueLabel": "pan-6521",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/team-presence.ts",
+            "src/dashboard/server/services/__tests__/team-presence.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/team-presence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "team-presence.test.ts passes"
+          ],
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 3 and D-10, implementing the `src/dashboard/server/services/team-presence.ts` contract exactly: PRESENCE_TTL_MS = 60_000; createTeamPresence() returns a registry keyed by (principal key, project key, issue id or null) holding { login, lastSeenMs }; here() sets lastSeenMs; gone() deletes the one entry; clearPrincipal() deletes every entry of the key; peers(projectKey, nowMs, exclude) deletes entries with nowMs - lastSeenMs > PRESENCE_TTL_MS, groups the rest by principal (issueIds = sorted non-null issue ids, lastSeenMs = max), omits `exclude`, and sorts by login then key. teamPresence() returns a module singleton. The module is pure (no I/O, no timers, no imports besides the SocialPrincipalKey type from src/lib/teams/team-social.ts, imported with `import type`). New test src/dashboard/server/services/__tests__/team-presence.test.ts passes explicit nowMs values."
+        },
+        "items": [
+          {
+            "id": "presence-registry.ac1",
+            "title": "Given here(A,'alpha','PAN-1',0), peers('alpha',59_999,B) returns A with issueIds ['PAN-1'], and peers('alpha',60_001,B) returns [] and deletes the entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "presence-registry.ac2",
+            "title": "Given A here on 'PAN-1' and on null, peers returns one entry for A with issueIds ['PAN-1']; after gone(A,'alpha','PAN-1') A stays listed with issueIds []; after clearPrincipal(A) A is listed in no project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "presence-registry.ac3",
+            "title": "When peers('alpha', t, A) is called it never returns A, and an entry of project 'beta' never appears in peers('alpha', ...)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "social-service",
+        "title": "Add factory-social.ts with projectActivity, postNote, subscriptions, inbox and presence publishing",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T12:30:00Z",
+        "metadata": {
+          "issueLabel": "pan-6521",
+          "inspectionDepth": "deep",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "expert",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "social-routes",
+            "notes-panel",
+            "inbox-panel"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/factory-social.ts",
+            "src/dashboard/server/services/__tests__/factory-social.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-social.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-social.test.ts passes with both describe blocks 'social applies the configured behavior' and 'social preserves state on refusal or retry'",
+            "typecheck completes with no errors (the reply shapes are consumed by team-social.ts routes)"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-3",
+            "NFR-5"
+          ],
+          "acJustification": "Five ACs: the stub's AC-1 matrix is split into three (mentions/pins, snooze/opt-out, revocation/isolation/agent safety), plus read-time redaction (AC-7) and the stub's AC-2 retry and refusal matrix; each proves a distinct server outcome of one contract.",
+          "parallelSafeReason": "Touches only its own new service file and test; its blockers (social-store, audit-note-id, presence-registry) are its only inputs."
+        },
+        "narrative": {
+          "Action": "PRD work item 4 (campaign item 1), D-2..D-15 and the factory-social.ts block of 'Target contracts': implement every exported signature exactly in src/dashboard/server/services/factory-social.ts. liveFactorySocialDeps() binds teamMembership(), listActiveRecordsOfKind('member') mapped like liveFactoryQueueDeps, readTeamLinks, readAccount()?.githubLogin (try/catch -> null), resolveProjectFromIssueSync(issueId)?.projectKey ?? null, the issue title from getSharedIssueService().getIssues({ includeCompleted: true }) matched case-insensitively, the team-social.ts doors, appendTeamAudit, teamPresence, Date.now, randomUUID and isPeerDashboardProcess. socialStatus: operator 'active'; member 'inactive' with no live record for the userId or when a fresh snapshot is unlinked or role null; 'unknown' when a live record exists but no fresh snapshot; else 'active' (viewer suffices). Mentions per D-4 (MENTION_PATTERN, case-insensitive match against the host login and active members' loginOf). postNote follows the six steps under 'Target contracts' (issue-in-project and shared checks, awaited intent line team.note pending with a fresh requestId, appendTeamNote, fan-out in one updateTeamSocial per D-5 using the stored note's mentions and purging inactive followers' follow/pin/snooze of the task per D-8, outcome line allowed/failed with noteId and reason 'duplicate'). updateSubscription per D-7 (pin-limit 409; snooze bounds now < until <= now + MAX_SNOOZE_MS + SNOOZE_SKEW_MS, 400 otherwise, checked by the route and re-checked here). readInbox for a principal with no stored state returns 200 with empty lists and unread 0. readInbox per D-6 (hidden rows carry only id, reason, createdAt, readAt, hidden; preview = whitespace-collapsed body cut to PREVIEW_CHARS with a trailing '…' when cut; newest first; INBOX_LIMIT; snoozed tasks excluded while until > now). publishPresence and projectActivity per D-9 (reciprocal: a viewer without opt-in receives peers: [] and viewers: []; peers filtered to opted-in active principals, clearPrincipal for the others). Every exported mutation answers 503 TEAM_SOCIAL_PRIMARY_ONLY_BODY when deps.isPeer() and writes nothing; store errors answer 503 social-unavailable with the D-13 sentence. Import no route module and nothing under routes/agents/ (D-11). New test src/dashboard/server/services/__tests__/factory-social.test.ts keeps the stub's describe names verbatim: 'social applies the configured behavior' and 'social preserves state on refusal or retry'; use vi.useFakeTimers() with vi.setSystemTime/advanceTimersByTime and deps.now = () => Date.now()."
+        },
+        "items": [
+          {
+            "id": "social-service.ac1",
+            "title": "Under describe('social applies the configured behavior'): given a note by member A on alpha/PAN-1 with body '@octo-b and @OCTO-B and @octo-host' and B following the task, postNote stores mentions ['member:<B>','operator'] and creates exactly one notification for B with reason 'mention' and one for the operator; a pin set by B is returned by B's later readInbox, and a 21st pin returns 409 pin-limit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "social-service.ac2",
+            "title": "When B snoozes PAN-1 until now + 1 h, readInbox hides its notifications and excludes them from unread, and after vi.advanceTimersByTime(3_600_001) returns them again; when B's presence opt-in is off, publishPresence by B returns published false with reason 'opted-out' and peers [], and B appears in no peer list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "social-service.ac3",
+            "title": "Given B's live member record is removed, A's next publishPresence lists no B, the next note on a task B followed creates no notification for B and B's stored follows no longer contains it, and B's readInbox returns hidden rows; a note on alpha is absent from projectActivity for beta; notes with bodies '/clear' and 'pan start PAN-1' are stored as text while mocked messaging.js and spawn-issue.js record zero calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "social-service.ac4",
+            "title": "Given a member whose social status on alpha is inactive, readInbox returns each alpha row as exactly { id, reason, createdAt, readAt, hidden: true }, omits alpha pins and snoozes, while the operator receives full rows whose preview is at most 160 characters plus '…' when cut; markNotificationsRead({ all: true, projectKey: 'alpha' }) marks only alpha rows read and returns the new unread",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "social-service.ac5",
+            "title": "Under describe('social preserves state on refusal or retry'): repeating postNote with the same clientNoteId returns the first note with duplicate true and notified 0, keeps one note and one notification per recipient, and appends exactly two audit lines (pending, then allowed with reason 'duplicate'); a failed intent write returns 503 audit-unavailable and stores no note; a failed fan-out returns 503 social-unavailable with noteId and a retry creates only the missing notifications; an unshared project returns the operator 404 project-not-shared with no audit line and no store write; isPeer() true makes every mutation return 503 team-primary-only and write nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "social-routes",
+        "title": "Add the seven team-social member routes and register them in the fence, server and route lists",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T12:30:00Z",
+        "metadata": {
+          "issueLabel": "pan-6521",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/team-social.ts",
+            "src/dashboard/server/routes/__tests__/team-social-route.test.ts",
+            "src/dashboard/server/team-member-fence.ts",
+            "src/dashboard/server/__tests__/team-member-fence.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/team-social-route.test.ts src/dashboard/server/__tests__/team-member-fence.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "team-social-route.test.ts, team-member-fence.test.ts, no-loss-matrix.test.ts, route-scopes.test.ts and telemetry-client-route.test.ts pass (the http-route-lists contract gate)",
+            "typecheck completes with no errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "The only item that edits team-member-fence.ts, server.ts, route-scopes.ts and no-loss-matrix.ts; it runs once social-service lands."
+        },
+        "narrative": {
+          "Action": "PRD work item 5, D-12..D-14 and the route table R1-R7 in 'Target contracts'. New src/dashboard/server/routes/team-social.ts copying the structure of src/dashboard/server/routes/team-queue.ts: a TeamSocialRouteDeps interface (socialDeps, the factory-social functions) with _setTeamSocialRouteDepsForTests; every handler checks socialDeps().isPeer() first (503 TEAM_SOCIAL_PRIMARY_ONLY_BODY), mutations call rejectUnsafeDashboardMutationRequest, bodies parse with parseJson/readBody and a malformed body answers 400 and writes nothing. R4-R7 authorize with authorizeRequest from team-member.ts (resource issue for R4/R5/R6 with actions read/act/read, project for R7 with read) and on refusal call auditMemberRefusal then refusalResponse. R1-R3 call rejectUnauthorizedDashboardRequest, build principalOf(credential) and, for a member, answer 503 { error: 'team-unavailable' } unless membership().isFresh(orgId). R1 reads the optional ?project= query. Validate R5 (clientNoteId matches /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, body 1..4000 chars after trim), R6 (at least one of follow/pin boolean or snoozeUntil ISO string or null; snoozeUntil later than now and at most MAX_SNOOZE_MS + SNOOZE_SKEW_MS ahead, SNOOZE_SKEW_MS = 5 * 60_000), R2 (ids: 1..200 strings, or all: true with optional projectKey string), R3 (presenceOptIn boolean), R7 (state 'here'|'gone', issueId string or null). Every answer has Cache-Control: no-store. Export teamSocialRouteLayer = Layer.mergeAll(...seven routes). Edit src/dashboard/server/team-member-fence.ts per the before/after (seven rows, comment says sixteen); src/dashboard/server/server.ts (import teamSocialRouteLayer after the team-queue import, list it after teamQueueRouteLayer); src/dashboard/server/route-scopes.ts (one comment line after the PAN-6520 line: '// PAN-6521: GET /api/team/inbox, POST /api/team/inbox/read and /api/team/preferences, GET|POST …/issues/:issueId/notes, POST …/issues/:issueId/subscription and POST /api/team/projects/:projectKey/presence have no row (admin); members reach them through the same fence.'); tests/unit/lib/overdeck/no-loss-matrix.ts (seven rows after the PAN-6520 rows, disposition READ for R1/R4, WRITE for R2/R3/R5/R6/R7, door naming factory-social). New src/dashboard/server/routes/__tests__/team-social-route.test.ts; src/dashboard/server/__tests__/team-member-fence.test.ts exact-list test renamed 'lists exactly the sixteen member routes'."
+        },
+        "items": [
+          {
+            "id": "social-routes.ac1",
+            "title": "Given a member credential, the gate accepts all seven new routes and still refuses GET /api/agents/x/pending-questions with 403 team-route-not-shared; a viewer's POST …/notes returns 403 role-too-low and records one denied audit line, while a viewer's POST …/subscription { follow: true } returns 200, and a member of another org's project is refused 403 not-shared on GET …/notes (isolation between projects at the route)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "social-routes.ac2",
+            "title": "When the body is empty, 4001 characters, has a non-UUID clientNoteId, a snoozeUntil in the past or 8 days ahead, or is {} on the subscription route, the route returns 400 and writes nothing; GET /api/team/inbox for a member with a stale org snapshot returns 503 team-unavailable; every response contains Cache-Control: no-store; with isPeer() true each of the seven routes returns 503 with code team-primary-only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "social-routes.ac3",
+            "title": "Given the operator, POST …/presence with an issueId from another project returns 404 issue-not-in-project and POST …/notes on an unlinked project returns 404 project-not-shared; grep -nE 'routes/agents/|spawn-issue|messaging|permissions|agent-enrichment' over team-social.ts and factory-social.ts prints no line; no-loss-matrix.test.ts and team-member-fence.test.ts pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "notes-panel",
+        "title": "Add the team-social client module and the TaskNotesPanel component",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T12:30:00Z",
+        "metadata": {
+          "issueLabel": "pan-6521",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "frontend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "inbox-panel",
+            "drawer-team-tab",
+            "member-page",
+            "conversation-menu-link"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/team-social/teamSocialApi.ts",
+            "src/dashboard/frontend/src/components/team-social/TaskNotesPanel.tsx",
+            "src/dashboard/frontend/src/components/team-social/TaskNotesPanel.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/team-social/TaskNotesPanel.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "TaskNotesPanel.test.tsx passes"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5"
+          ],
+          "parallelSafeReason": "New frontend folder plus one sorted line in frontend-test-subset.txt; the other subset writer (inbox-panel) runs after it through a blocks edge."
+        },
+        "narrative": {
+          "Action": "PRD work item 6. New src/dashboard/frontend/src/components/team-social/teamSocialApi.ts: types mirroring TaskNotesBody, InboxBody, PresenceBody and NoteView; fetchers for R1-R7 using credentials: 'include' and, for every POST, headers from `await dashboardMutationJsonHeaders()` (src/dashboard/frontend/src/lib/wsTransport.ts); class TeamSocialRequestError { status; code } built from the response's error/code; React Query keys ['team-social', ...]; useSharedProjectKeys() reading GET /api/team/me with staleTime 60_000, returning a Set of projects[].projectKey and an empty Set on any error; usePresenceHeartbeat(projectKey, issueId) posting { state: 'here', issueId } at mount and every PRESENCE_HEARTBEAT_MS = 20_000 while document.visibilityState === 'visible', { state: 'gone', issueId } on unmount, returning the latest peers. New TaskNotesPanel.tsx with props { projectKey: string | null; issueId: string; audience: 'operator' | 'member' }, polling R4 every NOTES_REFETCH_MS = 10_000, rendering exactly the controls, texts and states listed in PRD item 6 (Follow/Following and Pin/Pinned with aria-pressed, Snooze select with Not snoozed, 1 hour, 4 hours, 1 day, 1 week, 'Snoozed until <time>' and Unsnooze, 'Here now: @a, @b', notes as plain text with white-space: pre-wrap and mentions in <span className=\"font-medium text-foreground\">, textarea aria-label 'Note' maxLength 4000, Post and Ctrl/Cmd+Enter, helper lines 'Mention a teammate with @login.' and 'Notes are for people. Agents never read them.', one crypto.randomUUID() clientNoteId per draft kept after a failure and replaced after success, 'Viewers can read notes but not write them.' when canPost is false; states 'Loading notes…', 'No notes yet.', 'This project is not shared with a team.' on 404, 'You do not have access to this project's notes.' on 401/403 with every note removed, and after a successful load a failed refetch keeps the notes, shows 'The host is unreachable. Showing notes from <time>. Posting is off until it reconnects.' and disables every control; a first load that fails with any other status (503 team-primary-only, social-unavailable, team-unavailable) or a network error shows the server's error sentence (or 'The host is unreachable.' when there is none) and a 'Try again' button that refetches). No manual useMemo/useCallback/memo, no dangerouslySetInnerHTML, no Markdown renderer, no pills, no decorative color. New TaskNotesPanel.test.tsx (fake timers); add 'src/components/team-social/TaskNotesPanel.test.tsx' to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "notes-panel.ac1",
+            "title": "Given mocked fetch, the panel renders 'Loading notes…', then 'No notes yet.' for empty notes, then a note whose body '<b>x</b>' renders as literal text with no <b> element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notes-panel.ac2",
+            "title": "When the first Post returns 503, pressing Post again sends the same clientNoteId, and after a 201 the next draft sends a different one; pressing Follow sends exactly { follow: true } once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notes-panel.ac3",
+            "title": "Given a successful load, a failed refetch preserves the notes, shows 'The host is unreachable.' and disables Post, Follow, Pin and Snooze, while a 401 or 403 refetch removes every note and renders 'You do not have access to this project's notes.'; a 404 renders 'This project is not shared with a team.'; a first-load 503 renders the body's error sentence and a 'Try again' button that refetches once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notes-panel.ac4",
+            "title": "When 20 s pass on fake timers the panel sends a second 'here' heartbeat, and when it unmounts it sends { state: 'gone', issueId }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inbox-panel",
+        "title": "Add the TeamInboxPanel component with presence opt-in, online list, pins and notifications",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:30:00Z",
+        "metadata": {
+          "issueLabel": "pan-6521",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/team-social/TeamInboxPanel.tsx",
+            "src/dashboard/frontend/src/components/team-social/TeamInboxPanel.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/team-social/TeamInboxPanel.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "TeamInboxPanel.test.tsx passes"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 7. New src/dashboard/frontend/src/components/team-social/TeamInboxPanel.tsx with props { projectKey: string | null; audience: 'operator' | 'member' }: polls R1 with ?project=<projectKey> every INBOX_REFETCH_MS = 15_000; heading 'Team inbox'; checkbox 'Show me to my team' bound to presenceOptIn (posts R3 { presenceOptIn }); 'Online now' list from usePresenceHeartbeat(projectKey, null) peers, each '@login' plus 'viewing PAN-12' when issueIds is non-empty; 'Pinned' list; 'Notifications' with the unread count and a 'Mark all read' button posting { all: true, projectKey }; each visible row shows 'mentioned you' or 'on a task you follow', the issue id, title, author login and preview; an operator row is an <a> whose href is workLink('board', { project, issue, tab: 'team' }) and whose click marks the row read (POST /api/team/inbox/read { ids: [id] }) then calls window.history.pushState({ tab: 'kanban' }, '', href) and dispatches a popstate event, like AcceptanceResultsMenuItem in ConversationHeaderMenu.tsx; a member row is a button 'Open notes' with aria-expanded that marks the row read and renders <TaskNotesPanel projectKey issueId audience=\"member\" /> inline; a hidden row renders 'A note in a project you can no longer read.' with no link or button; states 'Loading your inbox…', 'No notifications.', denied, unreachable and first-load failure (the server's error sentence plus 'Try again') as in TaskNotesPanel. Same frontend rules as notes-panel. New TeamInboxPanel.test.tsx; add 'src/components/team-social/TeamInboxPanel.test.tsx' to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "inbox-panel.ac1",
+            "title": "Given mocked fetch, the panel renders 'Loading your inbox…', then 'No notifications.', then populated rows; checking 'Show me to my team' sends exactly { presenceOptIn: true } once and 'Mark all read' sends { all: true, projectKey: 'alpha' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inbox-panel.ac2",
+            "title": "Given an operator row for alpha/PAN-12, its href equals '/work/board?project=alpha&issue=PAN-12&tab=team'; given a member row, 'Open notes' renders a TaskNotesPanel for that issue and sends { ids: [<row id>] } to /api/team/inbox/read; a hidden: true row renders 'A note in a project you can no longer read.' with no link or button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inbox-panel.ac3",
+            "title": "Given a first-load 503 with code team-primary-only, the panel renders the body's error sentence and a 'Try again' button, and pressing it sends one more GET /api/team/inbox",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drawer-team-tab",
+        "title": "Add the Team tab to the Work issue drawer for shared projects",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:30:00Z",
+        "metadata": {
+          "issueLabel": "pan-6521",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/issueTabs.ts",
+            "src/dashboard/frontend/src/components/issue-detail/issueTabs.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/issue-session-tabs.no-loss.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/issue-detail/issueTabs.test.ts src/components/issue-detail/issue-session-tabs.no-loss.test.tsx src/components/issue-detail/IssueDetail.test.tsx src/components/Stage/cockpit/IssueMissionControl.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issueTabs.test.ts, issue-session-tabs.no-loss.test.tsx, IssueDetail.test.tsx and IssueMissionControl.test.tsx pass"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 8 and the issueTabs.ts and IssueDetail.tsx before/after blocks. In src/dashboard/frontend/src/components/issue-detail/issueTabs.ts add 'team' to IssueTabEntryId and IssueTabValue, insert { id: 'team', label: 'Team' } after Discussion in ISSUE_DETAIL_TABS, and add `team: at('team', null, 'team'), notes: at('team', null, 'team'),` to TAB_TABLE. Update the exact id lists in issueTabs.test.ts (line 56) and issue-session-tabs.no-loss.test.tsx (line 149) to include 'team' after 'discussion', and add resolveIssueTab cases for 'team' and 'notes'. In IssueDetail.tsx call `const teamProject = useProjectResolver().issue(issueId) ?? null;` and `const teamShared = useSharedProjectKeys().has(teamProject ?? '');` above the existing hiddenTabIds memo, add `if (!teamShared) hidden.add('team');` and teamShared to its dependency list, and add the body branch `: entry === 'team' ? <div data-section=\"Team tab\" className=\"contents\"><TaskNotesPanel projectKey={teamProject} issueId={issueId} audience=\"operator\" /></div>` before the decisions branch. Add cases to IssueDetail.test.tsx with /api/team/me mocked."
+        },
+        "items": [
+          {
+            "id": "drawer-team-tab.ac1",
+            "title": "Given /api/team/me lists project alpha, the drawer for alpha's PAN-12 renders a drawer-tab-team button labeled 'Team' right after 'Discussion', and selecting it renders the notes panel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-team-tab.ac2",
+            "title": "Given /api/team/me lists no project, no drawer-tab-team button renders and the remaining tab ids equal main's list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-team-tab.ac3",
+            "title": "When the drawer opens with tab value 'team' (or 'notes') on a project that is not shared, resolveIssueTab returns entry 'team' and the body renders 'This project is not shared with a team.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "team-dialog-inbox",
+        "title": "Mount the Team inbox panel in the Team dialog for shared projects",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:30:00Z",
+        "metadata": {
+          "issueLabel": "pan-6521",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/project/team/ProjectTeamSection.tsx",
+            "src/dashboard/frontend/src/components/project/team/ProjectTeamSection.test.tsx",
+            "src/dashboard/frontend/src/components/project/team/projectTeamDialog.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/project/team/ProjectTeamSection.test.tsx src/components/project/team/projectTeamDialog.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ProjectTeamSection.test.tsx and projectTeamDialog.test.tsx pass"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 9 and D-14(b). In src/dashboard/frontend/src/components/project/team/ProjectTeamSection.tsx, inside `function SharedState(`, render `<TeamInboxPanel projectKey={projectKey} audience=\"operator\" />` immediately after `<SharedQueuePanel projectKey={projectKey} issueId={issueId} />` for every shared view (not only canManage), and add one line to the module header listing the Team inbox (PAN-6521). Add cases to ProjectTeamSection.test.tsx (mock fetch for /api/team/inbox). projectTeamDialog.test.tsx renders ProjectTeamSection and will now see an /api/team/inbox request: give its fetch stub an answer for that path if a case fails, without changing its assertions."
+        },
+        "items": [
+          {
+            "id": "team-dialog-inbox.ac1",
+            "title": "Given a shared team view, the section renders the 'Team inbox' heading after the 'Shared queue' panel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-dialog-inbox.ac2",
+            "title": "Given a local (unshared) team view, the section renders no Team inbox and sends no request to /api/team/inbox",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "member-page",
+        "title": "Show the Team inbox and per-task notes on the teammate's /team page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:30:00Z",
+        "metadata": {
+          "issueLabel": "pan-6521",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/team-member/MemberApp.tsx",
+            "src/dashboard/frontend/src/components/team-member/MemberApp.test.tsx",
+            "src/dashboard/frontend/src/components/team-member/MemberQueue.tsx",
+            "src/dashboard/frontend/src/components/team-member/MemberQueue.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/team-member/MemberApp.test.tsx src/components/team-member/MemberQueue.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "MemberApp.test.tsx and MemberQueue.test.tsx pass"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 10 and D-14(d)(e). In src/dashboard/frontend/src/components/team-member/MemberApp.tsx render `<TeamInboxPanel projectKey={project.projectKey} audience=\"member\" />` inside each project <li> before `<MemberQueue projectKey={project.projectKey} />`, and update the module header to name notes, mentions and presence (PAN-6521). In MemberQueue.tsx `function TaskRow(` add a 'Notes' button (LINK_BUTTON_CLASS, aria-expanded, local useState) that renders `<TaskNotesPanel projectKey={queue.projectKey} issueId={task.issueId} audience=\"member\" />` below the decisions when open. Add cases to MemberApp.test.tsx and MemberQueue.test.tsx."
+        },
+        "items": [
+          {
+            "id": "member-page.ac1",
+            "title": "Given mocked fetch with two shared projects, /team sends GET /api/team/inbox?project=<key> once per project and renders a Team inbox before each project's queue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-page.ac2",
+            "title": "When a task row's 'Notes' button is pressed, its aria-expanded becomes true and the page sends GET for that task's notes; pressing it again collapses the panel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-page.ac3",
+            "title": "Given a 401 from the inbox, the page renders 'This access was revoked. Ask the host for a new link.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-menu-link",
+        "title": "Add the Team notes item to the conversation menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:30:00Z",
+        "metadata": {
+          "issueLabel": "pan-6521",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx src/components/chat/header/__tests__/headerBrowserButton.test.tsx src/components/CommandDeck/__tests__/ConversationActionMenu.addSkills.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConversationHeaderMenu.openInWork.test.tsx, headerBrowserButton.test.tsx and ConversationActionMenu.addSkills.test.tsx pass"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 11 and D-14(c). In src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx add `function TeamNotesMenuItem({ conversation, onDone })`, a copy of AcceptanceResultsMenuItem that resolves the project the same way, returns null unless conversation.issueId and the project are set and useSharedProjectKeys().has(project), uses data-testid=\"conversation-menu-team-notes\", the UsersRound icon (already imported) and the label 'Team notes', and on click calls onDone(), pushes workLink('board', { project, issue: conversation.issueId, tab: 'team' }) with window.history.pushState({ tab: 'kanban' }, '', …) and dispatches one PopStateEvent('popstate'). Render it right after `<AcceptanceResultsMenuItem conversation={conversation} onDone={onClose} />`. Add cases to src/dashboard/frontend/src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx (already in the frontend test subset) with /api/team/me mocked."
+        },
+        "items": [
+          {
+            "id": "conversation-menu-link.ac1",
+            "title": "Given a conversation with issueId 'PAN-12' in shared project alpha, clicking 'Team notes' pushes '/work/board?project=alpha&issue=PAN-12&tab=team' and dispatches exactly one popstate event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-menu-link.ac2",
+            "title": "Given an unshared project or a conversation without an issue, the menu renders no conversation-menu-team-notes item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-check",
+        "title": "Add the PAN-6521 Playwright check for /team and the Work drawer Team tab across widths, themes and states",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:30:00Z",
+        "metadata": {
+          "issueLabel": "pan-6521",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "test",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6521-team-social.spec.ts",
+            "src/dashboard/frontend/package.json",
+            "src/dashboard/frontend/tests/pan-6520-shared-queue.spec.ts"
+          ],
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6521-team-social.spec.ts tests/pan-6520-shared-queue.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-6521-team-social.spec.ts and pan-6520-shared-queue.spec.ts pass in isolated browser contexts"
+          ],
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 12. New Playwright spec src/dashboard/frontend/tests/pan-6521-team-social.spec.ts modeled on tests/pan-6520-shared-queue.spec.ts (same fixtures, route interception and theme switching). Intercept /api/team/*, /api/projects/*/team* and /api/dashboard/session with fixture bodies so no account service or second machine is needed; use a fresh isolated browser context per test. Cover /team (Team inbox and one expanded task's notes) and the Work drawer's Team tab (/work/board?project=alpha&issue=PAN-12&tab=team) at 390 px and 1440 px widths, light and dark themes, in loading, empty, populated, denied (401) and host-unreachable states; tab through Post, Follow, Pin, Snooze, Show me to my team and Mark all read with the keyboard only; assert document.documentElement.scrollWidth <= window.innerWidth in every combination. Append tests/pan-6521-team-social.spec.ts to the end of the test:playwright script in src/dashboard/frontend/package.json (PAN-6520 appended its spec the same way). Re-run tests/pan-6520-shared-queue.spec.ts: the new inbox panel and Notes buttons add focus stops on /team and in the Team dialog, so raise that spec's Tab-press limit or stub /api/team/inbox there if its keyboard tests no longer reach their targets; change nothing else in it."
+        },
+        "items": [
+          {
+            "id": "browser-check.ac1",
+            "title": "Given intercepted team routes, the spec renders /team and the drawer Team tab at 390 px and 1440 px in light and dark themes in loading, empty, populated, denied and host-unreachable states",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac2",
+            "title": "Given keyboard-only navigation, Tab reaches Post, Follow, Pin, Snooze, Show me to my team and Mark all read, and in every width/theme combination scrollWidth is at most innerWidth, and the spec passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document team notes, mentions, follows, pins, snoozes and presence in shared-sessions, DASHBOARD-AUTH, SHARED-SESSIONS, dashboard-views and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:30:00Z",
+        "metadata": {
+          "issueLabel": "pan-6521",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "configuration/shared-sessions.mdx",
+            "docs/DASHBOARD-AUTH.md",
+            "docs/SHARED-SESSIONS.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-6521.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "git diff --check prints nothing"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 13 (campaign item 3). configuration/shared-sessions.mdx: new '#### Notes, mentions and presence' after '#### Shared queue' with the worked example of the PRD Outcome (octo-teammate posts '@octo-host the migration looks risky, can you check the rollback?' on PAN-12; the host's Team inbox shows one notification; the row opens Work on the Team tab; the host follows, pins and snoozes for 1 hour; with 'Show me to my team' on both sides the host sees 'octo-teammate · viewing PAN-12'; a viewer sees 'Viewers can read notes but not write them.'), limits (no device/email notifications, you count as here only while a Team panel is open, no editing or deleting, no @ autocomplete, 4000 characters, 20 pins, 7-day snooze, inbox 15 s, notes 10 s, presence ends 60 s after the tab closes), unshared projects (nothing new appears), privacy (notes never reach agents: 'Notes are for people. Agents never read them.'; presence shows issue ids only and only to people who also opted in; a revoked teammate's previews read 'A note in a project you can no longer read.'), recovery (corrupt team-social.json → 503 social-unavailable, move it aside to reset follows, pins, snoozes and notifications without losing notes; torn last line of team-notes.jsonl is skipped; peer dashboard → 503 team-primary-only; pin-limit 409). docs/DASHBOARD-AUTH.md: the member-route table in 'Member credentials (PAN-630)' gains R1-R7 with actions; new '### Team notes, notifications and presence (PAN-6521)' after the PAN-6520 subsection covering both stores and modes, principal keys, social status, the six postNote steps, fan-out and purge, read-time redaction, the presence registry and TTL, team.note audit lines with noteId, the primary-only rule and the codes project-not-shared, issue-not-in-project, pin-limit, social-unavailable, audit-unavailable, team-primary-only. docs/SHARED-SESSIONS.md: one paragraph at the end of '## What it is' saying team presence (PAN-6521) is a separate dashboard feature that never reads or changes room presence, the lobby or controller handoff. features/dashboard-views.mdx: in '## Issue drawer and full issue view' add Team to the tab list with when it shows and the link /work/board?project=<key>&issue=<ID>&tab=team. changelog.d/pan-6521.md: '#### New' with one bullet per changelog.d/README.md. .overdeck/context/codebase/architecture.md: in the dashboard-auth paragraph one sentence naming sixteen member routes, services/factory-social.ts, services/team-presence.ts, team-notes.jsonl and team-social.json (keep the single trailing last-verified line unchanged)."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/shared-sessions.mdx contains the heading 'Notes, mentions and presence' with the worked example, and docs/DASHBOARD-AUTH.md contains 'Team notes, notifications and presence (PAN-6521)' with a member-route table that lists all sixteen routes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/shared-sessions.mdx contains the exact texts 'Viewers can read notes but not write them.', 'Notes are for people. Agents never read them.' and 'A note in a project you can no longer read.' and the codes social-unavailable, team-primary-only, pin-limit and project-not-shared, matching the PRD Target contracts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6521.md exists with a '#### New' entry, npm run lint:docs passes and git diff --check prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "social-store",
+        "to": "social-service",
+        "type": "blocks"
+      },
+      {
+        "from": "social-store",
+        "to": "presence-registry",
+        "type": "blocks"
+      },
+      {
+        "from": "audit-note-id",
+        "to": "social-service",
+        "type": "blocks"
+      },
+      {
+        "from": "presence-registry",
+        "to": "social-service",
+        "type": "blocks"
+      },
+      {
+        "from": "social-service",
+        "to": "social-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "social-routes",
+        "to": "notes-panel",
+        "type": "informs"
+      },
+      {
+        "from": "notes-panel",
+        "to": "inbox-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "notes-panel",
+        "to": "drawer-team-tab",
+        "type": "blocks"
+      },
+      {
+        "from": "notes-panel",
+        "to": "conversation-menu-link",
+        "type": "blocks"
+      },
+      {
+        "from": "drawer-team-tab",
+        "to": "conversation-menu-link",
+        "type": "blocks"
+      },
+      {
+        "from": "inbox-panel",
+        "to": "team-dialog-inbox",
+        "type": "blocks"
+      },
+      {
+        "from": "inbox-panel",
+        "to": "member-page",
+        "type": "blocks"
+      },
+      {
+        "from": "member-page",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "drawer-team-tab",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "team-dialog-inbox",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "social-routes",
+        "to": "docs",
+        "type": "informs"
+      },
+      {
+        "from": "social-service",
+        "to": "docs",
+        "type": "informs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
