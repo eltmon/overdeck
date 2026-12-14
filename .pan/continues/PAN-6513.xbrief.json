@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6513",
   "created": "2026-12-14T03:42:45.235Z",
-  "updated": "2026-12-14T04:05:07.057Z",
+  "updated": "2026-12-14T04:05:12.102Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "receipts.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T04:05:07.056Z"
+    },
+    "runner": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6513",
+      "claimedAt": "2026-12-14T04:05:12.102Z"
     }
   }
 }
