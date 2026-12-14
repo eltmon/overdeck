@@ -1,4 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Effect } from 'effect';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   resolveFeedbackConfig,
   type FeedbackStoreState,
@@ -6,15 +11,27 @@ import {
   type StoredFeedbackItem,
   type StoredProposal,
 } from '../../../../lib/cloister/factory-signals-model.js';
-import type { FeedbackAuditLine } from '../../../../lib/cloister/factory-signals-store.js';
+import {
+  appendFeedbackAudit,
+  customerFeedbackDir,
+  readFeedbackAudit,
+  readFeedbackState,
+  writeFeedbackState,
+  type FeedbackAuditLine,
+} from '../../../../lib/cloister/factory-signals-store.js';
+import { GitHubApiError } from '../../../../lib/errors.js';
+import type { Issue, IssueTracker, NewIssue } from '../../../../lib/tracker/interface.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import type { Principal, TeamAccessDeps } from '../../team-access.js';
 import type { SourceEntry, SourceRead } from '../factory-signals-sources.js';
 import {
+  dismissProposal,
   importFeedback,
   previewSource,
+  proposeIssue,
   purgeSource,
   readFeedbackView,
+  splitProposal,
   submitManualFeedback,
   type SignalsDeps,
 } from '../factory-signals.js';
@@ -350,5 +367,356 @@ describe('factory-signals intake', () => {
       ]);
       expect(view.view.counts).toEqual({ open: 1, converted: 0, dismissed: 1, items: 2 });
     });
+  });
+});
+
+// ─── Proposals: split, dismiss and proposeIssue (W6) ────────────────────────
+
+const viewer: Principal = { kind: 'member', tokenId: 't', userId: 'u', orgId: 'o', login: 'vic' };
+
+interface FakeTracker {
+  tracker: IssueTracker;
+  createIssue: ReturnType<typeof vi.fn>;
+  listIssues: ReturnType<typeof vi.fn>;
+  created: Issue[];
+}
+
+/** A GitHub-shaped tracker. `failures` lists the createIssue outcomes to fail with, in order; later calls succeed. */
+function fakeTracker(failures: GitHubApiError[] = []): FakeTracker {
+  const created: Issue[] = [];
+  const pending = [...failures];
+  const createIssue = vi.fn((input: NewIssue) => {
+    const failure = pending.shift();
+    if (failure) return Effect.fail(failure);
+    const n = 100 + created.length;
+    const issue: Issue = {
+      id: `gh-${n}`, ref: `#${n}`, title: input.title, description: input.description ?? '', state: 'open', labels: input.labels ?? [],
+      url: `https://github.com/acme/app/issues/${n}`, tracker: 'github', createdAt: 't', updatedAt: 't',
+    };
+    created.push(issue);
+    return Effect.succeed(issue);
+  });
+  const listIssues = vi.fn(() => Effect.succeed([...created].reverse()));
+  return { tracker: { name: 'github', createIssue, listIssues } as unknown as IssueTracker, createIssue, listIssues, created };
+}
+
+/** Live store under a temp OVERDECK_HOME, with counted reads; fake sources, tracker and team. */
+function liveHarness(options: {
+  projects: Record<string, ProjectFeedbackConfig | undefined>;
+  entries?: Record<string, SourceEntry[]>;
+  tracker: FakeTracker;
+  role?: 'viewer' | 'editor';
+}) {
+  const logs: string[] = [];
+  const readState = vi.fn(readFeedbackState);
+  const writeState = vi.fn(writeFeedbackState);
+  const appendAudit = vi.fn(appendFeedbackAudit);
+  const deps: Partial<SignalsDeps> = {
+    config: (key) => {
+      if (!(key in options.projects)) return null;
+      const project = { name: key, path: `/repo/${key}`, issue_prefix: 'ACME', feedback: options.projects[key] } as ProjectConfig;
+      return { project, feedback: resolveFeedbackConfig(project) };
+    },
+    access: () => access(options.role ?? 'viewer'),
+    readState,
+    writeState,
+    appendAudit,
+    readSource: vi.fn(async (source) => ({ status: 'ok' as const, entries: options.entries?.[source.id] ?? [], invalidLines: [], truncated: false })),
+    resolveTracker: () => ({ ok: true, tracker: options.tracker.tracker, type: 'github', prefix: 'ACME', team: null }),
+    log: (line) => { logs.push(line); },
+  };
+  return { deps, logs, readState, writeState };
+}
+
+describe('factory-signals proposals', () => {
+  let home: string;
+  let savedHome: string | undefined;
+
+  beforeEach(async () => {
+    savedHome = process.env.OVERDECK_HOME;
+    home = await mkdtemp(join(tmpdir(), 'feedback-signals-'));
+    process.env.OVERDECK_HOME = home;
+  });
+
+  afterEach(async () => {
+    if (savedHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = savedHome;
+    await rm(home, { recursive: true, force: true });
+  });
+
+  it('signals applies the configured behavior', async () => {
+    const secret = 'sk-' + 'ant-' + 'api03-' + 'P0o9I8u7Y6t5R4e3';
+    const sensitiveText = `The export button does not work for alice@example.com ${secret}`;
+    const fake = fakeTracker();
+    const h = liveHarness({
+      projects: { a: FEEDBACK, b: FEEDBACK },
+      tracker: fake,
+      entries: {
+        'support-export': [
+          { externalId: 's-1', text: sensitiveText, url: null, receivedAt: '2026-12-01T00:00:00.000Z', consent: true },
+          { externalId: 's-2', text: 'Export to CSV button broken', url: null, receivedAt: '2026-12-02T00:00:00.000Z', consent: true },
+          { externalId: 's-3', text: 'Dark mode please', url: null, receivedAt: '2026-12-03T00:00:00.000Z', consent: true },
+        ],
+        'public-issues': [{ externalId: '#9', text: 'Calendar sync loses events', url: 'https://github.com/acme/feedback/issues/9', receivedAt: null, consent: null }],
+      },
+    });
+
+    // Importing the same entry twice stores one item and reports one duplicate.
+    const first = await importFeedback('a', 'support-export', ['s-1', 's-2', 's-3'], operator, h.deps);
+    if (first.status !== 'ok') throw new Error(`unexpected ${first.status}`);
+    expect(first.imported).toHaveLength(3);
+    expect(await importFeedback('a', 'support-export', ['s-1'], operator, h.deps)).toMatchObject({ status: 'ok', imported: [], duplicates: [first.imported[0]] });
+    const afterImport = await readFeedbackState('a');
+    if (afterImport.kind !== 'ok') throw new Error('unreadable');
+    expect(afterImport.state.items).toHaveLength(3);
+    expect(afterImport.state.items.find((item) => item.externalId === 's-1')?.excerpt).toContain('[email]');
+
+    // The similar pair shares one proposal; the unrelated item gets its own.
+    expect(afterImport.state.proposals.map((proposal) => proposal.itemIds.length).sort()).toEqual([1, 2]);
+    const pair = afterImport.state.proposals.find((proposal) => proposal.itemIds.length === 2);
+    if (!pair) throw new Error('no pair');
+
+    // A viewer is denied with zero store reads.
+    const viewerDeps = { ...h.deps, access: () => access('viewer') };
+    h.readState.mockClear();
+    expect(await proposeIssue('a', pair.id, viewer, {}, viewerDeps)).toEqual({ status: 'denied', reason: 'role-too-low', httpStatus: 403 });
+    expect(await importFeedback('a', 'support-export', ['s-1'], viewer, viewerDeps)).toEqual({ status: 'denied', reason: 'role-too-low', httpStatus: 403 });
+    expect(h.readState).not.toHaveBeenCalled();
+
+    // Two approvals, one after the other, create one issue.
+    const approved = await proposeIssue('a', pair.id, operator, {}, h.deps);
+    const again = await proposeIssue('a', pair.id, operator, {}, h.deps);
+    expect(approved).toMatchObject({ status: 'converted', created: true, issue: { issueId: 'ACME-100', tracker: 'github' } });
+    expect(again).toMatchObject({ status: 'converted', created: false });
+    expect(fake.createIssue).toHaveBeenCalledTimes(1);
+    if (approved.status !== 'converted' || again.status !== 'converted') throw new Error('expected converted');
+    expect(again.issue.url).toBe(approved.issue.url);
+    const body = (fake.createIssue.mock.calls[0]?.[0] as NewIssue).description ?? '';
+    expect(body).toContain('[email]');
+    expect(body).not.toContain('alice@example.com');
+    expect(body).not.toContain(secret);
+    expect(body.split('\n').at(-1)).toBe(`Overdeck-Feedback-Proposal: ${pair.id}`);
+
+    // Two approvals started together create one issue.
+    const tracker2 = fakeTracker();
+    const h2 = liveHarness({ projects: { b: FEEDBACK }, tracker: tracker2, entries: { 'public-issues': [{ externalId: '#9', text: 'Calendar sync loses events', url: null, receivedAt: null, consent: null }] } });
+    await importFeedback('b', 'public-issues', ['#9'], operator, h2.deps);
+    const bState = await readFeedbackState('b');
+    if (bState.kind !== 'ok') throw new Error('unreadable');
+    const bProposal = bState.state.proposals[0];
+    if (!bProposal) throw new Error('no proposal');
+    const [one, two] = await Promise.all([
+      proposeIssue('b', bProposal.id, operator, {}, h2.deps),
+      proposeIssue('b', bProposal.id, operator, {}, h2.deps),
+    ]);
+    expect(tracker2.createIssue).toHaveBeenCalledTimes(1);
+    if (one.status !== 'converted' || two.status !== 'converted') throw new Error('expected converted');
+    expect(one.issue.url).toBe(two.issue.url);
+
+    // Purging a source leaves no excerpt from it in the view.
+    expect(await purgeSource('a', 'support-export', operator, h.deps)).toMatchObject({ status: 'ok', purged: 3 });
+    const viewA = await readFeedbackView('a', operator, h.deps);
+    if (viewA.status !== 'ok' || !viewA.view.enabled) throw new Error('expected a view');
+    const itemsA = viewA.view.proposals.flatMap((proposal) => proposal.items).filter((item) => item.sourceId === 'support-export');
+    expect(itemsA.length).toBeGreaterThan(0);
+    expect(itemsA.every((item) => item.excerpt === null)).toBe(true);
+
+    // Nothing from project a reaches project b, the logs or the audit lines.
+    const viewB = await readFeedbackView('b', operator, h2.deps);
+    const leaks = [JSON.stringify(viewB), h.logs.join('\n'), h2.logs.join('\n'), JSON.stringify(await readFeedbackAudit('a')), JSON.stringify(await readFeedbackAudit('b'))];
+    for (const text of leaks) {
+      expect(text).not.toContain('alice@example.com');
+      expect(text).not.toContain(secret);
+      expect(text).not.toContain('export button');
+      expect(text).not.toContain('[email]');
+    }
+  });
+
+  it('signals preserves state on refusal or retry', async () => {
+    const fake = fakeTracker([new GitHubApiError({ operation: 'createIssue', status: 500, message: 'upstream' })]);
+    const h = liveHarness({
+      projects: { a: FEEDBACK, control: undefined },
+      tracker: fake,
+      entries: {
+        'support-export': [
+          { externalId: 's-1', text: 'The export button does not work', url: null, receivedAt: '2026-12-01T00:00:00.000Z', consent: true },
+          { externalId: 's-2', text: 'Export to CSV button broken', url: null, receivedAt: '2026-12-02T00:00:00.000Z', consent: true },
+          { externalId: 's-3', text: 'Export button broken on CSV', url: null, receivedAt: '2026-12-03T00:00:00.000Z', consent: true },
+          { externalId: 's-4', text: 'Dark mode please', url: null, receivedAt: '2026-12-04T00:00:00.000Z', consent: true },
+        ],
+      },
+    });
+
+    // Control: a project without feedback.enabled answers disabled everywhere, reads nothing and writes nothing.
+    const id = '00000000-0000-4000-8000-000000000001';
+    expect(await readFeedbackView('control', operator, h.deps)).toEqual({ status: 'ok', view: { projectKey: 'control', enabled: false } });
+    expect(await previewSource('control', 'support-export', operator, h.deps)).toEqual({ status: 'disabled' });
+    expect(await importFeedback('control', 'support-export', ['s-1'], operator, h.deps)).toEqual({ status: 'disabled' });
+    expect(await submitManualFeedback('control', { text: 'x', consent: true }, operator, h.deps)).toEqual({ status: 'disabled' });
+    expect(await purgeSource('control', 'support-export', operator, h.deps)).toEqual({ status: 'disabled' });
+    expect(await splitProposal('control', id, ['x'], operator, h.deps)).toEqual({ status: 'disabled' });
+    expect(await dismissProposal('control', id, null, operator, h.deps)).toEqual({ status: 'disabled' });
+    expect(await proposeIssue('control', id, operator, {}, h.deps)).toEqual({ status: 'disabled' });
+    expect(h.readState).not.toHaveBeenCalled();
+    expect(existsSync(join(home, 'customer-feedback'))).toBe(false);
+
+    await importFeedback('a', 'support-export', ['s-1', 's-2', 's-3', 's-4'], operator, h.deps);
+    const imported = await readFeedbackState('a');
+    if (imported.kind !== 'ok') throw new Error('unreadable');
+    const group = imported.state.proposals.find((proposal) => proposal.itemIds.length === 3);
+    const lone = imported.state.proposals.find((proposal) => proposal.itemIds.length === 1);
+    if (!group || !lone) throw new Error('unexpected grouping');
+
+    // A dismissed proposal refuses approval with zero tracker calls and an unchanged state file.
+    expect(await dismissProposal('a', lone.id, '  not now  ', operator, h.deps)).toEqual({ status: 'ok' });
+    const stateFile = join(customerFeedbackDir('a'), 'state.json');
+    const beforeRefusal = await readFile(stateFile, 'utf8');
+    expect(await proposeIssue('a', lone.id, operator, {}, h.deps)).toEqual({ status: 'refused', reason: 'dismissed' });
+    expect(await dismissProposal('a', lone.id, null, operator, h.deps)).toEqual({ status: 'refused', reason: 'not-open' });
+    expect(await readFile(stateFile, 'utf8')).toBe(beforeRefusal);
+    expect(fake.createIssue).not.toHaveBeenCalled();
+    expect(fake.listIssues).not.toHaveBeenCalled();
+
+    // A repeated split with the same item IDs is refused and changes nothing.
+    const moved = group.itemIds[2] as string;
+    expect(await splitProposal('a', group.id, [moved], operator, h.deps)).toMatchObject({ status: 'ok', proposalId: group.id });
+    const afterSplit = await readFeedbackState('a');
+    if (afterSplit.kind !== 'ok') throw new Error('unreadable');
+    expect(await splitProposal('a', group.id, [moved], operator, h.deps)).toEqual({ status: 'refused', reason: 'invalid-split' });
+    const afterRepeat = await readFeedbackState('a');
+    if (afterRepeat.kind !== 'ok') throw new Error('unreadable');
+    expect(afterRepeat.state.proposals).toHaveLength(afterSplit.state.proposals.length);
+    expect(afterRepeat.state).toEqual(afterSplit.state);
+
+    // A 500 failure makes the next call uncertain: one scan, no create.
+    expect(await proposeIssue('a', group.id, operator, {}, h.deps)).toMatchObject({ status: 'error', reason: 'tracker-uncertain' });
+    expect(fake.createIssue).toHaveBeenCalledTimes(1);
+    expect(await proposeIssue('a', group.id, operator, {}, h.deps)).toEqual({ status: 'refused', reason: 'conversion-uncertain' });
+    expect(fake.listIssues).toHaveBeenCalledTimes(1);
+    expect(fake.createIssue).toHaveBeenCalledTimes(1);
+
+    // Create anyway: one more createIssue call, attempt 2, and an audit line per attempt.
+    const retried = await proposeIssue('a', group.id, operator, { confirmRetry: true }, h.deps);
+    expect(retried).toMatchObject({ status: 'converted', created: true });
+    expect(fake.createIssue).toHaveBeenCalledTimes(2);
+    const final = await readFeedbackState('a');
+    if (final.kind !== 'ok') throw new Error('unreadable');
+    expect(final.state.proposals.find((proposal) => proposal.id === group.id)?.conversion).toMatchObject({ state: 'created', attempt: 2, recovered: false });
+    const approvals = (await readFeedbackAudit('a')).filter((line) => line.action === 'approve' && line.proposalId === group.id);
+    expect(approvals.filter((line) => line.outcome === 'failed').map((line) => line.attempt)).toEqual([1]);
+    expect(approvals.filter((line) => line.outcome === 'created').map((line) => line.attempt)).toEqual([2]);
+  });
+
+  it('recovers a creating record from the marker scan without calling createIssue', async () => {
+    const fake = fakeTracker();
+    const h = liveHarness({ projects: { a: FEEDBACK }, tracker: fake });
+    const proposalId = '00000000-0000-4000-8000-0000000000aa';
+    const state: FeedbackStoreState = {
+      v: 1, projectKey: 'a',
+      items: [storedItem('i-1')],
+      proposals: [storedProposal(proposalId, ['i-1'], { conversion: { state: 'creating', attempt: 1, startedAt: 't', by: 'operator' } })],
+    };
+    await writeFeedbackState(state);
+    const existing: Issue = {
+      id: 'gh-55', ref: '#55', title: 'Export', description: `body\n\nOverdeck-Feedback-Proposal: ${proposalId}`, state: 'open', labels: [],
+      url: 'https://github.com/acme/app/issues/55', tracker: 'github', createdAt: 't', updatedAt: 't',
+    };
+    fake.listIssues.mockImplementation(() => Effect.succeed([existing]));
+    expect(await proposeIssue('a', proposalId, operator, {}, h.deps)).toEqual({
+      status: 'converted', created: false, recovered: true,
+      issue: { issueId: 'ACME-55', ref: '#55', url: existing.url, title: 'Export', tracker: 'github' },
+    });
+    expect(fake.createIssue).not.toHaveBeenCalled();
+    const after = await readFeedbackState('a');
+    if (after.kind !== 'ok') throw new Error('unreadable');
+    expect(after.state.proposals[0]).toMatchObject({ status: 'converted', conversion: { state: 'created', recovered: true, attempt: 1 } });
+    expect((await readFeedbackAudit('a')).map((line) => line.outcome)).toEqual(['recovered']);
+  });
+
+  it('answers tracker-unavailable when the marker scan fails, leaving the record', async () => {
+    const fake = fakeTracker();
+    const h = liveHarness({ projects: { a: FEEDBACK }, tracker: fake });
+    const proposalId = '00000000-0000-4000-8000-0000000000bb';
+    await writeFeedbackState({
+      v: 1, projectKey: 'a', items: [storedItem('i-1')],
+      proposals: [storedProposal(proposalId, ['i-1'], { conversion: { state: 'creating', attempt: 1, startedAt: 't', by: 'operator' } })],
+    });
+    fake.listIssues.mockImplementation(() => Effect.fail(new GitHubApiError({ operation: 'listIssues', status: 502, message: 'x' })));
+    expect(await proposeIssue('a', proposalId, operator, { confirmRetry: true }, h.deps)).toEqual({ status: 'unavailable', reason: 'tracker-unavailable' });
+    expect(fake.createIssue).not.toHaveBeenCalled();
+    const after = await readFeedbackState('a');
+    expect(after.kind === 'ok' && after.state.proposals[0]?.conversion).toMatchObject({ state: 'creating', attempt: 1 });
+  });
+
+  it('allows a plain retry after a definitive failure and passes title and labels', async () => {
+    const fake = fakeTracker([new GitHubApiError({ operation: 'createIssue', status: 422, message: 'validation failed' })]);
+    const h = liveHarness({ projects: { a: { ...FEEDBACK, labels: ['customer-feedback'] } }, tracker: fake });
+    const proposalId = '00000000-0000-4000-8000-0000000000cc';
+    await writeFeedbackState({ v: 1, projectKey: 'a', items: [storedItem('i-1')], proposals: [storedProposal(proposalId, ['i-1'])] });
+    expect(await proposeIssue('a', proposalId, operator, { title: '  Export fails  ' }, h.deps)).toEqual({ status: 'error', reason: 'tracker-refused', detail: 'validation failed' });
+    expect(await proposeIssue('a', proposalId, operator, { title: 'Export fails' }, h.deps)).toMatchObject({ status: 'converted', created: true, issue: { title: 'Export fails' } });
+    expect(fake.listIssues).not.toHaveBeenCalled();
+    expect(fake.createIssue).toHaveBeenCalledTimes(2);
+    expect(fake.createIssue.mock.calls[1]?.[0]).toMatchObject({ title: 'Export fails', labels: ['customer-feedback'] });
+    expect(fake.createIssue.mock.calls[1]?.[0]).not.toHaveProperty('team');
+  });
+
+  it('refuses an empty proposal and passes the Linear team', async () => {
+    const fake = fakeTracker();
+    const h = liveHarness({ projects: { a: FEEDBACK }, tracker: fake });
+    const deps = { ...h.deps, resolveTracker: () => ({ ok: true as const, tracker: fake.tracker, type: 'linear' as const, prefix: 'MIN', team: 'MIN' }) };
+    const emptyId = '00000000-0000-4000-8000-0000000000dd';
+    const fullId = '00000000-0000-4000-8000-0000000000ee';
+    await writeFeedbackState({
+      v: 1, projectKey: 'a',
+      items: [storedItem('i-1'), storedItem('i-2', { externalId: 'gone', excerpt: null, purgedAt: 't', purgedBy: 'operator' })],
+      proposals: [
+        storedProposal(emptyId, ['i-2'], { status: 'converted' }),
+        storedProposal(fullId, ['i-1']),
+      ],
+    });
+    expect(await proposeIssue('a', emptyId, operator, {}, deps)).toEqual({ status: 'refused', reason: 'empty' });
+    await proposeIssue('a', fullId, operator, {}, deps);
+    expect(fake.createIssue).toHaveBeenCalledTimes(1);
+    expect(fake.createIssue.mock.calls[0]?.[0]).toMatchObject({ team: 'MIN' });
+    expect(await proposeIssue('a', '00000000-0000-4000-8000-0000000000ff', operator, {}, deps)).toEqual({ status: 'not-found' });
+  });
+
+  it('moves exactly the listed items on split, and a later import never re-merges them', async () => {
+    const fake = fakeTracker();
+    const h = liveHarness({
+      projects: { a: FEEDBACK },
+      tracker: fake,
+      entries: {
+        'support-export': [
+          { externalId: 's-1', text: 'Export button broken', url: null, receivedAt: '2026-12-01T00:00:00.000Z', consent: true },
+          { externalId: 's-2', text: 'Export button broken today', url: null, receivedAt: '2026-12-02T00:00:00.000Z', consent: true },
+          { externalId: 's-3', text: 'Calendar export button broken', url: null, receivedAt: '2026-12-03T00:00:00.000Z', consent: true },
+          { externalId: 's-4', text: 'Calendar export button broken again', url: null, receivedAt: '2026-12-04T00:00:00.000Z', consent: true },
+        ],
+      },
+    });
+    await importFeedback('a', 'support-export', ['s-1', 's-2', 's-3'], operator, h.deps);
+    const before = await readFeedbackState('a');
+    if (before.kind !== 'ok') throw new Error('unreadable');
+    expect(before.state.proposals).toHaveLength(1);
+    const original = before.state.proposals[0] as StoredProposal;
+    const movedId = before.state.items.find((item) => item.externalId === 's-3')?.id as string;
+
+    expect(await splitProposal('a', original.id, [], operator, h.deps)).toEqual({ status: 'refused', reason: 'invalid-split' });
+    expect(await splitProposal('a', original.id, original.itemIds, operator, h.deps)).toEqual({ status: 'refused', reason: 'invalid-split' });
+    expect(await splitProposal('a', original.id, ['not-a-member'], operator, h.deps)).toEqual({ status: 'refused', reason: 'invalid-split' });
+    const split = await splitProposal('a', original.id, [movedId], operator, h.deps);
+    if (split.status !== 'ok') throw new Error(`unexpected ${split.status}`);
+
+    await importFeedback('a', 'support-export', ['s-4'], operator, h.deps);
+    const after = await readFeedbackState('a');
+    if (after.kind !== 'ok') throw new Error('unreadable');
+    const open = after.state.proposals.filter((proposal) => proposal.status === 'open');
+    expect(open).toHaveLength(2);
+    const newItemId = after.state.items.find((item) => item.externalId === 's-4')?.id as string;
+    const moved = after.state.proposals.find((proposal) => proposal.id === split.newProposalId);
+    expect(moved?.itemIds).toEqual([movedId, newItemId]);
+    expect(after.state.proposals.find((proposal) => proposal.id === original.id)?.itemIds).toHaveLength(2);
   });
 });

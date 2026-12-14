@@ -33,6 +33,7 @@ import { randomUUID } from 'node:crypto';
 import {
   FEEDBACK_TEXT_MAX,
   assignToProposals,
+  buildProposalIssueBody,
   deriveProposalTitle,
   manualExternalId,
   redactFeedbackExcerpt,
@@ -54,6 +55,8 @@ import {
   type FeedbackAuditLine,
 } from '../../../lib/cloister/factory-signals-store.js';
 import { getProjectSync, type ProjectConfig } from '../../../lib/projects.js';
+import type { Issue, TrackerType } from '../../../lib/tracker/interface.js';
+import { issueIdFromTrackerIssue } from '../../../lib/tracker/issue-id.js';
 import { authorizeWorkspace, type Principal, type TeamAccessDeps } from '../team-access.js';
 import { liveTeamAccessDeps } from '../team-access-live.js';
 import { readSourceEntries } from './factory-signals-sources.js';
@@ -437,5 +440,197 @@ export async function purgeSource(
     await d.writeState({ ...state, items, proposals });
     await audit(ready, projectKey, { action: 'purge-source', outcome: 'ok', sourceId, count: purgedIds.size });
     return { status: 'ok', purged: purgedIds.size, dismissedProposals };
+  });
+}
+
+// ─── Split and dismiss (D-7, D-8) ───────────────────────────────────────────
+
+const MAX_DISMISS_REASON_CHARS = 500;
+
+export async function splitProposal(
+  projectKey: string,
+  proposalId: string,
+  itemIds: readonly string[],
+  actor: Principal,
+  deps: Partial<SignalsDeps> = {},
+): Promise<SignalsCommon | { status: 'refused'; reason: 'not-open' | 'invalid-split' } | { status: 'ok'; proposalId: string; newProposalId: string }> {
+  const ready = gate(projectKey, actor, deps);
+  if (ready.kind === 'stop') return ready.result;
+  if (ready.kind === 'disabled') return { status: 'disabled' };
+  const d = ready.deps;
+  return withFeedbackLock(projectKey, async () => {
+    const state = await loadState(d, projectKey);
+    if (!state) return STORE_UNREADABLE;
+    const proposal = state.proposals.find((candidate) => candidate.id === proposalId);
+    if (!proposal) return { status: 'not-found' };
+    const refuse = async (reason: 'not-open' | 'invalid-split') => {
+      await audit(ready, projectKey, { action: 'split', outcome: 'refused', proposalId, reason });
+      return { status: 'refused' as const, reason };
+    };
+    if (proposal.status !== 'open') return refuse('not-open');
+    const live = new Set(state.items.filter((item) => item.purgedAt === null).map((item) => item.id));
+    const members = proposal.itemIds.filter((id) => live.has(id));
+    const moving = new Set(itemIds);
+    if (moving.size === 0 || moving.size >= members.length || [...moving].some((id) => !members.includes(id))) return refuse('invalid-split');
+
+    const now = d.now();
+    const newProposal: StoredProposal = {
+      id: d.newId(), status: 'open', createdAt: now, updatedAt: now,
+      itemIds: proposal.itemIds.filter((id) => moving.has(id)), conversion: null, dismissal: null,
+    };
+    const proposals = state.proposals.map((candidate) => (
+      candidate.id === proposalId ? { ...candidate, itemIds: candidate.itemIds.filter((id) => !moving.has(id)), updatedAt: now } : candidate
+    ));
+    await d.writeState({ ...state, proposals: [...proposals, newProposal] });
+    await audit(ready, projectKey, { action: 'split', outcome: 'ok', proposalId, itemIds: newProposal.itemIds, count: newProposal.itemIds.length });
+    return { status: 'ok', proposalId, newProposalId: newProposal.id };
+  });
+}
+
+export async function dismissProposal(
+  projectKey: string,
+  proposalId: string,
+  reason: string | null,
+  actor: Principal,
+  deps: Partial<SignalsDeps> = {},
+): Promise<SignalsCommon | { status: 'refused'; reason: 'not-open' } | { status: 'ok' }> {
+  const ready = gate(projectKey, actor, deps);
+  if (ready.kind === 'stop') return ready.result;
+  if (ready.kind === 'disabled') return { status: 'disabled' };
+  const d = ready.deps;
+  return withFeedbackLock(projectKey, async () => {
+    const state = await loadState(d, projectKey);
+    if (!state) return STORE_UNREADABLE;
+    const proposal = state.proposals.find((candidate) => candidate.id === proposalId);
+    if (!proposal) return { status: 'not-found' };
+    if (proposal.status !== 'open') {
+      await audit(ready, projectKey, { action: 'dismiss', outcome: 'refused', proposalId, reason: 'not-open' });
+      return { status: 'refused', reason: 'not-open' };
+    }
+    const now = d.now();
+    const trimmed = reason?.trim().slice(0, MAX_DISMISS_REASON_CHARS) ?? '';
+    const dismissed: StoredProposal = { ...proposal, status: 'dismissed', updatedAt: now, dismissal: { at: now, by: ready.actorName, reason: trimmed || null } };
+    await d.writeState({ ...state, proposals: state.proposals.map((candidate) => (candidate.id === proposalId ? dismissed : candidate)) });
+    // The dismissal reason is free text and may quote a customer: it stays out of the audit line (NFR-4).
+    await audit(ready, projectKey, { action: 'dismiss', outcome: 'ok', proposalId });
+    return { status: 'ok' };
+  });
+}
+
+// ─── Convert a proposal into one tracker issue (D-12, D-13) ─────────────────
+
+const MAX_TITLE_CHARS = 200;
+
+export type ConvertedIssue = { issueId: string; ref: string; url: string; title: string; tracker: TrackerType };
+
+export type ProposeIssueResult =
+  | SignalsCommon
+  | { status: 'refused'; reason: 'dismissed' | 'empty' | 'conversion-uncertain' }
+  | { status: 'converted'; created: boolean; recovered?: boolean; issue: ConvertedIssue }
+  | { status: 'error'; reason: 'tracker-refused' | 'tracker-uncertain'; detail: string };
+
+function convertedIssue(issue: Issue, type: TrackerType, prefix: string): ConvertedIssue {
+  return { issueId: issueIdFromTrackerIssue(issue, type, prefix), ref: issue.ref, url: issue.url, title: issue.title, tracker: type };
+}
+
+/**
+ * Turn an open proposal into one tracker issue (D-13, steps 1-11). The
+ * `creating` record is written before `createIssue` is called, so a process
+ * that stops mid-call leaves an uncertain record; an uncertain record is never
+ * retried on its own: the marker scan runs first, and only `confirmRetry`
+ * (a person's **Create anyway**) creates again. Never starts work.
+ */
+export async function proposeIssue(
+  projectKey: string,
+  proposalId: string,
+  actor: Principal,
+  input: { title?: string; confirmRetry?: boolean } = {},
+  deps: Partial<SignalsDeps> = {},
+): Promise<ProposeIssueResult> {
+  const ready = gate(projectKey, actor, deps);
+  if (ready.kind === 'stop') return ready.result;
+  if (ready.kind === 'disabled') return { status: 'disabled' };
+  const d = ready.deps;
+  return withFeedbackLock(projectKey, async (): Promise<ProposeIssueResult> => {
+    const state = await loadState(d, projectKey);
+    if (!state) return STORE_UNREADABLE;
+    const proposal = state.proposals.find((candidate) => candidate.id === proposalId);
+    if (!proposal) return { status: 'not-found' };
+    const refuse = async (reason: 'dismissed' | 'empty' | 'conversion-uncertain'): Promise<ProposeIssueResult> => {
+      await audit(ready, projectKey, { action: 'approve', outcome: reason === 'conversion-uncertain' ? 'uncertain' : 'refused', proposalId, reason, attempt: proposal.conversion?.attempt });
+      return { status: 'refused', reason };
+    };
+    if (proposal.status === 'dismissed') return refuse('dismissed');
+    const previous = proposal.conversion;
+    if (previous?.state === 'created') return { status: 'converted', created: false, issue: previous.issue };
+
+    const itemsById = new Map(state.items.map((item) => [item.id, item]));
+    const items = proposal.itemIds
+      .map((id) => itemsById.get(id))
+      .filter((item): item is StoredFeedbackItem => item !== undefined && item.purgedAt === null)
+      .sort(compareOldestFirst);
+    if (items.length === 0) return refuse('empty');
+
+    const resolution = d.resolveTracker(projectKey, ready.project);
+    if (!resolution.ok) {
+      await audit(ready, projectKey, { action: 'approve', outcome: 'refused', proposalId, reason: resolution.reason });
+      return { status: 'unavailable', reason: resolution.reason };
+    }
+    const { tracker, type, prefix, team } = resolution;
+    const now = d.now();
+    const writeProposal = (next: StoredProposal) => d.writeState({
+      ...state,
+      proposals: state.proposals.map((candidate) => (candidate.id === proposalId ? next : candidate)),
+    });
+
+    // D-13 step 7: an uncertain earlier attempt is never retried on its own.
+    if (previous && (previous.state === 'creating' || (previous.state === 'failed' && !previous.definitive))) {
+      const scan = await d.findByMarker(tracker, proposalId);
+      if (!scan.ok) {
+        await audit(ready, projectKey, { action: 'approve', outcome: 'uncertain', proposalId, reason: 'tracker-unavailable', attempt: previous.attempt });
+        return { status: 'unavailable', reason: 'tracker-unavailable' };
+      }
+      if (scan.issue) {
+        const issue = convertedIssue(scan.issue, type, prefix);
+        await writeProposal({
+          ...proposal, status: 'converted', updatedAt: now,
+          conversion: { state: 'created', attempt: previous.attempt, createdAt: now, by: ready.actorName, recovered: true, issue },
+        });
+        await audit(ready, projectKey, { action: 'approve', outcome: 'recovered', proposalId, attempt: previous.attempt, issueId: issue.issueId });
+        return { status: 'converted', created: false, recovered: true, issue };
+      }
+      if (input.confirmRetry !== true) return refuse('conversion-uncertain');
+    }
+
+    const requested = input.title?.trim() ?? '';
+    const title = requested.length >= 1 && requested.length <= MAX_TITLE_CHARS
+      ? requested
+      : deriveProposalTitle(items.flatMap((item) => (item.excerpt === null ? [] : [item.excerpt])), items.length);
+    const attempt = (previous?.attempt ?? 0) + 1;
+    await writeProposal({ ...proposal, updatedAt: now, conversion: { state: 'creating', attempt, startedAt: now, by: ready.actorName } });
+
+    const created = await d.createIssue(tracker, {
+      title,
+      description: buildProposalIssueBody({ proposalId, projectKey, items }),
+      labels: ready.config.labels.length > 0 ? ready.config.labels : undefined,
+      ...(team ? { team } : {}),
+    });
+    const finishedAt = d.now();
+    if (created.ok) {
+      const issue = convertedIssue(created.issue, type, prefix);
+      await writeProposal({
+        ...proposal, status: 'converted', updatedAt: finishedAt,
+        conversion: { state: 'created', attempt, createdAt: finishedAt, by: ready.actorName, recovered: false, issue },
+      });
+      await audit(ready, projectKey, { action: 'approve', outcome: 'created', proposalId, attempt, issueId: issue.issueId });
+      return { status: 'converted', created: true, issue };
+    }
+    const reason = created.definitive ? 'tracker-refused' : 'tracker-uncertain';
+    await writeProposal({
+      ...proposal, updatedAt: finishedAt,
+      conversion: { state: 'failed', attempt, failedAt: finishedAt, by: ready.actorName, definitive: created.definitive, error: created.message },
+    });
+    await audit(ready, projectKey, { action: 'approve', outcome: 'failed', proposalId, attempt, reason });
+    return { status: 'error', reason, detail: created.message };
   });
 }
