@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6567",
   "created": "2026-12-14T15:27:58.739Z",
-  "updated": "2026-12-14T15:37:21.901Z",
+  "updated": "2026-12-14T15:37:25.861Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "merge-proof.ac2": {
       "status": "completed",
       "doneAt": "2026-12-14T15:37:21.901Z"
+    },
+    "contract-gate-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6567",
+      "claimedAt": "2026-12-14T15:37:25.861Z"
     }
   }
 }
