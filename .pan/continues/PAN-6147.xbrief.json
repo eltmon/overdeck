@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6147",
   "created": "2026-12-14T03:51:30.023Z",
-  "updated": "2026-12-14T04:09:58.061Z",
+  "updated": "2026-12-14T04:09:59.481Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,11 @@
     "linear-api.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T04:09:58.061Z"
+    },
+    "session-map": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6147",
+      "claimedAt": "2026-12-14T04:09:59.481Z"
     }
   }
 }
