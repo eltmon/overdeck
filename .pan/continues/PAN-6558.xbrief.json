@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6558",
+  "created": "2026-12-14T14:07:06.709Z",
+  "updated": "2026-12-14T14:07:06.710Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "reproduce": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6558",
+      "claimedAt": "2026-12-14T14:07:06.709Z"
+    }
+  }
+}
