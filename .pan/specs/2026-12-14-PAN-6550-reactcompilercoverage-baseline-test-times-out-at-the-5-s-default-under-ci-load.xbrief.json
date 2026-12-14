@@ -4,17 +4,17 @@
     "created": "2026-12-14T10:40:56Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6550: reactCompilerCoverage baseline test times out at the 5 s default under CI load",
-    "updated": "2026-12-14T10:43:56.524Z"
+    "updated": "2026-12-14T10:44:20.423Z"
   },
   "plan": {
     "id": "pan-6550",
     "title": "reactCompilerCoverage baseline test times out at the 5 s default under CI load",
-    "status": "proposed",
+    "status": "running",
     "uid": "3ec32f7c-6361-4635-803a-52c967328e60",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T10:40:56Z",
-    "updated": "2026-12-14T10:43:56.524Z",
+    "updated": "2026-12-14T10:44:20.423Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6550",
@@ -202,5 +202,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
