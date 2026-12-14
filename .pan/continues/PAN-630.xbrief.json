@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-630",
   "created": "2026-12-14T04:46:02.354Z",
-  "updated": "2026-12-14T06:59:48.936Z",
+  "updated": "2026-12-14T07:04:09.327Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -252,6 +252,26 @@
     "access-matrix.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T06:59:48.935Z"
+    },
+    "cli-team": {
+      "status": "completed",
+      "doneAt": "2026-12-14T07:04:09.327Z"
+    },
+    "cli-team.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T07:04:09.327Z"
+    },
+    "cli-team.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T07:04:09.327Z"
+    },
+    "cli-team.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T07:04:09.327Z"
+    },
+    "cli-team.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T07:04:09.327Z"
     }
   }
 }
