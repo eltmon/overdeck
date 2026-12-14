@@ -4,17 +4,17 @@
     "created": "2026-12-14T01:28:32Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-2608: Persistent collaboration roles (owner/editor/viewer) and organizations — gated behind the shared-instance milestone",
-    "updated": "2026-12-14T01:36:56.623Z"
+    "updated": "2026-12-14T01:37:35.380Z"
   },
   "plan": {
     "id": "pan-2608",
     "title": "Persistent collaboration roles (owner/editor/viewer) and organizations — gated behind the shared-instance milestone",
-    "status": "proposed",
+    "status": "running",
     "uid": "9174d6a5-b445-4ada-b2a0-3abde53068ba",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T01:28:32Z",
-    "updated": "2026-12-14T01:36:56.623Z",
+    "updated": "2026-12-14T01:37:35.380Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/2608",
@@ -1140,5 +1140,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
