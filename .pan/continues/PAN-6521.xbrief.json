@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6521",
   "created": "2026-12-14T12:00:15.362Z",
-  "updated": "2026-12-14T12:37:47.634Z",
+  "updated": "2026-12-14T12:38:44.805Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,11 @@
     "drawer-team-tab.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T12:37:47.634Z"
+    },
+    "team-dialog-inbox": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6521",
+      "claimedAt": "2026-12-14T12:38:44.805Z"
     }
   }
 }
