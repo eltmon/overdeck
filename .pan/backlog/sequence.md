@@ -1,14 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T18:18:54Z · model: claude-opus-5-5 · open: 833_
+_Last sequenced: 2026-12-14T18:46:50Z · model: claude-opus-5-5 · open: 830_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6564 | M | medium | ok |  |  | In pipeline; merged in #6578 (model and harness on every conversation row, richer meta, t3code-style status). Verifying on main. |
-| 1 | PAN-6566 | S | low | ok |  |  | In pipeline; merged (okf viewer section deep links and copy action). Verifying on main. |
+| 1 | PAN-6591 | S | critical | ok |  |  | pan close main-verify uses rev-list --first-parent, missing green runs behind a merge-commit tip; fix with --ancestry-path. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -443,8 +442,7 @@ _Last sequenced: 2026-12-14T18:18:54Z · model: claude-opus-5-5 · open: 833_
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 350 | PAN-6521 | L | medium | ok |  |  | In pipeline; merged in #6555 (team notes, mentions, follows, presence in Work). Verifying on main; unblocks PAN-6523. |
-| 352 | PAN-6523 | L | medium | ok |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6521 | Cross-provider pilot scorecard; final campaign check after 7 prereqs. PRD committed; held while order book drains for npm checkpoint. |
+| 352 | PAN-6523 | L | medium | ok |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141 | Cross-provider pilot scorecard; final campaign check after 6 prereqs. PRD committed; held while order book drains for npm checkpoint. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
 | 362 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
 | 363 | PAN-3701 | L | high | ok |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
@@ -578,7 +576,6 @@ _Last sequenced: 2026-12-14T18:18:54Z · model: claude-opus-5-5 · open: 833_
 | 507 | PAN-3131 | L | medium | ok |  |  | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
 | 509 | PAN-3057 | S | medium | needs-refinement |  |  | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
 | 510 | PAN-3892 | M | medium | needs-refinement |  |  | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
-| 511 | PAN-4918 | M | medium | ok |  |  | Merged in #6581 (six Anywhere UI fixes); awaiting verification on main. Nothing left to pick up. |
 | 512 | PAN-863 | M | medium | ok |  |  | One-shot sweep of stale feature branches and worktrees predating the reaper |
 | 513 | PAN-817 | M | medium | ok |  |  | Improve planning dialog layout and content fit |
 | 517 | PAN-646 | XS | medium | needs-refinement |  |  | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
@@ -757,7 +754,7 @@ _Last sequenced: 2026-12-14T18:18:54Z · model: claude-opus-5-5 · open: 833_
 | 758 | PAN-4347 | S | low | ok |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
 | 759 | PAN-797 | M | low | needs-refinement |  |  | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
 | 760 | PAN-4275 | S | low | ok |  |  | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
-| 760 | PAN-6568 | S | low | ok |  | PAN-6566 | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
+| 760 | PAN-6568 | S | low | ok |  |  | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
 | 761 | PAN-2836 | M | low | needs-refinement |  |  | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
 | 762 | PAN-790 | L | low | ok |  |  | PAN-789: Eliminate remaining TanStack Query polling |
 | 763 | PAN-786 | M | low | ok |  |  | Post planning Q\&A answers as issue comment |
@@ -849,13 +846,9 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
-### PAN-6564 (rank 1)
+### PAN-6591 (rank 1)
 
-In-pipeline issue, rank pinned at 1. PR #6578 merged and the issue is verifying on main; only the why text changed.
-
-### PAN-6566 (rank 1)
-
-In-pipeline issue, rank pinned at 1. Labels moved to merged and verifying-on-main; only the why text changed.
+New in-pipeline substrate issue with a live workspace and no prior rank, so it is pinned at rank 1; it blocks close-out of correctly merged issues whenever main's tip is a merge commit, forcing --accept-main-verify overrides.
 
 ### PAN-5566 (rank 7)
 
@@ -1161,6 +1154,10 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
 
+### PAN-5969 (rank 19)
+
+New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1168,10 +1165,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T18:18:54Z",
+  "generatedAt": "2026-12-14T18:46:50Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 833,
+  "openCount": 830,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1201,28 +1198,15 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "isEpic": true
     },
     {
-      "issue": "PAN-6564",
-      "rank": 1,
-      "size": "M",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline; merged in #6578 (model and harness on every conversation row, richer meta, t3code-style status). Verifying on main.",
-      "rationale": "In-pipeline issue, rank pinned at 1. PR #6578 merged and the issue is verifying on main; only the why text changed.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6566",
+      "issue": "PAN-6591",
       "rank": 1,
       "size": "S",
-      "importance": "low",
-      "score": 40,
+      "importance": "critical",
+      "score": 72,
       "condition": "ok",
       "dependsOn": [],
-      "why": "In pipeline; merged (okf viewer section deep links and copy action). Verifying on main.",
-      "rationale": "In-pipeline issue, rank pinned at 1. Labels moved to merged and verifying-on-main; only the why text changed.",
+      "why": "pan close main-verify uses rev-list --first-parent, missing green runs behind a merge-commit tip; fix with --ancestry-path.",
+      "rationale": "New in-pipeline substrate issue with a live workspace and no prior rank, so it is pinned at rank 1; it blocks close-out of correctly merged issues whenever main's tip is a merge commit, forcing --accept-main-verify overrides.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6830,19 +6814,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
-      "issue": "PAN-6521",
-      "rank": 350,
-      "size": "L",
-      "importance": "medium",
-      "score": 40,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline; merged in #6555 (team notes, mentions, follows, presence in Work). Verifying on main; unblocks PAN-6523.",
-      "rationale": "In-pipeline issue, rank pinned at 350. PR #6555 merged and the issue is verifying on main; only the why text changed.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6523",
       "rank": 352,
       "size": "L",
@@ -6854,11 +6825,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
         "PAN-6508",
         "PAN-6509",
         "PAN-6150",
-        "PAN-6141",
-        "PAN-6521"
+        "PAN-6141"
       ],
-      "why": "Cross-provider pilot scorecard; final campaign check after 7 prereqs. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Dependency PAN-6519 is now closed, so it is removed from dependsOn; rank unchanged because six campaign prereqs still gate this final check.",
+      "why": "Cross-provider pilot scorecard; final campaign check after 6 prereqs. PRD committed; held while order book drains for npm checkpoint.",
+      "rationale": "Dependency PAN-6521 is now closed, so it is removed from dependsOn; rank unchanged because five campaign prereqs still gate this final check.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -8529,19 +8499,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items",
       "rationale": "New this run: medium/48 — Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-4918",
-      "rank": 511,
-      "size": "M",
-      "importance": "medium",
-      "score": 47,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged in #6581 (six Anywhere UI fixes); awaiting verification on main. Nothing left to pick up.",
-      "rationale": "Labels moved to merged and verifying-on-main after PR #6581 landed; rank is unchanged because the issue closes on verification and needs no new work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10750,11 +10707,9 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "importance": "low",
       "score": 30,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6566"
-      ],
+      "dependsOn": [],
       "why": "okf viewer \"Referenced from\" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format.",
-      "rationale": "New deferred follow-up to PAN-6566 that cannot start until an external format exists, so it ranks low beside other okf work.",
+      "rationale": "Parent PAN-6566 merged and closed, so it leaves dependsOn; rank unchanged because eltmon/okf#14 must still define the inbound.yaml format.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13038,13 +12993,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6521",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6523",
       "type": "contains",
       "source": "github-ref",
@@ -13072,25 +13020,11 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 0.9
     },
     {
-      "from": "PAN-6521",
-      "to": "PAN-6523",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-6527",
       "to": "PAN-6464",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.7
-    },
-    {
-      "from": "PAN-6566",
-      "to": "PAN-6568",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6579",
