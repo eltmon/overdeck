@@ -55,7 +55,7 @@ describe('eventually', () => {
       return attempts
     })
     expect(result).toBe(5)
-    expect(Date.now() - start).toBeGreaterThanOrEqual(40 * 60_000)
+    expect(Date.now() - start).toBeGreaterThanOrEqual(40 * 60_000) // wall-clock-ok: fake system time, not a real wait (PAN-6580)
   })
 
   // PAN-6580: stops after its own test ends — a wait left running past its
