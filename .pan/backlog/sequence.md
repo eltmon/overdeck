@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T15:06:22Z · model: claude-opus-5-5 · open: 818_
+_Last sequenced: 2026-12-14T15:07:35Z · model: claude-opus-5-5 · open: 818_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,9 +8,7 @@ _Last sequenced: 2026-12-14T15:06:22Z · model: claude-opus-5-5 · open: 818_
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6558 | M | high | ok |  |  | Agent finished; in review. Conversation view stops live-updating until reload (every time on macOS 0.96.3); stall not reproduced. |
-| 7 | PAN-4918 | M | high | ok |  |  | Operator: high priority; fix the Anywhere UI findings, verify in browser, ship in next npm release with PAN-6564. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
-| 7 | PAN-6564 | M | high | ok |  |  | Operator: high priority. Conversation rows always show model and harness, fixed meta slots, t3code-style status; no mockup. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
@@ -29,9 +27,11 @@ _Last sequenced: 2026-12-14T15:06:22Z · model: claude-opus-5-5 · open: 818_
 | 11 | PAN-6338 | S | critical | ok |  |  | Verification-stuck pause counts any 3 red CI runs, so an agent fixing a different failure each run is paused on an approved PR. |
 | 11 | PAN-6383 | S | critical | ok |  |  | Single-repo merge door tells the work agent to git rebase and force-push, which the git guard refuses, so non-clean merges stall. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
+| 12 | PAN-4918 | M | high | ok |  |  | Operator: high priority; fix the Anywhere UI findings, verify in browser, ship in next npm release with PAN-6564. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
 | 12 | PAN-6344 | M | high | ok |  |  | No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row. |
+| 12 | PAN-6564 | M | high | ok |  |  | Operator: high priority. Conversation rows always show model and harness, fixed meta slots, t3code-style status; no mockup. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 13 | PAN-6346 | XS | high | ok |  |  | Skill ends idle loops with phase=idle but the watchdog stands down only on phase=stopping, so it re-sends /pan-flywheel every 20 min. |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -838,17 +838,9 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 
 Rank held at 1: the agent completed work and the PR is in review; the stall was not reproduced, so the new watcher logs will confirm the macOS cause.
 
-### PAN-4918 (rank 7)
-
-Moved from 511 to 7 because the operator raised it to high priority on 2026-12-14 and wants it in the next npm release beside PAN-6564; the findings are concrete, evidenced UI defects with no open design questions, and the mockup step was waived.
-
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
-
-### PAN-6564 (rank 7)
-
-New issue ranked 7 beside PAN-4918 because the operator marked it high priority for the next npm release, waived the mockup step and approved porting from t3code; the scope is a contained sidebar row rework with a browser acceptance check.
 
 ### PAN-6131 (rank 8)
 
@@ -922,6 +914,10 @@ New issue. The merge door's non-CLEAN single-repo path sends rebase and --force-
 
 Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as completed on 2026-11-01, so this follow-up is now unblocked and next in line.
 
+### PAN-4918 (rank 12)
+
+Moved from 511 to 12, the top of the high band after the critical pipeline fixes, because the operator raised it to high priority on 2026-12-14 for the next npm release beside PAN-6564; the findings are concrete, evidenced UI defects and the mockup step was waived.
+
 ### PAN-5967 (rank 12)
 
 Rank kept; its dependency PAN-5964 (GitLab deleted-branch merge detection) merged, so it is now unblocked and pickable.
@@ -933,6 +929,10 @@ New issue, ranked beside PAN-6338: four dashboard route guards and the committed
 ### PAN-6344 (rank 12)
 
 Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate row now exists on main and this issue is unblocked; rank held at 12 beside sibling PAN-6341.
+
+### PAN-6564 (rank 12)
+
+New issue ranked 12 beside PAN-4918, at the top of the high band after the critical pipeline fixes, because the operator marked it high priority for the next npm release, waived the mockup step and approved porting from t3code.
 
 ### PAN-4710 (rank 13)
 
@@ -1153,7 +1153,7 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T15:06:22Z",
+  "generatedAt": "2026-12-14T15:07:35Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 818,
@@ -1199,19 +1199,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "planning": "auto"
     },
     {
-      "issue": "PAN-4918",
-      "rank": 7,
-      "size": "M",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Operator: high priority; fix the Anywhere UI findings, verify in browser, ship in next npm release with PAN-6564.",
-      "rationale": "Moved from 511 to 7 because the operator raised it to high priority on 2026-12-14 and wants it in the next npm release beside PAN-6564; the findings are concrete, evidenced UI defects with no open design questions, and the mockup step was waived.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5566",
       "rank": 7,
       "size": "M",
@@ -1221,19 +1208,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode.",
       "rationale": "New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6564",
-      "rank": 7,
-      "size": "M",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Operator: high priority. Conversation rows always show model and harness, fixed meta slots, t3code-style status; no mockup.",
-      "rationale": "New issue ranked 7 beside PAN-4918 because the operator marked it high priority for the next npm release, waived the mockup step and approved porting from t3code; the scope is a contained sidebar row rework with a browser acceptance check.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1472,6 +1446,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "planning": "auto"
     },
     {
+      "issue": "PAN-4918",
+      "rank": 12,
+      "size": "M",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Operator: high priority; fix the Anywhere UI findings, verify in browser, ship in next npm release with PAN-6564.",
+      "rationale": "Moved from 511 to 12, the top of the high band after the critical pipeline fixes, because the operator raised it to high priority on 2026-12-14 for the next npm release beside PAN-6564; the findings are concrete, evidenced UI defects and the mockup step was waived.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5967",
       "rank": 12,
       "size": "M",
@@ -1507,6 +1494,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row.",
       "rationale": "Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate row now exists on main and this issue is unblocked; rank held at 12 beside sibling PAN-6341.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6564",
+      "rank": 12,
+      "size": "M",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Operator: high priority. Conversation rows always show model and harness, fixed meta slots, t3code-style status; no mockup.",
+      "rationale": "New issue ranked 12 beside PAN-4918, at the top of the high band after the critical pipeline fixes, because the operator marked it high priority for the next npm release, waived the mockup step and approved porting from t3code.",
       "gate": "auto",
       "planning": "auto"
     },
