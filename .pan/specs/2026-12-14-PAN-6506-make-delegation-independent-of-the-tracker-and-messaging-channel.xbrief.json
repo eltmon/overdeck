@@ -1,0 +1,769 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T00:15:43Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6506: Make delegation independent of the tracker and messaging channel",
+    "updated": "2026-12-14T00:23:22.547Z"
+  },
+  "plan": {
+    "id": "pan-6506",
+    "title": "Make delegation independent of the tracker and messaging channel",
+    "status": "proposed",
+    "uid": "bdd2c670-c178-4c79-bec2-ee0d92ec1df2",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T00:15:43Z",
+    "updated": "2026-12-14T00:23:22.547Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6506",
+        "label": "PAN-6506",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6506/.pan/drafts/pan-6506.md",
+        "label": "PRD draft (.pan/drafts/pan-6506.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "integrations",
+      "connect-service",
+      "contracts",
+      "delegation",
+      "software-factory"
+    ],
+    "narratives": {
+      "Problem": "Delegation from outside tools is hardwired to Linear: the connect Worker reads every stored integration row as 'linear', names install Durable Objects 'linear:<id>', dedupes by un-namespaced provider ids, and there is no provider-neutral command a machine can execute. Slack, GitHub Issues, Jira and Rally delegation (PAN-6141, PAN-6507-6509) and the machine-side intake (PAN-6146) need one common boundary that keeps who asked (provider, installation, actor) and what may run (capabilities) separate from the project tracker.",
+      "Proposal": "Add packages/contracts/src/factory-bridge.ts: a runtime-dependency-free contract with a versioned start/stop/steer/answer/progress command union, envelope v2, decodeDelegation (Linear v1 envelopes kept, fixture-grade Slack v2 adapter) with cross-install, spoofed-actor and version checks, capabilities that default to unavailable (unavailable actions get disposition 'dashboard'), a command codec, a provider:installation:event dedupe key and a pure ledger. Widen IntegrationProvider by aliasing the contract. In the connect Worker, read the stored provider instead of hardcoding 'linear', name install DOs by provider, answer integration_not_configured for known-but-unserved providers, and namespace the install DO's dedupe key while honoring old keys. Document it in CONNECT-SERVICE.md, issue-trackers.mdx and the changelog.",
+      "NonGoals": "- No machine-side intake, token client, Settings panel or pan integrations verb (PAN-6146)\n- No agent launch, stop, steering or progress mirroring (PAN-6147, PAN-6148, PAN-6149)\n- No Slack Worker routes, Slack OAuth or live Slack verification; the Slack adapter is fixture-grade (PAN-6141)\n- No GitHub Issues, Jira or Rally adapters (PAN-6507, PAN-6508, PAN-6509)\n- No change to the integration_events table schema, any CREATE TABLE statement, the integration-ack/integration-nack frames or the sealed envelope v1\n- No dashboard HTTP route, React/UI change or edit to src/lib/tracker/interface.ts\n- No Worker deploy (operator-only) and no live Linear check (PAN-6150)\n- No logging of provider bodies, reply text or tokens"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep the integration_events key (Worker-minted UUID delivery id) and the install DO seen_deliveries keys; namespace provider-level dedupe in the machine ledger",
+        "rationale": "The delivery id is minted by crypto.randomUUID() and cannot collide; seen_deliveries lives in an install DO named <provider>:<workspaceId> with one install row, so it is already scoped by provider and installation. A table rebuild or key prefix would add risk for no gain."
+      },
+      {
+        "summary": "'Migrate old rows as Linear' is a read rule: storedProviderOf maps any unknown stored provider to 'linear'",
+        "rationale": "Rows already store provider NOT NULL and only Linear ever wrote them; a read rule needs no migration and is safe on deployed Durable Objects where CREATE TABLE IF NOT EXISTS edits would be no-ops."
+      },
+      {
+        "summary": "Widen IntegrationProvider to 'linear' | 'slack' via the contract; the Worker answers integration_not_configured for slack frames and bad_frame for unknown strings",
+        "rationale": "The connect.ts comment already anticipates Slack; a clear error with the requestId is better for a newer machine meeting an older Worker than a bad_frame, and Linear behavior is unchanged."
+      },
+      {
+        "summary": "Spoofed actor = envelope actorId differs from the actor read from the verified body; optional machine allowlist adds actor_not_allowed",
+        "rationale": "The Worker authorizes against its allowlist; the machine can only verify consistency between the authorized actor and the signed body, plus an allowlist when PAN-6146 supplies one."
+      },
+      {
+        "summary": "Linear prompted -> steer (stop when agentActivity.signal is 'stop'); answer is produced by the machine when a question is pending (PAN-6149)",
+        "rationale": "A pure decoder cannot know session state; PAN-6140 section 2.2 documents the stop signal in the body."
+      },
+      {
+        "summary": "Do not edit IssueTracker and add no tracker parity test",
+        "rationale": "Delegation identity and capabilities stay separate from the tracker. Test files are excluded from typecheck (tsconfig.json line 20), so an expectTypeOf test proves nothing, and a src/ assertion would exceed the six-subsystem plan limit; the drift risk is a hazard."
+      },
+      {
+        "summary": "The Linear Worker keeps emitting envelope v1; v2 is defined for new providers",
+        "rationale": "'Retain old Linear events' and no behavior change while disabled; PAN-6141 emits v2 for Slack."
+      },
+      {
+        "summary": "Slack adapter ignores bot messages (event.subtype or event.bot_id set) and is fixture-grade until PAN-6141",
+        "rationale": "Otherwise the bot's own DM replies would decode as start; PAN-6141 verifies live Slack shapes."
+      },
+      {
+        "summary": "Include a pure DelegationLedger reducer in the contract",
+        "rationale": "AC-2 asks for exact side-effect counts on retry and refusal and NFR-1 for audit history; a pure reducer makes that testable now and gives PAN-6146 its dedupe primitive."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-14-PAN-6506-make-delegation-independent-of-the-tracker-and-messaging-channel.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "contract-types",
+        "title": "Add the delegation contract module with its types, constants and capability default",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T00:15:43Z",
+        "metadata": {
+          "issueLabel": "pan-6506",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "api",
+          "requiresInspection": true,
+          "foundationFor": [
+            "decode-linear",
+            "decode-slack-v2",
+            "command-codec",
+            "delegation-ledger",
+            "worker-stored-provider",
+            "worker-served-gate"
+          ],
+          "files_scope": [
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/connect.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "npm run typecheck:contracts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-bridge.test.ts passes",
+            "typecheck:contracts exits 0",
+            "typecheck:connect exits 0 with IntegrationProvider widened",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create packages/contracts/src/factory-bridge.ts with the module header from the PRD's 'Target contract' section, DELEGATION_COMMAND_VERSION, DELEGATION_PROVIDERS ['linear','slack'], DelegationProvider, DELEGATION_ACTIONS, InboundDelegationAction, DELEGATION_BODY_MAX_CHARS = 262_144, DELEGATION_DEDUPE_MS = 172_800_000, DelegationSubjectTracker (comment: mirrors TrackerType in src/lib/tracker/interface.ts), DelegationSubject, DelegationReplyAddress, DelegationCapabilities, DelegationInstall, DelegationCommand (5-action union), DelegationEnvelopeV2, DelegationRejectionCode, DelegationDecodeResult, DelegationAuditEntry, DelegationLedger, DelegationEffect, EMPTY_DELEGATION_LEDGER and capabilityOf (available only when capabilities[action] === true). Do NOT add decodeDelegation, the codec or applyDelegation (later items). The file imports nothing except, later, parseTrackerIssueUrl from ./tracker-issue-ref; never effect, Node APIs or ./connect. In packages/contracts/src/connect.ts replace `export type IntegrationProvider = \"linear\"` (line 54) with `export type IntegrationProvider = DelegationProvider` plus `import type { DelegationProvider } from \"./factory-bridge\"` and update its comment (PRD D-3). Add `export * from \"./factory-bridge\"` to packages/contracts/src/index.ts next to `export * from \"./connect\"`. Create packages/contracts/src/__tests__/factory-bridge.test.ts with describe('factory-bridge contract') covering the constants and capabilityOf."
+        },
+        "items": [
+          {
+            "id": "contract-types.ac1",
+            "title": "Given an install with no capabilities, or with { start: false }, when capabilityOf(install, 'start') is called, then it returns 'unavailable'; with { start: true } it returns 'available' (asserted in factory-bridge.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-types.ac2",
+            "title": "factory-bridge.test.ts asserts DELEGATION_BODY_MAX_CHARS equals INTEGRATION_BODY_MAX_BYTES, DELEGATION_DEDUPE_MS equals 2 * INTEGRATION_HOLD_MS and DELEGATION_PROVIDERS equals ['linear','slack'], and the file passes under vitest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-types.ac3",
+            "title": "packages/contracts/src/connect.ts declares `export type IntegrationProvider = DelegationProvider` through an `import type`, and `grep -n \"from \\\"./connect\\\"\\|from 'effect'\\|from \\\"effect\\\"\" packages/contracts/src/factory-bridge.ts` returns no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-types.ac4",
+            "title": "After the alias widens IntegrationProvider, npm run typecheck:contracts exits 0 and npm run typecheck:connect exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-types.ac5",
+            "title": "The header comment of packages/contracts/src/factory-bridge.ts contains PAN-6506, PAN-6146 and PAN-6141 and states the file imports nothing but ./tracker-issue-ref",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "decode-linear",
+        "title": "Decode Linear v1 envelopes into delegation commands with install, actor and version checks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T00:15:43Z",
+        "metadata": {
+          "issueLabel": "pan-6506",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "npm run typecheck:contracts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-bridge.test.ts passes including the decodeDelegation Linear cases",
+            "typecheck:contracts exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In packages/contracts/src/factory-bridge.ts add decodeDelegation(frame, install) implementing steps 1-10 of the PRD section '`decodeDelegation(frame, install)` steps' for envelope v1 (Linear) with the Linear adapter row of the 'Adapter facts' table: created -> start, prompted with agentActivity.signal === 'stop' -> stop, other prompted -> steer with agentActivity.content.body (or ''), provider event id created:<agentSession.id> / prompted:<agentActivity.id>, subject from agentSession.issue.identifier/url, replyTo linear-agent-session, project = install.project ?? null, disposition 'run' only when capabilityOf is available else 'dashboard'. Bound body to DELEGATION_BODY_MAX_CHARS before JSON.parse; never log. Add the WI-2 tests under describe('decodeDelegation') in packages/contracts/src/__tests__/factory-bridge.test.ts."
+        },
+        "items": [
+          {
+            "id": "decode-linear.ac1",
+            "title": "Given a v1 created envelope for org-1 and an install with no capabilities, when decoded, then the result is ok with action 'start', event.id 'created:<sessionId>', event.deliveryId equal to the envelope eventId, subject { tracker: 'linear', ref: 'ENG-12' } and disposition 'dashboard'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decode-linear.ac2",
+            "title": "Given a v1 prompted envelope whose agentActivity.signal is 'stop', decodeDelegation returns action 'stop'; without a signal it returns action 'steer' with text equal to agentActivity.content.body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decode-linear.ac3",
+            "title": "decodeDelegation rejects v: 3 with code 'unsupported_version', a mismatched envelope workspaceId or body organizationId with 'cross_install', and an envelope actorId that differs from agentSession.creatorId with 'spoofed_actor'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decode-linear.ac4",
+            "title": "decodeDelegation rejects a body longer than 262,144 characters and a non-JSON body with code 'malformed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "decode-slack-v2",
+        "title": "Decode provider-neutral v2 envelopes through a fixture-grade Slack adapter",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T00:15:43Z",
+        "metadata": {
+          "issueLabel": "pan-6506",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "npm run typecheck:contracts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-bridge.test.ts passes including the Slack v2 cases"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and D-13. In packages/contracts/src/factory-bridge.ts add the v2 envelope branch of decodeDelegation (provider in DELEGATION_PROVIDERS else 'unknown_provider'; installationId) and the Slack adapter: event_callback bodies with event.type 'app_mention', or 'message' with channel_type 'im', returning null when event.subtype or event.bot_id is set; installation team_id; actor event.user; provider event id event_id; action steer when event.thread_ts is set else start; text event.text; subject = first <url> or <url|label> link in event.text parsed by parseTrackerIssueUrl (GitHub ref '<owner>/<repo>#<n>', Linear ref identifier); session thread_ts ?? ts; replyTo slack-thread. The Linear adapter also accepts v2 (agentActivity present -> prompted). Enforce install.allowedActorIds when present ('actor_not_allowed'). Add the WI-3 tests with the test-file constant SLACK_GITHUB_MENTION."
+        },
+        "items": [
+          {
+            "id": "decode-slack-v2.ac1",
+            "title": "Given SLACK_GITHUB_MENTION (team T1, user U1, channel C1, text linking https://github.com/acme/web/issues/42, no thread_ts), when decoded for install { provider: 'slack', installationId: 'T1' }, then the command has provider 'slack', action 'start', subject { tracker: 'github', ref: 'acme/web#42', url: 'https://github.com/acme/web/issues/42' } and replyTo { kind: 'slack-thread', channel: 'C1' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decode-slack-v2.ac2",
+            "title": "Given the same Slack body with event.thread_ts set, decodeDelegation returns action 'steer' with text equal to event.text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decode-slack-v2.ac3",
+            "title": "decodeDelegation rejects a Slack body whose event.user differs from the envelope actorId with 'spoofed_actor', a team_id other than the install's with 'cross_install', event.type 'reaction_added' with 'unrecognized_event' and a v2 provider 'not-a-provider' with 'unknown_provider'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decode-slack-v2.ac4",
+            "title": "Given install.allowedActorIds ['U2'], decoding the U1 mention returns 'actor_not_allowed', and an app_mention with bot_id set returns 'unrecognized_event'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "command-codec",
+        "title": "Encode, parse and key delegation commands so Linear and Slack records round-trip",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T00:15:43Z",
+        "metadata": {
+          "issueLabel": "pan-6506",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "npm run typecheck:contracts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-bridge.test.ts passes including 'bridge applies the configured behavior'"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In packages/contracts/src/factory-bridge.ts add encodeDelegationCommand (JSON text), parseDelegationCommand (validates every field of every action, v !== 1 -> 'unsupported_version', anything else invalid -> 'malformed') and delegationKey(command) = `${provider}:${installationId}:${event.id}`. Add the it('bridge applies the configured behavior') test from the PRD (preserving AC-1's wording): a Linear v1 and a Slack v2 envelope sharing one envelope eventId both decode, keys differ, each round-trips through encode -> fresh parse, v: 2 JSON is unsupported_version, a progress command round-trips."
+        },
+        "items": [
+          {
+            "id": "command-codec.ac1",
+            "title": "factory-bridge.test.ts contains an it named exactly 'bridge applies the configured behavior', and it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "command-codec.ac2",
+            "title": "Given a Linear v1 envelope and a Slack v2 envelope with the same envelope eventId, when both decode, then delegationKey returns 'linear:org-1:created:session-1' and 'slack:T1:Ev1' respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "command-codec.ac3",
+            "title": "Each decoded command passed through encodeDelegationCommand and then parseDelegationCommand returns a command deep-equal to the original, including a progress command with state 'pull-request'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "command-codec.ac4",
+            "title": "parseDelegationCommand returns { ok: false, code: 'unsupported_version' } for the same JSON with v set to 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "delegation-ledger",
+        "title": "Add the pure delegation ledger that runs each provider event once and keeps an audit trail",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T00:15:43Z",
+        "metadata": {
+          "issueLabel": "pan-6506",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "npm run typecheck:contracts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-bridge.test.ts passes including 'bridge preserves state on refusal or retry'"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In packages/contracts/src/factory-bridge.ts add applyDelegation(ledger, result, now) following the PRD's 'applyDelegation rules' 1-5 (prune at now - DELEGATION_DEDUPE_MS, rejected -> no effects + 'rejected' audit, seen key -> no effects + 'duplicate' audit, else one effect of kind = disposition; pure, never mutates input; audit entries hold ids/outcomes only, never text or body). Add the it('bridge preserves state on refusal or retry') test with cases (a)-(h) from the PRD WI-5, preserving AC-2's wording. Case (g): a Linear and a Slack command with the same installationId 'same-1' and event.id 'created:x' get different delegationKey values and two effects. Case (h): a ledger through JSON.parse(JSON.stringify(ledger)) still answers a redelivery with zero effects and a 'duplicate' audit entry."
+        },
+        "items": [
+          {
+            "id": "delegation-ledger.ac1",
+            "title": "Given a Linear created command with capabilities { start: true }, when applyDelegation runs twice with the same result, then the first call returns exactly one 'run' effect, the second returns zero effects, and the audit outcomes are ['run','duplicate']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delegation-ledger.ac2",
+            "title": "Given a 'spoofed_actor' rejection, applyDelegation returns zero effects, leaves seen deep-equal to the input and appends one audit entry with outcome 'rejected' and code 'spoofed_actor'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delegation-ledger.ac3",
+            "title": "Control without opt-in: the same created command decoded for an install with no capabilities produces exactly one 'dashboard' effect and zero 'run' effects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delegation-ledger.ac4",
+            "title": "Given a Linear and a Slack command with the same installationId 'same-1' and event.id 'created:x', applyDelegation returns one effect for each (two in total), and their delegationKey values differ",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delegation-ledger.ac5",
+            "title": "Given a ledger passed through JSON.parse(JSON.stringify(ledger)) as a restart, re-applying the same command returns zero effects and records a 'duplicate' audit entry; after now + DELEGATION_DEDUPE_MS + 1 the key is pruned and the command returns one effect again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "worker-stored-provider",
+        "title": "Read the stored provider for held events, installs and expiry in the connect Worker",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T00:15:43Z",
+        "metadata": {
+          "issueLabel": "pan-6506",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/connect/src/integrations/account-store.ts",
+            "tests/unit/services/connect/integration-account.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-account.test.ts tests/unit/services/connect/account-view.test.ts tests/integration/services/connect/miniflare-linear.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-account.test.ts, account-view.test.ts and miniflare-linear.test.ts pass",
+            "typecheck:connect exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7, D-2. In services/connect/src/integrations/account-store.ts add storedProviderOf(value) (value in DELEGATION_PROVIDERS -> value, else 'linear'; import DELEGATION_PROVIDERS by relative path ../../../../packages/contracts/src/factory-bridge.ts) and use it in pendingOf (line ~327), indexRowOf (~352) and expire (~275, ExpiredIntegrationEvent.provider from the row). Change callInstallAs(ctx, workspaceId, path, body) to callInstallAs(ctx, provider, workspaceId, path, body) with idFromName(`${provider}:${workspaceId}`) and pass the provider at every call site (answer() allowlist/token/uninstall, listInstalls, integrationAlarm, forgetIntegrationMachine, uninstallAllIntegrations). Do not change any CREATE TABLE statement or the integration-ack/nack frames (D-1). Add describe('integration provider persistence (PAN-6506)') to tests/unit/services/connect/integration-account.test.ts with the WI-7 cases."
+        },
+        "items": [
+          {
+            "id": "worker-stored-provider.ac1",
+            "title": "Given a linear and a slack event held through IntegrationAccountStore.intake and a slack install upserted, when a second store is constructed on the same database, then pendingFor returns provider 'slack' and 'linear' for the matching rows and installs() returns provider 'slack'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-stored-provider.ac2",
+            "title": "Given a held row inserted directly with provider 'legacy-x', pendingFor returns it with provider 'linear'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-stored-provider.ac3",
+            "title": "expire() of a held Slack created row returns provider 'slack', and an expired held Linear event still reaches the install DO named 'linear:<workspaceId>' (t.installCalls name)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-stored-provider.ac4",
+            "title": "grep -n \"'linear' as const\\|provider: 'linear',\" services/connect/src/integrations/account-store.ts returns no lines in pendingOf, indexRowOf or expire, and every existing integration-account.test.ts case still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "worker-served-gate",
+        "title": "Answer integration_not_configured for a known provider the Worker does not serve",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T00:15:43Z",
+        "metadata": {
+          "issueLabel": "pan-6506",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/connect/src/protocol.ts",
+            "services/connect/src/integrations/account-store.ts",
+            "tests/unit/services/connect/integration-account.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-account.test.ts tests/unit/services/connect/protocol-client.test.ts tests/unit/services/connect/directory-state.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-account.test.ts, protocol-client.test.ts and directory-state.test.ts pass",
+            "typecheck:connect exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8, D-3. In services/connect/src/protocol.ts change providerOf (line ~173) to accept any DELEGATION_PROVIDERS value (import by relative path) and fail() otherwise. In services/connect/src/integrations/account-store.ts export SERVED_INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = ['linear'] and, in answer() right after the parseLinearConfig gate, throw IntegrationRequestError('integration_not_configured') when the frame has a provider not in SERVED_INTEGRATION_PROVIDERS. Keep the internal providerOf (line ~705) Linear-only. In tests/unit/services/connect/integration-account.test.ts change the existing bad_frame case at line ~224 from provider 'slack' to provider 'not-a-provider' (not 'jira', which PAN-6508 may add) and add the WI-8 cases."
+        },
+        "items": [
+          {
+            "id": "worker-served-gate.ac1",
+            "title": "Given a machine socket, when it sends integration-install-start, integration-token or integration-uninstall with provider 'slack', then it receives { type: 'error', code: 'integration_not_configured', requestId } and t.installCalls stays []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-served-gate.ac2",
+            "title": "A machine frame with provider 'not-a-provider' still receives code 'bad_frame', and a phone that sends a slack integration frame still receives 'bad_frame'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-served-gate.ac3",
+            "title": "Linear frames keep their existing answers: every pre-existing integration-account.test.ts case except the reworded provider case passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-connect-service",
+        "title": "Document provider persistence, dedupe namespacing and delegation commands in CONNECT-SERVICE.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:15:43Z",
+        "metadata": {
+          "issueLabel": "pan-6506",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git diff --check prints nothing"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10 first bullet. Edit docs/CONNECT-SERVICE.md section 'Integration intake (PAN-6140)': update the Two Durable Objects paragraph (install DO named <provider>:<workspaceId>), the Dedupe paragraph (seen_deliveries lives in the install DO named <provider>:<workspaceId> with one install row, so its keys are already scoped by provider and installation; the machine ledger in factory-bridge.ts keys by <provider>:<installationId>:<provider event id>), add a 'Providers (PAN-6506)' paragraph (rows read by stored provider, unknown reads as linear; machine frames naming slack answer integration_not_configured until PAN-6141; other providers bad_frame), add a 'Delegation commands (PAN-6506)' paragraph linking packages/contracts/src/factory-bridge.ts that lists start/stop/steer/answer/progress, envelope v1 (Linear, kept) and v2 (new providers), the rejection codes and that capabilities default to unavailable so actions go to the dashboard; add the slack note to the Frames paragraph."
+        },
+        "items": [
+          {
+            "id": "docs-connect-service.ac1",
+            "title": "docs/CONNECT-SERVICE.md contains a paragraph starting '**Delegation commands (PAN-6506).**' that names decodeDelegation, the five actions, envelope versions 1 and 2, and states that capabilities default to unavailable so the action goes to the dashboard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-connect-service.ac2",
+            "title": "docs/CONNECT-SERVICE.md's Dedupe paragraph contains the statement that seen_deliveries belongs to the install DO named <provider>:<workspaceId>, so its keys are scoped by provider and installation, and names the ledger key form <provider>:<installationId>:<provider event id>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-connect-service.ac3",
+            "title": "docs/CONNECT-SERVICE.md states that a machine frame naming slack receives integration_not_configured and any other unknown provider receives bad_frame, and the relative link to packages/contracts/src/factory-bridge.ts resolves to an existing file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-connect-service.ac4",
+            "title": "npm run lint:docs exits 0 and git diff --check prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-issue-trackers",
+        "title": "Explain delegation from other tools with a worked example in issue-trackers.mdx and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:15:43Z",
+        "metadata": {
+          "issueLabel": "pan-6506",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "configuration/issue-trackers.mdx",
+            "changelog.d/pan-6506.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git diff --check prints nothing"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10 second to fourth bullets. Add a '## Delegation from other tools' section to configuration/issue-trackers.mdx right after '## Linear Integration' (before '## GitLab Issues') covering: provider vs tracker; the worked example taken from the SLACK_GITHUB_MENTION test fixture (team T1, link https://github.com/acme/web/issues/42 -> start command, provider slack, subject.tracker github, subject.ref acme/web#42, reply in the Slack thread); Limitations (only Linear events reach machines today; Slack PAN-6141, GitHub Issues PAN-6507, Jira PAN-6508, Rally PAN-6509 follow); When it is off (capabilities default unavailable, the action appears in the dashboard and nothing runs); Recovery (24-hour hold, re-delegate after refusal or expiry, reinstall from Settings -> Anywhere -> Integrations on reconnect). Create changelog.d/pan-6506.md with one '#### Improved' bullet linking https://github.com/eltmon/overdeck/issues/6506."
+        },
+        "items": [
+          {
+            "id": "docs-issue-trackers.ac1",
+            "title": "configuration/issue-trackers.mdx has a '## Delegation from other tools' heading placed after '## Linear Integration', and its worked example shows provider slack, subject tracker github and subject ref acme/web#42, the same values the SLACK_GITHUB_MENTION test asserts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-issue-trackers.ac2",
+            "title": "The section has 'Limitations', 'When it is off' and 'Recovery' parts that state only Linear events reach machines today, that an unavailable capability sends the action to the dashboard without running anything, and that a held event waits 24 hours",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-issue-trackers.ac3",
+            "title": "changelog.d/pan-6506.md exists with exactly one '#### Improved' heading and one bullet linking https://github.com/eltmon/overdeck/issues/6506, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contract-types",
+        "to": "decode-linear",
+        "type": "blocks"
+      },
+      {
+        "from": "decode-linear",
+        "to": "decode-slack-v2",
+        "type": "blocks"
+      },
+      {
+        "from": "decode-slack-v2",
+        "to": "command-codec",
+        "type": "blocks"
+      },
+      {
+        "from": "command-codec",
+        "to": "delegation-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-types",
+        "to": "worker-stored-provider",
+        "type": "blocks"
+      },
+      {
+        "from": "worker-stored-provider",
+        "to": "worker-served-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-types",
+        "to": "docs-connect-service",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
