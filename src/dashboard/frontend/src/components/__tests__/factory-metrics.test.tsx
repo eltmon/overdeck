@@ -100,6 +100,15 @@ describe('deriveDeliveryMetrics', () => {
     expect(unknownWorkflow.aggregate.requestToVerificationMs).toEqual({ median: null, p90: null, measured: 0, missingTimestamp: 0 });
     expect(unknownWorkflow.aggregate.sevenDay).toEqual({ observed: 0, observing: 0, regressions: null, reopens: null, rollbacks: null, notMeasured: 0 });
 
+    // No NaN or Infinity anywhere in the result.
+    const numbers: number[] = [];
+    JSON.stringify({ totals, groups }, (_key, value: unknown) => {
+      if (typeof value === 'number') numbers.push(value);
+      return value;
+    });
+    expect(numbers.length).toBeGreaterThan(0);
+    expect(numbers.every(Number.isFinite)).toBe(true);
+
     expect(groups.environment.map((group) => group.label)).toEqual(['Not deployed', 'production', 'staging']);
     expect(groups.cohort.map((group) => group.label)).toEqual(['2026-W46', '2026-W48', '2026-W49', 'Unknown']);
   });
