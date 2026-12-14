@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6506",
   "created": "2026-12-14T00:24:00.463Z",
-  "updated": "2026-12-14T00:35:22.685Z",
+  "updated": "2026-12-14T00:35:23.699Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,6 +76,11 @@
     "decode-slack-v2.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T00:35:22.685Z"
+    },
+    "command-codec": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6506",
+      "claimedAt": "2026-12-14T00:35:23.699Z"
     }
   }
 }
