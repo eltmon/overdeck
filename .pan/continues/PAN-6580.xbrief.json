@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6580",
   "created": "2026-12-14T17:19:59.522Z",
-  "updated": "2026-12-14T17:46:58.497Z",
+  "updated": "2026-12-14T17:50:14.965Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,9 +138,22 @@
       "doneAt": "2026-12-14T17:46:53.210Z"
     },
     "ratchet-audit-register": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6580",
-      "claimedAt": "2026-12-14T17:46:58.497Z"
+      "claimedAt": "2026-12-14T17:46:58.497Z",
+      "doneAt": "2026-12-14T17:50:14.965Z"
+    },
+    "ratchet-audit-register.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:50:14.965Z"
+    },
+    "ratchet-audit-register.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:50:14.965Z"
+    },
+    "ratchet-audit-register.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:50:14.965Z"
     }
   }
 }
