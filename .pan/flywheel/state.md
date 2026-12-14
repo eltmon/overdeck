@@ -1082,3 +1082,10 @@ Order lives in `.pan/drafts/pan-6387-6390-strategy.md`. Start each only after it
 ## 2026-12-12: unclean reboot, DF stream and resuming conversations
 - A message to a stopped conversation resumes it. Resuming one DFAI conversation (20261207-9529, the stream coordinator) woke the Overseer through `pan tell`, and the pair restarted the whole DF stream stack. Before bulk-resuming conversations, leave out every conversation that coordinates others. The DF stream's off switches are `runs/live/df_off` and `runs/live/offair` in ~/Projects/dfai. Its 29 `dfai-*` user units are mostly not enabled at boot.
 - A 15 GB-per-call ffmpeg loop in a video conversation caused the 14:01 UTC global OOM. Runaway processes are surfaced, not killed: `pan tell` the owner with the fix.
+
+## 2026-12-14 — review request right after push answers "already passed" (PAN-6527)
+
+- PAN-6512 / PR #6524: CodeRabbit feedback arrived after approval; the agent pushed fixes and ran `pan review request` in the same command; the guard answered "Review already passed" and nothing retried, so the issue stalled on a stale approval.
+- Hypothesis: `readApprovalStandsAtHead` (merge-gate.ts:297) read GitHub's PR head before GitHub registered the push. Supported: the same request 11 minutes later dispatched verification normally.
+- Recovery: one `pan review request PAN-6512` once GitHub showed the new head. Filed PAN-6527 (review routes, TENET-10: needs a supervised handoff).
+- Watch for it: an issue whose journal shows `feedback.delivered` after `review.verdict APPROVED`, then no `verification.started` for the new head.
