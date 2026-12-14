@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6146",
   "created": "2026-12-14T02:26:38.040Z",
-  "updated": "2026-12-14T02:37:36.263Z",
+  "updated": "2026-12-14T02:37:37.274Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "token-client.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T02:37:36.263Z"
+    },
+    "ledger-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6146",
+      "claimedAt": "2026-12-14T02:37:37.274Z"
     }
   }
 }
