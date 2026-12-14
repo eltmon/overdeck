@@ -4,17 +4,17 @@
     "created": "2026-12-14T02:19:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6146: Linear agent: machine-side integration intake, token client, and install + allowlist in Settings",
-    "updated": "2026-12-14T02:25:56.129Z"
+    "updated": "2026-12-14T02:26:22.166Z"
   },
   "plan": {
     "id": "pan-6146",
     "title": "Linear agent: machine-side integration intake, token client, and install + allowlist in Settings",
-    "status": "proposed",
+    "status": "running",
     "uid": "c913473f-773b-4521-bb66-b0e6d2455972",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T02:19:00Z",
-    "updated": "2026-12-14T02:25:56.129Z",
+    "updated": "2026-12-14T02:26:22.166Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6146",
@@ -730,5 +730,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
