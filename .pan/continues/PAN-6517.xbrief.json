@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6517",
   "created": "2026-12-14T09:52:52.265Z",
-  "updated": "2026-12-14T10:20:47.619Z",
+  "updated": "2026-12-14T10:20:48.835Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,6 +122,11 @@
     "limits-gate.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T10:20:47.618Z"
+    },
+    "limits-acceptance": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6517",
+      "claimedAt": "2026-12-14T10:20:48.835Z"
     }
   }
 }
