@@ -1,12 +1,15 @@
 ---
 name: pan-rollout
-description: "pan rollout <status|retry> <id> — inspect or re-run post-merge release coordination"
+description: "pan rollout <status|retry|deployments|show|issue|holds|regression|recheck|clear-hold|sync> … — post-merge release coordination and deployed-revision verification"
 triggers:
   - pan rollout
   - rollout status
   - rollout retry
   - release status
   - retry release
+  - rollout deployments
+  - release hold
+  - regression draft
 allowed-tools:
   - Bash
 ---
@@ -69,3 +72,34 @@ projects:
 it does not invoke the provider deploy itself. `trigger: manual` blocks and
 requires an operator to release that component. `trigger: skip` excludes the
 component from the plan.
+
+## Deployed revisions
+
+Projects that opt in with `verification.release` in `projects.yaml` record each GitHub deployment, its exact commit, the
+merged changes it carries, and the result of the configured read-only checks.
+This is separate from the `release.components` engine above: neither reads the
+other, and Overdeck never rolls back. A failed release places a hold that stops
+automatic merges for the project until the operator clears it.
+
+```bash
+pan rollout deployments <projectKey> [--environment <name>] [--json]
+pan rollout show <projectKey> <deploymentId> [--json]
+pan rollout issue <issueId> [--json]
+pan rollout holds [--json]
+pan rollout regression <projectKey> <deploymentId>
+```
+
+- `deployments` lists the recorded deployments, newest first: ID, environment,
+  commit, state (`pending`, `deployed`, `verified`, `failed`, `unknown`),
+  reason and number of changes.
+- `show` prints one deployment: its statuses, whether it is on the base branch,
+  its changes, every check run (oldest first) and the regression draft path.
+- `issue` prints where an issue's merged change is in each environment:
+  `merged`, `deployed`, `verified`, `failed` or `unknown`.
+- `holds` lists the active release holds; it prints `No release holds.` when
+  there is none.
+- `regression` prints the regression draft of a failed deployment, a proposed
+  scenario to add to `.pan/scenarios.json` through a reviewed PR.
+
+A project without `verification.release.enabled: true` prints
+`Release verification is off for <projectKey> (verification.release.enabled).`
