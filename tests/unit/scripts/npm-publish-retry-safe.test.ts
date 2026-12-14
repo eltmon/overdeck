@@ -290,7 +290,7 @@ describe('npm-publish-retry-safe.sh', () => {
     );
   });
 
-  it('defaults to 90 checks when NPM_VISIBILITY_POLL_ATTEMPTS is unset', { timeout: 60_000 }, () => {
+  it('defaults to 150 checks when NPM_VISIBILITY_POLL_ATTEMPTS is unset', { timeout: 60_000 }, () => {
     const root = makeRoot();
     installStubNpm(root);
     const dir = buildPkgDir(root);
@@ -302,10 +302,10 @@ describe('npm-publish-retry-safe.sh', () => {
     });
 
     expect(result.status).toBe(3);
-    expect(result.output).toContain('is not visible on npm after 90 checks');
+    expect(result.output).toContain('is not visible on npm after 150 checks');
     const calls = readCallsLog(root);
     const viewCalls = calls.filter((line) => line.startsWith('view'));
-    expect(viewCalls).toHaveLength(1 + 90);
+    expect(viewCalls).toHaveLength(1 + 150);
   });
 
   it('propagates a real publish error without polling', () => {

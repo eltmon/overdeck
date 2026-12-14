@@ -2,7 +2,8 @@
 # Retry-safe npm publish for the release workflow (PAN-5595, PAN-6425). npm
 # can hold a freshly accepted version: either in its own automated review
 # ("Validating" on the package's Versions tab, which ends on its own, about
-# 30 minutes observed) or as a staged version a maintainer must approve.
+# 55 minutes observed (v0.96.4)) or as a staged version a maintainer must
+# approve.
 # While held, npm view cannot see it and the tarball 404s. The script skips
 # a publish when the version is already on npm, treats an E409 as "already
 # held" rather than a failure, and then polls until the version is
@@ -85,7 +86,7 @@ if [ -z "$name" ] || [ -z "$version" ]; then
   exit 1
 fi
 
-attempts="${NPM_VISIBILITY_POLL_ATTEMPTS:-90}"
+attempts="${NPM_VISIBILITY_POLL_ATTEMPTS:-150}"
 interval="${NPM_VISIBILITY_POLL_INTERVAL_SECONDS:-30}"
 
 listed=0

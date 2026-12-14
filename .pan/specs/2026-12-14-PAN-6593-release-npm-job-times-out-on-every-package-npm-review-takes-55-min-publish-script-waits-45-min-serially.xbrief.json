@@ -4,17 +4,17 @@
     "created": "2026-12-14T21:22:54Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6593: Release npm job times out on every package: npm review takes ~55 min, publish script waits 45 min serially",
-    "updated": "2026-12-14T21:33:19.040Z"
+    "updated": "2026-12-14T21:33:38.697Z"
   },
   "plan": {
     "id": "pan-6593",
     "title": "Release npm job times out on every package: npm review takes ~55 min, publish script waits 45 min serially",
-    "status": "proposed",
+    "status": "running",
     "uid": "ef500e4f-1ae3-4ebc-acb4-032defb094f4",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T21:22:54Z",
-    "updated": "2026-12-14T21:33:19.040Z",
+    "updated": "2026-12-14T21:33:38.697Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6593",
@@ -649,5 +649,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
