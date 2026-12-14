@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6580",
   "created": "2026-12-14T17:19:59.522Z",
-  "updated": "2026-12-14T17:32:35.153Z",
+  "updated": "2026-12-14T17:34:17.984Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,22 @@
       "doneAt": "2026-12-14T17:32:28.878Z"
     },
     "qga-drive": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6580",
-      "claimedAt": "2026-12-14T17:32:35.152Z"
+      "claimedAt": "2026-12-14T17:32:35.152Z",
+      "doneAt": "2026-12-14T17:34:17.984Z"
+    },
+    "qga-drive.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:34:17.984Z"
+    },
+    "qga-drive.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:34:17.984Z"
+    },
+    "qga-drive.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:34:17.984Z"
     }
   }
 }
