@@ -1,0 +1,247 @@
+/**
+ * PAN-6511 (WI-3, D-1, D-5, D-6) — the per-kind answer body the Loop's Queue
+ * column (`LoopQueueColumn.tsx`, PAN-6143) built inline, moved here so the
+ * Board's decision card (`BoardDecision`, PAN-6511) can reuse it unchanged.
+ *
+ * `keyHints` (default true) drops the "(R)"/"A" keyboard hints the Loop
+ * shows but the Board has no shortcuts for.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { respondToChannelPermission } from '../../App/api';
+import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
+import { useAnswerDrafts } from '../../lib/needsYou/answerDrafts';
+import { postPlanAction } from '../../lib/planAction';
+import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
+import type { NeedsYouItem } from '../../lib/selectors/needsYou';
+import { allowOnceTarget } from '../../lib/simple/needsYouCards';
+import type { PendingInputSubject } from '../../lib/store';
+import type { Decision } from '../../lib/useDecisions';
+import { RowButton } from '../home/sheet/RowButton';
+import { Kc } from '../loop/LoopColumn';
+import { PendingQuestionForm } from './PendingQuestionForm';
+
+export type LoopQueueItemKind = 'question' | 'plan' | 'permission' | 'open';
+
+/** D-6: how a Queue (or Board) item is answered. */
+export function queueItemKind(item: NeedsYouItem): LoopQueueItemKind {
+  const subject = item.subject;
+  if (subject?.pendingAskUserQuestion && subject.pendingAskUserQuestion.questions.length > 0) return 'question';
+  if (subject?.pendingProposedPlan) return 'plan';
+  if (allowOnceTarget(subject)) return 'permission';
+  return 'open';
+}
+
+/** D-6: the Decision that carries a conversation's harness for the answer transport. */
+export function decisionFor(subject: PendingInputSubject, decisions: readonly Decision[]): Decision | undefined {
+  return decisions.find((d) => !d.remote && d.id === subject.agentId && (d.source === 'agent') === (subject.source === 'agent'));
+}
+
+/** Runs `action` when `nonce` changes after mount; a nonce present at mount was meant for another render. */
+export function useNonceAction(nonce: number | undefined, action: () => void) {
+  const handled = useRef(nonce);
+  const latest = useRef(action);
+  useEffect(() => {
+    latest.current = action;
+  });
+  useEffect(() => {
+    if (nonce === undefined || handled.current === nonce) return;
+    handled.current = nonce;
+    void Promise.resolve().then(() => latest.current());
+  }, [nonce]);
+}
+
+export function PlanAnswer({
+  item,
+  subject,
+  replyNonce,
+  approveNonce,
+  keyHints = true,
+}: {
+  item: NeedsYouItem;
+  subject: PendingInputSubject;
+  replyNonce: number | undefined;
+  approveNonce: number | undefined;
+  keyHints?: boolean;
+}) {
+  const markPlanResolved = useAskUserQuestionUiStore((s) => s.markPlanResolved);
+  const unmarkPlanResolved = useAskUserQuestionUiStore((s) => s.unmarkPlanResolved);
+  const toolUseId = subject.pendingProposedPlan?.toolUseId;
+  const draft = useAnswerDrafts((s) => (toolUseId ? s.plans[toolUseId] : undefined));
+  const setPlanDraft = useAnswerDrafts((s) => s.setPlan);
+  const clearDraft = useAnswerDrafts((s) => s.clear);
+  const [feedback, setFeedback] = useState(() => draft ?? '');
+  const [sending, setSending] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const kind = subject.source === 'agent' ? 'agent' : 'conv';
+
+  useEffect(() => {
+    if (toolUseId) setPlanDraft(toolUseId, feedback);
+  }, [feedback, toolUseId, setPlanDraft]);
+
+  const act = async (action: 'approve-manual' | 'reject-feedback') => {
+    if (sending) return;
+    const text = feedback.trim();
+    if (action === 'reject-feedback' && text.length === 0) return;
+    setSending(true);
+    if (toolUseId) markPlanResolved(toolUseId);
+    try {
+      await postPlanAction({ kind, id: subject.agentId, action, ...(action === 'reject-feedback' ? { feedback: text } : {}) });
+      if (toolUseId) clearDraft(toolUseId);
+    } catch (err) {
+      if (toolUseId) unmarkPlanResolved(toolUseId);
+      toast.error(`Plan action failed: ${err instanceof Error ? err.message : String(err)}`);
+      setSending(false);
+    }
+  };
+
+  useNonceAction(approveNonce, () => void act('approve-manual'));
+  useNonceAction(replyNonce, () => inputRef.current?.focus());
+
+  return (
+    <div className="mt-2 space-y-1.5 text-[12.5px]">
+      <div className="flex flex-wrap gap-1.5">
+        <RowButton variant="primary" onClick={() => void act('approve-manual')} disabled={sending}>
+          {sending ? 'Sending…' : keyHints ? <>Approve<Kc>A</Kc></> : 'Approve'}
+        </RowButton>
+        <RowButton onClick={() => item.open()}>Read the plan</RowButton>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <input
+          ref={inputRef}
+          aria-label="Ask for changes"
+          value={feedback}
+          onChange={(e) => setFeedback(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') e.currentTarget.blur();
+            else if (e.key === 'Enter') {
+              e.preventDefault();
+              void act('reject-feedback');
+            }
+          }}
+          disabled={sending}
+          placeholder={keyHints ? 'Or ask for changes (R)' : 'Or ask for changes'}
+          className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
+        />
+        <RowButton onClick={() => void act('reject-feedback')} disabled={sending || feedback.trim().length === 0}>Send</RowButton>
+      </div>
+    </div>
+  );
+}
+
+export function PermissionAnswer({
+  subject,
+  approveNonce,
+  keyHints = true,
+}: {
+  subject: PendingInputSubject;
+  approveNonce: number | undefined;
+  keyHints?: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const target = allowOnceTarget(subject);
+
+  const respond = async (behavior: 'allow' | 'deny') => {
+    if (!target || sending) return;
+    setSending(true);
+    setError(null);
+    // No try/finally: the React Compiler skips a component that has one.
+    try {
+      await respondToChannelPermission(target.agentId, target.requestId, behavior);
+      // As Home's allowOnce does: the refresh drops the answered request from the store.
+      await refreshDashboardState(queryClient);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+    setSending(false);
+  };
+
+  useNonceAction(approveNonce, () => void respond('allow'));
+
+  return (
+    <div className="mt-1.5">
+      {subject.permissionCommand ? (
+        <div className="overflow-x-auto whitespace-nowrap rounded-md border border-border bg-background px-2 py-1 font-mono text-[11.5px] text-body-foreground">
+          {subject.permissionCommand}
+        </div>
+      ) : null}
+      <div className="mt-1.5 flex gap-1.5">
+        <RowButton variant="primary" onClick={() => void respond('allow')} disabled={sending}>
+          {sending ? 'Sending…' : keyHints ? <>Allow once<Kc>A</Kc></> : 'Allow once'}
+        </RowButton>
+        <RowButton onClick={() => void respond('deny')} disabled={sending}>Deny</RowButton>
+      </div>
+      {error ? <p role="alert" className="mt-1 text-xs text-destructive">{error}</p> : null}
+    </div>
+  );
+}
+
+export interface DecisionAnswerProps {
+  item: NeedsYouItem;
+  decisions: readonly Decision[];
+  error: string | undefined;
+  onError(toolUseId: string, message: string | undefined): void;
+  pick?: { optionIndex: number; nonce: number } | null;
+  replyNonce?: number | undefined;
+  approveNonce?: number | undefined;
+  sendNonce?: number | undefined;
+  keyHints?: boolean;
+}
+
+/** The per-kind answer body QueueRow (and now BoardDecision) renders. */
+export function DecisionAnswer({ item, decisions, error, onError, pick = null, replyNonce, approveNonce, sendNonce, keyHints = true }: DecisionAnswerProps) {
+  const kind = queueItemKind(item);
+  const subject = item.subject;
+  const pending = kind === 'question' ? subject?.pendingAskUserQuestion : undefined;
+  const decision = subject ? decisionFor(subject, decisions) : undefined;
+
+  if (pending && subject) {
+    return (
+      <>
+        <p className="mt-0.5 text-[12.5px] text-body-foreground">{pending.questions[0]?.question}</p>
+        <div className="mt-2">
+          <PendingQuestionForm
+            key={pending.toolUseId}
+            target={{ kind: subject.source === 'agent' ? 'agent' : 'conv', id: subject.agentId, harness: decision?.harness ?? null }}
+            pending={pending}
+            error={error}
+            onError={onError}
+            density="desk"
+            pick={pick}
+            focusReplyNonce={replyNonce}
+            sendNonce={sendNonce}
+            onCannotSend={() => item.open()}
+            keyHints={keyHints}
+          />
+        </div>
+      </>
+    );
+  }
+  if (kind === 'plan' && subject) {
+    return (
+      <>
+        <p className="mt-0.5 text-[12.5px] text-body-foreground">Plan ready. Approve to start work.</p>
+        <PlanAnswer item={item} subject={subject} replyNonce={replyNonce} approveNonce={approveNonce} keyHints={keyHints} />
+      </>
+    );
+  }
+  if (kind === 'permission' && subject) {
+    return (
+      <>
+        <p className="mt-0.5 text-[12.5px] text-body-foreground">{subject.permissionSummary ?? item.ask}</p>
+        <PermissionAnswer subject={subject} approveNonce={approveNonce} keyHints={keyHints} />
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="mt-0.5 text-[12.5px] text-body-foreground">{item.ask}</p>
+      <div className="mt-1.5">
+        <RowButton onClick={() => item.open()}>{keyHints ? <>Open<Kc>↵</Kc></> : 'Open'}</RowButton>
+      </div>
+    </>
+  );
+}
