@@ -22,10 +22,12 @@ export function providerTagTitle(harness: string, model: string | null | undefin
   return `Harness ${shortHarness(harness)} · ${modelPart}`;
 }
 
-export function ConversationProviderTag({ harness, model, variant = 'flat' }: {
+export function ConversationProviderTag({ harness, model, variant = 'flat', tight = false }: {
   harness: string | null | undefined;
   model: string | null | undefined;
   variant?: 'flat' | 'nested';
+  /** The row also shows the project mark: cap the label tighter so the title keeps 96px. */
+  tight?: boolean;
 }) {
   // A row with no recorded harness ran the default harness.
   const harnessId = harness ?? 'claude-code';
@@ -40,7 +42,7 @@ export function ConversationProviderTag({ harness, model, variant = 'flat' }: {
       <Icon width={size} height={size} aria-hidden="true" data-testid="conversation-provider-glyph" />
       {/* Screen readers hear "Harness Codex, GPT-5.5" (decision 11). */}
       <span className="sr-only">{`Harness ${shortHarness(harnessId)}, `}</span>
-      <span className={styles.conversationProviderModel}>{conversationModelLabel(model) ?? '—'}</span>
+      <span className={`${styles.conversationProviderModel} ${tight ? styles.conversationProviderModelTight : ''}`}>{conversationModelLabel(model) ?? '—'}</span>
     </span>
   );
 }

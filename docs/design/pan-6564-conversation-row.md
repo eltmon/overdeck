@@ -61,9 +61,9 @@ Each value below has a one-line reason. WI-5 and WI-6 must use these values. Not
 - Line 1: provider tag ≤ 11 + 3 + 72 = 86px, gap 6px, title ≥ **98px** (I5 needs 96).
 - Line 2 (after the polish pass widened DIFF to 50px): 50 + 50 + 44 + 3 × 4 = 156px of fixed tracks, so the tail is **34px** at the 190px budget. It measures 40px in headless Chromium, which draws no scrollbar (the list's `offsetWidth` equals its `clientWidth`).
 
-### Open decision: the PR badge does not fit the tail at 264px
+### Decided: a compact PR mark in the tail (was an open decision)
 
-The fixed tracks the values need (156px after polish) leave a 34px tail at the default width (40px without a scrollbar). The problem is not only the PR badge: every tail chip shares that space (schedule, owner, offline text, the stall text, `Spawn failed`, snooze), where on `main` they had whatever the line had left. The PR badge needs 49px (`#719`), 59px (`#6564`) or 61px (`#719 +1`). It is clipped at 264px, and a clipped badge can read as a wrong number (`#71`). The browser check shows `#6564 +1` rendered as `#65` under the fade (![tail at 264px](pan-6564-tail-light.png)), and a `Spawn failed` chip cut to its first word. No track widths fix this without truncating a value:
+The fixed tracks the values need (156px after polish) leave a 34px tail at the default width (40px without a scrollbar). The problem is not only the PR badge: every tail chip shares that space (schedule, owner, offline text, the stall text, `Spawn failed`, snooze), where on `main` they had whatever the line had left. The PR badge needs 49px (`#719`), 59px (`#6564`) or 61px (`#719 +1`). It is clipped at 264px, and a clipped badge can read as a wrong number (`#71`). Before the decision below, the browser check showed `#6564 +1` rendered as `#65` under the fade, and a `Spawn failed` chip cut to its first word. With the compact mark, it shows `#6564` whole (![tail at 264px with the compact PR mark](pan-6564-tail-light.png)). No track widths fix this without truncating a value:
 
 - To show `#719` whole, the three tracks plus their gaps must total at most 141px. The values need at least 50 (activity) + 36 (`+51 −5`) + 36 (`$12.34`) + 12 = 134px, and then `$674.19` (the cost in the operator's own screenshot) and any 7-character diff become ellipsized.
 - `#6564` (this repository's PR numbers) needs the tracks to total at most 131px. That is below the minimum above.
@@ -72,7 +72,7 @@ With the 156px tracks, the PR badge shows whole from a left-column width of **27
 
 **Decision taken for implementation:** keep the value tracks at 50/44/44/4 (50/50/44/4 after polish). Values never ellipsize at common sizes, and the four columns line up, which is the issue's main request. Give the tail a fade over its last 8px (`mask-image: linear-gradient(to right, #000 calc(100% - 8px), transparent)`). CSS cannot detect overflow, so the mask is always on. It is invisible when the chips end before the edge, and when a chip is cut, it reads as cut, not as a shorter number. The PR badge stays clickable, and its tooltip and the conversation view carry the full number.
 
-**Raised to the operator** in the PR's `## Impeccable` section. The alternatives are (a) a wider default column (a PRD non-goal today), (b) moving the PR badge to line 1, which would conflict with I1's right-end provider tag and with I5, or (c) accepting a truncated cost or diff.
+**Resolved by the operator (PAN-6564 review, decision od-a007d49e): compact PR mark.** In flat rows the PR badge renders as `#N` only, in its PAN-3822 tone's text colour and in `font-mono-ui`, with no icon, border or padding. `#6564` is 30.1px measured, so it fits the 34px tail whole. The `+N` count and the failing-checks mark move to its tooltip. Nested rows keep the full badge. The tail fade shrank from 8px to 4px so it never dims the mark's last digit. Later chips (schedule, owner, stall text) still clip at 264px. The screenshot above now shows the compact mark. The other options raised were The alternatives are (a) a wider default column (a PRD non-goal today), (b) moving the PR badge to line 1, which would conflict with I1's right-end provider tag and with I5, or (c) accepting a truncated cost or diff.
 
 ## Invariants kept
 
@@ -82,7 +82,7 @@ All six PRD invariants hold with the decisions above:
 - **I2:** the meta grid's slot order is ACTIVITY → DIFF → COST → TAIL, and an empty slot keeps its track width. Decisions 1, 3, 4 and 5; the tracks are fixed `px` values, not `auto`.
 - **I3:** at most one coloured signal per row at rest. The idle and ended glyphs are neutral, the harness glyph is monochrome `currentColor`, and the diff stat is muted. Only the status slot (live, needs-you, stuck) and the PR badge carry colour. Decision 8.
 - **I4:** live is `--state-live` blue, and nothing in the row uses `--success` except for an outcome. This brief adds no colour.
-- **I5:** at the 264px default, nothing overlaps, and the title keeps at least 96px on line 1 at rest (98px measured budget for inbox rows). Decisions 7 and 9. Rows that also show the project mark have a 166px title column. There, a label of 66px or more leaves the title 74px. A typical label such as `Opus 5.5` leaves 98px. These rows appear only outside the per-project inbox groups in the All-projects view. The browser check (WI-9) asserts I5 on inbox rows.
+- **I5:** at the 264px default, nothing overlaps, and the title keeps at least 96px on line 1 at rest (98px measured budget for inbox rows). Decisions 7 and 9. Rows that also show the project mark have a 166px title column, so their label caps at 48px (`.conversationProviderModelTight`, added after CodeRabbit review) and the title keeps 96px or more. `Opus 5.5` fits whole, and `GPT-5.6 Sol` ellipsizes on those rows. Nested rows let the branch chip shrink and keep at least 40px of title, so the provider tag at the end always fits. The browser check (WI-9) asserts I5 on inbox rows.
 - **I6:** Broadsheet typography holds. `font-mono-ui` is used for data values (times with digits, diff, cost, model label) and the body face for words. No weight above 500 appears in the row, and there are no pill badges. Decision 2.
 
 ## Rejected
@@ -139,7 +139,7 @@ No critique snapshot was written to `.impeccable/`, because the PRD rules out im
 - COST is right-aligned with tabular numerals. Times with digits use `font-mono-ui`, and words use the body face.
 - A date in another year shortens to `Mar 2025` in the ACTIVITY slot.
 - An 8px fade on the tail, so a cut chip reads as cut.
-- **Open decision:** at 264px the tail is 34–40px, and every tail chip shares it. The PR badge needs 49px (`#719`) to 74px, so `#6564` renders as `#65` under the fade, and `Spawn failed` is cut. The badge shows whole from a 279px (3-digit) or 289px (4-digit) column.
+- **Decided with the operator in review:** at 264px the tail is 34–40px, and the full PR badge (49–74px) was cut (`#6564` showed as `#65`). Flat rows now use a compact PR mark: `#6564` in its tone colour, `font-mono-ui`, 30px, no icon or border, with `+N` in the tooltip. The tail fade is 4px. Later chips such as schedule and stall text still clip at 264px.
 
 **Critique and polish (WI-8):**
 
@@ -192,4 +192,4 @@ Resolved `--state-live` = `rgb(59, 130, 246)`, `--state-waiting` = `rgb(120, 113
 ## Review corrections
 
 - **Status row 1 covers every in-flight fork status.** PRD §4.3 row 1 listed only `summarizing`, `spawning` and `injecting`. The server also writes `handoff` while it writes a handoff document, and the session does not exist yet during that time, so such a row resolved to `Ended`. Row 1 now reads "`forkStatus` set and not `failed`", the same rule the list, the lifecycle sweeper and the row's fork badge use. The fork badge labels `handoff` as `Handing off...`. The status slot now picks its glyph from a `variant` field on the resolver's result instead of comparing label text.
-- **The tail and the PR badge.** See "Open decision". The question is with the operator.
+- **The tail and the PR badge.** The operator chose the compact PR mark. See "Decided: a compact PR mark in the tail".

@@ -9,7 +9,7 @@
 
 import { getRuntimeBehavior, normalizeHarnessName, type ConversationChangeTotals, type DisplayCurrency } from '@overdeck/contracts';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
-import { formatCost } from '../../lib/displayCurrency';
+import { formatCost, moneyTitle } from '../../lib/displayCurrency';
 import type { ConversationStatus } from './conversationStatus';
 
 /** Compact token count, e.g. 1234 → "1.2k", 2_500_000 → "2.5M". */
@@ -84,7 +84,8 @@ export function conversationMetaSlots(
   const activity: ConversationMetaSlot = {
     text: status.activityWord ?? shortActivityTime(relative),
     title: status.kind === 'idle' ? `Idle — last activity ${relative}`
-      : status.kind === 'ended' ? `Ended ${relative}`
+      // The time is the last transcript activity, not the stop time (CodeRabbit 4916532512).
+      : status.kind === 'ended' ? `Ended — last activity ${relative}`
       : status.label,
   };
 
@@ -100,7 +101,11 @@ export function conversationMetaSlots(
     : null;
 
   const cost: ConversationMetaSlot | null = conv.totalCost !== undefined && conv.totalCost > 0
-    ? { text: formatCost(conv.totalCost, { mode: 'compact' }, display), title: 'Total cost (cache-discount aware)' }
+    ? {
+        text: formatCost(conv.totalCost, { mode: 'compact' }, display),
+        // The full value, since the compact text can ellipsize in its track.
+        title: `Total cost ${moneyTitle(conv.totalCost, display)} (cache-discount aware)`,
+      }
     : null;
 
   const title = [

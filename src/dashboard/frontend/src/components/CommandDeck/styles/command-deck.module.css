@@ -2424,6 +2424,25 @@
   white-space: nowrap;
 }
 
+/* A row with the 18px project mark has a 166px title column at 264px, so the
+   label caps at 48px and the title keeps 96px (166 − 96 − 6 − 14 = 50;
+   CodeRabbit 4916532595). */
+.conversationProviderModelTight {
+  max-width: 48px;
+}
+
+/* Nested rows (PAN-6564): the branch chip shrinks, and the title keeps a
+   visible minimum, so the provider tag at the end always fits
+   (CodeRabbit 4916532581). */
+.projectConvItem .conversationBranchChip {
+  flex-shrink: 1;
+  min-width: 24px;
+}
+
+.projectConvItem .projectConvLabel {
+  min-width: 40px;
+}
+
 .conversationMetaLine {
   display: flex;
   align-items: center;
@@ -2478,15 +2497,16 @@
   text-align: right;
 }
 
-/* The chips, in a fixed order. A fade over the last 8px shows that a chip
-   was cut, instead of letting "#719" read as "#71" (brief: open decision). */
+/* The chips, in a fixed order. A fade over the last 4px shows that a chip
+   was cut. The PR mark is compact (30px for #6564) so it fits whole in the
+   34px tail at the 264px default (operator decision, PAN-6564 review). */
 .conversationMetaTail {
   display: flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
   overflow: hidden;
-  mask-image: linear-gradient(to right, #000 calc(100% - 8px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 4px), transparent);
 }
 
 .conversationMetaSep {

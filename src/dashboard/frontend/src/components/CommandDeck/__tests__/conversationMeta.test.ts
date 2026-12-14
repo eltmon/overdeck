@@ -36,7 +36,7 @@ describe('conversationMetaSlots (PAN-6564)', () => {
   it('titles an idle row with its last activity and an ended row with its end', () => {
     const idle = slots({ sessionAlive: true, lastActivityAt: '2026-11-15T11:55:00.000Z' });
     expect(idle.activity).toEqual({ text: '5m', title: 'Idle — last activity 5m ago' });
-    expect(slots({}).activity.title).toBe('Ended 3h ago');
+    expect(slots({}).activity.title).toBe('Ended — last activity 3h ago');
     expect(slots({ isWorking: true }).activity.title).toBe('Thinking');
   });
 
@@ -63,6 +63,7 @@ describe('conversationMetaSlots (PAN-6564)', () => {
     expect(slots({ totalCost: 1.234 }).cost?.text).toBe('$1.23');
     expect(slots({ totalCost: 12345 }).cost?.text).toBe('$12.35K');
     expect(slots({ totalCost: 0.0043 }).cost?.text).toBe('$0.0043');
+    expect(slots({ totalCost: 123456 }).cost?.title).toBe('Total cost $123,456 (cache-discount aware)');
     expect(slots({ totalCost: 0 }).cost).toBeNull();
     expect(slots({}).cost).toBeNull();
   });

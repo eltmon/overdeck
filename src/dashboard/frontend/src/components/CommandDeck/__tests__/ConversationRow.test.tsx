@@ -219,6 +219,13 @@ describe('ConversationRow provider tag (PAN-6564)', () => {
     expect(screen.getByTestId('conversation-provider-tag')).toHaveAttribute('title', 'Harness Claude Code · Model Opus 5.5 (claude-opus-5-5)');
   });
 
+  it('caps the model label tighter on a row that shows the project mark', () => {
+    renderRow({ harness: 'codex', model: 'gpt-5.6-sol' }, { markProjectKey: 'overdeck' });
+    const label = screen.getByTestId('conversation-provider-tag').lastElementChild;
+    expect(label).toHaveClass(styles.conversationProviderModelTight);
+    expect(styles.conversationProviderModelTight).toBeTruthy();
+  });
+
   it('renders the tag on a nested row too', () => {
     renderRow({ harness: 'codex', model: 'gpt-5.5' }, { variant: 'nested' });
     expect(screen.getAllByTestId('conversation-provider-tag')).toHaveLength(1);
@@ -350,16 +357,28 @@ describe('ConversationRow pull request badge (PAN-3822)', () => {
       />,
     );
 
+    // PAN-6564: a flat row's narrow meta tail takes the compact mark — the
+    // tone's text colour, no icon or border; the +N count is in the tooltip.
     const badge = screen.getByRole('link', { name: /eltmon\/overdeck #42 · merged/ });
     expect(badge).toHaveAttribute('data-tone', 'success');
-    expect(badge).toHaveClass('badge-bg-success');
-    expect(badge).toHaveTextContent('#42');
-    expect(badge).toHaveTextContent('+1');
+    expect(badge).toHaveClass('text-success-foreground');
+    expect(badge).not.toHaveClass('badge-bg-success');
+    expect(badge).toHaveTextContent(/^#42$/);
+    expect(badge.querySelector('svg')).toBeNull();
+    expect(badge).toHaveAttribute('title', expect.stringContaining('+1 more linked'));
 
     fireEvent.click(badge);
     expect(openSpy).toHaveBeenCalledWith('https://github.com/eltmon/overdeck/pull/42', '_blank', 'noopener,noreferrer');
     expect(onSelect).not.toHaveBeenCalled();
     openSpy.mockRestore();
+  });
+
+  it('keeps the full badge, with icon, border and +N, on a nested row', () => {
+    renderRow({ pullRequest: link, pullRequestCount: 2 }, { variant: 'nested' });
+    const badge = screen.getByRole('link', { name: /eltmon\/overdeck #42 · merged/ });
+    expect(badge).toHaveClass('badge-bg-success');
+    expect(badge.querySelector('svg')).not.toBeNull();
+    expect(badge).toHaveTextContent('+1');
   });
 
   it('uses the warning tone for an open PR with changes requested', () => {

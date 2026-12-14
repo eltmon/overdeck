@@ -353,6 +353,9 @@ export function ConversationRow({
     <PullRequestBadge
       link={conv.pullRequest}
       extraCount={Math.max(0, (conv.pullRequestCount ?? 1) - 1)}
+      // PAN-6564: the flat row's meta tail is 34px at the default width, so it
+      // takes the compact mark; nested rows keep the full badge.
+      compact={!isNested}
     />
   ) : null;
   const scheduleCount = conv.scheduleCount ?? 0;
@@ -575,7 +578,7 @@ export function ConversationRow({
         <span className={styles.conversationMain}>
           <span className={styles.conversationTitleLine}>
             <span className={`${styles.conversationName} ${mutations.isRetitlePending(conv.name) ? styles.titleRegenerating : ''}`}>{conv.title ?? conv.name}</span>
-            <ConversationProviderTag harness={conv.harness} model={conv.model} />
+            <ConversationProviderTag harness={conv.harness} model={conv.model} tight={Boolean(markProjectKey)} />
           </span>
           {leavingLabel ? (
             <span className={styles.conversationMetaLine} data-testid="conversation-meta-line">{leavingLabel}</span>
