@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6150",
   "created": "2026-12-14T10:10:50.255Z",
-  "updated": "2026-12-14T15:41:12.628Z",
+  "updated": "2026-12-14T15:42:29.546Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -89,9 +89,10 @@
       "doneAt": "2026-12-14T15:38:56.578Z"
     },
     "live-mention": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6150",
-      "claimedAt": "2026-12-14T15:41:12.628Z"
+      "claimedAt": "2026-12-14T15:41:12.628Z",
+      "doneAt": "2026-12-14T15:42:29.546Z"
     },
     "live-question-merge": {
       "status": "pending"
@@ -178,6 +179,18 @@
     "live-delegate.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T15:38:56.578Z"
+    },
+    "live-mention.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:42:29.546Z"
+    },
+    "live-mention.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:42:29.546Z"
+    },
+    "live-mention.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:42:29.546Z"
     }
   }
 }
