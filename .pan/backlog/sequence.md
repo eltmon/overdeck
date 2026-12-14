@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T16:24:52Z · model: claude-opus-5-5 · open: 827_
+_Last sequenced: 2026-12-14T16:48:47Z · model: claude-opus-5-5 · open: 825_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,7 +9,6 @@ _Last sequenced: 2026-12-14T16:24:52Z · model: claude-opus-5-5 · open: 827_
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6564 | M | medium | ok |  |  | In pipeline. Conversation rows always show model and harness, fixed-slot meta and status; clickable mockup first, then build. |
 | 1 | PAN-6566 | S | low | ok |  |  | In pipeline. OKF viewer deep links to concept#section with copy action; needs eltmon/okf#14 heading-ID syntax. |
-| 1 | PAN-6567 | S | high | ok |  |  | Fix merged in #6575 (one-per-line spec list); issue awaits close-out. Left at its pinned rank until it closes. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -399,9 +398,8 @@ _Last sequenced: 2026-12-14T16:24:52Z · model: claude-opus-5-5 · open: 827_
 | 300 | PAN-6553 | M | medium | ok |  |  | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
 | 300 | PAN-6573 | S | medium | ok |  |  | Running dashboard ignores a CLI pan account login until restart, so the machine stays out of the overdeck.ai directory. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
-| 301 | PAN-6519 | M | medium | ok |  |  | Delivery time, effort, cost and regression report. PAN-6518 merged (#6548); waits on PAN-6517 in pipeline. |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
-| 302 | PAN-6576 | M | medium | ok |  | PAN-6519 | Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs. |
+| 302 | PAN-6576 | M | medium | ok |  |  | Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs. Unblocked. |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 310 | PAN-6138 | L | low | ok |  |  | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
 | 311 | PAN-1311 | M | high | needs-refinement |  |  | Swarm: fast-track tier |
@@ -438,7 +436,7 @@ _Last sequenced: 2026-12-14T16:24:52Z · model: claude-opus-5-5 · open: 827_
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
 | 350 | PAN-6521 | L | medium | ok |  |  | Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint. |
-| 352 | PAN-6523 | L | medium | ok |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6519, PAN-6521 | Cross-provider pilot scorecard; final campaign check after 7 prereqs. PRD committed; held while order book drains for npm checkpoint. |
+| 352 | PAN-6523 | L | medium | ok |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6521 | Cross-provider pilot scorecard; final campaign check after 7 prereqs. PRD committed; held while order book drains for npm checkpoint. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
 | 362 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
 | 363 | PAN-3701 | L | high | ok |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
@@ -851,10 +849,6 @@ New in-pipeline issue (planning), so it is pinned at rank 1 like other new in-pi
 
 New in-pipeline issue, so it is pinned at rank 1. It is a small viewer feature in packages/okf whose only dependency, eltmon/okf#14, lives in another repo, so no in-repo edge is recorded.
 
-### PAN-6567 (rank 1)
-
-No longer in the pipeline: its PR #6575 merged to main, so nothing is left to pick up and the node stays at its pinned rank until close-out removes it.
-
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1155,6 +1149,10 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
 
 New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
 
+### PAN-4544 (rank 19)
+
+Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1162,10 +1160,10 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T16:24:52Z",
+  "generatedAt": "2026-12-14T16:48:47Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 827,
+  "openCount": 825,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1217,19 +1215,6 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "dependsOn": [],
       "why": "In pipeline. OKF viewer deep links to concept#section with copy action; needs eltmon/okf#14 heading-ID syntax.",
       "rationale": "New in-pipeline issue, so it is pinned at rank 1. It is a small viewer feature in packages/okf whose only dependency, eltmon/okf#14, lives in another repo, so no in-repo edge is recorded.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6567",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fix merged in #6575 (one-per-line spec list); issue awaits close-out. Left at its pinned rank until it closes.",
-      "rationale": "No longer in the pipeline: its PR #6575 merged to main, so nothing is left to pick up and the node stays at its pinned rank until close-out removes it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6251,19 +6236,6 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "planning": "auto"
     },
     {
-      "issue": "PAN-6519",
-      "rank": 301,
-      "size": "M",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Delivery time, effort, cost and regression report. PAN-6518 merged (#6548); waits on PAN-6517 in pipeline.",
-      "rationale": "PAN-6518 merged in #6548, so that dependency is removed; rank unchanged because PAN-6517 is still in the pipeline.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-1578",
       "rank": 302,
       "size": "M",
@@ -6282,11 +6254,9 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "importance": "medium",
       "score": 40,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6519"
-      ],
-      "why": "Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs.",
-      "rationale": "New follow-up of eight accepted CodeRabbit findings held out of #6560; ranked directly after PAN-6519, which it builds on.",
+      "dependsOn": [],
+      "why": "Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs. Unblocked.",
+      "rationale": "Its only dependency PAN-6519 is now closed, so dependsOn is cleared; rank kept beside the slot PAN-6519 vacated since the follow-ups are medium-impact P3 work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6757,11 +6727,10 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
         "PAN-6509",
         "PAN-6150",
         "PAN-6141",
-        "PAN-6519",
         "PAN-6521"
       ],
       "why": "Cross-provider pilot scorecard; final campaign check after 7 prereqs. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Dependency PAN-6522 closed (merged in #6554), so it is removed from dependsOn; rank unchanged because seven campaign prereqs still gate this final check.",
+      "rationale": "Dependency PAN-6519 is now closed, so it is removed from dependsOn; rank unchanged because six campaign prereqs still gate this final check.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12941,13 +12910,6 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6519",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6521",
       "type": "contains",
       "source": "github-ref",
@@ -12980,20 +12942,6 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-6519",
-      "to": "PAN-6523",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6519",
-      "to": "PAN-6576",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6521",
