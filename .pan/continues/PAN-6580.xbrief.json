@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6580",
   "created": "2026-12-14T17:19:59.522Z",
-  "updated": "2026-12-14T17:36:05.115Z",
+  "updated": "2026-12-14T17:36:11.336Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "oauth-seed.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T17:36:05.115Z"
+    },
+    "eventually-helper": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6580",
+      "claimedAt": "2026-12-14T17:36:11.335Z"
     }
   }
 }
