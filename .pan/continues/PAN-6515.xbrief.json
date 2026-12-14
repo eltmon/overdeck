@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6515",
   "created": "2026-12-14T06:59:46.859Z",
-  "updated": "2026-12-14T07:45:40.189Z",
+  "updated": "2026-12-14T07:45:46.254Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -202,6 +202,11 @@
     "entry-links.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T07:45:40.189Z"
+    },
+    "browser-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6515",
+      "claimedAt": "2026-12-14T07:45:46.254Z"
     }
   }
 }
