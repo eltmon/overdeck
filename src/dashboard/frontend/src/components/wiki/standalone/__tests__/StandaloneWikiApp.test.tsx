@@ -56,7 +56,7 @@ const PAGES: Record<string, string> = {
     '![Remote badge](https://example.com/x.png)',
     '',
   ].join('\n'),
-  'wiki/b.md': '# Beta\n\nThe second page.\n',
+  'wiki/b.md': '# Beta\n\nThe second page.\n\n## Usage\n\nHow to use it.\n',
 }
 
 const fetchedUrls: string[] = []
@@ -165,5 +165,20 @@ describe('StandaloneWikiApp', () => {
     infoFails = true
     renderApp()
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't reach the viewer server: connection refused")
+  })
+
+  it('a ?c= concept address opens the page and scrolls to its heading', async () => {
+    const hadScrollIntoView = typeof Element.prototype.scrollIntoView === 'function'
+    if (!hadScrollIntoView) Element.prototype.scrollIntoView = function () {}
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView')
+    history.replaceState(null, '', '/?c=wiki/b#usage')
+    renderApp()
+    expect(await screen.findByText('How to use it.')).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/p/wiki/b.md')
+    const heading = screen.getByRole('heading', { name: 'Usage' })
+    expect(heading).toHaveAttribute('data-heading-slug', 'usage')
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ block: 'start' }))
+    spy.mockRestore()
+    if (!hadScrollIntoView) delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
   })
 })
