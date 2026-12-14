@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright';
 
-import { createViteCacheDir, pdfjsAssetsAlias, removeViteCacheDir } from './fixtures/vite-harness.js';
+import { createViteCacheDir, harnessTailwindConfig, pdfjsAssetsAlias, removeViteCacheDir } from './fixtures/vite-harness.js';
 
 // Kept in sync with fixtures/participant-roster.ts's LONG_LOGIN: never import that fixture module
 // here, since the browser loads it through Vite and it is not meant to run under plain Node.
@@ -131,7 +131,7 @@ beforeAll(async () => {
   viteCacheDir = await createViteCacheDir(projectRoot, 'participant-roster');
   const { createServer } = await import(require.resolve('vite', { paths })) as { createServer: (options: Record<string, unknown>) => Promise<ViteDevServer> };
   const { default: react } = await import(require.resolve('@vitejs/plugin-react', { paths })) as { default: () => unknown };
-  // Tailwind resolves its config from the process cwd; point it at the frontend's.
+  // The harness config's content globs are absolute: the frontend's are cwd-relative (PAN-6532).
   const { default: tailwindcss } = await import(require.resolve('tailwindcss', { paths })) as { default: (options: { config: string }) => unknown };
   const { default: autoprefixer } = await import(require.resolve('autoprefixer', { paths })) as { default: () => unknown };
   vite = await createServer({
@@ -151,7 +151,7 @@ beforeAll(async () => {
         });
       },
     }],
-    css: { postcss: { plugins: [tailwindcss({ config: join(frontendRoot, 'tailwind.config.js') }), autoprefixer()] } },
+    css: { postcss: { plugins: [tailwindcss({ config: harnessTailwindConfig }), autoprefixer()] } },
     cacheDir: viteCacheDir,
     // The fixture lives outside the frontend; keep one copy of each shared package.
     resolve: {

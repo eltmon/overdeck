@@ -4,17 +4,17 @@
     "created": "2026-12-14T05:08:45Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6532: participant-roster e2e spec cold-compiles a Vite harness for ~215 s and timed out on main",
-    "updated": "2026-12-14T05:27:40.107Z"
+    "updated": "2026-12-14T05:28:05.684Z"
   },
   "plan": {
     "id": "pan-6532",
     "title": "participant-roster e2e spec cold-compiles a Vite harness for ~215 s and timed out on main",
-    "status": "proposed",
+    "status": "running",
     "uid": "705a3a26-52b5-4cb7-8cf4-9246ab9365f1",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T05:08:45Z",
-    "updated": "2026-12-14T05:27:40.107Z",
+    "updated": "2026-12-14T05:28:05.684Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6532",
@@ -326,5 +326,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
