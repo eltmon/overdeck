@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-4918",
+  "created": "2026-12-14T15:24:42.664Z",
+  "updated": "2026-12-14T15:24:42.665Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "design-shape": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:24:42.664Z"
+    }
+  }
+}
