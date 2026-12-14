@@ -4,17 +4,17 @@
     "created": "2026-12-14T16:51:05Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6580: CI unit tests keep timing out at the 5 s default (three different tests on 2026-12-14): fix shard load and real-time waits",
-    "updated": "2026-12-14T17:19:25.739Z"
+    "updated": "2026-12-14T17:19:45.839Z"
   },
   "plan": {
     "id": "pan-6580",
     "title": "CI unit tests keep timing out at the 5 s default (three different tests on 2026-12-14): fix shard load and real-time waits",
-    "status": "proposed",
+    "status": "running",
     "uid": "9a3c6f5d-7213-43a3-b9a4-a3ad5f6896c1",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T16:51:05Z",
-    "updated": "2026-12-14T17:19:25.739Z",
+    "updated": "2026-12-14T17:19:45.839Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6580",
@@ -699,5 +699,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
