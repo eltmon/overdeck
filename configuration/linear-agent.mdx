@@ -162,11 +162,12 @@ A second example, a mention: `ENG-50` is not delegated and no agent runs for it.
 - When another session joins a run, Overdeck writes to the newest session only.
 - Linear's plan view is a preview feature. If Linear refuses a plan, Overdeck stops sending the plan for that session until the dashboard restarts.
 - If an agent dies without a stop, Linear shows nothing about it, and the session goes stale after 30 minutes. Check the dashboard.
-- Your machine starts the issue with `pan start`, which reads the issue through this machine's Linear tracker setup. A delegated issue starts only if `pan start ENG-42` would work in a terminal on this machine.
+- Your machine reads Linear issues with one Linear key: **Settings → Issue trackers** (`tracker_keys.linear`), else `LINEAR_API_KEY`. `pan start` uses that key, not the app's access, so a delegated issue starts only if it is in the Linear workspace that key belongs to; from another workspace the start fails with "Entity not found: Issue" ([#6569](https://github.com/eltmon/overdeck/issues/6569)). Install the app from a machine whose key belongs to the workspace you install in.
 - A run you started or stopped from the dashboard stays part of the Linear run. A later delegation joins it, and a stop from Linear stops it.
 - Your machine remembers a start it is still running only until the dashboard restarts. A stop sent right after a restart, while that start is still setting up, can find nothing to stop and confirm too early. Stop the agent from the dashboard if it still comes up.
 - A delegation that arrives while the issue is being planned joins the planner instead of starting planning over.
-- The member list with an app token is checked against Linear only with fixtures so far; the live check is [PAN-6150](https://github.com/eltmon/overdeck/issues/6150).
+- The member list also shows Linear's app users, such as Linear's own bot ([#6574](https://github.com/eltmon/overdeck/issues/6574)). Do not add them; they never delegate.
+- After a start fails, delegating the issue again does nothing: Linear keeps one session per issue. Mention `@Overdeck` in a comment on the still-delegated issue to try again ([#6570](https://github.com/eltmon/overdeck/issues/6570)).
 
 ## Recovery
 
