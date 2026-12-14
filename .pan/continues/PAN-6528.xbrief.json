@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6528",
   "created": "2026-12-14T13:40:51.000Z",
-  "updated": "2026-12-14T13:52:59.777Z",
+  "updated": "2026-12-14T13:53:04.759Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "linear-members-client.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T13:52:59.776Z"
+    },
+    "route-members": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T13:53:04.758Z"
     }
   }
 }
