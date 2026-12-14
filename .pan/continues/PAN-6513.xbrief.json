@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6513",
   "created": "2026-12-14T03:42:45.235Z",
-  "updated": "2026-12-14T04:14:03.147Z",
+  "updated": "2026-12-14T04:14:08.144Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "replay.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T04:14:03.147Z"
+    },
+    "verification-hook": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6513",
+      "claimedAt": "2026-12-14T04:14:08.144Z"
     }
   }
 }
