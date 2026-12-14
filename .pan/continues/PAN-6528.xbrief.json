@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6528",
   "created": "2026-12-14T13:40:51.000Z",
-  "updated": "2026-12-14T13:58:02.009Z",
+  "updated": "2026-12-14T13:59:33.675Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -124,9 +124,22 @@
       "doneAt": "2026-12-14T13:57:46.019Z"
     },
     "route-uninstall": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6528",
-      "claimedAt": "2026-12-14T13:58:02.009Z"
+      "claimedAt": "2026-12-14T13:58:02.009Z",
+      "doneAt": "2026-12-14T13:59:33.675Z"
+    },
+    "route-uninstall.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:59:33.675Z"
+    },
+    "route-uninstall.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:59:33.675Z"
+    },
+    "route-uninstall.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:59:33.675Z"
     }
   }
 }
