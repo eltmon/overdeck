@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -543,6 +543,125 @@ describe('npm-publish-retry-safe.sh', () => {
       const calls = readCallsLog(root);
       expect(calls[0]).toBe('view @overdeck/core name');
       expect(calls.filter((line) => line.startsWith('publish'))).toHaveLength(1);
+    });
+  });
+
+  describe('--mode publish (PAN-6593)', () => {
+    it('publishes without polling and records published', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildPkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(root, ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', dir], {
+        ...baseEnv(root),
+        FAKE_NPM_PUBLISH: 'ok',
+      });
+
+      expect(result.status).toBe(0);
+      const calls = readCallsLog(root);
+      expect(calls.filter((line) => line.startsWith('view @overdeck/core@0.90.0'))).toHaveLength(1);
+      expect(calls.filter((line) => line.startsWith('publish'))).toHaveLength(1);
+      expect(calls.filter((line) => line.startsWith('curl'))).toHaveLength(0);
+      expect(readFileSync(join(stateDir, '@overdeck+core@0.90.0'), 'utf-8')).toBe('published\n');
+      expect(result.output).toContain(
+        'Published @overdeck/core@0.90.0. The wait step (--mode wait) checks that npm makes it installable.',
+      );
+    });
+
+    it('records staged on an E409 publish', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildPkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(root, ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', dir], {
+        ...baseEnv(root),
+        FAKE_NPM_PUBLISH: 'staged',
+      });
+
+      expect(result.status).toBe(0);
+      expect(result.output).toContain('already staged');
+      expect(readFileSync(join(stateDir, '@overdeck+core@0.90.0'), 'utf-8')).toBe('staged\n');
+    });
+
+    it('records listed without publishing when the version is already visible', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildPkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(root, ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', dir], {
+        ...baseEnv(root),
+        FAKE_NPM_VISIBLE_FROM_VIEW: '1',
+      });
+
+      expect(result.status).toBe(0);
+      const calls = readCallsLog(root);
+      expect(calls.some((line) => line.startsWith('publish'))).toBe(false);
+      expect(readFileSync(join(stateDir, '@overdeck+core@0.90.0'), 'utf-8')).toBe(
+        'listed https://registry.npmjs.org/@overdeck/core/-/core-0.90.0.tgz\n',
+      );
+    });
+
+    it('records unpublished with --skip-unpublished when the package does not exist yet', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildPkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(
+        root,
+        ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', '--skip-unpublished', dir],
+        { ...baseEnv(root), FAKE_NPM_PACKAGE: 'missing' },
+      );
+
+      expect(result.status).toBe(0);
+      expect(result.output).toContain('::warning::@overdeck/core is not on npm yet');
+      expect(readFileSync(join(stateDir, '@overdeck+core@0.90.0'), 'utf-8')).toBe('unpublished\n');
+    });
+
+    it('exits 1 and writes no record on a real publish failure', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildPkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(root, ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', dir], {
+        ...baseEnv(root),
+        FAKE_NPM_PUBLISH: 'fail',
+      });
+
+      expect(result.status).toBe(1);
+      expect(existsSync(join(stateDir, '@overdeck+core@0.90.0'))).toBe(false);
+    });
+
+    it('rejects bad --mode/--state-dir argument combinations with usage and exit 2', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildPkgDir(root);
+      const stateDir = join(root, 'state');
+      const env = baseEnv(root);
+
+      const noStateDir = runScript(root, ['--mode', 'publish', '--tag', 'latest', dir], env);
+      expect(noStateDir.status).toBe(2);
+      expect(noStateDir.output).toContain('usage:');
+
+      const stateDirNoMode = runScript(root, ['--state-dir', stateDir, '--tag', 'latest', dir], env);
+      expect(stateDirNoMode.status).toBe(2);
+      expect(stateDirNoMode.output).toContain('usage:');
+
+      const bogusMode = runScript(root, ['--mode', 'bogus', '--state-dir', stateDir, '--tag', 'latest', dir], env);
+      expect(bogusMode.status).toBe(2);
+      expect(bogusMode.output).toContain('usage:');
+
+      const twoPackages = runScript(
+        root,
+        ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', dir, dir],
+        env,
+      );
+      expect(twoPackages.status).toBe(2);
+      expect(twoPackages.output).toContain('usage:');
     });
   });
 });

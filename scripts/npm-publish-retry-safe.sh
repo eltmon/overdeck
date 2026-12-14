@@ -13,17 +13,31 @@
 # npm view answers E404 for the package name the script prints a ::warning::
 # and exits 0 instead of publishing; any other npm view error fails the step.
 #
+# --mode publish|wait (PAN-6593): the release job publishes every package
+# with --mode publish (no polling; it records what it did in --state-dir),
+# then one --mode wait call polls all packages in shared rounds, so npm's
+# reviews overlap. Without --mode the script publishes one package and
+# waits for it.
+#
 # Usage:
 #   scripts/npm-publish-retry-safe.sh --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>
+#   scripts/npm-publish-retry-safe.sh --mode publish --state-dir <dir> --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>
+#   scripts/npm-publish-retry-safe.sh --mode wait --state-dir <dir> <package.tgz|package-dir>...
 set -euo pipefail
 
 usage() {
-  echo "usage: scripts/npm-publish-retry-safe.sh --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>" >&2
+  cat <<'USAGE' >&2
+usage: scripts/npm-publish-retry-safe.sh --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>
+       scripts/npm-publish-retry-safe.sh --mode publish --state-dir <dir> --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>
+       scripts/npm-publish-retry-safe.sh --mode wait --state-dir <dir> <package.tgz|package-dir>...
+USAGE
 }
 
 tag=""
-pkg=""
 skip_unpublished=0
+run_mode=""
+state_dir=""
+pkgs=()
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -39,51 +53,101 @@ while [ $# -gt 0 ]; do
       skip_unpublished=1
       shift
       ;;
+    --mode)
+      if [ $# -lt 2 ]; then
+        usage
+        exit 2
+      fi
+      run_mode="$2"
+      shift 2
+      ;;
+    --state-dir)
+      if [ $# -lt 2 ]; then
+        usage
+        exit 2
+      fi
+      state_dir="$2"
+      shift 2
+      ;;
     -*)
       usage
       exit 2
       ;;
     *)
-      if [ -n "$pkg" ]; then
-        usage
-        exit 2
-      fi
-      pkg="$1"
+      pkgs+=("$1")
       shift
       ;;
   esac
 done
 
-if [ -z "$tag" ] || [ -z "$pkg" ]; then
+case "$run_mode" in
+  ""|publish|wait) ;;
+  *)
+    usage
+    exit 2
+    ;;
+esac
+
+if [ "$run_mode" = publish ] || [ "$run_mode" = wait ]; then
+  if [ -z "$state_dir" ]; then
+    usage
+    exit 2
+  fi
+elif [ -n "$state_dir" ]; then
   usage
   exit 2
 fi
 
-if [ -f "$pkg" ] && [[ "$pkg" == *.tgz ]]; then
-  mode=tarball
-elif [ -d "$pkg" ] && [ -f "$pkg/package.json" ]; then
-  mode=dir
+if [ "$run_mode" = wait ]; then
+  if [ -n "$tag" ] || [ "$skip_unpublished" -eq 1 ] || [ "${#pkgs[@]}" -lt 1 ]; then
+    usage
+    exit 2
+  fi
 else
+  if [ -z "$tag" ] || [ "${#pkgs[@]}" -ne 1 ]; then
+    usage
+    exit 2
+  fi
+fi
+
+# --mode wait is parsed and validated above; WI-4 (PAN-6593) implements it.
+if [ "$run_mode" = wait ]; then
   usage
   exit 2
 fi
 
-if [ "$mode" = tarball ]; then
-  if ! identity=$(tar -xOzf "$pkg" package/package.json | node -e 'const p=JSON.parse(require("fs").readFileSync(0));console.log(p.name+" "+p.version)'); then
-    echo "could not read a package name and version from $pkg" >&2
-    exit 1
+pkg="${pkgs[0]}"
+
+read_identity() {
+  local p="$1"
+  if [ -f "$p" ] && [[ "$p" == *.tgz ]]; then
+    mode=tarball
+  elif [ -d "$p" ] && [ -f "$p/package.json" ]; then
+    mode=dir
+  else
+    usage
+    exit 2
   fi
-else
-  if ! identity=$(node -e 'const p=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(p.name+" "+p.version)' "$pkg/package.json"); then
-    echo "could not read a package name and version from $pkg/package.json" >&2
-    exit 1
+
+  if [ "$mode" = tarball ]; then
+    if ! identity=$(tar -xOzf "$p" package/package.json | node -e 'const p=JSON.parse(require("fs").readFileSync(0));console.log(p.name+" "+p.version)'); then
+      echo "could not read a package name and version from $p" >&2
+      return 1
+    fi
+  else
+    if ! identity=$(node -e 'const p=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(p.name+" "+p.version)' "$p/package.json"); then
+      echo "could not read a package name and version from $p/package.json" >&2
+      return 1
+    fi
   fi
-fi
-read -r name version <<< "$identity"
-if [ -z "$name" ] || [ -z "$version" ]; then
-  echo "could not read a package name and version from $pkg" >&2
-  exit 1
-fi
+  read -r name version <<< "$identity"
+  if [ -z "$name" ] || [ -z "$version" ]; then
+    echo "could not read a package name and version from $p" >&2
+    return 1
+  fi
+}
+
+read_identity "$pkg"
 
 attempts="${NPM_VISIBILITY_POLL_ATTEMPTS:-150}"
 interval="${NPM_VISIBILITY_POLL_INTERVAL_SECONDS:-30}"
@@ -147,10 +211,24 @@ Do not publish ${name}@${version} again: npm already has it.
 EOF
 }
 
+write_record() {
+  local word="$1"
+  local url="${2:-}"
+  if [ "$run_mode" = publish ]; then
+    mkdir -p "$state_dir"
+    if [ -n "$url" ]; then
+      printf '%s %s\n' "$word" "$url" > "$state_dir/${name//\//+}@${version}"
+    else
+      printf '%s\n' "$word" > "$state_dir/${name//\//+}@${version}"
+    fi
+  fi
+}
+
 if [ "$skip_unpublished" -eq 1 ]; then
   if ! exists_out=$(npm view "$name" name 2>&1); then
     if printf '%s' "$exists_out" | grep -q 'E404'; then
       echo "::warning::${name} is not on npm yet. Do the one-time bootstrap in docs/RELEASING.md, then publish ${version} by hand."
+      write_record unpublished
       exit 0
     fi
     printf '%s\n' "$exists_out" >&2
@@ -188,6 +266,18 @@ if [ "$listed" -eq 0 ]; then
       exit "$status"
     fi
   fi
+fi
+
+if [ "$run_mode" = publish ]; then
+  if [ "$listed" -eq 1 ]; then
+    write_record listed "$tarball_url"
+  elif [ "$staged" -eq 1 ]; then
+    write_record staged
+  else
+    write_record published
+    echo "Published ${name}@${version}. The wait step (--mode wait) checks that npm makes it installable."
+  fi
+  exit 0
 fi
 
 # Carry over the pre-publish check_registry result (PAN-6425 review): a version
