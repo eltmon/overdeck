@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6146",
   "created": "2026-12-14T02:26:38.040Z",
-  "updated": "2026-12-14T02:33:07.162Z",
+  "updated": "2026-12-14T02:33:17.702Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "installs-cache.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T02:33:07.161Z"
+    },
+    "token-client": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6146",
+      "claimedAt": "2026-12-14T02:33:17.702Z"
     }
   }
 }
