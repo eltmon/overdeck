@@ -23,7 +23,8 @@ import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAcc
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
 import { invalidateRemoteAccessConfig } from '../../../lib/remote-access/config.js';
 import type { ChannelMarker } from '../channel-peer.js';
-import { _resetDashboardSessionTokenForTests, rejectUnauthorizedDashboardSessionMintRequest } from '../routes/dashboard-auth.js';
+import { _resetTeamAuditForTests, readTeamAudit } from '../../../lib/teams/team-audit.js';
+import { _resetDashboardSessionTokenForTests, dashboardSessionCookieHeader, rejectUnauthorizedDashboardSessionMintRequest } from '../routes/dashboard-auth.js';
 import { publicLinkOnly, REMOTE_GATE_ALLOWLIST, remoteGateRejection, remoteRequestGateLayer } from '../remote-request-gate.js';
 
 const LAN_PEER = '192.0.2.44';
@@ -396,5 +397,73 @@ describe('remote request gate: public-link-only mode (PAN-4652)', () => {
     delete process.env.OVERDECK_PUBLIC_LINK_ONLY;
     expect(remoteGateRejection(withToken, link)).toBeNull();
     expect(remoteGateRejection(without, link)).toEqual({ status: 401 });
+  });
+});
+
+describe('remote request gate: team member fence (PAN-630)', () => {
+  const MEMBER_ROUTE_PATHS: Array<[string, string]> = [
+    ['GET', '/api/team/me'],
+    ['GET', '/api/team/projects/alpha/work'],
+    ['GET', '/api/team/projects/alpha/events'],
+    ['POST', '/api/team/projects/alpha/issues/ALP-1/start'],
+    ['POST', '/api/team/projects/alpha/agents/agent-alp-1/message'],
+    ['POST', '/api/team/projects/alpha/agents/agent-alp-1/stop'],
+  ];
+  const FENCED_PATHS: Array<[string, string]> = [
+    ['GET', '/api/issues'],
+    ['POST', '/api/issues/PAN-1/deep-wipe'],
+    ['GET', '/api/projects/x/team'],
+    ['GET', '/events/stream'],
+    ['POST', '/api/pairing/credentials'],
+  ];
+  let memberBearer: Record<string, string>;
+
+  beforeEach(async () => {
+    _resetTeamAuditForTests();
+    const { token } = await createAccessToken({
+      name: 'Teammate octo', kind: 'member', scopes: [],
+      memberUserId: '0f8fad5b-d9cb-469f-a165-70867728950e', memberLogin: 'octo', orgId: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+    });
+    memberBearer = { authorization: `Bearer ${token}` };
+  });
+
+  // AC member-fence.ac1, member-fence.ac4
+  it('answers 403 team-route-not-shared on every non-member route, with one denied audit line each', async () => {
+    for (const [method, path] of FENCED_PATHS) {
+      const res = await sendFull(method, path, { peer: LAN_PEER, headers: memberBearer });
+      expect(res.status, `${method} ${path}`).toBe(403);
+      expect(JSON.parse(res.text), `${method} ${path}`).toEqual({ error: "A teammate's access reaches only the shared-project routes", code: 'team-route-not-shared' });
+    }
+    const lines = (await readTeamAudit({ limit: 100 })).reverse();
+    expect(lines.map((line) => [line.method, line.path, line.outcome, line.reason])).toEqual(
+      FENCED_PATHS.map(([method, path]) => [method, path, 'denied', 'team-route-not-shared']),
+    );
+    expect(lines.every((line) => line.actor.kind === 'member' && line.status === 403)).toBe(true);
+  });
+
+  // AC member-fence.ac2
+  it('passes a member credential on each of the six member routes, from a LAN peer', async () => {
+    for (const [method, path] of MEMBER_ROUTE_PATHS) {
+      expect(remoteGateRejection(makeRequest(method, path, { peer: LAN_PEER, headers: memberBearer })), `${method} ${path}`).toBeNull();
+      expect(await send(method, path, { peer: LAN_PEER, headers: memberBearer }), `${method} ${path}`).toBe(200);
+    }
+    expect(await readTeamAudit({ limit: 10 })).toEqual([]);
+  });
+
+  // AC member-fence.ac3
+  it('leaves the internal token, a root session and an admin token exactly as before on the same paths', async () => {
+    const admin = await createAccessToken({ name: 'ci', scopes: ['admin'], kind: 'token' });
+    const rootCookie = dashboardSessionCookieHeader({ secure: false }).split(';')[0]!;
+    const credentials: Array<[string, Record<string, string>]> = [
+      ['internal-token', { 'x-overdeck-internal-token': 'gate-internal-token' }],
+      ['root-session', { cookie: rootCookie }],
+      ['admin token', { authorization: `Bearer ${admin.token}` }],
+    ];
+    for (const [label, headers] of credentials) {
+      for (const [method, path] of [...FENCED_PATHS, ...MEMBER_ROUTE_PATHS]) {
+        expect(remoteGateRejection(makeRequest(method, path, { peer: LAN_PEER, headers })), `${label} ${method} ${path}`).toBeNull();
+      }
+    }
+    expect(await readTeamAudit({ limit: 10 })).toEqual([]);
   });
 });

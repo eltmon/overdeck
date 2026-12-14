@@ -17,7 +17,8 @@ import { publicIngressOf, publicIngressOfIncoming, socketOfRequest } from '../pu
 import { isIsolatedPeerSelfAuthRoute, isPeerRuleFreeSurface, isSocketMarkedIsolated, markIsolatedPeer, type PeerSocket } from '../isolated-peer.js';
 import { agentIsolationEnabled } from '../../../lib/agent-isolation/config.js';
 import { phoneMayUseBrowserRoute } from '../phone-browser-access.js';
-import { gatePathname, requiredScopeFor } from '../route-scopes.js';
+import { gatePathname, gatePathnameCased, requiredScopeFor } from '../route-scopes.js';
+import { auditMemberRouteRefusal, TEAM_ROUTE_NOT_SHARED_BODY, teamMemberFence } from '../team-member-fence.js';
 import { getHeaderFromMap, getTrustedOrigins, normalizeOrigin, type HeaderMap } from './origin-validation.js';
 
 export const DASHBOARD_SESSION_COOKIE = 'overdeck_session';
@@ -314,6 +315,8 @@ export function rejectUnsafeDashboardMutationRequest(
   // A connector's bearer rides a Noise-authenticated channel too (PAN-4927 D-17).
   const credentialKind = resolveRequestCredential(request)?.kind;
   if (credentialKind === 'internal-token' || credentialKind === 'token' || credentialKind === 'phone' || credentialKind === 'connector') return null;
+  // PAN-630 D-22: a member's Bearer header is header-borne like a token; a member's device cookie is not.
+  if (credentialKind === 'member' && cookieValue(getHeaderFromMap(headers, 'cookie'), DASHBOARD_DEVICE_COOKIE) === undefined) return null;
 
   const origin = getHeaderFromMap(headers, 'origin');
   if (origin && !hasTrustedExactOrigin(headers)) {
@@ -637,6 +640,14 @@ export function rejectUnauthorizedDashboardRequest(
   const credential = resolveDashboardCredential(request.headers as HeaderMap, channel);
   if (!credential) {
     return jsonResponse({ error: 'unauthorized' }, { status: 401 });
+  }
+  // PAN-630 D-5, D-22: a member carries no scopes. It passes on a member route (the handler judges its team
+  // role) and is refused everywhere else, with the one denied audit line (the gate never judged this path).
+  if (credential.kind === 'member') {
+    const casedPath = gatePathnameCased(request.url);
+    if (casedPath !== null && !teamMemberFence(credential, request.method, casedPath)) return null;
+    auditMemberRouteRefusal(credential, request.method, casedPath ?? '');
+    return jsonResponse(TEAM_ROUTE_NOT_SHARED_BODY, { status: 403 });
   }
   // Defense in depth behind the remote request gate (PAN-2351 D-6): the same
   // route-scope table, derived from the request's own method and path.
