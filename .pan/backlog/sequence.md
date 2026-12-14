@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T02:23:14Z · model: claude-opus-5-5 · open: 824_
+_Last sequenced: 2026-12-14T02:53:18Z · model: claude-opus-5-5 · open: 822_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -368,8 +368,6 @@ _Last sequenced: 2026-12-14T02:23:14Z · model: claude-opus-5-5 · open: 824_
 | 284 | PAN-2608 | M | medium | ok |  |  | Durable owner/editor/viewer roles and orgs; campaign starts the shared-instance milestone. Lane A root, gates PAN-630. |
 | 284 | PAN-5446 | S | medium | ok |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
 | 284 | PAN-6139 | XL | medium | ok | ✓ |  | Integration umbrella under PAN-6505; Linear/Slack children now in the campaign order book. Intake PAN-6140 merged; PAN-6146 next. |
-| 284 | PAN-6510 | L | medium | ok |  |  | Campaign root: one Work page for Board/Pipeline/Loop. PRD committed; held while order book drains for npm checkpoint. |
-| 284 | PAN-6512 | M | medium | ok |  |  | Campaign root: xBRIEF ACs link to versioned scenarios. PRD committed; held while order book drains for npm checkpoint. |
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
 | 285 | PAN-4971 | S | medium | ok |  |  | Viewer roster of all participants with host/controller marked. Frontend-only; campaign lane A root, prereq of PAN-6521. |
 | 285 | PAN-6146 | M | medium | ok |  |  | Linear/Slack machine-side intake, token client, install + allowlist. Lane B root; PAN-6506 prereq now merged. |
@@ -386,16 +384,16 @@ _Last sequenced: 2026-12-14T02:23:14Z · model: claude-opus-5-5 · open: 824_
 | 292 | PAN-6141 | L | medium | ok |  | PAN-6146 | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so). |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 293 | PAN-6508 | M | medium | ok |  | PAN-6146 | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
-| 296 | PAN-6511 | M | medium | ok |  | PAN-6510 | Loop decision controls reused on Board; after PAN-6510. PRD committed; held while order book drains for npm checkpoint. |
-| 296 | PAN-6513 | L | medium | ok |  | PAN-6512 | Independent acceptance checks with replay evidence; after PAN-6512. PRD committed; held while order book drains for npm checkpoint. |
-| 297 | PAN-6516 | L | medium | ok |  | PAN-6512 | Versioned project workflows per work type. PRD committed; held while order book drains for npm checkpoint. |
+| 296 | PAN-6511 | M | medium | ok |  |  | Loop decision controls reused on Board; PAN-6510 Work page merged (#6526), so it is unblocked. Order book sets its turn. |
+| 296 | PAN-6513 | L | medium | ok |  |  | Independent acceptance checks with replay evidence; PAN-6512 scenarios merged (#6524), now unblocked. |
+| 297 | PAN-6516 | L | medium | ok |  |  | Versioned project workflows per work type; PAN-6512 merged (#6524), now unblocked. Order book sets its turn. |
 | 298 | PAN-6514 | M | medium | ok |  | PAN-6513 | Opt-in merge gate on fresh acceptance evidence. PRD committed; held while order book drains for npm checkpoint. |
 | 298 | PAN-6518 | L | medium | ok |  | PAN-6513 | Post-deploy health checks feed regression cases. PRD committed; held while order book drains for npm checkpoint. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 299 | PAN-6517 | M | medium | ok |  | PAN-6516 | Opt-in run/project/order-book budgets; warn default. PRD committed; held while order book drains for npm checkpoint. |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6515 | M | medium | ok |  | PAN-6511, PAN-6513 | Acceptance results and replay actions in Work. PRD committed; held while order book drains for npm checkpoint. |
-| 300 | PAN-6522 | M | medium | ok |  | PAN-6510 | Customer feedback grouped into issue proposals. PRD committed; held while order book drains for npm checkpoint. |
+| 300 | PAN-6522 | M | medium | ok |  |  | Customer feedback grouped into issue proposals; PAN-6510 merged (#6526), now unblocked. Order book sets its turn. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 301 | PAN-6519 | M | medium | ok |  | PAN-6515, PAN-6517, PAN-6518 | Delivery time, effort, cost and regression report. PRD committed; held while order book drains for npm checkpoint. |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
@@ -1159,10 +1157,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T02:23:14Z",
+  "generatedAt": "2026-12-14T02:53:18Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 824,
+  "openCount": 822,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -5847,32 +5845,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "isEpic": true
     },
     {
-      "issue": "PAN-6510",
-      "rank": 284,
-      "size": "L",
-      "importance": "medium",
-      "score": 55,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Campaign root: one Work page for Board/Pipeline/Loop. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6512",
-      "rank": 284,
-      "size": "M",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Campaign root: xBRIEF ACs link to versioned scenarios. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4778",
       "rank": 285,
       "size": "S",
@@ -6108,11 +6080,9 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "importance": "medium",
       "score": 50,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6510"
-      ],
-      "why": "Loop decision controls reused on Board; after PAN-6510. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
+      "dependsOn": [],
+      "why": "Loop decision controls reused on Board; PAN-6510 Work page merged (#6526), so it is unblocked. Order book sets its turn.",
+      "rationale": "PAN-6510 merged in #6526, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6123,11 +6093,9 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "importance": "medium",
       "score": 52,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6512"
-      ],
-      "why": "Independent acceptance checks with replay evidence; after PAN-6512. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
+      "dependsOn": [],
+      "why": "Independent acceptance checks with replay evidence; PAN-6512 scenarios merged (#6524), now unblocked.",
+      "rationale": "PAN-6512 merged in #6524, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6138,11 +6106,9 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "importance": "medium",
       "score": 48,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6512"
-      ],
-      "why": "Versioned project workflows per work type. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
+      "dependsOn": [],
+      "why": "Versioned project workflows per work type; PAN-6512 merged (#6524), now unblocked. Order book sets its turn.",
+      "rationale": "PAN-6512 merged in #6524, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6239,11 +6205,9 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "importance": "medium",
       "score": 42,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6510"
-      ],
-      "why": "Customer feedback grouped into issue proposals. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "PAN-6506 merged in #6525, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
+      "dependsOn": [],
+      "why": "Customer feedback grouped into issue proposals; PAN-6510 merged (#6526), now unblocked. Order book sets its turn.",
+      "rationale": "PAN-6510 merged in #6526, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13132,21 +13096,7 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6510",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6511",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
-      "to": "PAN-6512",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
@@ -13257,20 +13207,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "confidence": 0.9
     },
     {
-      "from": "PAN-6510",
-      "to": "PAN-6511",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6510",
-      "to": "PAN-6522",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-6511",
       "to": "PAN-6515",
       "type": "unblocks",
@@ -13280,20 +13216,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
     {
       "from": "PAN-6511",
       "to": "PAN-6520",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6512",
-      "to": "PAN-6513",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6512",
-      "to": "PAN-6516",
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
