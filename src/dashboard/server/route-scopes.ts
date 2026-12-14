@@ -233,6 +233,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/bot-tasks/:id/claim', scope: 'tell' },
   { method: 'POST', path: '/api/bot-tasks/:id/report', scope: 'tell' },
   // POST /api/agent-requests/:id/secret, /decline and /linked have no row: root credentials only (D-4).
+  // PAN-2608 D-10: the eleven /api/projects/:projectKey/team* routes have no row (admin); their mutations also need a root session.
   // PAN-4960: GET /api/account has no row (admin); POST /api/account/sign-in has no row (root credentials from this machine only); GET /oauth/account/callback is outside /api/.
   // PAN-4943 W-PR1: PR-link routes (PAN-3822), for the MCP link/watch tools.
   { method: 'GET', path: '/api/conversations/:name/pull-requests', scope: 'read:conversations' },
