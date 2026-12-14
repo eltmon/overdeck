@@ -3,6 +3,8 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, renderHook } from '@testing-library/react';
+import { useShortcutList } from '../../../lib/shortcuts/registry';
+import { rememberWorkUrl } from '../../../lib/work/workRoute';
 import { useAppShortcuts, type AppShortcutActions } from '../useAppShortcuts';
 
 function actions(over: Partial<AppShortcutActions> = {}): AppShortcutActions {
@@ -65,5 +67,48 @@ describe('useAppShortcuts lenses', () => {
 
     expect(a.setActiveTab).not.toHaveBeenCalled();
     input.remove();
+  });
+});
+
+// PAN-6510 (D-9): G W opens Work at its last view; the G L/P/B lenses name their Work view.
+describe('useAppShortcuts Work lens', () => {
+  afterEach(() => {
+    sessionStorage.clear();
+  });
+
+  it('opens Board on G then W when no Work URL is remembered', () => {
+    const a = actions();
+    ({ unmount } = renderHook(() => useAppShortcuts(a)));
+
+    press('g');
+    press('w');
+
+    expect(a.setActiveTab).toHaveBeenCalledWith('kanban');
+  });
+
+  it('opens the last Work view on G then W', () => {
+    rememberWorkUrl('/work/loop');
+    const a = actions();
+    ({ unmount } = renderHook(() => useAppShortcuts(a)));
+
+    press('g');
+    press('w');
+
+    expect(a.setActiveTab).toHaveBeenCalledWith('loop');
+  });
+
+  it('labels the lenses with their Work view', () => {
+    const a = actions();
+    const { result, unmount: off } = renderHook(() => {
+      useAppShortcuts(a);
+      return useShortcutList();
+    });
+    unmount = off;
+    const labels = Object.fromEntries(result.current.map((def) => [def.id, def.label]));
+
+    expect(labels['app.lens-loop']).toBe('Go to Work: Loop');
+    expect(labels['app.lens-pipeline']).toBe('Go to Work: List');
+    expect(labels['app.lens-board']).toBe('Go to Work: Board');
+    expect(labels['app.lens-work']).toBe('Go to Work');
   });
 });
