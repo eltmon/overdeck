@@ -21,6 +21,12 @@
  * gate admission slot per evaluator process (`gateName: 'acceptance'`), a
  * per-evaluation timeout that kills the child's process group (NFR-3).
  * `evaluateScenario` never rejects.
+ *
+ * Replay (`replayEvaluation`, D-17) re-runs a stored evaluation from the
+ * receipt alone: its scenario snapshot, base commit, candidate commit and the
+ * stored fixture files (accepted only when their digest still matches). It
+ * uses the project's main checkout, never the workspace, so it works after the
+ * workspace is reaped, and it never builds fixtures or contacts a provider.
  */
 
 import { execFile } from 'node:child_process';
@@ -29,18 +35,22 @@ import { chmod, lstat, mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { extname, join, posix } from 'node:path';
 import { promisify } from 'node:util';
 import { getOverdeckHome } from '../paths.js';
+import { getProjectSync } from '../projects.js';
 import { redactSensitiveText } from '../secret-redaction.js';
 import type { ScenarioResolution, TrustedScenario } from '../xbrief/factory-cases.js';
 import {
   FIXTURE_KINDS,
   buildSyntheticFixtures,
   fixturesDigest,
+  readStoredFixtures,
   writeFixtures,
   type SyntheticFixture,
 } from './factory-fixtures.js';
 import {
   acquireEvaluationLock,
+  readReceipt,
   receiptKey,
+  resolveEvidenceUri,
   writeReceipt,
   type AcceptanceObservation,
   type AcceptanceOutcome,
@@ -668,3 +678,70 @@ export async function evaluateScenario(
   }
 }
 
+export type ReplayResult =
+  | EvaluateScenarioResult
+  | { status: 'refused'; reason: 'not-found' | 'not-replayable'; detail: string };
+
+/**
+ * Replay a stored evaluation with a fresh evaluation ID and `replayOf` set to
+ * the original. Refuses, writing nothing, when the receipt is missing
+ * (`not-found`) or when the evaluation cannot be repeated exactly
+ * (`not-replayable`): it never ran the evaluator, the project checkout or a
+ * commit is gone, or a stored fixture no longer matches its digest.
+ */
+export async function replayEvaluation(
+  args: { projectKey: string; issueId: string; evaluationId: string; timeoutMs: number; repoRoot?: string },
+  deps?: Partial<FactoryRunnerDeps>,
+): Promise<ReplayResult> {
+  const d = resolveDeps(deps);
+  const notReplayable = (detail: string): ReplayResult => ({ status: 'refused', reason: 'not-replayable', detail });
+  try {
+    await sweepStaleWorkDirs(d);
+    const original = await readReceipt(args.projectKey, args.issueId, args.evaluationId);
+    if (!original) {
+      return { status: 'refused', reason: 'not-found', detail: `no acceptance receipt ${args.evaluationId} for ${args.projectKey}/${args.issueId}` };
+    }
+    if (!original.scenario || !original.baseCommit || !original.fixtures) {
+      return notReplayable(`evaluation ${original.evaluationId} never ran the evaluator (${original.reason ?? original.outcome})`);
+    }
+    const repoRoot = args.repoRoot ?? getProjectSync(original.projectKey)?.path ?? null;
+    if (!repoRoot) return notReplayable(`project ${original.projectKey} is not registered`);
+    for (const [label, sha] of [
+      ['candidate', original.commit],
+      ['base', original.baseCommit],
+    ] as const) {
+      try {
+        await d.git(repoRoot, ['cat-file', '-e', `${sha}^{commit}`]);
+      } catch {
+        return notReplayable(`${label} commit ${sha} is not in ${repoRoot}`);
+      }
+    }
+    const evidenceDir = resolveEvidenceUri(original.evidence.uri);
+    const fixtures = evidenceDir ? await readStoredFixtures(join(evidenceDir, 'fixtures'), original.fixtures.digest) : null;
+    if (!fixtures) return notReplayable('the stored fixtures are missing or no longer match their digest');
+
+    return await evaluateScenario(
+      {
+        projectKey: original.projectKey,
+        issueId: original.issueId,
+        repoKey: original.repoKey,
+        repoRoot,
+        commit: original.commit,
+        criterion: original.criterion,
+        scenarioId: original.scenarioId,
+        scenarioDigest: original.scenarioDigest,
+        resolution: {
+          status: 'pinned',
+          scenario: original.scenario,
+          digest: original.scenarioDigest,
+          baseCommit: original.baseCommit,
+        },
+        timeoutMs: args.timeoutMs,
+        replay: { of: original.evaluationId, fixtures },
+      },
+      d,
+    );
+  } catch (error) {
+    return notReplayable(clip(redactSensitiveText(errorMessage(error)), DETAIL_MAX));
+  }
+}

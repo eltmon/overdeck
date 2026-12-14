@@ -7,17 +7,24 @@ import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ScenarioResolution, TrustedScenario } from '../../xbrief/factory-cases.js';
-import { resolveEvidenceUri, type AcceptanceReceipt } from '../factory-receipts.js';
+import { buildSyntheticFixtures } from '../factory-fixtures.js';
+import { listReceipts, resolveEvidenceUri, type AcceptanceReceipt } from '../factory-receipts.js';
 import {
   ACCEPTANCE_WORK_STALE_MS,
   classifyEvaluation,
   evaluateScenario,
+  replayEvaluation,
   sweepStaleWorkDirs,
   type EvaluateScenarioInput,
   type FactoryRunnerDeps,
   type GitRunner,
 } from '../factory-runner.js';
 import type { ScannerOutcome } from '../sast-run.js';
+
+vi.mock('../factory-fixtures.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../factory-fixtures.js')>();
+  return { ...actual, buildSyntheticFixtures: vi.fn(actual.buildSyntheticFixtures) };
+});
 
 const execFileAsync = promisify(execFile);
 
@@ -156,7 +163,7 @@ beforeEach(async () => {
 afterEach(async () => {
   if (savedHome === undefined) delete process.env.OVERDECK_HOME;
   else process.env.OVERDECK_HOME = savedHome;
-  vi.restoreAllMocks();
+  vi.mocked(buildSyntheticFixtures).mockClear();
   await rm(home, { recursive: true, force: true });
 });
 
@@ -438,5 +445,138 @@ describe('runner applies the configured behavior', () => {
     expect(await sweepStaleWorkDirs({ now: () => now })).toBe(1);
     expect(existsSync(old)).toBe(false);
     expect(existsSync(recent)).toBe(true);
+  });
+});
+
+function receiptPath(evaluationId: string): string {
+  return join(home, 'acceptance', 'receipts', 'proj', 'PAN-1', evaluationId, 'receipt.json');
+}
+
+async function receiptCount(): Promise<number> {
+  return (await listReceipts('proj', 'PAN-1')).length;
+}
+
+describe('runner preserves state on refusal or retry', () => {
+  it('replays a stored evaluation into one new receipt with the stored fixtures', async () => {
+    const original = await recorded(evaluateScenario(input(commitA), admissionStub().deps));
+    const originalBytes = await readFile(receiptPath(original.evaluationId));
+    expect(await receiptCount()).toBe(1);
+    vi.mocked(buildSyntheticFixtures).mockClear();
+
+    const result = await replayEvaluation(
+      { projectKey: 'proj', issueId: 'PAN-1', evaluationId: original.evaluationId, timeoutMs: 30_000, repoRoot: repo },
+      admissionStub().deps,
+    );
+    if (result.status !== 'recorded') throw new Error(`replay was not recorded: ${JSON.stringify(result)}`);
+
+    const replay = result.receipt;
+    expect(replay.evaluationId).not.toBe(original.evaluationId);
+    expect(replay.replayOf).toBe(original.evaluationId);
+    expect(replay.commit).toBe(original.commit);
+    expect(replay.scenarioDigest).toBe(original.scenarioDigest);
+    expect(replay.fixtures?.digest).toBe(original.fixtures?.digest);
+    expect(replay.outcome).toBe('pass');
+    expect(buildSyntheticFixtures).not.toHaveBeenCalled();
+    expect(await readFile(receiptPath(original.evaluationId))).toEqual(originalBytes);
+    expect(await receiptCount()).toBe(2);
+  });
+
+  it('refuses a replay whose stored fixture was edited, without running anything', async () => {
+    const original = await recorded(evaluateScenario(input(commitA), admissionStub().deps));
+    const evidenceDir = resolveEvidenceUri(original.evidence.uri)!;
+    const retryPath = join(evidenceDir, 'fixtures', 'retry.json');
+    await chmod(retryPath, 0o644);
+    const edited = JSON.parse(await readFile(retryPath, 'utf8'));
+    edited.expect.runs = 2;
+    await writeFile(retryPath, JSON.stringify(edited));
+    const runProcess = vi.fn(async () => processOutcome());
+    vi.mocked(buildSyntheticFixtures).mockClear();
+
+    const result = await replayEvaluation(
+      { projectKey: 'proj', issueId: 'PAN-1', evaluationId: original.evaluationId, timeoutMs: 30_000, repoRoot: repo },
+      { ...admissionStub().deps, runProcess },
+    );
+
+    expect(result).toMatchObject({ status: 'refused', reason: 'not-replayable' });
+    expect(runProcess).not.toHaveBeenCalled();
+    expect(buildSyntheticFixtures).not.toHaveBeenCalled();
+    expect(await receiptCount()).toBe(1);
+  });
+
+  it('refuses a replay when git cannot find the candidate commit', async () => {
+    const original = await recorded(evaluateScenario(input(commitA), admissionStub().deps));
+    const runProcess = vi.fn(async () => processOutcome());
+    const gitWithoutCommit: GitRunner = async (cwd, args) => {
+      if (args[0] === 'cat-file' && args[2].startsWith(commitA)) throw new Error('fatal: Not a valid object name');
+      return git(cwd, ...args);
+    };
+
+    const result = await replayEvaluation(
+      { projectKey: 'proj', issueId: 'PAN-1', evaluationId: original.evaluationId, timeoutMs: 30_000, repoRoot: repo },
+      { ...admissionStub().deps, git: gitWithoutCommit, runProcess },
+    );
+
+    expect(result).toMatchObject({ status: 'refused', reason: 'not-replayable' });
+    expect(runProcess).not.toHaveBeenCalled();
+    expect(await receiptCount()).toBe(1);
+  });
+
+  it('refuses to replay an unknown-resolution receipt and a missing one, writing nothing', async () => {
+    const resolution: ScenarioResolution = { status: 'unknown', scenarioId: 'dedupe', reason: 'changed', detail: 'changed' };
+    const unknown = await recorded(evaluateScenario(input(commitA, resolution), admissionStub().deps));
+    const runProcess = vi.fn(async () => processOutcome());
+
+    const refused = await replayEvaluation(
+      { projectKey: 'proj', issueId: 'PAN-1', evaluationId: unknown.evaluationId, timeoutMs: 30_000, repoRoot: repo },
+      { ...admissionStub().deps, runProcess },
+    );
+    expect(refused).toMatchObject({ status: 'refused', reason: 'not-replayable' });
+
+    const missing = await replayEvaluation(
+      { projectKey: 'proj', issueId: 'PAN-1', evaluationId: '00000000-0000-4000-8000-000000000000', timeoutMs: 30_000, repoRoot: repo },
+      { ...admissionStub().deps, runProcess },
+    );
+    expect(missing).toMatchObject({ status: 'refused', reason: 'not-found' });
+    expect(runProcess).not.toHaveBeenCalled();
+    expect(await receiptCount()).toBe(1);
+  });
+
+  it('runs one of two concurrent evaluations of the same key and refuses the other', async () => {
+    let openGate!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    const runProcess = vi.fn(async () => {
+      await gate;
+      return processOutcome();
+    });
+    const deps = { ...admissionStub().deps, runProcess };
+
+    const first = evaluateScenario(input(commitA), deps);
+    const second = evaluateScenario(input(commitA), deps);
+    const settledFirst = await Promise.race([first, second]);
+    expect(settledFirst).toMatchObject({ status: 'refused', reason: 'in-flight' });
+    openGate();
+    const results = await Promise.all([first, second]);
+
+    expect(results.filter((r) => r.status === 'recorded')).toHaveLength(1);
+    expect(results.filter((r) => r.status === 'refused' && r.reason === 'in-flight')).toHaveLength(1);
+    expect(runProcess).toHaveBeenCalledTimes(1);
+    expect(await receiptCount()).toBe(1);
+  });
+
+  it('records a second receipt on a sequential retry and leaves the first unchanged', async () => {
+    const runProcess = vi.fn(async () => processOutcome());
+    const deps = { ...admissionStub().deps, runProcess };
+    const first = await recorded(evaluateScenario(input(commitA), deps));
+    const firstBytes = await readFile(receiptPath(first.evaluationId));
+
+    const second = await recorded(evaluateScenario(input(commitA), deps));
+
+    expect(second.evaluationId).not.toBe(first.evaluationId);
+    expect(second.replayOf).toBeUndefined();
+    expect(runProcess).toHaveBeenCalledTimes(2);
+    expect(await readFile(receiptPath(first.evaluationId))).toEqual(firstBytes);
+    expect(await receiptCount()).toBe(2);
   });
 });
