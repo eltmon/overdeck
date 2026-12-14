@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6511",
   "created": "2026-12-14T03:59:02.442Z",
-  "updated": "2026-12-14T04:04:26.551Z",
+  "updated": "2026-12-14T04:05:20.530Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "popup-hold-board.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T04:04:26.551Z"
+    },
+    "answer-drafts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6511",
+      "claimedAt": "2026-12-14T04:05:20.529Z"
     }
   }
 }
