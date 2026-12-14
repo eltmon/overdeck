@@ -4,17 +4,17 @@
     "created": "2026-12-14T05:51:46Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6514: Require fresh acceptance evidence at merge when a project opts in",
-    "updated": "2026-12-14T05:59:20.415Z"
+    "updated": "2026-12-14T05:59:56.002Z"
   },
   "plan": {
     "id": "pan-6514",
     "title": "Require fresh acceptance evidence at merge when a project opts in",
-    "status": "proposed",
+    "status": "running",
     "uid": "7d9c80c4-11ed-4908-9b28-126f8d200df4",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T05:51:46Z",
-    "updated": "2026-12-14T05:59:20.415Z",
+    "updated": "2026-12-14T05:59:56.002Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6514",
@@ -678,5 +678,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
