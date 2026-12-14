@@ -188,9 +188,12 @@ async function fetchSharedProjectKeys(): Promise<string[]> {
   return (body.projects ?? []).flatMap((project) => (typeof project.projectKey === 'string' ? [project.projectKey] : []));
 }
 
-/** The projects shared with a team, from `GET /api/team/me`; empty while loading and on any error. */
-export function useSharedProjectKeys(): ReadonlySet<string> {
-  const me = useQuery({ queryKey: teamSocialKeys.me, queryFn: fetchSharedProjectKeys, staleTime: 60_000, retry: false });
+/**
+ * The projects shared with a team, from `GET /api/team/me`; empty while loading and on any error. With `enabled`
+ * false it asks nothing and answers the cached set (or an empty one).
+ */
+export function useSharedProjectKeys(enabled = true): ReadonlySet<string> {
+  const me = useQuery({ queryKey: teamSocialKeys.me, queryFn: fetchSharedProjectKeys, staleTime: 60_000, retry: false, enabled });
   return new Set(me.data ?? []);
 }
 

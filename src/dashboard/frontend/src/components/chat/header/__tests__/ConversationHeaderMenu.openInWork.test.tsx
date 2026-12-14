@@ -191,11 +191,11 @@ describe('ConversationHeaderMenu Team notes (PAN-6521)', () => {
   })
 
   // AC conversation-menu-link.ac2
-  it('is absent when the conversation has no issue', async () => {
+  it('is absent, and asks nothing, when the conversation has no issue', async () => {
     const fetchMock = stubTeam(['alpha'])
     renderMenu(conversation({ projectKey: 'alpha' }))
-    await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => String(input) === '/api/team/me')).toBe(true))
     await Promise.resolve()
     expect(screen.queryByTestId('conversation-menu-team-notes')).toBeNull()
+    expect(fetchMock.mock.calls.some(([input]) => String(input) === '/api/team/me')).toBe(false)
   })
 })

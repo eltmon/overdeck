@@ -100,7 +100,8 @@ function AcceptanceResultsMenuItem({ conversation, onDone }: { conversation: Con
 function TeamNotesMenuItem({ conversation, onDone }: { conversation: Conversation; onDone: () => void }) {
   const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
   const project = conversation.projectKey ?? resolveEffectiveProjectKey(conversation, registeredProjects ?? []) ?? null;
-  const shared = useSharedProjectKeys();
+  // Asks GET /api/team/me only for a conversation that has an issue and a project, like the Acceptance item.
+  const shared = useSharedProjectKeys(Boolean(conversation.issueId && project));
   if (!conversation.issueId || !project || !shared.has(project)) return null;
   return (
     <MenuItemButton
