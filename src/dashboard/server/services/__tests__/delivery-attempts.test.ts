@@ -169,3 +169,97 @@ describe('buildDeliveryAttempts: membership and cost', () => {
     expect(attempt(response, 'PAN-2').requestedAt).toBeNull();
   });
 });
+
+function record(issueId: string, id: number, fields: Partial<ReviewRunRecord>): ReviewRunRecord {
+  return {
+    id, issueId, runId: `run-${id}`, kind: 'verdict', mode: null, anchor: null, verdict: null, unproven: null,
+    source: 'verdict-route', recordedAt: NOW - 10 * DAY_MS, ...fields,
+  };
+}
+
+const merge = (issueId: string, committedAt: number, sha = issueId.padEnd(40, 'f')): MergeCommit => ({ sha, issueId, committedAt });
+
+describe('buildDeliveryAttempts: outcomes', () => {
+  const mergedAt = NOW - 5 * DAY_MS;
+
+  it('is verified only with an approval recorded at or before the merge, or a legacy-import approval', async () => {
+    const response = await build({
+      merges: { origin: [merge('PAN-1', mergedAt), merge('PAN-2', mergedAt), merge('PAN-3', mergedAt)] },
+      reviewRecords: [
+        record('PAN-1', 1, { kind: 'dispatched', recordedAt: mergedAt - 2 * DAY_MS }),
+        record('PAN-1', 2, { verdict: 'APPROVED', recordedAt: mergedAt - DAY_MS }),
+        record('PAN-2', 3, { verdict: 'APPROVED', recordedAt: mergedAt + DAY_MS }),
+        record('PAN-3', 4, { verdict: 'APPROVED', source: 'legacy-import', recordedAt: mergedAt + 30 * DAY_MS }),
+      ],
+    });
+    expect(attempt(response, 'PAN-1')).toMatchObject({ outcome: 'verified', mergedAt, reviewRuns: 1, firstVerdict: 'APPROVED' });
+    expect(attempt(response, 'PAN-2').outcome).toBe('merged-unverified');
+    expect(attempt(response, 'PAN-3')).toMatchObject({ outcome: 'verified', firstVerdict: null });
+  });
+
+  it('classifies cancelled, closed without a found merge, abandoned and in-flight work', async () => {
+    const response = await build({
+      costRows: [
+        costRow('PAN-1', 'api', 1),
+        costRow('PAN-2', 'api', 1),
+        costRow('PAN-3', 'api', 1, NOW - 20 * DAY_MS),
+        costRow('PAN-4', 'api', 1, NOW - 2 * DAY_MS),
+      ],
+      tracker: [
+        { issueId: 'PAN-1', createdAt: null, completedAt: null, canonicalStatus: 'canceled' },
+        { issueId: 'PAN-2', createdAt: null, completedAt: '2026-12-10T00:00:00.000Z', canonicalStatus: 'done' },
+      ],
+    });
+    expect(attempt(response, 'PAN-1').outcome).toBe('cancelled');
+    expect(attempt(response, 'PAN-2').outcome).toBe('closed-merge-not-found');
+    expect(attempt(response, 'PAN-3').outcome).toBe('abandoned');
+    expect(attempt(response, 'PAN-4').outcome).toBe('in-flight');
+  });
+
+  it('uses a merge found only on the local base branch', async () => {
+    const response = await build({ merges: { origin: new Error('git log failed (exit 1)'), local: [merge('PAN-1', mergedAt)] } });
+    expect(attempt(response, 'PAN-1').mergedAt).toBe(mergedAt);
+  });
+
+  it('unions merges from both refs by sha and keeps the oldest per issue', async () => {
+    const response = await build({
+      merges: {
+        origin: [merge('PAN-1', mergedAt, 'a'.repeat(40))],
+        local: [merge('PAN-1', mergedAt, 'a'.repeat(40)), merge('PAN-1', mergedAt - DAY_MS, 'b'.repeat(40))],
+      },
+    });
+    expect(attempt(response, 'PAN-1').mergedAt).toBe(mergedAt - DAY_MS);
+  });
+
+  it('finds a merge 40 days before a 30-day window when a reopen inside the window makes it an attempt', async () => {
+    const old = NOW - 70 * DAY_MS;
+    const response = await build({
+      merges: { origin: [merge('PAN-1', old)] },
+      facts: [{ issueId: 'PAN-1', kind: 'reopened', actor: null, at: NOW - 3 * DAY_MS }],
+    });
+    expect(attempt(response, 'PAN-1').mergedAt).toBe(old);
+  });
+
+  it('reads the first verdict past legacy-import rows', async () => {
+    const response = await build({
+      costRows: [costRow('PAN-1', 'api', 1)],
+      reviewRecords: [
+        record('PAN-1', 1, { verdict: 'APPROVED', source: 'legacy-import' }),
+        record('PAN-1', 2, { verdict: 'CHANGES_REQUESTED' }),
+        record('PAN-1', 3, { verdict: 'APPROVED' }),
+      ],
+    });
+    expect(attempt(response, 'PAN-1').firstVerdict).toBe('CHANGES_REQUESTED');
+  });
+
+  it('leaves the merge unknown when both git reads fail', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const response = await build({
+      costRows: [costRow('PAN-1', 'api', 1)],
+      merges: { origin: new Error('exit 1'), local: new Error('exit 1') },
+    });
+    expect(attempt(response, 'PAN-1').mergedAt).toBeNull();
+    expect(warn).toHaveBeenCalledWith('[delivery-metrics] merge commits unavailable');
+    warn.mockRestore();
+  });
+});

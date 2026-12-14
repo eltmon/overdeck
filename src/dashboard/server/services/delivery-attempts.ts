@@ -29,6 +29,7 @@ import type {
   DeliveryAttempt,
   DeliveryCost,
   DeliveryMetricsResponse,
+  DeliveryOutcome,
   DeliveryWindowDays,
 } from '@overdeck/contracts';
 
@@ -57,6 +58,8 @@ export const DAY_MS = 86_400_000;
 export const MAX_DELIVERY_ATTEMPTS = 500;
 /** Merges are read from this long before the window start (D-3). */
 export const MERGE_LOOKBACK_MS = 90 * DAY_MS;
+/** An attempt with no activity for this long before the read is abandoned (D-4). */
+export const ABANDONED_AFTER_MS = 14 * DAY_MS;
 
 export class DeliveryAttemptsError extends Data.TaggedError('DeliveryAttemptsError')<{
   readonly source: string;
@@ -251,6 +254,53 @@ async function readMerges(deps: DeliveryAttemptsDeps, repoRoot: string, baseBran
   return [...bySha.values()];
 }
 
+/** The oldest merge commit of each issue (D-3). */
+function mergedAtByIssue(merges: readonly MergeCommit[]): Map<string, number> {
+  const mergedAt = new Map<string, number>();
+  for (const merge of merges) {
+    const id = merge.issueId.toUpperCase();
+    const previous = mergedAt.get(id);
+    if (previous === undefined || merge.committedAt < previous) mergedAt.set(id, merge.committedAt);
+  }
+  return mergedAt;
+}
+
+/** D-7: the verdict of the oldest verdict row that is not a legacy import. */
+export function firstVerdictOf(records: readonly ReviewRunRecord[]): DeliveryAttempt['firstVerdict'] {
+  const first = [...records]
+    .sort((a, b) => a.id - b.id)
+    .find((record) => record.kind === 'verdict' && record.source !== 'legacy-import' && record.verdict !== null);
+  return first?.verdict ?? null;
+}
+
+/**
+ * D-4, in order: verified (merged, with an APPROVED verdict recorded at or
+ * before the merge, or any legacy-import approval), merged-unverified,
+ * cancelled, closed-merge-not-found, abandoned (no activity for 14 days),
+ * in-flight.
+ */
+export function classifyOutcome(input: {
+  mergedAt: number | null;
+  records: readonly ReviewRunRecord[];
+  tracker: DeliveryTrackerRow | undefined;
+  lastActivityAt: number;
+  nowMs: number;
+}): DeliveryOutcome {
+  const { mergedAt, records, tracker } = input;
+  if (mergedAt !== null) {
+    const approved = records.some((record) =>
+      record.kind === 'verdict'
+      && record.verdict === 'APPROVED'
+      && (record.source === 'legacy-import' || record.recordedAt <= mergedAt));
+    return approved ? 'verified' : 'merged-unverified';
+  }
+  const status = tracker?.canonicalStatus?.toLowerCase() ?? null;
+  if (status === 'canceled' || status === 'cancelled') return 'cancelled';
+  if (tracker && (tracker.completedAt !== null || status === 'done')) return 'closed-merge-not-found';
+  if (input.lastActivityAt < input.nowMs - ABANDONED_AFTER_MS) return 'abandoned';
+  return 'in-flight';
+}
+
 function tryPromise<T>(source: string, run: () => Promise<T>): Effect.Effect<T, DeliveryAttemptsError> {
   return Effect.tryPromise({ try: run, catch: () => new DeliveryAttemptsError({ source }) });
 }
@@ -303,10 +353,19 @@ export function buildDeliveryAttempts(
 
     const trackerById = new Map(tracker.map((row) => [row.issueId.toUpperCase(), row]));
     const workflows = yield* Effect.promise(() => readWorkflows(getProjectPanPaths(project.path).specsDir, ids, deps));
+    const reviewRecords = yield* tryPromise('review-records', () => deps.listReviewRecords(ids));
+    const recordsById = new Map<string, ReviewRunRecord[]>();
+    for (const record of reviewRecords) {
+      const id = record.issueId.toUpperCase();
+      recordsById.set(id, [...(recordsById.get(id) ?? []), record]);
+    }
+    const mergedAtById = mergedAtByIssue(sources.merges);
 
     const attempts: DeliveryAttempt[] = kept.map((entry) => {
-      const requested = trackerById.get(entry.issueId)?.createdAt;
-      const requestedAt = requested ? Date.parse(requested) : Number.NaN;
+      const trackerRow = trackerById.get(entry.issueId);
+      const requestedAt = trackerRow?.createdAt ? Date.parse(trackerRow.createdAt) : Number.NaN;
+      const records = recordsById.get(entry.issueId) ?? [];
+      const mergedAt = mergedAtById.get(entry.issueId) ?? null;
       return {
         issueId: entry.issueId,
         projectKey,
@@ -315,10 +374,10 @@ export function buildDeliveryAttempts(
         requestedAt: Number.isFinite(requestedAt) ? requestedAt : null,
         firstActivityAt: Math.min(...entry.inWindow),
         lastActivityAt: entry.lastActivityAt,
-        mergedAt: null,
-        outcome: 'in-flight',
-        firstVerdict: null,
-        reviewRuns: 0,
+        mergedAt,
+        outcome: classifyOutcome({ mergedAt, records, tracker: trackerRow, lastActivityAt: entry.lastActivityAt, nowMs }),
+        firstVerdict: firstVerdictOf(records),
+        reviewRuns: records.filter((record) => record.kind === 'dispatched').length,
         interventions: null,
         reviewMinutes: null,
         reopensAfterMerge: null,
