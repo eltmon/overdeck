@@ -111,6 +111,12 @@ describe('Work route model (PAN-6510)', () => {
     expect(workLink('board', { project: null })).toBe('/work/board');
   });
 
+  it('PAN-6515: workLink adds the issue drawer tab after the issue', () => {
+    expect(workLink('board', { project: 'p', issue: 'PAN-1', tab: 'acceptance' })).toBe('/work/board?project=p&issue=PAN-1&tab=acceptance');
+    expect(workLink('board', { project: 'p' })).toBe('/work/board?project=p');
+    expect(workLink('board', { project: 'p', issue: 'PAN-1', tab: '' })).toBe('/work/board?project=p&issue=PAN-1');
+  });
+
   describe('setWorkFilter', () => {
     it('replaces history once, emits one event and remembers the Work URL', () => {
       goTo('/work/board?project=a');

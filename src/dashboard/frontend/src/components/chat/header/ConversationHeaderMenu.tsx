@@ -22,6 +22,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchRegisteredProjects } from '../../CommandDeck/UnknownProjectState';
 import { resolveEffectiveProjectKey } from '../../CommandDeck/projectsData';
 import { workLink } from '../../../lib/work/workRoute';
+import { useAcceptanceProject } from '../../factory-results';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 type DeliveryMethod = 'auto' | 'channels' | 'tmux';
@@ -69,6 +70,27 @@ function OpenInWorkMenuItem({ conversation, onDone }: { conversation: Conversati
     >
       <LayoutGrid size={14} />
       Open in Work
+    </MenuItemButton>
+  );
+}
+
+/** PAN-6515 D-12: the issue's acceptance results in Work, for an opted-in project. */
+function AcceptanceResultsMenuItem({ conversation, onDone }: { conversation: Conversation; onDone: () => void }) {
+  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
+  const project = conversation.projectKey ?? resolveEffectiveProjectKey(conversation, registeredProjects ?? []) ?? null;
+  const { enabled } = useAcceptanceProject(conversation.issueId ? project : null);
+  if (!conversation.issueId || !project || !enabled) return null;
+  return (
+    <MenuItemButton
+      data-testid="conversation-menu-acceptance"
+      onClick={() => {
+        onDone();
+        window.history.pushState({ tab: 'kanban' }, '', workLink('board', { project, issue: conversation.issueId, tab: 'acceptance' }));
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }}
+    >
+      <FileText size={14} />
+      Acceptance results
     </MenuItemButton>
   );
 }
@@ -276,7 +298,10 @@ export function ConversationHeaderMenu({
           Open in new window
         </MenuItemButton>
         {!native && !window.location.pathname.startsWith('/popout/') && (
-          <OpenInWorkMenuItem conversation={conversation} onDone={onClose} />
+          <>
+            <OpenInWorkMenuItem conversation={conversation} onDone={onClose} />
+            <AcceptanceResultsMenuItem conversation={conversation} onDone={onClose} />
+          </>
         )}
         {hasConversationChanges(conversation) && (
           <MenuItemButton onClick={() => { openConversationDiffWindow(conversation, { rootId: changesRootId }); onClose(); }}>
