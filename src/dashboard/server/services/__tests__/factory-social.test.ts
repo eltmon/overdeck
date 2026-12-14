@@ -397,6 +397,16 @@ describe('social preserves state on refusal or retry', () => {
     expect(notificationsOf(KEY_B)).toHaveLength(1);
   });
 
+  it('a clientNoteId reused on another task answers 409 and fans out nothing', async () => {
+    await post(A, 'PAN-1', '@octo-b first', 'client-shared');
+    const writes = world.socialWrites;
+    const reply = await post(A, 'PAN-2', '@octo-b second', 'client-shared');
+    expect(reply).toEqual({ status: 409, body: { error: 'This note id was already used on another task. Write the note again.', code: 'client-note-id-reused' } });
+    expect(world.notes).toHaveLength(1);
+    expect(world.socialWrites).toBe(writes);
+    expect(world.audit.at(-1)).toMatchObject({ outcome: 'denied', status: 409, reason: 'client-note-id-reused', issueId: 'PAN-2' });
+  });
+
   it('a failed note append answers social-unavailable and fans out nothing', async () => {
     world.failNotes = true;
     const reply = await post(A, 'PAN-1', '@octo-b hi');

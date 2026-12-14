@@ -47,7 +47,7 @@ import { IssueFlywheelAsks } from '../issue-view/IssueFlywheelAsks';
 import { ISSUE_DETAIL_TABS, entryClickValue, resolveIssueTab, type IssueTabValue } from './issueTabs';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { TaskNotesPanel } from '../team-social/TaskNotesPanel';
-import { useSharedProjectKeys } from '../team-social/teamSocialApi';
+import { useSharedProjects } from '../team-social/teamSocialApi';
 import {
   IssueActivityBody,
   IssueChangesBody,
@@ -202,7 +202,8 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   const reviewSessions = useReviewSessions(issueId);
   // PAN-6521: the issue's project, and whether it is shared with a team (from GET /api/team/me).
   const teamProject = useProjectResolver().issue(issueId) ?? null;
-  const teamShared = useSharedProjectKeys().has(teamProject ?? '');
+  const sharedProjects = useSharedProjects();
+  const teamShared = sharedProjects.keys.has(teamProject ?? '');
   const hiddenTabIds = useMemo(() => {
     const hidden = new Set<string>();
     if (skillsUnavailable) hidden.add('skills');
@@ -347,7 +348,12 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           : entry === 'team' ? (
             // A project that is not shared renders the panel's not-shared state (a direct tab=team link).
             <div data-section="Team tab" className="contents">
-              <TaskNotesPanel projectKey={teamShared ? teamProject : null} issueId={issueId} audience="operator" />
+              {/* While GET /api/team/me loads, a direct tab=team link must not claim the project is not shared. */}
+              {sharedProjects.loading && !teamShared ? (
+                <span className="text-[11px] text-muted-foreground">Loading notes…</span>
+              ) : (
+                <TaskNotesPanel projectKey={teamShared ? teamProject : null} issueId={issueId} audience="operator" />
+              )}
             </div>
           )
           : entry === 'decisions' ? <DeftDecisionsTab issueId={issueId} />

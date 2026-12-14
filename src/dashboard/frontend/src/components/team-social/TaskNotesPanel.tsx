@@ -166,9 +166,14 @@ export function TaskNotesPanel({ projectKey, issueId, audience }: { projectKey: 
     setBusy(true);
     setAlert(null);
     try {
-      await postTaskNote(key, issueId, { clientNoteId, body: draft });
-      setDraft('');
+      const reply = await postTaskNote(key, issueId, { clientNoteId, body: draft });
       setClientNoteId(newClientNoteId());
+      if (reply.duplicate && reply.note.body !== text) {
+        // An earlier try was stored before the draft was edited: keep the edit under a new id instead of dropping it.
+        setAlert('Your earlier version of this note was already posted. Press Post again to add this text as a new note.');
+      } else {
+        setDraft('');
+      }
     } catch (error) {
       // The same clientNoteId goes with the retry, so the host never stores this draft twice.
       setAlert(failureSentence(error));

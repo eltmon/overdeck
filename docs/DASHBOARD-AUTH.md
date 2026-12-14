@@ -1285,7 +1285,9 @@ every `active` teammate of the project's org.
 4. Mentions resolve: `MENTION_PATTERN` tokens matched case-insensitively
    against mentionable logins, as principal keys, de-duplicated in first-seen
    order. The note is appended (or the earlier one found). Failure: outcome
-   `failed`, **503** `social-unavailable`.
+   `failed`, **503** `social-unavailable`. An earlier note found under the
+   same `clientNoteId` on another task answers **409** `client-note-id-reused`
+   (outcome `denied`) and fans out nothing.
 5. Fan-out in one `updateTeamSocial` transaction, using the stored note's
    task and mentions: recipients are mentions ∪ followers, minus the author.
    An `inactive` recipient gets no notification and loses its follow, pin and

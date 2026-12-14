@@ -624,5 +624,13 @@ describe('IssueDetail Team tab (PAN-6521)', () => {
     renderDetail(<TeamDetail initialTab={value} />, teamClient([]));
     expect(screen.getByText('This project is not shared with a team.')).toBeInTheDocument();
   });
-});
 
+  it('a direct team link shows Loading notes… while the shared projects load, never the not-shared text', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(['registered-projects'], [{ key: 'alpha', name: 'Alpha', linearTeam: 'PAN' }]);
+    renderDetail(<TeamDetail initialTab="team" />, qc);
+    expect(screen.getByText('Loading notes…')).toBeInTheDocument();
+    expect(screen.queryByText('This project is not shared with a team.')).not.toBeInTheDocument();
+  });
+});

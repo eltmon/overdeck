@@ -193,8 +193,13 @@ async function fetchSharedProjectKeys(): Promise<string[]> {
  * false it asks nothing and answers the cached set (or an empty one).
  */
 export function useSharedProjectKeys(enabled = true): ReadonlySet<string> {
+  return useSharedProjects(enabled).keys;
+}
+
+/** `useSharedProjectKeys` plus whether the first answer is still on its way (false once it settles, or when not enabled). */
+export function useSharedProjects(enabled = true): { keys: ReadonlySet<string>; loading: boolean } {
   const me = useQuery({ queryKey: teamSocialKeys.me, queryFn: fetchSharedProjectKeys, staleTime: 60_000, retry: false, enabled });
-  return new Set(me.data ?? []);
+  return { keys: new Set(me.data ?? []), loading: enabled && me.isPending };
 }
 
 /**

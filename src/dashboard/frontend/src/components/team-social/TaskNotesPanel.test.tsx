@@ -142,6 +142,21 @@ describe('TaskNotesPanel (PAN-6521)', () => {
     expect(sent.map((body) => body.body)).toEqual(['first draft', 'first draft', 'second draft']);
   });
 
+  it('keeps an edited draft when the host answers with the earlier stored version', async () => {
+    renderPanel();
+    fireEvent.change(await screen.findByLabelText('Note'), { target: { value: 'edited text' } });
+    postAnswer = (url) => (url === NOTES_URL ? { status: 200, body: { note: note({ body: 'first text' }), notified: 0, duplicate: true } } : { status: 200, body: { peers: [] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Your earlier version of this note was already posted. Press Post again to add this text as a new note.');
+    expect((screen.getByLabelText('Note') as HTMLTextAreaElement).value).toBe('edited text');
+
+    postAnswer = (url) => (url === NOTES_URL ? { status: 201, body: { note: note({ body: 'edited text' }), notified: 0, duplicate: false } } : { status: 200, body: { peers: [] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    await vi.waitFor(() => expect(posts(NOTES_URL)).toHaveLength(2));
+    const sent = posts(NOTES_URL);
+    expect(sent[1]!.clientNoteId).not.toBe(sent[0]!.clientNoteId);
+  });
+
   // AC notes-panel.ac2
   it('Follow sends exactly { follow: true } once', async () => {
     renderPanel();

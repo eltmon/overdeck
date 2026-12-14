@@ -558,8 +558,14 @@ export async function postNote(
     return reply;
   }
   const { note, duplicate } = stored;
+  // A clientNoteId names one draft on one task. Reused on another task, it never re-runs that task's fan-out.
+  if (duplicate && (note.projectKey !== task.projectKey || note.issueId !== issueId)) {
+    const reply: SocialReply = { status: 409, body: { error: 'This note id was already used on another task. Write the note again.', code: 'client-note-id-reused' } };
+    await appendLogged({ ...intent, outcome: 'denied', status: reply.status, reason: 'client-note-id-reused' }, deps);
+    return reply;
+  }
 
-  // Step 5: fan out the stored note (a duplicate keeps its original task, body and mentions).
+  // Step 5: fan out the stored note (a duplicate keeps its body and mentions).
   let notified: number;
   try {
     notified = await deps.updateTeamSocial((current) => fanOut(current, note, deps));
