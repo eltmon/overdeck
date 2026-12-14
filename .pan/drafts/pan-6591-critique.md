@@ -1,0 +1,9 @@
+plan-digest: 37bb55dbd1c8f2186e6132da451dc0fe57a29258588697fda3b12f53bfc48f16
+
+## blocks-the-design: Branch checks can certify unverified main
+
+The PRD's D3 (lines 53–55) explicitly accepts a PR or branch push check on any descendant in `origin/main`'s history. After the proposed `--ancestry-path` change, consider merge commit M on `main`, a green branch commit B descended from M, an unrelated red main commit C, and merge tip T joining B into C with no green run. B is in `M..T`; `findLaterGreenDefaultBranchRun` accepts the first green candidate (src/lib/lifecycle/dod-later-green.ts:90–100), so row 6 reports “verified on main” (src/lib/lifecycle/dod-gate.ts:726–731) although B's run never tested C or T. `fetchCommitCheckRuns` reads checks by SHA without branch or event provenance (src/lib/overdeck/pull-requests.ts:105–130). The existing main CI reader shows how to request `branch=main&event=push` (src/lib/ci/project-ci-github.ts:28–43). Require proof that an off-first-parent candidate's green run was a main push, or an equivalent condition that proves the built tree reached main; add a negative side-branch fixture. Revise NFR-2 if provenance needs another API call.
+
+## sharpens-framing: The fallback scans only 50 descendants
+
+WI-2 says the fallback “considers every commit” and the proposed changelog says it “looks at every later commit” (.pan/drafts/pan-6591.md:152,159). The reader can list all descendants, but the fallback inspects only `candidates.slice(0, LATER_GREEN_SCAN_LIMIT)` with a 50-commit limit and stops after five CI-bearing candidates (src/lib/lifecycle/dod-later-green.ts:19,27,89–100). Change those two proposed sentences to say it scans up to 50 newest descendant commits and probes up to five CI-bearing ones; retain the existing limit in docs/PIPELINE-GATES.md.

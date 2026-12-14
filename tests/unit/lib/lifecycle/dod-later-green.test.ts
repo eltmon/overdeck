@@ -97,3 +97,69 @@ describe('findLaterGreenDefaultBranchRun (PAN-5663: MainVerifyRule)', () => {
     expect(readCheckRuns).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('findLaterGreenDefaultBranchRun: main-push provenance (PAN-6591)', () => {
+  const required = ['test'];
+  const rule: MainVerifyRule = { mode: 'named', required };
+
+  it('skips a green candidate without main-push provenance and accepts the next proven one', async () => {
+    const confirmMainProvenance = vi.fn(async (_ctx: LifecycleContext, _mergeCommit: string, sha: string) => sha === 'main');
+
+    const result = await findLaterGreenDefaultBranchRun(ctx, mergeCommit, rule, {
+      readCheckRuns: async () => runs(required),
+      readContainingDefaultBranchCommits: async () => ['side', 'main'],
+      confirmMainProvenance,
+    });
+
+    expect(result.run?.sha).toBe('main');
+  });
+
+  it('misses with a provenance note when the only green candidate has no main-push provenance', async () => {
+    const result = await findLaterGreenDefaultBranchRun(ctx, mergeCommit, rule, {
+      readCheckRuns: async () => runs(required),
+      readContainingDefaultBranchCommits: async () => ['side'],
+      confirmMainProvenance: async () => false,
+    });
+
+    expect(result.run).toBeNull();
+    expect(result.note).toContain('1 green candidate(s) skipped: not CI-tested as a push to main');
+  });
+
+  it('maps a provenance error to the later-run-evidence-unavailable note', async () => {
+    const result = await findLaterGreenDefaultBranchRun(ctx, mergeCommit, rule, {
+      readCheckRuns: async () => runs(required),
+      readContainingDefaultBranchCommits: async () => ['side'],
+      confirmMainProvenance: async () => { throw new Error('gh down'); },
+    });
+
+    expect(result.run).toBeNull();
+    expect(result.note).toBe('later-run evidence unavailable: gh down');
+  });
+
+  it('without confirmMainProvenance in deps, accepts the first green candidate as before', async () => {
+    const result = await findLaterGreenDefaultBranchRun(ctx, mergeCommit, rule, {
+      readCheckRuns: async () => runs(required),
+      readContainingDefaultBranchCommits: async () => ['first'],
+    });
+
+    expect(result.run?.sha).toBe('first');
+  });
+
+  it('never calls confirmMainProvenance for a candidate that is not green', async () => {
+    const confirmMainProvenance = vi.fn(async () => true);
+    const checksBySha: Record<string, CommitCheckRuns> = {
+      red: runs([], required),
+      green: runs(required),
+    };
+
+    const result = await findLaterGreenDefaultBranchRun(ctx, mergeCommit, rule, {
+      readCheckRuns: async (_ctx, sha) => checksBySha[sha]!,
+      readContainingDefaultBranchCommits: async () => ['red', 'green'],
+      confirmMainProvenance,
+    });
+
+    expect(result.run?.sha).toBe('green');
+    expect(confirmMainProvenance).toHaveBeenCalledTimes(1);
+    expect(confirmMainProvenance).toHaveBeenCalledWith(ctx, mergeCommit, 'green');
+  });
+});
