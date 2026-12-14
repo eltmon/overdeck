@@ -263,3 +263,86 @@ describe('buildDeliveryAttempts: outcomes', () => {
     warn.mockRestore();
   });
 });
+
+function release(fields: { id: number; createdAt: number; state: ReleaseRecord['state']; sha: string; issues: string[]; previousSha?: string | null; environment?: string }): ReleaseRecord {
+  return {
+    snapshot: {
+      version: 1, projectKey: 'overdeck', repo: 'eltmon/overdeck', deploymentId: fields.id,
+      environment: fields.environment ?? 'production', sha: fields.sha, ref: 'main',
+      createdAt: new Date(fields.createdAt).toISOString(), statuses: [],
+      correlation: {
+        baseBranch: 'main', onBase: true, previousSha: fields.previousSha ?? null, truncated: false,
+        changes: fields.issues.map((issueId) => ({ sha: fields.sha, subject: `${issueId}: change`, issueId, pr: null })),
+      },
+      effects: null, observedAt: new Date(fields.createdAt).toISOString(),
+    },
+    checkRuns: [], state: fields.state, regressionDraft: false,
+  };
+}
+
+describe('buildDeliveryAttempts: seven-day counts and facts', () => {
+  const mergedAt = NOW - 10 * DAY_MS;
+  const verified = {
+    merges: { origin: [merge('PAN-1', mergedAt)] },
+    reviewRecords: [record('PAN-1', 1, { verdict: 'APPROVED' as const, recordedAt: mergedAt - DAY_MS })],
+  };
+
+  it('counts a failed release after the merge as a regression and a redeploy of the previous revision as a rollback', async () => {
+    const response = await build({
+      ...verified,
+      releaseEnabled: true,
+      releaseRecords: [
+        release({ id: 1, createdAt: mergedAt + DAY_MS, state: 'verified', sha: 'old', issues: ['PAN-1'], environment: 'staging' }),
+        release({ id: 2, createdAt: mergedAt + 2 * DAY_MS, state: 'failed', sha: 'new', previousSha: 'old', issues: ['PAN-1'] }),
+        release({ id: 3, createdAt: mergedAt + 3 * DAY_MS, state: 'verified', sha: 'old', issues: [] }),
+        release({ id: 4, createdAt: mergedAt + 9 * DAY_MS, state: 'failed', sha: 'later', issues: ['PAN-1'] }),
+      ],
+    });
+    expect(attempt(response, 'PAN-1')).toMatchObject({ outcome: 'verified', environment: 'staging', regressions: 1, rollbacks: 1 });
+    expect(response.releaseVerification).toBe(true);
+  });
+
+  it('leaves environment, regressions and rollbacks null without release verification', async () => {
+    const response = await build({
+      ...verified,
+      releaseEnabled: false,
+      releaseRecords: [release({ id: 2, createdAt: mergedAt + 2 * DAY_MS, state: 'failed', sha: 'new', issues: ['PAN-1'] })],
+    });
+    expect(attempt(response, 'PAN-1')).toMatchObject({ environment: null, regressions: null, rollbacks: null });
+    expect(response.releaseVerification).toBe(false);
+  });
+
+  it('counts reopens after the merge, interventions and review minutes from facts', async () => {
+    const response = await build({
+      ...verified,
+      facts: [
+        { issueId: 'PAN-1', kind: 'reopened', actor: null, at: mergedAt + DAY_MS },
+        { issueId: 'PAN-1', kind: 'reopened', actor: null, at: mergedAt + 8 * DAY_MS },
+        { issueId: 'PAN-1', kind: 'intervention', actor: 'pause', at: mergedAt - DAY_MS },
+        { issueId: 'PAN-1', kind: 'decision-answered', actor: null, at: mergedAt - DAY_MS },
+        { issueId: 'PAN-1', kind: 'review-minute', actor: 'operator', at: mergedAt - 60_000 },
+        { issueId: 'PAN-1', kind: 'review-minute', actor: 'operator', at: mergedAt - 120_000 },
+      ],
+    });
+    expect(attempt(response, 'PAN-1')).toMatchObject({ reopensAfterMerge: 1, interventions: 2, reviewMinutes: 2 });
+  });
+
+  it('reports interventions and reopens as unknown before capture start and review minutes as unknown without facts', async () => {
+    const response = await build({ ...verified, captureStartedAt: NOW - DAY_MS });
+    expect(attempt(response, 'PAN-1')).toMatchObject({ interventions: null, reopensAfterMerge: null, reviewMinutes: null });
+    const unknownStart = await build({ ...verified, captureStartedAt: null });
+    expect(attempt(unknownStart, 'PAN-1').interventions).toBeNull();
+    expect(unknownStart.captureStartedAt).toBeNull();
+  });
+
+  it('leaves seven-day counts null while the merge is still observed', async () => {
+    const recent = NOW - 3 * DAY_MS;
+    const response = await build({
+      merges: { origin: [merge('PAN-1', recent)] },
+      reviewRecords: [record('PAN-1', 1, { verdict: 'APPROVED', recordedAt: recent - DAY_MS })],
+      releaseEnabled: true,
+      releaseRecords: [release({ id: 2, createdAt: recent + DAY_MS, state: 'failed', sha: 'new', issues: ['PAN-1'] })],
+    });
+    expect(attempt(response, 'PAN-1')).toMatchObject({ outcome: 'verified', regressions: null, reopensAfterMerge: null, environment: 'production' });
+  });
+});

@@ -14,6 +14,8 @@
  *   unioned by sha (D-3); a git failure leaves the merge unknown, never a 500;
  * - delivery facts: `delivery_facts` (`src/lib/cloister/delivery-facts.ts`);
  * - tracker rows: the shared issue cache (request time and closed state);
+ * - release records (PAN-6518, only with `verification.release.enabled`):
+ *   environment, and the seven-day regressions and rollbacks (D-10);
  * - workflow: one read of the project's `.pan/specs` directory, then only the
  *   matched specs are parsed (D-18).
  *
@@ -60,6 +62,8 @@ export const MAX_DELIVERY_ATTEMPTS = 500;
 export const MERGE_LOOKBACK_MS = 90 * DAY_MS;
 /** An attempt with no activity for this long before the read is abandoned (D-4). */
 export const ABANDONED_AFTER_MS = 14 * DAY_MS;
+/** The observation window after a merge (D-10). */
+export const OBSERVATION_MS = 7 * DAY_MS;
 
 export class DeliveryAttemptsError extends Data.TaggedError('DeliveryAttemptsError')<{
   readonly source: string;
@@ -301,6 +305,44 @@ export function classifyOutcome(input: {
   return 'in-flight';
 }
 
+function listsIssue(record: ReleaseRecord, issueId: string): boolean {
+  return record.snapshot.correlation?.changes.some((change) => change.issueId?.toUpperCase() === issueId) ?? false;
+}
+
+const createdMs = (record: ReleaseRecord) => Date.parse(record.snapshot.createdAt);
+
+/** The environment of the oldest deployment that lists the issue, or null. */
+export function environmentOf(records: readonly ReleaseRecord[], issueId: string): string | null {
+  const listing = records.filter((record) => listsIssue(record, issueId)).sort((a, b) => createdMs(a) - createdMs(b));
+  return listing[0]?.snapshot.environment ?? null;
+}
+
+/**
+ * D-10: failed deployments listing the issue within seven days after its
+ * merge, and for each, later deployments in the same environment inside that
+ * window that redeploy the failed deployment's previous revision.
+ */
+export function releaseCountsAfterMerge(
+  records: readonly ReleaseRecord[],
+  issueId: string,
+  mergedAt: number,
+): { regressions: number; rollbacks: number } {
+  const end = mergedAt + OBSERVATION_MS;
+  const inWindow = (record: ReleaseRecord) => createdMs(record) > mergedAt && createdMs(record) <= end;
+  const failed = records.filter((record) => record.state === 'failed' && listsIssue(record, issueId) && inWindow(record));
+  let rollbacks = 0;
+  for (const deployment of failed) {
+    const previousSha = deployment.snapshot.correlation?.previousSha ?? null;
+    if (previousSha === null) continue;
+    rollbacks += records.filter((record) =>
+      inWindow(record)
+      && createdMs(record) > createdMs(deployment)
+      && record.snapshot.environment === deployment.snapshot.environment
+      && record.snapshot.sha === previousSha).length;
+  }
+  return { regressions: failed.length, rollbacks };
+}
+
 function tryPromise<T>(source: string, run: () => Promise<T>): Effect.Effect<T, DeliveryAttemptsError> {
   return Effect.tryPromise({ try: run, catch: () => new DeliveryAttemptsError({ source }) });
 }
@@ -360,29 +402,52 @@ export function buildDeliveryAttempts(
       recordsById.set(id, [...(recordsById.get(id) ?? []), record]);
     }
     const mergedAtById = mergedAtByIssue(sources.merges);
+    const releaseVerification = deps.releaseEnabled(project);
+    const releaseRecords = releaseVerification
+      ? yield* optional<ReleaseRecord[] | null>(() => deps.listReleaseRecords(projectKey, new Date(lookbackMs).toISOString()), null)
+      : null;
+    const factsById = new Map<string, DeliveryFact[]>();
+    for (const fact of sources.facts) {
+      const id = fact.issueId.toUpperCase();
+      factsById.set(id, [...(factsById.get(id) ?? []), fact]);
+    }
 
     const attempts: DeliveryAttempt[] = kept.map((entry) => {
       const trackerRow = trackerById.get(entry.issueId);
       const requestedAt = trackerRow?.createdAt ? Date.parse(trackerRow.createdAt) : Number.NaN;
       const records = recordsById.get(entry.issueId) ?? [];
       const mergedAt = mergedAtById.get(entry.issueId) ?? null;
+      const outcome = classifyOutcome({ mergedAt, records, tracker: trackerRow, lastActivityAt: entry.lastActivityAt, nowMs });
+      const firstActivityAt = Math.min(...entry.inWindow);
+      const issueFacts = factsById.get(entry.issueId) ?? [];
+      // D-8: facts are unknown for work that started before capture began here.
+      const factsKnown = captureStartedAt !== null && firstActivityAt >= captureStartedAt;
+      // D-10: seven-day counts only for a verified merge whose observation window has closed.
+      const observed = outcome === 'verified' && mergedAt !== null && mergedAt + OBSERVATION_MS <= nowMs;
+      const release = observed && releaseRecords !== null ? releaseCountsAfterMerge(releaseRecords, entry.issueId, mergedAt) : null;
+      const reviewMinutes = issueFacts.filter((fact) => fact.kind === 'review-minute').length;
       return {
         issueId: entry.issueId,
         projectKey,
         workflow: workflows.get(entry.issueId) ?? 'unknown',
-        environment: null,
+        environment: releaseRecords === null ? null : environmentOf(releaseRecords, entry.issueId),
         requestedAt: Number.isFinite(requestedAt) ? requestedAt : null,
-        firstActivityAt: Math.min(...entry.inWindow),
+        firstActivityAt,
         lastActivityAt: entry.lastActivityAt,
         mergedAt,
-        outcome: classifyOutcome({ mergedAt, records, tracker: trackerRow, lastActivityAt: entry.lastActivityAt, nowMs }),
+        outcome,
         firstVerdict: firstVerdictOf(records),
         reviewRuns: records.filter((record) => record.kind === 'dispatched').length,
-        interventions: null,
-        reviewMinutes: null,
-        reopensAfterMerge: null,
-        regressions: null,
-        rollbacks: null,
+        interventions: factsKnown
+          ? issueFacts.filter((fact) => fact.kind === 'intervention' || fact.kind === 'decision-answered').length
+          : null,
+        // D-9: no review-minute fact is unknown effort, never zero.
+        reviewMinutes: reviewMinutes > 0 ? reviewMinutes : null,
+        reopensAfterMerge: factsKnown && observed && mergedAt !== null
+          ? issueFacts.filter((fact) => fact.kind === 'reopened' && fact.at > mergedAt && fact.at <= mergedAt + OBSERVATION_MS).length
+          : null,
+        regressions: release?.regressions ?? null,
+        rollbacks: release?.rollbacks ?? null,
         cost: entry.cost,
       };
     });
@@ -395,7 +460,7 @@ export function buildDeliveryAttempts(
       endMs,
       nowMs,
       captureStartedAt,
-      releaseVerification: deps.releaseEnabled(project),
+      releaseVerification,
       truncated: activity.length > MAX_DELIVERY_ATTEMPTS,
       attempts,
     } satisfies DeliveryMetricsResponse;
