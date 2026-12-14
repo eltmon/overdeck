@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T02:06:31Z · model: claude-opus-5-5 · open: 823_
+_Last sequenced: 2026-12-14T02:23:14Z · model: claude-opus-5-5 · open: 824_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -379,7 +379,8 @@ _Last sequenced: 2026-12-14T02:06:31Z · model: claude-opus-5-5 · open: 823_
 | 287 | PAN-6148 | M | medium | ok |  | PAN-6147 | Linear agent: mirror progress, xBRIEF plan, questions, PR link and result into the Linear Agent Session. Campaign lane B. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
 | 288 | PAN-6149 | S | medium | ok |  | PAN-6147, PAN-6148 | Linear agent: Linear replies answer questions or steer; an @mention starts a conversation. Campaign lane B. |
-| 290 | PAN-6150 | S | medium | ok |  | PAN-6146, PAN-6147, PAN-6148, PAN-6149 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
+| 289 | PAN-6528 | M | medium | ok |  | PAN-6146 | Linear agent install/allowlist UI: Settings Integrations panel, routes, member listing, pan integrations. Split from PAN-6146. |
+| 290 | PAN-6150 | S | medium | ok |  | PAN-6146, PAN-6147, PAN-6148, PAN-6149, PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
 | 291 | PAN-6507 | M | medium | ok |  | PAN-6146 | GitHub Issues delegation; after PAN-6146 intake. PRD committed; held while order book drains for npm checkpoint. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 292 | PAN-6141 | L | medium | ok |  | PAN-6146 | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so). |
@@ -1158,10 +1159,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T02:06:31Z",
+  "generatedAt": "2026-12-14T02:23:14Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 823,
+  "openCount": 824,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -5998,6 +5999,21 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "planning": "auto"
     },
     {
+      "issue": "PAN-6528",
+      "rank": 289,
+      "size": "M",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6146"
+      ],
+      "why": "Linear agent install/allowlist UI: Settings Integrations panel, routes, member listing, pan integrations. Split from PAN-6146.",
+      "rationale": "New issue split from PAN-6146 at plan finalize; it depends on PAN-6146's intake and token client and gates the PAN-6150 live check, so it sits just ahead of PAN-6150 in campaign lane B.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6150",
       "rank": 290,
       "size": "S",
@@ -6008,10 +6024,11 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
         "PAN-6146",
         "PAN-6147",
         "PAN-6148",
-        "PAN-6149"
+        "PAN-6149",
+        "PAN-6528"
       ],
       "why": "Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain.",
-      "rationale": "Now part of PAN-6505 with a committed campaign PRD; prereqs unchanged, rank unchanged.",
+      "rationale": "Body now also depends on PAN-6528 (the management surface split from PAN-6146); rank unchanged because it was already last in the Linear chain.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12799,6 +12816,13 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "confidence": 1
     },
     {
+      "from": "PAN-6139",
+      "to": "PAN-6528",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6141",
       "to": "PAN-6523",
       "type": "unblocks",
@@ -12853,6 +12877,13 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-6146",
+      "to": "PAN-6528",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6147",
@@ -13198,6 +13229,13 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "confidence": 1
     },
     {
+      "from": "PAN-6505",
+      "to": "PAN-6528",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6507",
       "to": "PAN-6523",
       "type": "unblocks",
@@ -13350,6 +13388,13 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.7
+    },
+    {
+      "from": "PAN-6528",
+      "to": "PAN-6150",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",
