@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6150",
   "created": "2026-12-14T10:10:50.255Z",
-  "updated": "2026-12-14T15:38:10.489Z",
+  "updated": "2026-12-14T15:38:56.578Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -83,9 +83,10 @@
       "claimedAt": "2026-12-14T15:25:38.322Z"
     },
     "live-delegate": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6150",
-      "claimedAt": "2026-12-14T15:38:10.489Z"
+      "claimedAt": "2026-12-14T15:38:10.489Z",
+      "doneAt": "2026-12-14T15:38:56.578Z"
     },
     "live-mention": {
       "status": "pending"
@@ -155,6 +156,26 @@
     "worker-secrets.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T15:25:26.496Z"
+    },
+    "live-delegate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:38:56.578Z"
+    },
+    "live-delegate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:38:56.578Z"
+    },
+    "live-delegate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:38:56.578Z"
+    },
+    "live-delegate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:38:56.578Z"
+    },
+    "live-delegate.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:38:56.578Z"
     }
   }
 }
