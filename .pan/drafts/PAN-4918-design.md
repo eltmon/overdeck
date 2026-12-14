@@ -250,3 +250,21 @@ Observed, outside this issue's files (not changed):
 - `CommandDeck/styles/command-deck.module.css` has five side-tab borders and one bounce easing
   flagged by the detector; none are used by the changed rows.
 
+## Browser verification
+
+Setup (D-19): `npm run build`, then `node scripts/anywhere/two-machine-smoke.mjs --hold` (every
+smoke step passed, `archive-linked` and `opencode` included). An isolated Playwright Chromium, a
+new browser context per flow (its own profile, never another agent's session), 1600x900, dark
+theme, signed in to machine A (port 3041) with the `overdeck_session` cookie derived from A's
+internal token. Machine B (3042) is linked to A. Screenshots are in `.tmp/pan-4918-verify/`
+(gitignored).
+
+| Finding | Screenshot | What it shows | Result |
+| --- | --- | --- | --- |
+| 1 Harness/model mismatch | `finding-1-codex-pairing.png` | Claude Opus 5.5 on Claude Code, then Codex picked: the model becomes GPT-6.3 Astra, the note reads "Codex can't run Claude Opus 5.5 (1M context), so the model is now GPT-6.3 Astra (272K context).", and the footer reads `gpt-6.3-astra · Codex · high · No project`. | pass |
+| 2 OpenCode rows | `finding-2-model-list-claude-code.png`, `finding-2-opencode-rows.png` | With Claude Code selected the list opens on the Anthropic group; the OpenCode Zen and Go groups come last, with rows "Claude Sonnet 5 — OpenCode Zen" and "Kimi K3 — OpenCode Go" (from the smoke's fake `opencode` CLI). | pass |
+| 3 Machine chip wrap | `finding-3-header-chip.png` | The linked conversation header shows "on eltmon-z790" on one line (chip height 20.5 px) with the full label in its title. Per the D-19 checkpoint: `pan machines` has no rename verb, so the long `Edwards-MacBook-Air.local` label is proven by the `machine-chip-test` DOM test, and this screenshot uses the smoke's own label. | pass |
+| 4 Machines row | `finding-4-machines-row.png`, `finding-4-narrow.png` (crops: `*-crop.png`) | At 1000x900 the route URL ends in an ellipsis and "· Operator-level" renders whole (measured: URL `scrollWidth > clientWidth`, access label not clipped); at 1600 nothing is clipped. The smoke's loopback route is short, so the browser replaced the `/api/machines` answer's current route with a 60-character URL before rendering. | pass |
+| 5 Pull here turn state | `finding-5-pull-here.png` | Pull here on the non-working linked conversation shows the plain pull ("This machine becomes the owner…"), with no "running a turn" text. A real usage limit cannot be produced in the smoke; the usage-limit case is proven by the `usage-limit-not-working` tests (`conversation-list-usage-limit-working.test.ts`). | pass |
+| 6 Linked archive | `finding-6-menu.png`, `finding-6-confirm.png`, `finding-6-list-after.png` | The linked row menu reads Copy link, Archive, Hide this machine; the confirmation is titled "Archive conversation on eltmon-z790" and names the machine in its message; after confirming, the list no longer shows the row (the toast reads "Archived …"), and B's archived list holds `smoke-desk`. Both smoke machines run on this host, so both are named eltmon-z790. | pass |
+
