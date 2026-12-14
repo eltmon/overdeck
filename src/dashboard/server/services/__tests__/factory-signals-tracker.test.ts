@@ -57,6 +57,12 @@ describe('resolveFeedbackTracker', () => {
     expect(resolved).toMatchObject({ ok: true, type: 'linear', prefix: 'MYAPP', team: 'MYAPP' });
   });
 
+  it('probes the first of issue_prefixes when issue_prefix is unset', () => {
+    const d = deps('rally');
+    expect(resolveFeedbackTracker('enterprise-app', project({ issue_prefix: undefined, issue_prefixes: ['F', 'US'] }), d)).toMatchObject({ ok: true, type: 'rally', prefix: 'F' });
+    expect(d.resolveTrackerType).toHaveBeenCalledWith('F-1');
+  });
+
   it('builds a jira tracker for the project', () => {
     const d = deps('jira');
     const p = project();
@@ -216,6 +222,15 @@ describe('findIssueByMarker', () => {
     const tracker = fakeTracker('github', { listIssues });
     expect(await findIssueByMarker(tracker, 'prop-1')).toEqual({ ok: true, issue: issues[2] });
     expect(listIssues).toHaveBeenCalledWith({ includeClosed: true, limit: 50 });
+  });
+
+  it('matches only a marker on the last non-empty line, with CRLF line endings', async () => {
+    const quoted = issue(1, `See the earlier report:\n${markerLine('prop-1')}\nand more prose.`);
+    const real = issue(2, `Body\r\n\r\n${markerLine('prop-1')}\r\n`);
+    const tracker = fakeTracker('github', { listIssues: () => Effect.succeed([quoted, real]) });
+    expect(await findIssueByMarker(tracker, 'prop-1')).toEqual({ ok: true, issue: real });
+    const inline = fakeTracker('github', { listIssues: () => Effect.succeed([issue(3, `text ${markerLine('prop-1')}`)]) });
+    expect(await findIssueByMarker(inline, 'prop-1')).toEqual({ ok: true, issue: null });
   });
 
   it('returns null without a marker and ok false on failure', async () => {

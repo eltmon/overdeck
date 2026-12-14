@@ -12,7 +12,7 @@
  * inline confirmation; created issues are not changed (D-10).
  *
  * Excerpts render as React text. Every request invalidates
- * `['feedback', projectKey]`.
+ * `['feedback', 'project', projectKey]`.
  */
 import { useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -125,17 +125,20 @@ function SourceImport({ projectKey, sources, onResult }: { projectKey: string; s
   const [sourceId, setSourceId] = useState(sources[0]?.id ?? '');
   const [selected, setSelected] = useState<string[]>([]);
   const preview = useMutation({ mutationFn: (id: string) => fetchFeedbackPreview(projectKey, id) });
+  // The import names the source of the preview on screen, never the select's current value.
+  const previewedSource = preview.variables ?? null;
   const importing = useMutation({
-    mutationFn: () => postFeedbackImport(projectKey, sourceId, selected),
-    onSuccess: async (result) => {
+    mutationFn: (input: { sourceId: string; externalIds: string[] }) => postFeedbackImport(projectKey, input.sourceId, input.externalIds),
+    onSuccess: async (result, input) => {
       onResult(result.kind === 'ok'
         ? summary(result.body.imported.length, result.body.duplicates.length, result.body.refused)
         : failure(result));
       setSelected([]);
       await queryClient.invalidateQueries({ queryKey: feedbackQueryKey(projectKey) });
-      preview.mutate(sourceId);
+      preview.mutate(input.sourceId);
     },
   });
+  const busy = preview.isPending || importing.isPending;
 
   if (sources.length === 0) {
     return <p className="text-[12px] text-muted-foreground">No configured source can be previewed. Add one under feedback.sources in projects.yaml.</p>;
@@ -152,6 +155,7 @@ function SourceImport({ projectKey, sources, onResult }: { projectKey: string; s
         <select
           id={selectId}
           value={sourceId}
+          disabled={busy}
           onChange={(event) => {
             setSourceId(event.target.value);
             setSelected([]);
@@ -165,7 +169,7 @@ function SourceImport({ projectKey, sources, onResult }: { projectKey: string; s
         </select>
         <button
           type="button"
-          disabled={preview.isPending}
+          disabled={busy}
           className="text-primary-ink hover:underline disabled:opacity-60"
           onClick={() => {
             setSelected([]);
@@ -208,9 +212,11 @@ function SourceImport({ projectKey, sources, onResult }: { projectKey: string; s
           </ul>
           <button
             type="button"
-            disabled={selected.length === 0 || importing.isPending}
+            disabled={selected.length === 0 || busy || previewedSource === null}
             className="w-fit text-primary-ink hover:underline disabled:cursor-not-allowed disabled:opacity-60"
-            onClick={() => importing.mutate()}
+            onClick={() => {
+              if (previewedSource !== null) importing.mutate({ sourceId: previewedSource, externalIds: selected });
+            }}
           >
             Import selected ({selected.length})
           </button>

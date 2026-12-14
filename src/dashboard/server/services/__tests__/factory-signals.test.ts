@@ -343,6 +343,32 @@ describe('factory-signals intake', () => {
     });
   });
 
+  describe('audit and uncertain conversions', () => {
+    it('returns the committed result and logs when the audit append fails', async () => {
+      const h = harness({ entries });
+      const deps = { ...h.deps, appendAudit: vi.fn(async () => { throw new Error('ENOSPC'); }) };
+      const result = await importFeedback('acme', 'support-export', ['t-1'], operator, deps);
+      expect(result).toMatchObject({ status: 'ok', imported: [expect.any(String)] });
+      expect(h.state().items).toHaveLength(1);
+      expect(h.logs.at(-1)).toMatch(/^\[feedback\] import acme ok .*audit-append-failed$/);
+    });
+
+    it('refuses to split a proposal whose conversion is uncertain', async () => {
+      const proposalId = '00000000-0000-4000-8000-0000000000aa';
+      const h = harness({
+        initial: {
+          v: 1, projectKey: 'acme',
+          items: [storedItem('i-1'), storedItem('i-2', { externalId: 'two' })],
+          proposals: [storedProposal(proposalId, ['i-1', 'i-2'], {
+            conversion: { state: 'failed', attempt: 1, failedAt: 't', by: 'operator', definitive: false, error: 'timeout' },
+          })],
+        },
+      });
+      expect(await splitProposal('acme', proposalId, ['i-2'], operator, h.deps)).toEqual({ status: 'refused', reason: 'conversion-uncertain' });
+      expect(h.writes).toHaveLength(0);
+    });
+  });
+
   describe('readFeedbackView', () => {
     it('derives titles, lists unconfigured sources and counts proposals', async () => {
       const h = harness({

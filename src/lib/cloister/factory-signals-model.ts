@@ -171,10 +171,33 @@ export function resolveFeedbackConfig(project: { feedback?: ProjectFeedbackConfi
 
 // ─── Redaction (D-3) and manual ids (D-4) ───────────────────────────────────
 
-const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const EMAIL_LOCAL_CHAR = /[A-Za-z0-9._%+-]/;
+const EMAIL_DOMAIN = /[A-Za-z0-9.-]+\.[A-Za-z]{2,}/y;
 const PHONE_PATTERN = /\+?\d[\d\s().-]{7,}\d/g;
 const URL_PATTERN = /https?:\/\/\S+/g;
 const MIN_PHONE_DIGITS = 9;
+
+/**
+ * Replace `local@domain.tld` addresses with `[email]`. Scans from each `@`
+ * instead of letting a regular expression restart at every character, so a
+ * long run of address-like text costs linear time.
+ */
+function replaceEmails(text: string): string {
+  let out = '';
+  let copied = 0;
+  for (let at = text.indexOf('@'); at !== -1; at = text.indexOf('@', at + 1)) {
+    let start = at;
+    while (start > copied && EMAIL_LOCAL_CHAR.test(text[start - 1] ?? '')) start -= 1;
+    if (start === at) continue;
+    EMAIL_DOMAIN.lastIndex = at + 1;
+    const domain = EMAIL_DOMAIN.exec(text);
+    if (!domain) continue;
+    out += `${text.slice(copied, start)}[email]`;
+    copied = at + 1 + domain[0].length;
+    at = copied - 1;
+  }
+  return out + text.slice(copied);
+}
 
 /**
  * The only stored form of feedback text (D-3), in this order: cut to
@@ -185,7 +208,7 @@ const MIN_PHONE_DIGITS = 9;
 export function redactFeedbackExcerpt(text: string): string {
   let out = text.slice(0, FEEDBACK_TEXT_MAX);
   out = redactSensitiveText(out);
-  out = out.replace(EMAIL_PATTERN, '[email]');
+  out = replaceEmails(out);
   out = out.replace(PHONE_PATTERN, (match) => ((match.match(/\d/g)?.length ?? 0) >= MIN_PHONE_DIGITS ? '[phone]' : match));
   out = out.replace(URL_PATTERN, (url) => url.replace(/[?#].*$/, ''));
   out = out.replace(/\s+/g, ' ').trim();
@@ -251,6 +274,16 @@ export interface StoredProposal {
 
 export interface FeedbackStoreState { v: 1; projectKey: string; items: StoredFeedbackItem[]; proposals: StoredProposal[] }
 
+/**
+ * An earlier attempt that may have created an issue (D-13): `creating`, or a
+ * failure that does not prove nothing was created. Such a proposal takes no
+ * new items and cannot be split, so the issue a recovery scan finds holds
+ * exactly its items.
+ */
+export function isConversionUncertain(conversion: FeedbackConversion | null): boolean {
+  return conversion?.state === 'creating' || (conversion?.state === 'failed' && !conversion.definitive);
+}
+
 // ─── Grouping (D-6) ─────────────────────────────────────────────────────────
 
 function itemTime(item: StoredFeedbackItem): string {
@@ -269,7 +302,8 @@ function compareItemsOldestFirst(a: StoredFeedbackItem, b: StoredFeedbackItem): 
  * non-purged members; the best score at or above `threshold` wins, a tie
  * going to the earlier `createdAt`, then the smaller ID. With no match the
  * item opens a new proposal, which later items of the batch may join.
- * Dismissed and converted proposals are never candidates. Items already
+ * Dismissed and converted proposals are never candidates, nor is an open
+ * proposal whose conversion is uncertain (`isConversionUncertain`). Items already
  * placed in a proposal are skipped, and the inputs are never mutated.
  */
 export function assignToProposals(
@@ -298,7 +332,7 @@ export function assignToProposals(
     const tokens = tokensById.get(item.id) ?? new Set<string>();
     let best: { proposal: StoredProposal; score: number } | null = null;
     for (const proposal of proposals) {
-      if (proposal.status !== 'open') continue;
+      if (proposal.status !== 'open' || isConversionUncertain(proposal.conversion)) continue;
       let score = 0;
       for (const memberId of proposal.itemIds) {
         const memberTokens = tokensById.get(memberId);

@@ -11,7 +11,9 @@
  * fetch failure, on a non-2xx answer and on any body whose `projects` is not
  * an array, so the shared components that call it never throw on another
  * test's fetch stub. No query polls (D-20); mutations invalidate
- * `['feedback', projectKey]`.
+ * `['feedback', 'project', projectKey]`. The enabled list has its own key,
+ * `['feedback-enabled-projects']`, so a project named `enabled` cannot share
+ * a cache entry with it.
  */
 import { useQuery } from '@tanstack/react-query';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
@@ -215,8 +217,8 @@ export function postFeedbackApprove(
   return post(`${projectPath(projectKey)}/proposals/${encodeURIComponent(proposalId)}/approve`, input);
 }
 
-export function feedbackQueryKey(projectKey: string): readonly ['feedback', string] {
-  return ['feedback', projectKey];
+export function feedbackQueryKey(projectKey: string): readonly ['feedback', 'project', string] {
+  return ['feedback', 'project', projectKey];
 }
 
 /**
@@ -225,7 +227,7 @@ export function feedbackQueryKey(projectKey: string): readonly ['feedback', stri
  */
 export function useFeedbackEnabledProjects(enabled = true): EnabledProjects {
   // Pass `enabled` only to switch the query off, so a QueryClient default (`enabled: false` in tests) still applies.
-  const { data } = useQuery({ queryKey: ['feedback', 'enabled'], queryFn: fetchFeedbackEnabledProjects, staleTime: 60_000, ...(enabled ? {} : { enabled: false }) });
+  const { data } = useQuery({ queryKey: ['feedback-enabled-projects'], queryFn: fetchFeedbackEnabledProjects, staleTime: 60_000, ...(enabled ? {} : { enabled: false }) });
   return data ?? NO_PROJECTS;
 }
 

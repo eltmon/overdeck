@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vitest';
 import type { ResolvedFeedbackSource } from '../../../../lib/cloister/factory-signals-model.js';
@@ -109,6 +112,28 @@ describe('readSourceEntries for a file source', () => {
     expect(3 * 1024 * 1024).toBeGreaterThan(MAX_SOURCE_FILE_BYTES);
   });
 
+  it('refuses a file that grew past 2 MiB after stat', async () => {
+    const deps = { ...fileDeps('', 10), readFile: vi.fn(async () => null) };
+    expect(await readSourceEntries(fileSource('/data/x.jsonl'), '/repo', deps)).toEqual({ status: 'unavailable', reason: 'source-too-large' });
+  });
+
+  it('reads at most one byte past the cap from a real file, and keeps a file exactly at the cap', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'feedback-source-'));
+    try {
+      const exact = join(dir, 'exact.jsonl');
+      const over = join(dir, 'over.jsonl');
+      const line = `${JSON.stringify({ id: 'a', text: 'x' })}\n`;
+      await writeFile(exact, line + ' '.repeat(MAX_SOURCE_FILE_BYTES - Buffer.byteLength(line)));
+      await writeFile(over, line + ' '.repeat(MAX_SOURCE_FILE_BYTES - Buffer.byteLength(line) + 1));
+      expect(await readSourceEntries(fileSource(exact), '/repo')).toMatchObject({ status: 'ok', entries: [{ externalId: 'a' }] });
+      // stat reports the cap, as if the file grew after it: the bounded read still refuses it.
+      const grew = { stat: vi.fn(async () => ({ isFile: () => true, size: 1 })) };
+      expect(await readSourceEntries(fileSource(over), '/repo', grew)).toEqual({ status: 'unavailable', reason: 'source-too-large' });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('refuses a directory', async () => {
     const deps = { ...fileDeps(''), stat: vi.fn(async () => ({ isFile: () => false, size: 10 })) };
     expect(await readSourceEntries(fileSource('/data'), '/repo', deps)).toEqual({ status: 'unavailable', reason: 'source-too-large' });
@@ -131,7 +156,7 @@ describe('readSourceEntries for a file source', () => {
     const deps = fileDeps(line({ id: 'a', text: 'Hello' }));
     const read = await readSourceEntries(fileSource(path), '/repo', deps);
     expect(deps.stat).toHaveBeenCalledWith(expected);
-    expect(deps.readFile).toHaveBeenCalledWith(expected, 'utf8');
+    expect(deps.readFile).toHaveBeenCalledWith(expected, MAX_SOURCE_FILE_BYTES);
     expect(read).toMatchObject({ status: 'ok', entries: [{ externalId: 'a' }], invalidLines: [], truncated: false });
   });
 

@@ -4656,7 +4656,7 @@ work.
 | `src/lib/cloister/factory-signals-model.ts` | Pure: `resolveFeedbackConfig` (D-1), `redactFeedbackExcerpt` (D-3), `manualExternalId` (D-4), `similarityTokens`/`jaccard` (D-5), `assignToProposals` (D-6), `deriveProposalTitle` (D-7), `fenceFor`/`markerLine`/`buildProposalIssueBody` (D-14), and the stored shapes. Imports nothing from `projects.ts` (`ProjectConfig.feedback` names its type through an inline `import()`). |
 | `src/lib/cloister/factory-signals-store.ts` | `<OVERDECK_HOME>/customer-feedback/<projectKey>/`: `state.json` (temp file + rename, mode `0o600`, directory `0o700`) and append-only `audit.jsonl`; `withFeedbackLock` chains promises per project key (D-16, D-17). |
 | `src/dashboard/server/services/factory-signals-sources.ts` | `readSourceEntries`: a `file` source (JSON Lines, 2 MiB, first 200 valid entries) or a `tracker` source (`listIssues({ labels: [label], limit: 200 })`, 30 s). Failures are reason codes (D-2). |
-| `src/dashboard/server/services/factory-signals-tracker.ts` | `resolveFeedbackTracker` and `feedbackTrackerType` from `resolveTrackerType(<prefix>-1)` (D-11), `classifyTrackerError`, `createTrackerIssue`, `findIssueByMarker` (30 s; errors classified inside the Effect pipeline, D-24a). |
+| `src/dashboard/server/services/factory-signals-tracker.ts` | `resolveFeedbackTracker` and `feedbackTrackerType` from `resolveTrackerType(<prefix>-1)`, the prefix being `issue_prefix`, else the first `issue_prefixes` entry, else the derived key (D-11), `classifyTrackerError`, `createTrackerIssue`, `findIssueByMarker` (30 s; errors classified inside the Effect pipeline, D-24a). |
 | `src/dashboard/server/services/factory-signals.ts` | The service: `readFeedbackView`, `previewSource`, `importFeedback`, `submitManualFeedback`, `purgeSource`, `splitProposal`, `dismissProposal`, `proposeIssue`. |
 | `src/dashboard/server/routes/factory-signals.ts` | The nine routes and the response table (`factorySignalsRouteLayer`). |
 | `src/dashboard/frontend/src/components/feedback/` | `feedbackApi.ts` (fetchers, POST helpers, `useFeedbackEnabledProjects`, `useFeedbackProject`), `FeedbackView.tsx`, `ProposalCard.tsx`, `AddFeedbackPanel.tsx`. |
@@ -4690,14 +4690,16 @@ cut to 1,000 characters ending in `…`.
 non-digits, length ≥ 3, the `STOPWORDS` list dropped, one trailing `s` dropped from tokens of 5+
 letters not ending in `ss`. Similarity is the Jaccard index. `assignToProposals` takes new items
 oldest first and joins each to the open proposal whose best member scores highest at or above the
-threshold (tie: earlier `createdAt`, then smaller ID), else opens a proposal. Grouping is persisted,
-never recomputed on read, so a split is never undone.
+threshold (tie: earlier `createdAt`, then smaller ID), else opens a proposal. A proposal whose
+conversion is uncertain (`isConversionUncertain`) takes no new items and cannot be split, so the
+issue a recovery scan finds holds exactly its items. Grouping is persisted, never recomputed on
+read, so a split is never undone.
 
 **Conversion (D-12, D-13).** `proposeIssue` runs inside the project lock: authorize (`own`),
 disabled, read, `not-found`/`dismissed`, already `created` → return it with zero tracker calls,
 `empty`, resolve the tracker. An uncertain record (`creating`, or `failed` and not definitive) scans
 the first 50 issues `listIssues({ includeClosed: true, limit: 50 })` returns for the marker line
-`Overdeck-Feedback-Proposal: <id>`: found → `created` with `recovered: true`; not found →
+`Overdeck-Feedback-Proposal: <id>` as each body's last non-empty line: found → `created` with `recovered: true`; not found →
 `conversion-uncertain` unless `confirmRetry`. Then `creating` (attempt + 1) is written **before**
 `createIssue`, and the outcome becomes `created` or `failed { definitive }` (`TrackerAuthError`,
 `NotImplementedError` or a 4xx other than 408/429 is definitive). Every outcome appends an audit line.
@@ -4708,7 +4710,8 @@ team member fence admits none of them.
 
 **Store.** `state.json` is `{ v: 1, projectKey, items, proposals }`; a file that does not parse or has
 another `v` is unreadable and never overwritten. At most 2,000 non-purged items in open proposals
-(`store-full`). Purge (D-10) nulls the excerpts of one source, removes them from open proposals and
+(`store-full`). An audit append that fails after the state was written is logged
+(`audit-append-failed`) and the committed result is still returned. Purge (D-10) nulls the excerpts of one source, removes them from open proposals and
 dismisses an emptied one with `source-removed`; converted proposals keep their items and issue link.
 
 Tests: `src/lib/cloister/__tests__/factory-signals-model.test.ts`,

@@ -63,9 +63,25 @@ function tagOf(error: unknown): string | undefined {
   return isRecord(error) && typeof error._tag === 'string' ? error._tag : undefined;
 }
 
-/** The issue prefix feedback issues are created under: `issue_prefix`, else the derived project key. */
+/**
+ * The issue prefix feedback issues are created under: `issue_prefix`, else the
+ * first of `issue_prefixes`, else the derived project key. `resolveTrackerType`
+ * matches the derived key only when neither is set, so a project with
+ * `issue_prefixes` must be probed with one of them.
+ */
 function feedbackPrefix(projectKey: string, project: ProjectConfig): string {
-  return (getIssuePrefix(project) || projectKey.replace(/-/g, '')).toUpperCase();
+  const listed = project.issue_prefixes?.find((prefix) => typeof prefix === 'string' && prefix.trim().length > 0);
+  return (getIssuePrefix(project) || listed || projectKey.replace(/-/g, '')).toUpperCase();
+}
+
+/** Whether `description`'s last non-empty line is exactly the proposal's marker line (D-14). */
+function endsWithMarker(description: string | undefined, marker: string): boolean {
+  const lines = (description ?? '').replace(/\r\n?/g, '\n').split('\n');
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = (lines[index] ?? '').trim();
+    if (line.length > 0) return line === marker;
+  }
+  return false;
 }
 
 /** The tracker type feedback issues go to (D-11), without building a tracker; null when it cannot be resolved. */
@@ -150,7 +166,9 @@ type MarkerScan = { ok: true; issue: Issue | null } | { ok: false };
 
 /**
  * Look for a proposal's marker line among the first 50 issues the tracker
- * lists, closed ones included (D-13 step 7). GitHub lists the newest first;
+ * lists, closed ones included (D-13 step 7). The marker must be the body's last
+ * non-empty line, where `buildProposalIssueBody` writes it, so an issue that
+ * quotes a marker in its text never matches. GitHub lists the newest first;
  * other trackers use their default order, so the scan is best effort.
  */
 export async function findIssueByMarker(tracker: IssueTracker, proposalId: string): Promise<MarkerScan> {
@@ -160,7 +178,7 @@ export async function findIssueByMarker(tracker: IssueTracker, proposalId: strin
       Effect.timeout(TRACKER_TIMEOUT),
       Effect.map((issues): MarkerScan => ({
         ok: true,
-        issue: issues.slice(0, MARKER_SCAN_LIMIT).find((candidate) => (candidate.description ?? '').includes(marker)) ?? null,
+        issue: issues.slice(0, MARKER_SCAN_LIMIT).find((candidate) => endsWithMarker(candidate.description, marker)) ?? null,
       })),
       Effect.catch(() => Effect.succeed<MarkerScan>({ ok: false })),
     ),

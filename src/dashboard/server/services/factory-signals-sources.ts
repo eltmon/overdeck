@@ -17,7 +17,7 @@
  * token or a URL, so it is never returned and never logged.
  */
 
-import { readFile as fsReadFile, stat as fsStat } from 'node:fs/promises';
+import { open as fsOpen, stat as fsStat } from 'node:fs/promises';
 import { homedir as osHomedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { Effect } from 'effect';
@@ -39,14 +39,32 @@ export type SourceRead =
 
 export interface SourceReadDeps {
   stat(path: string): Promise<{ isFile(): boolean; size: number }>;
-  readFile(path: string, encoding: 'utf8'): Promise<string>;
+  /** The file as UTF-8, or null when it holds more than `maxBytes` bytes; never reads past `maxBytes + 1`. */
+  readFile(path: string, maxBytes: number): Promise<string | null>;
   homedir(): string;
   createTracker(config: TrackerConfig): IssueTracker;
 }
 
+/** Read at most `maxBytes + 1` bytes, so a file that grew after `stat` is never buffered whole. */
+async function readBounded(path: string, maxBytes: number): Promise<string | null> {
+  const handle = await fsOpen(path, 'r');
+  try {
+    const buffer = Buffer.alloc(maxBytes + 1);
+    let filled = 0;
+    while (filled < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, filled, buffer.length - filled, filled);
+      if (bytesRead === 0) break;
+      filled += bytesRead;
+    }
+    return filled > maxBytes ? null : buffer.subarray(0, filled).toString('utf8');
+  } finally {
+    await handle.close();
+  }
+}
+
 const liveDeps: SourceReadDeps = {
   stat: (path) => fsStat(path),
-  readFile: (path, encoding) => fsReadFile(path, encoding),
+  readFile: readBounded,
   homedir: osHomedir,
   createTracker: liveCreateTracker,
 };
@@ -135,13 +153,13 @@ async function readFileSource(path: string, projectPath: string, deps: SourceRea
     return { status: 'unavailable', reason: isErrno(error, 'ENOENT') ? 'source-missing' : 'source-unreadable' };
   }
   if (!info.isFile() || info.size > MAX_SOURCE_FILE_BYTES) return { status: 'unavailable', reason: 'source-too-large' };
-  let content: string;
+  let content: string | null;
   try {
-    content = await deps.readFile(file, 'utf8');
+    content = await deps.readFile(file, MAX_SOURCE_FILE_BYTES);
   } catch {
     return { status: 'unavailable', reason: 'source-unreadable' };
   }
-  if (Buffer.byteLength(content, 'utf8') > MAX_SOURCE_FILE_BYTES) return { status: 'unavailable', reason: 'source-too-large' };
+  if (content === null) return { status: 'unavailable', reason: 'source-too-large' };
   return { status: 'ok', ...parseFileSource(content) };
 }
 

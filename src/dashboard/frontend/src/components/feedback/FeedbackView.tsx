@@ -13,7 +13,7 @@
  *
  * **Add feedback** in the header opens the manual and source intake panel
  * (D-22). Data comes from react-query with no polling; every mutation
- * invalidates `['feedback', projectKey]`.
+ * invalidates `['feedback', 'project', projectKey]`.
  */
 import { useState } from 'react';
 import { matchesWorkQuery, setWorkFilter } from '../../lib/work/workRoute';

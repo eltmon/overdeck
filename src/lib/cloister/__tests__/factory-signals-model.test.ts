@@ -5,6 +5,7 @@ import {
   DEFAULT_SIMILARITY,
   deriveProposalTitle,
   fenceFor,
+  isConversionUncertain,
   jaccard,
   manualExternalId,
   markerLine,
@@ -182,6 +183,19 @@ describe('redactFeedbackExcerpt', () => {
     expect(out).not.toMatch(/\s{2,}|\n/);
   });
 
+  it('replaces e-mail addresses next to each other and inside text', () => {
+    expect(redactFeedbackExcerpt('a.b+c@ex-ample.co.uk,bob@test.io and x@y and @lone')).toBe('[email],[email] and x@y and @lone');
+  });
+
+  it('scans long address-like runs with and without an @ in linear time', () => {
+    const started = performance.now();
+    expect(redactFeedbackExcerpt('a'.repeat(20_000))).toHaveLength(1000);
+    const out = redactFeedbackExcerpt(`${'a'.repeat(19_000)}@${'b'.repeat(900)}`);
+    expect(performance.now() - started).toBeLessThan(150);
+    expect(out.endsWith('…')).toBe(true);
+    expect(out).not.toContain('[email]');
+  });
+
   it('keeps short digit runs', () => {
     expect(redactFeedbackExcerpt('Version 2026-12-14 broke')).toBe('Version 2026-12-14 broke');
   });
@@ -264,6 +278,23 @@ describe('assignToProposals', () => {
     expect(next.proposals[0]?.itemIds).toEqual(['a']);
     expect(next.proposals[1]?.itemIds).toEqual(['d']);
     expect(next.proposals[2]).toMatchObject({ id: 'new-1', itemIds: ['b'] });
+  });
+
+  it('never joins a proposal whose conversion is uncertain', () => {
+    const state: FeedbackStoreState = {
+      v: 1,
+      projectKey: 'acme',
+      items: [item('a', 'The export button does not work'), item('d', 'The export button does not work')],
+      proposals: [
+        proposal('p-creating', ['a'], { conversion: { state: 'creating', attempt: 1, startedAt: now, by: 'operator' } }),
+        proposal('p-failed', ['d'], { conversion: { state: 'failed', attempt: 1, failedAt: now, by: 'operator', definitive: false, error: 'timeout' } }),
+      ],
+    };
+    const next = assignToProposals(state, [item('b', 'Export to CSV button broken')], 0.3, now, counter());
+    expect(next.proposals.map((p) => p.itemIds)).toEqual([['a'], ['d'], ['b']]);
+    expect(isConversionUncertain(state.proposals[0]?.conversion ?? null)).toBe(true);
+    expect(isConversionUncertain({ state: 'failed', attempt: 1, failedAt: now, by: 'operator', definitive: true, error: 'x' })).toBe(false);
+    expect(isConversionUncertain(null)).toBe(false);
   });
 
   it('breaks a tie by earlier createdAt, then smaller id', () => {

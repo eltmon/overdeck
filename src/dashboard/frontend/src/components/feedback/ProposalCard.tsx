@@ -154,7 +154,8 @@ export function ProposalCard({
   const conversion = proposal.conversion;
   const definitiveFailure = conversion?.state === 'failed' && conversion.definitive ? conversion.error : null;
   const busy = split.isPending || dismiss.isPending || approve.isPending;
-  const canSplit = checked.length >= 1 && checked.length <= live.length - 1;
+  // The server refuses a split while a conversion is uncertain (an issue may already hold these items).
+  const canSplit = !proposal.uncertain && checked.length >= 1 && checked.length <= live.length - 1;
   const trimmedTitle = title.trim();
   const titleValid = trimmedTitle.length >= 1 && trimmedTitle.length <= MAX_TITLE_CHARS;
   const trackerLabel = trackerName(conversion?.state === 'created' ? conversion.issue.tracker : tracker);

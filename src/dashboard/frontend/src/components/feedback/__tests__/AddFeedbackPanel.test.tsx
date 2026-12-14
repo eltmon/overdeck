@@ -100,6 +100,24 @@ describe('AddFeedbackPanel', () => {
     expect((await screen.findByTestId('feedback-add-result')).textContent).toBe('Imported 1 · 1 duplicate(s) · 0 refused');
   });
 
+  it('imports from the previewed source and locks the select while a request runs', async () => {
+    let release: (response: Response) => void = () => undefined;
+    const stub = stubFetch((call) => {
+      if (call.method === 'GET') return json({ status: 'ok', entries: [entry('a', 'new')], invalidLines: [], truncated: false });
+      return new Promise<Response>((resolve) => { release = resolve; }) as unknown as Response;
+    });
+    render(<AddFeedbackPanel projectKey="demo" sources={[source('support-export'), source('other-export')]} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select a' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Import selected (1)' }));
+    await waitFor(() => expect(stub.posts()).toHaveLength(1));
+    expect(stub.posts()[0]).toMatchObject({ body: { sourceId: 'support-export', externalIds: ['a'] } });
+    expect((screen.getByRole('combobox') as HTMLSelectElement).disabled).toBe(true);
+    release(json({ status: 'ok', imported: ['i-a'], duplicates: [], refused: [] }));
+    await waitFor(() => expect(stub.calls.filter((call) => call.method === 'GET')).toHaveLength(2));
+    expect(stub.calls.at(-1)?.url).toBe('/api/projects/demo/feedback/sources/support-export/preview');
+  });
+
   it('names the preview failure reason', async () => {
     stubFetch(() => json({ status: 'unavailable', reason: 'source-missing' }, 502));
     render(<AddFeedbackPanel projectKey="demo" sources={[source('support-export')]} />);

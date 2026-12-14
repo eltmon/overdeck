@@ -35,6 +35,7 @@ import {
   assignToProposals,
   buildProposalIssueBody,
   deriveProposalTitle,
+  isConversionUncertain,
   manualExternalId,
   redactFeedbackExcerpt,
   resolveFeedbackConfig,
@@ -162,15 +163,26 @@ function feedbackKey(sourceId: string, externalId: string): string {
   return `${sourceId}\u0000${externalId}`;
 }
 
+/**
+ * Append one audit line and log it. The audit line is written after the state
+ * change it records; when the append fails, the change has already happened,
+ * so the caller still returns its real result, and the failure is logged with
+ * the same IDs and reason codes instead of the line (NFR-1, NFR-4).
+ */
 async function audit(ready: Ready, projectKey: string, line: Omit<FeedbackAuditLine, 'at' | 'actor'>): Promise<void> {
-  await ready.deps.appendAudit(projectKey, { at: ready.deps.now(), actor: ready.actorName, ...line });
+  let appended = true;
+  try {
+    await ready.deps.appendAudit(projectKey, { at: ready.deps.now(), actor: ready.actorName, ...line });
+  } catch {
+    appended = false;
+  }
   const details = [
     line.sourceId ? `source=${line.sourceId}` : '',
     line.proposalId ? `proposal=${line.proposalId}` : '',
     line.count !== undefined ? `count=${line.count}` : '',
     line.reason ? `reason=${line.reason}` : '',
   ].filter(Boolean).join(' ');
-  ready.deps.log(`[feedback] ${line.action} ${projectKey} ${line.outcome}${details ? ` ${details}` : ''}`);
+  ready.deps.log(`[feedback] ${line.action} ${projectKey} ${line.outcome}${details ? ` ${details}` : ''}${appended ? '' : ' audit-append-failed'}`);
 }
 
 function findSource(config: EnabledConfig, sourceId: string): ResolvedFeedbackSource | null {
@@ -193,7 +205,7 @@ function viewProposal(proposal: StoredProposal, itemsById: Map<string, StoredFee
   const excerpts = items.flatMap((item) => (item.excerpt === null ? [] : [item.excerpt]));
   const conversion = proposal.conversion;
   const title = conversion?.state === 'created' ? conversion.issue.title : deriveProposalTitle(excerpts, items.length);
-  const uncertain = conversion?.state === 'creating' || (conversion?.state === 'failed' && !conversion.definitive);
+  const uncertain = isConversionUncertain(conversion);
   return { ...rest, title, items: items.map(({ key: _key, ...item }) => item), uncertain };
 }
 
@@ -458,7 +470,7 @@ export async function splitProposal(
   itemIds: readonly string[],
   actor: Principal,
   deps: Partial<SignalsDeps> = {},
-): Promise<SignalsCommon | { status: 'refused'; reason: 'not-open' | 'invalid-split' } | { status: 'ok'; proposalId: string; newProposalId: string }> {
+): Promise<SignalsCommon | { status: 'refused'; reason: 'not-open' | 'invalid-split' | 'conversion-uncertain' } | { status: 'ok'; proposalId: string; newProposalId: string }> {
   const ready = gate(projectKey, actor, deps);
   if (ready.kind === 'stop') return ready.result;
   if (ready.kind === 'disabled') return { status: 'disabled' };
@@ -468,11 +480,13 @@ export async function splitProposal(
     if (!state) return STORE_UNREADABLE;
     const proposal = state.proposals.find((candidate) => candidate.id === proposalId);
     if (!proposal) return { status: 'not-found' };
-    const refuse = async (reason: 'not-open' | 'invalid-split') => {
+    const refuse = async (reason: 'not-open' | 'invalid-split' | 'conversion-uncertain') => {
       await audit(ready, projectKey, { action: 'split', outcome: 'refused', proposalId, reason });
       return { status: 'refused' as const, reason };
     };
     if (proposal.status !== 'open') return refuse('not-open');
+    // An earlier attempt may have created an issue holding these items; a split would let one be created twice.
+    if (isConversionUncertain(proposal.conversion)) return refuse('conversion-uncertain');
     const live = new Set(state.items.filter((item) => item.purgedAt === null).map((item) => item.id));
     const members = proposal.itemIds.filter((id) => live.has(id));
     const moving = new Set(itemIds);

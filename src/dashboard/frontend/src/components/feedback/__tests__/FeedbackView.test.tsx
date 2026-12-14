@@ -127,6 +127,22 @@ describe('FeedbackView states', () => {
     await waitFor(() => expect(stub.reads()).toHaveLength(2));
   });
 
+  it('keeps a project named "enabled" apart from the enabled-project list', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/projects/feedback-enabled') return json({ projects: [{ projectKey: 'enabled', name: 'Enabled' }] });
+      if (url === '/api/projects/enabled/feedback') return json({ ...view([]), projectKey: 'enabled' });
+      return json({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+    const { rerender } = rtlRender(<FeedbackView project={null} query="" />, { wrapper });
+    await screen.findByRole('button', { name: 'Enabled' });
+    rerender(<FeedbackView project="enabled" query="" />);
+    expect(await screen.findByTestId('feedback-empty')).toBeTruthy();
+  });
+
   it('shows the disabled panel with the snippet', async () => {
     stubFetch(() => json({ projectKey: 'demo', enabled: false }));
     render(<FeedbackView project="demo" query="" />);
@@ -261,6 +277,8 @@ describe('FeedbackView proposals', () => {
     await userEvent.click(await screen.findByTestId('feedback-proposal-toggle'));
     expect(screen.getByTestId('feedback-uncertain').textContent).toContain('Overdeck could not confirm whether the earlier attempt created an issue.');
     expect(screen.queryByRole('button', { name: 'Create issue' })).toBeNull();
+    await userEvent.click(screen.getByRole('checkbox', { name: `Select ext-${P1}-a` }));
+    expect((screen.getByRole('button', { name: 'Split selected' }) as HTMLButtonElement).disabled).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'Create anyway' }));
     await waitFor(() => expect(stub.posts()).toHaveLength(1));
     expect(stub.posts()[0]).toMatchObject({ body: { confirmRetry: true } });
