@@ -6,6 +6,8 @@
  * its owner), claims an unowned task or one whose owner is inactive, and releases a task they own. A viewer reads
  * only. Another person's active (or not yet checked) task shows "Owned by <login>" with its controls off.
  *
+ * Each task row has a Notes button that shows the task's team notes inline (`TaskNotesPanel`, PAN-6521).
+ *
  * A refused mutation shows the server's sentence in an alert line and refetches the queue. When a refetch fails after
  * one successful load, the page keeps the last queue, says the host is unreachable and turns every control off until
  * a refetch succeeds; a 401 or 403 shows the revoked text instead.
@@ -14,6 +16,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { OwnerBadge } from '../project/team/OwnerBadge';
+import { TaskNotesPanel } from '../team-social/TaskNotesPanel';
 
 const MUTED = 'text-[11px] text-muted-foreground';
 const TEXT = 'text-[13px] text-foreground';
@@ -179,6 +182,7 @@ function TaskRow(props: { task: QueueTask; queue: QueueBody; offline: boolean; b
   const canClaim = queue.canAnswer && queue.principal.kind === 'member' && (task.owner === null || task.ownerStatus === 'inactive');
   const canRelease = queue.canAnswer && queue.principal.kind === 'member' && mine;
   const principal = queue.principal;
+  const [notesOpen, setNotesOpen] = useState(false);
 
   return (
     <li className="flex flex-col gap-2 border-b border-border pb-3">
@@ -199,6 +203,10 @@ function TaskRow(props: { task: QueueTask; queue: QueueBody; offline: boolean; b
           Release
         </button>
       ) : null}
+      <button type="button" className={LINK_BUTTON_CLASS} aria-expanded={notesOpen} disabled={props.offline} onClick={() => setNotesOpen(!notesOpen)}>
+        Notes
+      </button>
+      {notesOpen ? <TaskNotesPanel projectKey={queue.projectKey} issueId={task.issueId} audience="member" /> : null}
       {task.decisions.map((decision) => (
         <DecisionForm
           key={decision.decisionId}
