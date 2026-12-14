@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6532",
   "created": "2026-12-14T05:28:25.764Z",
-  "updated": "2026-12-14T05:50:15.276Z",
+  "updated": "2026-12-14T05:50:26.176Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "harness-tailwind-config.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T05:50:15.275Z"
+    },
+    "roster-warmup-fail-fast": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6532",
+      "claimedAt": "2026-12-14T05:50:26.176Z"
     }
   }
 }
