@@ -1102,3 +1102,7 @@ Order lives in `.pan/drafts/pan-6387-6390-strategy.md`. Start each only after it
 - Cause: the shared key `vitest:.:files` had a 5.4 GiB peak from an e2e harness run, and the estimate is the max of the last 5 peaks. With 12.3 GB available (109 live Codex app-servers held about 14 GB) no 5.8 GB waiter fit above the 8 GiB hard reserve.
 - Recovery (once): backed up the footprint file to the scratchpad and removed the >3 GB peaks. The waiters re-estimated at 1.07 GiB and the head was admitted within a minute. Filed PAN-6541 and started it.
 - Watch for: agents idle with "queued behind the shared test admission queue", CPU pressure low, `starvation.json` present. Read the footprint file for the waiter's key before anything else.
+
+## 2026-12-14 — never pull --no-rebase onto main before pushing bookkeeping
+
+A bookkeeping commit made while local main was behind, then `git pull --no-rebase`, created merge commit bab7f78 on main. That pushed the real merges off the first-parent chain, and close-out main-verify (rev-list --first-parent) then saw no green later run for PAN-6564/6521/6566. Fix filed as PAN-6591. Practice: `git pull --ff-only` BEFORE committing bookkeeping on main, so main stays linear.
