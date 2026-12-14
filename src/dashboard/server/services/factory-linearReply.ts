@@ -352,8 +352,10 @@ async function answerQuestion(
       await run.postBestEffort({ type: 'error', body: deliveryFailedError(id) });
       return;
     }
-    // D-9: only a 2xx answer whose delivery did not fail is "sent".
-    if (result.status === undefined && result.body['deliveryOk'] !== false) {
+    // D-9: only a 2xx answer whose delivery did not fail is "sent". The shared-project claim door (PAN-6520)
+    // answers an explicit 200; the plain path leaves the status out.
+    const ok = result.status === undefined || (result.status >= 200 && result.status < 300);
+    if (ok && result.body['deliveryOk'] !== false) {
       run.log('answer_sent');
       await run.postBestEffort({ type: 'thought', body: answerSentThought(id) });
       return;

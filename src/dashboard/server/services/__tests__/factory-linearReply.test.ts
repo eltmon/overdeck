@@ -239,6 +239,13 @@ describe('linearReply answers', () => {
     expect(answerSentThought('ENG-42')).toBe('Sent your answer to the agent working on ENG-42.');
   });
 
+  it('counts an explicit 200 from the shared-project claim door as sent (PAN-6520)', async () => {
+    const h = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-1:0'], answerResult: { status: 200, body: { success: true, deliveryOk: true, ownership: { owner: null } } } });
+    await h.reply('postgres');
+    await h.settle();
+    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Sent your answer to the agent working on ENG-42.' }]);
+  });
+
   it('passes a reply that names no option as free text, cut to 2000 characters', async () => {
     const h = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-1:0'] });
     await h.reply('  use MySQL  ');

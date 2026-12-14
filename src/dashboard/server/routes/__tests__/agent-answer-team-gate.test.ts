@@ -124,12 +124,12 @@ describe('handlePostAgentAnswerQuestion exactToolUseId (PAN-6520 D-11)', () => {
   // AC operator-gate.ac1
   it('without the option, both cases behave as on main', async () => {
     const fallback = await handlePostAgentAnswerQuestion(AGENT, { answers: ['Yes'], toolUseId: 'toolu_gone' });
-    expect(fallback).toEqual({ body: { success: true, agentId: AGENT, delivered: 1 } });
+    expect(fallback).toEqual({ body: { success: true, agentId: AGENT, delivered: 1, deliveryOk: true } });
     expect(mocks.deliverAgentMessage).toHaveBeenCalledWith(AGENT, expect.stringContaining('Q: First?'), 'ask-user-question-answer');
 
     mocks.deliverAgentMessage.mockResolvedValue({ ok: false, failure: 'pane gone' });
     const failed = await handlePostAgentAnswerQuestion(AGENT, { answers: ['Yes'], toolUseId: 'toolu_2' });
-    expect(failed).toEqual({ body: { success: true, agentId: AGENT, delivered: 1 } });
+    expect(failed).toEqual({ body: { success: true, agentId: AGENT, delivered: 1, deliveryOk: false } });
   });
 });
 
@@ -138,7 +138,7 @@ describe('answerQuestionForOperator (PAN-6520 D-7b)', () => {
   it('a project that is not shared keeps the main path: one delivery of the original answer, no audit, no ownership write', async () => {
     world.shared = false;
     const reply = await answerQuestionForOperator(AGENT, { answers: ['No'], toolUseId: 'toolu_2' }, deps());
-    expect(reply).toEqual({ body: { success: true, agentId: AGENT, delivered: 1 } });
+    expect(reply).toEqual({ body: { success: true, agentId: AGENT, delivered: 1, deliveryOk: true } });
     expect(mocks.deliverAgentMessage).toHaveBeenCalledTimes(1);
     expect(mocks.deliverAgentMessage).toHaveBeenCalledWith(AGENT, expect.stringContaining('Q: Second?\nA: No'), 'ask-user-question-answer');
     expect(world.audit).toEqual([]);
