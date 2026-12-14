@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6514",
   "created": "2026-12-14T06:00:14.027Z",
-  "updated": "2026-12-14T06:42:28.362Z",
+  "updated": "2026-12-14T06:42:29.692Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "gate-single.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T06:42:28.361Z"
+    },
+    "gate-merge-set": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6514",
+      "claimedAt": "2026-12-14T06:42:29.692Z"
     }
   }
 }
