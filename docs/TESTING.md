@@ -11,6 +11,7 @@ How to run tests and write new ones for Overdeck.
 | `npm run test:integration` | Integration tests | Vitest (`tests/integration/`) |
 | `npm run test:e2e` | End-to-end tests | Vitest (`tests/e2e/`) |
 | `npm run test:coverage` | All tests with coverage report | Vitest |
+| `cd src/dashboard/frontend && npm run test:playwright` | Frontend Playwright CI specs | Playwright (`scripts/run-playwright-ci.mjs`) |
 
 Frontend tests run separately: `cd src/dashboard/frontend && npm test`.
 
@@ -389,6 +390,19 @@ await sidebar.evaluate(el => el.scrollTop = el.scrollHeight);
 page.once('dialog', dialog => dialog.accept());
 await page.getByTestId('sync-with-main-btn').click();
 ```
+
+### Frontend Playwright specs in CI (PAN-6567)
+
+CI runs `npm run test:playwright` in `src/dashboard/frontend`, which now runs
+`scripts/run-playwright-ci.mjs`. The runner selects every `tests/**/*.spec.ts`
+file under the frontend's `tests/` directory — a spec is a CI spec by
+default. A spec that needs a local setup CI does not provide (a seeded git
+repository, a `dist` server, a one-time UAT capture) opts out by making
+`// playwright-ci: exclude <reason>` its first line. A malformed marker, or
+one that is not on line 1, fails the run loudly instead of silently dropping
+a spec. Run a single spec by hand with `npx playwright test tests/<file>.spec.ts`
+(works for opted-out specs too). `node scripts/run-playwright-ci.mjs --dry-run`
+prints the current selection as JSON without starting Playwright.
 
 ### Smoke Tests (PAN-249)
 

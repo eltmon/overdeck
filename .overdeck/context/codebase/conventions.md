@@ -103,10 +103,11 @@
   optimizer commit replace another's deps (PAN-5298). A harness that runs Tailwind passes
   `harnessTailwindConfig` (absolute content globs); the frontend config's cwd-relative globs scan
   the whole repo `src/` from the repo root (PAN-6532).
-- Playwright specs under `src/dashboard/frontend/tests/` run in CI only when listed in the
-  `test:playwright` script of `src/dashboard/frontend/package.json`. To put issues/agents in the
-  store there, seed `localStorage['pan-snapshot-cache-v1']` with `addInitScript` and close
-  `/ws/rpc` (`pan-4523-river-bands.spec.ts`); never add a production store hook.
+- Every Playwright spec under `src/dashboard/frontend/tests/` runs in CI (`npm run test:playwright`
+  → `scripts/run-playwright-ci.mjs`) unless its first line is `// playwright-ci: exclude <reason>`;
+  adding a spec edits no shared file (PAN-6567). To put issues/agents in the store there, seed
+  `localStorage['pan-snapshot-cache-v1']` with `addInitScript` and close `/ws/rpc`
+  (`pan-4523-river-bands.spec.ts`); never add a production store hook.
 
 - Wall-clock tests (real child-process sleeps or deadlines) go in `<name>.slow.test.ts`;
   `vitest.config.ts` excludes them unless `VITEST_INCLUDE_SLOW=1`, and CI runs only the slow files
