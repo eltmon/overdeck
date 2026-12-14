@@ -48,6 +48,7 @@ import { getWorkspaceStackHealth } from '../../../../lib/workspace/stack-health.
 import { restoreReclaimedStackForSpawn } from '../../../../lib/workspace/stack-restore.js';
 import { writeAutoStartXBrief } from '../../../../lib/xbrief/auto-synthesize.js';
 import { findPlan, readPlan } from '../../../../lib/xbrief/io.js';
+import { workflowStartRefusal } from '../../../../lib/xbrief/factory-recipes.js';
 import { resolveIssueWorkspacePlanHome, transitionIssueXBrief, updatePlanStatus } from '../../../../lib/xbrief/lifecycle-io.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { ReadModelService } from '../../read-model.js';
@@ -422,6 +423,9 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
         issueId,
       }, { status: 422 });
     }
+    // PAN-6516: a workflow with an operator approval needs an operator start, now or earlier.
+    const workflowRefusal = workflowStartRefusal(planDoc, { issueId: String(issueId), startedBy, priorStartedBy: initialAgentState?.startedBy });
+    if (workflowRefusal) return jsonResponse(workflowRefusal, { status: 403 });
 
     const health = yield* Effect.promise(() => getSystemHealthSnapshot());
     const cpu = yield* Effect.promise(() => assessCpuPressure());

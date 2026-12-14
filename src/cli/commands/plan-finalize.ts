@@ -10,8 +10,10 @@ import { checkPrdGate, getIssueDraftPath, MIN_PRD_LINES, type PrdGateResult, PAN
 import { PENDING_PROMOTION_FILENAME } from '../../lib/pan-dir/types.js';
 import type { XBriefDocument } from '../../lib/xbrief/types.js';
 import { formatQualityIssues, lintPlanQuality, type QualityIssue } from '../../lib/xbrief/quality-lint.js';
-import { applyScenarioPins, collectScenarioRefs } from '../../lib/xbrief/factory-cases.js';
+import { applyScenarioPins, canonicalJson, collectScenarioRefs } from '../../lib/xbrief/factory-cases.js';
 import { checkPlanScenarios } from '../../lib/xbrief/factory-cases-load.js';
+import { applyWorkflowPin, type PinnedWorkflowSnapshot } from '../../lib/xbrief/factory-recipes.js';
+import { checkPlanWorkflow } from '../../lib/xbrief/factory-recipes-load.js';
 import { analyzeSwarmReadiness, type SwarmReadinessVerdict } from '../../lib/xbrief/swarm-readiness.js';
 import { findProjectByPath, getProjectSwarmHotspots } from '../../lib/projects.js';
 import { getAgentState as readAgentState, type AgentState } from '../../lib/agents/agent-state-read.js';
@@ -365,8 +367,18 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
     for (const line of readinessReport) console.error(chalk.dim(line));
   }
 
+  // PAN-6516: workflow pin. A trust check, so --no-quality-lint never skips it.
+  const workflowCheck = await checkPlanWorkflow(workspacePath, planDoc);
+  if (workflowCheck.issues.length > 0) {
+    if (options.json) console.log(JSON.stringify({ success: false, error: 'xBRIEF workflow check failed', qualityIssues: workflowCheck.issues }));
+    else {
+      console.error(chalk.red('✗ xBRIEF workflow check failed:'));
+      for (const line of formatQualityIssues(workflowCheck.issues)) console.error(chalk.red('  ' + line));
+    }
+    return exitCli(3);
+  }
   // PAN-6512: protected scenario references. A trust check, so --no-quality-lint never skips it.
-  const scenarioCheck = await checkPlanScenarios(workspacePath, planDoc);
+  const scenarioCheck = await checkPlanScenarios(workspacePath, workflowCheck.doc);
   if (scenarioCheck.issues.length > 0) {
     if (options.json) console.log(JSON.stringify({ success: false, error: 'xBRIEF scenario check failed', qualityIssues: scenarioCheck.issues }));
     else {
@@ -388,6 +400,13 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
     else console.error(chalk.red('✗ ' + msg));
     return exitCli(3);
   }
+  // PAN-6516: the stamp belongs to the checked selection, so refuse if it changed since the check.
+  if (workflowCheck.stamp && canonicalJson(workflowSelection(readPlanSync(planPath))) !== canonicalJson(workflowSelection(planDoc))) {
+    const msg = 'xBRIEF workflow selection changed while finalize was running; run pan plan finalize again';
+    if (options.json) console.log(JSON.stringify({ success: false, error: msg }));
+    else console.error(chalk.red('✗ ' + msg));
+    return exitCli(3);
+  }
 
   // Stamp the proposed status, canonical filename, and automatic/manual
   // promotion intent onto the xBRIEF. Atomic temp+rename.
@@ -396,7 +415,12 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
     issueId,
     options.promote === false ? 'manual' : 'automatic',
     scenarioCheck.pins,
+    workflowCheck.stamp,
   );
+  if (workflowCheck.stamp && !options.json) {
+    const { digest, resolved } = workflowCheck.stamp;
+    console.log(chalk.dim(`workflow: ${resolved.id}@${resolved.version} (${digest.slice(0, 19)}) stages ${resolved.stages.map(stage => stage.id).join(' → ')}`));
+  }
   if (scenarioCheck.pins.size > 0 && scenarioCheck.manifest?.status === 'loaded' && !options.json) {
     console.log(chalk.dim(`scenario references: ${scenarioCheck.pins.size} pinned at ${scenarioCheck.manifest.baseCommit.slice(0, 12)}`));
   }
@@ -666,13 +690,23 @@ export async function promotePlanning(issueId: string, opts: { noPrd?: boolean; 
  *
  * Exported for tests.
  */
+/** The planner's workflow selection (`id`, `version`, `owner`), or null when the plan has no pin object. */
+function workflowSelection(doc: XBriefDocument): unknown {
+  const pin = doc.plan.metadata?.workflow;
+  if (pin === null || typeof pin !== 'object' || Array.isArray(pin)) return pin ?? null;
+  const { id, version, owner } = pin as Record<string, unknown>;
+  return { id, version, owner };
+}
+
 export function stampPlanForFinalization(
   planPath: string,
   issueId: string,
   promotionIntent: 'automatic' | 'manual' = 'automatic',
   scenarioPins: ReadonlyMap<string, string> = new Map(),
+  workflowStamp: { digest: string; resolved: PinnedWorkflowSnapshot } | null = null,
 ): string {
-  const doc: XBriefDocument = applyScenarioPins(readPlanSync(planPath), scenarioPins);
+  const pinned = applyScenarioPins(readPlanSync(planPath), scenarioPins);
+  const doc: XBriefDocument = workflowStamp ? applyWorkflowPin(pinned, workflowStamp) : pinned;
   const slugSource = doc.plan.title || doc.plan.id || issueId;
   const slug = slugify(slugSource);
 

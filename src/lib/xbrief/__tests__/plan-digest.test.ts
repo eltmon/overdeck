@@ -7,6 +7,7 @@ import { stampPlanForFinalization } from '../../../cli/commands/plan-finalize.js
 import { readPlanSync } from '../io.js';
 import { planDigest } from '../plan-digest.js';
 import { scenarioPinKey } from '../factory-cases.js';
+import { EMPTY_PROJECT_WORKFLOWS, resolveWorkflow, workflowStamp } from '../factory-recipes.js';
 import type { XBriefDocument } from '../types.js';
 
 function makeDoc(): XBriefDocument {
@@ -91,5 +92,24 @@ describe('planDigest', () => {
 
     expect(stamped.plan.items[0]!.items![0]!.metadata?.scenarioDigest).toBe(`sha256:${'f'.repeat(64)}`);
     expect(planDigest(stamped)).toBe(before);
+  });
+
+  it('is unchanged when finalize stamps the workflow digest and snapshot, and changes with the selection (PAN-6516)', () => {
+    const doc = makeDoc();
+    doc.plan.metadata = { workflow: { id: 'fix', version: 1 } };
+    const planPath = join(dir, 'spec.vbrief.json');
+    writeFileSync(planPath, JSON.stringify(doc, null, 2), 'utf-8');
+    const before = planDigest(readPlanSync(planPath));
+    const resolution = resolveWorkflow(EMPTY_PROJECT_WORKFLOWS, 'fix', 1);
+    if (resolution.status !== 'resolved') throw new Error('fix@1 must resolve');
+
+    stampPlanForFinalization(planPath, 'PAN-9001', 'automatic', new Map(), workflowStamp(resolution.workflow));
+    const stamped = readPlanSync(planPath);
+
+    expect(stamped.plan.metadata?.workflow).toMatchObject({ id: 'fix', version: 1, digest: resolution.workflow.digest });
+    expect(planDigest(stamped)).toBe(before);
+    const reselected = structuredClone(stamped);
+    (reselected.plan.metadata!.workflow as Record<string, unknown>).version = 2;
+    expect(planDigest(reselected)).not.toBe(before);
   });
 });

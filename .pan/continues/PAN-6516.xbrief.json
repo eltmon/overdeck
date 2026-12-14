@@ -1,0 +1,243 @@
+{
+  "version": "1",
+  "issueId": "PAN-6516",
+  "created": "2026-12-14T07:44:27.134Z",
+  "updated": "2026-12-14T08:53:36.520Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "base-blob-reader": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6516",
+      "claimedAt": "2026-12-14T07:44:27.134Z",
+      "doneAt": "2026-12-14T07:49:56.612Z"
+    },
+    "base-blob-reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T07:49:56.612Z"
+    },
+    "base-blob-reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T07:49:56.612Z"
+    },
+    "base-blob-reader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T07:49:56.612Z"
+    },
+    "recipes-resolve": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6516",
+      "claimedAt": "2026-12-14T07:50:05.265Z",
+      "doneAt": "2026-12-14T08:17:26.759Z"
+    },
+    "recipes-resolve.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:17:26.759Z"
+    },
+    "recipes-resolve.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:17:26.759Z"
+    },
+    "recipes-resolve.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:17:26.759Z"
+    },
+    "recipes-resolve.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:17:26.759Z"
+    },
+    "recipes-resolve.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:17:26.759Z"
+    },
+    "recipes-pin-lint": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6516",
+      "claimedAt": "2026-12-14T08:17:33.167Z",
+      "doneAt": "2026-12-14T08:21:10.120Z"
+    },
+    "recipes-pin-lint.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:21:10.120Z"
+    },
+    "recipes-pin-lint.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:21:10.120Z"
+    },
+    "recipes-pin-lint.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:21:10.120Z"
+    },
+    "recipes-pin-lint.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:21:10.120Z"
+    },
+    "recipes-load": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6516",
+      "claimedAt": "2026-12-14T08:21:12.137Z",
+      "doneAt": "2026-12-14T08:25:22.904Z"
+    },
+    "recipes-load.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:25:22.904Z"
+    },
+    "recipes-load.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:25:22.904Z"
+    },
+    "recipes-load.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:25:22.904Z"
+    },
+    "recipes-load.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:25:22.904Z"
+    },
+    "recipes-load.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:25:22.904Z"
+    },
+    "finalize-cli": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6516",
+      "claimedAt": "2026-12-14T08:25:28.042Z",
+      "doneAt": "2026-12-14T08:30:45.757Z"
+    },
+    "finalize-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:30:45.757Z"
+    },
+    "finalize-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:30:45.757Z"
+    },
+    "finalize-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:30:45.757Z"
+    },
+    "finalize-cli.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:30:45.757Z"
+    },
+    "finalize-server": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6516",
+      "claimedAt": "2026-12-14T08:30:47.235Z",
+      "doneAt": "2026-12-14T08:37:03.985Z"
+    },
+    "finalize-server.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:37:03.985Z"
+    },
+    "finalize-server.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:37:03.985Z"
+    },
+    "finalize-server.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:37:03.985Z"
+    },
+    "finalize-server.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:37:03.985Z"
+    },
+    "work-start-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6516",
+      "claimedAt": "2026-12-14T08:37:05.386Z",
+      "doneAt": "2026-12-14T08:45:06.785Z"
+    },
+    "work-start-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:45:06.785Z"
+    },
+    "work-start-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:45:06.785Z"
+    },
+    "work-start-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:45:06.785Z"
+    },
+    "work-start-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:45:06.785Z"
+    },
+    "planning-prompt": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6516",
+      "claimedAt": "2026-12-14T08:45:14.016Z",
+      "doneAt": "2026-12-14T08:45:58.742Z"
+    },
+    "planning-prompt.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:45:58.742Z"
+    },
+    "planning-prompt.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:45:58.742Z"
+    },
+    "task-cancel-guard": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6516",
+      "claimedAt": "2026-12-14T08:46:00.233Z",
+      "doneAt": "2026-12-14T08:50:04.987Z"
+    },
+    "task-cancel-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:50:04.987Z"
+    },
+    "task-cancel-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:50:04.987Z"
+    },
+    "task-cancel-guard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:50:04.987Z"
+    },
+    "handoff-approval-hold": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6516",
+      "claimedAt": "2026-12-14T08:50:06.348Z",
+      "doneAt": "2026-12-14T08:52:51.249Z"
+    },
+    "handoff-approval-hold.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:52:51.249Z"
+    },
+    "handoff-approval-hold.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:52:51.249Z"
+    },
+    "handoff-approval-hold.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:52:51.249Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6516",
+      "claimedAt": "2026-12-14T08:52:52.480Z",
+      "doneAt": "2026-12-14T08:53:36.520Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:53:36.520Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:53:36.520Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:53:36.520Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:53:36.520Z"
+    }
+  }
+}

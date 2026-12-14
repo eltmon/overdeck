@@ -1615,6 +1615,67 @@ PR editor do not check evidence. Strikes are covered: a planless strike
 requires nothing. Receipts are tamper-resistant against a work agent only with
 agent isolation on (see above).
 
+## Workflow templates at finalize and work start (PAN-6516)
+
+A plan can pin a workflow in `plan.metadata.workflow` (`{ id, version }`, plus
+`owner` when required). Five built-ins ship in code (`fix`, `feature`,
+`upgrade`, `migration`, `incident`, each at version 1) and a project can add
+its own workflows and a policy in `.pan/workflows.json`, read only at the base
+revision through `readBaseRevisionBlob` (shared with `.pan/scenarios.json`).
+The pure module is `src/lib/xbrief/factory-recipes.ts` (resolution, pin
+read, lint, stamp, the start decision); the loader and planning-time checks
+are `src/lib/xbrief/factory-recipes-load.ts`. A plan without a pin calls no
+dependency anywhere: no manifest read, no git command, no change.
+
+**Finalize (three sites).** `checkPlanWorkflow` runs before the PAN-6512
+scenario check in `planFinalizeCommand` (`pan plan finalize`, exit 3,
+`xBRIEF workflow check failed`), and `checkPlanFactoryPolicy` (the workflow
+check, then `checkPlanScenarios` on the stamped document) runs in
+`completePlanningArtifacts` and the complete-planning route (HTTP 422 with
+`error` naming the failed check). `--no-quality-lint` never skips it. A clean
+check stamps `digest` (sha256 over the raw `extends` chain) and `resolved`
+(the effective workflow, no commit or time) onto the pin. A pin that already
+carries both is compared, and any difference is `workflow-changed`.
+`planDigest` strips both stamps, so a critic's recorded digest still matches.
+
+**Snapshot rule.** After finalize nothing re-resolves a pinned plan: the start
+gate, the cancel guard and PAN-6517's budgets read `plan.metadata.workflow.resolved`.
+A new version, an edited project workflow or a tightened policy never changes
+a finalized plan. The plan-integrity gate protects the snapshot after work
+starts, because it strips only lifecycle fields.
+
+**Work start.** `workflowStartRefusal(doc, { issueId, startedBy, priorStartedBy })`
+allows a start when the plan has no pin, the snapshot says
+`operatorStartRequired: false`, `startedBy` satisfies `isOperatorStartedBy`, or
+`priorStartedBy` (the existing `agent-<issue>` state) does. Only an operator
+start satisfies an approval; the `released` label is never read. A pin with a
+missing or malformed snapshot fails closed. Two call sites:
+
+- `spawnIssueAgentForRoute` (`routes/agents/spawn-issue.ts`), right after the
+  empty-plan check and before any side effect, answers HTTP 403 with
+  `code: 'workflow-approval-required'`, `workflow`, `approvals`, `error` and
+  `hint`.
+- `spawnClaimedAgent` (`lib/agents/spawn.ts`), reached by `pan start` and the
+  reactive lifecycle dispatch, calls `assertWorkStartAllowed`
+  (`lib/agents/workflow-start-gate.ts`). It keeps the existing missing-plan
+  check and message and throws `WorkflowApprovalRequiredError`. Slot spawns
+  and the `strike` and `knowledge` roles are not gated.
+
+The post-planning auto-start maps that 403 to skip reason
+`approval-required`: the hand-off stands down (`handoff.abandoned`, outcome
+`stood-down`, reason `operator approval required: …`), with no retry and no
+`planning.failed`, and the issue stays Planned.
+
+**Cancel guard.** `pan task cancel` refuses (exit 1, nothing written) an item
+whose `metadata.stage` is a plan-item stage of the snapshot, or any non-empty
+`metadata.stage` when the pin has no readable snapshot
+(`workflowStageOfItem`). Other verbs are unchanged.
+
+**Limitations.** Budgets are declared, not enforced (PAN-6517 enforces them).
+Finalize never fetches. No setting forces every plan to pin a workflow. Hand
+edits of the continue file are not prevented. A process that runs `pan start`
+with operator provenance counts as an operator.
+
 ## Semgrep sast gate (PAN-4590)
 
 The built-in `sast` gate scans the lines a branch adds with the managed Semgrep
