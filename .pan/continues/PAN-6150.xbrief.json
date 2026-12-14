@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6150",
   "created": "2026-12-14T10:10:50.255Z",
-  "updated": "2026-12-14T15:02:35.527Z",
+  "updated": "2026-12-14T15:02:58.920Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,7 +66,9 @@
       "status": "pending"
     },
     "test-machine": {
-      "status": "pending"
+      "status": "pending",
+      "claimedBy": "agent-pan-6150",
+      "claimedAt": "2026-12-14T15:02:58.920Z"
     },
     "install-live": {
       "status": "pending"
