@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6514",
   "created": "2026-12-14T06:00:14.027Z",
-  "updated": "2026-12-14T06:46:43.175Z",
+  "updated": "2026-12-14T06:46:49.979Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,6 +114,11 @@
     "door-single-recheck.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T06:46:43.174Z"
+    },
+    "door-polyrepo-recheck": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6514",
+      "claimedAt": "2026-12-14T06:46:49.978Z"
     }
   }
 }
