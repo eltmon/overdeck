@@ -610,7 +610,7 @@ describe('IssueDetail Team tab (PAN-6521)', () => {
   });
 
   // AC drawer-team-tab.ac2
-  it('renders no Team tab for a project that is not shared, leaving main'\''s tab list', () => {
+  it('renders no Team tab for a project that is not shared, leaving the tab list of main', () => {
     renderDetail(<TeamDetail initialTab="overview" />, teamClient([]));
     expect(screen.queryByTestId('drawer-tab-team')).not.toBeInTheDocument();
     // main's list, with Decisions hidden as on main for an issue that is not a Deft issue.
