@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6516",
   "created": "2026-12-14T07:44:27.134Z",
-  "updated": "2026-12-14T08:30:45.757Z",
+  "updated": "2026-12-14T08:30:47.235Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,6 +122,11 @@
     "finalize-cli.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T08:30:45.757Z"
+    },
+    "finalize-server": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6516",
+      "claimedAt": "2026-12-14T08:30:47.235Z"
     }
   }
 }
