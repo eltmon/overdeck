@@ -17,6 +17,12 @@ const TABLES = [
   'gateway_codes',
   'grants',
   'mcp_hostnames',
+  'org_access',
+  'org_events',
+  'org_invitations',
+  'org_members',
+  'org_projects',
+  'orgs',
   'pending_attempts',
   'rate_limits',
   'sign_in_confirmations',
@@ -47,7 +53,7 @@ function deviceInsert(db: ReturnType<typeof createTestD1>, id: string, user: str
 describe('account service schema (PAN-4293 account-schema)', () => {
   it('applies the migrations on an empty database', () => {
     const { files } = migrated();
-    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql', '0005_device_grant_place.sql', '0006_device_environment_bound.sql', '0007_open_signup.sql', '0008_device_grant_machine.sql', '0009_mcp_hostnames.sql', '0010_device_grant_removal_confirmed.sql', '0011_gateway_codes.sql', '0012_sign_in_confirmation.sql']);
+    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql', '0005_device_grant_place.sql', '0006_device_environment_bound.sql', '0007_open_signup.sql', '0008_device_grant_machine.sql', '0009_mcp_hostnames.sql', '0010_device_grant_removal_confirmed.sql', '0011_gateway_codes.sql', '0012_sign_in_confirmation.sql', '0013_orgs.sql']);
   });
 
   it('0006 keeps every existing device holding its environment, and its index refuses a second active holder', async () => {
@@ -154,9 +160,34 @@ describe('account service schema (PAN-4293 account-schema)', () => {
     expect(row).toEqual({ step_token_hash: null, removal_confirmed_at: null });
   });
 
-  it('creates the twelve account tables, the four billing tables, blocked_accounts (PAN-4294, PAN-5455), mcp_hostnames (PAN-5490), gateway_codes (PAN-6242) and sign_in_confirmations (PAN-6231)', () => {
+  it('creates the twelve account tables, the four billing tables, blocked_accounts (PAN-4294, PAN-5455), mcp_hostnames (PAN-5490), gateway_codes (PAN-6242), sign_in_confirmations (PAN-6231) and the six org tables (PAN-2608)', () => {
     const { db } = migrated();
     expect(listTables(db)).toEqual(TABLES);
+  });
+
+  it('0013 org_access refuses an instance row that names a project (PAN-2608)', async () => {
+    const { db } = migrated();
+    await db.prepare('INSERT INTO orgs (org_id, name, created_by, created_at) VALUES (?, ?, ?, ?)').bind('o1', 'Team', 'u1', 1).run();
+    const insert = (scope: string, projectId: string) =>
+      db
+        .prepare('INSERT INTO org_access (org_id, user_id, scope, project_id, access_role, set_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind('o1', 'u1', scope, projectId, 'editor', 1)
+        .run();
+    await expect(insert('instance', 'p1')).rejects.toThrow(/CHECK constraint failed/);
+    await expect(insert('project', '')).rejects.toThrow(/CHECK constraint failed/);
+    await insert('instance', '');
+    await insert('project', 'p1');
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM org_access').first<number>('n')).toBe(2);
+  });
+
+  it('0013 org_members refuses an access role as an org role (PAN-2608)', async () => {
+    const { db } = migrated();
+    await db.prepare('INSERT INTO orgs (org_id, name, created_by, created_at) VALUES (?, ?, ?, ?)').bind('o1', 'Team', 'u1', 1).run();
+    const insert = (userId: string, role: string) =>
+      db.prepare('INSERT INTO org_members (org_id, user_id, org_role, joined_at) VALUES (?, ?, ?, ?)').bind('o1', userId, role, 1).run();
+    await expect(insert('u1', 'viewer')).rejects.toThrow(/CHECK constraint failed/);
+    await insert('u1', 'owner');
+    expect(await db.prepare('SELECT org_role FROM org_members WHERE user_id = ?').bind('u1').first<string>('org_role')).toBe('owner');
   });
 
   it('0009 allows one active hostname per device but any number of released ones', async () => {

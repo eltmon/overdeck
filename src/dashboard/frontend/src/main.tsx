@@ -17,6 +17,7 @@ import { PullHereDialogHost } from './components/chat/PullHereDialog';
 import { ContinueOnDeviceDialogHost } from './components/chat/continueOnDevice/ContinueOnDeviceDialog';
 import { NewConversationDialogHost } from './components/newConversation/NewConversationDialog';
 import { ShareDialogHost } from './components/chat/sharing/ShareDialog';
+import { ProjectTeamDialogHost } from './components/project/team/projectTeamDialog';
 import { AnywhereDialogHost } from './components/Settings/anywhere/AnywhereDialogHost';
 import { AgentRequestDialogHost } from './components/AgentRequestDialogHost';
 import { RestartRecoveryDialogHost } from './components/RestartRecoveryDialog';
@@ -77,6 +78,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <ContinueOnDeviceDialogHost />
           <NewConversationDialogHost />
           <ShareDialogHost />
+          <ProjectTeamDialogHost />
           <AnywhereDialogHost />
           <AgentRequestDialogHost />
           <RestartRecoveryDialogHost />

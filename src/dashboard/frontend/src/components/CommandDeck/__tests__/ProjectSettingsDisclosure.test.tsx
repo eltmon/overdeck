@@ -8,6 +8,8 @@ import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
+// PAN-2608: the Team section has its own test (ProjectTeamSection.test.tsx); here it would add a /team request.
+vi.mock('../../project/team/ProjectTeamSection', () => ({ ProjectTeamSection: () => null }));
 
 let fetchControl: ReturnType<typeof installStrictFetchMock>;
 let autoMergeValue: 'auto' | 'hold' | null;

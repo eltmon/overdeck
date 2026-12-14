@@ -7,6 +7,7 @@ import type { BoardProject, UatGenerationPayload } from '../merge-train/train/bo
 import { projectTrainQueryKey, useApplyProjectTrainWrite, useMergeTrainBoard, type ProjectTrainWrite } from '../merge-train/train/useMergeTrainBoard';
 import { ProjectSkillsSection } from '../skills/SkillOverridesSections';
 import { useOptimisticProjectSetting } from './useOptimisticProjectSetting';
+import { ProjectTeamSection } from '../project/team/ProjectTeamSection';
 
 interface VersionSyncConfig {
   set?: Array<{ path: string; json_field: string }>;
@@ -511,6 +512,7 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
   ];
   return (
     <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <ProjectTeamSection projectKey={projectKey} />
       <div style={{ fontSize: 11, fontWeight: 650, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--muted-foreground)' }}>Project settings</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 13, color: 'var(--foreground)' }}>Auto-merge default</span>

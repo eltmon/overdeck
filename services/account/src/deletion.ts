@@ -12,6 +12,7 @@ import { cancelForUser } from './billing/cancel.ts';
 import { parseBillingConfig } from './billing/catalog.ts';
 import { authenticateRequest } from './devices.ts';
 import { deleteDirectoryAccount } from './directory-view.ts';
+import { removeAccountFromOrgs } from './factory-teams.ts';
 import type { AccountDataHolder, Env, Handler, RequestContext } from './env.ts';
 import { json } from './http.ts';
 import { releaseHostnamesForUser } from './mcp-hostnames.ts';
@@ -82,6 +83,8 @@ export async function requestDeletion(rc: DeletionContext, userId: string): Prom
   const now = rc.deps.now();
   const user = await db.prepare('SELECT github_id FROM users WHERE user_id = ?').bind(userId).first<{ github_id: number }>();
   if (!user) throw new Error(`requestDeletion: unknown user ${userId}`);
+  // PAN-2608 D-8: leave every org first, so no live org is left without an owner. Idempotent on retry.
+  await removeAccountFromOrgs(rc, userId, user.github_id);
   await db.batch([
     db.prepare('UPDATE users SET deleted_at = ? WHERE user_id = ? AND deleted_at IS NULL').bind(now, userId),
     db.prepare("UPDATE devices SET revoked_at = ?, revoked_by = 'account-deletion' WHERE user_id = ? AND revoked_at IS NULL").bind(now, userId),

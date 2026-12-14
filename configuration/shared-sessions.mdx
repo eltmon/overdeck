@@ -165,8 +165,18 @@ prompts run on your machine, with your agent's permissions.
 - **Join a shared conversation**: the confirmation before you join.
 - **Waiting for the host to let you in**: you are in the lobby. You see no part of the
   conversation until the host admits you.
-- The conversation itself, with the conversation's title, the host and the number of
-  people watching in the header. New messages appear as the host's agent writes them.
+- The conversation itself, with the conversation's title, the host, the number of
+  people watching and an avatar stack for everyone in the room in the header. New
+  messages appear as the host's agent writes them.
+
+  Click the avatars (or Tab to them and press Enter) to see everyone in the room. In a
+  room where @owner shared and handed control to @alice, the list shows `@owner` marked
+  **host** and `@alice` marked **controller**. When the host controls, the host's row
+  carries both marks. Press Escape to close it.
+
+  The list shows everyone the host has admitted. Someone whose connection dropped stays
+  listed until they leave or the host removes them; viewers cannot see who is offline.
+  Before the host's presence arrives, and while you wait in the lobby, there is no list.
 - A **Conversation** / **Terminal** toggle once you are connected. **Terminal** shows the
   host's live terminal for that conversation. It is read-only: nothing you type reaches the
   host's machine. **The host's terminal is not running.** means the conversation has no live
@@ -192,6 +202,72 @@ prompts run on your machine, with your agent's permissions.
 - **Queued (#N)**: your prompt is number N in the queue.
 - **The host sent your suggestion.**: the host picked your suggestion and sent it.
 - **You can no longer send prompts directly.**: the host removed your contributor role.
+
+## Shared sessions and teams
+
+A shared session lasts as long as its room. Its roles (host, controller, contributor and
+viewer) live in the room and end with it. A **team** keeps durable roles that last across
+sessions and that overdeck.ai can answer while your machine is off. Sharing a session never
+adds anyone to a team, and a session role never raises a team role.
+
+A team member has two kinds of role, kept apart:
+
+- **Team role** runs the team itself. An **owner** does everything below and changes team
+  roles. An **admin** invites members, revokes invitations, reads the membership history and
+  manages the access of members (not of other admins or owners). A **member** can see the
+  team and leave it. A team role gives no project access on its own.
+- **Access** is what a person may do with a project's shared state, for one project or for
+  every project of the team. A **viewer** may read it through a teammate's dashboard. An
+  **editor** may also act on it: start and steer work, answer Needs-you and change issue
+  state. An **owner** may also take the destructive actions: merge, deep-wipe, and remove
+  the project from the team.
+
+Access never grants repository rights. Code, `.pan/` plans and PRDs stay governed by your git
+host's permissions, so a teammate still needs access to the GitHub repository to push or read it.
+
+### Example: share a project and invite a teammate
+
+1. Open the project's Home and click **Team** (or choose **Project team…** in a
+   conversation's ⋯ menu). The project is local, so the dialog says "This project is local to
+   this machine."
+2. Type a team name and click **Share with a team**. overdeck.ai creates the team (the account
+   service answers `201`), and you become its owner with owner access to every project.
+3. Under **Invite a teammate**, type `octo-teammate`, keep team role **Member**, choose access
+   **Editor** on **This project**, and click **Invite**. Copy the `odi_…` code that shows once
+   and send it to them privately. It works once and expires after seven days.
+4. Your teammate opens the same project on their machine, clicks **Team**, pastes the code
+   under **Join with an invitation**, and clicks the button. The account service answers `200`,
+   and they see the team with editor access. Pasting the same code again answers `409`
+   `invitation_used`.
+5. To revoke them, click **Remove** on their row and confirm. Their next team check answers
+   `403` `not_a_member`, and their dialog says "You are no longer a member of this team."
+
+Someone who already belongs to the team can link another machine's copy of the project with
+**Link to a team you belong to**.
+
+### Team limits
+
+- An invitee must have signed in to overdeck.ai at least once, so that their GitHub login
+  is known. Otherwise **Invite** answers that no account uses that login.
+- Teams store, show and resolve roles today. Enforcing them on dashboard pages, events,
+  terminals and the CLI arrives with [PAN-630](https://github.com/eltmon/overdeck/issues/630).
+- Only the operator's own browser session can change a team. Agents and linked machines
+  cannot.
+- There is no seat limit and no per-seat billing.
+
+### When teams are off
+
+A project you never shared behaves exactly as before, and nothing remote is called for it.
+When this machine is signed out of overdeck.ai, or overdeck.ai cannot be reached, or the
+service does not offer teams yet, the Team dialog says so, and the project keeps working
+locally.
+
+### Recovery
+
+If you leave or are removed from a team, or the team no longer exists, click **Unlink this
+project**. Unlinking removes only the link in `~/.overdeck/team-links.json` (mode 0600); every
+local file and conversation stays. A corrupt `team-links.json` is never overwritten: the Team
+dialog names the file, and you fix or delete it by hand.
 
 ## Networks and privacy
 
