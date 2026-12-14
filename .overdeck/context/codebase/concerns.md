@@ -691,7 +691,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   readers decide from CI evidence, never from changed files (a mixed push runs CI
   at a bookkeeping tip): `ci-default-branch-tests.ts` skips commits without a
   decisive test run, DoD row 6 skips candidates missing a required check (or, with
-  no list, a check that ran on the merge commit), and the
+  no list, a check that ran on the merge commit); its candidate list must follow
+  descendants of the merge (`rev-list --ancestry-path`, PAN-6591), never only the
+  first-parent line, or a merge-commit tip from `git pull --no-rebase` hides the
+  green commit on its second parent; and the
   Command Deck chip uses `resolveCiHead` (`ci/project-ci-github.ts`, newest push
   run of `ci.yml`).
 - **`fetch-depth: 0` in CI fetches every branch, including `overdeck-state`** (PAN-4917) —

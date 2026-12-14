@@ -4,17 +4,17 @@
     "created": "2026-12-14T18:21:54Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6591: Close-out main-verify misses green later runs when main's tip is a merge commit (rev-list --first-parent)",
-    "updated": "2026-12-14T18:33:08.623Z"
+    "updated": "2026-12-14T18:33:28.004Z"
   },
   "plan": {
     "id": "pan-6591",
     "title": "Close-out main-verify misses green later runs when main's tip is a merge commit (rev-list --first-parent)",
-    "status": "proposed",
+    "status": "running",
     "uid": "34232041-eb51-4f9c-93f6-dca40a4fb805",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T18:21:54Z",
-    "updated": "2026-12-14T18:33:08.623Z",
+    "updated": "2026-12-14T18:33:28.004Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6591",
@@ -435,5 +435,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
