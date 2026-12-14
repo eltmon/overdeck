@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6516",
   "created": "2026-12-14T07:44:27.134Z",
-  "updated": "2026-12-14T08:21:12.137Z",
+  "updated": "2026-12-14T08:25:22.904Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,9 +76,30 @@
       "doneAt": "2026-12-14T08:21:10.120Z"
     },
     "recipes-load": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6516",
-      "claimedAt": "2026-12-14T08:21:12.137Z"
+      "claimedAt": "2026-12-14T08:21:12.137Z",
+      "doneAt": "2026-12-14T08:25:22.904Z"
+    },
+    "recipes-load.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:25:22.904Z"
+    },
+    "recipes-load.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:25:22.904Z"
+    },
+    "recipes-load.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:25:22.904Z"
+    },
+    "recipes-load.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:25:22.904Z"
+    },
+    "recipes-load.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:25:22.904Z"
     }
   }
 }
