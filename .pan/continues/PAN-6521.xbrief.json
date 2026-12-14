@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6521",
   "created": "2026-12-14T12:00:15.362Z",
-  "updated": "2026-12-14T12:59:33.559Z",
+  "updated": "2026-12-14T13:26:52.743Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T13:26Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-14T13:26:52.742Z"
+    }
+  ],
   "items": {
     "social-store": {
       "status": "completed",
@@ -241,5 +247,14 @@
       "status": "completed",
       "doneAt": "2026-12-14T12:59:33.558Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T13:26:52Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6521\n\nPull request: https://github.com/eltmon/overdeck/pull/6555 (head `1e51a2aa`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/151670585907/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49294608135/job/151670585907  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ConversationPanel.native.test.tsx\u001b[2m > \u001b[22mConversationPanel in the phone app (PAN-4837)\u001b[2m > \u001b[22mshows every action outside the phone app\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ 'GET /api/team/me' ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"GET /api/team/me\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m Object.assertNoUnexpectedRequests src/test-utils/strictFetchMock.ts:\u001b[2m39:34\u001b[22m\u001b[39m\n    \u001b[90m 37|\u001b[39m     assertNoUnexpectedRequests\u001b[33m:\u001b[39m \u001b[35masync\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m 38|\u001b[39m       \u001b[35mawait\u001b[39m \u001b[33mPromise\u001b[39m\u001b[33m.\u001b[39m\u001b[34mallSettled\u001b[39m([\u001b[33m...\u001b[39mpendingRequests])\u001b[33m;\u001b[39m\n    \u001b[90m 39|\u001b[39m       \u001b[34mexpect\u001b[39m(unexpectedRequests)\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m([])\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                                  \u001b[31m^\u001b[39m\n    \u001b[90m 40|\u001b[39m     }\u001b[33m,\u001b[39m\n    \u001b[90m 41|\u001b[39m   }\u001b[33m;\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m src/components/chat/__tests__/ConversationPanel.native.test.tsx:\u001b[2m99:5\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/20]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ConversationPanel.test.tsx\u001b[2m > \u001b[22mConversationPanel rename flow\u001b[2m > \u001b[22mshows About as a visible pressed-state toggle\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ConversationPanel.test.tsx\u001b[2m > \u001b[22mConversationPanel rename flow\u001b[2m > \u001b[22mlists ⋯ → Subagents only when the conversation has subagents, and toggles the rail from it (PAN-5291)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ConversationPanel.test.tsx\u001b[2m > \u001b[22mConversationPanel rename flow\u001b[2m > \u001b[22mcopies the conversation id and the link from the ⋯ menu (PAN-5291)\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ 'GET /api/team/me', …(1) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m988 passed\u001b[39m\u001b[22m\u001b[90m (990)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
