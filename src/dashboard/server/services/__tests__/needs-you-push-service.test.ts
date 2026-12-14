@@ -446,3 +446,80 @@ describe('needs-you push service history (PAN-5111)', () => {
     expect(entry!.resolution?.outcome).toBe('resolved-without-answer');
   });
 });
+
+describe('needs-you push routing to a task owner (PAN-6520 D-7a)', () => {
+  const USER_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(pollEnrichmentNow).mockClear();
+  });
+
+  afterEach(() => {
+    stopNeedsYouPushService();
+    vi.useRealTimers();
+  });
+
+  function questionAndPlan(issueId: string) {
+    const askedAt = new Date().toISOString();
+    return {
+      type: 'agent.enrichment_changed',
+      payload: {
+        agentId: `agent-${issueId.toLowerCase()}`,
+        issueId,
+        pendingAskUserQuestion: { toolUseId: `toolu_${issueId}`, askedAt, questions: [] },
+        pendingProposedPlan: { toolUseId: `plan_${issueId}`, askedAt, plan: 'Do it' },
+      },
+    };
+  }
+
+  async function sentKinds(routedToTeammate?: (issueId: string) => boolean, issueId = 'PAN-1'): Promise<string[]> {
+    const provider = fakeProvider(true);
+    const events = fakeStore();
+    startNeedsYouPushService({
+      readConversationFeed: vi.fn(async () => ({ body: [] })),
+      store: events.store,
+      providers: [provider],
+      isPaused: () => false,
+      ...(routedToTeammate ? { routedToTeammate } : {}),
+    });
+    events.emit(questionAndPlan(issueId));
+    await vi.advanceTimersByTimeAsync(0);
+    return provider.sent.map((notification) => notification.kind).sort();
+  }
+
+  // AC push-routing.ac1
+  it('observes the plan item and not the question item of a task routed to a teammate', async () => {
+    expect(await sentKinds((issueId) => issueId === 'PAN-1', 'PAN-1')).toEqual(['approval']);
+  });
+
+  // AC push-routing.ac2
+  it('observes both items of a task that is not routed', async () => {
+    expect(await sentKinds((issueId) => issueId === 'PAN-1', 'PAN-2')).toEqual(['approval', 'question']);
+  });
+
+  // AC push-routing.ac3
+  it('with the default routing and no shared project, both items are observed as on main', async () => {
+    expect(await sentKinds(undefined, 'PAN-3')).toEqual(['approval', 'question']);
+  });
+
+  // AC push-routing.ac3
+  it('isQuestionRoutedToTeammate answers false for an unknown or inactive owner and true only for an active one', async () => {
+    const { isQuestionRoutedToTeammate } = await import('../factory-queue.js');
+    let fresh = true;
+    let records = [{ id: 'rec-a', memberUserId: USER_A, orgId: 'org-1' }];
+    const deps = {
+      issueProject: () => 'alpha',
+      peekOwnership: () => ({ owner: { kind: 'member' as const, userId: USER_A }, revision: 1, updatedAt: 'now' }),
+      agentState: () => null,
+      liveMemberRecords: () => records,
+      membership: () => ({ effectiveRole: () => (fresh ? { fresh: true as const, linked: true, role: 'editor' as const } : { fresh: false as const }) }),
+    } as unknown as Parameters<typeof isQuestionRoutedToTeammate>[1];
+    expect(isQuestionRoutedToTeammate('PAN-1', deps)).toBe(true);
+    fresh = false;
+    expect(isQuestionRoutedToTeammate('PAN-1', deps)).toBe(false);
+    fresh = true;
+    records = [];
+    expect(isQuestionRoutedToTeammate('PAN-1', deps)).toBe(false);
+  });
+});
