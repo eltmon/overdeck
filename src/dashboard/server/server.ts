@@ -121,6 +121,7 @@ import { fleetUsageRouteLayer } from './routes/fleet-usage.js'
 import { settingsResolvedRouteLayer } from './routes/settings-resolved.js'
 import { fleetSettingsRouteLayer } from './routes/fleet-settings.js'
 import { directoryRouteLayer } from './routes/directory.js'
+import { anywhereIntegrationsRouteLayer } from './routes/anywhere-integrations.js'
 import { accountRouteLayer } from './routes/account.js'
 import { projectTeamRouteLayer } from './routes/project-team.js'
 import { teamMemberRouteLayer } from './routes/team-member.js'
@@ -661,6 +662,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   settingsResolvedRouteLayer,
   fleetSettingsRouteLayer,
   directoryRouteLayer,
+  anywhereIntegrationsRouteLayer,
   accountRouteLayer,
   projectTeamRouteLayer,
   teamMemberRouteLayer,

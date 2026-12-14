@@ -202,6 +202,7 @@ await groups.register('token');
 await groups.register('team');
 await groups.register('mcp');
 await groups.register('triggers');
+await groups.register('integrations');
 
 // pan issues — list and triage work
 program
