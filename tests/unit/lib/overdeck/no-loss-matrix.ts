@@ -669,6 +669,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'PATCH /api/projects/:projectKey/team/members/:userId', kind: 'http', disposition: 'WRITE', door: 'project-team.updateMember -> A9 and/or A10 (PAN-2608)' },
   { surface: 'DELETE /api/projects/:projectKey/team/members/:userId', kind: 'http', disposition: 'WRITE', door: 'project-team.removeMember -> A11 (PAN-2608)' },
   { surface: 'GET /api/projects/:projectKey/team/history', kind: 'http', disposition: 'AGGREGATE', door: 'project-team.history -> A12 (PAN-2608)' },
+  { surface: 'GET /api/projects/:projectKey/team/audit', kind: 'http', disposition: 'READ', door: 'team-audit.readTeamAudit: logs/team-audit.jsonl, newest first (PAN-630)' },
   { surface: 'POST /api/account/sign-in',                   kind: 'http', disposition: 'WRITE',       door: 'account-sign-in.begin: pending PKCE slot (PAN-4960)' },
   { surface: 'GET /oauth/account/callback',                kind: 'http', disposition: 'WRITE',       door: 'account-sign-in.complete -> /oauth/token + writeAccount + directory recheck (PAN-4960)' },
   { surface: 'POST /api/directory/join',                   kind: 'http', disposition: 'WRITE',       door: 'directory-approval.join -> directory approval-request (PAN-2356)' },

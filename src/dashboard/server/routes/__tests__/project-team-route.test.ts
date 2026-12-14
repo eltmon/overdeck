@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
     removeMember: vi.fn(),
     history: vi.fn(),
   },
+  readTeamAudit: vi.fn(),
 }));
 
 vi.mock('../../channel-peer.js', () => ({ channelOfRequest: () => mocks.channel }));
@@ -34,6 +35,7 @@ vi.mock('../../../../lib/projects.js', async (importOriginal) => ({
   getProjectSync: (key: string) => mocks.projects[key] ?? null,
 }));
 vi.mock('../../services/project-team.js', () => ({ projectTeamService: () => mocks.service }));
+vi.mock('../../../../lib/teams/team-audit.js', () => ({ readTeamAudit: mocks.readTeamAudit }));
 vi.mock('../dashboard-auth.js', async () => {
   const { jsonResponse } = await import('../../http-helpers.js');
   return {
@@ -51,6 +53,7 @@ vi.mock('../dashboard-auth.js', async () => {
 });
 
 const { projectTeamRouteLayer } = await import('../project-team.js');
+const { requiredScopeFor } = await import('../../route-scopes.js');
 
 async function send(method: string, path: string, opts: { body?: unknown; csrf?: boolean; auth?: boolean } = {}) {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
@@ -78,6 +81,7 @@ const ALL_ROUTES: Array<[string, string, unknown?]> = [
   ['PATCH', '/api/projects/overdeck/team/members/u1', { orgRole: 'admin' }],
   ['DELETE', '/api/projects/overdeck/team/members/u1'],
   ['GET', '/api/projects/overdeck/team/history'],
+  ['GET', '/api/projects/overdeck/team/audit'],
 ];
 
 beforeEach(() => {
@@ -88,6 +92,8 @@ beforeEach(() => {
     fn.mockResolvedValue({ ok: true, value: { done: true } });
   }
   mocks.service.view.mockResolvedValue({ state: 'local', signedIn: true });
+  mocks.readTeamAudit.mockReset();
+  mocks.readTeamAudit.mockResolvedValue([]);
 });
 
 describe('project team routes (PAN-2608 D-10)', () => {
@@ -98,6 +104,7 @@ describe('project team routes (PAN-2608 D-10)', () => {
       expect(res.status, `${method} ${path}`).toBe(403);
     }
     for (const fn of Object.values(mocks.service)) expect(fn).not.toHaveBeenCalled();
+    expect(mocks.readTeamAudit).not.toHaveBeenCalled();
   });
 
   it('an unknown project key answers 404 Project not found', async () => {
@@ -185,5 +192,38 @@ describe('project team routes (PAN-2608 D-10)', () => {
     expect(mocks.service.revokeInvitation).toHaveBeenCalledWith('overdeck', 'i1');
     await send('GET', '/api/projects/overdeck/team/history?limit=20');
     expect(mocks.service.history).toHaveBeenCalledWith('overdeck', 20);
+  });
+
+  // AC team-audit.ac4
+  it('the audit route answers the newest entries of the project, no-store, with limit 1..500 (PAN-630)', async () => {
+    const entries = [
+      { v: 1, seq: 7, at: '2026-12-14T00:00:07.000Z', actor: { kind: 'operator' }, action: 'access.revoked', projectKey: 'overdeck', outcome: 'allowed' },
+      { v: 1, seq: 5, at: '2026-12-14T00:00:05.000Z', actor: { kind: 'system' }, action: 'access.changed', projectKey: 'overdeck', outcome: 'allowed' },
+    ];
+    mocks.readTeamAudit.mockResolvedValue(entries);
+    const res = await send('GET', '/api/projects/overdeck/team/audit?limit=2');
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.json).toEqual({ entries });
+    expect(mocks.readTeamAudit).toHaveBeenCalledWith({ projectKey: 'overdeck', limit: 2 });
+
+    await send('GET', '/api/projects/overdeck/team/audit');
+    expect(mocks.readTeamAudit).toHaveBeenLastCalledWith({ projectKey: 'overdeck', limit: 100 });
+
+    mocks.readTeamAudit.mockClear();
+    for (const limit of ['0', '501', 'abc', '-1']) {
+      const invalid = await send('GET', `/api/projects/overdeck/team/audit?limit=${limit}`);
+      expect(invalid.status, limit).toBe(400);
+      expect(invalid.json).toEqual({ error: 'invalid_request', field: 'limit' });
+    }
+    expect(mocks.readTeamAudit).not.toHaveBeenCalled();
+  });
+
+  // AC team-audit.ac4
+  it('the audit route needs admin, so a credential the dashboard guard refuses never reads the log (PAN-630)', async () => {
+    expect(requiredScopeFor('GET', '/api/projects/overdeck/team/audit')).toBe('admin');
+    const refused = await send('GET', '/api/projects/overdeck/team/audit', { auth: false });
+    expect(refused.status).toBe(401);
+    expect(mocks.readTeamAudit).not.toHaveBeenCalled();
   });
 });

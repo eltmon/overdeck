@@ -12,11 +12,16 @@
  * A refused account-service call passes its status and error through; unreachable is 502, an older service 501
  * `unsupported`, signed out 409 `signed-out`. No answer carries the device token. The invitation code appears
  * only in the invite answer. Membership is read live on every request (FR-4); nothing is cached.
+ *
+ * PAN-630: `GET …/team/audit` reads this host's team audit log (`src/lib/teams/team-audit.ts`) for the project,
+ * newest first, `limit` 1..500 (default 100). It is a read, so any admin credential may use it; a member
+ * credential carries no scopes and is refused.
  */
 import { Data, Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
 import { getProjectSync } from '../../../lib/projects.js';
+import { readTeamAudit } from '../../../lib/teams/team-audit.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { projectTeamService, type InviteInput, type LinkTarget, type MemberUpdate, type TeamActionResult } from '../services/project-team.js';
@@ -242,6 +247,24 @@ const historyRoute = HttpRouter.add(
   ),
 );
 
+/** The default and largest `limit` of the audit route (PAN-630). */
+const AUDIT_DEFAULT_LIMIT = 100;
+const AUDIT_MAX_LIMIT = 500;
+
+const auditRoute = HttpRouter.add(
+  'GET',
+  '/api/projects/:projectKey/team/audit',
+  teamRoute('read', (ctx) =>
+    Effect.gen(function* () {
+      const raw = ctx.url.searchParams.get('limit');
+      const limit = raw === null ? AUDIT_DEFAULT_LIMIT : /^[0-9]{1,3}$/.test(raw) ? Number(raw) : 0;
+      if (limit < 1 || limit > AUDIT_MAX_LIMIT) return invalid('limit');
+      const result = yield* call(() => readTeamAudit({ projectKey: ctx.projectKey, limit }));
+      return result.ok ? answer({ entries: result.value }) : result.response;
+    }),
+  ),
+);
+
 export const projectTeamRouteLayer = Layer.mergeAll(
   viewRoute,
   shareRoute,
@@ -254,4 +277,5 @@ export const projectTeamRouteLayer = Layer.mergeAll(
   updateMemberRoute,
   removeMemberRoute,
   historyRoute,
+  auditRoute,
 );
