@@ -4,17 +4,17 @@
     "created": "2026-12-14T00:20:00Z",
     "author": "overdeck/0.96.3",
     "description": "Plan for PAN-6512: Link xBRIEF acceptance criteria to protected, versioned user scenarios",
-    "updated": "2026-12-14T00:19:48.355Z"
+    "updated": "2026-12-14T00:20:11.986Z"
   },
   "plan": {
     "id": "pan-6512",
     "title": "Link xBRIEF acceptance criteria to protected, versioned user scenarios",
-    "status": "proposed",
+    "status": "running",
     "uid": "0f482350-96eb-4998-9377-40d6470e24cf",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T00:20:00Z",
-    "updated": "2026-12-14T00:19:48.355Z",
+    "updated": "2026-12-14T00:20:11.986Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6512",
@@ -558,5 +558,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
