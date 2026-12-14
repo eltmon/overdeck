@@ -477,12 +477,27 @@ describe('linear mirror service (PAN-6148)', () => {
     expect(actions.length).toBe(1);
     expect(actions[0]?.activity).toMatchObject({ type: 'action', action: 'Bash', ephemeral: true });
 
-    // Twenty quiet minutes while the issue is in review: exactly one ephemeral keepalive.
+    // Twenty quiet minutes while the issue is being worked on: exactly one ephemeral keepalive.
     h.store.emit('agent.activity_changed', { agentId: 'agent-eng-42', activity: 'idle' });
+    h.derived.set('ENG-42', derived('working', {}));
+    h.store.emit('issue_state.changed', { issueState: h.derived.get('ENG-42') });
+    await h.advance(EVENT_DEBOUNCE_MS);
+    expect(h.api.bodies('thought').filter((body) => body === 'Working on ENG-42.')).toHaveLength(1);
     const postsBefore = h.api.posted().length;
     await h.advance(21 * 60_000);
     const quiet = h.api.posted().slice(postsBefore);
     expect(quiet.map((call) => call.activity)).toEqual([{ type: 'thought', body: 'Still working on ENG-42.', ephemeral: true }]);
+
+    // Pipeline errors: one error per occurrence, never repeated.
+    h.store.emit('pipeline.journal', { issueId: 'ENG-42', entry: { type: 'merge.failed', at: new Date().toISOString(), issueId: 'ENG-42' } });
+    h.store.emit('planning.failed', { issueId: 'ENG-42', error: 'boom', stage: 'auto-handoff' });
+    h.store.emit('pipeline.journal', { issueId: 'ENG-42', entry: { type: 'verification.started', at: new Date().toISOString() } });
+    await h.advance(EVENT_DEBOUNCE_MS);
+    await h.advance(TICK_MS);
+    expect(h.api.bodies('error')).toEqual([
+      'Merging ENG-42 failed. Open the Overdeck dashboard on this machine to see why.',
+      'Planning ENG-42 failed. Open the Overdeck dashboard on this machine to see why.',
+    ]);
 
     // An issue without a session gets nothing.
     const callsBefore = h.api.calls.length;
@@ -597,15 +612,13 @@ describe('linear mirror service (PAN-6148)', () => {
     await vi.advanceTimersByTimeAsync(EVENT_DEBOUNCE_MS * 2);
     expect(late.planReads()).toBe(reads);
     late.mirror.stop();
-  });
 
-  it('posts nothing and writes no ledger when delegation is off', async () => {
-    const sessions = new LinearSessionStore(() => sessionsPath);
+    // The control: with delegation off nothing is posted and the ledger file is not created.
     await sessions.startInRun(sessionBase('S9', 'ENG-90'), Date.now());
-    const derivedMap = new Map<string, DerivedIssueState>([['ENG-90', derived('in-review', {})]]);
-    const off = setup({ sessions, derived: derivedMap, enabled: () => false, ledgerAt: join(dir, 'off', 'linear-mirror.json') });
+    const offDerived = new Map<string, DerivedIssueState>([['ENG-90', derived('in-review', {})]]);
+    const off = setup({ sessions, derived: offDerived, enabled: () => false, ledgerAt: join(dir, 'off', 'linear-mirror.json') });
     off.store.emit('agent.enrichment_changed', pendingQuestion('agent-eng-90', 'ENG-90', 'toolu_1', ['Proceed?']));
-    off.store.emit('issue_state.changed', { issueState: { ...derivedMap.get('ENG-90'), issueId: 'ENG-90' } });
+    off.store.emit('issue_state.changed', { issueState: { ...offDerived.get('ENG-90'), issueId: 'ENG-90' } });
     await off.advance(EVENT_DEBOUNCE_MS);
     await off.advance(TICK_MS);
     expect(off.api.calls).toEqual([]);
