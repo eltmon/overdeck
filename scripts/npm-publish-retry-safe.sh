@@ -3,11 +3,10 @@
 # can hold a freshly accepted version: either in its own automated review
 # ("Validating" on the package's Versions tab, which ends on its own, about
 # 55 minutes observed (v0.96.4)) or as a staged version a maintainer must
-# approve.
-# While held, npm view cannot see it and the tarball 404s. The script skips
-# a publish when the version is already on npm, treats an E409 as "already
-# held" rather than a failure, and then polls until the version is
-# installable or the poll times out (exit 3, with recovery instructions).
+# approve. While held, npm view cannot see it and the tarball 404s. The
+# script skips a publish when the version is already on npm, treats an E409
+# as "already held" rather than a failure, and then polls until the version
+# is installable or the poll times out (exit 3, with recovery instructions).
 #
 # --skip-unpublished (PAN-6403): for a package that may not exist on npm yet.
 # Trusted Publishing works only for a package that already exists, so while
