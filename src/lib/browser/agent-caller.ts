@@ -53,7 +53,7 @@ export type BrowserCallerRefusal = { readonly refused: 'browser_agent_only' | 'b
 export type BrowserCallerCredential =
   | { readonly kind: 'internal-token' | 'root-session' }
   | { readonly kind: 'token'; readonly agentId?: string; readonly agentKind?: 'agent' | 'conversation' }
-  | { readonly kind: 'device' | 'machine' | 'phone' | 'connector' };
+  | { readonly kind: 'device' | 'machine' | 'phone' | 'connector' | 'member' };
 
 export interface BrowserCallerDeps {
   readonly agentState: (agentId: string) => { readonly issueId: string; readonly role: string; readonly workspace: string } | null;

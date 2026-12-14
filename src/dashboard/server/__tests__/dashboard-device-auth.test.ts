@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken, revokeAccessToken } from '../../../lib/access-tokens.js';
 import { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } from '../../../lib/internal-token.js';
+import { invalidateRemoteAccessConfig, readRemoteAccessConfig } from '../../../lib/remote-access/config.js';
 import { revocableCredentialId } from '../device-connections.js';
 import {
   _resetDashboardSessionTokenForTests,
@@ -42,8 +43,9 @@ async function mint(headers: Record<string, string>, peer?: string) {
     HttpRouter.toHttpEffect(dashboardSessionRouteLayer),
     (app) => Effect.provideService(app, HttpServerRequest.HttpServerRequest, request),
   )));
-  const { status, headers: responseHeaders } = response as { status: number; headers: Record<string, string> };
-  return { status, setCookie: responseHeaders['set-cookie'] ?? '' };
+  const { status, headers: responseHeaders, body } = response as { status: number; headers: Record<string, string>; body: { body?: Uint8Array } };
+  const json = body.body ? JSON.parse(new TextDecoder().decode(body.body)) as Record<string, unknown> : {};
+  return { status, setCookie: responseHeaders['set-cookie'] ?? '', json };
 }
 
 beforeEach(async () => {
@@ -165,5 +167,25 @@ describe('session mint with an access token (PAN-2351)', () => {
       expect(res.status, peer).toBe(403);
       expect(res.setCookie, peer).toBe('');
     }
+  });
+});
+
+describe('session mint with a member credential (PAN-630 D-21)', () => {
+  // AC member-record.ac5
+  it('answers a loopback member like a device: csrfToken, refreshed overdeck_device, never overdeck_session', async () => {
+    invalidateRemoteAccessConfig();
+    const { token } = await createAccessToken({
+      name: 'teammate:octo', kind: 'member', scopes: [],
+      memberUserId: '0f8fad5b-d9cb-469f-a165-70867728950e', memberLogin: 'octo', orgId: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+    });
+    const res = await mint({ cookie: `overdeck_device=${token}` }, '127.0.0.1');
+    expect(res.status).toBe(200);
+    expect(typeof res.json['csrfToken']).toBe('string');
+    expect(res.setCookie).toContain(`overdeck_device=${token}`);
+    expect(res.setCookie).not.toContain('overdeck_session');
+
+    const config = readRemoteAccessConfig();
+    expect(config.requireTokenMint).toBe(true);
+    expect(config.autoReasons).toContain('team-member');
   });
 });

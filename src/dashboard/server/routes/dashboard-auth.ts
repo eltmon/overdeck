@@ -155,7 +155,10 @@ export function hasDashboardInternalToken(request: HttpServerRequest.HttpServerR
  * scopes unnarrowed (a phone sends no actor stamp or ceiling header), and
  * never carries `admin` or `forward`. A `connector` credential (PAN-4927 D-17)
  * exists only inside a link-mode channel bound to its `connectorKey` and carries
- * only the record's scopes that are in `CONNECTOR_SCOPE_CHOICES`.
+ * only the record's scopes that are in `CONNECTOR_SCOPE_CHOICES`. A `member`
+ * credential (PAN-630) is a teammate's dashboard access: it resolves only on a
+ * plain socket, from the device cookie or the Bearer header, and carries no
+ * scopes (`scopes` is always `[]`); the team ACLs judge it, never a scope.
  */
 export type DashboardCredential =
   | { kind: 'internal-token' }
@@ -164,9 +167,10 @@ export type DashboardCredential =
   | { kind: 'token'; tokenId: string; scopes: AccessTokenScope[]; agentId?: string; agentKind?: 'agent' | 'conversation'; role?: string; oauthClientId?: string; publicIngress?: 'gateway' }
   | { kind: 'machine'; tokenId: string; environmentId: string; scopes: AccessTokenScope[]; actor: LinkActor; access: MachineAccess }
   | { kind: 'phone'; tokenId: string; clientId: string; phoneKey: string; scopes: AccessTokenScope[] }
-  | { kind: 'connector'; tokenId: string; clientId: string; connectorKey: string; scopes: AccessTokenScope[] };
+  | { kind: 'connector'; tokenId: string; clientId: string; connectorKey: string; scopes: AccessTokenScope[] }
+  | { kind: 'member'; tokenId: string; userId: string; orgId: string; login: string; scopes: AccessTokenScope[] };
 
-/** The scopes a credential grants: `['admin']` for root credentials, else the record's scopes. */
+/** The scopes a credential grants: `['admin']` for root credentials, else the record's scopes (`[]` for a member). */
 export function credentialScopes(credential: DashboardCredential): readonly string[] {
   return credential.kind === 'internal-token' || credential.kind === 'root-session' ? ['admin'] : credential.scopes;
 }
@@ -186,7 +190,9 @@ export function dashboardDeviceTokenFromHeaders(headers: HeaderMap): string | un
  * resolves. (`verifyAccessToken` stamps `lastUsedAt` before this check, so a
  * refused machine or phone presentation still updates the timestamp; harmless.)
  * A `connector` record resolves the same way as a phone, bound to its
- * `connectorKey`, and never on a plain socket (PAN-4927 D-17).
+ * `connectorKey`, and never on a plain socket (PAN-4927 D-17). A `member`
+ * record (PAN-630) resolves only on a plain socket, from the device cookie or
+ * the Bearer header, always with `scopes: []`; inside a channel it is `null`.
  */
 export function resolveDashboardCredential(headers: HeaderMap, channel: ChannelMarker | null = null): DashboardCredential | null {
   if (channel !== null) {
@@ -234,6 +240,11 @@ export function resolveDashboardCredential(headers: HeaderMap, channel: ChannelM
   if (record.kind === 'phone') return null;
   // PAN-4927 D-17: a connector token authenticates only inside its link channel.
   if (record.kind === 'connector') return null;
+  // PAN-630: a teammate's member credential, from the cookie or the Bearer header. It never carries scopes.
+  if (record.kind === 'member') {
+    if (!record.memberUserId || !record.orgId || !record.memberLogin) return null;
+    return { kind: 'member', tokenId: record.id, userId: record.memberUserId, orgId: record.orgId, login: record.memberLogin, scopes: [] };
+  }
   if (record.kind === 'token') {
     // PAN-2351 D-9: a token authenticates only from the Bearer header.
     // PAN-4927 D-6: an agent token also names its agent; a plain token keeps the three keys.

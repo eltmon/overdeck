@@ -43,6 +43,14 @@
  * `oauthFamilyId` and `expiresAt`, under the same all-or-none rule and never
  * with the agent fields; it stops verifying at `expiresAt` and never carries
  * `admin`, `forward`, `read:settings`, `read:costs` or `read:events`.
+ * A `member` record (PAN-630) is a teammate's dashboard access, minted when a
+ * member pairing code is exchanged. It carries `memberUserId` (the teammate's
+ * overdeck.ai account id, a UUID v4), `memberLogin` (their GitHub login, at
+ * most 100 characters) and `orgId` (a UUID v4), always `scopes: []`, and none
+ * of the machine, phone, connector, agent or OAuth fields. Those three fields
+ * are required on `member` and forbidden on every other kind; a violation makes
+ * the file corrupt, so a downgrade to a version without this kind refuses every
+ * token until member access is revoked (D-20).
  * A CLI process has an empty snapshot, so `readActiveAccessTokenRecord`,
  * `revokeAccessTokensMatching` and `pruneEndedAccessTokens` read the file fresh.
  *
@@ -79,6 +87,7 @@ import {
   isMachineAccess,
   isRecord,
   MACHINE_ACCESS_LEVELS,
+  memberFieldsValid,
   OAUTH_REFRESH_WINDOW_MS,
   oauthFieldsValid,
   MACHINE_KEY_HEX,
@@ -347,6 +356,12 @@ export interface CreateAccessTokenInput {
   expiresAt?: string;
   /** `token` only, with the OAuth fields (PAN-6240 D-8): a sign-in through the shared address's gateway. */
   publicIngress?: 'gateway';
+  /** Required for `kind: 'member'` (PAN-630): the teammate's overdeck.ai account id, a UUID v4. */
+  memberUserId?: string;
+  /** Required for `kind: 'member'`: the teammate's GitHub login, 1 to 100 characters. */
+  memberLogin?: string;
+  /** Required for `kind: 'member'`: the org whose team links decide what the member reaches, a UUID v4. */
+  orgId?: string;
 }
 
 const OAUTH_FORBIDDEN_SCOPES: readonly AccessTokenScope[] = ['admin', 'forward', 'read:settings', 'read:costs', 'read:events'];
@@ -356,6 +371,9 @@ export async function createAccessToken(input: CreateAccessTokenInput): Promise<
   if (name === '' || name.length > MAX_NAME_LENGTH) {
     throw new Error(`Access-token name must be a non-empty string of at most ${MAX_NAME_LENGTH} characters`);
   }
+  const memberFieldsGiven = input.memberUserId !== undefined || input.memberLogin !== undefined || input.orgId !== undefined;
+  if (input.kind === 'member') return createMemberToken(name, input);
+  if (memberFieldsGiven) throw new Error('memberUserId, memberLogin and orgId belong to kind: member only');
   let scopes: AccessTokenScope[];
   try {
     scopes = parseAccessTokenScopes(input.scopes);
@@ -458,6 +476,42 @@ export async function createAccessToken(input: CreateAccessTokenInput): Promise<
     ...(oauth ? { oauthClientId: input.oauthClientId, oauthFamilyId: input.oauthFamilyId, expiresAt: input.expiresAt } : {}),
     ...(input.publicIngress ? { publicIngress: input.publicIngress } : {}),
   };
+  return storeNewToken(token, record);
+}
+
+/**
+ * A teammate's member token (PAN-630 D-14): no scopes, the three member fields,
+ * and none of the other bindings. The ACLs judge it; scopes never do.
+ */
+async function createMemberToken(name: string, input: CreateAccessTokenInput): Promise<{ token: string; record: PublicAccessTokenRecord }> {
+  if (!Array.isArray(input.scopes) || input.scopes.length !== 0) {
+    throw new Error('A member token carries no scopes (PAN-630)');
+  }
+  if (!memberFieldsValid(input)) {
+    throw new Error('A member token needs memberUserId (a UUID v4), memberLogin (1 to 100 characters) and orgId (a UUID v4)');
+  }
+  const otherBinding = input.machineKey !== undefined || input.environmentId !== undefined || input.access !== undefined
+    || input.phoneKey !== undefined || input.clientId !== undefined || input.pushKey !== undefined || input.connectorKey !== undefined
+    || input.agentId !== undefined || input.agentKind !== undefined || input.role !== undefined
+    || input.oauthClientId !== undefined || input.oauthFamilyId !== undefined || input.expiresAt !== undefined || input.publicIngress !== undefined;
+  if (otherBinding) throw new Error('A member token takes only memberUserId, memberLogin and orgId');
+  const token = `${ACCESS_TOKEN_PREFIX}${randomBytes(32).toString('hex')}`;
+  const record: AccessTokenRecord = {
+    id: randomUUID(),
+    name,
+    scopes: [],
+    tokenHash: hashToken(token),
+    createdAt: new Date().toISOString(),
+    lastUsedAt: null,
+    kind: 'member',
+    memberUserId: input.memberUserId,
+    memberLogin: input.memberLogin,
+    orgId: input.orgId,
+  };
+  return storeNewToken(token, record);
+}
+
+async function storeNewToken(token: string, record: AccessTokenRecord): Promise<{ token: string; record: PublicAccessTokenRecord }> {
   await mutate((records) => ({ records: [...records, record], result: undefined }));
   return { token, record: toPublic(record) };
 }
