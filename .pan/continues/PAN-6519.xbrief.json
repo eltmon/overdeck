@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6519",
   "created": "2026-12-14T12:23:13.002Z",
-  "updated": "2026-12-14T14:13:40.722Z",
+  "updated": "2026-12-14T14:47:15.965Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -27,6 +27,11 @@
       "reason": "feedback",
       "note": "[2026-12-14T14:13Z] coderabbit → FINDINGS — seq 4",
       "timestamp": "2026-12-14T14:13:40.722Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-14T14:47:15.964Z"
     }
   ],
   "items": {
@@ -394,5 +399,6 @@
       "timestamp": "2026-12-14T14:13:40Z",
       "markdownBody": "# CodeRabbit findings for PAN-6519 (PR #6560)\n\nCodeRabbit posted 16 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4914310790 · changelog.d/pan-6519.md:6 [Minor]: Qualify the unknown-value display claim.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310790\n- Thread 4914310805 · src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx:296 [Minor]: Keep each response’s observation cutoff with its attempts.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310805\n- Thread 4914310817 · src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx:304 [Minor]: Registry errors can hide metrics after a project is selected.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310817\n- Thread 4914310836 · src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx:305 [Minor]: Report unavailable projects in mixed-project results.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310836\n- Thread 4914310855 · src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx:336 [Minor]: Disable export until the selected report is ready.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310855\n- Thread 4914310868 · src/dashboard/frontend/src/components/factory-metrics.tsx:206 [Minor]: Keep the missing-environment key separate from real environment names.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310868\n- Thread 4914310879 · src/dashboard/frontend/src/components/factory-metrics.tsx:258 [Minor]: Bound the review-minute POST.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310879\n- Thread 4914310891 · src/dashboard/server/routes/delivery-metrics.ts:34 [Minor]: Accept project keys that the registry already accepts.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310891\n- Thread 4914310908 · src/dashboard/server/services/__tests__/delivery-cost-rows-job.test.ts:39 [Minor]: Assert the actual no-prefix result.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310908\n- Thread 4914310925 · src/dashboard/server/services/delivery-attempts.ts:101 [Major]: Read cancelled issues before classifying delivery outcomes.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310925\n- Thread 4914310936 · src/dashboard/server/services/delivery-attempts.ts:258 [Minor]: Preserve source failures instead of treating them as empty history.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310936\n- Thread 4914310946 · src/dashboard/server/services/delivery-attempts.ts:380 [Minor]: Read issue-level effort independently of the merge lookback.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310946\n- Thread 4914310953 · src/dashboard/server/services/delivery-attempts.ts:412 [Major]: Append to each fact bucket instead of copying it repeatedly.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310953\n- Thread 4914310960 · src/dashboard/server/services/delivery-attempts.ts:424 [Major]: Do not use window-clipped activity to establish capture completeness.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310960\n- Thread 4914310974 · src/dashboard/server/services/delivery-cost-rows-job.ts:40 [Major]: Rally-form cost IDs are excluded from delivery cost totals.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310974\n- Thread 4914310983 · src/lib/operator-interventions.ts:38 [Major]: Capture interventions from the direct event producers too.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310983\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6560/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6519 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6560 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
     }
-  ]
+  ],
+  "agentModel": "claude-opus-5-5"
 }
