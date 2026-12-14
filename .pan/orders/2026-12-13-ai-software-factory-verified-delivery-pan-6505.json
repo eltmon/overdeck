@@ -244,6 +244,18 @@
       "addedBy": "dashboard"
     },
     {
+      "issue": "PAN-6528",
+      "lane": "A",
+      "order": 20,
+      "prereqs": [
+        "PAN-6146"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-14T02:25:41.812Z",
+      "addedBy": "dashboard"
+    },
+    {
       "issue": "PAN-6147",
       "lane": "B",
       "order": 1,
@@ -286,6 +298,7 @@
       "order": 4,
       "prereqs": [
         "PAN-6146",
+        "PAN-6528",
         "PAN-6147",
         "PAN-6148",
         "PAN-6149"
@@ -345,5 +358,5 @@
     }
   ],
   "createdAt": "2026-12-13T21:44:47.150Z",
-  "updatedAt": "2026-12-14T00:01:24.441Z"
+  "updatedAt": "2026-12-14T02:25:45.368Z"
 }
