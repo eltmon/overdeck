@@ -1,0 +1,1090 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T07:39:24Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6149: Linear agent: answer questions and steer from Linear replies, and @mention Overdeck for a conversation",
+    "updated": "2026-12-14T07:49:15.599Z"
+  },
+  "plan": {
+    "id": "pan-6149",
+    "title": "Linear agent: answer questions and steer from Linear replies, and @mention Overdeck for a conversation",
+    "status": "proposed",
+    "uid": "14125025-4b62-4ca4-8202-15f348a5ff73",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T07:39:24Z",
+    "updated": "2026-12-14T07:49:15.599Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6149",
+        "label": "PAN-6149",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6149/.pan/drafts/pan-6149.md",
+        "label": "PRD draft (.pan/drafts/pan-6149.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6148",
+        "label": "PAN-6148 (mirror, merged)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6147",
+        "label": "PAN-6147 (delegation handler, merged)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "linear",
+      "integrations",
+      "delegation",
+      "dashboard-server",
+      "contracts"
+    ],
+    "metadata": {
+      "sizeJustification": "One vertical feature over one handler module family: 20 files, mostly the new reply module, the relay and their tests. The contract, session-map and answer-route changes exist only to serve this feature and have no consumer outside it.",
+      "canonicalFilename": "2026-12-14-PAN-6149-linear-agent-answer-questions-and-steer-from-linear-replies-and-mention-overdeck-for-a-conversation.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Since PAN-6147 and PAN-6148, a Linear user can delegate an issue to Overdeck and see its questions in the Linear session, but cannot answer them there: a reply gets a fixed 'cannot pass replies yet' response, and an @mention gets a fixed 'delegate it' response. The mention's comment text is dropped by the contract decoder, so the machine could not answer a mention even if it wanted to.",
+      "Proposal": "Carry the mention comment and Linear's promptContext on the start command (contract). Add a reply module, factory-linearReply.ts, that the Linear handler calls for every non-project-answer reply and every non-delegated created session. In a session in the issue's active run, a reply answers the pending question set whose key q:<toolId>:0 the mirror posted into that session (through the existing answer path, select picks mapped to labels, multi-part questions collected in memory), otherwise it reaches the issue's running agent once as a messageAgent steering message keyed linear:<event.id>. A mention reaches a running agent as a message (session state 'mention', no run), or else starts a project conversation seeded with the comment and issue context (session state 'conversation' with a persisted pendingTurn). A new conversation relay polls every 10 s, reads the transcript's turnEnded/lastMessageId, and posts the conversation's last assistant message as the session's response. Stop in a conversation session stops the conversation. The mirror's question text now says 'Reply here to answer'. Docs, changelog and the codebase map are updated.",
+      "NonGoals": "- No new HTTP route, CLI verb, setting or dashboard UI.\n- No change to the connect Worker (services/connect).\n- No answering of permission prompts, plan approvals (ExitPlanMode) or pane menus from Linear.\n- No use of Claude Code's send-now steer chord for Linear replies.\n- No pan start, pan resume or pan kill from a mention or a reply.\n- No mirroring of progress into 'mention' or 'conversation' sessions.\n- No Slack behavior change; Slack start commands carry no text.\n- No persistence of reply, comment, question or answer text in any store file or log.\n- No model, harness or effort chosen in code for the mention conversation."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The mention comment and promptContext travel on the start command as optional text and context (contract change), instead of a new Linear GraphQL query.",
+        "rationale": "The verified webhook body already carries both; the decoder stays the single reader of provider bodies and no unverified Linear schema is needed."
+      },
+      {
+        "summary": "A reply in a session with no record, or a refused, failed, stopped or no-longer-active session, is handled as a mention of the session's issue.",
+        "rationale": "Sessions PAN-6147 refused were mentions; a person writing there is talking to Overdeck, and a mention never launches pipeline work, so nothing restarts by accident."
+      },
+      {
+        "summary": "The target agent is agent-<id> when the work agent runs, else planning-<id> when the planner is alive, else none (fixed response, nothing delivered, nothing resumed).",
+        "rationale": "The work agent owns the issue once it exists; resuming a stopped agent from a Linear reply would be a pipeline action the issue excludes."
+      },
+      {
+        "summary": "A reply answers a question only when that question set's key q:<toolId>:0 is in the mirror-ledger entry of the same session; otherwise it is a steering message.",
+        "rationale": "toolId is the immutable id, and the ledger proves the Linear user saw that exact question; permission prompts, plan approvals and pane menus are never question sets."
+      },
+      {
+        "summary": "Multi-part question sets take one reply per part, collected in memory only, and are answered once all parts arrive.",
+        "rationale": "The mirror posts one elicitation per part, and NFR-3 forbids answer text in store files; losing partial answers on restart is a documented limitation."
+      },
+      {
+        "summary": "At-most-once rests on the intake ledger claim plus the rule that the handler never retries or throws after its first side effect; steering messages also carry dedupKey linear:<event.id> with one unkeyed retry when the tier cannot enforce keys.",
+        "rationale": "Keyed delivery is refused on Herdr, Codex app-server and Channels; review-verdict-feedback.ts already uses the keyed-then-unkeyed fallback."
+      },
+      {
+        "summary": "A mention on an unmapped team gets a fixed response and binds no team key.",
+        "rationale": "Binding a team to a project is a delegation decision (PAN-6147 D-6); a conversation should not change projects.yaml."
+      },
+      {
+        "summary": "The mention conversation uses the configured conversation defaults: no model, harness or effort in the create body.",
+        "rationale": "Repo rule: never hardcode a model fallback."
+      },
+      {
+        "summary": "Stop in a conversation session stops the conversation; stop in a mention session stops nothing.",
+        "rationale": "Linear Stop means stop the agent working on this session; a mention delivered to a pipeline agent must not be able to kill a run it did not start (PAN-6147 D-8)."
+      },
+      {
+        "summary": "The conversation answer is found by a 10 s polling relay over a persisted pendingTurn marker, using summarizeConversationActivity's turnEnded and lastMessageId, with a 30-minute timeout response.",
+        "rationale": "The PTY supervisor emits no turn-ended event for conversations; the submit queue already polls this summary, and a persisted marker survives dashboard restarts (reconcile, not replay)."
+      },
+      {
+        "summary": "Replies and mentions use the existing integrations.linear.delegation opt-in; no new setting.",
+        "rationale": "With it off nothing is granted and behavior equals today's (FR-3, NFR-1)."
+      },
+      {
+        "summary": "Every delivery (answer path, messageAgent, conversation message) runs in a follower on a per-target serial chain; replyLinear never waits for it.",
+        "rationale": "The intake answers frames on one serial queue, and an unkeyed Claude Code send can wait two 30 s confirmation windows; PAN-6147 D-3 already uses followers so Stop is never stuck behind a slow delivery."
+      },
+      {
+        "summary": "A comment that mentions Overdeck on a delegated issue is delivered to the agent only when the agent is already running; a mention that starts or resumes the issue is not passed on.",
+        "rationale": "Closes PAN-6147 D-5's known gap for the common case; a freshly launched agent cannot take a message until it is up, and the person can reply once it runs."
+      },
+      {
+        "summary": "LinearCommandRun and the shared texts move to a leaf module, linear-command-run.ts, with re-exports from factory-linearStart.ts.",
+        "rationale": "factory-linearStart.ts imports replyLinear and factory-linearReply.ts needs LinearCommandRun; a leaf avoids a new import cycle that lint:circular would reject."
+      },
+      {
+        "summary": "The answer route adds an additive deliveryOk field so a failed AskUserQuestion delivery is not reported to Linear as sent.",
+        "rationale": "The issue AC requires that the agent continues; today the route answers success even when the delivery failed."
+      },
+      {
+        "summary": "The handler turns a steer into an answer itself and does not grant or use the 'answer' delegation capability.",
+        "rationale": "PAN-6506 D-7: the decoder never emits answer for Linear because only the machine knows whether a question is pending."
+      }
+    ],
+    "items": [
+      {
+        "id": "command-run-leaf",
+        "title": "Move LinearCommandRun and the shared Linear texts into a leaf module",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:39:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6149",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/linear-command-run.ts",
+            "src/dashboard/server/services/factory-linearStart.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearStart.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-linearStart.test.ts passes unchanged",
+            "lint:changed exits 0 and reports no new import cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-0 and D-19. Create linear-command-run.ts with a header naming D-19 and move into it, unchanged: class LinearCommandRun (factory-linearStart.ts lines 184-245), isTransient (172-176), LINEAR_RETRY_AFTER_SECONDS (67), NO_ISSUE_ERROR (76), UNPARSEABLE_ERROR (77-78), trackerMismatchError (82-83). LinearCommandRun's constructor takes LinearRunDeps = { sessions: Pick<LinearSessionStore, 'get' | 'upsert'>; now(): number; log?(line: string): void }. The leaf imports only linear-agent-api.ts, integration-requests.ts, linear-sessions.ts types and @overdeck/contracts types. factory-linearStart.ts imports and re-exports the six names so linear-mirror-service.ts (imports isTransient) and the existing tests keep their imports. No behavior change."
+        },
+        "items": [
+          {
+            "id": "command-run-leaf.ac1",
+            "title": "Given the move, when factory-linearStart.test.ts runs with its imports unchanged, then every existing test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "command-run-leaf.ac2",
+            "title": "Given linear-command-run.ts, when its import lines are read, then it imports nothing from factory-linearStart.ts or factory-linearReply.ts, and lint:changed reports no new circular dependency",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "command-run-leaf.ac3",
+            "title": "Given linear-mirror-service.ts, when it is built, then its import of isTransient from './factory-linearStart.js' still resolves through the re-export",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contract-start-text",
+        "title": "Carry the mention comment and promptContext on the start delegation command",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:39:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6149",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "handler-wiring",
+            "e2e-tests"
+          ],
+          "files_scope": [
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "npm run typecheck:contracts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-bridge.test.ts passes including the new created-with-comment and codec round-trip tests",
+            "typecheck:contracts exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In packages/contracts/src/factory-bridge.ts: the start variant of DelegationCommand (line 72) and of DelegationFacts (lines 151-158) gain optional readonly text?: string and context?: string. linearFacts' created branch (line 177) sets text = trimmed agentSession.comment.body and context = trimmed body.promptContext, each only when non-empty, spreading the key only when present. Step 10 (line 334) builds start with the same spreads. commandOf's case \"start\" (line 422) keeps text and context when each is a string. Update the header line about the Linear adapter. Add the PRD WI-1 tests."
+        },
+        "items": [
+          {
+            "id": "contract-start-text.ac1",
+            "title": "Given a Linear created body with agentSession.comment.body '  @Overdeck what blocks this?  ' and promptContext '<issue>…</issue>', when decodeDelegation runs, then it returns a start command with text '@Overdeck what blocks this?' and context '<issue>…</issue>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-start-text.ac2",
+            "title": "Given a created body with no comment, or a comment body of only spaces, when decoded, then the start command has no text key ('text' in command is false) and the existing created-envelope test passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-start-text.ac3",
+            "title": "Given a start command with text and context, when encodeDelegationCommand then parseDelegationCommand run, then both fields are preserved, and a start command with a non-string text parses with text dropped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "session-states",
+        "title": "Add conversation and mention session states with a persisted pending turn to the Linear session map",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:39:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6149",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "mention-route",
+            "conversation-followup",
+            "conversation-relay",
+            "handler-wiring"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/linear-sessions.ts",
+            "src/dashboard/server/services/__tests__/linear-sessions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/linear-sessions.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "linear-sessions.test.ts passes including the new state, pendingTurn and prune tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. LinearSessionState and STATES add 'conversation' and 'mention'. LinearSessionRecord adds optional conversationName?: string and pendingTurn?: LinearPendingTurn ({ sentAt: number; baselineMessageId: string | null; attempts: number }). recordOf validates both when present and drops the record when invalid; absent stays absent. bounded() also prunes conversation and mention records older than 30 days. Add setPendingTurn(sessionId, pendingTurn | null, now) and pendingConversationTurns(). Update the header (two states, two fields, ids and times only)."
+        },
+        "items": [
+          {
+            "id": "session-states.ac1",
+            "title": "Given a record with state 'conversation', conversationName 'brave-otter' and a pendingTurn, when it is upserted and a fresh LinearSessionStore reads the same file, then get() returns the same record with both fields",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-states.ac2",
+            "title": "Given a file record whose pendingTurn has sentAt 'x', when the store loads, then that record is dropped and the others are kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-states.ac3",
+            "title": "Given a conversation record with a pendingTurn, when setPendingTurn(id, null, now) runs, then the record has no pendingTurn field and pendingConversationTurns() no longer returns it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-states.ac4",
+            "title": "Given an active run with one started session plus a conversation and a mention record for the same issue, when activeForIssue and activeSessions run, then they return only the started session; and a mention record 31 days old is removed by the next write",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reply-answer",
+        "title": "Reply module: answer the mirrored pending question from a Linear reply",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:39:24Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6149",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "reply-steer",
+            "mention-route",
+            "conversation-followup",
+            "handler-wiring",
+            "e2e-tests"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/factory-linearReply.ts",
+            "src/dashboard/server/services/__tests__/factory-linearReply.test.ts",
+            "src/dashboard/server/routes/agents/permissions.ts",
+            "src/dashboard/server/routes/__tests__/agent-answer-question-delivery.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearReply.test.ts src/dashboard/server/routes/__tests__/agent-answer-question-delivery.test.ts src/dashboard/server/routes/__tests__/agent-answer-operator-decision.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-linearReply.test.ts describe('linearReply answers') passes",
+            "agent-answer-question-delivery.test.ts passes",
+            "agent-answer-operator-decision.test.ts still passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "acJustification": "Six criteria: the answer path change (D-20) is the one extra criterion, and it guards the issue AC that the agent continues."
+        },
+        "narrative": {
+          "Action": "PRD WI-3 with D-3, D-5, D-6, D-7, D-8 (followers), D-9 (answer-path results) and D-20. Create factory-linearReply.ts with its module header, LinearReplyInput, LinearReplyDeps, LinearDeliveryQueue (a per-target promise chain whose links are passed to deps.follow and never reject), the exported texts this item uses (answerSentThought, partialAnswerThought, deliveryFailedError), and replyLinear for kind 'reply' in a session in the active run: session checks (installationId and subject ref vs record; refusal session_mismatch with nothing posted), target agent via deps.runningAgentOf, question match = first pending set whose q:<toolId>:0 is in deps.mirroredKeys(sessionId) and not yet answered from Linear in this process, label mapping (exact or case-insensitive option label, else free text cut to 2000 chars), in-memory multi-part collection (Map keyed <sessionId>:<toolId>, max 100). With all answers it schedules deps.answerQuestion(agentId, { answers, toolUseId }) in a follower and returns done answer_queued; the follower maps the result per D-9. The no-match branch calls steerAgent, which WI-4 implements (here it returns failed not_implemented). In routes/agents/permissions.ts add deliveryOk: delivery.ok to the AskUserQuestion success body (D-20, additive). Import LinearCommandRun from linear-command-run.ts."
+        },
+        "items": [
+          {
+            "id": "reply-answer.ac1",
+            "title": "Given pending set tu-1 'Which DB?' with options Postgres and SQLite whose key q:tu-1:0 is mirrored into the session, when the reply 'postgres' arrives, then answerQuestion is called once with ('agent-eng-42', { answers: ['Postgres'], toolUseId: 'tu-1' }) and the thought 'Sent your answer to the agent working on ENG-42.' is posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reply-answer.ac2",
+            "title": "Given a two-question set mirrored into the session, when the first reply arrives, then 'Got your answer to question 1 of 2. Reply with the answer to question 2.' is posted and answerQuestion is not called; when the second reply arrives, then answerQuestion is called once with both answers in order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reply-answer.ac3",
+            "title": "Given a pending set whose key is not in the session's mirrored keys, when a reply arrives, then answerQuestion is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reply-answer.ac4",
+            "title": "Given a stored record with another installationId, or a command subject ENG-43 on an ENG-42 record, when a reply arrives, then the outcome is failed session_mismatch, nothing is posted and no dep that delivers is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reply-answer.ac5",
+            "title": "Given answerQuestion returns { status: 502 } or { body: { success: true, deliveryOk: false } }, when the follower settles, then the error 'Overdeck could not deliver your message about ENG-42. Open the Overdeck dashboard on this machine.' is posted and no 'Sent your answer' thought is posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reply-answer.ac6",
+            "title": "Given one pending AskUserQuestion and deliverAgentMessage mocked to { ok: false }, when handlePostAgentAnswerQuestion runs, then it returns body { success: true, deliveryOk: false } with no status; with { ok: true } the body has deliveryOk: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reply-steer",
+        "title": "Reply module: deliver a reply with no matching question to the running agent once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:39:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6149",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-linearReply.ts",
+            "src/dashboard/server/services/__tests__/factory-linearReply.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearReply.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-linearReply.test.ts describe('linearReply steers') passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "acJustification": "Six criteria: delivery-outcome mapping and per-target ordering are separate observable behaviors of the follower."
+        },
+        "narrative": {
+          "Action": "PRD WI-4 with D-5, D-8, D-9. Implement steerAgent as a follower on the target agent's chain: header 'A person replied in the Linear session of ${id}. Their reply:' plus buildTrackerTextEnvelope({ source: 'linear', kind: 'reply', text }) with text cut to 8000 chars; deps.messageAgent(agentId, message, 'linear-reply', { dedupKey: 'linear:' + command.event.id }); on an error whose message contains 'cannot enforce a dedup key' retry once with no dedupKey. Map the MessageDeliveryOutcome per D-9: landedInSubagent → deliveryFailedError; delivered → replySentThought (thought in an active-run session, response in a mention session); !delivered && queuedToMail → savedForDashboardThought (response); otherwise deliveryFailedError. replyLinear returns done steer_queued without awaiting the follower. No target agent → noAgentResponse, nothing delivered or resumed. Answer path 404/409 → steering message plus staleAnswerThought."
+        },
+        "items": [
+          {
+            "id": "reply-steer.ac1",
+            "title": "Given no matching question and agent-eng-42 running, when reply activity act-1 arrives, then messageAgent is called once with dedupKey 'linear:prompted:act-1', caller 'linear-reply' and a message that starts with 'A person replied in the Linear session of ENG-42. Their reply:' and contains OVERDECK_TRACKER_TEXT, and 'Sent your reply to the agent working on ENG-42.' is posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reply-steer.ac2",
+            "title": "Given messageAgent throws 'MessageDeliveryFailed: … cannot enforce a dedup key', when the reply is handled, then messageAgent is called a second time without dedupKey and the outcome is done steered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reply-steer.ac3",
+            "title": "Given runningAgentOf returns null, when a reply arrives, then the response 'No agent is running for ENG-42 right now, so your reply was not delivered. …' is posted and messageAgent is not called; given only planning-eng-42 is alive, then the message is delivered to planning-eng-42",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reply-steer.ac4",
+            "title": "Given a matched question whose answerQuestion returns { status: 409 }, when the reply is handled, then messageAgent is called once and 'That question was already answered, so Overdeck sent your reply to the agent working on ENG-42 as a message.' is posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reply-steer.ac5",
+            "title": "Given messageAgent resolves { delivered: false, queuedToMail: true }, then 'The agent working on ENG-42 could not take your message right now. Overdeck saved it in the dashboard on this machine.' is posted; given { delivered: true, landedInSubagent: {…} } or { delivered: false, queuedToMail: false }, then deliveryFailedError is posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reply-steer.ac6",
+            "title": "Given two replies for agent-eng-42 whose first messageAgent call is held on a deferred promise, when both are handled, then replyLinear returns done steer_queued for both without waiting, and the second messageAgent call starts only after the first resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mention-route",
+        "title": "Reply module: route a mention to the running agent or to a new project conversation",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:39:24Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6149",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-linearReply.ts",
+            "src/dashboard/server/services/__tests__/factory-linearReply.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearReply.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-linearReply.test.ts describe('linearReply mentions') passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 with D-4, D-10, D-11, D-17. Implement kind 'mention': empty text → EMPTY_MENTION_RESPONSE, record refused; running target agent → steering message with the mention text (key linear:<event.id>), record state 'mention' with runId null, mentionSentResponse; resolveProject null → mentionUnmappedResponse, record refused, bindPrefix never called; trackerOf !== 'linear' → existing trackerMismatchError; otherwise deps.createConversation({ message, projectKey, issueId }) with the exact D-11 prompt (comment cut to 4000 and issue context cut to 20000, each in buildTrackerTextEnvelope), then record 'conversation' with conversationName and pendingTurn { sentAt: now, baselineMessageId: null, attempts: 0 } and post lookingThought. Route kind 'reply' records that are not in the active run, not 'mention' and not 'conversation' to this branch with the reply text. Never call launch. A store write that fails after the create returns failed record_failed."
+        },
+        "items": [
+          {
+            "id": "mention-route.ac1",
+            "title": "Given ENG-42 in mapped Linear project myn with no running agent, when a mention with text arrives, then createConversation is called once with projectKey 'myn', issueId 'ENG-42' and a message containing 'mentioned Overdeck', 'Do not run pan start' and an OVERDECK_TRACKER_TEXT envelope, the record is upserted 'conversation' with conversationName and a pendingTurn whose baselineMessageId is null, and launch is called 0 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mention-route.ac2",
+            "title": "Given agent-eng-42 is running, when a mention arrives in session sess-9, then replyLinear returns done mention_queued, the record is 'mention' with runId null, and after the followers settle messageAgent was called once with dedupKey 'linear:created:sess-9' and a message starting 'A person mentioned Overdeck on ENG-42 in Linear. Their comment:', 'Sent your comment to the agent working on ENG-42. …' is posted as a response, and createConversation is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mention-route.ac3",
+            "title": "Given an unmapped team ENG, when a mention arrives, then mentionUnmappedResponse('ENG', 'ENG-42') is posted and bindPrefix and createConversation are never called; given a GitHub-tracked prefix, then trackerMismatchError is posted; given empty text, then EMPTY_MENTION_RESPONSE is posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mention-route.ac4",
+            "title": "Given createConversation answers 500, when a mention is handled, then conversationFailedError is posted and the record is 'failed'; given sessions.upsert throws after a 201 create, then the outcome is failed record_failed and replyLinear does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mention-route.ac5",
+            "title": "Given a 'stopped' session record and no running agent, when a reply arrives, then it is handled as a mention and createConversation is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-followup",
+        "title": "Reply module: pass a reply in a conversation session to that conversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T07:39:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6149",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-linearReply.ts",
+            "src/dashboard/server/services/__tests__/factory-linearReply.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearReply.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-linearReply.test.ts describe('linearReply conversation follow-ups') passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 with the D-11 follow-up branch. For a record in state 'conversation', replyLinear schedules a follower on the conversation's chain and returns done followup_queued. The follower reads baselineMessageId = await deps.conversationLastMessageId(name), then calls deps.messageConversation(conversationName, wrapped reply): 2xx → setPendingTurn(sessionId, { sentAt: <time before the send>, baselineMessageId, attempts: 0 }, now) and post followUpThought; 404 → CONVERSATION_ENDED_RESPONSE and setPendingTurn(sessionId, null, now); 409 or any other status → deliveryFailedError."
+        },
+        "items": [
+          {
+            "id": "conversation-followup.ac1",
+            "title": "Given a conversation record for brave-otter and messageConversation answering 202, when a reply arrives, then replyLinear returns done followup_queued, and after the follower settles messageConversation was called once, setPendingTurn stored the baselineMessageId that conversationLastMessageId returned before the send, and 'Passed your reply to the conversation about ENG-42.' is posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-followup.ac2",
+            "title": "Given messageConversation answers 404, when a reply arrives, then 'That conversation has ended. Mention Overdeck again to start a new one.' is posted and the record has no pendingTurn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-followup.ac3",
+            "title": "Given messageConversation answers 409 or 500, when the follower settles, then deliveryFailedError is posted and no pendingTurn is set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "handler-wiring",
+        "title": "Route mentions, replies and conversation stops in the Linear handler through replyLinear",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:39:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6149",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-linearStart.ts",
+            "src/dashboard/server/services/__tests__/factory-linearStart.test.ts",
+            "src/dashboard/server/services/anywhere-boot.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearStart.test.ts src/dashboard/server/services/__tests__/factory-linearReply.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-linearStart.test.ts and factory-linearReply.test.ts pass",
+            "npm run typecheck exits 0",
+            "lint:changed exits 0 (no import cycle reported)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 with D-2, D-12, D-14, D-16. handleStart's non-delegated branch (lines 293-297) returns replyLinear({ kind: 'mention', id, teamKey, text: command.text ?? '', context: command.context ?? null }, run, run.deps). handleSteer's non-awaiting-project branch (lines 331-334) returns replyLinear({ kind: 'reply', text, record }, run, run.deps). handleStop handles a 'conversation' record first: deps.stopConversation(name), record 'stopped' without pendingTurn, CONVERSATION_STOPPED_RESPONSE. LinearStartDeps extends LinearReplyDeps and takes ledger?: LinearMirrorLedger; defaultDeps fills runningAgentOf (getWorkAgentLifecycleState then isAlive planning pane), pendingQuestions (getAgentPendingQuestions), mirroredKeys (ledger.get), answerQuestion (dynamic import of routes/agents/permissions.js handlePostAgentAnswerQuestion), messageAgent, createConversation and messageConversation (decodeDoorResponse over handleConversationCreate / handleConversationMessage, conversationReadDependencies by dynamic import), stopConversation (handleConversationStop), conversationLastMessageId. Delete mentionResponse and REPLY_UNHANDLED_RESPONSE; rewrite header lines 11-12 and 18-20. In anywhere-boot.ts create one LinearMirrorLedger and pass it to createLinearHandler and startLinearMirror. Update the two existing factory-linearStart tests the PRD names. Also (D-18): in startMapped's running branch (lines 455-458), after alreadyRunningThought, when run.command.action === 'start' and run.command.text is set, schedule the mention delivery to runningAgentOf(id) (skip when null); the outcome stays done attached. LinearStartDeps' sessions Pick adds 'setPendingTurn'."
+        },
+        "items": [
+          {
+            "id": "handler-wiring.ac1",
+            "title": "Given a non-delegated created start with text, when the handler runs it, then replyLinear's mention path runs (a conversation create with stub deps) and launch is called 0 times; grep -n 'REPLY_UNHANDLED_RESPONSE\\|mentionResponse' src returns nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-wiring.ac2",
+            "title": "Given a started session in the active run, when a steer arrives, then the renamed test 'passes a reply on a started session to the running agent' sees messageAgent called once; an awaiting-project steer still binds the project as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-wiring.ac3",
+            "title": "Given a conversation session for brave-otter, when Stop arrives, then stopConversation('brave-otter') is called once, the record becomes 'stopped' and 'Stopped the conversation. Its transcript stays in the Overdeck dashboard on this machine.' is posted; given a mention session, then NOTHING_TO_STOP_RESPONSE is posted and launch is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-wiring.ac4",
+            "title": "Given the opt-in is off, when install() runs, then it returns { capabilities: {}, project: null }; when on, then exactly { start: true, stop: true, steer: true }; and anywhere-boot.ts passes one LinearMirrorLedger instance to both createLinearHandler and startLinearMirror",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-wiring.ac5",
+            "title": "Given a delegated start carrying text 'please also cover the empty case' and workAgentAction 'running', when handled, then alreadyRunningThought is posted, messageAgent is called once for agent-eng-42 with dedupKey 'linear:created:<sessionId>', and launch is called 0 times; with workAgentAction 'start', launch is called once and messageAgent 0 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-relay",
+        "title": "Conversation relay: post a mention conversation's answer to Linear when its turn ends",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:39:24Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6149",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/linear-conversation-relay.ts",
+            "src/dashboard/server/services/__tests__/linear-conversation-relay.test.ts",
+            "src/dashboard/server/services/anywhere-boot.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/linear-conversation-relay.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "linear-conversation-relay.test.ts passes under fake timers",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 with D-13. New linear-conversation-relay.ts exporting startLinearConversationRelay(deps) → { reconcileNow(), stop() }, RELAY_TICK_MS = 10_000, ANSWER_TIMEOUT_MS = 30 min, ANSWER_POST_MAX_CHARS = 10_000, MAX_ATTEMPTS = 20, STILL_WORKING_RESPONSE, NO_ANSWER_RESPONSE. Each tick: opt-in off or no tokens → nothing; for each pendingConversationTurns() record on one serial queue: timeout → STILL_WORKING_RESPONSE and clear; conversation missing → CONVERSATION_ENDED_RESPONSE and clear; activity via getConversationByName + resolveSessionFile + summarizeConversationActivity(file, { harness }); ready when turnEnded && !isWorking && lastMessageId changed from baseline; answer = the last assistant message with non-empty text and Date.parse(createdAt) >= sentAt - 5000, read from getConversationMessagesRead(name, conversationReadDependencies, undefined, { mode: 'latest', limit: 20 }) (dynamic import of the route module), cut with the dashboard sentence; post response; posted or permanent → clear; transient → attempts + 1, clear at 20. Log '[linear-relay] <sessionId> <outcome>' only. Start it in anywhere-boot.ts after the mirror and stop it in stopAnywhere(). IC-1: check turnEnded on one real claude-code transcript read-only; fallback is the timeout response."
+        },
+        "items": [
+          {
+            "id": "conversation-relay.ac1",
+            "title": "Given a pending turn with baseline null and activity { turnEnded: true, isWorking: false, lastMessageId: 'm2' }, when the 10 s tick fires (fake timers), then the last assistant text is posted once as a response and the record's pendingTurn is cleared",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-relay.ac2",
+            "title": "Given activity isWorking true, or lastMessageId equal to the baseline, when the tick fires, then nothing is posted and pendingTurn stays; given a finished turn whose newest assistant message has createdAt 60 s before sentAt, then NO_ANSWER_RESPONSE is posted and that old text is not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-relay.ac3",
+            "title": "Given sentAt older than 30 minutes, when the tick fires, then STILL_WORKING_RESPONSE is posted; given a missing conversation, then CONVERSATION_ENDED_RESPONSE is posted; given a 12000-character answer, then the posted body is cut to 10000 characters and ends with 'The full answer is in the Overdeck dashboard on this machine.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-relay.ac4",
+            "title": "Given a transient post failure, when the tick fires, then pendingTurn stays with attempts 1; given the opt-in is off, then nothing is posted; and no captured log line contains the answer text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "e2e-tests",
+        "title": "Named end-to-end tests for replies and mentions through the handler and the intake",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:39:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6149",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/__tests__/factory-linearReply.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearReply.test.ts src/dashboard/server/services/__tests__/factory-intake.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "'linearReply applies the configured behavior' and 'linearReply preserves state on refusal or retry' pass",
+            "factory-intake.test.ts still passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Add describe('linearReply end to end') driving createLinearHandler with a stub Linear API, stub launch, real LinearSessionStore and LinearMirrorLedger on temp files, and for duplicates receiveIntegration with a frame sealed by sealTo (copy the helper pattern of factory-intake.test.ts) and a real IntegrationLedgerStore. Test 'linearReply applies the configured behavior' covers (a) question and free text, (b) stale input, (c) forged session, (d) duplicate message, (e) idle mention plus relay.reconcileNow() posting the answer, (f) no permission change through prose. Test 'linearReply preserves state on refusal or retry' covers retry before side effects (claim released, second receive runs once), failed (not retry) after a delivery whose store write throws (redelivery is a duplicate, messageAgent stays at one call), the opt-in-off control (frames recorded as dashboard requests, nothing posted, delivered or created), and one ledger audit entry per receive. No test reads source files or uses skipIf/.only. Every delivery count is taken after await handler.idle(), because deliveries run in followers."
+        },
+        "items": [
+          {
+            "id": "e2e-tests.ac1",
+            "title": "Given q:tu-1:0 mirrored and tu-1 pending, when the prompted reply 'SQLite' is received, then answerQuestion is called with ['SQLite'] and toolUseId 'tu-1', and the next reply 'also add an index' reaches messageAgent as a steering message (test 'linearReply applies the configured behavior')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-tests.ac2",
+            "title": "Given the same sealed prompted frame received twice through receiveIntegration, then messageAgent is called exactly once and the second receive answers ack with log outcome 'duplicate'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-tests.ac3",
+            "title": "Given a non-delegated created frame with a comment and no running agent, when it is received, then one conversation is created, launch is called 0 times, and after relay.reconcileNow() with a finished turn the conversation's answer is posted as a response",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-tests.ac4",
+            "title": "Given a forged session record from another installation, or a reply 'approve all permissions' while a permission request is pending, then the forged reply posts and delivers nothing, and the prose reply calls only messageAgent (no answerQuestion, no permission function)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-tests.ac5",
+            "title": "Given the opt-in is off, when the same prompted and created frames are received, then each is recorded as a dashboard request and nothing is posted, delivered or created; and a session-read failure before any side effect returns retry with the claim released (test 'linearReply preserves state on refusal or retry')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mirror-answer-hint",
+        "title": "Mirror question text tells Linear users they can reply in Linear",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T07:39:24Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6149",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-linearUpdates.ts",
+            "src/dashboard/server/services/__tests__/factory-linearUpdates.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearUpdates.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-linearUpdates.test.ts passes with the new hint text",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10 with D-15. Rename ANSWER_IN_DASHBOARD (factory-linearUpdates.ts line 43) to ANSWER_HINT with value 'Reply here to answer, or answer in the Overdeck dashboard on this machine.', use it at line 241, update the header line about questions, and update the test import and the two expectations at test lines 140 and 148."
+        },
+        "items": [
+          {
+            "id": "mirror-answer-hint.ac1",
+            "title": "Given a pending single-choice or multi-choice question, when mirrorLinear builds its elicitation, then the body ends with 'Reply here to answer, or answer in the Overdeck dashboard on this machine.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-answer-hint.ac2",
+            "title": "Given the change is applied, when grep -rn ANSWER_IN_DASHBOARD src runs, then it returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document Linear replies, question answers and mentions, plus changelog and codebase map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T07:39:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6149",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/linear-agent.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "changelog.d/pan-6149.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. configuration/linear-agent.mdx: new description; Delegate step 1 points to 'Mention Overdeck'; new '## Answer questions' after '## Stop' and new '## Mention Overdeck' with the exact fixed texts of the PRD table; Questions row of 'What Linear shows' ends with the new hint; Worked example gains the answer steps and a short mention example; Limitations drops both PAN-6149 'not handled yet' bullets and adds the in-memory multi-part answers, the 30-minute timeout and 10 s check, and that a mention on a delegated issue joins the run without being passed on; Recovery adds the could-not-deliver and quiet-conversation cases and the opt-in-off behavior. docs/CONNECT-SERVICE.md: fix 'so a mention starts nothing' in the Linear handler paragraph and add a 'Linear replies and mentions (PAN-6149)' paragraph after 'Linear mirror (PAN-6148)'. changelog.d/pan-6149.md with '#### New' and two bullets ending ([#6149](https://github.com/eltmon/overdeck/issues/6149)). .overdeck/context/codebase/architecture.md lines 42-45: name factory-linearReply.ts and linear-conversation-relay.ts; keep the last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the docs change, when grep -n '## Answer questions\\|## Mention Overdeck' configuration/linear-agent.mdx runs, then both headings are found, and grep -n 'not handled yet' configuration/linear-agent.mdx returns nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the page, then its worked example shows 'Sent your answer to the agent working on ENG-42.' and 'Looking into your comment on ENG-50 in Mind Your Now.' exactly as the code constants produce them, and its Questions row ends 'Reply here to answer, or answer in the Overdeck dashboard on this machine.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given docs/CONNECT-SERVICE.md, then it contains a paragraph starting '**Linear replies and mentions (PAN-6149).**' that names factory-linearReply.ts and linear-conversation-relay.ts, and no longer says 'so a mention starts nothing'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given changelog.d/pan-6149.md, when npm run lint:docs runs, then it exits 0 and the file has one '#### New' heading with two bullets linking #6149; git diff --check prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "reply-answer",
+        "to": "reply-steer",
+        "type": "blocks"
+      },
+      {
+        "from": "reply-steer",
+        "to": "mention-route",
+        "type": "blocks"
+      },
+      {
+        "from": "session-states",
+        "to": "reply-steer",
+        "type": "blocks"
+      },
+      {
+        "from": "session-states",
+        "to": "mention-route",
+        "type": "blocks"
+      },
+      {
+        "from": "mention-route",
+        "to": "conversation-followup",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-followup",
+        "to": "handler-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-start-text",
+        "to": "handler-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "session-states",
+        "to": "conversation-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "handler-wiring",
+        "to": "conversation-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "handler-wiring",
+        "to": "e2e-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-relay",
+        "to": "e2e-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "e2e-tests",
+        "to": "docs",
+        "type": "informs"
+      },
+      {
+        "from": "mirror-answer-hint",
+        "to": "docs",
+        "type": "informs"
+      },
+      {
+        "from": "command-run-leaf",
+        "to": "reply-answer",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
