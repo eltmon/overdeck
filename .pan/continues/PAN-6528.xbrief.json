@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6528",
   "created": "2026-12-14T13:40:51.000Z",
-  "updated": "2026-12-14T13:49:18.779Z",
+  "updated": "2026-12-14T13:49:22.197Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "route-install.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T13:49:18.779Z"
+    },
+    "linear-members-client": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T13:49:22.197Z"
     }
   }
 }
