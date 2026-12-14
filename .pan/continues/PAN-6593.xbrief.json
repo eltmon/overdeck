@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6593",
   "created": "2026-12-14T21:34:18.976Z",
-  "updated": "2026-12-14T22:02:20.455Z",
+  "updated": "2026-12-14T22:02:27.155Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,6 +114,11 @@
     "wait-mode.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T22:02:20.454Z"
+    },
+    "workflow-publish-then-wait": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6593",
+      "claimedAt": "2026-12-14T22:02:27.155Z"
     }
   }
 }
