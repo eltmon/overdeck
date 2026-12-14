@@ -1095,3 +1095,10 @@ Order lives in `.pan/drafts/pan-6387-6390-strategy.md`. Start each only after it
 - `tests/e2e/participant-roster.spec.ts` (from PAN-4971) starts a fresh Vite dev server per run; the first `page.goto` cold-compiles the harness. 215 s on its PR, then over the 300 s timeout on main 2f5e03feb and on PR #6533.
 - Recurrence (main + a second PR) made it a class: filed PAN-6532 with evidence and launched it with `pan start`, although it is off-book, because it blocks book merges.
 - Until it lands: when it is a shard's only failure, re-run the failed jobs (after the run completes) instead of sending the agent to "fix" a test it did not break.
+
+## 2026-12-14 — gate admission starved by one outlier footprint (PAN-6541)
+
+- Three book agents (PAN-6149, PAN-6516, PAN-6515) sat in the test admission queue for up to 29 min with the CPU idle. `~/.overdeck/verification-workers/admission/starvation.json` showed the head blocked on memory.
+- Cause: the shared key `vitest:.:files` had a 5.4 GiB peak from an e2e harness run, and the estimate is the max of the last 5 peaks. With 12.3 GB available (109 live Codex app-servers held about 14 GB) no 5.8 GB waiter fit above the 8 GiB hard reserve.
+- Recovery (once): backed up the footprint file to the scratchpad and removed the >3 GB peaks. The waiters re-estimated at 1.07 GiB and the head was admitted within a minute. Filed PAN-6541 and started it.
+- Watch for: agents idle with "queued behind the shared test admission queue", CPU pressure low, `starvation.json` present. Read the footprint file for the waiter's key before anything else.
