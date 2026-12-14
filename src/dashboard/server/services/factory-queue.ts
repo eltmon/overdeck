@@ -71,6 +71,9 @@ export type ClaimResult =
   | { kind: 'conflict'; status: 409; reason: ConflictReason; ownership: QueueOwnership | null; answeringBy?: QueueOwner }
   | { kind: 'forbidden'; status: 403 | 503; reason: ForbiddenReason };
 
+/** D-19: the 503 body every shared-project path answers in a peer dashboard process. */
+export const TEAM_PRIMARY_ONLY_BODY = { error: 'This project is shared with a team. Answer it from the primary dashboard.', code: 'team-primary-only' } as const;
+
 /** How long an answered decision id keeps refusing a second answer (`decision-closed`). */
 export const ANSWERED_DECISION_TTL_MS = 15 * 60_000;
 
@@ -316,7 +319,7 @@ function forbiddenReply(status: 403 | 503, reason: ForbiddenReason | 'not-owner'
     case 'audit-unavailable':
       return { status: 503, body: { error: 'The team audit log cannot be written.', code: reason } };
     case 'team-primary-only':
-      return { status: 503, body: { error: 'This project is shared with a team. Answer it from the primary dashboard.', code: reason } };
+      return { status: 503, body: { ...TEAM_PRIMARY_ONLY_BODY } };
     default:
       return { status, body: { error: 'team-forbidden', reason } };
   }
