@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6519",
   "created": "2026-12-14T12:23:13.002Z",
-  "updated": "2026-12-14T12:34:45.811Z",
+  "updated": "2026-12-14T12:36:02.832Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,9 +84,22 @@
       "doneAt": "2026-12-14T12:34:44.759Z"
     },
     "merge-commits": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6519",
-      "claimedAt": "2026-12-14T12:34:45.811Z"
+      "claimedAt": "2026-12-14T12:34:45.811Z",
+      "doneAt": "2026-12-14T12:36:02.832Z"
+    },
+    "merge-commits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:36:02.832Z"
+    },
+    "merge-commits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:36:02.832Z"
+    },
+    "merge-commits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:36:02.832Z"
     }
   }
 }
