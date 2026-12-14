@@ -435,6 +435,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/plan-usage",
   "/api/plan-usage/refresh",
   "/api/plan-usage/tightest",
+  "/api/projects/:projectKey/acceptance",
   "/api/pull-requests",
   "/api/pull-requests/conversations",
   "/api/push/history",
