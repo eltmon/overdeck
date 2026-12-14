@@ -6,12 +6,15 @@
  *   team you belong to (its choices load only when that button is clicked). All three need a signed-in machine;
  * - unavailable: one sentence per reason; the project keeps working locally;
  * - denied: the account is no longer a member, with Unlink this project;
- * - shared: members, and for owners and admins the invite form, pending invitations and history.
+ * - shared: members, and for owners and admins the invite form, pending invitations, history, the Dashboard access
+ *   panel and the Access log (PAN-630).
  *
  * Membership is read live from the account service on each load; nothing is cached across loads (FR-4).
  */
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { DashboardAccessPanel } from './DashboardAccessPanel';
+import { TeamAuditList } from './TeamAuditList';
 import { TeamHistoryList } from './TeamHistoryList';
 import { TeamInviteForm } from './TeamInviteForm';
 import { TeamMemberTable } from './TeamMemberTable';
@@ -168,6 +171,8 @@ function SharedState({ projectKey, view }: { projectKey: string; view: Extract<P
           <TeamInviteForm projectKey={projectKey} myOrgRole={view.me.orgRole} />
           <PendingInvitations projectKey={projectKey} invitations={view.invitations ?? []} />
           <TeamHistoryList projectKey={projectKey} />
+          <DashboardAccessPanel projectKey={projectKey} view={view} />
+          <TeamAuditList projectKey={projectKey} />
         </>
       )}
       <UnlinkButton projectKey={projectKey} label="Unlink this project" />
