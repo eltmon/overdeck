@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T12:00:03Z · model: claude-opus-5-5 · open: 812_
+_Last sequenced: 2026-12-14T12:17:48Z · model: claude-opus-5-5 · open: 812_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -382,11 +382,12 @@ _Last sequenced: 2026-12-14T12:00:03Z · model: claude-opus-5-5 · open: 812_
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
-| 299 | PAN-6517 | M | medium | ok |  |  | Opt-in run/project/order-book budgets; warn default. PRD committed; held while order book drains for npm checkpoint. |
+| 299 | PAN-6517 | M | medium | ok |  |  | Budgets merged in #6552; open while verifying on main. CodeRabbit follow-ups split to PAN-6553. |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6522 | M | medium | ok |  |  | Customer feedback grouped into issue proposals; PAN-6510 merged (#6526), now unblocked. Order book sets its turn. |
+| 300 | PAN-6553 | M | medium | ok |  |  | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
-| 301 | PAN-6519 | M | medium | ok |  | PAN-6517 | Delivery time, effort, cost and regression report. PAN-6518 merged (#6548); waits on PAN-6517 in pipeline. |
+| 301 | PAN-6519 | M | medium | ok |  |  | Delivery time, effort, cost and regression report. PAN-6518 merged (#6548); waits on PAN-6517 in pipeline. |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 310 | PAN-6138 | L | low | ok |  |  | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
@@ -423,7 +424,6 @@ _Last sequenced: 2026-12-14T12:00:03Z · model: claude-opus-5-5 · open: 812_
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 349 | PAN-6520 | L | medium | ok |  |  | Shared team queue; PAN-630 merged (#6540) and PAN-6146 closed, so no open blocker. Order book sets its turn. |
 | 350 | PAN-6521 | L | medium | ok |  |  | Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint. |
 | 352 | PAN-6523 | L | medium | ok |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6519, PAN-6521, PAN-6522 | Cross-provider pilot scorecard; final campaign check after 8 prereqs. PRD committed; held while order book drains for npm checkpoint. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
@@ -1147,7 +1147,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T12:00:03Z",
+  "generatedAt": "2026-12-14T12:17:48Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 812,
@@ -6025,8 +6025,8 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "score": 46,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Opt-in run/project/order-book budgets; warn default. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
+      "why": "Budgets merged in #6552; open while verifying on main. CodeRabbit follow-ups split to PAN-6553.",
+      "rationale": "Merged in PR #6552 and now verifying on main, so it leaves the pipeline; rank unchanged and its eight unsettled CodeRabbit findings move to PAN-6553.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6057,6 +6057,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
+      "issue": "PAN-6553",
+      "rank": 300,
+      "size": "M",
+      "importance": "medium",
+      "score": 45,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each.",
+      "rationale": "New follow-up from PAN-6517: several Major findings touch destructive resume and handoff ordering under budget holds, so it sits right after its parent.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2266",
       "rank": 301,
       "size": "M",
@@ -6075,9 +6088,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "importance": "medium",
       "score": 44,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6517"
-      ],
+      "dependsOn": [],
       "why": "Delivery time, effort, cost and regression report. PAN-6518 merged (#6548); waits on PAN-6517 in pipeline.",
       "rationale": "PAN-6518 merged in #6548, so that dependency is removed; rank unchanged because PAN-6517 is still in the pipeline.",
       "gate": "auto",
@@ -6533,19 +6544,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "condition": "ok",
       "dependsOn": [],
       "why": "Cost reconciler: auto-trigger on agent lifecycle events with debounce",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6520",
-      "rank": 349,
-      "size": "L",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Shared team queue; PAN-630 merged (#6540) and PAN-6146 closed, so no open blocker. Order book sets its turn.",
-      "rationale": "PAN-630 merged in PR #6540, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12725,13 +12723,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6520",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6521",
       "type": "contains",
       "source": "github-ref",
@@ -12781,10 +12772,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "from": "PAN-6517",
-      "to": "PAN-6519",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
+      "to": "PAN-6553",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6519",
