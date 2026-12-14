@@ -1,20 +1,18 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T19:24:30Z · model: claude-opus-5-5 · open: 830_
+_Last sequenced: 2026-12-14T19:54:24Z · model: claude-opus-5-5 · open: 828_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6591 | S | critical | ok |  |  | pan close main-verify uses rev-list --first-parent, missing green runs behind a merge-commit tip; fix with --ancestry-path. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 9 | PAN-6497 | S | high | ok |  |  | Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669. |
 | 9 | PAN-6527 | S | critical | ok |  |  | Review request right after a push reads a stale GitHub head; stalled PAN-6512, PAN-6513 and PAN-630 (already-passed, tests-requeued). |
-| 9 | PAN-6580 | M | high | ok |  |  | Merged via PR #6590 (verifying on main): CI unit-test 5 s timeouts fixed at the class level; follow-ups 6582-6589 now unblocked. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -846,10 +844,6 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
-### PAN-6591 (rank 1)
-
-New in-pipeline substrate issue with a live workspace and no prior rank, so it is pinned at rank 1; it blocks close-out of correctly merged issues whenever main's tip is a merge commit, forcing --accept-main-verify overrides.
-
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -873,10 +867,6 @@ New CI flake that turns green PR test shards red, which bounces PRs back as veri
 ### PAN-6527 (rank 9)
 
 Raised from rank 11 to 9: a third occurrence on PAN-630 (PR #6540) on 2026-12-14 shows the stale-head read also hits the tests-requeued branch of requestReviewGuarded, not only already-passed, so every fix pushed right after an approval can strand an in-flight campaign issue until the Flywheel re-requests about 12 minutes later. The fix stays small (compare against the pushed branch tip), so it ranks with the other critical pipeline-stall fixes.
-
-### PAN-6580 (rank 9)
-
-Rank kept at 9 but the node now records that PR #6590 merged on 2026-12-14 and the issue is verifying on main, so no pickup work remains and its follow-ups PAN-6582..6589 lose their dependency on it.
 
 ### PAN-3522 (rank 10)
 
@@ -1158,6 +1148,14 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 
 New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
+### PAN-5971 (rank 19)
+
+New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
+
+### PAN-5972 (rank 19)
+
+PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1165,10 +1163,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T19:24:30Z",
+  "generatedAt": "2026-12-14T19:54:24Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 830,
+  "openCount": 828,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1196,19 +1194,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
-    },
-    {
-      "issue": "PAN-6591",
-      "rank": 1,
-      "size": "S",
-      "importance": "critical",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "pan close main-verify uses rev-list --first-parent, missing green runs behind a merge-commit tip; fix with --ancestry-path.",
-      "rationale": "New in-pipeline substrate issue with a live workspace and no prior rank, so it is pinned at rank 1; it blocks close-out of correctly merged issues whenever main's tip is a merge commit, forcing --accept-main-verify overrides.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-5566",
@@ -1285,19 +1270,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "Review request right after a push reads a stale GitHub head; stalled PAN-6512, PAN-6513 and PAN-630 (already-passed, tests-requeued).",
       "rationale": "Raised from rank 11 to 9: a third occurrence on PAN-630 (PR #6540) on 2026-12-14 shows the stale-head read also hits the tests-requeued branch of requestReviewGuarded, not only already-passed, so every fix pushed right after an approval can strand an in-flight campaign issue until the Flywheel re-requests about 12 minutes later. The fix stays small (compare against the pushed branch tip), so it ranks with the other critical pipeline-stall fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6580",
-      "rank": 9,
-      "size": "M",
-      "importance": "high",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged via PR #6590 (verifying on main): CI unit-test 5 s timeouts fixed at the class level; follow-ups 6582-6589 now unblocked.",
-      "rationale": "Rank kept at 9 but the node now records that PR #6590 merged on 2026-12-14 and the issue is verifying on main, so no pickup work remains and its follow-ups PAN-6582..6589 lose their dependency on it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13009,13 +12981,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.7
-    },
-    {
-      "from": "PAN-6579",
-      "to": "PAN-6580",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.85
     },
     {
       "from": "PAN-6586",
