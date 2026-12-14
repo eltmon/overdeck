@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6580",
   "created": "2026-12-14T17:19:59.522Z",
-  "updated": "2026-12-14T17:19:59.522Z",
+  "updated": "2026-12-14T17:27:46.212Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "headroom-reporter": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6580",
-      "claimedAt": "2026-12-14T17:19:59.521Z"
+      "claimedAt": "2026-12-14T17:19:59.521Z",
+      "doneAt": "2026-12-14T17:27:46.211Z"
+    },
+    "headroom-reporter.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:27:46.211Z"
+    },
+    "headroom-reporter.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:27:46.211Z"
+    },
+    "headroom-reporter.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:27:46.211Z"
+    },
+    "headroom-reporter.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:27:46.211Z"
+    },
+    "headroom-reporter.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:27:46.211Z"
     }
   }
 }
