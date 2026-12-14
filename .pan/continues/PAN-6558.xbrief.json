@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6558",
   "created": "2026-12-14T14:07:06.709Z",
-  "updated": "2026-12-14T14:36:38.090Z",
+  "updated": "2026-12-14T14:36:39.138Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "full-parse-stream-logs.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T14:36:38.089Z"
+    },
+    "claude-watch-logs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6558",
+      "claimedAt": "2026-12-14T14:36:39.137Z"
     }
   }
 }
