@@ -6,8 +6,15 @@
  * does not count — plans ready to start, stuck agents, review problems —
  * render as two labelled groups (Ready to start / Having trouble) in the
  * same strip, outside the count.
+ *
+ * PAN-6511 (WI-5, D-2, D-3, D-11): an answerable card (question, plan
+ * approval, single permission request) renders `BoardDecision`, which
+ * answers it inline, instead of opening the app-wide modal. While the strip
+ * is visible and the issue drawer is closed, it holds those modals itself
+ * (`useLoopPopupHold().board`) so the card is the only place to answer —
+ * closing the drawer again, or unmounting the strip, releases the hold.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useDashboardStore } from '../../lib/store';
 import type { BackendPane, Issue } from '../../types';
 import type { AgentSnapshot } from '@overdeck/contracts';
@@ -16,6 +23,12 @@ import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { simpleNeedsYouCards, simpleSecondarySections, type SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
+import type { Decision } from '../../lib/useDecisions';
+import { useDecisions } from '../../lib/useDecisions';
+import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
+import { queueItemKind } from '../needsYou/DecisionAnswer';
+import { workUrlForTab } from '../../lib/work/workRoute';
+import { BoardDecision } from './factory-answers';
 
 const KIND_META: Record<NeedsYouKind, { label: string; tone: string }> = {
   question: { label: 'Question', tone: 'border-warning/40' },
@@ -73,7 +86,7 @@ export function NeedsYouRow({
             <input
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && answer.trim() && answerTarget) actions.answer.mutate({ agentId: answerTarget, text: answer.trim(), isConversation }); }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && answer.trim() && answerTarget && !busy) actions.answer.mutate({ agentId: answerTarget, text: answer.trim(), isConversation }); }}
               placeholder="Type your answer…"
               className="h-7 flex-1 rounded-md border border-input bg-muted px-2 text-[11.5px] text-foreground outline-none focus:border-ring"
             />
@@ -124,7 +137,24 @@ export function NeedsYouRow({
   );
 }
 
-function StripCardView({ card, onOpenIssue }: { card: SimpleNeedsYouCard; onOpenIssue: (id: string) => void }) {
+function StripCardView({
+  card,
+  decisions,
+  error,
+  onError,
+  onOpenIssue,
+}: {
+  card: SimpleNeedsYouCard;
+  decisions: readonly Decision[];
+  error: string | undefined;
+  onError(toolUseId: string, message: string | undefined): void;
+  onOpenIssue: (id: string) => void;
+}) {
+  // PAN-6511 (D-2): a question, plan approval or single permission request
+  // answers inline on the Board instead of opening the app-wide modal.
+  if (queueItemKind(card.item) !== 'open') {
+    return <BoardDecision item={card.item} decisions={decisions} error={error} onError={onError} onOpenIssue={onOpenIssue} />;
+  }
   if (card.card === 'item' || !card.derivation) {
     return <NeedsYouItemRow item={card.item} onOpen={() => card.item.open()} />;
   }
@@ -215,6 +245,28 @@ export function NeedsYouStrip({ onOpenIssue }: { onOpenIssue: (id: string) => vo
   const secondary = useMemo(() => simpleSecondarySections(bucketNeeds, needsItems), [bucketNeeds, needsItems]);
   const needsCount = needsItems.length;
 
+  const decisions = useDecisions();
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const setError = (toolUseId: string, message: string | undefined) => {
+    setErrors((prev) => {
+      if (prev[toolUseId] === message) return prev;
+      const next = { ...prev };
+      if (message === undefined) delete next[toolUseId];
+      else next[toolUseId] = message;
+      return next;
+    });
+  };
+
+  // PAN-6511 (D-3): while the strip is on screen and the issue drawer is
+  // closed, its BoardDecision cards are the only place to answer a question,
+  // plan or permission request — hold the app-wide modals for the same
+  // subjects. Opening the drawer (or leaving the Board) releases the hold.
+  const drawerIssueId = useDashboardStore((s) => s.drawer.issueId);
+  useEffect(() => {
+    useLoopPopupHold.getState().setBoard(drawerIssueId == null);
+  }, [drawerIssueId]);
+  useEffect(() => () => useLoopPopupHold.getState().setBoard(false), []);
+
   if (needsCount === 0 && secondary.readyToStart.length === 0 && secondary.trouble.length === 0) return null;
 
   return (
@@ -223,13 +275,26 @@ export function NeedsYouStrip({ onOpenIssue }: { onOpenIssue: (id: string) => vo
         <span className="text-[11px] font-medium uppercase tracking-[0.1em] text-muted-foreground">Needs you</span>
         <span className="text-xl font-medium text-warning-foreground" data-testid="needs-you-strip-count">{needsCount}</span>
       </div>
-      {cards.slice(0, 6).map((c) => (
-        <div key={c.item.key} data-testid="needs-you-strip-row" data-needs-you-key={c.item.key} className="flex flex-none">
-          <StripCardView card={c} onOpenIssue={onOpenIssue} />
-        </div>
-      ))}
+      {cards.slice(0, 6).map((c) => {
+        const toolUseId = c.item.subject?.pendingAskUserQuestion?.toolUseId;
+        return (
+          <div key={c.item.key} data-testid="needs-you-strip-row" data-needs-you-key={c.item.key} className="flex flex-none">
+            <StripCardView card={c} decisions={decisions} error={toolUseId ? errors[toolUseId] : undefined} onError={setError} onOpenIssue={onOpenIssue} />
+          </div>
+        );
+      })}
       {needsCount > 6 && (
-        <div className="flex flex-none items-center px-2 text-xs text-muted-foreground">+{needsCount - 6} more</div>
+        <button
+          type="button"
+          data-testid="needs-you-strip-more"
+          onClick={() => {
+            window.history.pushState({ tab: 'loop' }, '', workUrlForTab('loop'));
+            window.dispatchEvent(new PopStateEvent('popstate'));
+          }}
+          className="flex flex-none items-center px-2 text-xs text-muted-foreground hover:text-foreground hover:underline"
+        >
+          {`+${needsCount - 6} more in Loop`}
+        </button>
       )}
       {secondary.readyToStart.length > 0 && (
         <div className="flex flex-none items-stretch gap-2.5 border-l border-border pl-2.5" data-testid="needs-you-strip-ready-to-start">

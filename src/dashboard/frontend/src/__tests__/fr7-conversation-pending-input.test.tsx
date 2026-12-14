@@ -14,7 +14,7 @@
  * needsYou.useNeedsYouItems directly with items whose `subject` carries
  * `source`.
  */
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -26,6 +26,8 @@ vi.mock('../lib/store', () => ({
 vi.mock('../lib/useDecisions', () => ({
   usePendingInputSubjects: vi.fn(),
   usePendingAgentRequestDecisions: vi.fn(() => ({ decisions: [], isFetched: true })),
+  // PAN-6511: NeedsYouStrip now calls useDecisions() for BoardDecision.
+  useDecisions: vi.fn(() => []),
 }));
 
 vi.mock('../lib/simple/useSimpleActions', () => ({
@@ -120,6 +122,8 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
         agentsById: {},
         derivedIssueStateByIssueId: {},
         backendPanesById: {},
+        // PAN-6511: NeedsYouStrip reads drawer.issueId for the board hold.
+        drawer: { issueId: null, tab: 'overview' },
       };
       return selector(state as any);
     });
@@ -169,7 +173,9 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
             kinds: ['askUserQuestion'],
             permissionRequestIds: [],
             since,
-            pendingAskUserQuestion: { questions: [{ question: 'Ready to proceed?' }] },
+            // PAN-6511: a structured question (toolUseId + options) routes to
+            // the shared answer form (BoardDecision) instead of free text.
+            pendingAskUserQuestion: { toolUseId: 'tool-conv-001', askedAt: since, questions: [{ question: 'Ready to proceed?', options: [{ label: 'Yes' }, { label: 'No' }] }] },
           },
         } as any,
       ]);
@@ -196,7 +202,7 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
             kinds: ['askUserQuestion'],
             permissionRequestIds: [],
             since,
-            pendingAskUserQuestion: { questions: [{ question: 'First conversation' }] },
+            pendingAskUserQuestion: { toolUseId: 'tool-conv-a', askedAt: since, questions: [{ question: 'First conversation', options: [{ label: 'Yes' }, { label: 'No' }] }] },
           },
         } as any,
       ]);
@@ -209,15 +215,9 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
       expect(screen.getByTestId('needs-you-strip-count')).toHaveTextContent('1');
     });
 
-    it('AC-1: routes conversation answer with isConversation true', () => {
-      const answerMutate = vi.fn();
-      vi.mocked(simpleActions.useSimpleActions).mockReturnValue({
-        tell: { mutate: vi.fn(), isPending: false },
-        recover: { mutate: vi.fn(), isPending: false },
-        unstick: { mutate: vi.fn(), isPending: false },
-        answer: { mutate: answerMutate, isPending: false },
-        startWork: { mutate: vi.fn(), isPending: false },
-      } as any);
+    it('AC-1: routes a structured conversation question through the shared answer transport', async () => {
+      const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+      vi.stubGlobal('fetch', fetchMock);
 
       const since = new Date().toISOString();
       vi.mocked(needsYou.useNeedsYouItems).mockReturnValue([
@@ -235,36 +235,29 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
             kinds: ['askUserQuestion'],
             permissionRequestIds: [],
             since,
-            pendingAskUserQuestion: { questions: [{ question: 'Respond?' }] },
+            // PAN-6511: a structured question (toolUseId + options) routes to
+            // the shared answer form, which answers a conversation via a
+            // tool-use-tagged message, not the old free-text `answer` mutation.
+            pendingAskUserQuestion: { toolUseId: 'tool-route-test', askedAt: since, questions: [{ question: 'Respond?', options: [{ label: 'Yes' }, { label: 'No' }] }] },
           },
         } as any,
       ]);
 
       render(<NeedsYouStrip onOpenIssue={vi.fn()} />);
 
-      const input = screen.getByPlaceholderText('Type your answer…');
-      fireEvent.change(input, { target: { value: 'yes' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+      fireEvent.click(screen.getByRole('button', { name: /Yes/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-      // Conversation ID routes with isConversation: true
-      expect(answerMutate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          agentId: 'conv-route-test',
-          text: 'yes',
-          isConversation: true,
-        })
-      );
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      const [url, init] = fetchMock.mock.calls.at(-1) as unknown as [string, RequestInit];
+      expect(url).toBe('/api/conversations/conv-route-test/message');
+      expect(JSON.parse(String(init.body))).toEqual(expect.objectContaining({ answersToolUseId: 'tool-route-test' }));
+      vi.unstubAllGlobals();
     });
 
-    it('AC-3: preserves agent-backed pending input with isConversation false', () => {
-      const answerMutate = vi.fn();
-      vi.mocked(simpleActions.useSimpleActions).mockReturnValue({
-        tell: { mutate: vi.fn(), isPending: false },
-        recover: { mutate: vi.fn(), isPending: false },
-        unstick: { mutate: vi.fn(), isPending: false },
-        answer: { mutate: answerMutate, isPending: false },
-        startWork: { mutate: vi.fn(), isPending: false },
-      } as any);
+    it('AC-3: preserves agent-backed pending input, routed through the agent answer-question endpoint', async () => {
+      const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+      vi.stubGlobal('fetch', fetchMock);
 
       // Mock bucketSimpleHome to return agent-backed needs-you item
       const mockAgentDerivation = {
@@ -305,7 +298,7 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
             kinds: ['askUserQuestion'],
             permissionRequestIds: [],
             since,
-            pendingAskUserQuestion: { questions: [{ question: 'Agent needs input' }] },
+            pendingAskUserQuestion: { toolUseId: 'tool-agent-test-1', askedAt: since, questions: [{ question: 'Agent needs input', options: [{ label: 'Yes' }, { label: 'No' }] }] },
           },
         } as any,
       ]);
@@ -316,35 +309,27 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
           agentsById: { 'agent-test-1': mockAgent },
           derivedIssueStateByIssueId: {},
         backendPanesById: {},
+        drawer: { issueId: null, tab: 'overview' },
         };
         return selector(state as any);
       });
 
       render(<NeedsYouStrip onOpenIssue={vi.fn()} />);
 
-      const input = screen.getByPlaceholderText('Type your answer…');
-      fireEvent.change(input, { target: { value: 'agent response' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+      fireEvent.click(screen.getByRole('button', { name: /Yes/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-      // Agent-backed entry routes with isConversation: false
-      expect(answerMutate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          agentId: 'agent-test-1',
-          text: 'agent response',
-          isConversation: false,
-        })
-      );
+      // Agent-backed entry routes through the agent answer-question endpoint
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+        '/api/agents/agent-test-1/answer-question',
+        expect.objectContaining({ body: JSON.stringify({ answers: ['Yes'], toolUseId: 'tool-agent-test-1' }) }),
+      ));
+      vi.unstubAllGlobals();
     });
 
-    it("AC-1: routes the answer to the subject's agent, not the derivation's pendingInputAgent, when two agents wait on one issue (review PAN-5413)", () => {
-      const answerMutate = vi.fn();
-      vi.mocked(simpleActions.useSimpleActions).mockReturnValue({
-        tell: { mutate: vi.fn(), isPending: false },
-        recover: { mutate: vi.fn(), isPending: false },
-        unstick: { mutate: vi.fn(), isPending: false },
-        answer: { mutate: answerMutate, isPending: false },
-        startWork: { mutate: vi.fn(), isPending: false },
-      } as any);
+    it("AC-1: routes the answer to the subject's agent, not the derivation's pendingInputAgent, when two agents wait on one issue (review PAN-5413)", async () => {
+      const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+      vi.stubGlobal('fetch', fetchMock);
 
       // deriveSimpleIssue picked agent-work as pendingInputAgent, but the
       // selector's item is the question asked by a different agent on the
@@ -394,7 +379,7 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
             kinds: ['askUserQuestion'],
             permissionRequestIds: [],
             since,
-            pendingAskUserQuestion: { questions: [{ question: 'Which schema?' }] },
+            pendingAskUserQuestion: { toolUseId: 'tool-agent-worker', askedAt: since, questions: [{ question: 'Which schema?', options: [{ label: 'v1' }, { label: 'v2' }] }] },
           },
         } as any,
       ]);
@@ -405,23 +390,21 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
           agentsById: { 'agent-work': otherAgent, 'agent-worker': mockAgent },
           derivedIssueStateByIssueId: {},
           backendPanesById: {},
+          drawer: { issueId: null, tab: 'overview' },
         };
         return selector(state as any);
       });
 
       render(<NeedsYouStrip onOpenIssue={vi.fn()} />);
 
-      const input = screen.getByPlaceholderText('Type your answer…');
-      fireEvent.change(input, { target: { value: 'use v2' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+      fireEvent.click(screen.getByRole('button', { name: /v2/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-      expect(answerMutate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          agentId: 'agent-worker',
-          text: 'use v2',
-          isConversation: false,
-        })
-      );
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+        '/api/agents/agent-worker/answer-question',
+        expect.objectContaining({ body: JSON.stringify({ answers: ['v2'], toolUseId: 'tool-agent-worker' }) }),
+      ));
+      vi.unstubAllGlobals();
     });
 
     it('AC-1: a conversation with no issue renders an Open row that calls item.open()', () => {
@@ -630,6 +613,7 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
           agentsById: { 'agent-test-1': mockAgent },
           derivedIssueStateByIssueId: {},
         backendPanesById: {},
+        drawer: { issueId: null, tab: 'overview' },
         };
         return selector(state as any);
       });
