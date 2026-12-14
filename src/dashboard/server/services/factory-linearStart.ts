@@ -48,9 +48,16 @@ import type {
   IntegrationHandlerOutcome,
   IntegrationInstallOptions,
 } from './integration-handlers.js';
-import { IntegrationRequestError } from './integration-requests.js';
 import type { IntegrationTokens } from './integration-tokens.js';
-import { createLinearAgentApi, LinearApiError, type LinearActivity, type LinearAgentApi } from './linear-agent-api.js';
+import { createLinearAgentApi, type LinearAgentApi } from './linear-agent-api.js';
+import {
+  isTransient,
+  LINEAR_RETRY_AFTER_SECONDS,
+  LinearCommandRun,
+  NO_ISSUE_ERROR,
+  trackerMismatchError,
+  UNPARSEABLE_ERROR,
+} from './linear-command-run.js';
 import {
   bindIssuePrefix,
   eligibleProjects,
@@ -61,10 +68,12 @@ import {
   type BindResult,
   type ProjectEntry,
 } from './linear-project-choice.js';
-import type { LinearSessionRecord, LinearSessionState, LinearSessionStore } from './linear-sessions.js';
+import type { LinearSessionStore } from './linear-sessions.js';
 
-/** Seconds the directory waits before re-sending a command that met a transient Linear failure (D-4). */
-export const LINEAR_RETRY_AFTER_SECONDS = 60;
+/** D-19: these moved to the leaf module; re-exported so existing imports keep working. */
+export { isTransient, LINEAR_RETRY_AFTER_SECONDS, LinearCommandRun, NO_ISSUE_ERROR, trackerMismatchError, UNPARSEABLE_ERROR };
+
+type Run = LinearCommandRun<LinearStartDeps>;
 
 export const startingThought = (id: string, projectName: string): string => `Starting ${id} in ${projectName}.`;
 export const resumingThought = (id: string, projectName: string): string => `Resuming ${id} in ${projectName}.`;
@@ -73,14 +82,9 @@ export const agentBlockedError = (id: string): string =>
   `Overdeck did not start ${id}: its agent cannot be started or resumed from Linear. Open the Overdeck dashboard on this machine.`;
 export const projectQuestion = (teamKey: string, id: string): string =>
   `Team ${teamKey} has no Overdeck project yet. Pick the project to run ${id} in. Overdeck remembers this choice for team ${teamKey}. You can also reply with a project key.`;
-export const NO_ISSUE_ERROR = 'Overdeck can only run a session that belongs to an issue.';
-export const UNPARSEABLE_ERROR =
-  'Overdeck cannot run this issue because its team key is not made only of letters. Overdeck issue ids look like ENG-42.';
 export const mentionResponse = (id: string): string => `Overdeck runs issues that are delegated to it. Delegate ${id} to Overdeck to start it.`;
 export const noEligibleProjectError = (id: string): string =>
   `No Overdeck project on this machine can take Linear issues, so ${id} did not start. Register a project that tracks issues in Linear, then delegate the issue again.`;
-export const trackerMismatchError = (teamKey: string, projectName: string, tracker: string, id: string): string =>
-  `Team ${teamKey} belongs to the Overdeck project ${projectName}, which tracks its issues in ${tracker}, so Overdeck did not start ${id}.`;
 export const startFailedError = (id: string): string =>
   `Overdeck could not start ${id}. Open the Overdeck dashboard on this machine for details, then delegate the issue again.`;
 export const stoppedResponse = (id: string): string => `Stopped ${id}. The workspace and branch are kept.`;
@@ -165,83 +169,9 @@ export class LinearInflightStarts {
   }
 }
 
-type RunCommand = Extract<DelegationEffect, { kind: 'run' }>['command'];
-type PostResult = 'posted' | 'transient' | 'permanent';
-
-/** D-4: a Linear or directory failure that a later redelivery may not meet. */
-export function isTransient(error: unknown): boolean {
-  if (error instanceof LinearApiError) return error.code === 'unavailable';
-  if (error instanceof IntegrationRequestError) return error.code === 'offline' || error.code === 'timeout' || error.code === 'upstream_unavailable';
-  return false;
-}
-
 function sessionIdOf(command: DelegationCommand): string | null {
   if (command.sessionId) return command.sessionId;
   return command.replyTo.kind === 'linear-agent-session' ? command.replyTo.sessionId : null;
-}
-
-/** Everything one command's handling shares. */
-class LinearCommandRun {
-  constructor(
-    readonly command: RunCommand,
-    readonly sessionId: string,
-    readonly api: LinearAgentApi,
-    readonly deps: LinearStartDeps,
-  ) {}
-
-  log(outcome: string): void {
-    const line = `[linear-agent] ${this.command.event.deliveryId} ${outcome}`;
-    if (this.deps.log) this.deps.log(line);
-    else console.info(line);
-  }
-
-  done(outcome: string): IntegrationHandlerOutcome {
-    this.log(outcome);
-    return { kind: 'done' };
-  }
-
-  failed(reason: string): IntegrationHandlerOutcome {
-    this.log(reason);
-    return { kind: 'failed', reason };
-  }
-
-  retry(): IntegrationHandlerOutcome {
-    this.log('retry');
-    return { kind: 'retry', retryAfterSeconds: LINEAR_RETRY_AFTER_SECONDS };
-  }
-
-  async post(activity: LinearActivity): Promise<PostResult> {
-    try {
-      await this.api.postActivity(this.command.installationId, this.sessionId, activity);
-      return 'posted';
-    } catch (error) {
-      return isTransient(error) ? 'transient' : 'permanent';
-    }
-  }
-
-  /** A post whose failure changes nothing: logged by kind, then ignored. */
-  async postBestEffort(activity: LinearActivity): Promise<void> {
-    const result = await this.post(activity);
-    if (result !== 'posted') this.log(`post_${result}`);
-  }
-
-  async record(fields: { readonly issueId: string; readonly teamKey: string; readonly projectKey: string | null; readonly state: LinearSessionState }): Promise<void> {
-    const now = this.deps.now();
-    const existing = await this.deps.sessions.get(this.sessionId);
-    const record: LinearSessionRecord = {
-      sessionId: this.sessionId,
-      installationId: this.command.installationId,
-      issueId: fields.issueId,
-      teamKey: fields.teamKey,
-      projectKey: fields.projectKey,
-      runId: existing?.runId ?? null,
-      state: fields.state,
-      createdAt: existing?.createdAt ?? now,
-      updatedAt: now,
-      startedAt: existing?.startedAt ?? null,
-    };
-    await this.deps.sessions.upsert(record);
-  }
 }
 
 /** The target contract the campaign map named: one command in, one handler outcome out. */
@@ -257,7 +187,7 @@ export async function delegateLinear(
     (deps.log ?? console.info)(`[linear-agent] ${command.event.deliveryId} ${reason}`);
     return { kind: 'failed', reason };
   }
-  const run = new LinearCommandRun(command, sessionId, deps.api(context.tokens), deps);
+  const run = new LinearCommandRun<LinearStartDeps>(command, sessionId, deps.api(context.tokens), deps);
   switch (command.action) {
     case 'start':
       return handleStart(run);
@@ -270,7 +200,7 @@ export async function delegateLinear(
   }
 }
 
-async function handleStart(run: LinearCommandRun): Promise<IntegrationHandlerOutcome> {
+async function handleStart(run: Run): Promise<IntegrationHandlerOutcome> {
   const subject = run.command.subject;
   if (subject === null) {
     await run.postBestEffort({ type: 'error', body: NO_ISSUE_ERROR });
@@ -326,7 +256,7 @@ async function handleStart(run: LinearCommandRun): Promise<IntegrationHandlerOut
 }
 
 /** WI-7: the answer to the project question, or a reply this issue does not handle yet (D-14). */
-async function handleSteer(run: LinearCommandRun, text: string): Promise<IntegrationHandlerOutcome> {
+async function handleSteer(run: Run, text: string): Promise<IntegrationHandlerOutcome> {
   const record = await run.deps.sessions.get(run.sessionId);
   if (record === null || record.state !== 'awaiting-project') {
     await run.postBestEffort({ type: 'response', body: REPLY_UNHANDLED_RESPONSE });
@@ -350,7 +280,7 @@ async function handleSteer(run: LinearCommandRun, text: string): Promise<Integra
 }
 
 /** WI-8: stop the session's run, if it is the issue's active run (D-8). */
-async function handleStop(run: LinearCommandRun): Promise<IntegrationHandlerOutcome> {
+async function handleStop(run: Run): Promise<IntegrationHandlerOutcome> {
   const record = await run.deps.sessions.get(run.sessionId);
   if (record?.state === 'awaiting-project') {
     await run.record({ issueId: record.issueId, teamKey: record.teamKey, projectKey: record.projectKey, state: 'stopped' });
@@ -398,7 +328,7 @@ async function handleStop(run: LinearCommandRun): Promise<IntegrationHandlerOutc
 }
 
 /** D-3: a kill that exits 0 stops the run and confirms; a non-zero exit leaves the run active. */
-function followKill(run: LinearCommandRun, id: string, runId: string, launched: LaunchedCommand): Promise<void> {
+function followKill(run: Run, id: string, runId: string, launched: LaunchedCommand): Promise<void> {
   return launched.completion.then(
     async () => {
       await run.deps.sessions.stopRun(id, runId, run.deps.now());
@@ -412,7 +342,7 @@ function followKill(run: LinearCommandRun, id: string, runId: string, launched: 
 }
 
 /** Re-posts the project question with the not-recognized body; options in key order (no new suggestion query). */
-async function askAgain(run: LinearCommandRun, eligible: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
+async function askAgain(run: Run, eligible: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
   const posted = await run.post({ type: 'elicitation', body: NOT_RECOGNIZED_BODY, options: projectOptions(rankProjects(eligible, [])) });
   if (posted === 'transient') return run.retry();
   if (posted === 'permanent') return run.failed('linear_refused');
@@ -421,7 +351,7 @@ async function askAgain(run: LinearCommandRun, eligible: readonly ProjectEntry[]
 
 /** WI-6 steps 6-7: the tracker check, then start, resume or attach (D-11, D-19, D-8). */
 async function startMapped(
-  run: LinearCommandRun,
+  run: Run,
   id: string,
   teamKey: string,
   project: ResolvedLinearProject,
@@ -489,7 +419,7 @@ async function startMapped(
 }
 
 /** D-3: a follower never throws into the intake; its failure is logged by kind only. */
-function follow(run: LinearCommandRun, work: Promise<void>): void {
+function follow(run: Run, work: Promise<void>): void {
   const guarded = work.catch(() => run.log('follower_failed'));
   run.deps.follow?.(guarded);
 }
