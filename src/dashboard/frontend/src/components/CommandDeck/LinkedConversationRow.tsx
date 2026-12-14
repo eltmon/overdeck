@@ -84,6 +84,7 @@ export function LinkedRowMenuItems({ conv, onCopyLink, onClose, onArchive, archi
 }) {
   // Overdeck does not queue an archive for an offline machine.
   const offline = isOfflineLinked(conv);
+  const offlineReason = offline ? `${chipMachineLabel(conv.machineLabel ?? 'another machine')} is offline` : undefined;
   const queryClient = useQueryClient();
   const hide = async () => {
     onClose();
@@ -101,15 +102,18 @@ export function LinkedRowMenuItems({ conv, onCopyLink, onClose, onArchive, archi
         Copy link
       </MenuItemButton>
       <MenuSeparator />
-      <MenuItemButton
-        destructive
-        disabled={archivePending || offline}
-        title={offline ? `${chipMachineLabel(conv.machineLabel ?? 'another machine')} is offline` : undefined}
-        onClick={onArchive}
-      >
-        {archivePending ? <Loader2 size={14} className={styles.conversationWorkingSpinner} /> : <Archive size={14} />}
-        {archivePending ? 'Archiving…' : 'Archive'}
-      </MenuItemButton>
+      {/* A disabled menu item takes no pointer events, so the wrapper carries the offline reason's tooltip. */}
+      <span className="block" title={offlineReason}>
+        <MenuItemButton
+          destructive
+          disabled={archivePending || offline}
+          title={offlineReason}
+          onClick={onArchive}
+        >
+          {archivePending ? <Loader2 size={14} className={styles.conversationWorkingSpinner} /> : <Archive size={14} />}
+          {archivePending ? 'Archiving…' : 'Archive'}
+        </MenuItemButton>
+      </span>
       <MenuItemButton onClick={() => void hide()}>
         <EyeOff size={14} />
         Hide this machine

@@ -228,7 +228,7 @@ function MachineLinkRow({ link, onChanged, thisLabel }: { link: MachineLinkView;
               <span className="min-w-0 truncate font-mono text-xs text-body-foreground" title={link.currentRoute}>{link.currentRoute}</span>
             </>
           ) : <span className="shrink-0">no route in use</span>}
-          {' '}<span className="shrink-0 whitespace-nowrap">· {ACCESS_LABEL[link.access]}</span>
+          {' '}<span className="shrink-0 whitespace-nowrap text-body-foreground">· {ACCESS_LABEL[link.access]}</span>
         </p>
         {(health || machineLoadText(link)) && (
           <p>

@@ -158,7 +158,8 @@ there is no favorite variant.
 
 ## Conflicts
 
-Each impeccable suggestion rejected, and why:
+Alternatives considered during the shape pass and rejected, and why (the shape pass ran without an
+interview round, so these are the alternatives weighed while shaping, not output of a separate run):
 
 - **Agent section — mark the mismatched field with an amber border or `aria-invalid`.** Rejected:
   the style guide allows one colored signal per context, and the pinned blocked message is that
@@ -198,3 +199,54 @@ Observations outside this issue's scope (not changed, recorded for a follow-up):
 - The inbound-token row in `MachinesPanel.tsx` puts the access label mid-line inside one
   `truncate` paragraph ("fingerprint · access · last used"), the same shape as finding 4. A long
   fingerprint is fixed-length, so it does not cut today.
+
+## Polish
+
+Method: impeccable `critique` (mode Operate) with its two isolated assessments, run as separate
+sub-agents: A, a design review of the source, the branch diff and real screenshots of the built
+dashboard (the two-machine smoke held, 1600x900, dark, isolated Playwright browser); B, the
+`impeccable detect` CLI scan plus the in-page detector overlay. A scored the four surfaces 29/40
+(Nielsen heuristics). B found nothing on the lines this branch changed: the CLI scan of the four
+changed `.tsx` files and of `components/newConversation` and `components/Settings/anywhere` was
+clean, and the overlay's findings on the dialog and on Settings were all in unchanged code. Then
+`polish` applied the accepted fixes below, plus a `pan-style-guide` check (no bold outside its
+tier, no pill badges, amber only where a human must act, red only on the one destructive item, no
+opacity utilities on `var()` colors in the changed lines).
+
+Applied:
+
+- Linked row menu: the disabled Archive item's offline reason ("<machine> is offline") was
+  unreachable, because a disabled menu item takes no pointer events, so its tooltip never showed.
+  The item now sits in a wrapper that carries the same title, so hovering shows the reason
+  (`src/dashboard/frontend/src/components/CommandDeck/LinkedConversationRow.tsx`).
+- Machines row: the access label inherited the muted tone while the route URL used the brighter
+  `text-body-foreground`, the opposite of the brief, which makes the access level the at-a-glance
+  fact. The access label now uses `text-body-foreground` too, a neutral token, so no color signal
+  is added (`src/dashboard/frontend/src/components/Settings/anywhere/MachinesPanel.tsx`).
+
+Rejected:
+
+- Agent section: one always-mounted, visually hidden live region instead of `role="status"` on
+  the visible pairing note and blocked message. D-7 fixes the note as a `role="status"` paragraph,
+  and the dialog's incumbent create error mounts its `role="alert"` paragraph the same way; the
+  change belongs to the shared dialog pattern, not to this issue.
+- Agent section: `aria-disabled` on Create instead of `disabled`, so its `aria-describedby` is
+  reachable by keyboard. D-8 makes Create disabled while the pair cannot run, and no request may be
+  sent; the blocked message stays visible next to the button.
+- Agent section: pull the pairing note 6 px closer to the Harness field (`margin-top: -6px`). The
+  fix lives in `NewConversationDialog.module.css`, which is not in this plan's files list; W12
+  allows fixes only in files already in the plan.
+- Agent section: shorten the OpenCode pairing note ("Claude Sonnet 5 — OpenCode Zen runs on
+  OpenCode, so the harness is now OpenCode." repeats OpenCode). D-7 fixes the copy and D-9 fixes
+  the row label it quotes.
+- Linked row menu: put Archive last, as on a local row. D-13 places it before Hide this machine.
+
+Observed, outside this issue's files (not changed):
+
+- The shared `ModelSelect` shows an amber cost-warning triangle in the Model field, which sits
+  next to the amber blocked message in the blocked state and can read as a second amber signal.
+- The primary button (Create, Pair a device) measures 4.4:1, white on the brand blue, just under
+  4.5:1; a design-system matter.
+- `CommandDeck/styles/command-deck.module.css` has five side-tab borders and one bounce easing
+  flagged by the detector; none are used by the changed rows.
+
