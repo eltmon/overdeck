@@ -1,0 +1,189 @@
+{
+  "version": "1",
+  "issueId": "PAN-6146",
+  "created": "2026-12-14T02:26:38.040Z",
+  "updated": "2026-12-14T02:55:51.536Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "request-helper": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6146",
+      "claimedAt": "2026-12-14T02:26:38.040Z",
+      "doneAt": "2026-12-14T02:32:09.717Z"
+    },
+    "request-helper.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:32:09.717Z"
+    },
+    "request-helper.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:32:09.717Z"
+    },
+    "request-helper.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:32:09.717Z"
+    },
+    "request-helper.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:32:09.717Z"
+    },
+    "installs-cache": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6146",
+      "claimedAt": "2026-12-14T02:32:20.965Z",
+      "doneAt": "2026-12-14T02:33:07.161Z"
+    },
+    "installs-cache.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:33:07.161Z"
+    },
+    "installs-cache.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:33:07.161Z"
+    },
+    "installs-cache.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:33:07.161Z"
+    },
+    "installs-cache.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:33:07.161Z"
+    },
+    "token-client": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6146",
+      "claimedAt": "2026-12-14T02:33:17.702Z",
+      "doneAt": "2026-12-14T02:37:36.263Z"
+    },
+    "token-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:37:36.263Z"
+    },
+    "token-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:37:36.263Z"
+    },
+    "token-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:37:36.263Z"
+    },
+    "token-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:37:36.263Z"
+    },
+    "token-client.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:37:36.263Z"
+    },
+    "ledger-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6146",
+      "claimedAt": "2026-12-14T02:37:37.274Z",
+      "doneAt": "2026-12-14T02:38:19.731Z"
+    },
+    "ledger-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:38:19.731Z"
+    },
+    "ledger-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:38:19.731Z"
+    },
+    "ledger-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:38:19.731Z"
+    },
+    "ledger-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:38:19.731Z"
+    },
+    "ledger-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:38:19.731Z"
+    },
+    "handler-registry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6146",
+      "claimedAt": "2026-12-14T02:41:21.888Z",
+      "doneAt": "2026-12-14T02:42:07.238Z"
+    },
+    "handler-registry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:42:07.238Z"
+    },
+    "handler-registry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:42:07.238Z"
+    },
+    "handler-registry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:42:07.238Z"
+    },
+    "intake": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6146",
+      "claimedAt": "2026-12-14T02:42:08.679Z",
+      "doneAt": "2026-12-14T02:54:15.947Z"
+    },
+    "intake.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:54:15.947Z"
+    },
+    "intake.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:54:15.947Z"
+    },
+    "intake.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:54:15.947Z"
+    },
+    "intake.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:54:15.947Z"
+    },
+    "intake.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:54:15.947Z"
+    },
+    "boot-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6146",
+      "claimedAt": "2026-12-14T02:54:17.012Z",
+      "doneAt": "2026-12-14T02:54:58.750Z"
+    },
+    "boot-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:54:58.750Z"
+    },
+    "boot-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:54:58.750Z"
+    },
+    "boot-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:54:58.750Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6146",
+      "claimedAt": "2026-12-14T02:55:09.617Z",
+      "doneAt": "2026-12-14T02:55:51.536Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:55:51.536Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:55:51.536Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:55:51.536Z"
+    }
+  }
+}
