@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T15:09:24Z · model: claude-opus-5-5 · open: 818_
+_Last sequenced: 2026-12-14T15:42:45Z · model: claude-opus-5-5 · open: 826_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -10,6 +10,7 @@ _Last sequenced: 2026-12-14T15:09:24Z · model: claude-opus-5-5 · open: 818_
 | 1 | PAN-6558 | M | high | ok |  |  | In pipeline. Conversation view stops live-updating until reload (every time on macOS 0.96.3); likely a recent regression. |
 | 1 | PAN-6564 | M | medium | ok |  |  | In pipeline. Conversation rows always show model and harness, fixed-slot meta and status; clickable mockup first, then build. |
 | 1 | PAN-6566 | S | low | ok |  |  | In pipeline. OKF viewer deep links to concept#section with copy action; needs eltmon/okf#14 heading-ID syntax. |
+| 1 | PAN-6567 | S | high | ok |  |  | In pipeline. One-line test:playwright spec list makes every two spec-adding PRs conflict; move to a one-per-line list. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -139,6 +140,7 @@ _Last sequenced: 2026-12-14T15:09:24Z · model: claude-opus-5-5 · open: 818_
 | 38 | PAN-5632 | S | high | ok |  |  | Verification calls a target-branch merge with extra edits synced, so a pass is adopted for unverified edits; compare merge-tree. |
 | 39 | PAN-2954 | XS | critical | ok |  |  | postMergeLifecycle refuses GitLab projects |
 | 40 | PAN-6024 | S | high | ok |  |  | pan conversations archive (and likely other CLI POSTs) fail 'Missing origin'; exempt internal-token requests. Cause verified. |
+| 40 | PAN-6571 | S | high | ok |  |  | Backlog sequencer takes process.cwd() as project root, so a dashboard run from a workspace commits sequence.md to its feature branch. |
 | 41 | PAN-6023 | S | high | ok |  |  | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
 | 41 | PAN-6091 | M | medium | ok |  |  | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
 | 42 | PAN-6025 | S | high | ok |  |  | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
@@ -205,6 +207,7 @@ _Last sequenced: 2026-12-14T15:09:24Z · model: claude-opus-5-5 · open: 818_
 | 94 | PAN-2421 | XS | high | ok |  |  | Server route and CLI tests time out under CI load on unrelated PRs; 7 tests now quarantined. Root-cause the contention. |
 | 95 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
 | 95 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
+| 95 | PAN-6572 | S | high | ok |  |  | Pipeline membership rejects projects with only issue_prefixes (Missing issue_prefix), so Linear-routed projects never join the pipeline. |
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
@@ -378,10 +381,13 @@ _Last sequenced: 2026-12-14T15:09:24Z · model: claude-opus-5-5 · open: 818_
 | 284 | PAN-5446 | S | medium | ok |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
 | 284 | PAN-6139 | XL | medium | ok | ✓ |  | Integration umbrella under PAN-6505; Linear/Slack children in the campaign order book. Intakes PAN-6140 and PAN-6146 are done. |
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
+| 285 | PAN-6569 | M | medium | ok |  |  | Delegated Linear starts read the issue with the personal Linear key, so a second Linear workspace on one machine cannot start work. |
+| 286 | PAN-6570 | XS | medium | ok |  |  | Linear start-failure text says "delegate again", which opens no new session; point users at an @Overdeck mention instead. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
 | 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
 | 287 | PAN-6528 | M | medium | ok |  |  | Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
+| 288 | PAN-6574 | XS | medium | ok |  |  | Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker. |
 | 290 | PAN-6150 | S | medium | ok |  | PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
 | 291 | PAN-6507 | M | medium | ok |  |  | GitHub Issues delegation; PAN-6146 intake is done. PRD committed; held while the order book drains for the npm checkpoint. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
@@ -391,6 +397,7 @@ _Last sequenced: 2026-12-14T15:09:24Z · model: claude-opus-5-5 · open: 818_
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6553 | M | medium | ok |  |  | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
+| 300 | PAN-6573 | S | medium | ok |  |  | Running dashboard ignores a CLI pan account login until restart, so the machine stays out of the overdeck.ai directory. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 301 | PAN-6519 | M | medium | ok |  |  | Delivery time, effort, cost and regression report. PAN-6518 merged (#6548); waits on PAN-6517 in pipeline. |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
@@ -743,6 +750,7 @@ _Last sequenced: 2026-12-14T15:09:24Z · model: claude-opus-5-5 · open: 818_
 | 758 | PAN-4347 | S | low | ok |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
 | 759 | PAN-797 | M | low | needs-refinement |  |  | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
 | 760 | PAN-4275 | S | low | ok |  |  | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
+| 760 | PAN-6568 | S | low | ok |  | PAN-6566 | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
 | 761 | PAN-2836 | M | low | needs-refinement |  |  | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
 | 762 | PAN-790 | L | low | ok |  |  | PAN-789: Eliminate remaining TanStack Query polling |
 | 763 | PAN-786 | M | low | ok |  |  | Post planning Q\&A answers as issue comment |
@@ -845,6 +853,10 @@ New in-pipeline issue (planning), so it is pinned at rank 1 like other new in-pi
 ### PAN-6566 (rank 1)
 
 New in-pipeline issue, so it is pinned at rank 1. It is a small viewer feature in packages/okf whose only dependency, eltmon/okf#14, lives in another repo, so no in-repo edge is recorded.
+
+### PAN-6567 (rank 1)
+
+New in-pipeline substrate issue, pinned at rank 1; the shared one-line spec list forced three open PRs into conflict on one merge, costing a review cycle each.
 
 ### PAN-5566 (rank 7)
 
@@ -1142,10 +1154,6 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
 
-### PAN-5969 (rank 19)
-
-New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1153,10 +1161,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T15:09:24Z",
+  "generatedAt": "2026-12-14T15:42:45Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 818,
+  "openCount": 826,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1221,6 +1229,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "In pipeline. OKF viewer deep links to concept#section with copy action; needs eltmon/okf#14 heading-ID syntax.",
       "rationale": "New in-pipeline issue, so it is pinned at rank 1. It is a small viewer feature in packages/okf whose only dependency, eltmon/okf#14, lives in another repo, so no in-repo edge is recorded.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6567",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline. One-line test:playwright spec list makes every two spec-adding PRs conflict; move to a one-per-line list.",
+      "rationale": "New in-pipeline substrate issue, pinned at rank 1; the shared one-line spec list forced three open PRs into conflict on one merge, costing a review cycle each.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2902,6 +2923,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "planning": "auto"
     },
     {
+      "issue": "PAN-6571",
+      "rank": 40,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Backlog sequencer takes process.cwd() as project root, so a dashboard run from a workspace commits sequence.md to its feature branch.",
+      "rationale": "New bug in pipeline machinery: plan-home resolution from cwd writes planning commits onto feature branches, so it ranks with other high-impact substrate fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6023",
       "rank": 41,
       "size": "S",
@@ -3765,6 +3799,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work.",
       "rationale": "New security follow-up to PAN-5697. A dev or UAT stack dashboard accepts uncredentialed calls from any container on its networks, and that stack holds a GITHUB_TOKEN. The body lists three options with no choice made, so it is needs-refinement and ranks next to PAN-5697.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6572",
+      "rank": 95,
+      "size": "S",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Pipeline membership rejects projects with only issue_prefixes (Missing issue_prefix), so Linear-routed projects never join the pipeline.",
+      "rationale": "New bug: the Linear project question writes issue_prefixes only, so such projects silently get no pipeline membership; ranked beside PAN-5263.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5971,6 +6018,32 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "planning": "auto"
     },
     {
+      "issue": "PAN-6569",
+      "rank": 285,
+      "size": "M",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Delegated Linear starts read the issue with the personal Linear key, so a second Linear workspace on one machine cannot start work.",
+      "rationale": "New bug from the PAN-6150 live check; it limits each machine to one Linear workspace, so it sits in the Linear agent cluster after PAN-6150.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6570",
+      "rank": 286,
+      "size": "XS",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Linear start-failure text says \"delegate again\", which opens no new session; point users at an @Overdeck mention instead.",
+      "rationale": "New small text and docs fix found in the PAN-6150 live check; ranked with the Linear agent cluster.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2211",
       "rank": 287,
       "size": "M",
@@ -6021,6 +6094,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only.",
       "rationale": "Rank held at 281; triage confirms the risk is sharper post-Cut because pan done has no slot branch at all.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6574",
+      "rank": 288,
+      "size": "XS",
+      "importance": "medium",
+      "score": 44,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker.",
+      "rationale": "New small query filter found in the PAN-6150 live check, follow-up to the PAN-6528 member listing.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6137,6 +6223,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each.",
       "rationale": "New follow-up from PAN-6517: several Major findings touch destructive resume and handoff ordering under budget holds, so it sits right after its parent.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6573",
+      "rank": 300,
+      "size": "S",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Running dashboard ignores a CLI pan account login until restart, so the machine stays out of the overdeck.ai directory.",
+      "rationale": "New bug from the PAN-6150 live check; contained account-state reload with a clear expected behavior.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10534,6 +10633,21 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "planning": "auto"
     },
     {
+      "issue": "PAN-6568",
+      "rank": 760,
+      "size": "S",
+      "importance": "low",
+      "score": 30,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6566"
+      ],
+      "why": "okf viewer \"Referenced from\" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format.",
+      "rationale": "New deferred follow-up to PAN-6566 that cannot start until an external format exists, so it ranks low beside other okf work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2836",
       "rank": 761,
       "size": "M",
@@ -12665,6 +12779,20 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "confidence": 0.9
     },
     {
+      "from": "PAN-6150",
+      "to": "PAN-6569",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6150",
+      "to": "PAN-6570",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-6302",
       "to": "PAN-6303",
       "type": "informs",
@@ -12877,6 +13005,20 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
     {
       "from": "PAN-6528",
       "to": "PAN-6150",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6528",
+      "to": "PAN-6574",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6566",
+      "to": "PAN-6568",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1

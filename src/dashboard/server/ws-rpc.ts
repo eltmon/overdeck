@@ -775,16 +775,20 @@ const PanRpcLayer = PanRpcGroup.toLayer(
             }
 
             // Follow the conversation's current session (PAN-2652): a fork the write door
-            // records switches the stream to the new file with a reset snapshot. A file
-            // not yet discovered keeps the subscription alive without a reconnect loop.
-            return followConversationSession(input.conversationName, (switched) => Stream.unwrap(Effect.promise(async () => {
-              const row = await runDashboardDbJob<LegacyConversation | null>('getConversationByName', input.conversationName);
-              const sessionFile = row ? await resolveConversationTranscriptFile(row, input.agentId) : null;
-              const resume = switched ? undefined : input.resume;
-              return sessionFile
-                ? streamClaudeTranscript(sessionFile, input.conversationName, row?.model ?? null, input.agentId, resume, { reset: switched })
-                : conversationDiscoveringStream();
-            })));
+            // records, or a different file found by the 5 s re-resolve (PAN-6558), switches
+            // the stream to the new file with a reset snapshot. A file not yet discovered
+            // keeps the subscription alive without a reconnect loop.
+            return followConversationSession(
+              input.conversationName,
+              async () => {
+                const row = await runDashboardDbJob<LegacyConversation | null>('getConversationByName', input.conversationName);
+                const sessionFile = row ? await resolveConversationTranscriptFile(row, input.agentId) : null;
+                return sessionFile ? { sessionFile, model: row?.model ?? null } : null;
+              },
+              (transcript, switched) => transcript
+                ? streamClaudeTranscript(transcript.sessionFile, input.conversationName, transcript.model, input.agentId, switched ? undefined : input.resume, { reset: switched })
+                : conversationDiscoveringStream(),
+            );
           }),
         ),
 

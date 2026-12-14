@@ -504,7 +504,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `subscribeConversationMessages` subscription (`ws-rpc.ts` `streamClaudeTranscript`,
   `Effect.acquireRelease`). Background work that must react to transcript growth (Session Vault
   auto-settle, PAN-4307) needs its own poller; ended conversations never stream and load over
-  HTTP `/messages`.
+  HTTP `/messages`. An open stream also re-resolves its file on a timer (5 s for Claude,
+  30 s for full-parse harnesses), so a session rotation without a write-door notice still
+  switches the view (PAN-6558).
 - **The first subagent listing after a restart is a cold full read** — `sharedHumanInputScanner`
   (`conversation/subagents.ts`) starts empty in each server process, so the first
   `listSubagentSummaries` for a transcript reads every subagent transcript from byte 0 on the
