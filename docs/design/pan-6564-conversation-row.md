@@ -154,3 +154,37 @@ No critique snapshot was written to `.impeccable/`, because the PRD rules out im
 1. The PR badge does not fit at 264px.
 2. Broken rows show their reason only on hover.
 3. The row data stays at 10px, below the detector's 11px floor.
+
+## Browser verification
+
+Run on the branch frontend (Vite, proxied read-only to the local dashboard), in an isolated headless Chromium profile signed in with the dashboard session cookie, with `overdeck.ui.leftColumnWidth = 264`. The `/api/conversations` response was patched to prepend three fixture rows in the overdeck project. Every non-GET API request was aborted, so the check wrote nothing. Headless Chromium draws no scrollbar, so the title column measured 196px, not the 190px budget with the 6px scrollbar. Coordinates are CSS px from the viewport's left edge.
+
+![Conversation rows, light theme](pan-6564-row-light.png) ![Conversation rows, dark theme](pan-6564-row-dark.png)
+
+### Light theme
+
+Resolved `--state-live` = `rgb(37, 99, 235)`, `--state-waiting` = `rgb(120, 113, 108)`.
+
+| Row | Status (glyph colour / fill) | Title width | Tag left–right | Label (truncated?) | activity | diff | cost | tail |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Claude Code (`claude-opus-5-5`) | idle (rgb(120, 113, 108) / rgb(120, 113, 108)) | 127.8 | 192.8–255 | Opus 5.5 (no) | 59–109 | 113–163 | 167–211 | 215–255 |
+| Codex (`gpt-5.6-sol`, +51 −5, $674.19) | idle (rgb(120, 113, 108) / rgb(120, 113, 108)) | 109.8 | 174.8–255 | GPT-5.6 Sol (no) | 59–109 | 113–163 | 167–211 | 215–255 |
+| Pi (`glm-5.2`, working) | live (rgb(37, 99, 235) / none) | 133.8 | 198.8–255 | GLM 5.2 (no) | 59–109 | 113–163 | 167–211 | 215–255 |
+
+### Dark theme
+
+Resolved `--state-live` = `rgb(59, 130, 246)`, `--state-waiting` = `rgb(120, 113, 108)`.
+
+| Row | Status (glyph colour / fill) | Title width | Tag left–right | Label (truncated?) | activity | diff | cost | tail |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Claude Code (`claude-opus-5-5`) | idle (rgb(120, 113, 108) / rgb(120, 113, 108)) | 127.8 | 192.8–255 | Opus 5.5 (no) | 59–109 | 113–163 | 167–211 | 215–255 |
+| Codex (`gpt-5.6-sol`, +51 −5, $674.19) | idle (rgb(120, 113, 108) / rgb(120, 113, 108)) | 109.8 | 174.8–255 | GPT-5.6 Sol (no) | 59–109 | 113–163 | 167–211 | 215–255 |
+| Pi (`glm-5.2`, working) | live (rgb(59, 130, 246) / none) | 133.8 | 198.8–255 | GLM 5.2 (no) | 59–109 | 113–163 | 167–211 | 215–255 |
+
+**Result:**
+
+- Every `[data-meta-slot]` has the same `left` on all three rows (activity 59, diff 113, cost 167, tail 215), and every provider tag ends at `right` 255. The ±1px tolerance is met with 0px spread.
+- No tag overlaps its title, and the narrowest title is 109.8px (≥ 96px).
+- The three model labels render whole (`scrollWidth <= clientWidth`).
+- The working Pi row's glyph computes to `--state-live` in both themes. The idle dots compute fill and stroke `--state-waiting`.
+- I5 is checked here on inbox rows, which carry no project mark (see "Invariants kept").
