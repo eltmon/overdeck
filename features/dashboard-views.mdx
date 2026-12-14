@@ -251,6 +251,86 @@ polyrepo project records no results, so its criteria show `absent`. Replay state
 dashboard for 15 minutes after a replay finishes and are lost when the dashboard restarts; the new
 result itself is kept.
 
+### Delivery metrics
+
+Work → Analytics shows, per project and workflow, how long requested work takes to reach a verified
+merge, how much human review it needed, how often it passed review first time, what every attempt
+cost, and how often shipped work regressed within seven days. It sits below the cost cards and uses
+the Work project select and search: with a project selected it shows that project, with **All
+projects** it asks each registered project separately, and the search keeps attempts whose issue ID
+matches.
+
+An **attempt** is one issue with delivery activity in the window: a cost event, a review dispatch or
+verdict, a merge commit on the base branch, or a recorded fact (a reopen, an operator intervention,
+an answered decision, a review minute). Choose the window (last 7, 30 or 90 days) and **Group by**
+(Project, Workflow, Environment or Cohort, the ISO week the issue was requested).
+
+| Measure | What it counts |
+| --- | --- |
+| Verified | Merged to the base branch, with an `APPROVED` review verdict recorded at or before the merge. A merge without one counts as merged without approval. |
+| Failed | Cancelled plus abandoned (no activity for 14 days). A closed issue whose merge commit was not found is counted apart, never as failed. |
+| Request → verified | From the tracker's request time to the verified merge: median and p90 (nearest rank). Verified attempts with no request time are counted on the coverage line. |
+| Review minutes | Minutes a person was active on the issue drawer's **Changes** tab: the page visible and focused, with a key, pointer, wheel or scroll event in the last minute. |
+| First pass | Of the attempts with a review verdict, the share whose first verdict was `APPROVED`. |
+| Intervention-free | Of the verified attempts, the share with no operator intervention (pause, tell, restart and the like) and no answered `pan ask` decision. |
+| Seven days after merge | Regressions, reopens and rollbacks in the seven days after a verified merge. |
+
+**Cost** is the stored cost of every attempt in the window, failed attempts included, in three
+figures that are never added together: **Cash (API key)** for API-key accounts, **Plan (estimate)**
+for subscription plan accounts at API list prices, and **Unknown account** for events whose account
+is not known. **Per verified outcome** divides each figure by the verified attempts; with no
+verified attempt it says "No verified outcomes yet" instead of dividing by zero.
+
+A verified merge is **observing** until seven days have passed; its seven-day counts are not final,
+so they are left out. **Unknown is never zero**: a measure that could not be taken shows "Unknown",
+and the coverage line names what is missing (verified attempts without a request time, attempts with
+unknown review effort, and when fact capture started). Review minutes, reopens and interventions come
+from facts Overdeck records from the moment this version first runs; earlier work shows them as
+unknown.
+
+For example, eight attempts over two projects in the last 30 days could read:
+
+```text
+Attempts 8 · Verified 4 · Failed 2 (1 cancelled · 1 abandoned · 1 merge not found)
+Request → verified 5.0 d median · p90 22.0 d
+Review minutes 37 (5 with unknown effort) · First pass 75% · Intervention-free 67%
+Seven days after merge: Regressions 1 · Reopens 1 · Rollbacks 1 · 1 observing
+Cash (API key) $17.00 · Plan (estimate) $12.00 · Unknown account $1.50
+Per verified outcome: cash $4.25, plan $3.00, unknown $0.38
+```
+
+Here 4 of the 8 attempts are verified, so each cost figure is divided by 4: 17 ÷ 4 = 4.25 cash,
+12 ÷ 4 = 3.00 plan and 1.50 ÷ 4 = 0.375 unknown (shown rounded). The cancelled and abandoned
+attempts are the 2 failed; the closed issue whose merge was not found is counted on its own. One
+verified attempt has no request time, so the median and p90 use the other three (2, 5 and 22 days),
+and the attempt merged three days ago is still observing.
+
+Each group row has **Show issues**, which lists the contributing issues; each opens the issue drawer
+over Analytics with the project kept. **Export aggregates** downloads `delivery-metrics-<days>d.json`
+with counts, rates and USD totals only: project keys become `project-1`, `project-2`, …, custom
+workflow IDs become `custom-1`, …, environments become `environment-1`, …, and it holds no issue
+IDs, titles, names or timestamps. **Delivery metrics** on a project's Home pane and in a
+conversation's `⋯` menu open this view for that project.
+
+Analytics is an experimental view. With Experimental features off, the view shows its unavailable
+panel with **Open Settings**, no review minute is recorded, and every other screen looks as before.
+Reopens, interventions and answered decisions are still recorded; recording them changes nothing
+you see.
+
+Limits:
+
+- The window is at most 90 days, because Overdeck keeps 90 days of cost events.
+- A polyrepo project shows "Delivery metrics need a single-repository project."
+- Review minutes count only time on the issue drawer's **Changes** tab in this dashboard, never the
+  phone app or a team member's dashboard.
+- Regressions and rollbacks need [deployed revision verification](/features/issue-pipeline#deployed-revisions) on the project
+  (`verification.release.enabled`); without it they show as unknown. A rollback is detected as a
+  redeploy of the failed deployment's previous revision.
+- Answers to an agent's own AskUserQuestion and plan approvals are not counted as interventions, so
+  the intervention-free rate can be too high.
+- A merge is found by a first-parent commit on the base branch whose subject starts with the issue
+  ID. A closed issue whose merge subject lacks the ID shows as "merge not found".
+
 ## Loop
 
 The **Loop** tab of Work (`/work/loop`) shows Overdeck's basic loop for every connected project on
