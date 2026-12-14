@@ -4,17 +4,17 @@
     "created": "2026-12-14T13:30:45Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6528: Linear agent: Settings → Anywhere → Integrations panel, pan integrations verb and member listing (install + allowlist)",
-    "updated": "2026-12-14T13:38:54.478Z"
+    "updated": "2026-12-14T13:39:21.198Z"
   },
   "plan": {
     "id": "pan-6528",
     "title": "Linear agent: Settings → Anywhere → Integrations panel, pan integrations verb and member listing (install + allowlist)",
-    "status": "proposed",
+    "status": "running",
     "uid": "b4a6bccb-1cb8-40cc-90ed-e16fc56dd9db",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T13:30:45Z",
-    "updated": "2026-12-14T13:38:54.478Z",
+    "updated": "2026-12-14T13:39:21.198Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6528",
@@ -1142,5 +1142,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
