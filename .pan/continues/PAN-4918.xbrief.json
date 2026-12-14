@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4918",
   "created": "2026-12-14T15:24:42.664Z",
-  "updated": "2026-12-14T16:31:38.212Z",
+  "updated": "2026-12-14T16:31:46.834Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -308,6 +308,11 @@
     "design-polish.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T16:31:38.211Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T16:31:46.834Z"
     }
   }
 }
