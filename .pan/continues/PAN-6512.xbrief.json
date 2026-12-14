@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6512",
   "created": "2026-12-14T00:20:24.630Z",
-  "updated": "2026-12-14T00:20:24.630Z",
+  "updated": "2026-12-14T00:26:40.914Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "scenario-contract": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6512",
-      "claimedAt": "2026-12-14T00:20:24.630Z"
+      "claimedAt": "2026-12-14T00:20:24.630Z",
+      "doneAt": "2026-12-14T00:26:40.914Z"
+    },
+    "scenario-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:26:40.914Z"
+    },
+    "scenario-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:26:40.914Z"
+    },
+    "scenario-contract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:26:40.914Z"
+    },
+    "scenario-contract.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:26:40.914Z"
+    },
+    "scenario-contract.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:26:40.914Z"
     }
   }
 }
