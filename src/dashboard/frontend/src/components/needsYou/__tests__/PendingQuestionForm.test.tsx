@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
+import { useAnswerDrafts } from '../../../lib/needsYou/answerDrafts';
 import { PendingQuestionForm, type PendingQuestion } from '../PendingQuestionForm';
 
 function question(toolUseId = 'tool-1', labels = ['Postgres', 'SQLite', 'MySQL']): PendingQuestion {
@@ -29,6 +30,7 @@ const agentTarget = { kind: 'agent' as const, id: 'agent-pan-1', harness: null }
 
 beforeEach(() => {
   useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set() });
+  useAnswerDrafts.setState({ questions: {}, plans: {} });
 });
 
 afterEach(() => {
@@ -124,5 +126,42 @@ describe('PendingQuestionForm', () => {
     rerender(<PendingQuestionForm {...props} sendNonce={2} />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(lastCall(fetchMock).body).toEqual(expect.objectContaining({ answers: ['MySQL'] }));
+  });
+
+  it('answer-drafts.ac1: keeps the typed draft across the remount a refused send triggers', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'agent gone' }), { status: 500 })));
+    const onError = vi.fn();
+    const { unmount } = render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={onError} density="desk" />);
+
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Use Postgres' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(onError).toHaveBeenLastCalledWith('tool-1', expect.stringContaining('agent gone')));
+    // The failed-post un-mark would take the row out of the Needs-you list and
+    // back in, remounting this form for the same toolUseId.
+    unmount();
+
+    render(<PendingQuestionForm target={agentTarget} pending={question()} error="agent gone" onError={onError} density="desk" />);
+    expect(screen.getByLabelText('Your answer')).toHaveValue('Use Postgres');
+    expect(screen.getByRole('alert').textContent).toBe('agent gone');
+  });
+
+  it('answer-drafts.ac2: clears the draft once the send succeeds', async () => {
+    const fetchMock = okFetch();
+    render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" />);
+
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Use Postgres' } });
+    expect(useAnswerDrafts.getState().questions['tool-1']?.customText).toBe('Use Postgres');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => expect(useAnswerDrafts.getState().questions['tool-1']).toBeUndefined());
+  });
+
+  it('answer-drafts.ac3: drops the "(R)" key hint when keyHints is false', () => {
+    const { rerender } = render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" />);
+    expect(screen.getByLabelText('Your answer')).toHaveAttribute('placeholder', 'Or type your own answer (R)');
+
+    rerender(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" keyHints={false} />);
+    expect(screen.getByLabelText('Your answer')).toHaveAttribute('placeholder', 'Or type your own answer');
   });
 });
