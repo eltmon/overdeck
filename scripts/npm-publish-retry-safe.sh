@@ -19,6 +19,9 @@
 # reviews overlap. Without --mode the script publishes one package and
 # waits for it.
 #
+# NPM_VISIBILITY_DEADLINE_SECONDS (PAN-6593) caps the wait in wall-clock
+# seconds; the default is attempts x interval, and 0 turns the cap off.
+#
 # Usage:
 #   scripts/npm-publish-retry-safe.sh --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>
 #   scripts/npm-publish-retry-safe.sh --mode publish --state-dir <dir> --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>
@@ -151,6 +154,8 @@ read_identity "$pkg"
 
 attempts="${NPM_VISIBILITY_POLL_ATTEMPTS:-150}"
 interval="${NPM_VISIBILITY_POLL_INTERVAL_SECONDS:-30}"
+deadline="${NPM_VISIBILITY_DEADLINE_SECONDS:-$(( attempts * interval ))}"
+checks_done=0
 
 listed=0
 tarball_url=""
@@ -195,9 +200,9 @@ EOF
 print_timeout_message() {
   local staged_now="$1"
   if [ "$staged_now" -eq 1 ]; then
-    echo "::error::${name}@${version} is not visible on npm after ${attempts} checks. npm refused a second publish (E409 previously staged version), so it is holding this version back: either its automated review has not finished or it is staged for a maintainer's approval."
+    echo "::error::${name}@${version} is not visible on npm after ${checks_done} checks. npm refused a second publish (E409 previously staged version), so it is holding this version back: either its automated review has not finished or it is staged for a maintainer's approval."
   else
-    echo "::error::${name}@${version} is not visible on npm after ${attempts} checks. npm most likely still holds it in automated review, which ends on its own without a maintainer."
+    echo "::error::${name}@${version} is not visible on npm after ${checks_done} checks. npm most likely still holds it in automated review, which ends on its own without a maintainer."
   fi
   print_hold_body
 }
@@ -205,7 +210,7 @@ print_timeout_message() {
 print_tarball_timeout_message() {
   local url="$1"
   cat <<EOF
-::error::${name}@${version} is listed on npm, but its tarball did not download after ${attempts} checks: ${url}
+::error::${name}@${version} is listed on npm, but its tarball did not download after ${checks_done} checks: ${url}
 npm can list a version a few minutes before it serves the tarball. Wait until curl --head --fail ${url} succeeds, then re-run this failed job. The script finds the version, skips the publish and checks the tarball again.
 Do not publish ${name}@${version} again: npm already has it.
 EOF
@@ -220,10 +225,19 @@ w_done=()
 
 # Polls every pending package in w_name/w_version once per round (one shared
 # window, PAN-6593), sleeping only the remainder of $interval between
-# rounds, until every package is installable or $attempts rounds have run.
+# rounds, until every package is installable, $attempts rounds have run, or
+# $deadline wall-clock seconds have passed (D-15: a round in progress always
+# finishes; only starting the next one is capped).
 wait_for_packages() {
-  local n=${#w_name[@]} i p pending
+  local n=${#w_name[@]} i p pending wait_started round_end left
+  wait_started="$(date +%s)"
   for ((i = 1; i <= attempts; i++)); do
+    if [ "$i" -gt 1 ] && [ "$deadline" -gt 0 ]; then
+      if [ $(( $(date +%s) - wait_started )) -ge "$deadline" ]; then
+        break
+      fi
+    fi
+    checks_done="$i"
     check_started="$(date +%s)"
     pending=0
     for ((p = 0; p < n; p++)); do
@@ -252,8 +266,15 @@ wait_for_packages() {
       # without this, a tarball HEAD that takes close to --max-time 30 on
       # every check plus a full sleep after it can nearly double the
       # documented poll budget.
-      elapsed=$(( $(date +%s) - check_started ))
+      round_end="$(date +%s)"
+      elapsed=$(( round_end - check_started ))
       remaining=$(( interval - elapsed ))
+      if [ "$deadline" -gt 0 ]; then
+        left=$(( deadline - (round_end - wait_started) ))
+        if [ "$left" -lt "$remaining" ]; then
+          remaining="$left"
+        fi
+      fi
       if [ "$remaining" -gt 0 ]; then
         sleep "$remaining"
       fi

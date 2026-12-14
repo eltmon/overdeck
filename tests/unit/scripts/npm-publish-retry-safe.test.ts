@@ -106,6 +106,26 @@ echo 'curl: (22) The requested URL returned error: 404' >&2
 exit 22
 `;
 
+// PAN-6593: a fake `date` so the deadline test can advance wall-clock time
+// without sleeping. Only `date +%s` is faked; every other date(1) use (none
+// in this script) falls through to the real binary.
+const DATE_STUB = `#!/usr/bin/env bash
+set -euo pipefail
+root="\${STUB_ROOT:?}"
+if [ "\${1:-}" = "+%s" ] && [ -n "\${FAKE_CLOCK_STEP:-}" ]; then
+  counter_file="$root/clock-count"
+  count=0
+  if [ -f "$counter_file" ]; then
+    count=$(cat "$counter_file")
+  fi
+  count=$((count + 1))
+  echo "$count" > "$counter_file"
+  echo $((1000000 + count * FAKE_CLOCK_STEP))
+  exit 0
+fi
+exec /bin/date "$@"
+`;
+
 function runScript(
   cwd: string,
   args: string[],
@@ -146,6 +166,13 @@ function installStubNpm(root: string): void {
   chmodSync(join(bin, 'npm'), 0o755);
   writeFileSync(join(bin, 'curl'), CURL_STUB);
   chmodSync(join(bin, 'curl'), 0o755);
+}
+
+function installFakeClock(root: string): void {
+  const bin = join(root, 'bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, 'date'), DATE_STUB);
+  chmodSync(join(bin, 'date'), 0o755);
 }
 
 function buildPkgDir(root: string): string {
@@ -325,6 +352,30 @@ describe('npm-publish-retry-safe.sh', () => {
     const calls = readCallsLog(root);
     const viewCalls = calls.filter((line) => line.startsWith('view'));
     expect(viewCalls).toHaveLength(1 + 150);
+  });
+
+  it('stops at the wall-clock deadline and reports the rounds it ran', () => {
+    const root = makeRoot();
+    installStubNpm(root);
+    installFakeClock(root);
+    const dir = buildPkgDir(root);
+
+    const result = runScript(root, ['--tag', 'latest', dir], {
+      ...baseEnv(root),
+      FAKE_NPM_PUBLISH: 'ok',
+      NPM_VISIBILITY_POLL_ATTEMPTS: '150',
+      NPM_VISIBILITY_POLL_INTERVAL_SECONDS: '0',
+      NPM_VISIBILITY_DEADLINE_SECONDS: '250',
+      FAKE_CLOCK_STEP: '100',
+    });
+
+    expect(result.status).toBe(3);
+    const calls = readCallsLog(root);
+    const viewCalls = calls.filter((line) => line.startsWith('view @overdeck/core@0.90.0'));
+    const n = viewCalls.length - 1;
+    expect(n).toBeGreaterThanOrEqual(1);
+    expect(n).toBeLessThan(150);
+    expect(result.output).toContain(`is not visible on npm after ${n} checks`);
   });
 
   it('propagates a real publish error without polling', () => {
