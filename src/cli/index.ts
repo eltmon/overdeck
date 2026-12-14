@@ -199,6 +199,7 @@ await groups.register('skills');
 await groups.register('pair');
 await groups.register('tailscale');
 await groups.register('token');
+await groups.register('team');
 await groups.register('mcp');
 await groups.register('triggers');
 

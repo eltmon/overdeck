@@ -269,6 +269,11 @@ export const COMMAND_GROUPS = {
     load: () => import('./commands/token.js'),
     register: (mod, program) => mod.registerTokenCommands(program),
   }),
+  team: group({
+    names: ['team'],
+    load: () => import('./commands/team.js'),
+    register: (mod, program) => mod.registerTeamCommands(program),
+  }),
   mcp: group({
     names: ['mcp'],
     load: () => import('./commands/mcp.js'),
