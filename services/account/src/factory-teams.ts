@@ -555,3 +555,133 @@ export async function acceptInvitation(rc: OrgsContext, actor: { userId: string;
   if (!consumed) return { ok: false, reason: (await acceptRefusal(rc, await invitationByHash(rc, codeHash), actor)) ?? 'invitation_used' };
   return { ok: true, invitation: { ...invitation, accepted_at: now, accepted_by: actor.userId } };
 }
+
+/** One member with its login and access rows; null when the account is not a member of the org. */
+export async function getOrgMember(rc: OrgsContext, orgId: string, userId: string): Promise<OrgMember | null> {
+  return (await listOrgMembers(rc, orgId)).find((m) => m.userId === userId) ?? null;
+}
+
+interface MemberGuard {
+  orgId: string;
+  userId: string;
+  /** The row must not already hold this org role (a no-op change matches nothing). */
+  roleNot?: OrgRole;
+  /** The row must hold the `member` org role (an admin acting on someone else, D-6). */
+  memberOnly?: boolean;
+  /** D-6 last-owner guard: an owner row matches only while the org has another owner. */
+  keepAnOwner?: boolean;
+}
+
+/**
+ * The `org_members` predicate for one target row, used verbatim by a mutation and by its event so both match the
+ * same state. The last-owner count is part of the predicate, never a separate read, so two owners demoting each
+ * other at once cannot both succeed: D1 serializes writes, and the second statement sees the first one's result.
+ */
+function memberPredicate(guard: MemberGuard): { sql: string; binds: unknown[] } {
+  let sql = 'org_id = ? AND user_id = ?';
+  const binds: unknown[] = [guard.orgId, guard.userId];
+  if (guard.roleNot) {
+    sql += ' AND org_role <> ?';
+    binds.push(guard.roleNot);
+  }
+  if (guard.memberOnly) sql += " AND org_role = 'member'";
+  if (guard.keepAnOwner) {
+    sql += " AND (org_role <> 'owner' OR (SELECT COUNT(*) FROM org_members o WHERE o.org_id = ? AND o.org_role = 'owner') > 1)";
+    binds.push(guard.orgId);
+  }
+  return { sql, binds };
+}
+
+/**
+ * Changes an org role (owners only, checked by the caller). One batch: `member.role_changed` (recording the old
+ * role) and the update, both under the same predicate. True when the role changed.
+ */
+export async function changeOrgRole(rc: OrgsContext, actor: { userId: string }, orgId: string, userId: string, orgRole: OrgRole): Promise<boolean> {
+  const where = memberPredicate({ orgId, userId, roleNot: orgRole, keepAnOwner: true });
+  const db = rc.env.DB;
+  const [, updated] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO org_events (org_id, at, actor_id, action, subject_id, detail)
+         SELECT ?, ?, ?, 'member.role_changed', user_id, json_object('from', org_role, 'to', ?) FROM org_members WHERE ${where.sql}`,
+      )
+      .bind(orgId, rc.deps.now(), actor.userId, orgRole, ...where.binds),
+    db.prepare(`UPDATE org_members SET org_role = ? WHERE ${where.sql}`).bind(orgRole, ...where.binds),
+  ]);
+  return updated?.meta.changes === 1;
+}
+
+export interface AccessChange {
+  scope: AccessScope;
+  /** '' for scope instance. */
+  projectId: string;
+  /** null removes the row. */
+  role: AccessRole | null;
+}
+
+/**
+ * Sets or removes one access row of a member. `memberOnly` limits the target to org role `member` (an admin
+ * acting, D-6). One batch under the same predicate: the event (`access.set` with the old role, or
+ * `access.removed`) and the write. An unchanged role or removing an absent row writes nothing. True when a row changed.
+ */
+export async function setAccess(rc: OrgsContext, actor: { userId: string }, orgId: string, userId: string, change: AccessChange, memberOnly: boolean): Promise<boolean> {
+  const member = memberPredicate({ orgId, userId, memberOnly });
+  const now = rc.deps.now();
+  const db = rc.env.DB;
+  const row = 'org_id = ? AND user_id = ? AND scope = ? AND project_id = ?';
+  const rowBinds = [orgId, userId, change.scope, change.projectId];
+  const detail = "json_object('scope', ?, 'projectId', NULLIF(?, ''), 'from', (SELECT access_role FROM org_access WHERE " + row + "), 'to', ?)";
+  const memberExists = `EXISTS (SELECT 1 FROM org_members WHERE ${member.sql})`;
+  if (change.role === null) {
+    const [, removed] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO org_events (org_id, at, actor_id, action, subject_id, detail)
+           SELECT ?, ?, ?, 'access.removed', ?, ${detail} WHERE ${memberExists} AND EXISTS (SELECT 1 FROM org_access WHERE ${row})`,
+        )
+        .bind(orgId, now, actor.userId, userId, change.scope, change.projectId, ...rowBinds, null, ...member.binds, ...rowBinds),
+      db.prepare(`DELETE FROM org_access WHERE ${row} AND ${memberExists}`).bind(...rowBinds, ...member.binds),
+    ]);
+    return removed?.meta.changes === 1;
+  }
+  const differs = `NOT EXISTS (SELECT 1 FROM org_access WHERE ${row} AND access_role = ?)`;
+  const [, written] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO org_events (org_id, at, actor_id, action, subject_id, detail)
+         SELECT ?, ?, ?, 'access.set', ?, ${detail} WHERE ${memberExists} AND ${differs}`,
+      )
+      .bind(orgId, now, actor.userId, userId, change.scope, change.projectId, ...rowBinds, change.role, ...member.binds, ...rowBinds, change.role),
+    db
+      .prepare(
+        `INSERT INTO org_access (org_id, user_id, scope, project_id, access_role, set_at) SELECT ?, ?, ?, ?, ?, ? WHERE ${memberExists}
+         ON CONFLICT (org_id, user_id, scope, project_id) DO UPDATE SET access_role = excluded.access_role, set_at = excluded.set_at
+         WHERE org_access.access_role <> excluded.access_role`,
+      )
+      .bind(orgId, userId, change.scope, change.projectId, change.role, now, ...member.binds),
+  ]);
+  return written?.meta.changes === 1;
+}
+
+/**
+ * Removes a member and all its access rows. `memberOnly` limits the target to org role `member` (an admin removing
+ * someone else, D-6). The last owner is never removed. One batch under the same predicate: the event
+ * (`member.left` when the actor is the target, else `member.removed`), the access delete, the member delete last.
+ * True when the member row was deleted.
+ */
+export async function removeMember(rc: OrgsContext, actor: { userId: string }, orgId: string, userId: string, memberOnly: boolean): Promise<boolean> {
+  const where = memberPredicate({ orgId, userId, memberOnly, keepAnOwner: true });
+  const action: OrgEventAction = actor.userId === userId ? 'member.left' : 'member.removed';
+  const db = rc.env.DB;
+  const [, , deleted] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO org_events (org_id, at, actor_id, action, subject_id, detail)
+         SELECT ?, ?, ?, ?, user_id, json_object('orgRole', org_role) FROM org_members WHERE ${where.sql}`,
+      )
+      .bind(orgId, rc.deps.now(), actor.userId, action, ...where.binds),
+    db.prepare(`DELETE FROM org_access WHERE org_id = ? AND user_id = ? AND EXISTS (SELECT 1 FROM org_members WHERE ${where.sql})`).bind(orgId, userId, ...where.binds),
+    db.prepare(`DELETE FROM org_members WHERE ${where.sql}`).bind(...where.binds),
+  ]);
+  return deleted?.meta.changes === 1;
+}

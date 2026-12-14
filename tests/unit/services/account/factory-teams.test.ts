@@ -154,6 +154,9 @@ describe('teams applies the configured behavior', () => {
       ['POST', '/v1/orgs/o1/invitations'],
       ['DELETE', '/v1/orgs/o1/invitations/i1'],
       ['POST', '/v1/invitations/accept'],
+      ['PATCH', '/v1/orgs/o1/members/u1'],
+      ['PUT', '/v1/orgs/o1/members/u1/access'],
+      ['DELETE', '/v1/orgs/o1/members/u1'],
     ] as const) {
       const res = await call(method, path, { env, deps });
       expect(res.status, `${method} ${path}`).toBe(401);
@@ -512,6 +515,135 @@ describe('teams applies the configured behavior', () => {
     expect(await acceptInvitation(rc, { userId: 'u-bob', githubId: people.bob.githubId }, inv.code)).toEqual({ ok: false, reason: 'already_member' });
     expect(await counts(env)).toEqual({ ...before, org_members: before.org_members + 1 });
     expect(await db.prepare('SELECT accepted_at FROM org_invitations WHERE invitation_id = ?').bind(inv.invitationId).first('accepted_at')).toBeNull();
+  });
+
+  it('after A11 removes a live member, that member’s next A5 with the same token answers 403 not_a_member', async () => {
+    const { env, deps, people } = await setup();
+    const { org, project } = await createOrg(env, deps, people.alice);
+    const inv = await inviteOk(env, deps, people.alice, org.orgId, { githubLogin: 'bob', projectId: project.projectId, orgRole: 'member', access: { scope: 'project', role: 'editor' } });
+    expect((await accept(env, deps, people.bob, inv.code)).status).toBe(200);
+    const path = `/v1/orgs/${org.orgId}/membership?project=${project.projectId}`;
+    expect((await api(env, deps, people.bob.token, 'GET', path)).status).toBe(200);
+
+    const removed = await api(env, deps, people.alice.token, 'DELETE', `/v1/orgs/${org.orgId}/members/u-bob`);
+    expect(removed.status).toBe(204);
+    const after = await api(env, deps, people.bob.token, 'GET', path);
+    expect(after.status).toBe(403);
+    expect(await after.json()).toEqual({ error: 'not_a_member' });
+    expect(await dbOf(env).prepare('SELECT COUNT(*) AS n FROM org_access WHERE user_id = ?').bind('u-bob').first<number>('n')).toBe(0);
+    const event = await dbOf(env).prepare("SELECT actor_id, subject_id, detail FROM org_events WHERE action = 'member.removed'").first();
+    expect(event).toEqual({ actor_id: 'u-alice', subject_id: 'u-bob', detail: JSON.stringify({ orgRole: 'member' }) });
+  });
+
+  it('removing or demoting the only owner is 409 last_owner and leaves the owner row unchanged', async () => {
+    const { env, deps, people } = await setup();
+    const { org } = await createOrg(env, deps, people.alice);
+    await addMember(env, org.orgId, people.bob, 'admin');
+    const before = await counts(env);
+    const demote = await api(env, deps, people.alice.token, 'PATCH', `/v1/orgs/${org.orgId}/members/u-alice`, { orgRole: 'admin' });
+    expect(demote.status).toBe(409);
+    expect(await demote.json()).toEqual({ error: 'last_owner' });
+    const leave = await api(env, deps, people.alice.token, 'DELETE', `/v1/orgs/${org.orgId}/members/u-alice`);
+    expect(leave.status).toBe(409);
+    expect(await leave.json()).toEqual({ error: 'last_owner' });
+    expect(await counts(env)).toEqual(before);
+    expect(await dbOf(env).prepare('SELECT org_role FROM org_members WHERE user_id = ?').bind('u-alice').first('org_role')).toBe('owner');
+
+    // With a second owner, the first may step down; then the second is the last one.
+    const promote = await api(env, deps, people.alice.token, 'PATCH', `/v1/orgs/${org.orgId}/members/u-bob`, { orgRole: 'owner' });
+    expect(promote.status).toBe(200);
+    expect(((await promote.json()) as { member: unknown }).member).toMatchObject({ userId: 'u-bob', githubLogin: 'bob', orgRole: 'owner' });
+    expect((await api(env, deps, people.alice.token, 'PATCH', `/v1/orgs/${org.orgId}/members/u-alice`, { orgRole: 'member' })).status).toBe(200);
+    expect((await api(env, deps, people.bob.token, 'DELETE', `/v1/orgs/${org.orgId}/members/u-bob`)).status).toBe(409);
+    const changes = (await dbOf(env).prepare("SELECT subject_id, detail FROM org_events WHERE action = 'member.role_changed' ORDER BY event_id").all()).results;
+    expect(changes).toEqual([
+      { subject_id: 'u-bob', detail: JSON.stringify({ from: 'admin', to: 'owner' }) },
+      { subject_id: 'u-alice', detail: JSON.stringify({ from: 'owner', to: 'member' }) },
+    ]);
+  });
+
+  it('a member may remove only itself, which appends member.left', async () => {
+    const { env, deps, people } = await setup();
+    const { org } = await createOrg(env, deps, people.alice);
+    await addMember(env, org.orgId, people.carol, 'member', [{ scope: 'instance', role: 'viewer' }]);
+    await addMember(env, org.orgId, people.dave, 'member');
+    const other = await api(env, deps, people.carol.token, 'DELETE', `/v1/orgs/${org.orgId}/members/u-dave`);
+    expect(other.status).toBe(403);
+    expect(await other.json()).toEqual({ error: 'forbidden' });
+    const self = await api(env, deps, people.carol.token, 'DELETE', `/v1/orgs/${org.orgId}/members/u-carol`);
+    expect(self.status).toBe(204);
+    expect(await dbOf(env).prepare("SELECT actor_id, subject_id FROM org_events WHERE action = 'member.left'").first()).toEqual({ actor_id: 'u-carol', subject_id: 'u-carol' });
+    expect(await dbOf(env).prepare('SELECT COUNT(*) AS n FROM org_access WHERE user_id = ?').bind('u-carol').first<number>('n')).toBe(0);
+    expect(await eventCount(env, 'member.removed')).toBe(0);
+  });
+
+  it('an admin manages members only: no access change on an owner or admin, no org role change at all', async () => {
+    const { env, deps, people } = await setup();
+    const { org, project } = await createOrg(env, deps, people.alice);
+    await addMember(env, org.orgId, people.bob, 'admin');
+    await addMember(env, org.orgId, people.carol, 'member');
+    await addMember(env, org.orgId, people.dave, 'admin');
+    const before = await counts(env);
+    const access = { scope: 'project', projectId: project.projectId, role: 'editor' };
+
+    for (const target of ['u-alice', 'u-dave', 'u-bob']) {
+      const res = await api(env, deps, people.bob.token, 'PUT', `/v1/orgs/${org.orgId}/members/${target}/access`, access);
+      expect(res.status, target).toBe(403);
+      expect(await res.json()).toEqual({ error: 'forbidden' });
+    }
+    for (const [target, orgRole] of [['u-carol', 'admin'], ['u-carol', 'member'], ['u-dave', 'member']]) {
+      const res = await api(env, deps, people.bob.token, 'PATCH', `/v1/orgs/${org.orgId}/members/${target}`, { orgRole });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'forbidden' });
+    }
+    expect((await api(env, deps, people.bob.token, 'DELETE', `/v1/orgs/${org.orgId}/members/u-dave`)).status).toBe(403);
+    expect((await api(env, deps, people.bob.token, 'DELETE', `/v1/orgs/${org.orgId}/members/u-alice`)).status).toBe(403);
+    expect((await api(env, deps, people.carol.token, 'PUT', `/v1/orgs/${org.orgId}/members/u-carol/access`, access)).status).toBe(403);
+    expect(await counts(env)).toEqual(before);
+
+    const onMember = await api(env, deps, people.bob.token, 'PUT', `/v1/orgs/${org.orgId}/members/u-carol/access`, access);
+    expect(onMember.status).toBe(200);
+    expect(((await onMember.json()) as { member: unknown }).member).toMatchObject({ userId: 'u-carol', access: [{ scope: 'project', projectId: project.projectId, role: 'editor' }] });
+    expect((await api(env, deps, people.bob.token, 'DELETE', `/v1/orgs/${org.orgId}/members/u-carol`)).status).toBe(204);
+    expect((await api(env, deps, people.bob.token, 'DELETE', `/v1/orgs/${org.orgId}/members/u-bob`)).status).toBe(204);
+    expect(await dbOf(env).prepare("SELECT COUNT(*) AS n FROM org_events WHERE action = 'member.left' AND subject_id = 'u-bob'").first<number>('n')).toBe(1);
+  });
+
+  it('A10 sets, changes and removes an access row with one event each, and validates its body', async () => {
+    const { env, deps, people } = await setup();
+    const { org, project } = await createOrg(env, deps, people.alice);
+    await addMember(env, org.orgId, people.carol, 'member');
+    const path = `/v1/orgs/${org.orgId}/members/u-carol/access`;
+    const put = (body: unknown) => api(env, deps, people.alice.token, 'PUT', path, body);
+
+    expect((await put({ scope: 'instance', role: 'viewer' })).status).toBe(200);
+    expect((await put({ scope: 'instance', role: 'editor' })).status).toBe(200);
+    const removed = await put({ scope: 'instance', role: null });
+    expect(((await removed.json()) as { member: { access: unknown[] } }).member.access).toEqual([]);
+    const events = (await dbOf(env).prepare("SELECT action, detail FROM org_events WHERE action LIKE 'access.%' ORDER BY event_id").all()).results;
+    expect(events).toEqual([
+      { action: 'access.set', detail: JSON.stringify({ scope: 'instance', projectId: null, from: null, to: 'viewer' }) },
+      { action: 'access.set', detail: JSON.stringify({ scope: 'instance', projectId: null, from: 'viewer', to: 'editor' }) },
+      { action: 'access.removed', detail: JSON.stringify({ scope: 'instance', projectId: null, from: 'editor', to: null }) },
+    ]);
+
+    for (const [body, field] of [
+      [{ scope: 'everywhere', role: 'viewer' }, 'scope'],
+      [{ scope: 'instance' }, 'role'],
+      [{ scope: 'instance', role: 'controller' }, 'role'],
+      [{ scope: 'project', role: 'viewer' }, 'projectId'],
+      [{ scope: 'instance', projectId: project.projectId, role: 'viewer' }, 'projectId'],
+    ] as const) {
+      const res = await put(body);
+      expect(await res.json(), JSON.stringify(body)).toEqual({ error: 'invalid_request', field });
+    }
+    const foreign = await put({ scope: 'project', projectId: 'p-elsewhere', role: 'viewer' });
+    expect(foreign.status).toBe(404);
+    expect(await foreign.json()).toEqual({ error: 'project_not_found' });
+    const stranger = await api(env, deps, people.alice.token, 'PUT', `/v1/orgs/${org.orgId}/members/u-dave/access`, { scope: 'instance', role: 'viewer' });
+    expect(stranger.status).toBe(404);
+    expect(await stranger.json()).toEqual({ error: 'member_not_found' });
+    expect(await eventCount(env)).toBe(2 + 3);
   });
 
   it('an account with no org keeps its /v1/me and /v1/devices responses, and no org row is written', async () => {

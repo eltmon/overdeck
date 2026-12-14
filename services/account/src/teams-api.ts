@@ -15,10 +15,12 @@ import {
   acceptInvitation as acceptInvitationRows,
   actorInOrg,
   canAdminister,
+  changeOrgRole as changeOrgRoleRow,
   createInvitation as createInvitationRows,
   createOrg as createOrgRows,
   findInvitee,
   getLiveOrg,
+  getOrgMember,
   getOrgProject,
   getOrgRole,
   INVITATION_CODE_RE,
@@ -26,17 +28,21 @@ import {
   listOrgProjects,
   listOrgsForUser,
   listPendingInvitations,
+  ORG_ROLES,
   normalizeGithubLogin,
   normalizeName,
   normalizeRepo,
   orgJson,
   projectJson,
   registerProject as registerProjectRow,
+  removeMember as removeMemberRows,
   resolveMembership,
   revokeInvitation as revokeInvitationRow,
+  setAccess as setAccessRow,
   type AccessRole,
   type AccessScope,
   type InvitationInput,
+  type OrgRole,
 } from './factory-teams.ts';
 import { json, noContent } from './http.ts';
 
@@ -223,4 +229,93 @@ export const acceptInvitation: Handler = async (req, rc) => {
   const [org, project, membership] = await Promise.all([getLiveOrg(rc, orgId), getOrgProject(rc, orgId, projectId), resolveMembership(rc, actor, orgId, projectId)]);
   if (!org || !project || !membership.ok) return refusal('org_not_found');
   return json({ org: orgJson(org), project: projectJson(project), membership });
+};
+
+function memberNotFound(): Response {
+  return json({ error: 'member_not_found' }, 404);
+}
+
+/**
+ * A9 PATCH /v1/orgs/:orgId/members/:userId `{ orgRole }` → 200 `{ member }`. Owners only (D-6). An unchanged role
+ * answers 200 with no event; a change that would leave no owner answers 409 last_owner.
+ */
+export const changeOrgRole: Handler = async (req, rc) => {
+  const auth = await authenticateRequest(req, rc);
+  if (!auth.ok) return auth.response;
+  const found = await actorInOrg(rc, rc.params.orgId ?? '', auth.auth.userId);
+  if (!found.ok) return refusal(found.reason);
+  if (found.orgRole !== 'owner') return forbidden();
+  const body = await readObject(req);
+  if (!body || !ORG_ROLES.includes(body.orgRole as OrgRole)) return invalid('orgRole');
+  const orgRole = body.orgRole as OrgRole;
+  const orgId = found.org.org_id;
+  const userId = rc.params.userId ?? '';
+  await changeOrgRoleRow(rc, { userId: auth.auth.userId }, orgId, userId, orgRole);
+  const member = await getOrgMember(rc, orgId, userId);
+  if (!member) return memberNotFound();
+  // Not changed and not already the asked role: the last-owner guard refused it.
+  if (member.orgRole !== orgRole) return json({ error: 'last_owner' }, 409);
+  return json({ member });
+};
+
+/**
+ * A10 PUT /v1/orgs/:orgId/members/:userId/access `{ scope, projectId?, role | null }` → 200 `{ member }`;
+ * `role: null` removes the row. Owners act on anyone; admins only on members (D-6). An unchanged role answers 200
+ * with no event.
+ */
+export const setAccess: Handler = async (req, rc) => {
+  const auth = await authenticateRequest(req, rc);
+  if (!auth.ok) return auth.response;
+  const found = await actorInOrg(rc, rc.params.orgId ?? '', auth.auth.userId);
+  if (!found.ok) return refusal(found.reason);
+  if (!canAdminister(found.orgRole)) return forbidden();
+  const body = await readObject(req);
+  if (!body) return invalid('body');
+  const scope = body.scope as AccessScope;
+  if (!ACCESS_SCOPES.includes(scope)) return invalid('scope');
+  if (!('role' in body) || (body.role !== null && !ACCESS_ROLES.includes(body.role as AccessRole))) return invalid('role');
+  const role = body.role as AccessRole | null;
+  const orgId = found.org.org_id;
+  let projectId = '';
+  if (scope === 'project') {
+    if (typeof body.projectId !== 'string' || body.projectId === '') return invalid('projectId');
+    if (!(await getOrgProject(rc, orgId, body.projectId))) return refusal('project_not_found');
+    projectId = body.projectId;
+  } else if (body.projectId !== undefined && body.projectId !== null && body.projectId !== '') {
+    return invalid('projectId');
+  }
+
+  const userId = rc.params.userId ?? '';
+  const target = await getOrgMember(rc, orgId, userId);
+  if (!target) return memberNotFound();
+  const memberOnly = found.orgRole === 'admin';
+  if (memberOnly && target.orgRole !== 'member') return forbidden();
+  const changed = await setAccessRow(rc, { userId: auth.auth.userId }, orgId, userId, { scope, projectId, role }, memberOnly);
+  const member = await getOrgMember(rc, orgId, userId);
+  if (!member) return memberNotFound();
+  // The target became an admin or owner between the read and the write.
+  if (!changed && memberOnly && member.orgRole !== 'member') return forbidden();
+  return json({ member });
+};
+
+/**
+ * A11 DELETE /v1/orgs/:orgId/members/:userId → 204. Anyone may leave; owners remove anyone; admins remove members
+ * (D-6). The last owner is never removed (409 last_owner). Removal deletes the member's access rows too.
+ */
+export const removeMember: Handler = async (req, rc) => {
+  const auth = await authenticateRequest(req, rc);
+  if (!auth.ok) return auth.response;
+  const found = await actorInOrg(rc, rc.params.orgId ?? '', auth.auth.userId);
+  if (!found.ok) return refusal(found.reason);
+  const orgId = found.org.org_id;
+  const userId = rc.params.userId ?? '';
+  const targetRole = await getOrgRole(rc, orgId, userId);
+  if (!targetRole) return memberNotFound();
+  const self = userId === auth.auth.userId;
+  if (!self && (found.orgRole === 'member' || (found.orgRole === 'admin' && targetRole !== 'member'))) return forbidden();
+  const memberOnly = !self && found.orgRole === 'admin';
+  if (await removeMemberRows(rc, { userId: auth.auth.userId }, orgId, userId, memberOnly)) return noContent();
+  const now = await getOrgRole(rc, orgId, userId);
+  if (!now) return memberNotFound();
+  return now === 'owner' ? json({ error: 'last_owner' }, 409) : forbidden();
 };
