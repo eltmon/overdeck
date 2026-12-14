@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6518",
   "created": "2026-12-14T08:53:59.042Z",
-  "updated": "2026-12-14T09:37:31.485Z",
+  "updated": "2026-12-14T09:37:32.526Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -190,6 +190,11 @@
     "cli-read.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T09:37:31.485Z"
+    },
+    "cli-write": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6518",
+      "claimedAt": "2026-12-14T09:37:32.526Z"
     }
   }
 }
