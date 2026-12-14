@@ -113,7 +113,7 @@ permission mode: `kimiCode.binaryPath`, `acp.kimi.binaryPath`,
 `claude.permissionMode`, `codex.permissionMode` and `acp.permissionMode`. Overdeck
 ignores them there and uses the value from `~/.overdeck/config.yaml`, then the
 default. The same holds for the `security`, `harnesses`, `computer_use`, `browser`,
-`agents.isolation` and `mcp.public` blocks.
+`integrations`, `agents.isolation` and `mcp.public` blocks.
 
 ### API Keys: `~/.overdeck.env`
 
