@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T04:29:12Z · model: claude-opus-5-5 · open: 821_
+_Last sequenced: 2026-12-14T04:59:16Z · model: claude-opus-5-5 · open: 820_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -366,7 +366,6 @@ _Last sequenced: 2026-12-14T04:29:12Z · model: claude-opus-5-5 · open: 821_
 | 280 | PAN-2237 | S | high | ok |  |  | pan plan done swallows vbrief quality lint details |
 | 282 | PAN-4811 | M | medium | ok |  |  | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
 | 283 | PAN-5079 | S | high | ok |  |  | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
-| 284 | PAN-2608 | M | medium | ok |  |  | Durable owner/editor/viewer roles and orgs; campaign starts the shared-instance milestone. Lane A root, gates PAN-630. |
 | 284 | PAN-5446 | S | medium | ok |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
 | 284 | PAN-6139 | XL | medium | ok | ✓ |  | Integration umbrella under PAN-6505; Linear/Slack children now in the campaign order book. Intake PAN-6140 merged; PAN-6146 next. |
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
@@ -430,7 +429,7 @@ _Last sequenced: 2026-12-14T04:29:12Z · model: claude-opus-5-5 · open: 821_
 | 342 | PAN-6227 | M | medium | needs-refinement |  |  | Tracking log for bot-connection snags; its own fixes moved to PAN-6236 and PAN-6230, so nothing is left to implement here. |
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
-| 347 | PAN-630 | M | high | ok |  | PAN-2608 | Multi-tenant workspace ACLs on a shared instance; after PAN-2608 roles. Campaign lane A, gates PAN-6520. |
+| 347 | PAN-630 | M | high | ok |  |  | Multi-tenant workspace ACLs on a shared instance; after PAN-2608 roles. Campaign lane A, gates PAN-6520. |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
 | 349 | PAN-6520 | L | medium | ok |  | PAN-630, PAN-6511 | Shared team queue; after PAN-630, PAN-6511, PAN-6146. PRD committed; held while order book drains for npm checkpoint. |
 | 350 | PAN-6521 | L | medium | ok |  | PAN-6520 | Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint. |
@@ -1156,10 +1155,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T04:29:12Z",
+  "generatedAt": "2026-12-14T04:59:16Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 821,
+  "openCount": 820,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -5817,19 +5816,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
-      "issue": "PAN-2608",
-      "rank": 284,
-      "size": "M",
-      "importance": "medium",
-      "score": 46,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Durable owner/editor/viewer roles and orgs; campaign starts the shared-instance milestone. Lane A root, gates PAN-630.",
-      "rationale": "Body now starts the shared-instance milestone under PAN-6505 instead of deferring it, and it gates PAN-630, so rank moves 525 to 284.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5446",
       "rank": 284,
       "size": "S",
@@ -6663,9 +6649,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "importance": "high",
       "score": 66,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-2608"
-      ],
+      "dependsOn": [],
       "why": "Multi-tenant workspace ACLs on a shared instance; after PAN-2608 roles. Campaign lane A, gates PAN-6520.",
       "rationale": "Campaign order book makes PAN-2608 a prereq, so it gains that dependency; rank 347 unchanged since PAN-2608 now ranks ahead of it.",
       "gate": "auto",
@@ -11765,23 +11749,9 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "from": "PAN-2566",
-      "to": "PAN-2608",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-2566",
       "to": "PAN-277",
       "type": "informs",
       "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-2608",
-      "to": "PAN-630",
-      "type": "unblocks",
-      "source": "ai-inferred",
       "confidence": 0.9
     },
     {
@@ -12910,13 +12880,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-6505",
-      "to": "PAN-2608",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6505",
