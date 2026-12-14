@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T02:53:18Z · model: claude-opus-5-5 · open: 822_
+_Last sequenced: 2026-12-14T03:54:57Z · model: claude-opus-5-5 · open: 823_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -10,6 +10,7 @@ _Last sequenced: 2026-12-14T02:53:18Z · model: claude-opus-5-5 · open: 822_
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
+| 8 | PAN-6532 | S | critical | ok |  |  | participant-roster e2e spec cold-compiles Vite ~215 s in a unit shard and timed out on main; red main stalls every merge. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 9 | PAN-6497 | S | high | ok |  |  | Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
@@ -371,14 +372,14 @@ _Last sequenced: 2026-12-14T02:53:18Z · model: claude-opus-5-5 · open: 822_
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
 | 285 | PAN-4971 | S | medium | ok |  |  | Viewer roster of all participants with host/controller marked. Frontend-only; campaign lane A root, prereq of PAN-6521. |
 | 285 | PAN-6146 | M | medium | ok |  |  | Linear/Slack machine-side intake, token client, install + allowlist. Lane B root; PAN-6506 prereq now merged. |
-| 286 | PAN-6147 | M | medium | ok |  | PAN-6146 | Linear agent: delegating an issue runs it via pan start; stop signal stops it. Owns session map. Campaign lane B. |
+| 286 | PAN-6147 | M | medium | ok |  |  | Linear agent: delegating an issue runs it via pan start; stop signal stops it. Owns session map. Campaign lane B. |
+| 286 | PAN-6528 | M | medium | ok |  |  | Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
 | 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
 | 287 | PAN-6148 | M | medium | ok |  | PAN-6147 | Linear agent: mirror progress, xBRIEF plan, questions, PR link and result into the Linear Agent Session. Campaign lane B. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
 | 288 | PAN-6149 | S | medium | ok |  | PAN-6147, PAN-6148 | Linear agent: Linear replies answer questions or steer; an @mention starts a conversation. Campaign lane B. |
-| 289 | PAN-6528 | M | medium | ok |  | PAN-6146 | Linear agent install/allowlist UI: Settings Integrations panel, routes, member listing, pan integrations. Split from PAN-6146. |
-| 290 | PAN-6150 | S | medium | ok |  | PAN-6146, PAN-6147, PAN-6148, PAN-6149, PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
+| 290 | PAN-6150 | S | medium | ok |  | PAN-6147, PAN-6148, PAN-6149, PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
 | 291 | PAN-6507 | M | medium | ok |  | PAN-6146 | GitHub Issues delegation; after PAN-6146 intake. PRD committed; held while order book drains for npm checkpoint. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 292 | PAN-6141 | L | medium | ok |  | PAN-6146 | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so). |
@@ -850,6 +851,10 @@ New substrate issue ranked in the critical tier: since agent isolation went live
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
 
+### PAN-6532 (rank 8)
+
+New substrate issue ranked in the top tier: the spec added by PAN-4971 failed main CI at 2f5e03feb on a 300 s page.goto timeout, and a red main empties the merge gate for every PR. The fix is small and well scoped (warm the Vite cache, move the spec to test-e2e, or fail fast), with a mechanical acceptance check of under 60 s cold.
+
 ### PAN-6476 (rank 9)
 
 Its prerequisite PAN-6177 merged (PR #6489, phase and whole-collection bounds), so the leaf-read timeouts here are now the remaining work for a spawn gate that cannot hang; rank 9 kept, dependency dropped.
@@ -1146,10 +1151,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
-### PAN-6094 (rank 19)
-
-New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1157,10 +1158,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T02:53:18Z",
+  "generatedAt": "2026-12-14T03:54:57Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 822,
+  "openCount": 823,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1225,6 +1226,19 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "dependsOn": [],
       "why": "PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close.",
       "rationale": "Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6532",
+      "rank": 8,
+      "size": "S",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "participant-roster e2e spec cold-compiles Vite ~215 s in a unit shard and timed out on main; red main stalls every merge.",
+      "rationale": "New substrate issue ranked in the top tier: the spec added by PAN-4971 failed main CI at 2f5e03feb on a 300 s page.goto timeout, and a red main empties the merge gate for every PR. The fix is small and well scoped (warm the Vite cache, move the spec to test-e2e, or fail fast), with a mechanical acceptance check of under 60 s cold.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5890,11 +5904,22 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "importance": "medium",
       "score": 56,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6146"
-      ],
+      "dependsOn": [],
       "why": "Linear agent: delegating an issue runs it via pan start; stop signal stops it. Owns session map. Campaign lane B.",
       "rationale": "Now part of PAN-6505 with a committed campaign PRD; prereqs unchanged, rank unchanged.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6528",
+      "rank": 286,
+      "size": "M",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now.",
+      "rationale": "Moved from 289 to 286 because its only dependency, PAN-6146, merged (#6530); it can now run in parallel with PAN-6147 ahead of the still-blocked PAN-6148 and PAN-6149.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5971,21 +5996,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "planning": "auto"
     },
     {
-      "issue": "PAN-6528",
-      "rank": 289,
-      "size": "M",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6146"
-      ],
-      "why": "Linear agent install/allowlist UI: Settings Integrations panel, routes, member listing, pan integrations. Split from PAN-6146.",
-      "rationale": "New issue split from PAN-6146 at plan finalize; it depends on PAN-6146's intake and token client and gates the PAN-6150 live check, so it sits just ahead of PAN-6150 in campaign lane B.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6150",
       "rank": 290,
       "size": "S",
@@ -5993,14 +6003,13 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "score": 50,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6146",
         "PAN-6147",
         "PAN-6148",
         "PAN-6149",
         "PAN-6528"
       ],
       "why": "Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain.",
-      "rationale": "Body now also depends on PAN-6528 (the management surface split from PAN-6146); rank unchanged because it was already last in the Linear chain.",
+      "rationale": "Rank unchanged at 290; PAN-6146 dropped from dependsOn because it merged (#6530), but PAN-6147, PAN-6148, PAN-6149 and PAN-6528 still block it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12293,6 +12302,13 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "from": "PAN-4971",
       "to": "PAN-6521",
       "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-4971",
+      "to": "PAN-6532",
+      "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.9
     },
