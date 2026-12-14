@@ -1,9 +1,47 @@
-/** PAN-4971 WI-1: the viewer header's participant roster disclosure. */
-import type { PresenceParticipant, PresencePayload } from '@overdeck/contracts';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+/** PAN-4971 WI-1/WI-2: the viewer header's participant roster disclosure, and its header wiring. */
+import type { JoinState, JoinView, PresenceParticipant, PresencePayload } from '@overdeck/contracts';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { useEffect, type ReactNode } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { admittedRoster, loginInitials, ParticipantAvatar, ParticipantRoster, ROSTER_STACK_MAX } from '../factory-roster';
+import { SharedConversationView } from '../SharedConversationView';
+import type { SharedJoin } from '../useSharedJoin';
+
+// PAN-4971 WI-2: copied from SharedConversationView.test.tsx — rendering the real view needs these.
+vi.mock('../../ChatMarkdown', () => ({
+  ChatMarkdownSettingsProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+  ChatMarkdown: ({ text }: { text: string }) => <div data-testid="chat-markdown">{text}</div>,
+}));
+
+vi.mock('../SharedTerminalView', () => ({
+  SharedTerminalView: ({ watch }: { watch: (listener: () => void) => () => void }) => {
+    useEffect(() => watch(() => undefined), [watch]);
+    return <div data-testid="shared-terminal" />;
+  },
+}));
+
+vi.mock('@tanstack/react-virtual', () => ({
+  useVirtualizer: ({ count, getItemKey, estimateSize }: {
+    count: number;
+    getItemKey?: (index: number) => string;
+    estimateSize?: (index: number) => number;
+  }) => ({
+    getVirtualItems: () => Array.from({ length: count }, (_, index) => ({
+      index,
+      key: getItemKey?.(index) ?? index,
+      start: index * 40,
+      size: estimateSize?.(index) ?? 40,
+    })),
+    getTotalSize: () => count * 40,
+    measure: vi.fn(),
+    measureElement: vi.fn(),
+    scrollToIndex: vi.fn(),
+    resizeItem: vi.fn(),
+    elementsCache: new Map(),
+    indexFromElement: vi.fn(() => -1),
+  }),
+}));
 
 function participant(overrides: Partial<PresenceParticipant> & { githubId: number; login: string }): PresenceParticipant {
   return {
@@ -111,5 +149,89 @@ describe('ParticipantRoster (PAN-4971 WI-1)', () => {
     expect(trigger.querySelectorAll('img')).toHaveLength(ROSTER_STACK_MAX);
     expect(screen.getByText('+3')).toBeTruthy();
     expect(trigger).toHaveAttribute('aria-label', 'Show everyone in the room (7)');
+  });
+});
+
+// PAN-4971 WI-2: SharedConversationView's header wiring (shape copied from SharedConversationView.test.tsx).
+const CODE = 'BCDFGHJK';
+
+function view(state: JoinState): JoinView {
+  return { shortCode: CODE, joinUrl: `https://share.overdeck.ai/s/${CODE}`, state, contributor: false, login: 'alice', closeCode: null, error: null };
+}
+
+function props(overrides: Partial<SharedJoin> = {}): SharedJoin & { code: string } {
+  return {
+    code: CODE,
+    phase: 'live',
+    view: null,
+    apiError: null,
+    peerPhase: 'waiting',
+    messages: [],
+    hasHistory: false,
+    presence: null,
+    notices: [],
+    drafts: [],
+    myDraft: '',
+    setMyDraft: vi.fn(),
+    submitPrompt: vi.fn(),
+    submitStatus: null,
+    draftSentNotice: false,
+    selfGithubId: null,
+    isController: false,
+    sendCommand: vi.fn(async () => undefined),
+    sendControllerPrompt: vi.fn(async () => 1),
+    join: vi.fn(),
+    leave: vi.fn(),
+    reconnect: vi.fn(),
+    watchTerminal: vi.fn(() => vi.fn()),
+    ...overrides,
+  };
+}
+
+function live(state: JoinState, overrides: Partial<SharedJoin> = {}) {
+  return props({ view: view(state), ...overrides });
+}
+
+describe('SharedConversationView header roster (PAN-4971 WI-2)', () => {
+  it('roster preserves state on refusal or retry', () => {
+    // A repeated, structurally identical presence keeps the open dialog and its rows; no command is sent.
+    const admittedProps = live('admitted', { presence: presence([owner, alice]) });
+    const { rerender } = render(<SharedConversationView {...admittedProps} />);
+    const trigger = screen.getByTestId('participant-roster-trigger');
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole('dialog', { name: 'People in the room' });
+    expect(within(dialog).getByText('@owner')).toBeTruthy();
+    expect(within(dialog).getByText('@alice')).toBeTruthy();
+
+    rerender(<SharedConversationView {...live('admitted', { presence: presence([owner, alice]) })} />);
+    const reopenedDialog = screen.getByRole('dialog', { name: 'People in the room' });
+    expect(within(reopenedDialog).getByText('@owner')).toBeTruthy();
+    expect(within(reopenedDialog).getByText('@alice')).toBeTruthy();
+    expect(admittedProps.sendCommand).toHaveBeenCalledTimes(0);
+
+    // Null presence while admitted renders no trigger; the header still shows the share code and Leave.
+    rerender(<SharedConversationView {...live('admitted', { presence: null })} />);
+    expect(screen.queryByTestId('participant-roster-trigger')).toBeNull();
+    expect(screen.getByText('BCDF-GHJK')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Leave' })).toBeTruthy();
+
+    // The lobby state renders no trigger, even with non-null presence.
+    rerender(<SharedConversationView {...live('lobby', { presence: presence([owner, alice]) })} />);
+    expect(screen.queryByTestId('participant-roster-trigger')).toBeNull();
+
+    // The kicked state renders no trigger.
+    rerender(<SharedConversationView {...live('kicked', { presence: presence([owner, alice]) })} />);
+    expect(screen.queryByTestId('participant-roster-trigger')).toBeNull();
+  });
+
+  it('shows 0 watching and a trigger for an empty room', () => {
+    render(<SharedConversationView {...live('admitted', { presence: presence([owner]) })} />);
+    expect(screen.getByText('0 watching')).toBeTruthy();
+    expect(screen.getByTestId('participant-roster-trigger')).toHaveAttribute('aria-label', 'Show everyone in the room (1)');
+  });
+
+  it('still renders the trigger while host-disconnected', () => {
+    render(<SharedConversationView {...live('host-disconnected', { presence: presence([owner, alice]), hasHistory: true })} />);
+    expect(screen.getByTestId('participant-roster-trigger')).toBeTruthy();
   });
 });
