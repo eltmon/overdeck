@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4918",
   "created": "2026-12-14T15:24:42.664Z",
-  "updated": "2026-12-14T16:08:15.961Z",
+  "updated": "2026-12-14T16:08:20.684Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -268,6 +268,11 @@
     "composer-opencode-rows.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T16:08:15.961Z"
+    },
+    "smoke-linked-archive": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T16:08:20.684Z"
     }
   }
 }
