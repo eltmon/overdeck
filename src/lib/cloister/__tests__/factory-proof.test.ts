@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { ProjectConfig } from '../../projects.js';
 import type { TrustedScenario } from '../../xbrief/factory-cases.js';
@@ -12,7 +12,19 @@ import {
   type RequiredCriterion,
   type ResolvedMergeMode,
 } from '../factory-proof.js';
-import type { AcceptanceReceipt } from '../factory-receipts.js';
+import { writeReceipt, type AcceptanceReceipt } from '../factory-receipts.js';
+import {
+  acceptanceMergeRefusal,
+  loadEvidencePolicy,
+  readAcceptanceMergeDecision,
+  type AcceptanceMergeDeps,
+} from '../factory-proof-load.js';
+import type { WorkspaceRepoRoot } from '../../project-repos.js';
+
+vi.mock('../factory-receipts.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../factory-receipts.js')>();
+  return { ...actual, writeReceipt: vi.fn(actual.writeReceipt) };
+});
 
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
@@ -246,5 +258,193 @@ describe('proof applies the configured behavior', () => {
         '; verification.acceptance.merge has the invalid value "enforced"; treated as enforce' +
         '; acceptance checks are off (verification.acceptance.enabled is not true), so no receipt is being recorded',
     );
+  });
+});
+
+const SPEC_PATH = '.pan/specs/2026-12-14-PAN-1-y.xbrief.json';
+
+function specJson(subItems: Array<Record<string, unknown>>): string {
+  return JSON.stringify({
+    xBRIEFInfo: { version: '0.8' },
+    plan: { id: 'pan-1', title: 'x', status: 'running', items: [{ id: 'item-1', title: 'Item', status: 'pending', subItems }] },
+  });
+}
+
+const pinnedSpec = specJson([
+  { id: 'item-1.ac1', title: 'AC', status: 'pending', metadata: { kind: 'acceptance_criterion', scenario: scenario.id, scenarioDigest: DIGEST } },
+  { id: 'item-1.ac2', title: 'AC without scenario', status: 'pending', metadata: { kind: 'acceptance_criterion' } },
+]);
+
+const root = (overrides: Partial<WorkspaceRepoRoot> = {}): WorkspaceRepoRoot => ({
+  repoKey: 'overdeck',
+  dir: '/ws/feature-pan-1',
+  sourceBranch: 'feature/pan-1',
+  targetBranch: 'main',
+  isPolyrepo: false,
+  ...overrides,
+});
+
+function loaderDeps(acceptance: Record<string, unknown> | undefined, overrides: Partial<AcceptanceMergeDeps> = {}) {
+  const deps = {
+    resolveProject: vi.fn(() => ({ projectKey: 'overdeck', project: project(acceptance) })),
+    workspacePath: vi.fn(() => '/ws/feature-pan-1'),
+    exists: vi.fn(async () => true),
+    repoRoots: vi.fn(() => [root()]),
+    planHome: vi.fn(() => '/ws/feature-pan-1'),
+    planReference: vi.fn(async () => ({ kind: 'trailer' as const, sha: 'REF', specPaths: [SPEC_PATH], notes: [] })),
+    git: vi.fn(async (_cwd: string, args: string[]) => {
+      if (args[0] === 'show' && args[1] === `REF:${SPEC_PATH}`) return pinnedSpec;
+      throw new Error(`unexpected git ${args.join(' ')}`);
+    }),
+    loadManifest: vi.fn(async () => ({
+      status: 'loaded' as const,
+      baseRef: 'origin/main',
+      baseCommit: OLD,
+      manifest: { version: 1 as const, entries: [{ scenario, digest: DIGEST }] },
+    })),
+    listReceipts: vi.fn(async () => [] as AcceptanceReceipt[]),
+    realpath: vi.fn(async (path: string) => path),
+    log: vi.fn(),
+    ...overrides,
+  };
+  return deps;
+}
+
+describe('proof preserves state on refusal or retry', () => {
+  it('a repeated refusal returns the same text with the same reads and never writes a receipt', async () => {
+    const deps = loaderDeps({ enabled: true, merge: 'enforce' });
+    const first = await acceptanceMergeRefusal('PAN-1', head(B), {}, deps);
+    const second = await acceptanceMergeRefusal('PAN-1', head(B), {}, deps);
+    const expected = `Cannot merge: acceptance evidence is unsatisfied at ${B.slice(0, 12)}: item-1/item-1.ac1 missing (no-receipt)`;
+    expect(first).toBe(expected);
+    expect(second).toBe(expected);
+    expect(deps.listReceipts).toHaveBeenCalledTimes(2);
+    expect(deps.listReceipts).toHaveBeenCalledWith('overdeck', 'PAN-1');
+    expect(deps.log).toHaveBeenCalledTimes(2);
+    expect(deps.log).toHaveBeenLastCalledWith(
+      `[merge] PAN-1 acceptance evidence (enforce): ${expected.slice('Cannot merge: '.length)}`,
+    );
+    expect(vi.mocked(writeReceipt)).not.toHaveBeenCalled();
+  });
+
+  it('observe logs the unsatisfied assessment but never refuses', async () => {
+    const deps = loaderDeps({ enabled: true });
+    expect(await acceptanceMergeRefusal('PAN-1', head(B), {}, deps)).toBeNull();
+    expect(deps.log).toHaveBeenCalledTimes(1);
+    expect(deps.log.mock.calls[0]?.[0]).toMatch(/^\[merge\] PAN-1 acceptance evidence \(observe\): acceptance evidence is unsatisfied/);
+  });
+
+  it('a satisfied enforce merge proceeds without a log line', async () => {
+    const deps = loaderDeps({ enabled: true, merge: 'enforce' }, { listReceipts: vi.fn(async () => [receipt({ commit: B })]) });
+    expect(await acceptanceMergeRefusal('PAN-1', head(B), {}, deps)).toBeNull();
+    expect(deps.log).not.toHaveBeenCalled();
+  });
+
+  it('control: a project without verification.acceptance reads nothing and returns null', async () => {
+    const deps = loaderDeps(undefined);
+    expect(await acceptanceMergeRefusal('PAN-1', head(B), {}, deps)).toBeNull();
+    expect(await readAcceptanceMergeDecision('PAN-1', head(B), {}, deps)).toEqual({ mode: 'disabled', ok: true });
+    for (const dep of [deps.workspacePath, deps.exists, deps.planReference, deps.git, deps.loadManifest, deps.listReceipts, deps.log]) {
+      expect(dep).not.toHaveBeenCalled();
+    }
+  });
+
+  it('reads required criteria from the reference spec, never the workspace copy', async () => {
+    const deps = loaderDeps({ enabled: true, merge: 'enforce' });
+    const { policy, projectKey } = await loadEvidencePolicy('pan-1', {}, deps);
+    expect(projectKey).toBe('overdeck');
+    expect(policy).toEqual({
+      status: 'loaded',
+      projectKey: 'overdeck',
+      issueId: 'PAN-1',
+      required: [
+        {
+          itemId: 'item-1',
+          subItemId: 'item-1.ac1',
+          scenarioId: scenario.id,
+          resolution: { status: 'pinned', scenario, digest: DIGEST, baseCommit: OLD },
+        },
+      ],
+    });
+    expect(deps.planReference).toHaveBeenCalledWith('/ws/feature-pan-1', 'pan-1', 'origin/main');
+    expect(deps.git).toHaveBeenCalledTimes(1);
+    expect(deps.git.mock.calls.some(([, args]) => String(args[1]).startsWith('HEAD:'))).toBe(false);
+  });
+
+  it('an unpinned reference is unknown/not-pinned', async () => {
+    const unpinned = specJson([{ id: 'item-1.ac1', title: 'AC', status: 'pending', metadata: { kind: 'acceptance_criterion', scenario: scenario.id } }]);
+    const deps = loaderDeps({ enabled: true, merge: 'enforce' }, { git: vi.fn(async () => unpinned) });
+    const decision = await readAcceptanceMergeDecision('PAN-1', head(A), {}, deps);
+    expect(decision.assessment?.criteria[0]).toMatchObject({ status: 'unknown', reason: 'scenario-not-pinned' });
+    expect(decision.ok).toBe(false);
+  });
+
+  it('a git failure resolves to unavailable/plan-unreadable, refused under enforce', async () => {
+    const deps = loaderDeps({ enabled: true, merge: 'enforce' }, { git: vi.fn(async () => { throw new Error('git show failed'); }) });
+    const decision = await readAcceptanceMergeDecision('PAN-1', head(A), {}, deps);
+    expect(decision).toMatchObject({
+      mode: 'enforce',
+      ok: false,
+      assessment: { status: 'unavailable', reason: 'plan-unreadable', detail: 'git show failed' },
+    });
+    expect(decision.reason).toBe(`acceptance evidence is unavailable at ${A.slice(0, 12)}: plan-unreadable (git show failed)`);
+    expect(deps.listReceipts).not.toHaveBeenCalled();
+  });
+
+  it('a manifest loader failure resolves to unavailable/manifest-unavailable', async () => {
+    const deps = loaderDeps({ enabled: true, merge: 'enforce' }, { loadManifest: vi.fn(async () => { throw new Error('boom'); }) });
+    const decision = await readAcceptanceMergeDecision('PAN-1', head(A), {}, deps);
+    expect(decision.assessment).toMatchObject({ status: 'unavailable', reason: 'manifest-unavailable', detail: 'boom' });
+  });
+
+  it('a polyrepo root or a separate plan home is unavailable/unsupported-layout', async () => {
+    const poly = loaderDeps({ enabled: true, merge: 'enforce' }, { repoRoots: vi.fn(() => [root({ isPolyrepo: true })]) });
+    expect((await readAcceptanceMergeDecision('PAN-1', head(A), {}, poly)).assessment).toMatchObject({
+      status: 'unavailable',
+      reason: 'unsupported-layout',
+    });
+    const separate = loaderDeps({ enabled: true, merge: 'enforce' }, { planHome: vi.fn(() => '/plans/home') });
+    expect((await readAcceptanceMergeDecision('PAN-1', head(A), {}, separate)).assessment).toMatchObject({
+      status: 'unavailable',
+      reason: 'unsupported-layout',
+    });
+  });
+
+  it('a null plan reference is satisfied without reading receipts', async () => {
+    const deps = loaderDeps({ enabled: true, merge: 'enforce' }, { planReference: vi.fn(async () => null) });
+    const decision = await readAcceptanceMergeDecision('PAN-1', head(A), {}, deps);
+    expect(decision).toMatchObject({ mode: 'enforce', ok: true, assessment: { status: 'satisfied' } });
+    expect(deps.listReceipts).not.toHaveBeenCalled();
+    expect(deps.loadManifest).not.toHaveBeenCalled();
+  });
+
+  it('a missing workspace is unavailable/no-workspace', async () => {
+    const deps = loaderDeps({ enabled: true, merge: 'enforce' }, { exists: vi.fn(async () => false) });
+    const decision = await readAcceptanceMergeDecision('PAN-1', head(A), {}, deps);
+    expect(decision).toMatchObject({ ok: false, assessment: { status: 'unavailable', reason: 'no-workspace' } });
+    expect(deps.planReference).not.toHaveBeenCalled();
+  });
+
+  it('a strike reads the feature-<id>-strike worktree; a planless strike requires nothing', async () => {
+    const deps = loaderDeps({ enabled: true, merge: 'enforce' }, { planReference: vi.fn(async () => null) });
+    const decision = await readAcceptanceMergeDecision('PAN-1', head(A), { strike: true }, deps);
+    expect(deps.exists).toHaveBeenCalledWith('/ws/feature-pan-1-strike');
+    expect(deps.repoRoots).toHaveBeenCalledWith('PAN-1', '/ws/feature-pan-1-strike');
+    expect(decision).toMatchObject({ ok: true, assessment: { status: 'satisfied' } });
+    expect(deps.listReceipts).not.toHaveBeenCalled();
+  });
+
+  it('a throwing or empty project resolution is disabled', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const throwing = loaderDeps({ merge: 'enforce' }, { resolveProject: vi.fn(() => { throw new Error('projects.yaml unreadable'); }) });
+      expect(await readAcceptanceMergeDecision('PAN-1', head(A), {}, throwing)).toEqual({ mode: 'disabled', ok: true });
+      expect(warn).toHaveBeenCalledTimes(1);
+      const none = loaderDeps({ merge: 'enforce' }, { resolveProject: vi.fn(() => null) });
+      expect(await readAcceptanceMergeDecision('PAN-1', head(A), {}, none)).toEqual({ mode: 'disabled', ok: true });
+      expect(none.workspacePath).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
