@@ -344,6 +344,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/projects/:projectKey/acceptance',                 kind: 'http', disposition: 'READ',        door: 'factory-results.buildProjectAcceptanceView over the PAN-6513 receipt store (PAN-6515)' },
   { surface: 'POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay', kind: 'http', disposition: 'WRITE', door: 'factory-runner.replayEvaluation in the background, one job per receipt key (PAN-6515)' },
   { surface: 'GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence', kind: 'http', disposition: 'READ', door: 'factory-receipts.resolveEvidenceUri: one listed evidence file as plain text (PAN-6515)' },
+  { surface: 'GET /api/projects/:projectKey/delivery-metrics',          kind: 'http', disposition: 'READ',        door: 'delivery-attempts.buildDeliveryAttempts (PAN-6519)' },
   { surface: 'GET /api/conversations/:name/diffs/vs-main',               kind: 'http', disposition: 'RELOCATE',    door: 'Diffs' },
   { surface: 'POST /api/conversations/:name/retitle',                    kind: 'http', disposition: 'WRITE',       door: 'ConversationWriter.retitle' },
   { surface: 'POST /api/conversations/:id/pi-ask-answer',                kind: 'http', disposition: 'RELOCATE',    door: 'handleConversationPiAskAnswer — answerPiAskModal keystroke drive (PAN-3766)' },
