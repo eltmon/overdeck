@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6528",
   "created": "2026-12-14T13:40:51.000Z",
-  "updated": "2026-12-14T14:14:03.356Z",
+  "updated": "2026-12-14T14:16:48.685Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -238,9 +238,30 @@
       "doneAt": "2026-12-14T14:13:59.196Z"
     },
     "cli-list-install": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6528",
-      "claimedAt": "2026-12-14T14:14:03.356Z"
+      "claimedAt": "2026-12-14T14:14:03.356Z",
+      "doneAt": "2026-12-14T14:16:48.685Z"
+    },
+    "cli-list-install.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:16:48.685Z"
+    },
+    "cli-list-install.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:16:48.685Z"
+    },
+    "cli-list-install.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:16:48.685Z"
+    },
+    "cli-list-install.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:16:48.685Z"
+    },
+    "cli-list-install.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:16:48.685Z"
     }
   }
 }
