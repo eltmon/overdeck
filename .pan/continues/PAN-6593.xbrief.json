@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6593",
   "created": "2026-12-14T21:34:18.976Z",
-  "updated": "2026-12-14T21:46:07.893Z",
+  "updated": "2026-12-14T21:46:14.266Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "publish-mode.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T21:46:07.893Z"
+    },
+    "poll-refactor": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6593",
+      "claimedAt": "2026-12-14T21:46:14.266Z"
     }
   }
 }
