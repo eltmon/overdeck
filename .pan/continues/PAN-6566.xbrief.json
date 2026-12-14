@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6566",
   "created": "2026-12-14T15:23:29.283Z",
-  "updated": "2026-12-14T15:53:49.225Z",
+  "updated": "2026-12-14T15:53:53.929Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,6 +144,11 @@
     "index-title-strip.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T15:53:49.225Z"
+    },
+    "docs-section-links": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6566",
+      "claimedAt": "2026-12-14T15:53:53.929Z"
     }
   }
 }
