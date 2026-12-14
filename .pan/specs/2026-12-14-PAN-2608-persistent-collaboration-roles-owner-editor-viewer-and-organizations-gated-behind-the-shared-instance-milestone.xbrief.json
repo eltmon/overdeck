@@ -1,0 +1,1144 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T01:28:32Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-2608: Persistent collaboration roles (owner/editor/viewer) and organizations — gated behind the shared-instance milestone",
+    "updated": "2026-12-14T01:36:56.623Z"
+  },
+  "plan": {
+    "id": "pan-2608",
+    "title": "Persistent collaboration roles (owner/editor/viewer) and organizations — gated behind the shared-instance milestone",
+    "status": "proposed",
+    "uid": "9174d6a5-b445-4ada-b2a0-3abde53068ba",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T01:28:32Z",
+    "updated": "2026-12-14T01:36:56.623Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/2608",
+        "label": "PAN-2608",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-2608/.pan/drafts/pan-2608.md",
+        "label": "PRD draft (.pan/drafts/pan-2608.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6505",
+        "label": "PAN-6505 campaign epic",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/630",
+        "label": "PAN-630 enforcement sibling",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "teams",
+      "account-service",
+      "membership",
+      "shared-instance",
+      "dashboard"
+    ],
+    "metadata": {
+      "sizeJustification": "The order book 2026-12-13-ai-software-factory-verified-delivery-pan-6505 schedules only PAN-2608 for this milestone, and the issue's FR-2/FR-3 require the dashboard UI on top of the hosted model; enforcement already has its own sibling (PAN-630). Splitting would leave an unreachable API or an un-backed UI as separately shipped units. Items are already decomposed into vertical slices with tight files_scope; the subsystem count is inflated because each doc file counts as its own subsystem.",
+      "canonicalFilename": "2026-12-14-PAN-2608-persistent-collaboration-roles-owner-editor-viewer-and-organizations-gated-behind-the-shared-instance-milestone.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck has no durable collaboration roles: Shared Sessions (PAN-658) admit people to a live room only, and access ends with the room. Teams need membership, invitations and owner/editor/viewer access that persist across sessions and that a server can answer while the data owner's machine is offline.",
+      "Proposal": "Store organizations, members, project access, invitations and membership events in the overdeck.ai account service (D1 migration 0013_orgs.sql) behind twelve bearer-authenticated /v1/orgs routes, with resolveMembership as the single authorization answer for PAN-630. Each machine opts a project in through a local team link (${OVERDECK_HOME}/team-links.json). Eleven admin-only dashboard routes (mutations need the operator's browser session) proxy the service, and a Team section in project settings (also opened from the project Home header and the conversation menu) manages members, invitations and history. Local projects stay exactly as they are.",
+      "NonGoals": "- Enforcing membership on dashboard HTTP, /ws/rpc events, terminals or the CLI (PAN-630 owns it)\n- Any change to Shared Sessions (services/share/, share-host.ts) or translating session roles (controller, contributor) into org rows\n- A pan team CLI verb, an overdeck.ai web page for teams, seat counting or per-seat billing, or email delivery of invitations\n- Syncing projects, conversations or artifacts between members' machines\n- Deploying the account Worker or applying 0013_orgs.sql to production\n- Any change to the allowlist grants table, sign-up mode or isOwner()\n- Editing src/lib/projects.ts, projects.yaml or src/dashboard/server/routes/projects.ts\n- Building the Work view (PAN-6510)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Durable ACLs live in the account service D1, not the local dashboard",
+        "rationale": "The issue's precondition is a server that answers 'who may access this' while the owner's machine is offline; the account service already holds verified identities (users.user_id)."
+      },
+      {
+        "summary": "Opt-in is a local team link in ${OVERDECK_HOME}/team-links.json created by Share with a team or Join with an invitation",
+        "rationale": "Keeps projects without a link byte-for-byte unchanged and avoids growing src/lib/projects.ts, which is near its file-size cap."
+      },
+      {
+        "summary": "Link target for FR-3 is project settings → Team, opened as a dialog from the Home header and the conversation ⋯ menu",
+        "rationale": "docs/design/factory/work.html exists only in commit da33ad9bfe5 (not on main) and the Work view is PAN-6510; FR-3 allows 'or settings', and a dialog preserves project and issue without navigation."
+      },
+      {
+        "summary": "Invitations are addressed by GitHub numeric id resolved from an existing overdeck.ai users row",
+        "rationale": "github_login is display-only and mutable; requiring one prior sign-in avoids a GitHub API dependency and makes 'wrong account' an immutable-id comparison."
+      },
+      {
+        "summary": "Test file lives at tests/unit/services/account/factory-teams.test.ts, not services/account/src/__tests__/",
+        "rationale": "Root Vitest include patterns never match services/**, so the stub's path would never run; both campaign describe names are kept verbatim."
+      },
+      {
+        "summary": "Dashboard team routes get no ROUTE_SCOPES row (admin by default) plus a comment line, as PAN-4960 did for /api/account",
+        "rationale": "They act as this machine's overdeck.ai account, so only admin credentials may use them; fail-closed default, and no telemetry client_route change is needed."
+      },
+      {
+        "summary": "Account deletion promotes the earliest admin, else earliest member, to owner and dissolves memberless orgs",
+        "rationale": "Deletion must not be blocked (existing PAN-4293 contract), and FR-1 forbids ownerless orgs."
+      },
+      {
+        "summary": "Seat management from the issue summary is dropped: no seat limit and no per-seat billing",
+        "rationale": "The campaign FR-1..FR-3 do not ask for seats, billing is a separate product decision, and the allowlist already gates who may use overdeck.ai."
+      },
+      {
+        "summary": "Team mutation routes accept only the operator's root-session credential, not the internal token",
+        "rationale": "Local agents hold the internal token while agent isolation is off; inviting or removing people is an outward-facing operator action."
+      },
+      {
+        "summary": "Access roles: viewer reads, editor also acts, owner also performs destructive project actions; git host permissions still govern repositories",
+        "rationale": "The issue asks what 'editor' means against git-durable artifacts; Overdeck roles never grant repository rights, and PAN-630 enforces them on dashboard surfaces."
+      },
+      {
+        "summary": "One issue with plan.metadata.sizeJustification instead of sibling issues",
+        "rationale": "The order book schedules only PAN-2608 and FR-2/FR-3 require the UI; creating and scheduling new issues is outside auto planning."
+      },
+      {
+        "summary": "The issue body's 'No implementation work' is superseded by its campaign section",
+        "rationale": "The campaign section and the order book on main explicitly start the shared-instance milestone with this issue; recorded as D-15, not a contradiction."
+      }
+    ],
+    "items": [
+      {
+        "id": "org-schema",
+        "title": "Add migration 0013_orgs.sql and extend the account schema test",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T01:28:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-2608",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "services/account/migrations/0013_orgs.sql",
+            "tests/unit/services/account/schema.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/schema.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "schema.test.ts passes with 0013_orgs.sql in the migration list",
+            "typecheck:account exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "foundationFor": [
+            "resolve-membership",
+            "org-invitations",
+            "org-members",
+            "org-history",
+            "org-deletion"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/account/migrations/0013_orgs.sql with the six tables (orgs, org_members, org_projects, org_access, org_invitations, org_events), indexes and CHECK constraints exactly as in PRD section 'Data model'. In tests/unit/services/account/schema.test.ts add the six table names to TABLES (keep alphabetical order), append '0013_orgs.sql' to the expected migration list, and add one test that inserting an org_access row with scope 'instance' and project_id 'p1' throws. Do not touch grants, users or any earlier migration."
+        },
+        "items": [
+          {
+            "id": "org-schema.ac1",
+            "title": "Given a fresh test D1, when applyMigrations runs, then the returned list ends with '0013_orgs.sql' and listTables includes orgs, org_members, org_projects, org_access, org_invitations and org_events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "org-schema.ac2",
+            "title": "Given the migrated schema, when a test inserts an org_access row with scope 'instance' and project_id 'p1', then the insert throws a CHECK constraint error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "org-schema.ac3",
+            "title": "Given the migrated schema, when a test inserts an org_members row with org_role 'viewer', then the insert throws a CHECK constraint error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resolve-membership",
+        "title": "Implement resolveMembership and the org create, list, read and project routes (A1-A5)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T01:28:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-2608",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "services/account/src/factory-teams.ts",
+            "services/account/src/teams-api.ts",
+            "services/account/src/routes.ts",
+            "tests/unit/services/account/factory-teams.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/factory-teams.test.ts",
+            "npm run typecheck:account",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-teams.test.ts passes",
+            "typecheck:account exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "org-invitations",
+            "org-members",
+            "org-history",
+            "org-deletion"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/account/src/factory-teams.ts with OrgRole, AccessRole, AccessScope, MembershipResult, ROLE_RANK, resolveMembership(rc, actor, orgId, projectId), createOrg, registerProject and appendEvent, per PRD 'Account service API' and decisions D-1, D-6, D-9. createOrg writes org, owner member row, instance 'owner' access row, the first project and events org.created + project.registered in one DB.batch. Create services/account/src/teams-api.ts with Handler-typed createOrg (A1), listOrgs (A2), getOrg (A3), registerProject (A4), membership (A5); each calls authenticateRequest(req, rc) first. Add the five rows to ROUTES in services/account/src/routes.ts after the mcp-gateway identity row with the comment from the PRD before/after snippet; no rate-limit bucket (D-13). Never call isOwner() and never read any header, query or body field about session roles. Create tests/unit/services/account/factory-teams.test.ts with describe('teams applies the configured behavior') and this item's tests (PRD item 2 AC-1 part), driving handle() through tests/unit/services/account/helpers/harness.ts."
+        },
+        "items": [
+          {
+            "id": "resolve-membership.ac1",
+            "title": "Given a signed-in account, when it POSTs /v1/orgs with a name and project, then the response is 201 and GET /v1/orgs/:orgId/membership?project=<projectId> returns orgRole 'owner', access 'owner', accessSource 'instance'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resolve-membership.ac2",
+            "title": "Given an org, when an account that is not a member calls GET /v1/orgs/:orgId/membership, then the response is 403 with error 'not_a_member', and an admin with no org_access row receives access null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resolve-membership.ac3",
+            "title": "Given a member with instance 'viewer' and project 'editor' rows, when it resolves that project, then access is 'editor' with accessSource 'project', and resolving another project of the org returns 'viewer'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resolve-membership.ac4",
+            "title": "Given a viewer, when it calls the membership route with header X-Overdeck-Share-Role: controller and query sessionRole=controller, then access is still 'viewer' (session control cannot raise project privileges)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resolve-membership.ac5",
+            "title": "Given an account with no org, when it calls GET /v1/me and GET /v1/devices, then both responses equal the responses produced before any org route exists and all six org tables hold zero rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "org-invitations",
+        "title": "Add seven-day single-use invitations: create, revoke and accept (A6-A8)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T01:28:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-2608",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/factory-teams.ts",
+            "services/account/src/teams-api.ts",
+            "services/account/src/routes.ts",
+            "tests/unit/services/account/factory-teams.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/factory-teams.test.ts",
+            "npm run typecheck:account",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-teams.test.ts passes including the invitation tests",
+            "typecheck:account exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In services/account/src/factory-teams.ts and teams-api.ts add createInvitation (A6), revokeInvitation (A7) and acceptInvitation (A8) with the routes in routes.ts. Codes are 'odi_' + 64 hex from crypto.getRandomValues, returned once, stored as sha256Hex in code_hash; expires_at = deps.now() + 604800000. Resolve githubLogin to a users row by lower(github_login) with deleted_at IS NULL, store its github_id; no row => 404 unknown_account, two rows => 409 ambiguous_login (D-4). Apply the D-6 role table and the D-7 outcome order. Accept is ONE DB.batch: the conditional UPDATE of org_invitations first, then the member insert, optional access insert and invitation.accepted event each as INSERT ... SELECT ... WHERE EXISTS (invitation accepted_by = caller AND accepted_at = now); answer 200 only when results[0].meta.changes === 1, else re-read and answer the D-7 error; a primary-key conflict rolls the batch back and answers 409 already_member (NFR-3). Add the tests listed under PRD item 3 to describe('teams applies the configured behavior') using the injected clock (clock.advance), never real time."
+        },
+        "items": [
+          {
+            "id": "org-invitations.ac1",
+            "title": "Given an invitation for account B, when B accepts it, then the response is 200, B has an org_members row and the invited access row, and exactly one invitation.accepted event exists; a second accept by B returns 409 'invitation_used'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "org-invitations.ac2",
+            "title": "Given an invitation, when the injected clock reaches created_at + 604800000 and B accepts, then the response is 410 'invitation_expired' and no member row is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "org-invitations.ac3",
+            "title": "Given an invitation for B, when account C accepts it, then the response is 403 'wrong_account' and B can still accept it afterwards with 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "org-invitations.ac4",
+            "title": "Given an org admin, when it POSTs an invitation with orgRole 'admin' or with a githubLogin no users row has, then the responses are 403 'forbidden' and 404 'unknown_account' respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "org-invitations.ac5",
+            "title": "Given a pending invitation, when an owner DELETEs it, then the response is 204 and accepting it returns 410 'invitation_revoked'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "org-members",
+        "title": "Add member role changes, access rows and removal with the last-owner guard (A9-A11)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T01:28:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-2608",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/factory-teams.ts",
+            "services/account/src/teams-api.ts",
+            "services/account/src/routes.ts",
+            "tests/unit/services/account/factory-teams.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/factory-teams.test.ts",
+            "npm run typecheck:account",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-teams.test.ts passes including the member tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "In factory-teams.ts and teams-api.ts add changeOrgRole (A9), setAccess (A10, role null removes the row) and removeMember (A11, also self-leave) with routes. Put the last-owner predicate inside the UPDATE/DELETE statement itself (PRD D-6 SQL), never as a separate count read, and write the event in the same batch guarded by the same predicate. Enforce the D-6 table: only owners change org roles; admins set access only on members; members may remove only themselves (event member.left). Removing a member deletes its org_members and all its org_access rows plus one member.removed event in one batch. Refuse any change leaving zero owners with 409 last_owner. Add the PRD item 4 tests under describe('teams applies the configured behavior')."
+        },
+        "items": [
+          {
+            "id": "org-members.ac1",
+            "title": "Given member B with a valid device token, when an owner DELETEs /v1/orgs/:orgId/members/<B>, then B's next GET /v1/orgs/:orgId/membership with the same token returns 403 'not_a_member' (revoking a live member stops access)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "org-members.ac2",
+            "title": "Given an org with exactly one owner, when that owner is demoted by PATCH or removed by DELETE, then the response is 409 'last_owner' and the owner row is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "org-members.ac3",
+            "title": "Given two members, when one DELETEs the other, then the response is 403 'forbidden'; when a member DELETEs itself, then the response is 204 and a member.left event is appended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "org-members.ac4",
+            "title": "Given an admin, when it PUTs access on an owner or PATCHes any org role, then the response is 403 'forbidden'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "org-history",
+        "title": "Add membership history (A12) and idempotent retry behavior",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T01:28:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-2608",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/factory-teams.ts",
+            "services/account/src/teams-api.ts",
+            "services/account/src/routes.ts",
+            "tests/unit/services/account/factory-teams.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/factory-teams.test.ts",
+            "npm run typecheck:account",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-teams.test.ts passes with both describe blocks"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In factory-teams.ts and teams-api.ts add listEvents (A12): owner/admin only, newest first, limit 1..200 default 100, actor and subject logins joined from users (null when the users row is gone). Make A9 and A10 with an unchanged value answer 200 without an event. Add describe('teams preserves state on refusal or retry') to tests/unit/services/account/factory-teams.test.ts with the PRD item 5 (AC-2) tests: repeat A8, A7, A11 and an unchanged A10 and assert row counts of org_members, org_access, org_invitations and org_events via dbOf(env) are exactly the counts after the first request; refused requests append zero events; a no-org control account exercises /v1/me, /v1/devices and DELETE /v1/devices/:id with zero org rows."
+        },
+        "items": [
+          {
+            "id": "org-history.ac1",
+            "title": "Given a completed accept, revoke, remove and access set, when each request is repeated, then the row counts of org_members, org_access, org_invitations and org_events equal the counts after the first request and the repeats return 409 'invitation_used', 404 'invitation_not_found', 404 'member_not_found' and 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "org-history.ac2",
+            "title": "Given refused requests (wrong_account, forbidden, last_owner), when they complete, then the org_events row count is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "org-history.ac3",
+            "title": "Given an org with events, when an owner GETs /v1/orgs/:orgId/events?limit=2, then exactly two events return newest first, and when a member GETs it the response is 403 'forbidden'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "org-history.ac4",
+            "title": "Given an invitation was created and accepted, when the events are listed, then no event detail contains the substring 'odi_'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "org-deletion",
+        "title": "Remove a deleted account from orgs without leaving an org ownerless",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T01:28:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-2608",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/factory-teams.ts",
+            "services/account/src/deletion.ts",
+            "tests/unit/services/account/factory-teams-deletion.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/factory-teams-deletion.test.ts tests/unit/services/account/deletion.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "factory-teams-deletion.test.ts and deletion.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Add removeAccountFromOrgs(rc, userId, githubId) to services/account/src/factory-teams.ts per decision D-8 and call it inside requestDeletion(rc, userId) in services/account/src/deletion.ts right after it reads user.github_id and before its existing db.batch. Both entry points (DELETE /v1/account and the account page confirm action in services/account/src/account-page/actions.ts) reach requestDeletion; the function must be idempotent so a retried deletion is safe. Revoke pending invitations addressed to the github_id; delete org_members and org_access rows; promote earliest-joined admin else earliest member to owner with an owner.promoted event; set dissolved_at on orgs with no members left. Create tests/unit/services/account/factory-teams-deletion.test.ts and keep tests/unit/services/account/deletion.test.ts passing unchanged."
+        },
+        "items": [
+          {
+            "id": "org-deletion.ac1",
+            "title": "Given an org whose only owner deletes their account while one admin and one member remain, when deletion runs, then the admin's org_role becomes 'owner' and exactly one owner.promoted event is appended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "org-deletion.ac2",
+            "title": "Given an org whose only member deletes their account, when deletion runs, then orgs.dissolved_at is set and GET /v1/orgs/:orgId/membership by any account returns 404 'org_not_found'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "org-deletion.ac3",
+            "title": "Given a pending invitation addressed to the deleted account's github_id, when deletion runs, then its revoked_at is set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "org-deletion.ac4",
+            "title": "Given the existing deletion tests, when tests/unit/services/account/deletion.test.ts runs, then it passes without edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "team-links",
+        "title": "Add the local team-link door at OVERDECK_HOME/team-links.json",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T01:28:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-2608",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/teams/team-links.ts",
+            "tests/unit/lib/teams/team-links.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/teams/team-links.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "team-links.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/teams/team-links.ts exporting TeamLink, readTeamLinks, setTeamLink and removeTeamLink exactly as in PRD 'Local link door'. File { v: 1, links }, mode 0600, temp file in the same directory then rename (copy src/lib/account/store.ts). A corrupt file rejects with an Error naming the path and is never overwritten. Import only Node built-ins and ../paths.js. Create tests/unit/lib/teams/team-links.test.ts using the test OVERDECK_HOME."
+        },
+        "items": [
+          {
+            "id": "team-links.ac1",
+            "title": "Given no team-links.json, when readTeamLinks runs, then it returns an empty object and creates no file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-links.ac2",
+            "title": "Given setTeamLink('overdeck', link), when the file is read, then it holds { v: 1, links: { overdeck: link } } with file mode 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-links.ac3",
+            "title": "Given a team-links.json containing invalid JSON, when readTeamLinks runs, then it rejects with an Error whose message contains the file path and the file content is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-links.ac4",
+            "title": "Given a linked project, when removeTeamLink runs twice, then the first call returns true, the second returns false and other links are preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "teams-client",
+        "title": "Add the dashboard's HTTP client for the org routes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T01:28:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-2608",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/account/teams-client.ts",
+            "tests/unit/lib/account/teams-client.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/account/teams-client.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "teams-client.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/account/teams-client.ts with one exported function per account route A1-A12 and the TeamsFailure union from the PRD. Use redirect: 'error' and Authorization: Bearer on every request; map 401 to unauthorized, 404 with body { error: 'not_found' } to unsupported, other 4xx to refused (status, error, field), thrown fetch / 5xx / bad JSON to unreachable. Redact the token and any odi_ code from error detail with a local helper (do not edit src/lib/account/client.ts). Node built-ins only. Create tests/unit/lib/account/teams-client.test.ts with a stubbed fetch."
+        },
+        "items": [
+          {
+            "id": "teams-client.ac1",
+            "title": "Given a stubbed fetch returning 404 { error: 'not_found' }, when getOrg is called, then it returns { ok: false, kind: 'unsupported' }; with 404 { error: 'org_not_found' } it returns kind 'refused' with status 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "teams-client.ac2",
+            "title": "Given a stubbed fetch returning 401, when any client function is called, then it returns kind 'unauthorized'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "teams-client.ac3",
+            "title": "Given a fetch that throws an Error whose message contains the device token and an odi_ code, when acceptInvitation is called, then it returns kind 'unreachable' and detail contains '[redacted]' and neither secret",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "teams-client.ac4",
+            "title": "Given any client call, when the request is inspected, then it sets redirect 'error' and an Authorization header 'Bearer <token>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-team-service",
+        "title": "Add the project team service that composes account, link and client",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T01:28:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-2608",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/project-team.ts",
+            "src/dashboard/server/services/__tests__/project-team.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/project-team.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "project-team.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/server/services/project-team.ts exporting ProjectTeamView and a projectTeamService() with view, share, join, choices (A2 + A3), link (optional A4, then A5, then setTeamLink only when A5 answers ok: true), unlink, invite, revokeInvitation, updateMember, removeMember and history, per PRD 'Service'. Inject readAccount, team-links and teams-client functions so tests stub them. No caching. share/join on an already-linked project refuse 'already-linked' without a client call; unlink only removes the local link. Create src/dashboard/server/services/__tests__/project-team.test.ts."
+        },
+        "items": [
+          {
+            "id": "project-team-service.ac1",
+            "title": "Given a project with no team link, when view runs, then it returns { state: 'local' } and the client stub records zero calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-team-service.ac2",
+            "title": "Given a linked project and no account.json, when view runs, then it returns { state: 'unavailable', reason: 'signed-out' }; with a client result 'unsupported' it returns reason 'unsupported'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-team-service.ac3",
+            "title": "Given a linked project and a client refusal 403 not_a_member, when view runs, then it returns { state: 'denied', reason: 'not_a_member' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-team-service.ac4",
+            "title": "Given an unlinked project, when join succeeds, then exactly one link is written with the returned orgId and projectId; when share or join runs on a linked project, then it refuses 'already-linked' with zero client calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-team-service.ac5",
+            "title": "Given a linked project, when unlink runs, then the link is removed and the client stub records zero calls; given an unlinked project, when link runs and the A5 stub answers not_a_member, then no link is written, and when it answers ok: true exactly one link is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-team-routes",
+        "title": "Add the eleven /api/projects/:projectKey/team routes and register them",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T01:28:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-2608",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/project-team.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/project-team-route.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/project-team-route.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "project-team-route.test.ts, no-loss-matrix.test.ts and route-scopes.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/server/routes/project-team.ts with the eleven Effect HttpRouter routes in the PRD table, copying the auth pattern of src/dashboard/server/routes/account.ts: secure-channel request => 403, reads call rejectUnauthorizedDashboardRequest, mutations call rejectUnsafeDashboardMutationRequest and then require resolveRequestCredential(request)?.kind === 'root-session' (else 403 operator-session-required, D-10), unknown project key (getProjectSync) => 404, Cache-Control: no-store, status mapping 502/501/409 from the PRD. Export projectTeamRouteLayer and add it beside accountRouteLayer in src/dashboard/server/server.ts. Add one comment line in src/dashboard/server/route-scopes.ts beside the PAN-4960 comment naming the team routes as admin-only with no row (D-10). Add eleven rows to tests/unit/lib/overdeck/no-loss-matrix.ts. Create src/dashboard/server/routes/__tests__/project-team-route.test.ts. Do not edit src/dashboard/server/routes/projects.ts."
+        },
+        "items": [
+          {
+            "id": "project-team-routes.ac1",
+            "title": "Given a request arriving over a secure channel, when it calls GET /api/projects/:projectKey/team, then the response is 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-team-routes.ac2",
+            "title": "Given an unknown project key, when GET /api/projects/nope/team is called with root credentials, then the response is 404 { error: 'Project not found' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-team-routes.ac3",
+            "title": "Given a POST to /api/projects/:projectKey/team/join without the dashboard mutation guard, or sent with the internal token instead of a root session, when it arrives, then it is refused (the latter with 403 operator-session-required) before the service runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-team-routes.ac4",
+            "title": "Given a successful GET, when the response is inspected, then it carries Cache-Control: no-store and its body does not contain the device token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-team-routes.ac5",
+            "title": "Given the eleven new routes, when tests/unit/lib/overdeck/no-loss-matrix.test.ts runs, then it passes with one row per route",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "team-section-ui",
+        "title": "Add the Team section to project settings with its loading, local, unavailable, denied and shared states",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T01:28:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-2608",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/project/team/useProjectTeam.ts",
+            "src/dashboard/frontend/src/components/project/team/ProjectTeamSection.tsx",
+            "src/dashboard/frontend/src/components/project/team/TeamMemberTable.tsx",
+            "src/dashboard/frontend/src/components/project/team/TeamInviteForm.tsx",
+            "src/dashboard/frontend/src/components/project/team/TeamHistoryList.tsx",
+            "src/dashboard/frontend/src/components/project/team/ProjectTeamSection.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectSettingsDisclosure.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/project/team/ProjectTeamSection.test.tsx",
+            "npm run lint:changed",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "ProjectTeamSection.test.tsx passes",
+            "lint:changed and lint:manual-memo exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/src/components/project/team/useProjectTeam.ts, ProjectTeamSection.tsx, TeamMemberTable.tsx, TeamInviteForm.tsx and TeamHistoryList.tsx per PRD 'UI'. Render <ProjectTeamSection projectKey={projectKey} /> as the first child of ProjectSettingsSection in components/CommandDeck/ProjectSettingsDisclosure.tsx. Follow pan-style-guide (no pill badges, no decorative color), add no useMemo/useCallback/memo, use real buttons and selects reachable by Tab. The local state also offers 'Link to a team you belong to', which loads GET /api/projects/:projectKey/team/choices only when clicked. The invite success state shows the code once in a read-only field with Copy. Create ProjectTeamSection.test.tsx beside the component and add it to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "team-section-ui.ac1",
+            "title": "Given the team query is pending, when the section renders, then it shows 'Loading team…'; given { state: 'local', signedIn: false }, then the Share and Join forms render with disabled submit buttons and the text 'Sign in to overdeck.ai in Settings → Anywhere first.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-section-ui.ac2",
+            "title": "Given each unavailable reason (signed-out, unsupported, unreachable, account-refused), when the section renders, then it shows that reason's sentence and no member controls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-section-ui.ac3",
+            "title": "Given { state: 'denied' }, when the section renders, then it shows 'You are no longer a member of this team.' and an 'Unlink this project' button that sends DELETE /api/projects/:projectKey/team/link; given { state: 'local' }, no request to /team/choices is sent until 'Link to a team you belong to' is clicked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-section-ui.ac4",
+            "title": "Given { state: 'shared', canManage: false }, when the section renders, then member rows render with no role select and no Remove button; with canManage true both render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-section-ui.ac5",
+            "title": "Given a successful invite POST returning a code, when the form submits, then the code renders once in a read-only field, and after the team query refetches the code is no longer shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "team-entry-points",
+        "title": "Open the Team dialog from the project Home header and the conversation menu",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T01:28:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-2608",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/project/team/projectTeamDialog.tsx",
+            "src/dashboard/frontend/src/components/project/team/projectTeamDialog.test.tsx",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/project/team/projectTeamDialog.test.tsx src/components/Stage/HomePane/HomeHeader.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "projectTeamDialog.test.tsx and HomeHeader.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/src/components/project/team/projectTeamDialog.tsx with the zustand store useProjectTeamDialog (show({ projectKey, issueId }), hide()) and ProjectTeamDialogHost rendering components/shared/Modal.tsx titled 'Team · <project name>' with subtitle 'Opened from <issueId>' when issueId is set, containing ProjectTeamSection; mount the host in src/main.tsx beside ShareDialogHost. Add a 'Team' button beside Settings in components/Stage/HomePane/HomeHeader.tsx (rendered by ProjectHome). Add optional prop projectKey to components/chat/header/ConversationHeaderMenu.tsx, pass project?.key from ConversationHeader.tsx, and render a 'Project team…' MenuItemButton only when !native and projectKey is set. Opening the dialog never changes the URL. Create projectTeamDialog.test.tsx and add it to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "team-entry-points.ac1",
+            "title": "Given the project Home header for project 'overdeck', when the user activates the 'Team' button with the keyboard, then the Team dialog opens titled 'Team · overdeck' and Escape closes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-entry-points.ac2",
+            "title": "Given a conversation with issueId 'PAN-1' in project 'overdeck', when the user chooses 'Project team…' in the ⋯ menu, then the dialog opens with subtitle 'Opened from PAN-1' and window.location.pathname is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-entry-points.ac3",
+            "title": "Given a conversation with no project, or the phone app (native), when the ⋯ menu opens, then no 'Project team…' item renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-entry-points.ac4",
+            "title": "Given an isolated Playwright browser profile with /api/projects/:projectKey/team* intercepted, when the Team dialog renders at 390 px and 1440 px in light and dark themes in the loading, local, denied and shared states, then every control is reachable with Tab, no state shows horizontal overflow, and the screenshots are attached to the review",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "team-docs",
+        "title": "Document teams in the account, dashboard-auth and shared-sessions docs plus the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T01:28:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-2608",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/shared-sessions.mdx",
+            "docs/ACCOUNT-SERVICE.md",
+            "docs/DASHBOARD-AUTH.md",
+            "changelog.d/pan-2608.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Add section 'Shared sessions and teams' to configuration/shared-sessions.mdx: session roles (controller, contributor) vs durable roles (org owner/admin/member; access owner/editor/viewer), the worked example from PRD item 13 with the exact status codes the tests assert, limitations (invitee must have signed in to overdeck.ai once; enforcement arrives with PAN-630), disabled behavior (projects without a team link are unchanged) and recovery (Unlink this project). In docs/ACCOUNT-SERVICE.md add the six tables, routes A1-A12 with errors, the D-6 role table and the deletion behavior. In docs/DASHBOARD-AUTH.md list the eleven /api/projects/:projectKey/team routes: admin-only reads, root-session-only mutations, secure-channel refusal. In configuration/shared-sessions.mdx also state what viewer, editor and owner mean (PRD D-16) and that GitHub permissions still govern the repository. Add changelog.d/pan-2608.md with a '#### New' bullet. Update the services/account/ row in .overdeck/context/codebase/architecture.md to name orgs and factory-teams.ts."
+        },
+        "items": [
+          {
+            "id": "team-docs.ac1",
+            "title": "Given docs/ACCOUNT-SERVICE.md, when a reviewer greps for '/v1/orgs' and '/v1/invitations/accept', then all twelve A-routes A1-A12 appear with their error codes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-docs.ac2",
+            "title": "Given configuration/shared-sessions.mdx, when the 'Shared sessions and teams' section is read, then its worked example shows 201 on share, 200 on accept, 409 invitation_used on a second accept and 403 not_a_member after revoke, matching factory-teams.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-docs.ac3",
+            "title": "Given docs/DASHBOARD-AUTH.md, when a reviewer reads it, then it lists the eleven team routes, states that mutations need the operator's browser session, and states that a linked machine's secure-channel request receives 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-docs.ac4",
+            "title": "Given changelog.d/pan-2608.md, when npm run lint:docs runs, then it accepts the file's '#### New' heading and bullet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "org-schema",
+        "to": "resolve-membership",
+        "type": "blocks"
+      },
+      {
+        "from": "resolve-membership",
+        "to": "org-invitations",
+        "type": "blocks"
+      },
+      {
+        "from": "org-invitations",
+        "to": "org-members",
+        "type": "blocks"
+      },
+      {
+        "from": "org-members",
+        "to": "org-history",
+        "type": "blocks"
+      },
+      {
+        "from": "org-history",
+        "to": "org-deletion",
+        "type": "blocks"
+      },
+      {
+        "from": "team-links",
+        "to": "project-team-service",
+        "type": "blocks"
+      },
+      {
+        "from": "teams-client",
+        "to": "project-team-service",
+        "type": "blocks"
+      },
+      {
+        "from": "project-team-service",
+        "to": "project-team-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "team-section-ui",
+        "to": "team-entry-points",
+        "type": "blocks"
+      },
+      {
+        "from": "org-history",
+        "to": "team-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "project-team-routes",
+        "to": "team-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "team-entry-points",
+        "to": "team-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
