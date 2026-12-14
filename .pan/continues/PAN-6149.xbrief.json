@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6149",
   "created": "2026-12-14T07:50:05.827Z",
-  "updated": "2026-12-14T09:16:14.737Z",
+  "updated": "2026-12-14T09:17:01.466Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -234,14 +234,35 @@
       "doneAt": "2026-12-14T09:12:19.527Z"
     },
     "e2e-tests": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6149",
-      "claimedAt": "2026-12-14T09:12:21.222Z"
+      "claimedAt": "2026-12-14T09:12:21.222Z",
+      "doneAt": "2026-12-14T09:17:01.465Z"
     },
     "docs": {
       "status": "in_progress",
       "claimedBy": "agent-pan-6149",
       "claimedAt": "2026-12-14T09:16:14.737Z"
+    },
+    "e2e-tests.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:17:01.465Z"
+    },
+    "e2e-tests.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:17:01.465Z"
+    },
+    "e2e-tests.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:17:01.465Z"
+    },
+    "e2e-tests.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:17:01.465Z"
+    },
+    "e2e-tests.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:17:01.465Z"
     }
   }
 }
