@@ -4,17 +4,17 @@
     "created": "2026-12-14T15:12:40Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-4918: Overdeck Anywhere UI issues found while filming",
-    "updated": "2026-12-14T15:24:00.961Z"
+    "updated": "2026-12-14T15:24:30.894Z"
   },
   "plan": {
     "id": "pan-4918",
     "title": "Overdeck Anywhere UI issues found while filming: harness/model mismatch, machine chip wrap, run-on machine rows, Pull here turn state, no archive for linked conversations",
-    "status": "proposed",
+    "status": "running",
     "uid": "71ba66d8-f2df-49c6-9100-a68a79fa20df",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T15:12:40Z",
-    "updated": "2026-12-14T15:24:00.961Z",
+    "updated": "2026-12-14T15:24:30.894Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/4918",
@@ -1343,5 +1343,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
