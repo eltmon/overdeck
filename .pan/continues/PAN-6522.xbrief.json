@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6522",
   "created": "2026-12-14T10:48:24.790Z",
-  "updated": "2026-12-14T11:01:52.995Z",
+  "updated": "2026-12-14T11:01:54.265Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "signals-store.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T11:01:52.995Z"
+    },
+    "signals-sources": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T11:01:54.265Z"
     }
   }
 }
