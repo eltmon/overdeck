@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6522",
   "created": "2026-12-14T10:48:24.790Z",
-  "updated": "2026-12-14T11:28:44.982Z",
+  "updated": "2026-12-14T11:28:46.186Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,6 +148,11 @@
     "service-proposals.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T11:28:44.982Z"
+    },
+    "signals-routes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T11:28:46.186Z"
     }
   }
 }
