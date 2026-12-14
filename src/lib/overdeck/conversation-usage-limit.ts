@@ -131,6 +131,21 @@ export async function readUsageLimitFromTranscript(
   return { ...error.usageLimit, errorAt: error.at, message: error.message };
 }
 
+/**
+ * PAN-4918 D-12: true when the transcript's last settled turn ended on a usage-limit error.
+ * Such a turn is over, whatever the runtime activity still says.
+ */
+export async function transcriptEndsOnUsageLimit(
+  harness: string | null | undefined,
+  sessionFile: string,
+  readTail: TailReader = readTranscriptTail,
+): Promise<boolean> {
+  const detection = usageLimitDetectionFor(harness);
+  // Kimi Code has no transcript limit record ('kimi-pane' is a detection kind, not a harness name).
+  if (detection === null || detection === 'kimi-pane') return false;
+  return (await readUsageLimitFromTranscript(sessionFile, detection, readTail)) !== null;
+}
+
 async function defaultResolveSessionFile(conv: Conversation): Promise<string | null> {
   // Lazy: conversation-reads pulls in the dashboard transcript parsers.
   const { resolveSessionFile } = await import('./conversation-reads.js');
