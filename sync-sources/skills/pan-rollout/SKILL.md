@@ -101,5 +101,26 @@ pan rollout regression <projectKey> <deploymentId>
 - `regression` prints the regression draft of a failed deployment, a proposed
   scenario to add to `.pan/scenarios.json` through a reviewed PR.
 
+Write commands:
+
+```bash
+pan rollout recheck <projectKey> <deploymentId>
+pan rollout clear-hold <projectKey> --reason "<why it is safe to resume>"
+pan rollout sync <projectKey>
+```
+
+- `recheck` runs the checks of the current deployment again and prints the new
+  check run (with `replay of` the previous one) and the state. Earlier check
+  runs are kept. It exits 1 when the result is `failed`, and
+  `No deployment <id> for <projectKey>.` when the deployment is not recorded.
+- `clear-hold` removes the project's release hold so automatic merges resume,
+  and logs who cleared it and why. `--reason` is required (1 to 500
+  characters). Overdeck never clears a hold by itself, also not after a passing
+  recheck.
+- `sync` reads the newest 10 deployments of each configured environment from
+  GitHub and verifies the newest finished one. Run it when the GitHub webhook
+  is not subscribed to "Deployment statuses", or after a dashboard restart
+  interrupted a check run.
+
 A project without `verification.release.enabled: true` prints
 `Release verification is off for <projectKey> (verification.release.enabled).`

@@ -11,14 +11,18 @@
  * with their own deploy access and clears the hold with a reason.
  */
 
+import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { resolveReleaseVerificationConfig } from '../../lib/cloister/factory-release-checks.js';
 import {
+  clearReleaseHold,
   listReleaseHolds,
   listReleaseRecords,
   readRegressionDraft,
   readReleaseRecord,
+  readSnapshot,
   releaseStoreRoot,
+  type ReleaseHold,
   type ReleaseRecord,
 } from '../../lib/cloister/factory-release-store.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../lib/projects.js';
@@ -197,4 +201,73 @@ export async function rolloutRegressionCommand(projectKey: string, deploymentIdA
     return;
   }
   console.log(JSON.stringify(draft, null, 2));
+}
+
+const MAX_REASON_CHARS = 500;
+
+/** `pan rollout recheck <projectKey> <deploymentId>`: a new check run; exit 1 unless it ran and did not fail. */
+export async function rolloutRecheckCommand(projectKey: string, deploymentIdArg: string): Promise<void> {
+  if (!releaseEnabled(projectKey)) return;
+  const deploymentId = parseDeploymentId(deploymentIdArg);
+  if (deploymentId === null) return;
+  if (!(await readSnapshot(projectKey, deploymentId))) {
+    fail(`No deployment ${deploymentId} for ${projectKey}.`);
+    return;
+  }
+  const { recheckRelease } = await import('../../dashboard/server/services/factory-release.js');
+  const result = await recheckRelease(projectKey, deploymentId);
+  if (!('snapshot' in result)) {
+    fail(`Recheck of deployment ${deploymentId} for ${projectKey} did not run: ${result.status}${'reason' in result ? ` (${result.reason})` : ''}.`);
+    return;
+  }
+  if (result.checkRun) {
+    const run = result.checkRun;
+    console.log(`Check run ${run.checkRunId}${run.replayOf ? ` (replay of ${run.replayOf})` : ''}: ${run.outcome}${run.reason ? ` (${run.reason})` : ''}`);
+    for (const check of run.results) {
+      console.log(`  ${check.id}  ${check.outcome}${check.reason ? ` (${check.reason})` : ''}  status ${check.status ?? '-'}`);
+    }
+  } else {
+    console.log('No check run started: the deployment is not the current deployment of its environment, or it has no success status.');
+  }
+  console.log(`State: ${result.status} (${result.reason})`);
+  if (result.status === 'failed') process.exitCode = 1;
+}
+
+/** `pan rollout clear-hold <projectKey> --reason <text>`: the operator resumes automatic merges. */
+export async function rolloutClearHoldCommand(projectKey: string, options: { reason?: string }): Promise<void> {
+  const reason = (options.reason ?? '').trim();
+  if (reason === '' || reason.length > MAX_REASON_CHARS) {
+    fail(`--reason must be 1 to ${MAX_REASON_CHARS} characters.`);
+    return;
+  }
+  let cleared: ReleaseHold | null;
+  try {
+    cleared = await clearReleaseHold(projectKey, reason, userInfo().username);
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error));
+    return;
+  }
+  if (!cleared) {
+    fail(`No release hold on ${projectKey}.`);
+    return;
+  }
+  console.log(
+    `Cleared the release hold on ${projectKey} (deployment ${cleared.deploymentId} in ${cleared.environment}). Automatic merges for ${projectKey} resume.`,
+  );
+}
+
+/** `pan rollout sync <projectKey>`: read the newest deployments of each environment from GitHub and verify them. */
+export async function rolloutSyncCommand(projectKey: string): Promise<void> {
+  if (!releaseEnabled(projectKey)) return;
+  const { syncReleases } = await import('../../dashboard/server/services/factory-release.js');
+  const entries = await syncReleases(projectKey);
+  if (entries.length === 0) {
+    console.log(`No deployments found for ${projectKey}.`);
+    return;
+  }
+  for (const entry of entries) {
+    const reason = 'reason' in entry.result ? `  ${entry.result.reason}` : '';
+    console.log(`${entry.deploymentId}  ${entry.environment}  ${entry.result.status}${reason}`);
+    if (entry.result.status === 'unavailable') process.exitCode = 1;
+  }
 }

@@ -54,6 +54,22 @@ export function registerRolloutCommands(program: Command): void {
     .command('regression <projectKey> <deploymentId>')
     .description('Print the regression draft of a failed deployment')
     .action(lazyAction(deployments, 'rolloutRegressionCommand'));
+
+  rollout
+    .command('recheck <projectKey> <deploymentId>')
+    .description('Run the release checks of a deployment again; earlier check runs are kept')
+    .action(lazyAction(deployments, 'rolloutRecheckCommand'));
+
+  rollout
+    .command('clear-hold <projectKey>')
+    .description('Clear the release hold of a project so automatic merges resume')
+    .requiredOption('--reason <text>', 'Why the hold can be cleared (1 to 500 characters)')
+    .action(lazyAction(deployments, 'rolloutClearHoldCommand'));
+
+  rollout
+    .command('sync <projectKey>')
+    .description('Read the newest deployments of each configured environment from GitHub and verify them')
+    .action(lazyAction(deployments, 'rolloutSyncCommand'));
 }
 
 function statusColor(status: string): ChalkInstance {
