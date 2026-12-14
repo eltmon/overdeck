@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6149",
   "created": "2026-12-14T07:50:05.827Z",
-  "updated": "2026-12-14T09:12:19.528Z",
+  "updated": "2026-12-14T09:12:21.222Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -232,6 +232,11 @@
     "conversation-relay.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T09:12:19.527Z"
+    },
+    "e2e-tests": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6149",
+      "claimedAt": "2026-12-14T09:12:21.222Z"
     }
   }
 }
