@@ -2449,7 +2449,7 @@
   display: grid;
   grid-template-columns:
     var(--conv-meta-activity, 50px)
-    var(--conv-meta-diff, 44px)
+    var(--conv-meta-diff, 50px)
     var(--conv-meta-cost, 44px)
     minmax(0, 1fr);
   column-gap: var(--conv-meta-gap, 4px);

@@ -44,7 +44,7 @@ Each value below has a one-line reason. WI-5 and WI-6 must use these values. Not
 
 1. **`--conv-meta-activity: 50px`.** The widest activity word, `Needs you`, is 48.0px in the body face. 50px leaves 2px of slack, so subpixel rounding never adds an ellipsis. The PRD's 48px would sit exactly on the text width.
 2. **Activity typography.** A time value that contains a digit (`44m`, `3h`, `Mar 14`) uses `font-mono-ui` with tabular numerals. The word values (`Needs you`, `Working`, `Limited`, `yesterday`, `just now`) use the body face. Reason: I6 assigns words to the body face, and `yesterday` in mono (54.2px) would overflow any track that still leaves room for the tail. Rule for the builder: mono when the text matches `/\d/`, body face otherwise.
-3. **`--conv-meta-diff: 44px`.** It fits seven mono characters (42.2px), which covers `+51 −5` and `+999 −9`. Larger diffs ellipsize. The DIFF tooltip carries the file count, and the conversation view carries the exact totals. A 50px track would fit eight characters but would take 6px from the tail, which is already short (see "Open decision").
+3. **`--conv-meta-diff: 44px`** (widened to 50px by the polish pass; see "Critique and polish"). It fits seven mono characters (42.2px), which covers `+51 −5` and `+999 −9`. Larger diffs ellipsize. The DIFF tooltip carries the file count, and the conversation view carries the exact totals. A 50px track would fit eight characters but would take 6px from the tail, which is already short (see "Open decision").
 4. **`--conv-meta-cost: 44px`.** Every USD value the compact formatter emits below $100K fits: `$674.19` and `$12.35K` are both 42.2px. Only `$123.46K` and above (48.2px) ellipsize, and the tooltip keeps the full value.
 5. **`--conv-meta-gap: 4px`.** The columns already separate the values, so no `·` separator is drawn. Four pixels is the smallest gap that still reads as a column break between two mono values at 10px.
 6. **COST is right-aligned in its track. ACTIVITY and DIFF are left-aligned.** Right-aligned tabular numerals put the decimal points of different rows in one column, which makes money scannable. ACTIVITY and DIFF start at the track's left edge, so each column has a clean left line.
@@ -98,3 +98,59 @@ These are ideas the shape pass raised and then dropped, each with the invariant 
 - **A `·` separator between meta slots.** The grid columns already separate the values. A separator would take 8–10px per track from a line that is already short.
 - **Shrinking the tracks until the PR badge fits** (36/36 with a 3px gap). This truncates `$674.19` and 7-character diffs, and a truncated money value is worse than a cut chip. See "Open decision".
 - **A focus stop or hover state on the provider tag.** The tag is not a control, so this would add a dead keyboard stop. Decision 10.
+
+## Critique and polish
+
+The critique ran on the shipped rows at the 264px default, in both themes. It followed impeccable's method, with two isolated assessments run as separate subagents:
+
+- **Assessment A (design review)** used the source, the screenshots and the measured geometry. It scored 22/36 on Nielsen's heuristics (Acceptable), with User control marked n/a because this change adds no actions.
+- **Assessment B (detector)** ran the CLI scan and an in-page overlay:
+  - The CLI `detect` scan of `ConversationRow.tsx`, `ConversationStatusSlot.tsx`, `ConversationProviderTag.tsx` and `ConversationMetaLine.tsx` found nothing (exit 0).
+  - The browser overlay flagged `undersized-ui-text` 49 times on the rows (10px text against an 11px floor) and found no overlap, occlusion or contrast failure on the rows.
+
+No critique snapshot was written to `.impeccable/`, because the PRD rules out impeccable project files.
+
+### Applied (each keeps I1–I6)
+
+- **DIFF track widened from 44px to 50px.** Real rows such as `+365 −10` (8 mono characters, 48.2px) were cut, and a cut number reads as a different number. The track now fits 8 characters. The tail gives up the 6px: it was already too narrow for a whole PR badge (see "Open decision"), and it is now 40px at the 196px title column the browser measured, or 34px at the 190px budget with a 6px scrollbar.
+- **The pane-slot chip uses `font-mono-ui` instead of `font-mono`.** `font-mono` (Geist Mono) is reserved for code. The pane number is chrome, so the change aligns it with I6.
+
+### Rejected or deferred
+
+- **Raise the meta line and model label from 10px to 11px** (detector, `undersized-ui-text` ×49). Breaks the width budget and with it I5. PRD §4.2 fixes the row's data at 10px, and the meta line was 10px on `main`. At 11px every mono value grows 10% (`$674.19` would need 46px, `Needs you` 53px), which takes the tail to zero, and the provider tag at 79px leaves the title under 96px. This is the operator's call together with the open decision on column width.
+- **Give stalled, failed and offline rows an ACTIVITY word** (`Stalled`, `Failed`, `Offline`; Assessment A, P1). Conflicts with the plan: PRD WI-3 and `status-resolver.ac3` require `activityWord` to be null for error, stuck and offline, so these rows show the time. The red glyph's tooltip and accessible name carry the reason (`Spawn failed`, `Agent stalled`). This is raised to the operator.
+- **Move the fork and stall badges ahead of the PR badge in the tail** (Assessment A, P1). Conflicts with PRD §4.2 and FR-7, which fix the tail order with the PR badge first (`meta-slots.ac2`). Raised to the operator, together with the item above.
+- **Compact large diffs (`+1.4k −12`)** (Assessment A, P1). Changes the DIFF text format that PRD WI-6 fixes (`+{additions} −{deletions}`). Diffs of 10 or more characters (`+1367 −1197`) still ellipsize, and the tooltip carries the file count.
+- **Truncate the model label at the start (`…6.3 Astra`)** (Assessment A, P2). PRD §4.5 fixes an end ellipsis and the full label in the tooltip.
+- **A visible marker for uncommitted files** (Assessment A, P2). PRD FR-6 moves `N not committed` into the DIFF tooltip.
+- **A different shape for ended dots** (Assessment A, P3). Judged already met: idle is a filled `--state-waiting` dot (warm grey) and ended is a hollow `--muted-foreground` ring, so fill and hue both differ, and the PRD §4.3 table fixes both glyphs.
+- **Out of scope, noted for follow-up:**
+  - `AwaitingInputIndicator`'s `<button>` sits inside the row `<button>`, which is invalid interactive nesting. This predates this change, and the component is a PRD non-goal.
+  - The Pi harness glyph is heavier than the line-art glyphs. It comes from the shared branding set, which this issue does not change.
+  - The conversations-section count badge is 4.4:1 (`.convTabCount`). It is outside the row.
+
+## Impeccable
+
+**Shape (WI-1):**
+
+- The meta tracks were measured, not guessed: ACTIVITY 50px (`Needs you` is 48.0px), DIFF 44px, COST 44px (`$674.19` and `$12.35K` are 42.2px), 4px gaps, and no `·` separators.
+- The provider tag label is capped at 72px. That fits `GPT-5.6 Sol` (66.2px) and keeps the title at 96px or more at rest. The harness glyph is 11px, monochrome, and its accessible name uses a hidden `Harness X,` prefix.
+- A fixed-width status box (12px flat, 10px nested), so the title and every meta slot start at the same x on idle and working rows.
+- COST is right-aligned with tabular numerals. Times with digits use `font-mono-ui`, and words use the body face.
+- A date in another year shortens to `Mar 2025` in the ACTIVITY slot.
+- An 8px fade on the tail, so a cut chip reads as cut.
+- **Open decision:** at 264px the tail is 34–40px, and the PR badge needs 49px (`#719`) to 74px. The badge shows whole from a 273px (3-digit) or 283px (4-digit) column.
+
+**Critique and polish (WI-8):**
+
+- The DIFF track was widened to 50px, because real 8-character diffs were cut.
+- The pane-slot chip moved from `font-mono` to `font-mono-ui`.
+- The CLI detector found nothing. The browser overlay found no overlap or contrast failure on the rows, and its only row finding is 10px text.
+
+**Rejected** (details under "Critique and polish"): 11px row text (width budget, I5), ACTIVITY words for failed and stalled rows (`status-resolver.ac3`), a reordered tail (PRD §4.2), compact diffs, a start ellipsis on the model label and an uncommitted marker (each fixed by the PRD).
+
+**For the operator:**
+
+1. The PR badge does not fit at 264px.
+2. Broken rows show their reason only on hover.
+3. The row data stays at 10px, below the detector's 11px floor.

@@ -601,7 +601,7 @@ export function ConversationRow({
 
       {paneSlot !== undefined && (
         <span
-          className="shrink-0 rounded border border-border px-1 font-mono text-[10px] leading-4 text-muted-foreground"
+          className="shrink-0 rounded border border-border px-1 font-mono-ui text-[10px] leading-4 text-muted-foreground"
           title={`Shown in pane ${paneSlot}`}
           data-testid="conversation-pane-slot"
         >
