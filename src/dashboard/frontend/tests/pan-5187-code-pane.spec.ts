@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * File explorer code pane (PAN-5187, PRD section 10): preview tabs, Monaco,
  * autosave and external changes, in a real browser against a real server.

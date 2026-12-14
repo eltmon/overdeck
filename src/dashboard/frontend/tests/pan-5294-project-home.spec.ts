@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * The rebuilt project Home (PAN-5294, WI-11; NFR-4, parent AC-G), in a real
  * browser against a real server, plus the four PR screenshots.

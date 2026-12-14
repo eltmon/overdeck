@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-5679 (host-wiring.ac4): clicking a project's name on a Merge train
  * card opens that project's page, on both the Flywheel rail and the

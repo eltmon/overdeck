@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * Explorer file actions (PAN-5190, WI-E13): create, rename, delete with undo,
  * drag move, OS drop and duplicate, in a real browser against a real server,

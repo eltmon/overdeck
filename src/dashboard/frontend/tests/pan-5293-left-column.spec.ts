@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-5293 AC-F checklist: every row of the parent no-loss table that child F
  * owns has a reachable home in the left column, and each home works.

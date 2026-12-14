@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * Session Vault from the dashboard alone: set up, sync, and join a second
  * machine (PAN-4446 WI-10, NFR-6).

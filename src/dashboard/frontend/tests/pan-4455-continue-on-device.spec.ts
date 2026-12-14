@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-4455 — "Continue on another device" from the conversation itself: the
  * header ⋮ menu opens the dialog, the screen tab adds a reachable address,
