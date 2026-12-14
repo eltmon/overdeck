@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6150",
   "created": "2026-12-14T10:10:50.255Z",
-  "updated": "2026-12-14T10:21:36.243Z",
+  "updated": "2026-12-14T10:22:34.823Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,10 @@
       "doneAt": "2026-12-14T10:18:36.652Z"
     },
     "preflight": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6150",
-      "claimedAt": "2026-12-14T10:18:41.832Z"
+      "claimedAt": "2026-12-14T10:18:41.832Z",
+      "doneAt": "2026-12-14T10:22:34.822Z"
     },
     "register-app": {
       "status": "blocked"
@@ -93,6 +94,18 @@
     },
     "live-token-expiry": {
       "status": "blocked"
+    },
+    "preflight.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:22:34.822Z"
+    },
+    "preflight.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:22:34.822Z"
+    },
+    "preflight.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:22:34.822Z"
     }
   }
 }
