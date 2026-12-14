@@ -605,3 +605,43 @@ describe('POST /api/anywhere/integrations/:provider/:workspaceId/allowlist (PAN-
     expect(directory.sent).toHaveLength(0);
   });
 });
+
+describe('DELETE /api/anywhere/integrations/:provider/:workspaceId (PAN-6528 WI-6)', () => {
+  function uninstallFrames() {
+    return directory.framesOf('integration-uninstall') as Array<{ requestId: string; provider: string; workspaceId: string }>;
+  }
+
+  it('sends integration-uninstall and answers the installs without the removed one', async () => {
+    fillCache([view('ws-1', THIS_ENV), view('ws-2', OTHER_ENV)]);
+
+    const pending = call('DELETE', '/api/anywhere/integrations/linear/ws-1');
+    await until(() => uninstallFrames().length === 1);
+    const frame = uninstallFrames()[0]!;
+    expect(frame).toMatchObject({ provider: 'linear', workspaceId: 'ws-1' });
+    directory.emit({ type: 'integration-installs', requestId: frame.requestId, installs: [view('ws-2', OTHER_ENV)] });
+    const response = await pending;
+
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.json.installs.map((row: { workspaceId: string }) => row.workspaceId)).toEqual(['ws-2']);
+  });
+
+  it('answers 404 with the Worker message for unknown_install', async () => {
+    const pending = call('DELETE', '/api/anywhere/integrations/linear/ws-9');
+    await until(() => uninstallFrames().length === 1);
+    directory.emit({ type: 'error', requestId: uninstallFrames()[0]!.requestId, code: 'unknown_install', message: 'This account has no install in that workspace' });
+    const response = await pending;
+
+    expect(response.status).toBe(404);
+    expect(response.json).toEqual({ error: 'This account has no install in that workspace', code: 'unknown_install' });
+  });
+
+  it('refuses a DELETE without the mutation credential with no-store and sends nothing', async () => {
+    const response = await call('DELETE', '/api/anywhere/integrations/linear/ws-1', { token: false });
+
+    expect(response.status).toBeGreaterThanOrEqual(401);
+    expect(response.status).toBeLessThan(500);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(directory.sent).toHaveLength(0);
+  });
+});

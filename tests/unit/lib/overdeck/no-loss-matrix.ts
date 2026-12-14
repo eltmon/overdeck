@@ -551,6 +551,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/anywhere/integrations/install',    kind: 'http', disposition: 'WRITE',       door: 'requestIntegration integration-install-start (PAN-6528): single-use 15-minute install URL' },
   { surface: 'GET /api/anywhere/integrations/:provider/:workspaceId/members', kind: 'http', disposition: 'READ', door: 'listLinearMembers via integration-tokens.withToken (PAN-6528): Linear users, target machine only' },
   { surface: 'POST /api/anywhere/integrations/:provider/:workspaceId/allowlist', kind: 'http', disposition: 'WRITE', door: 'requestIntegration integration-allowlist (PAN-6528): Worker allowlist; answer refills the installs cache' },
+  { surface: 'DELETE /api/anywhere/integrations/:provider/:workspaceId', kind: 'http', disposition: 'WRITE', door: 'requestIntegration integration-uninstall (PAN-6528): revokes tokens, deletes install, allowlist and held events' },
   { surface: 'POST /api/machines/exchange',                kind: 'http', disposition: 'WRITE',       door: 'access-tokens.createAccessToken (machine) + link-store.upsertLink (PAN-4645, pairing channel only)' },
   { surface: 'POST /api/phones/exchange',                  kind: 'http', disposition: 'WRITE',       door: 'access-tokens.createAccessToken (phone) (PAN-4835, pairing channel only)' },
   { surface: 'DELETE /api/phones/self',                    kind: 'http', disposition: 'WRITE',       door: 'access-tokens.revokeAccessToken (own phone token) (PAN-4835)' },

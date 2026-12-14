@@ -14,7 +14,8 @@
  * single-use install URL (install and reconnect). `GET …/:provider/:workspaceId/members` lists the
  * Linear workspace's members, only on the install's target machine (D-6). `POST …/allowlist`
  * sends one `integration-allowlist` frame after the D-9 checks; its answer refills the installs cache,
- * so the intake's next decision uses the new list (FR-4).
+ * so the intake's next decision uses the new list (FR-4). `DELETE …/:provider/:workspaceId`
+ * uninstalls (FR-5).
  *
  * Errors map through one table (D-5, PRD 6.3). Log lines carry the route and an error code only:
  * never a token, an install URL or a member name.
@@ -367,4 +368,22 @@ const allowlistRoute = HttpRouter.add(
   }),
 );
 
-export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, allowlistRoute);
+/** FR-5: `integration-uninstall` revokes the tokens and deletes the install, its allowlist and held events. */
+const uninstallRoute = HttpRouter.add(
+  'DELETE',
+  '/api/anywhere/integrations/:provider/:workspaceId',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuse(request, true);
+    if (refused) return refused;
+    const params = installParams(yield* HttpRouter.params);
+    if (HttpServerResponse.isHttpServerResponse(params)) return params;
+    return yield* Effect.promise(() =>
+      requestIntegration(currentDirectoryClient(), { type: 'integration-uninstall', provider: params.provider, workspaceId: params.workspaceId })
+        .then(async (answer) => json(await installRows(answer.installs)))
+        .catch((error: unknown) => errorAnswer(error, 'DELETE /api/anywhere/integrations/:provider/:workspaceId')),
+    );
+  }),
+);
+
+export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, allowlistRoute, uninstallRoute);
