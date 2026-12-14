@@ -19,6 +19,8 @@ describe('resolveIssueTab', () => {
     ['timeline', 'activity', 'feed', 'activity'],
     ['history', 'activity', 'history', 'history'],
     ['discussion', 'discussion', null, 'discussion'],
+    ['team', 'team', null, 'team'],
+    ['notes', 'team', null, 'team'],
     ['decisions', 'decisions', null, 'decisions'],
     ['skills', 'skills', null, 'skills'],
     ['overview', 'overview', null, 'overview'],
@@ -54,7 +56,7 @@ describe('ISSUE_DETAIL_TABS', () => {
   it('lists Overview first and labels it Overview', () => {
     expect(ISSUE_DETAIL_TABS[0]).toEqual({ id: 'overview', label: 'Overview' });
     expect(ISSUE_DETAIL_TABS.map((tab) => tab.id)).toEqual([
-      'overview', 'session', 'tasks', 'plan', 'changes', 'activity', 'decisions', 'discussion', 'skills',
+      'overview', 'session', 'tasks', 'plan', 'changes', 'activity', 'decisions', 'discussion', 'team', 'skills',
     ]);
     expect(ISSUE_DETAIL_TABS.some((tab) => (tab.label as string) === 'Details')).toBe(false);
   });

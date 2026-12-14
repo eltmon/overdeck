@@ -155,6 +155,7 @@ describe('issue session tab no-loss audit', () => {
       'activity',
       'decisions',
       'discussion',
+      'team',
       'skills',
     ]);
   });
