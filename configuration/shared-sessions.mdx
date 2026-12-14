@@ -165,8 +165,18 @@ prompts run on your machine, with your agent's permissions.
 - **Join a shared conversation**: the confirmation before you join.
 - **Waiting for the host to let you in**: you are in the lobby. You see no part of the
   conversation until the host admits you.
-- The conversation itself, with the conversation's title, the host and the number of
-  people watching in the header. New messages appear as the host's agent writes them.
+- The conversation itself, with the conversation's title, the host, the number of
+  people watching and an avatar stack for everyone in the room in the header. New
+  messages appear as the host's agent writes them.
+
+  Click the avatars (or Tab to them and press Enter) to see everyone in the room. In a
+  room where @owner shared and handed control to @alice, the list shows `@owner` marked
+  **host** and `@alice` marked **controller**. When the host controls, the host's row
+  carries both marks. Press Escape to close it.
+
+  The list shows everyone the host has admitted. Someone whose connection dropped stays
+  listed until they leave or the host removes them; viewers cannot see who is offline.
+  Before the host's presence arrives, and while you wait in the lobby, there is no list.
 - A **Conversation** / **Terminal** toggle once you are connected. **Terminal** shows the
   host's live terminal for that conversation. It is read-only: nothing you type reaches the
   host's machine. **The host's terminal is not running.** means the conversation has no live
