@@ -1729,7 +1729,8 @@ the dashboard and a detached `pan start` serialize:
    minutes). A settled attempt records the cost its issue recorded since it was
    reserved.
 3. Each scope is evaluated against its effective limits: per field the smaller
-   of the limits stored at the scope's first reservation and the file's current
+   of the stored limits (set at the first reservation, only ever lowered by later
+   reservations) and the file's current
    value, plus the scope's grants. An unparsable input yields
    `limits-unreadable`. A retry beyond `max_retries` yields
    `retries-exhausted`; `now − anchor ≥ max_minutes` yields `time-exhausted`;

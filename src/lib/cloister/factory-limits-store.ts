@@ -146,7 +146,9 @@ function defaultIsPriced(model: string): boolean {
     // The price table keys anthropic, openai and google; every other provider's models sit under 'custom'.
     const name = getProviderForModel(model).name;
     const pricingProvider: AIProvider = name === 'anthropic' || name === 'openai' || name === 'google' ? name : 'custom';
-    return getPricing(pricingProvider, model) !== null;
+    // A harness-namespaced id (`kimi-code/k3`, `grok/grok-4.7`) is priced under its bare model id.
+    const ids = model.includes('/') ? [model, model.slice(model.indexOf('/') + 1)] : [model];
+    return ids.some((id) => getPricing(pricingProvider, id) !== null);
   } catch {
     return false; // an unknown model id has no provider, so no price
   }
@@ -404,10 +406,15 @@ function admit(
       `INSERT INTO budget_attempts (id, run_key, attempt_no, issue_id, plan_uid, project_key, book_key, agent_id, status, estimate_usd, reserved_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`,
     ).run(attemptId, attempt.runKey, attemptNo, attempt.issueId.toUpperCase(), attempt.planUid ?? null, attempt.projectKey, bookScope?.key ?? null, attempt.agentId, estimate, now);
-    const insertScope = db.prepare('INSERT OR IGNORE INTO budget_scopes (scope_key, kind, opened_at, limits_json) VALUES (?, ?, ?, ?)');
-    for (const { scope } of evaluated) {
+    // NFR-3: the stored base only ratchets down. A field first set after the anchor is stored
+    // too, so a later file edit can never raise or remove it. The anchor (opened_at) never moves.
+    const upsertScope = db.prepare(
+      `INSERT INTO budget_scopes (scope_key, kind, opened_at, limits_json) VALUES (?, ?, ?, ?)
+       ON CONFLICT(scope_key) DO UPDATE SET limits_json = excluded.limits_json`,
+    );
+    for (const { scope, stored } of evaluated) {
       if (scope.kind === 'project' || !scope.limits.ok) continue;
-      insertScope.run(scope.key, scope.kind, now, JSON.stringify(scope.limits.limits));
+      upsertScope.run(scope.key, scope.kind, now, JSON.stringify(effectiveLimits(stored?.limits, scope.limits.limits, [])));
     }
     return { status: 'reserved', attemptId };
   });

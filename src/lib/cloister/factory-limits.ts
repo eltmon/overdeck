@@ -15,7 +15,8 @@
  * the ISO week (Monday 00:00 UTC) or the month.
  *
  * Limits are fixed at the anchor (D-6, NFR-3). At a run's or a book's first
- * reservation its parsed limits are stored. Each later check uses, per field,
+ * reservation its parsed limits are stored, and each later reservation lowers
+ * the stored base to that per-field minimum. Each check uses, per field,
  * the smaller of the stored value and the value read now; a field absent now
  * keeps its stored value. The project scope stores nothing and reads its file
  * live. The effective limit is that base plus the sum of the scope's grants

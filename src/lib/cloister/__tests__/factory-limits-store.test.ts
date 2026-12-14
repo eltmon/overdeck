@@ -184,7 +184,7 @@ describe('factory-limits-store', () => {
   });
 
   it('finds prices for the big three providers and for custom-table models', () => {
-    for (const [issue, model] of [['PAN-1', 'claude-opus-5-5'], ['PAN-2', 'glm-5.3']] as const) {
+    for (const [issue, model] of [['PAN-1', 'claude-opus-5-5'], ['PAN-2', 'glm-5.3'], ['PAN-3', 'kimi-code/k3']] as const) {
       expect(reserveRun([runScope(issue, { max_usd: 5 })], { ...attempt(issue), model }, 0, Date.now()).status).toBe('reserved');
     }
   });
@@ -201,6 +201,17 @@ describe('factory-limits-store', () => {
     expect(reserveRun([runScope('PAN-2', { max_retries: 0 })], attempt('PAN-2'), 0, Date.now()).status).toBe('reserved');
     // The plan file loses its limit: the stored max_retries 0 still binds the retry.
     expect(reserveRun([runScope('PAN-2')], attempt('PAN-2'), 0, Date.now())).toMatchObject({ status: 'paused', reasons: ['retries-exhausted'] });
+  });
+
+  it('stores a limit first set after the anchor, so removing it later does not loosen it', () => {
+    expect(reserveRun([runScope('PAN-1', { max_minutes: 60 })], attempt('PAN-1'), 0, T0).status).toBe('reserved');
+    // The plan gains max_retries 1 after the anchor; this retry is the first and fits.
+    expect(reserveRun([runScope('PAN-1', { max_minutes: 60, max_retries: 1 })], attempt('PAN-1'), 0, T0 + 60_000).status).toBe('reserved');
+    expect(JSON.parse((db().prepare("SELECT limits_json, opened_at FROM budget_scopes WHERE scope_key = 'run:PAN-1'").get() as { limits_json: string }).limits_json))
+      .toEqual({ max_minutes: 60, max_retries: 1 });
+    // The plan then drops both fields: the stored values still bind.
+    expect(reserveRun([runScope('PAN-1')], attempt('PAN-1'), 0, T0 + 120_000)).toMatchObject({ status: 'paused', reasons: ['retries-exhausted'] });
+    expect(db().prepare("SELECT opened_at FROM budget_scopes WHERE scope_key = 'run:PAN-1'").get()).toEqual({ opened_at: T0 });
   });
 
   it('preflight records holds but never an attempt or a settlement', () => {
