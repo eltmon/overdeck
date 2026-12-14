@@ -126,3 +126,145 @@ export const EMPTY_DELEGATION_LEDGER: DelegationLedger = { seen: {}, audit: [] }
 export function capabilityOf(install: DelegationInstall, action: InboundDelegationAction): "available" | "unavailable" {
   return install.capabilities?.[action] === true ? "available" : "unavailable"
 }
+
+// ---------------------------------------------------------------------------------------------
+// decodeDelegation (PRD steps 1-10). Provider bodies are third-party text: they are bounded before
+// JSON.parse and never logged.
+
+type Obj = Readonly<Record<string, unknown>>
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
+function isObj(value: unknown): value is Obj {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+/** A 1-64 character id string (envelope ids). */
+function isShortId(value: unknown): value is string {
+  return typeof value === "string" && value.length >= 1 && value.length <= 64
+}
+function nonEmpty(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null
+}
+
+/** What a provider adapter reads from a verified body. */
+type DelegationFacts = {
+  readonly installationId: string
+  readonly actorId: string
+  readonly eventId: string
+  readonly subject: DelegationSubject | null
+  readonly sessionId: string | null
+  readonly replyTo: DelegationReplyAddress
+} & ({ readonly action: "start" | "stop" } | { readonly action: "steer"; readonly text: string })
+
+/** Linear AgentSessionEvent adapter: `created` starts, `prompted` steers or stops (D-7). */
+function linearFacts(body: Obj, kind: "created" | "prompted"): DelegationFacts | null {
+  const installationId = nonEmpty(body["organizationId"])
+  const session = body["agentSession"]
+  if (installationId === null || !isObj(session)) return null
+  const sessionId = nonEmpty(session["id"])
+  if (sessionId === null) return null
+  const issue = session["issue"]
+  const identifier = isObj(issue) ? nonEmpty(issue["identifier"]) : null
+  const subject: DelegationSubject | null =
+    isObj(issue) && identifier !== null
+      ? { tracker: "linear", ref: identifier, url: typeof issue["url"] === "string" ? issue["url"] : null }
+      : null
+  const common = { installationId, subject, sessionId, replyTo: { kind: "linear-agent-session", sessionId } } as const
+  if (kind === "created") {
+    const actorId = nonEmpty(session["creatorId"])
+    if (actorId === null) return null
+    return { ...common, actorId, eventId: `created:${sessionId}`, action: "start" }
+  }
+  const activity = body["agentActivity"]
+  if (!isObj(activity)) return null
+  const activityId = nonEmpty(activity["id"])
+  const actorId = nonEmpty(activity["userId"])
+  if (activityId === null || actorId === null) return null
+  const eventId = `prompted:${activityId}`
+  if (activity["signal"] === "stop") return { ...common, actorId, eventId, action: "stop" }
+  const content = activity["content"]
+  const text = isObj(content) && typeof content["body"] === "string" ? content["body"] : ""
+  return { ...common, actorId, eventId, action: "steer", text }
+}
+
+function reject(code: DelegationRejectionCode, deliveryId: string | null): DelegationDecodeResult {
+  return { ok: false, code, deliveryId }
+}
+
+/**
+ * Decode one opened integration-event envelope into a delegation command for `install`. Every
+ * failure is an explicit rejection; an accepted command whose action the install lacks gets
+ * disposition 'dashboard' (D-10), so nothing runs without an opt-in.
+ */
+export function decodeDelegation(frame: unknown, install: DelegationInstall): DelegationDecodeResult {
+  // 1. A plain object.
+  if (!isObj(frame)) return reject("malformed", null)
+  const deliveryId = typeof frame["eventId"] === "string" ? frame["eventId"] : null
+  // 2. A known envelope version.
+  if (frame["v"] !== 1) return reject("unsupported_version", deliveryId)
+  // 3. Envelope fields.
+  const eventId = frame["eventId"]
+  const receivedAt = frame["receivedAt"]
+  const actorId = frame["actorId"]
+  const body = frame["body"]
+  if (
+    typeof eventId !== "string" ||
+    !UUID_V4.test(eventId) ||
+    typeof receivedAt !== "number" ||
+    !Number.isSafeInteger(receivedAt) ||
+    receivedAt < 0 ||
+    !isShortId(actorId) ||
+    typeof body !== "string" ||
+    body.length > DELEGATION_BODY_MAX_CHARS
+  ) {
+    return reject("malformed", deliveryId)
+  }
+  const kind = frame["kind"]
+  const envelopeSessionId = frame["sessionId"]
+  if (
+    frame["provider"] !== "linear" ||
+    !isShortId(frame["workspaceId"]) ||
+    (kind !== "created" && kind !== "prompted") ||
+    !isShortId(envelopeSessionId)
+  ) {
+    return reject("malformed", deliveryId)
+  }
+  const provider: DelegationProvider = "linear"
+  const installationId = frame["workspaceId"]
+  // 4. The envelope names this installation.
+  if (provider !== install.provider || installationId !== install.installationId) return reject("cross_install", deliveryId)
+  // 5. The body is a JSON object.
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(body)
+  } catch {
+    return reject("malformed", deliveryId)
+  }
+  if (!isObj(parsed)) return reject("malformed", deliveryId)
+  // 6. The provider adapter.
+  const facts = linearFacts(parsed, kind)
+  if (facts === null) return reject("unrecognized_event", deliveryId)
+  // 7. The body names this installation (and, for v1, the envelope's session).
+  if (facts.installationId !== install.installationId) return reject("cross_install", deliveryId)
+  if (facts.sessionId !== envelopeSessionId) return reject("malformed", deliveryId)
+  // 8. The authorized actor is the body's actor.
+  if (facts.actorId !== actorId) return reject("spoofed_actor", deliveryId)
+  // 9. The machine's optional allowlist.
+  if (install.allowedActorIds !== undefined && !install.allowedActorIds.includes(actorId)) {
+    return reject("actor_not_allowed", deliveryId)
+  }
+  // 10. The command.
+  const base = {
+    v: DELEGATION_COMMAND_VERSION,
+    provider,
+    installationId,
+    event: { id: facts.eventId, deliveryId: eventId, receivedAt },
+    actorId,
+    project: install.project ?? null,
+    subject: facts.subject,
+    sessionId: facts.sessionId,
+    replyTo: facts.replyTo,
+  } as const
+  const command: DelegationCommand =
+    facts.action === "steer" ? { ...base, action: "steer", text: facts.text } : { ...base, action: facts.action }
+  return { ok: true, command, disposition: capabilityOf(install, facts.action) === "available" ? "run" : "dashboard" }
+}
