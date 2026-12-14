@@ -160,11 +160,16 @@ tarball_url=""
 
 # One registry read per check (PAN-6425): sets listed=1 and tarball_url when npm
 # lists ${name}@${version}. Empty or unparsable output means not listed.
+# --fetch-timeout/--fetch-retries 0 (PAN-6593 review): npm's own defaults
+# (5-minute timeout, 2 retries) can turn one slow or flaky read into ~16
+# minutes, which can push a round past the shared deadline. A short,
+# single-attempt read instead leaves the package pending for the next
+# round — wait_for_packages already retries it there.
 check_registry() {
   listed=0
   tarball_url=""
   local out fields listed_version url
-  out=$(npm view "${name}@${version}" version dist.tarball --json --prefer-online 2>/dev/null || true)
+  out=$(npm view "${name}@${version}" version dist.tarball --json --prefer-online --fetch-timeout 10000 --fetch-retries 0 2>/dev/null || true)
   [ -n "$out" ] || return 0
   fields=$(printf '%s' "$out" | node -e 'try{const j=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write(String(j.version??"")+" "+String(j["dist.tarball"]??j.dist?.tarball??""))}catch{}' 2>/dev/null || true)
   read -r listed_version url <<< "$fields" || true
