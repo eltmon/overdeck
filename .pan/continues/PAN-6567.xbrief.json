@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6567",
   "created": "2026-12-14T15:27:58.739Z",
-  "updated": "2026-12-14T15:32:30.094Z",
+  "updated": "2026-12-14T15:32:47.165Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,6 +38,11 @@
     "ci-runner.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T15:32:30.093Z"
+    },
+    "switch-over": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6567",
+      "claimedAt": "2026-12-14T15:32:47.165Z"
     }
   }
 }
