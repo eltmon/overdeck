@@ -212,3 +212,46 @@ describe('full parser stream reconcile (PAN-6558)', () => {
     expect(events.at(-1)).toMatchObject({ snapshot: false, messages: [{ text: 'After error' }] });
   });
 });
+
+describe('full parser stream log lines (PAN-6558)', () => {
+  let log: ReturnType<typeof vi.spyOn>;
+  const lines = (prefix: string) => log.mock.calls.map(([line]) => String(line)).filter((line) => line.startsWith(prefix));
+  beforeEach(() => { log = vi.spyOn(console, 'log').mockImplementation(() => {}); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('logs one open line and one close line that counts the delta', async () => {
+    const parse = vi.fn(async () => parsed());
+    start(parse); await flush();
+    expect(lines('[conv-stream] full-parse open file=')).toEqual([
+      expect.stringMatching(/^\[conv-stream\] full-parse open file=\/tmp\/rollout\.jsonl first=snapshot messages=1 workLog=0 initialParseMs=\d+$/),
+    ]);
+
+    mocks.stat.mockResolvedValue({ dev: 1, ino: 2, size: 200, mtimeMs: 2 });
+    parse.mockResolvedValue(parsed('Next'));
+    change('change', 'rollout.jsonl'); await vi.advanceTimersByTimeAsync(300); await flush();
+    expect(events).toHaveLength(2);
+
+    controller.abort(); await flush(); await running;
+    expect(lines('[conv-stream] full-parse open')).toHaveLength(1);
+    expect(lines('[conv-stream] full-parse close')).toEqual([
+      expect.stringMatching(/^\[conv-stream\] full-parse close file=\/tmp\/rollout\.jsonl deltas=1 reconciles=0 lifetimeMs=\d+$/),
+    ]);
+  });
+
+  it('logs the reconcile re-read once across two reconcile-triggered emits', async () => {
+    const parse = vi.fn(async () => parsed());
+    start(parse); await flush();
+
+    mocks.stat.mockResolvedValue({ dev: 1, ino: 2, size: 200, mtimeMs: 2 });
+    await vi.advanceTimersByTimeAsync(5_000); await flush();
+    mocks.stat.mockResolvedValue({ dev: 1, ino: 2, size: 300, mtimeMs: 3 });
+    await vi.advanceTimersByTimeAsync(5_000); await flush();
+
+    expect(parse).toHaveBeenCalledTimes(3);
+    expect(lines('[conv-stream] full-parse reconcile re-read')).toEqual([
+      '[conv-stream] full-parse reconcile re-read /tmp/rollout.jsonl: the watcher reported no change',
+    ]);
+    controller.abort(); await flush(); await running;
+    expect(lines('[conv-stream] full-parse close')).toEqual([expect.stringContaining('reconciles=2')]);
+  });
+});

@@ -58,6 +58,10 @@ export function streamResolvedFullParseSnapshots(
         let lastResolvedAt = 0;
         // The last emit threw; the next reconcile tick retries even with an unchanged signature.
         let lastEmitFailed = false;
+        // FR-5 counters for the open/close log lines.
+        const openedAt = Date.now();
+        let emittedEvents = 0;
+        let reconcileEmits = 0;
         let parsing = false;
         let pendingReparse = false;
         let sessionFile: string | null = null;
@@ -95,6 +99,7 @@ export function streamResolvedFullParseSnapshots(
           parsing = true;
           try {
             const file = sessionFile;
+            const parseStartedAt = Date.now();
             const before = await stat(file);
             const result = await parse(file);
             const after = await stat(file);
@@ -122,7 +127,13 @@ export function streamResolvedFullParseSnapshots(
             }
             const event = delta(result, reset, transcriptIdOf(before));
             lastEmitFailed = false;
-            if (event) offer(event);
+            if (event) {
+              emittedEvents += 1;
+              if (emittedEvents === 1) {
+                console.log(`[conv-stream] full-parse open file=${file} first=${resume ? 'resume' : 'snapshot'} messages=${result.messages.length} workLog=${result.workLog.length} initialParseMs=${Date.now() - parseStartedAt}`);
+              }
+              offer(event);
+            }
             if (discoverSubagents) {
               if (subagentPoller) await subagentPoller.refresh();
               else {
@@ -199,7 +210,13 @@ export function streamResolvedFullParseSnapshots(
             if (!info || stopped || file !== sessionFile) return;
             const changed = !previousFile || previousFile.dev !== info.dev || previousFile.ino !== info.ino ||
               previousFile.size !== info.size || previousFile.mtimeMs !== info.mtimeMs;
-            if (changed || lastEmitFailed) await emit();
+            if (changed || lastEmitFailed) {
+              reconcileEmits += 1;
+              if (reconcileEmits === 1) {
+                console.log(`[conv-stream] full-parse reconcile re-read ${file}: the watcher reported no change`);
+              }
+              await emit();
+            }
           } finally {
             reconciling = false;
           }
@@ -256,6 +273,9 @@ export function streamResolvedFullParseSnapshots(
 
         return {
           stop: () => {
+            if (!stopped) {
+              console.log(`[conv-stream] full-parse close file=${sessionFile ?? '-'} deltas=${Math.max(0, emittedEvents - 1)} reconciles=${reconcileEmits} lifetimeMs=${Date.now() - openedAt}`);
+            }
             stopped = true;
             subagentPoller?.stop();
             if (discoveryTimer) { clearInterval(discoveryTimer); discoveryTimer = null; }
