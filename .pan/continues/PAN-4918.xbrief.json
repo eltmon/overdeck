@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4918",
   "created": "2026-12-14T15:24:42.664Z",
-  "updated": "2026-12-14T15:31:17.363Z",
+  "updated": "2026-12-14T15:31:24.058Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "capability-served-providers.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T15:31:17.363Z"
+    },
+    "picker-opencode-rows": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:31:24.058Z"
     }
   }
 }
