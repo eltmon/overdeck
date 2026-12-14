@@ -1,0 +1,981 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T06:50:22Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6515: Show acceptance results and replay actions in Work",
+    "updated": "2026-12-14T06:59:11.392Z"
+  },
+  "plan": {
+    "id": "pan-6515",
+    "title": "Show acceptance results and replay actions in Work",
+    "status": "proposed",
+    "uid": "7f1cb07c-5f01-4dc4-91cd-9203ee3953d3",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T06:50:22Z",
+    "updated": "2026-12-14T06:59:11.392Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6515",
+        "label": "PAN-6515",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6515/.pan/drafts/pan-6515.md",
+        "label": "PRD draft (.pan/drafts/pan-6515.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6505",
+        "label": "PAN-6505 (campaign parent)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "work",
+      "acceptance",
+      "factory",
+      "pan-6505"
+    ],
+    "metadata": {
+      "sizeJustification": "One vertical feature: the read model, its three routes, the shared panel and its three mounts only make sense together (an API with no consumer or a panel with no data ships nothing). About 33 files: 9 are new modules and their tests, 5 are mandatory route registrations (route-scopes, no-loss matrix, telemetry list and doc, server wiring), 4 are docs and the changelog, and the rest are small mounts of the same component plus their existing tests and the Playwright script list.",
+      "canonicalFilename": "2026-12-14-PAN-6515-show-acceptance-results-and-replay-actions-in-work.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-6513 records independent acceptance receipts and evidence for opted-in projects, but nothing in the dashboard shows them. An operator in Work cannot see whether an issue's scenario criteria passed at the commit under review, whether a green result is for an older commit, or replay an evaluation, and there is no path to these results from Home or a conversation.",
+      "Proposal": "Add a project-scoped read model (src/lib/cloister/factory-results.ts) that joins each scenario-referencing criterion to the workspace or branch head and the permitted receipts with a head-first rule (passed, failed, absent, stale, unavailable), served by GET /api/projects/:projectKey/acceptance; add a background replay POST with a route-level in-flight guard (scope approve) and a plain-text evidence GET restricted to files the receipt lists (scope read:conversations). On the frontend, one AcceptanceSummary in components/factory-results.tsx renders on the drawer's Overview, a new Changes → Acceptance view (deep link tab=acceptance) and Loop PR rows (one batched read per project), with Replay and inline evidence actions; ProjectHome and the conversation menu link into Work when the project has opted in. Disabled projects see no change.",
+      "NonGoals": "- No merge-gate change and no import of PAN-6514's src/lib/cloister/factory-proof.ts.\n- No 'run at the current head' button; pan acceptance run stays the way to evaluate a new head.\n- No new setting, CLI verb, receipt field or receipt pruning; no edit to factory-receipts.ts, factory-runner.ts or factory-verification.ts.\n- No forge (gh) call to learn the PR head.\n- No edit to ConversationPanel.tsx, LoopPage.tsx, KanbanBoard.tsx or AppRoutes.tsx.\n- No change to the isolated-agent fence and no project-membership check beyond the route scope.\n- No polyrepo layout detection.\n- No WebSocket push of replay progress; the client polls only while a replay job runs.\n- No dangerouslySetInnerHTML or Markdown rendering of receipt, observation or evidence text."
+    },
+    "autoDecisions": [
+      {
+        "summary": "One project-scoped read route, GET /api/projects/:projectKey/acceptance?issues=…, serves the drawer, Loop PR rows and the enabled check for Home and conversations.",
+        "rationale": "FR-1 asks for a project-scoped read model; the receipt store is keyed by project, and batching per project keeps Loop at one request per project instead of one per row."
+      },
+      {
+        "summary": "Status join matches the head before taking the newest receipt; a pass at another commit is stale, and with no known head it is unavailable.",
+        "rationale": "A replay of an old commit writes a newer receipt there; newest-first would hide a current pass. 'An old green result cannot display as current' (AC-1)."
+      },
+      {
+        "summary": "The head is the workspace HEAD, else the local feature branch, else the remote-tracking branch; no gh call.",
+        "rationale": "The workspace HEAD is exactly what PAN-6513 evaluates, DerivedPrState has no headSha, and a forge call per read is slow."
+      },
+      {
+        "summary": "Only scenario-referencing criteria are listed.",
+        "rationale": "Only those are ever evaluated by PAN-6513; listing other criteria as absent would be permanently misleading."
+      },
+      {
+        "summary": "Replay returns 202 and runs in the background with an in-memory job registry (15-minute result TTL) and a route-level in-flight guard per receipt key.",
+        "rationale": "A replay waits for an admission slot and can run for minutes; replayEvaluation takes its lock late, so the exact side-effect count in AC-2 needs a guard before the call."
+      },
+      {
+        "summary": "Route scopes: read read:state, evidence read:conversations, replay approve.",
+        "rationale": "Agent tokens never hold approve, so an agent cannot supersede its own failing receipt through the UI route; evidence is raw evaluator output, closer to a transcript."
+      },
+      {
+        "summary": "The summary mounts on the drawer Overview, a new Changes → Acceptance view and Loop PR rows; LoopPage, KanbanBoard and AppRoutes are unchanged.",
+        "rationale": "The drawer is shared by Board, List and Loop, PR rows live in LoopPrsColumn, and the Overview/Open checks pattern already exists for verification."
+      },
+      {
+        "summary": "Replay is offered only on rows whose receipt is at the head; stale rows explain how to check the current head.",
+        "rationale": "Replay re-runs the old commit and cannot make a stale row current."
+      },
+      {
+        "summary": "This issue implements its own pure join and does not import PAN-6514's factory-proof.ts even if it merges first.",
+        "rationale": "The order book lists only PAN-6511 and PAN-6513 as prerequisites; the vocabulary mapping is documented in the PRD (D-2)."
+      },
+      {
+        "summary": "ProjectHome links via an 'Acceptance in Work' button in ProjectOverview to the Loop; the conversation link is a ⋯ menu item in ConversationHeaderMenu, not ConversationPanel.",
+        "rationale": "Loop is where PR rows show the summaries; ConversationPanel.tsx is near its size cap and its menu already hosts 'Open in Work'."
+      },
+      {
+        "summary": "changelog file is changelog.d/pan-6515.md, not 6515.md.",
+        "rationale": "changelog.d/README.md requires the lowercase issue ID name."
+      },
+      {
+        "summary": "'Expired evidence' means a receipt whose listed evidence file is no longer on disk (404 evidence-missing).",
+        "rationale": "PAN-6513 has no pruning or expiry field; a missing file is the only way evidence becomes unreadable."
+      }
+    ],
+    "items": [
+      {
+        "id": "results-model",
+        "title": "Build the acceptance read model and its head-first join in src/lib/cloister/factory-results.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T06:50:22Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6515",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/cloister/factory-results.ts",
+            "src/lib/cloister/__tests__/factory-results.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-results.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-results.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "results-route",
+            "replay-route",
+            "evidence-route",
+            "panel"
+          ],
+          "parallelSafeReason": "Touches only two new files that no other item edits; its consumers wait on blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD work item 1a, decisions D-2 to D-5, D-15, D-16 and the 'Target contracts' block for src/lib/cloister/factory-results.ts. Create the module with the exported types (AcceptanceCriterionStatus, AcceptanceHead, AcceptanceReceiptSummary, AcceptanceCriterionView, AcceptanceIssueView, AcceptanceProjectView), MAX_ACCEPTANCE_ISSUES = 25, ACCEPTANCE_READ_CONCURRENCY = 4, and the functions summarizeReceipt, assessCriterion, resolveAcceptanceHead, buildIssueAcceptanceView, buildProjectAcceptanceView with injectable AcceptanceViewDeps (defaults: getProjectSync + resolveAcceptanceConfig, resolveProjectFromIssueSync, Effect.runPromise(readWorkspacePlan(..)), promisified execFile git with timeout 10_000 returning null on non-zero exit, fs stat for exists, listReceipts). assessCriterion implements D-2 exactly: match head (commit === head.sha and scenarioDigest === ref.digest ?? '') BEFORE taking the newest receipt; stale reason scenario-changed vs older-commit; head null -> unavailable/head-unknown. resolveAcceptanceHead implements D-3 order workspace -> branch -> remote-branch -> null. Permitted receipts per D-4 (projectKey and upper-cased issueId equal, criterion among the plan's scenario refs). Plan per D-5 (workspace path join(projectPath,'workspaces','feature-'+id.toLowerCase())); titles from extractACFromDocument, fallback sub-item id. Disabled project returns { projectKey, enabled: false, issues: {} } with zero calls to readPlan, git, exists and listReceipts. Unknown project -> null. Never import src/lib/cloister/factory-proof.ts. Header comment names PAN-6515, D-2 and D-3. Tests inject every dep (no real git, fake timers not needed; use deferred promises for the concurrency check)."
+        },
+        "items": [
+          {
+            "id": "results-model.ac1",
+            "title": "Given a pass receipt at commit A and head B, when assessCriterion runs, then it returns status 'stale' with reason 'older-commit' and the receipt's commit A, and never 'passed'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "results-model.ac2",
+            "title": "Given a pass receipt at head B and a newer replay receipt at old commit A for the same criterion, when assessCriterion runs, then it returns 'passed' with the head-B receipt (head is matched before newest).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "results-model.ac3",
+            "title": "Given head null and a pass receipt, assessCriterion returns 'unavailable' with reason 'head-unknown'; given an 'unknown' receipt at the head with reason 'timeout', it returns 'unavailable' with reason 'timeout'; given a head receipt with another scenarioDigest only, it returns 'stale' with reason 'scenario-changed'; given no receipts, it returns 'absent'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "results-model.ac4",
+            "title": "Given injected git answers, resolveAcceptanceHead returns source 'workspace' when the workspace dir exists, else 'branch', else 'remote-branch', else null, calling git with rev-parse arguments in that order.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "results-model.ac5",
+            "title": "Given a disabled project, buildProjectAcceptanceView returns enabled false with empty issues and makes zero readPlan, git, exists and listReceipts calls; given 5 issue IDs, no more than 4 issue builds are in flight at once; receipts of another project or issue are excluded from receiptCount.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "results-route",
+        "title": "Serve GET /api/projects/:projectKey/acceptance from a new route file and register it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T06:50:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6515",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/factory-results.ts",
+            "src/dashboard/server/__tests__/factory-results-route.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/factory-results-route.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-results-route.test.ts passes",
+            "route-scopes.test.ts, no-loss-matrix.test.ts and telemetry-client-route.test.ts pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 1b, D-1, D-4, D-7, D-9 and the response-code table rows for 'read' and 'all three'. Create src/dashboard/server/routes/factory-results.ts following routes/needs-you.ts: exported pure handler handleAcceptanceRead(projectKey, issuesParam, deps) returning HttpServerResponse; the HttpRouter wrapper first returns rejectUnauthorizedDashboardRequest(request) (routes/dashboard-auth.ts: credential plus route-scope check) when it refuses; HttpRouter.add('GET', '/api/projects/:projectKey/acceptance', ...) reading the 'issues' query value; export factoryResultsRouteLayer = Layer.mergeAll(...). Validate issues: split on ',', trim, drop empties, upper-case, collapse duplicates, more than 25 or a failure of /^[A-Z0-9][A-Z0-9_-]{0,63}$/ -> 400 { error: 'invalid-issues' }. Unknown project -> 404 { error: 'unknown-project' }. Every ready issue view gains replays: [] here (the replay item fills it). Wire factoryResultsRouteLayer into src/dashboard/server/server.ts next to needsYouRouteLayer (import + layer list). Register: ROUTE_SCOPES row { method: 'GET', path: '/api/projects/:projectKey/acceptance', scope: 'read:state' }; no-loss-matrix row (kind 'http', disposition 'READ', door naming factory-results.buildProjectAcceptanceView over the PAN-6513 receipt store); '/api/projects/:projectKey/acceptance' in TELEMETRY_CLIENT_ROUTES (sorted) and in the docs/TELEMETRY.md client_route row. No execSync anywhere. Header comment names PAN-6515 and D-1."
+        },
+        "items": [
+          {
+            "id": "results-route.ac1",
+            "title": "Given an unregistered project key, GET /api/projects/nope/acceptance returns 404 with { error: 'unknown-project' }.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "results-route.ac2",
+            "title": "Given 26 issue IDs or an ID 'pan-1/..', the handler returns 400 { error: 'invalid-issues' } and calls no build dependency.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "results-route.ac3",
+            "title": "Given a disabled project, the handler returns 200 { projectKey, enabled: false, issues: {} }; given an enabled project and issues=PAN-1,pan-1, it returns one issues entry keyed PAN-1 whose ready view carries replays: [].",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "results-route.ac4",
+            "title": "requiredScopeFor('GET', '/api/projects/p/acceptance') returns 'read:state', and the http-route-lists contract tests (route-scopes, no-loss-matrix, telemetry-client-route) pass with the new route.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "replay-route",
+        "title": "Start replays from POST .../acceptance/:issueId/:evaluationId/replay with an in-flight guard and job registry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T06:50:22Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6515",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/routes/factory-results.ts",
+            "src/dashboard/server/__tests__/factory-results-route.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/factory-results-route.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-results-route.test.ts passes",
+            "route-scopes.test.ts, no-loss-matrix.test.ts and telemetry-client-route.test.ts pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "panel-actions",
+            "browser-check"
+          ],
+          "parallelSafeReason": "Its shared route and registration files are serialized by the results-route -> replay-route -> evidence-route blocks chain; nothing else edits them."
+        },
+        "narrative": {
+          "Action": "PRD work item 2a, D-6, D-7 and the response-code table rows for 'replay'. In src/dashboard/server/routes/factory-results.ts add handleAcceptanceReplay(projectKey, issueId, evaluationId, deps) and HttpRouter.add('POST', '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay', ...). Order of checks: first rejectUnsafeDashboardMutationRequest(request) from routes/dashboard-auth.ts (credential required even on loopback, CSRF/Origin for cookie sessions, route-scope check returning 403 insufficient_scope), exactly as routes/issues.ts POST routes do; then unknown project 404; issue not in project (resolveProjectFromIssueSync) 404 not-in-project; disabled 409 refused/disabled with zero readReceipt calls; non-UUID-v4 evaluationId 400 invalid-evaluation-id; readReceipt null 404 refused/not-found; scenario, baseCommit or fixtures null 409 refused/not-replayable; a running job with the same receiptKey(receipt) 409 refused/in-flight with the job and zero replayEvaluation calls; else register a job (status running, key = receiptKey) and call replayEvaluation({ projectKey, issueId, evaluationId, timeoutMs: resolveAcceptanceConfig(project).timeoutMs }) WITHOUT awaiting; on resolve set status 'recorded' (evaluationId, outcome from the new receipt) or 'refused' (reason, detail); on reject set 'error' with detail passed through redactSensitiveText; set finishedAt. Return 202 { status: 'started', job }. Registry: module-level Map with exported replayJobsForIssue(projectKey, issueId, now?) that prunes finished jobs older than REPLAY_RESULT_TTL_MS = 15 * 60 * 1000 and caps at MAX_REPLAY_JOBS = 200 (oldest finished dropped first); handleAcceptanceRead merges replayJobsForIssue into each ready view. Never log receipt content. Register ROUTE_SCOPES { method: 'POST', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay', scope: 'approve' }, a no-loss row (disposition 'WRITE'), the telemetry route and the TELEMETRY.md value. Tests use vi.useFakeTimers() and an injected replay function backed by a deferred promise."
+        },
+        "items": [
+          {
+            "id": "replay-route.ac1",
+            "title": "Given a replayable receipt and a replay function that stays pending, when POST replay is sent twice for the same receipt key, then the first returns 202 { status: 'started' }, the second returns 409 { status: 'refused', reason: 'in-flight' }, and the replay function was called exactly once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "replay-route.ac2",
+            "title": "Given the replay resolves with a recorded receipt, a later GET read returns that issue's replays entry with status 'recorded' and the new evaluationId; after advancing fake time past 15 minutes from finishedAt, replayJobsForIssue returns no entry for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "replay-route.ac3",
+            "title": "Given the replay function rejects, the job becomes status 'error' with a detail passed through redactSensitiveText; given a receipt with fixtures null, POST returns 409 refused/not-replayable with zero replay calls; given a disabled project, POST returns 409 refused/disabled with zero readReceipt calls.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "replay-route.ac4",
+            "title": "requiredScopeFor('POST', '/api/projects/p/acceptance/PAN-1/<uuid>/replay') returns 'approve', and the route calls rejectUnsafeDashboardMutationRequest before any receipt read, so a request the guard refuses (for example no credential, 401) returns that response with zero readReceipt and replay calls.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "evidence-route",
+        "title": "Serve listed evidence files from GET .../acceptance/:issueId/:evaluationId/evidence?name= as plain text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T06:50:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6515",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/factory-results.ts",
+            "src/dashboard/server/__tests__/factory-results-route.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/factory-results-route.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-results-route.test.ts passes",
+            "route-scopes.test.ts, no-loss-matrix.test.ts and telemetry-client-route.test.ts pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2b, D-7, D-8 and the response-code table rows for 'evidence'. Add handleAcceptanceEvidence(projectKey, issueId, evaluationId, name, deps) and HttpRouter.add('GET', '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence', ...) reading the 'name' query value. The HttpRouter wrapper first returns rejectUnauthorizedDashboardRequest(request) when it refuses (artifact reads need a credential with read:conversations even on loopback). Same project, issue, disabled, UUID and not-found checks as replay. name must equal one of receipt.evidence.files[].name exactly, else 404 { reason: 'not-in-receipt' } (never join an unlisted name). dir = resolveEvidenceUri(receipt.evidence.uri); null -> 404 evidence-missing. Read with readFile only after realpath(file) starts with realpath(dir) + path.sep; ENOENT or a path outside -> 404 evidence-missing; size over 1 MiB (1_048_576 bytes) -> 413 too-large. Success: 200, body = file bytes, headers content-type 'text/plain; charset=utf-8', x-content-type-options 'nosniff', cache-control 'no-store', content-disposition 'inline'. Never log the content. Register ROUTE_SCOPES { method: 'GET', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence', scope: 'read:conversations' }, a no-loss row (disposition 'READ'), the telemetry route and the TELEMETRY.md value. Tests write a real receipt directory under a per-test mkdtemp OVERDECK_HOME (set in beforeEach, restored in afterEach) or inject readReceipt/readEvidence."
+        },
+        "items": [
+          {
+            "id": "evidence-route.ac1",
+            "title": "Given a receipt listing evaluator.log, GET evidence?name=evaluator.log returns 200 with the file text and headers content-type 'text/plain; charset=utf-8', x-content-type-options 'nosniff' and cache-control 'no-store'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence-route.ac2",
+            "title": "Given name=../receipt.json or a name not listed in receipt.evidence.files, the route returns 404 { reason: 'not-in-receipt' } and reads no file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence-route.ac3",
+            "title": "Given a listed file that was deleted, or a listed name that is a symlink pointing outside the evidence directory, the route returns 404 { reason: 'evidence-missing' }.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence-route.ac4",
+            "title": "requiredScopeFor('GET', '/api/projects/p/acceptance/PAN-1/<uuid>/evidence') returns 'read:conversations'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "panel",
+        "title": "Render AcceptanceSummary and AcceptancePanel with their states in components/factory-results.tsx",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T06:50:22Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6515",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/factory-results.tsx",
+            "src/dashboard/frontend/src/components/__tests__/factory-results.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/__tests__/factory-results.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-results.test.tsx passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "panel-actions",
+            "drawer-mount",
+            "loop-rows",
+            "entry-links"
+          ],
+          "parallelSafeReason": "Creates new frontend files; only panel-actions edits them again and it waits on a blocks edge; the subset-list line is a union-merged file."
+        },
+        "narrative": {
+          "Action": "PRD work item 1c, D-1, D-9, D-10, D-13, D-14 and the frontend 'Target contracts' block. Create src/dashboard/frontend/src/components/factory-results.tsx with TypeScript interfaces mirroring the server JSON (status words, head, receipt summary, criterion view, issue view, project view, replay job), fetchAcceptance(projectKey, ids) -> 'ok' | 'denied' (HTTP 403) | 'error', useAcceptanceProject(projectKey) (GET with no issues; react-query key ['acceptance', key, ''] staleTime 30_000), useAcceptanceIssues(projectKey, ids) (staleTime 30_000; refetchInterval 5_000 only while a view has a replay job with status 'running', else false), useLoopAcceptance(rows) (useQueries, one query per project per 25 IDs, the same staleTime and running-replay refetchInterval rule, returns Map<UPPER-CASE issueId, view>; always look views up by the upper-cased identifier), AcceptanceSummary({ view, projectKey, variant: 'details' | 'full' | 'row' }) and AcceptancePanel({ issueId, variant: 'details' | 'full', onOpenAcceptance? }) which resolves the project with useProjectResolver().issue(issueId). Collapsed header button with aria-expanded/aria-controls, text 'Acceptance' followed by non-zero counts ('N passed · N failed · N stale · N absent · N unavailable'); 'full' starts expanded, 'details' and 'row' collapsed. Expanded rows keyed `${itemId}/${subItemId}`: status word, criterion title, scenario id, finishedAt as local date-time, 8-char commit, 'at the current head' or the D-11 stale sentence, observations 'name · expected · actual · met/not met'. Gate: a response body whose 'enabled' is not the boolean true counts as disabled, and the 'details' and 'row' variants render nothing (no loading text either) until the project read has answered enabled: true, so a disabled project shows no change anywhere (NFR-1). Every button inside AcceptanceSummary (expand, Replay, evidence) stops mousedown and click propagation, because the row variant sits inside a Loop row whose mousedown selects it. States (full variant, and details once enabled): acceptance-loading 'Loading acceptance results…', acceptance-denied 'You do not have access to acceptance results for this project.' (HTTP 401 or 403), acceptance-unavailable (reason), acceptance-empty 'No acceptance criterion in this plan names a protected scenario.', disabled -> null for details, acceptance-disabled notice with the projects.yaml snippet for full; 'details' renders <section data-testid=\"drawer-details-acceptance\"> with heading 'Acceptance' and an 'Open acceptance' button calling onOpenAcceptance. Colors only text-state-done (passed), text-state-stuck (failed), text-muted-foreground (stale, absent, unavailable). Text only, never dangerouslySetInnerHTML. No new useMemo/useCallback/memo (the React Compiler memoizes; scripts/manual-memo-baseline.txt is a shrink-only ratchet). Create the test file with the test titled exactly 'results applies the configured behavior' covering stale, disabled, denied and keyboard, and a failed criterion whose observation has expected '1 run(s), 0 rejected' and actual '2 run(s), 0 rejected' (the docs example reuses these exact strings; the actions item extends the test). Add src/components/__tests__/factory-results.test.tsx to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "panel.ac1",
+            "title": "Given a view whose criterion is 'stale' with a pass receipt at an older commit, when the full variant renders, then that row shows the word 'stale' and the sentence 'Results are for <8-char old commit>; the current head is <8-char head>…' and no 'passed' text for that row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel.ac2",
+            "title": "Given a read answered 403, the full AcceptancePanel renders data-testid acceptance-denied; a pending read renders acceptance-loading in 'full' and nothing in 'details'; a ready view with zero criteria renders acceptance-empty; a disabled project, or a body without a boolean enabled such as { exists: false }, renders nothing for 'details' and acceptance-disabled for 'full'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel.ac3",
+            "title": "Given a failed criterion with observation expected '1 run(s), 0 rejected' and actual '2 run(s), 0 rejected', the expanded row renders both strings and the word 'not met'; clicking the expand button inside a wrapper with onMouseDown and onClick spies calls neither spy.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel.ac4",
+            "title": "Given the details variant, Tab reaches the 'Acceptance' header button and Enter toggles aria-expanded from false to true; the collapsed header lists only non-zero counts (for example 'Acceptance · 1 passed · 1 stale').",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel.ac5",
+            "title": "scripts/frontend-test-subset.txt contains src/components/__tests__/factory-results.test.tsx in sorted position.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "panel-actions",
+        "title": "Add Replay and inline evidence actions to AcceptanceSummary",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T06:50:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6515",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/factory-results.tsx",
+            "src/dashboard/frontend/src/components/__tests__/factory-results.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/__tests__/factory-results.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-results.test.tsx passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2c, D-6, D-11, D-13, D-14. In factory-results.tsx: a Replay button only on rows whose receipt.replayable is true and whose shown receipt is either at the head (status passed, failed, or unavailable with a head receipt) or the head is unknown (status unavailable, reason head-unknown — the merged-and-reaped case, where PAN-6513 replay still works from the project checkout); never on a stale row. It POSTs (headers from dashboardMutationJsonHeaders() in lib/wsTransport.ts, body '{}') /api/projects/<key>/acceptance/<ID>/<evaluationId>/replay, is disabled while that receipt's job is running or the POST is pending, and shows 'Replay running…', 'Replay recorded <outcome>', 'Replay refused: <reason>' or 'Replay failed'; a 403 shows 'You do not have permission to replay.'; after a 202 it invalidates the acceptance query. Evidence: one button per receipt.evidence entry ('View <name>') toggling an inline <pre> filled from GET …/evidence?name=<encodeURIComponent(name)>; 403 -> 'You do not have access to this evidence.'; 404 evidence-missing -> 'This evidence file is no longer available.'. Never write the URL. Buttons stop mousedown/click propagation (they sit inside Loop rows). Extend 'results applies the configured behavior' with expired evidence and failed replay, and add the test titled exactly 'results preserves state on refusal or retry' (PRD AC-2). Use vi.useFakeTimers() for the 5 s refetch."
+        },
+        "items": [
+          {
+            "id": "panel-actions.ac1",
+            "title": "AC-1 (PRD): in factory-results.test.tsx, 'results applies the configured behavior' renders 'This evidence file is no longer available.' for an evidence fetch answered 404 evidence-missing and 'Replay refused: not-replayable' for a replay answered 409 not-replayable, and shows no Replay button on a stale row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-actions.ac2",
+            "title": "AC-2 (PRD): 'results preserves state on refusal or retry' proves that pressing Replay twice while the job runs sends exactly one POST, that a 409 in-flight answer leaves the row's status, receipt and document.activeElement unchanged, and that a second Replay after the job is recorded sends a second POST and the row then renders the newer receipt with receiptCount increased by one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-actions.ac3",
+            "title": "In the same test, a disabled project (the control without opt-in) renders nothing in the details variant and sends no POST and no evidence fetch; after a replay refetch window.location.search is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-actions.ac4",
+            "title": "Given a view whose head is null and whose row is unavailable/head-unknown with a replayable receipt (a merged issue whose workspace and branch are gone), the row renders 'not compared with a head' and a Replay button, and pressing it sends one POST.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drawer-mount",
+        "title": "Add the Changes → Acceptance view and the Overview Acceptance section to the issue drawer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T06:50:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6515",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/issueTabs.ts",
+            "src/dashboard/frontend/src/components/issue-detail/issueTabs.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailTabBodies.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailTabBodies.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/issue-session-tabs.no-loss.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/issue-detail/issueTabs.test.ts src/components/issue-detail/IssueDetailTabBodies.test.tsx src/components/issue-detail/IssueDrawerDetails.test.tsx src/components/issue-detail/issue-session-tabs.no-loss.test.tsx",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "issueTabs.test.ts, IssueDetailTabBodies.test.tsx, IssueDrawerDetails.test.tsx and issue-session-tabs.no-loss.test.tsx pass",
+            "lint:changed reports no errors",
+            "typecheck completes without errors (IssueTabView and IssueTabValue unions widened)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2d, D-9, D-10. issueTabs.ts: add 'acceptance' to IssueTabView and IssueTabValue; TAB_TABLE gains acceptance: at('changes', 'acceptance', 'acceptance'); ISSUE_TAB_VIEWS.changes gains { value: 'acceptance', label: 'Acceptance' } after Artifacts. IssueDetailTabBodies.tsx IssueChangesBody: value === 'acceptance' renders <div data-testid=\"issue-changes-acceptance\"><AcceptancePanel issueId={issueId} variant=\"full\" /></div>. IssueDrawerDetails.tsx: directly after the DrawerVerificationGates section insert <AcceptancePanel issueId={issueId} variant=\"details\" onOpenAcceptance={() => onOpenTab('acceptance')} /> (it renders its own section or null). Keep IssueDrawerDetails.tsx under its size limit (420 lines now; +2 lines expected). Add an IssueDrawerDetails.test.tsx case for the Overview section (enabled renders drawer-details-acceptance after drawer-details-verification; disabled renders none), mocking '../factory-results' useAcceptanceProject/useAcceptanceIssues. If issue-session-tabs.no-loss.test.tsx (fetch stub answers { exists: false }) fails, the gate rule (a body without boolean enabled is disabled) should already keep it green; otherwise mock '../factory-results' there instead of changing behavior."
+        },
+        "items": [
+          {
+            "id": "drawer-mount.ac1",
+            "title": "resolveIssueTab('acceptance') returns { entry: 'changes', view: 'acceptance', value: 'acceptance' } (new it.each row in issueTabs.test.ts), and every existing row still resolves to the same value.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-mount.ac2",
+            "title": "Given IssueChangesBody with value 'acceptance', it renders data-testid issue-changes-acceptance containing the full AcceptancePanel, and the Change views toggle lists Files, Checks, Artifacts, Acceptance in that order.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-mount.ac3",
+            "title": "Given an enabled project, the Overview tab renders data-testid drawer-details-acceptance after drawer-details-verification, and clicking 'Open acceptance' calls onOpenTab with 'acceptance'; given a disabled project it renders no drawer-details-acceptance element.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "loop-rows",
+        "title": "Mount the row summary on Loop PR rows with one batched read per project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T06:50:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6515",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/loop/LoopPrsColumn.tsx",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopPrsColumn.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/loop/__tests__/LoopPrsColumn.test.tsx src/components/loop/__tests__/LoopPage.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "LoopPrsColumn.test.tsx and LoopPage.test.tsx pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2e, D-1, D-10, NFR-3. In LoopPrsColumn.tsx call useLoopAcceptance over the non-merged rows' { issueId: row.derivation.issue.identifier, projectKey: row.projectKey }; in renderRow append <AcceptanceSummary variant=\"row\" view={…} projectKey={row.projectKey} /> at the end of body only when the row is not merged, has a projectKey, its project is enabled and its view status is 'ready'. Merged rows and rows without a project render nothing new. The summary's buttons already stop propagation (panel item); verify a click on the expand button neither selects nor opens the row. Do not edit LoopPage.tsx."
+        },
+        "items": [
+          {
+            "id": "loop-rows.ac1",
+            "title": "Given three non-merged PR rows of project p, the column sends exactly one fetch to /api/projects/p/acceptance?issues= naming all three IDs, and each row renders its row summary.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-rows.ac2",
+            "title": "Given a disabled project, no PR row renders an acceptance summary; given a merged row, it renders none and its ID is not in the request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-rows.ac3",
+            "title": "When a row summary's expand button is clicked, it toggles aria-expanded and neither onOpen nor onSelect of the row is called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "entry-links",
+        "title": "Link acceptance results from ProjectHome and the conversation menu with project and issue kept",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T06:50:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6515",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/work/workRoute.ts",
+            "src/dashboard/frontend/src/lib/work/workRoute.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.test.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/work/workRoute.test.ts src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx src/components/CommandDeck/__tests__/ProjectOverview.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "workRoute.test.ts, ConversationHeaderMenu.openInWork.test.tsx and ProjectOverview.test.tsx pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2f, D-12. workRoute.ts workLink(view, { project, issue, tab }) gains optional tab (set after issue, dropped when empty). ProjectOverview.tsx: next to 'Open in Work', when useAcceptanceProject(projectKey).enabled, render a button data-testid project-overview-acceptance labelled 'Acceptance in Work' that pushes workLink('loop', { project: projectKey }) and dispatches popstate (same pattern as openInWork). ConversationHeaderMenu.tsx: add AcceptanceResultsMenuItem (data-testid conversation-menu-acceptance, label 'Acceptance results') beside OpenInWorkMenuItem, shown only when conversation.issueId is set, the project resolves and useAcceptanceProject(project).enabled; it pushes workLink('board', { project, issue: conversation.issueId, tab: 'acceptance' }) and dispatches popstate. Do not edit ConversationPanel.tsx. Add tests: workRoute.test.ts for the tab param; ConversationHeaderMenu.openInWork.test.tsx for visibility and URL; ProjectOverview.test.tsx (components/CommandDeck/__tests__/) uses installStrictFetchMock, which fails on unmocked URLs: register a response for /api/projects/<key>/acceptance there (enabled false for existing cases) and add one enabled case asserting the button and its pushed URL."
+        },
+        "items": [
+          {
+            "id": "entry-links.ac1",
+            "title": "workLink('board', { project: 'p', issue: 'PAN-1', tab: 'acceptance' }) returns '/work/board?project=p&issue=PAN-1&tab=acceptance', and workLink('board', { project: 'p' }) still returns '/work/board?project=p'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-links.ac2",
+            "title": "Given a conversation with issue PAN-1 in an enabled project, the ⋯ menu renders conversation-menu-acceptance and clicking it pushes /work/board?project=<key>&issue=PAN-1&tab=acceptance; given a disabled project or no issue, the item is absent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-links.ac3",
+            "title": "Given an enabled project, ProjectOverview renders project-overview-acceptance and clicking it pushes /work/loop?project=<key>; given a disabled project the button is absent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-check",
+        "title": "Add the Playwright check for the acceptance panel: deep link, keyboard, widths, themes and states",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T06:50:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6515",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts",
+            "src/dashboard/frontend/package.json"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6515-acceptance.spec.ts"
+          ],
+          "expected_outputs": [
+            "build completes",
+            "pan-6515-acceptance.spec.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2g. Create src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts following tests/pan-6511-board-answers.spec.ts: an isolated dashboard (startIsolatedDashboard, its own temp OVERDECK_HOME, never the operator's :3011), its own browser context, a seeded pan-snapshot-cache-v1 snapshot, /ws/rpc closed, and page.route stubs for /api/projects/*/acceptance* (read, replay, evidence). Add tests/pan-6515-acceptance.spec.ts to the end of the \"test:playwright\" script list in src/dashboard/frontend/package.json (PAN-6511 added its spec the same way); run it from src/dashboard/frontend with npx playwright test tests/pan-6515-acceptance.spec.ts after npm run build. Checks: (1) /work/board?project=overdeck&issue=PAN-1&tab=acceptance opens the drawer on Changes → Acceptance; (2) keyboard only: Tab to the expand button, Enter, Tab to Replay, Enter, then document.activeElement is still the Replay button and location.search is unchanged; (3) at 390 px and 1440 px viewport widths the panel has scrollWidth <= clientWidth; (4) light and dark themes both render the status words; (5) a delayed read shows acceptance-loading, an empty view shows acceptance-empty, a 403 read shows acceptance-denied. The stubs prove rendering only; do not claim a live evaluation."
+        },
+        "items": [
+          {
+            "id": "browser-check.ac1",
+            "title": "Given the deep link /work/board?project=overdeck&issue=PAN-1&tab=acceptance, the browser shows the issue drawer with data-testid issue-changes-acceptance visible.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac2",
+            "title": "When only the keyboard is used to expand the summary and trigger Replay, then document.activeElement is still the Replay button and location.search equals its value before the replay.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac3",
+            "title": "Given 390 px and 1440 px viewport widths in light and in dark theme, the acceptance panel renders with scrollWidth <= clientWidth, and the loading, empty and denied stubs render acceptance-loading, acceptance-empty and acceptance-denied.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac4",
+            "title": "The spec starts its own isolated dashboard through startIsolatedDashboard (its own temp OVERDECK_HOME, never the operator's dashboard on :3011) and creates its own browser context per test, so it depends on no other agent's Playwright session or shared browser state, and src/dashboard/frontend/package.json test:playwright lists tests/pan-6515-acceptance.spec.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document acceptance results in Work for users and developers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T06:50:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6515",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-6515.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no errors",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 3. features/dashboard-views.mdx: under '## Work' add '### Acceptance results' with the worked example (three scenario criteria: passed; failed with observation expected '1 run(s), 0 rejected' and actual '2 run(s), 0 rejected'; stale 'Results are for 1a2b3c4d; the current head is 9f8e7d6c…'), the five status words and what each means, when Replay is offered (D-11), the deep link /work/board?project=<key>&issue=<ID>&tab=acceptance, the disabled behavior (nothing shows until verification.acceptance.enabled: true), recovery (pan acceptance run <ID> for a stale row, pan acceptance list <ID>), and limitations (head from the workspace or branch, not the forge; polyrepo shows absent; replay status is kept 15 minutes and lost on dashboard restart). In '## Issue drawer and full issue view' add Overview → Acceptance and Changes → Acceptance; in '## Loop' add the PR-row summary. docs/DASHBOARD-ARCHITECTURE.md: new section '## Acceptance results in Work (PAN-6515)' after '## Board decisions (PAN-6511)' with a file table, the three routes and scopes, the D-2 join rule, D-3 head order, D-6 replay registry, D-13 polling, and the test list. docs/PIPELINE-GATES.md: in the PAN-6513 section, the sentence 'and PAN-6515 (Work UI) read the receipts; this section only records them.' links to the new DASHBOARD-ARCHITECTURE section. changelog.d/pan-6515.md: one '#### New' bullet linking #6515. The observation strings in the docs example must equal those in factory-results.test.tsx."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/dashboard-views.mdx contains a '### Acceptance results' subsection whose example observation strings ('1 run(s), 0 rejected', '2 run(s), 0 rejected') appear verbatim in src/dashboard/frontend/src/components/__tests__/factory-results.test.tsx, and it names the deep link and the verification.acceptance.enabled opt-in.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains '## Acceptance results in Work (PAN-6515)' listing GET /api/projects/:projectKey/acceptance (read:state), the replay POST (approve) and the evidence GET (read:conversations), and docs/PIPELINE-GATES.md links to it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6515.md contains exactly one '#### New' heading and one bullet, and npm run lint:docs and git diff --check both pass.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "results-model",
+        "to": "results-route",
+        "type": "blocks"
+      },
+      {
+        "from": "results-route",
+        "to": "replay-route",
+        "type": "blocks"
+      },
+      {
+        "from": "replay-route",
+        "to": "evidence-route",
+        "type": "blocks"
+      },
+      {
+        "from": "panel",
+        "to": "panel-actions",
+        "type": "blocks"
+      },
+      {
+        "from": "panel",
+        "to": "drawer-mount",
+        "type": "blocks"
+      },
+      {
+        "from": "panel",
+        "to": "loop-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "panel",
+        "to": "entry-links",
+        "type": "blocks"
+      },
+      {
+        "from": "panel-actions",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "drawer-mount",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-rows",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "entry-links",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "panel",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
