@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T18:46:50Z · model: claude-opus-5-5 · open: 830_
+_Last sequenced: 2026-12-14T19:24:30Z · model: claude-opus-5-5 · open: 830_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -14,7 +14,7 @@ _Last sequenced: 2026-12-14T18:46:50Z · model: claude-opus-5-5 · open: 830_
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 9 | PAN-6497 | S | high | ok |  |  | Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669. |
 | 9 | PAN-6527 | S | critical | ok |  |  | Review request right after a push reads a stale GitHub head; stalled PAN-6512, PAN-6513 and PAN-630 (already-passed, tests-requeued). |
-| 9 | PAN-6580 | M | high | ok |  |  | CI unit tests time out at the 5 s default (3 tests on 12-14); survey shard load, remove real-time waits. Turns PRs and main red. |
+| 9 | PAN-6580 | M | high | ok |  |  | Merged via PR #6590 (verifying on main): CI unit-test 5 s timeouts fixed at the class level; follow-ups 6582-6589 now unblocked. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -117,8 +117,8 @@ _Last sequenced: 2026-12-14T18:46:50Z · model: claude-opus-5-5 · open: 830_
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
 | 25 | PAN-6561 | XS | high | ok |  |  | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
-| 25 | PAN-6586 | M | high | ok |  | PAN-6580 | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
-| 25 | PAN-6587 | M | high | ok |  | PAN-6580 | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
+| 25 | PAN-6586 | M | high | ok |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
+| 25 | PAN-6587 | M | high | ok |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 26 | PAN-6340 | S | medium | ok |  |  | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
@@ -260,17 +260,17 @@ _Last sequenced: 2026-12-14T18:46:50Z · model: claude-opus-5-5 · open: 830_
 | 147 | PAN-2905 | S | high | ok |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
 | 149 | PAN-2379 | S | high | ok |  |  | dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence) |
 | 150 | PAN-6557 | M | medium | ok |  |  | Home Get set up card hands out pan install commands; should install Herdr (and tmux via Homebrew) itself as a server job. |
-| 150 | PAN-6582 | L | medium | ok |  | PAN-6580 | Burn down src/dashboard/server wall-clock waits (82 files, 202 lines) to eventually()/fake timers. After PAN-6580. |
-| 150 | PAN-6583 | L | medium | ok |  | PAN-6580 | Burn down src/lib wall-clock waits (81 files, 209 lines) to eventually()/fake timers; lowers CI flake risk. After PAN-6580. |
-| 150 | PAN-6584 | L | medium | ok |  | PAN-6580 | Burn down tests/ wall-clock waits (90 files, 190 lines) to eventually()/fake timers. After PAN-6580. |
+| 150 | PAN-6582 | L | medium | ok |  |  | Burn down src/dashboard/server wall-clock waits (82 files, 202 lines) to eventually()/fake timers. After PAN-6580. |
+| 150 | PAN-6583 | L | medium | ok |  |  | Burn down src/lib wall-clock waits (81 files, 209 lines) to eventually()/fake timers; lowers CI flake risk. After PAN-6580. |
+| 150 | PAN-6584 | L | medium | ok |  |  | Burn down tests/ wall-clock waits (90 files, 190 lines) to eventually()/fake timers. After PAN-6580. |
 | 153 | PAN-4302 | M | high | ok |  |  | ~19 files exec gh directly, bypassing runGh: spend is unattributed and keeps hitting GitHub during quota pause. Follow-up to PAN-4291 |
 | 154 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
 | 155 | PAN-5048 | M | high | ok |  |  | Needs-you drops an unanswered AskUserQuestion seconds after its phone push; the phone shows 'already answered' with no card. |
-| 155 | PAN-6588 | M | medium | ok |  | PAN-6580 | Triage tests the CI headroom reporter flags at ratio >=0.40; waits for PAN-6580 merge plus ten main CI runs of data. |
+| 155 | PAN-6588 | M | medium | ok |  |  | Triage tests the CI headroom reporter flags at ratio >=0.40; waits for PAN-6580 merge plus ten main CI runs of data. |
 | 156 | PAN-1436 | S | high | ok |  |  | PAN-1419 follow-up: stale stopped-agent zombies still pollute dashboard list |
 | 159 | PAN-3535 | S | high | ok |  |  | The drain/resume hold is re-derived from the caller's env each boot, so any restart from a clean shell silently drops it. |
-| 160 | PAN-6585 | M | medium | ok |  | PAN-6580 | Replace wall-clock budgets in 4 browser e2e/playwright specs (60 lines) or mark them wall-clock-ok. After PAN-6580. |
-| 160 | PAN-6589 | S | medium | ok |  | PAN-6580 | Decide CI shard maxWorkers and tmpfs temp dirs from PSI data; waits for PAN-6580 merge plus ten main CI runs. |
+| 160 | PAN-6585 | M | medium | ok |  |  | Replace wall-clock budgets in 4 browser e2e/playwright specs (60 lines) or mark them wall-clock-ok. After PAN-6580. |
+| 160 | PAN-6589 | S | medium | ok |  |  | Decide CI shard maxWorkers and tmpfs temp dirs from PSI data; waits for PAN-6580 merge plus ten main CI runs. |
 | 162 | PAN-3325 | S | high | ok |  |  | A fresh workspace ships an empty-but-present node_modules, so tooling silently resolves the parent repo's deps and gates go false-green. |
 | 165 | PAN-3270 | S | high | ok |  |  | New workspaces arrive with empty node_modules and bun off the agent shell PATH, so the documented bun install remedy fails. |
 | 166 | PAN-4487 | XS | high | ok |  |  | cleanAgentState whitelist drops foreman, modelSpawnKey, workspaceId on every state.json write; add fields + round-trip test |
@@ -876,7 +876,7 @@ Raised from rank 11 to 9: a third occurrence on PAN-630 (PR #6540) on 2026-12-14
 
 ### PAN-6580 (rank 9)
 
-New substrate-improvement issue ranked beside PAN-6497 because CI timeouts unrelated to the PR turn PRs and main red and cost a re-run each; it fixes the class (shard load, real-time waits, heavy setup) rather than one test, and its acceptance covers PAN-6579.
+Rank kept at 9 but the node now records that PR #6590 merged on 2026-12-14 and the issue is verifying on main, so no pickup work remains and its follow-ups PAN-6582..6589 lose their dependency on it.
 
 ### PAN-3522 (rank 10)
 
@@ -1165,7 +1165,7 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T18:46:50Z",
+  "generatedAt": "2026-12-14T19:24:30Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 830,
@@ -1296,8 +1296,8 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "score": 78,
       "condition": "ok",
       "dependsOn": [],
-      "why": "CI unit tests time out at the 5 s default (3 tests on 12-14); survey shard load, remove real-time waits. Turns PRs and main red.",
-      "rationale": "New substrate-improvement issue ranked beside PAN-6497 because CI timeouts unrelated to the PR turn PRs and main red and cost a re-run each; it fixes the class (shard load, real-time waits, heavy setup) rather than one test, and its acceptance covers PAN-6579.",
+      "why": "Merged via PR #6590 (verifying on main): CI unit-test 5 s timeouts fixed at the class level; follow-ups 6582-6589 now unblocked.",
+      "rationale": "Rank kept at 9 but the node now records that PR #6590 merged on 2026-12-14 and the issue is verifying on main, so no pickup work remains and its follow-ups PAN-6582..6589 lose their dependency on it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2634,11 +2634,9 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "importance": "high",
       "score": 64,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6580"
-      ],
+      "dependsOn": [],
       "why": "Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper.",
-      "rationale": "New follow-up of PAN-6580. Sleep-then-assert waits pass only when the sleep is long enough, so they are the direct cause of the CI flakes that redden unrelated PRs; ranked beside PAN-6561, the same flake class. Needs the eventually() helper and wall-clock ratchet PAN-6580 adds.",
+      "rationale": "Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Sleep-then-assert waits pass only when the sleep is long enough, so they are the direct cause of the CI flakes that redden unrelated PRs; ranked beside PAN-6561, the same flake class. Needs the eventually() helper and wall-clock ratchet PAN-6580 adds.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2649,11 +2647,9 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "importance": "high",
       "score": 62,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6580"
-      ],
+      "dependsOn": [],
       "why": "Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet.",
-      "rationale": "New follow-up of PAN-6580. Assertions on real elapsed time fail under shard load, so they share the flake class of PAN-6561; ranked beside it. Needs the wall-clock lint baseline PAN-6580 adds.",
+      "rationale": "Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Assertions on real elapsed time fail under shard load, so they share the flake class of PAN-6561; ranked beside it. Needs the wall-clock lint baseline PAN-6580 adds.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4504,11 +4500,9 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6580"
-      ],
+      "dependsOn": [],
       "why": "Burn down src/dashboard/server wall-clock waits (82 files, 202 lines) to eventually()/fake timers. After PAN-6580.",
-      "rationale": "New follow-up of PAN-6580: ratchet burn-down of real-time waits in dashboard server tests. Same reasoning and tier as PAN-6583.",
+      "rationale": "Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580: ratchet burn-down of real-time waits in dashboard server tests. Same reasoning and tier as PAN-6583.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4519,11 +4513,9 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6580"
-      ],
+      "dependsOn": [],
       "why": "Burn down src/lib wall-clock waits (81 files, 209 lines) to eventually()/fake timers; lowers CI flake risk. After PAN-6580.",
-      "rationale": "New follow-up of PAN-6580: a mechanical ratchet burn-down of real-time waits in src/lib tests. Useful flake prevention but broad and low urgency, so it sits in the medium tier below the two targeted flake fixes PAN-6586 and PAN-6587.",
+      "rationale": "Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580: a mechanical ratchet burn-down of real-time waits in src/lib tests. Useful flake prevention but broad and low urgency, so it sits in the medium tier below the two targeted flake fixes PAN-6586 and PAN-6587.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4534,11 +4526,9 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "importance": "medium",
       "score": 52,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6580"
-      ],
+      "dependsOn": [],
       "why": "Burn down tests/ wall-clock waits (90 files, 190 lines) to eventually()/fake timers. After PAN-6580.",
-      "rationale": "New follow-up of PAN-6580: ratchet burn-down of real-time waits under tests/. Same reasoning and tier as PAN-6583.",
+      "rationale": "Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580: ratchet burn-down of real-time waits under tests/. Same reasoning and tier as PAN-6583.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4590,11 +4580,9 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "importance": "medium",
       "score": 52,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6580"
-      ],
+      "dependsOn": [],
       "why": "Triage tests the CI headroom reporter flags at ratio >=0.40; waits for PAN-6580 merge plus ten main CI runs of data.",
-      "rationale": "New follow-up of PAN-6580. Time-gated: it needs ten main CI runs of headroom-reporter output after PAN-6580 merges, so it ranks below the conversion clusters.",
+      "rationale": "Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Time-gated: it needs ten main CI runs of headroom-reporter output after PAN-6580 merges, so it ranks below the conversion clusters.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4630,11 +4618,9 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "importance": "medium",
       "score": 46,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6580"
-      ],
+      "dependsOn": [],
       "why": "Replace wall-clock budgets in 4 browser e2e/playwright specs (60 lines) or mark them wall-clock-ok. After PAN-6580.",
-      "rationale": "New follow-up of PAN-6580 for browser-driven specs, which may keep Playwright-native waits; smaller and less flake-prone than the unit clusters, so slightly lower.",
+      "rationale": "Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580 for browser-driven specs, which may keep Playwright-native waits; smaller and less flake-prone than the unit clusters, so slightly lower.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4645,11 +4631,9 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "importance": "medium",
       "score": 48,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6580"
-      ],
+      "dependsOn": [],
       "why": "Decide CI shard maxWorkers and tmpfs temp dirs from PSI data; waits for PAN-6580 merge plus ten main CI runs.",
-      "rationale": "New follow-up of PAN-6580. Time-gated on ten main runs of PSI data and may close with no change, so it ranks at the end of this cluster.",
+      "rationale": "Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Time-gated on ten main runs of PSI data and may close with no change, so it ranks at the end of this cluster.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13032,62 +13016,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.85
-    },
-    {
-      "from": "PAN-6580",
-      "to": "PAN-6582",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6580",
-      "to": "PAN-6583",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6580",
-      "to": "PAN-6584",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6580",
-      "to": "PAN-6585",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6580",
-      "to": "PAN-6586",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6580",
-      "to": "PAN-6587",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6580",
-      "to": "PAN-6588",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6580",
-      "to": "PAN-6589",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6586",
