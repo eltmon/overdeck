@@ -219,7 +219,7 @@ describe('account service on real workerd (PAN-4293 account-miniflare-integratio
   it('after the PKCE flow no table holds the stubbed GitHub token', async () => {
     const db = await mf.getD1Database('DB');
     const tables = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all<{ name: string }>()).results;
-    expect(tables.length).toBe(19); // 0001 creates ten, 0002 adds user_sessions (PAN-4959), 0004 adds four billing tables (PAN-4294), 0007 adds blocked_accounts (PAN-5455), 0009 adds mcp_hostnames (PAN-5490), 0011 adds gateway_codes (PAN-6242), 0012 adds sign_in_confirmations (PAN-6231)
+    expect(tables.length).toBe(25); // 0001 creates ten, 0002 adds user_sessions (PAN-4959), 0004 adds four billing tables (PAN-4294), 0007 adds blocked_accounts (PAN-5455), 0009 adds mcp_hostnames (PAN-5490), 0011 adds gateway_codes (PAN-6242), 0012 adds sign_in_confirmations (PAN-6231), 0013 adds six org tables (PAN-2608)
     let dump = '';
     for (const { name } of tables) dump += JSON.stringify((await db.prepare(`SELECT * FROM "${name}"`).all()).results);
     expect(dump).toContain('"github_login":"owner"');
