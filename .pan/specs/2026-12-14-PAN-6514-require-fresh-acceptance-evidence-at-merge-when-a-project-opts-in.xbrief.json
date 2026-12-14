@@ -1,0 +1,682 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T05:51:46Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6514: Require fresh acceptance evidence at merge when a project opts in",
+    "updated": "2026-12-14T05:59:20.415Z"
+  },
+  "plan": {
+    "id": "pan-6514",
+    "title": "Require fresh acceptance evidence at merge when a project opts in",
+    "status": "proposed",
+    "uid": "7d9c80c4-11ed-4908-9b28-126f8d200df4",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T05:51:46Z",
+    "updated": "2026-12-14T05:59:20.415Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6514",
+        "label": "PAN-6514",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6514/.pan/drafts/pan-6514.md",
+        "label": "PRD draft (.pan/drafts/pan-6514.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "merge-gate",
+      "acceptance",
+      "software-factory",
+      "cloister"
+    ],
+    "metadata": {
+      "sizeJustification": "The projected surface is 20 files; the subsystem count reaches 7 only because the lint counts each top-level doc file (docs/PIPELINE-GATES.md, docs/CONFIGURATION.md, configuration/projects.mdx, features/issue-pipeline.mdx, changelog.d/pan-6514.md) as its own subsystem. The code spans two subsystems (src/lib, src/dashboard), and the repo rule requires the docs in the same change. Splitting the docs or one merge door into a sibling issue would ship enforcement with a door left open, which FR-2 forbids.",
+      "canonicalFilename": "2026-12-14-PAN-6514-require-fresh-acceptance-evidence-at-merge-when-a-project-opts-in.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-6513 records independent acceptance receipts, but they are observe-only: nothing stops a PR from merging when its protected scenarios failed, were never run, or ran at an older head or an older scenario version. Projects that opt in need the merge to require fresh passing evidence on every merge path, while every other project must behave exactly as before.",
+      "Proposal": "Add a pure assessment (src/lib/cloister/factory-proof.ts) that compares, per required criterion, the newest receipt matching the exact issue, reviewed head, scenario digest and environment, and classifies passed / missing / stale / unknown / failed; and a never-throwing loader (factory-proof-load.ts) that reads the required criteria from the finalized plan at the plan-integrity reference commit and the scenario versions from the trusted base manifest. A new project key verification.acceptance.merge (observe | enforce; unset = observe when acceptance checks are enabled, else disabled) selects the mode. The decision runs inside evaluateIssueMergeGate (covering the merge-ready set, Merge button, auto-merge, merge queue, merge train and UAT batch promote), inside the merge-set gate, on the forge-merge override route, and is re-checked immediately before the forge merge in triggerMerge's single-repo and polyrepo paths. Observe mode only reports; enforce refuses with a named reason.",
+      "NonGoals": "- No change to how or when receipts are produced; PAN-6513's evaluator, store and observe-only verification hook stay as they are\n- No dashboard UI, new HTTP route, CLI verb or setting other than verification.acceptance.merge\n- No evaluation at merge time and no waiting for an in-flight evaluation; the decision only reads receipts\n- No evidence check at the server's post-rebase target commit; evidence binds to the reviewed head\n- No acceptance check in the PAN-5995 partially-promoted UAT resume gate or in the explorer PR editor (edit-workspace-pr.ts)\n- No multi-repo evaluator; polyrepo and separate plan-home layouts stay 'unavailable' when the plan names scenarios\n- No receipt pruning, rewriting or deletion; the decision never writes anything\n- No change to verification-artifact.ts or verification-runner.ts"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Evidence binds to the reviewed head (approved head or gate head), not the post-rebase target commit.",
+        "rationale": "Verified: the PAN-6513 hook runs after merge-verify writes its result and is not awaited, and the CI-green shortcut skips verification, so no receipt can exist for targetSha when the forge merge runs. The issue text says 'tied to the reviewed head', and the approval rule already accepts the server's own rebase of the approved head (#3983, PAN-5773)."
+      },
+      {
+        "summary": "Required criteria come from the finalized spec at the plan-integrity reference commit (resolvePlanReference), never the workspace plan copy.",
+        "rationale": "The issue requires 'trusted policy'; the workspace copy is editable by the work agent, and the plan-integrity reference is the existing trusted plan anchor (same threat model)."
+      },
+      {
+        "summary": "Config key verification.acceptance.merge: observe | enforce; unset = observe when enabled, else disabled; any other value = enforce.",
+        "rationale": "Issue: 'Observe by default, explicit enforcement'. NFR-1: invalid input is an explicit denied result, so a typo of 'enforce' fails closed and names the bad value."
+      },
+      {
+        "summary": "Remote-workspace merges rely on the entry gate; no second call.",
+        "rationale": "The remote path runs no rebase or verification between the entry gate and the forge merge, so the entry gate already is the immediate pre-merge check; this keeps merge-ops.ts growth inside NFR-4."
+      },
+      {
+        "summary": "UAT batch promote is covered by the existing per-member merge-gate read right before the promote; the PAN-5995 resume gate is not re-checked.",
+        "rationale": "The resume gate continues a generation that already passed the full gate; refusing mid-promotion would strand a half-landed generation."
+      },
+      {
+        "summary": "Enforcement also applies to strike merges and the operator Force Merge (forge-merge) route; a strike is judged against the plan of its own strike worktree, so a planless strike requires nothing.",
+        "rationale": "The issue says 'every merge path'; both doors already run the repository merge guards. Keying the loader to the feature workspace would refuse every strike under enforce with 'no-workspace' or demand feature-plan receipts at a strike head nothing evaluates."
+      },
+      {
+        "summary": "Changelog file is changelog.d/pan-6514.md, not 6514.md.",
+        "rationale": "changelog.d/README.md requires the lowercase issue ID name and lint:docs checks it; PAN-6513 used pan-6513.md."
+      },
+      {
+        "summary": "The new modules are Promise-based with injectable deps, not Effect.",
+        "rationale": "They are called from Promise-based merge-gate.ts and merge-set-gate.ts; EFFECT-BRIDGING forbids an exported Effect wrapper around in-repo Promise code (one variant per operation)."
+      },
+      {
+        "summary": "A missing workspace (remote or reaped) is 'unavailable'/'no-workspace': refused under enforce, reported under observe; project-resolution errors mean 'disabled'.",
+        "rationale": "The finalized plan is only readable from a local checkout; NFR-1 requires an explicit denied result under enforcement. A project that cannot be resolved cannot have opted in, and failing closed there would block every project (FR-3)."
+      }
+    ],
+    "items": [
+      {
+        "id": "proof-contract",
+        "title": "Add the pure assessRequiredEvidence contract and the merge mode setting",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T05:51:46Z",
+        "metadata": {
+          "difficulty": "complex",
+          "issueLabel": "pan-6514",
+          "inspectionDepth": "deep",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "proof-loader",
+            "gate-single",
+            "gate-merge-set",
+            "door-single-recheck",
+            "door-polyrepo-recheck",
+            "door-forge-merge",
+            "docs"
+          ],
+          "files_scope": [
+            "src/lib/cloister/factory-proof.ts",
+            "src/lib/cloister/__tests__/factory-proof.test.ts",
+            "src/lib/workspace-config.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-proof.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-proof.test.ts passes, including the 'proof applies the configured behavior' describe",
+            "lint:changed reports no errors",
+            "typecheck completes with no errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/cloister/factory-proof.ts exactly as the PRD 'Target contract' block specifies (types AcceptanceMergeMode, ResolvedMergeMode, RequiredCriterion, EvidencePolicy, EvidenceHead, CriterionEvidenceStatus, CriterionEvidence, EvidenceAssessment, AcceptanceMergeDecision; functions resolveAcceptanceMergeMode, assessRequiredEvidence, decideAcceptanceMerge, formatEvidenceRefusal). Pure: no node: imports, no I/O; type-only imports of ProjectConfig (../projects.js), ScenarioResolution (../xbrief/factory-cases.js) and AcceptanceReceipt (./factory-receipts.js). Implement PRD decisions D-3 (digest + environment match), D-4 (classification order: resolution unknown -> unknown 'scenario-<reason>'; no matching receipt -> stale if any receipt for the same project/issue/criterion exists, else missing; newest matching receipt by finishedAt decides pass->passed, fail->failed, unknown->unknown), D-5 (satisfied / unsatisfied / unavailable; unavailable also when required is non-empty and every head sha is null), D-7 (mode table, invalid value -> enforce with invalidValue) and D-11 (reason text, at most five blockers then '; and N more'). A head with repoKey null matches a receipt of any repoKey; otherwise repoKey must equal receipt.repoKey. Add `merge?: 'observe' | 'enforce'` to ProjectVerificationConfig.acceptance in src/lib/workspace-config.ts (line 136) with the doc comment 'PAN-6514: merge-gate mode; unset = observe when enabled, else disabled'. Write the module header: role, trust rule (finalized plan + trusted manifest only, D-2/D-3) and head rule (reviewed head, D-1). Add the AC-1 tests to src/lib/cloister/__tests__/factory-proof.test.ts under describe('proof applies the configured behavior')."
+        },
+        "items": [
+          {
+            "id": "proof-contract.ac1",
+            "title": "Given a pass receipt at commit A, when assessRequiredEvidence judges head B, then the criterion returns status 'stale' and decideAcceptanceMerge in enforce mode returns ok: false (stale green cannot authorize a new head), asserted in factory-proof.test.ts test 'proof applies the configured behavior'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof-contract.ac2",
+            "title": "Given an unsatisfied assessment, observe mode returns ok: true with the D-11 reason and enforce mode returns ok: false with the same reason; given an older fail then a newer pass receipt at the same key the criterion returns 'passed', and the reverse order returns 'failed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof-contract.ac3",
+            "title": "Given a receipt with outcome 'unknown' and reason 'evaluator-unavailable' at the head, the criterion returns status 'unknown' with reason 'evaluator-unavailable'; given a resolution 'unknown'/'changed' the criterion returns 'unknown' with reason 'scenario-changed' even when a pass receipt exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof-contract.ac4",
+            "title": "Given a receipt list mixing two issues and two projects (mixed batch), only receipts of the policy's own project and issue count; given heads api@A and web@B with a pass for api@A and a pass for web@OLD, the assessment returns status 'unsatisfied' with one 'passed' and one 'stale' criterion (partial multi-repo success)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof-contract.ac5",
+            "title": "resolveAcceptanceMergeMode returns mode 'disabled' for a project with no verification.acceptance (unchanged projects), 'observe' for enabled: true with merge unset, 'enforce' for merge: 'enforce', and 'enforce' with invalidValue 'enforced' for merge: 'enforced'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "proof-loader",
+        "title": "Load the trusted evidence policy and expose the merge decision and door helper",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T05:51:46Z",
+        "metadata": {
+          "difficulty": "medium",
+          "issueLabel": "pan-6514",
+          "inspectionDepth": "fast",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/cloister/factory-proof-load.ts",
+            "src/lib/cloister/__tests__/factory-proof.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-proof.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-proof.test.ts passes, including 'proof preserves state on refusal or retry'",
+            "lint:circular reports no new cycle",
+            "typecheck completes with no errors"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/cloister/factory-proof-load.ts with AcceptanceMergeDeps, AcceptanceMergeOptions ({ strike?: boolean }), loadEvidencePolicy, readAcceptanceMergeDecision(issueId, heads, options?, deps?) and acceptanceMergeRefusal(issueId, heads, options?, deps?) exactly as the PRD 'Target loader' block specifies. Defaults: resolveProject = resolveProjectFromIssueSync + getProjectSync; workspacePath = getIssueWorkspacePath (src/lib/overdeck/issue-projects.ts); exists = fs/promises access; repoRoots = resolveWorkspaceRepoRoots; planHome = resolvePlanHome; planReference = resolvePlanReference (src/lib/cloister/plan-integrity-run.ts, baseRef 'origin/<targetBranch>' per D-2); git = promisify(execFile) with 30 s timeout and 64 MiB maxBuffer; loadManifest = loadTrustedScenarioManifest(planHome, defaultBranchForRepo(findProjectByPath(planHome), planHome)); listReceipts from factory-receipts.ts; realpath from fs/promises; log = console.log. Order of work: project -> mode; a null project, or a throw from resolveProject or mode resolution (console.warn), returns { mode: 'disabled', ok: true } and disabled returns before any other dep is called (NFR-3). Then workspace: options.strike ? sibling '<dirname(getIssueWorkspacePath(id))>/feature-<id lowercase>-strike' : getIssueWorkspacePath(id); missing -> unavailable 'no-workspace' (PRD D-6), roots, plan home, plan reference (null -> loaded with required []), 'git show <sha>:<path>' per spec path parsed with parseXBriefDocument and read with collectScenarioRefs (union by itemId/subItemId); empty refs -> loaded, required [], no manifest read; D-6 layout check (polyrepo/degradedPolyrepo root or realpath(planHome) !== realpath(roots[0].dir) -> unavailable 'unsupported-layout'); manifest; per ref: no scenarioDigest -> unknown 'not-pinned', else resolveScenario. listReceipts only when required is non-empty. Every thrown error becomes unavailable 'plan-unreadable' (or 'manifest-unavailable' when loadManifest threw); the function never rejects. acceptanceMergeRefusal returns null when decision.ok, else 'Cannot merge: ' + reason, and logs '[merge] <ISSUE> acceptance evidence (<mode>): <summary>' exactly once per call when the assessment is not satisfied (D-10). Nothing in the module writes a file. Must not import anything under src/dashboard/ (lint:circular). Add the AC-2 and AC-4 tests to factory-proof.test.ts with injected deps."
+        },
+        "items": [
+          {
+            "id": "proof-loader.ac1",
+            "title": "Given an enforce project with a missing receipt, two acceptanceMergeRefusal calls in test 'proof preserves state on refusal or retry' return the identical 'Cannot merge: acceptance evidence is unsatisfied at …' string, call listReceipts exactly twice and log exactly twice, and the mocked factory-receipts writeReceipt is called zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof-loader.ac2",
+            "title": "Given a project without verification.acceptance (control), acceptanceMergeRefusal returns null and calls none of workspacePath, planReference, git, loadManifest or listReceipts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof-loader.ac3",
+            "title": "Given a planReference stub returning sha 'REF' and one spec path, the policy's required criteria equal the scenario references of the spec the git stub serves for 'show REF:<path>', and the git stub receives no 'show HEAD:…' call (the workspace copy is never consulted)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof-loader.ac4",
+            "title": "Given a git stub that throws, readAcceptanceMergeDecision resolves (never rejects) to an 'unavailable'/'plan-unreadable' assessment with ok: false in enforce mode; a polyrepo root returns 'unavailable'/'unsupported-layout'; a null plan reference returns 'satisfied' without calling listReceipts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof-loader.ac5",
+            "title": "Given options { strike: true }, the loader checks the 'feature-<id>-strike' workspace directory (exists stub receives that path), and a planReference returning null there yields 'satisfied' with no listReceipts call; given a resolveProject stub that throws, readAcceptanceMergeDecision returns { mode: 'disabled', ok: true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gate-single",
+        "title": "Add the acceptance decision to evaluateIssueMergeGate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T05:51:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-6514",
+          "inspectionDepth": "fast",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/cloister/merge-gate.ts",
+            "src/lib/cloister/__tests__/merge-gate.test.ts",
+            "src/dashboard/server/services/__tests__/uat-promote-acceptance.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/merge-gate.test.ts src/dashboard/server/services/__tests__/uat-promote-acceptance.test.ts src/lib/cloister/__tests__/merge-gate-conflict-repair.test.ts tests/unit/lib/cloister/merge-readiness.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "merge-gate.test.ts, uat-promote-acceptance.test.ts, merge-gate-conflict-repair.test.ts and merge-readiness.test.ts pass",
+            "lint:circular reports no new cycle"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/cloister/merge-gate.ts: import type EvidenceHead and AcceptanceMergeDecision from ./factory-proof.js and readAcceptanceMergeDecision from ./factory-proof-load.js; add `acceptanceEvidence?: (issueId: string, heads: readonly EvidenceHead[], options?: AcceptanceMergeOptions) => Promise<AcceptanceMergeDecision>` to MergeGateDeps and `acceptance?: AcceptanceMergeDecision` to MergeGateResult; replace the final `return { ...readiness, facts };` (line 189) with the PRD after-snippet (runs only when readiness.ready is still true after the repo guards; heads [{ repoKey: null, sha: facts.headSha }] and options { strike: readOptions.preferBranch?.startsWith('strike/') === true }; mode 'disabled' returns exactly the old result). Add a header bullet naming the PAN-6514 acceptance decision. Add AC-5 cases to src/lib/cloister/__tests__/merge-gate.test.ts with an injected acceptanceEvidence dep. Add a new test file src/dashboard/server/services/__tests__/uat-promote-acceptance.test.ts that vi.mocks ../../../../lib/cloister/merge-gate.js so evaluateIssueMergeGate answers ready for MIN-1 and { ready: false, reason: 'acceptance evidence is unsatisfied at …' } for MIN-2, and asserts readPromoteMemberStates (non-polyrepo project config, generation without promotedAt) returns MIN-1 eligible and MIN-2 { eligible: false, reason: 'is not ready to merge: acceptance evidence is unsatisfied at …' }."
+        },
+        "items": [
+          {
+            "id": "gate-single.ac1",
+            "title": "Given an otherwise-ready PR and an injected acceptanceEvidence returning { mode: 'enforce', ok: false, reason }, evaluateIssueMergeGate returns ready: false with that reason and the acceptance decision attached",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-single.ac2",
+            "title": "Given an injected decision { mode: 'observe', ok: true }, evaluateIssueMergeGate returns ready: true with acceptance attached; given { mode: 'disabled', ok: true }, the result is deep-equal to the result produced without the dep",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-single.ac3",
+            "title": "Given a PR with red checks (not otherwise ready) or a repo-guard refusal, evaluateIssueMergeGate keeps the existing reason and calls acceptanceEvidence zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-single.ac4",
+            "title": "Given a two-member UAT batch where only MIN-2 lacks evidence, readPromoteMemberStates returns MIN-1 eligible and MIN-2 ineligible with reason 'is not ready to merge: acceptance evidence is unsatisfied at …'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gate-merge-set",
+        "title": "Add the acceptance decision to the merge-set gate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T05:51:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-6514",
+          "inspectionDepth": "fast",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/merge-set-gate.ts",
+            "src/dashboard/server/services/__tests__/merge-set-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/merge-set-gate.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "merge-set-gate.test.ts passes",
+            "lint:circular reports no new cycle"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/server/services/merge-set-gate.ts: import readAcceptanceMergeDecision from ../../../lib/cloister/factory-proof-load.js and the AcceptanceMergeDecision/EvidenceHead types from factory-proof.js; add `acceptanceEvidence?: (issueId: string, heads: readonly EvidenceHead[]) => Promise<AcceptanceMergeDecision>` to MergeSetGateDeps; after the guard refusal (line 304-305) and before `return { ready: true, facts, members };` (line 307) add: `const acceptance = await (deps.acceptanceEvidence ?? readAcceptanceMergeDecision)(issueId, Object.entries(reviewed.heads).map(([repoKey, sha]) => ({ repoKey, sha })));` and `if (!acceptance.ok) return notReady(acceptance.reason ?? 'acceptance evidence is not satisfied', { facts, members });`. Mention the decision in the module header. Add AC-6 cases to src/dashboard/server/services/__tests__/merge-set-gate.test.ts."
+        },
+        "items": [
+          {
+            "id": "gate-merge-set.ac1",
+            "title": "Given an otherwise-ready merge set and an injected acceptanceEvidence returning an enforce refusal, evaluateMergeSetGate returns ready: false with that reason and the members array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-merge-set.ac2",
+            "title": "Given reviewed heads api@<a40> and fe@<b40>, the injected acceptanceEvidence receives exactly [{ repoKey: 'api', sha: <a40> }, { repoKey: 'fe', sha: <b40> }]; given an observe decision with ok: true, evaluateMergeSetGate returns ready: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "door-single-recheck",
+        "title": "Re-check acceptance evidence immediately before the single-repo merge",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T05:51:46Z",
+        "metadata": {
+          "difficulty": "medium",
+          "issueLabel": "pan-6514",
+          "inspectionDepth": "fast",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-clean-direct.test.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-server-rebase.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/merge-ops-clean-direct.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-server-rebase.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-stale-artifact.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-dirty-gate.test.ts",
+            "npm run lint:changed",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "clean-direct, server-rebase, stale-artifact and dirty-gate merge-ops test files pass",
+            "file-size guard passes with merge-ops.ts at or under 1835 lines"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/server/routes/workspaces/merge-ops.ts import acceptanceMergeRefusal from ../../../../lib/cloister/factory-proof-load.js. Immediately after `if (headMoved) return refuseMerge(headMoved);` (line 1048) and before Step 4b insert: `const acceptanceRefusal = await acceptanceMergeRefusal(issueId, [{ repoKey: null, sha: approvedHead ?? gate.facts?.headSha ?? null }], { strike: request.kind === 'strike' });` and `if (acceptanceRefusal) return { ...refuseMerge(acceptanceRefusal), refused: true };` — `refused: true` is required: the auto-merge executor (auto-merge-executor.ts, search `if (result.refused) {`) treats a result without it as a merge that ran and failed and never re-arms that head, while a refusal is `blocked` and re-arms once newer receipts satisfy the gate. The head is the reviewed head, never targetSha (PRD D-1). One insertion covers both the clean direct path and the rebase path because they converge there. Add tests to src/dashboard/server/routes/workspaces/__tests__/merge-ops-clean-direct.test.ts and merge-ops-server-rebase.test.ts with vi.mock of the factory-proof-load.js module (acceptanceMergeRefusal) — default mock returns null so every existing case keeps passing."
+        },
+        "items": [
+          {
+            "id": "door-single-recheck.ac1",
+            "title": "Given a clean direct merge whose acceptanceMergeRefusal mock returns 'Cannot merge: acceptance evidence is unsatisfied at …', triggerMerge returns { success: false, statusCode: 409, refused: true } with that error and mergeReviewArtifact is called zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-single-recheck.ac2",
+            "title": "Given an automatic merge on the rebase path, acceptanceMergeRefusal is called with heads [{ repoKey: null, sha: <approved head> }] (not the post-rebase target sha), and a refusal stops the merge before mergeReviewArtifact",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-single-recheck.ac3",
+            "title": "Given acceptanceMergeRefusal returns null, every pre-existing case in both files passes unchanged and merge-ops.ts stays at or under its 1835-line allowlist cap",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "door-polyrepo-recheck",
+        "title": "Re-check acceptance evidence immediately before a polyrepo merge set lands",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T05:51:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-6514",
+          "inspectionDepth": "fast",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-polyrepo-door.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/merge-ops-polyrepo-door.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-polyrepo-completeness.test.ts",
+            "npm run lint:changed",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "merge-ops-polyrepo-door.test.ts passes",
+            "file-size guard passes"
+          ],
+          "traces": [
+            "FR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/server/routes/workspaces/merge-ops.ts, immediately after `if (polyMoved) return refuseMerge(polyMoved);` (line 583) and before `awaitPolyrepoMergeReady` arms any member, insert: `const acceptanceRefusal = await acceptanceMergeRefusal(issueId, [...reviewedHeads].map(([repoKey, sha]) => ({ repoKey, sha })));` and `if (acceptanceRefusal) return { ...refuseMerge(acceptanceRefusal), refused: true };` (refused: true so the auto-merge executor blocks and later re-arms instead of failing the head) (reviewedHeads is the Map declared at line 464). Add a test to src/dashboard/server/routes/workspaces/__tests__/merge-ops-polyrepo-door.test.ts with vi.mock of factory-proof-load.js (default null)."
+        },
+        "items": [
+          {
+            "id": "door-polyrepo-recheck.ac1",
+            "title": "Given a polyrepo merge whose acceptanceMergeRefusal mock returns a refusal, triggerMerge returns { success: false, statusCode: 409, refused: true } and no member is armed or merged (mergeReviewArtifact called zero times)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-polyrepo-recheck.ac2",
+            "title": "Given two reviewed repos, acceptanceMergeRefusal is called with one head per repo carrying that repo's reviewed head; given null, the existing polyrepo door cases pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "door-forge-merge",
+        "title": "Apply the acceptance decision on the forge-merge override route",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T05:51:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-6514",
+          "inspectionDepth": "fast",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-forge-merge-deft.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/merge-ops-forge-merge-deft.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-polyrepo-completeness.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-clean-direct.test.ts",
+            "npm run lint:changed",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "merge-ops-forge-merge-deft.test.ts passes",
+            "file-size guard passes"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/server/routes/workspaces/merge-ops.ts, in POST /api/issues/:issueId/forge-merge, immediately after `if (!guard.ok) return jsonResponse({ error: `Cannot merge: ${guard.reason}`, refused: true }, { status: 409 });` (line 1323) insert: `const acceptanceRefusal = await acceptanceMergeRefusal(issueId, [{ repoKey: null, sha: prFacts.headSha }]);` and `if (acceptanceRefusal) return jsonResponse({ error: acceptanceRefusal, refused: true }, { status: 409 });`. Update the route's comment that lists what the door checks. Add a test to src/dashboard/server/routes/workspaces/__tests__/merge-ops-forge-merge-deft.test.ts with vi.mock of factory-proof-load.js (default null)."
+        },
+        "items": [
+          {
+            "id": "door-forge-merge.ac1",
+            "title": "Given guards that pass and an acceptanceMergeRefusal mock returning a refusal, POST /api/issues/:issueId/forge-merge responds 409 with { error, refused: true } and mergeReviewArtifact is called zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-forge-merge.ac2",
+            "title": "Given a Deft guard refusal, the route still responds with the Deft reason and acceptanceMergeRefusal is called zero times (unrelated gates keep precedence); given null, the existing route cases pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document acceptance evidence at merge for users and developers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T05:51:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-6514",
+          "inspectionDepth": "fast",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "docs/CONFIGURATION.md",
+            "configuration/projects.mdx",
+            "features/issue-pipeline.mdx",
+            "changelog.d/pan-6514.md",
+            "src/lib/cloister/factory-verification.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs passes including changelog.d/pan-6514.md",
+            "git diff --check prints nothing"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit exactly these files. docs/PIPELINE-GATES.md: add section '## Acceptance evidence at merge (PAN-6514)' right after '## Independent acceptance checks (PAN-6513)' covering the opt-in key and mode table (D-7), the policy source (finalized plan via the plan-integrity reference + trusted manifest, D-2/D-3), the head rule (D-1, including the server-rebase rule), the per-criterion statuses and reasons (D-4/D-5 as a table: passed, missing, stale, unknown, failed; unavailable reasons no-workspace, unsupported-layout, plan-unreadable, manifest-unavailable), every door (D-8) and the re-check points, the reported field and log line (D-10), the refusal text (D-11), disabled behavior (no reads at all), recovery (run `pan acceptance run <id>` at the reviewed head, re-pin a changed scenario with `pan plan finalize`, or set `merge: observe`) and limitations (D-6 polyrepo/separate plan home stay unavailable, D-9 UAT resume gate, threat model same as plan-integrity). In the PAN-6513 section replace 'PAN-6514 (merge gate) and PAN-6515 (Work UI) read the receipts; this section only records them.' with a link to the new section, and say verification and review stay observe-only while the merge gate can enforce. docs/CONFIGURATION.md: the verification.acceptance YAML block gains `merge: observe   # or enforce; unset = observe when enabled` and one sentence linking the new section. configuration/projects.mdx: add a row for `verification.acceptance.merge`. features/issue-pipeline.mdx: replace 'Results are observe-only for now: a failing check never blocks review or merge.' with the opt-in enforcement sentence, add a worked example (YAML with merge: enforce, then the refusal message for a stale receipt, byte-identical to a string asserted in factory-proof.test.ts), and add the acceptance condition to the '## Merge' gate list. changelog.d/pan-6514.md: one '#### New' bullet ending with ([#6514](https://github.com/eltmon/overdeck/issues/6514)). src/lib/cloister/factory-verification.ts header lines 12-13: replace 'enforcement is PAN-6514' with a pointer to the merge gate decision in factory-proof-load.ts."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/PIPELINE-GATES.md contains the heading '## Acceptance evidence at merge (PAN-6514)' with a mode table naming disabled, observe and enforce, a status table naming passed, missing, stale, unknown and failed, and the recovery command `pan acceptance run <id>`; the PAN-6513 section links to it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/CONFIGURATION.md and configuration/projects.mdx both show the key `verification.acceptance.merge` with values observe and enforce and the default 'observe when enabled, otherwise disabled'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "features/issue-pipeline.mdx no longer contains 'Results are observe-only for now', its worked example refusal line is byte-identical to a string asserted in src/lib/cloister/__tests__/factory-proof.test.ts, and its '## Merge' gate list names the acceptance evidence condition",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6514.md exists with one '#### New' bullet, `npm run lint:docs` passes and `git diff --check` prints nothing; factory-verification.ts header no longer contains the phrase 'enforcement is PAN-6514'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "proof-contract",
+        "to": "proof-loader",
+        "type": "blocks"
+      },
+      {
+        "from": "proof-loader",
+        "to": "gate-single",
+        "type": "blocks"
+      },
+      {
+        "from": "proof-loader",
+        "to": "gate-merge-set",
+        "type": "blocks"
+      },
+      {
+        "from": "proof-loader",
+        "to": "door-single-recheck",
+        "type": "blocks"
+      },
+      {
+        "from": "proof-loader",
+        "to": "door-polyrepo-recheck",
+        "type": "blocks"
+      },
+      {
+        "from": "proof-loader",
+        "to": "door-forge-merge",
+        "type": "blocks"
+      },
+      {
+        "from": "door-single-recheck",
+        "to": "door-polyrepo-recheck",
+        "type": "blocks"
+      },
+      {
+        "from": "door-polyrepo-recheck",
+        "to": "door-forge-merge",
+        "type": "blocks"
+      },
+      {
+        "from": "proof-loader",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
