@@ -1,0 +1,284 @@
+{
+  "version": "1",
+  "issueId": "PAN-6511",
+  "created": "2026-12-14T03:59:02.442Z",
+  "updated": "2026-12-14T06:13:49.614Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T05:37Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-14T05:37:39.663Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T05:46Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-14T05:46:27.824Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T05:53Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-14T05:53:43.303Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T06:00Z] coderabbit → FINDINGS — seq 4",
+      "timestamp": "2026-12-14T06:00:27.559Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-14T06:07:29.474Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T06:13Z] review-agent → CHANGES-REQUESTED — seq 5",
+      "timestamp": "2026-12-14T06:13:49.614Z"
+    }
+  ],
+  "items": {
+    "popup-hold-board": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6511",
+      "claimedAt": "2026-12-14T03:59:02.442Z",
+      "doneAt": "2026-12-14T04:04:26.551Z"
+    },
+    "popup-hold-board.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:04:26.551Z"
+    },
+    "popup-hold-board.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:04:26.551Z"
+    },
+    "popup-hold-board.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:04:26.551Z"
+    },
+    "popup-hold-board.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:04:26.551Z"
+    },
+    "answer-drafts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6511",
+      "claimedAt": "2026-12-14T04:05:20.529Z",
+      "doneAt": "2026-12-14T04:09:54.086Z"
+    },
+    "answer-drafts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:09:54.086Z"
+    },
+    "answer-drafts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:09:54.086Z"
+    },
+    "answer-drafts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:09:54.086Z"
+    },
+    "board-review-changes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6511",
+      "claimedAt": "2026-12-14T04:10:01.095Z",
+      "doneAt": "2026-12-14T04:20:44.543Z"
+    },
+    "board-review-changes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:20:44.543Z"
+    },
+    "board-review-changes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:20:44.543Z"
+    },
+    "board-review-changes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:20:44.543Z"
+    },
+    "board-review-changes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:20:44.543Z"
+    },
+    "board-review-changes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:20:44.543Z"
+    },
+    "decision-answer-extract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6511",
+      "claimedAt": "2026-12-14T04:20:51.028Z",
+      "doneAt": "2026-12-14T04:33:34.722Z"
+    },
+    "decision-answer-extract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:33:34.722Z"
+    },
+    "decision-answer-extract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:33:34.722Z"
+    },
+    "decision-answer-extract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:33:34.722Z"
+    },
+    "board-decision": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6511",
+      "claimedAt": "2026-12-14T04:33:40.878Z",
+      "doneAt": "2026-12-14T04:43:15.629Z"
+    },
+    "board-decision.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:43:15.629Z"
+    },
+    "board-decision.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:43:15.629Z"
+    },
+    "board-decision.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:43:15.629Z"
+    },
+    "board-decision.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:43:15.629Z"
+    },
+    "strip-routing": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6511",
+      "claimedAt": "2026-12-14T04:43:21.731Z",
+      "doneAt": "2026-12-14T05:07:57.666Z"
+    },
+    "strip-routing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:07:57.666Z"
+    },
+    "strip-routing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:07:57.666Z"
+    },
+    "strip-routing.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:07:57.666Z"
+    },
+    "strip-routing.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:07:57.666Z"
+    },
+    "strip-routing.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:07:57.666Z"
+    },
+    "strip-routing.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:07:57.666Z"
+    },
+    "strip-work-filter": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6511",
+      "claimedAt": "2026-12-14T05:08:03.611Z",
+      "doneAt": "2026-12-14T05:14:12.912Z"
+    },
+    "strip-work-filter.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:14:12.912Z"
+    },
+    "strip-work-filter.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:14:12.912Z"
+    },
+    "strip-work-filter.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:14:12.912Z"
+    },
+    "browser-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6511",
+      "claimedAt": "2026-12-14T05:14:19.955Z",
+      "doneAt": "2026-12-14T05:21:08.664Z"
+    },
+    "browser-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:21:08.664Z"
+    },
+    "browser-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:21:08.664Z"
+    },
+    "browser-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:21:08.664Z"
+    },
+    "browser-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:21:08.664Z"
+    },
+    "browser-check.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:21:08.664Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6511",
+      "claimedAt": "2026-12-14T05:21:14.950Z",
+      "doneAt": "2026-12-14T05:25:03.450Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:25:03.450Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:25:03.450Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:25:03.450Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:25:03.450Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T05:37:39Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6511\n\nPull request: https://github.com/eltmon/overdeck/pull/6535 (head `3084ffc4`)\n\nSource: check_run:lint-group (core)\n\n## Failing checks (1)\n\n### lint-group (core)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/151419620512/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49220133851/job/151419620512  \n```\nupdate\n\n$ npm run lint:manual-memo\n\n> @overdeck/core@0.96.3 lint:manual-memo\n> bash scripts/lint-manual-memo.sh\n\n✖ New useMemo/useCallback/memo in src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.tsx (6 call sites, baseline 3). The React Compiler memoizes compiled components; see docs/DASHBOARD-ARCHITECTURE.md, React Compiler.\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/033fe88e-93f5-49b3-a08b-13ebebd98d11' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-14T05:46:27Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6511\n\n# Review — PAN-6511\n## Verdict: CHANGES REQUESTED — required CI `lint` is red at HEAD: three new hand-written `useMemo` calls in NeedsYouStrip.tsx break the manual-memo ratchet (6 call sites, baseline 3)\n\n## Context\n- Run ID: agent-pan-6511-review-3084ffc4\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6511/.pan/review/agent-pan-6511-review-3084ffc4/context.json\n- Branch / workspace: feature/pan-6511 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6511\n- PR: https://github.com/eltmon/overdeck/pull/6535 (MERGEABLE)\n- HEAD reviewed: 3084ffc43a6e72d1653d5c0cf8d76d2a61bc77b9 (the branch moved to e82c962eae9 during the review; see Scope Note)\n- Base: merge-base 6b3a587f7f5 (origin/main); prior cycle SHA: none (first review)\n\n## Blocking Findings\n\n### [correctness/gate] Hand-written `useMemo` in NeedsYouStrip fails the required lint check — `src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.tsx:252`\n- Severity: ! (MUST)\n- Classification / requirement scope: implementation defect; in_pr_scope.\n- Trigger and changed-code connection: WI-6 (strip-work-filter, commit a751a16a683) wrapped the three new filters in `useMemo`: `filteredNeedsItems`, `filteredReadyToStart` and `filteredTrouble`. The file now has 6 `useMemo(` call sites at HEAD (`git show HEAD:…/NeedsYouStrip.tsx | grep -c \"useMemo(\"` → 6), but `scripts/manual-memo-baseline.txt` line 59 allows 3.\n- Expected / observed / impact: The PRD restates the repo rule under \"Repo rules that bind this work\": \"React Compiler: no `useMemo`/`useCallback` added by hand (`lint:manual-memo`)\". The CI job `lint-group (core)`, and so the required `lint` check, fails on this PR head with: `✖ New useMemo/useCallback/memo in src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.tsx (6 call sites, baseline 3)`. The PR cannot merge while the required check is red. The runtime behavior is unaffected.\n- Evidence: GitHub Actions run 49220133851, job 151419620512 (`lint-group (core)`), log line at 2026-12-14T05:37:30Z quoted above. `gh pr checks 6535` shows `lint fail` and `lint-group (core) fail`. Limit: during this review the work agent wrote an uncommitted edit to this file (mtime 00:38:12), which turns the three filters into plain `const`s. With that edit in the working tree, `npm run lint:manual-memo` prints `✓ manual-memo ratchet passed`. That edit is not committed, so it is not part of the reviewed HEAD.\n- Fix: Commit the plain-`const` version of the three filters. The React Compiler memoizes the component, and the uncommitted edit already does this. Then push, so CI `lint` reruns green. Do not raise the baseline row.\n\n## Non-blocking Findings\n\n1. **~ [validation gap] The new Playwright spec is not in CI's e2e command** — `src/dashboard/frontend/package.json`, line 16. The `test:playwright` script lists each spec by name and includes `tests/pan-6510-work.spec.ts`, but not `tests/pan-6511-board-answers.spec.ts`. CI's `test-e2e` job runs `npm run test:playwright`, so this spec never runs on CI and a regression in the keyboard, 390 px, denied, empty, loading and review cases would go unnoticed. I ran the spec locally and all 6 cases pass (see Verification), so AC-7 is met today. Fix: add the spec to the `test:playwright` list, as PAN-6510 did for its spec.\n2. **~ [validation gap] AC-1's Loop cross-check is a tautology** — `components/KanbanBoard/__tests__/factory-answers.test.tsx`, lines 185–199. The test renders `LoopQueueColumn` with a hard-coded `items={[]}` and asserts there is no row, which proves nothing about the answered item. The AC asks for \"a Loop Queue rendered from useNeedsYouItems over the same store\". The real evidence is the `isSubjectUnresolved(target.subject, <store resolution>) === false` assertion just above it, which applies the same rule `useNeedsYouItems` applies. Suggest feeding the Queue from the selector, or deleting the empty-Queue render so the test does not claim more than it shows.\n3. **~ [validation gap] The retry/double-click case does not test \"while pending\" the way the AC states** — the same file, lines 253–260. The second POST (the retry) is refused (500) before the double click, so the double click starts a *third* send. The test then asserts 3 calls. This does prove the guard: of the two clicks, one sends and the click made while it is pending sends nothing. But the AC says \"two in total\". The behavior is correct; only the test's framing differs from the AC text.\n4. **~ [validation gap] strip-routing.ac5 does not unmount the strip** — `components/KanbanBoard/NeedsYouStrip.test.tsx`, lines 181–252. It checks that opening the drawer releases the hold, but not \"unmounting the strip leaves it false\". The unmount cleanup (`useEffect(() => () => setBoard(false), [])`) is simple and correct by reading, so this is a gap in coverage only.\n5. **? [spec concern] A plan refusal shows a toast, not text on the card.** AC \"each card returns with its error text\" (409 on Approve and Allow once): the permission card renders its error inline (`role=\"alert\"`), but `PlanAnswer` raises `toast.error(...)`. That is the Loop's existing plan error handling, moved unchanged (D-1, \"same error handling\"). The test asserts the toast. The code follows the explicit decision. If the operator wants inline plan errors, that is a spec change for both surfaces.\n6. **? [hypothesis, bounded] Draft entries are written on mount and kept until an accepted send through that form.** `PendingQuestionForm` and `PlanAnswer` write their draft in an effect on every change, the first render included. A question answered somewhere else (the terminal, another device) leaves its small entry in the in-memory store until the page reloads. The memory cost is bounded by the number of questions seen in one page session, and a toolUseId is never reused, so a stale entry can never show up again. No action is needed unless a long-lived session shows growth.\n8. **~ [doc defect] features/dashboard-views.mdx describes the hold release backwards, and files the merge limits under the wrong feature.** Lines 254–255 say \"closing the drawer, or leaving the Board, opens it again\". The code releases the hold when the drawer *opens* (`setBoard(drawerIssueId == null)`); closing the drawer re-applies the hold. The `NeedsYouStrip.tsx` module header has the same reversal (\"closing the drawer again, or unmounting the strip, releases the hold\"). `docs/DASHBOARD-ARCHITECTURE.md` states it correctly. The same mdx paragraph (lines 252–253) lists \"a Deft escalation, a GitLab review approval\" as Needs-you items that fall back to Open. The PRD's limitation was about *merge* approval: Deft waives approval, and a GitLab approval is the forge's own (Current state 5, WI-9). The Recovery and Disabled sentences from WI-9 (send again or choose **Open**; `j`/`k`/`Enter` never answer or merge) are also missing. AC 34 (the named strings) is still met, so this is a SHOULD. Fix in the same push.\n9. **~ [doc nit] DASHBOARD-ARCHITECTURE says the Loop's hold works \"inside its three `visible*` filters … exactly as it already did for the Loop\".** The Loop's `active` hold is applied in `AppLiveStoreHost.tsx` (`!loopActive` at the dialog's open site), not in the filters; only `board` lives in the filters. Reword it.\n10. **? [performance, bounded] The Board now polls `fleet-needs-you` and `conv-ask-user-question` every 5 s while the strip is mounted**, through the new `useDecisions()` call (`lib/useDecisions.ts`, lines 663–673). The Loop already did this; `conv-ask-user-question` was already deduped with `usePendingInputDialogs`. On Board, the result only feeds `decisionFor(...).harness` for the answer transport. This is a small, bounded request per 5 s and an accepted pattern, so no action is needed.\n7. **Note — `scripts/frontend-test-subset.txt` ordering.** `answerDrafts.test.tsx` is placed before `PendingQuestionForm.test.tsx`, which is case-insensitive order; the rest of the file is in ASCII order. `run-frontend-test-subset.mjs` does not validate the order, so this has no effect.\n\n## Coverage\n\n### Changed-file ledger (28 files)\n| File | Status |\n| --- | --- |\n| `src/dashboard/frontend/src/lib/loop/loopPopupHold.ts` | Reviewed. Adds `board`/`setBoard`; `active` unchanged. |\n| `src/dashboard/frontend/src/App/hooks/usePendingInputDialogs.ts` | Reviewed. The board filter sits inside the three `visible*` filters only. The permission rule (agent count === 1) matches `allowOnceTarget` (`permissionView` is set only when an agent has 0 Channels requests, `lib/store.ts`). The reopen branch honors `board`. |\n| `src/dashboard/frontend/src/lib/needsYou/answerDrafts.ts` | Reviewed. In-memory zustand store; nothing persisted. |\n| `src/dashboard/frontend/src/components/needsYou/PendingQuestionForm.tsx` | Reviewed. Draft init/write; clears only after `postPendingAnswer` resolves; `keyHints` placeholder. |\n| `src/dashboard/frontend/src/components/needsYou/DecisionAnswer.tsx` | Reviewed. A faithful move of the `QueueRow` body, `PlanAnswer` and `PermissionAnswer` (compared with base `LoopQueueColumn.tsx` lines 216–290). Draft and `keyHints` additions as specified. No `try/finally`. The stub-UI scanner's \"state initialized false\" hits (lines 75, 143) are `sending` flags set by `act`/`respond`: false positives. |\n| `src/dashboard/frontend/src/components/loop/LoopQueueColumn.tsx` | Reviewed. Imports the body; re-exports `queueItemKind` and its type; the error keying is unchanged. |\n| `src/dashboard/frontend/src/components/KanbanBoard/factory-answers.tsx` | Reviewed. `BoardDecision` stops Enter/Space from propagating from child targets. The Board's `j`/`k`/`Enter` handler is a `document` bubble listener (`KanbanBoard.tsx` line 631), and React's root-level `stopPropagation` stops the event before it reaches `document`. Third-party text renders as React text only. |\n| `src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.tsx` | Reviewed. **Blocking finding above.** Routing is per `queueItemKind`. The hold effects sit before the early return. The Enter `busy` guard and the `+N more in Loop` button are as specified. The filters follow D-10. The secondary groups compute \"covered\" against the unfiltered list. Errors are keyed by the question `toolUseId`, as in the Loop. |\n| `src/dashboard/frontend/src/components/KanbanBoard.tsx` | Reviewed. Passes `project` and `query` to the strip. `WorkView` renders only the active view (`App/factory-work.tsx` lines 165–190), and `AppRoutes` unmounts Work when you leave it, so the hold cannot stay set off-screen. |\n| `src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx` | Reviewed. A ready-only `pinned` **Review changes** that calls `openIssue(id, 'files')`. The action row already stops click propagation. `issueActions.ts` is untouched. |\n| `src/dashboard/frontend/src/App/hooks/usePendingInputDialogs.board-hold.test.tsx` | Reviewed (AC 1–4). |\n| `src/dashboard/frontend/src/__tests__/fr7-conversation-pending-input.test.tsx` | Reviewed. The fixtures moved to structured questions, and the routing assertions are kept (conversation → `/api/conversations/<id>/message` with `answersToolUseId`; agent → `/api/agents/<id>/answer-question`; the subject's agent wins over the derivation's). No assertion was weakened. |\n| `src/dashboard/frontend/src/components/KanbanBoard.test.tsx` | Reviewed (strip filter inside the Board). |\n| `src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.test.tsx` | Reviewed (open path, hold, Enter guard, more button, filters). See advisory 4. |\n| `src/dashboard/frontend/src/components/KanbanBoard/__tests__/board-review.test.tsx` | Reviewed (AC 24–28). The scanner's \"no-op onClick\" hit (line 75) is in a test fixture: not product UI. |\n| `src/dashboard/frontend/src/components/KanbanBoard/__tests__/factory-answers.test.tsx` | Reviewed. See advisories 2, 3 and 5. |\n| `src/dashboard/frontend/src/components/loop/__tests__/LoopQueueColumn.test.tsx` | Reviewed (AC 8–10; existing cases unchanged). |\n| `src/dashboard/frontend/src/components/needsYou/__tests__/PendingQuestionForm.test.tsx` | Reviewed (AC 5–7; the remount draft case lives here rather than in `answerDrafts.test.tsx`). |\n| `src/dashboard/frontend/src/components/needsYou/__tests__/answerDrafts.test.tsx` | Reviewed (store round-trips). |\n| `src/dashboard/frontend/src/lib/loop/__tests__/loopPopupHold.test.ts` | Reviewed. |\n| `src/dashboard/frontend/tests/pan-6511-board-answers.spec.ts` | Reviewed and run (6/6 pass). Not in the CI command: advisory 1. |\n| `features/dashboard-views.mdx` | Reviewed. Contains Review changes, Allow once, Approve, and the Postgres / Work › Loop worked example. |\n| `docs/DASHBOARD-ARCHITECTURE.md` | Reviewed. `## Board decisions (PAN-6511)` names the four files, the hold flag and the answerable-subject rule. |\n| `changelog.d/pan-6511.md` | Reviewed. Starts `#### New`; bold lead; issue link. |\n| `scripts/frontend-test-subset.txt` | Reviewed. All four new Vitest files are listed. |\n| `.pan/drafts/pan-6511.md`, `.pan/specs/…xbrief.json`, `.pan/continues/PAN-6511.xbrief.json` | Planning artifacts. Read the PRD for requirements; not applicable as code. |\n\n### Dimensions\n- **Correctness:** The routing, hold, draft lifecycle, keydown isolation and filters trace correctly through their real callers. The hold is scoped to the mounted Work › Board strip with the drawer closed. The only defect is the gate failure above.\n- **Security:** Frontend only. No new route, and nothing changed in authorization. Every answer and merge goes through existing routes. Third-party text (questions, options, permission commands, titles) renders as React text; nothing is set as HTML. No secrets are logged. No finding.\n- **Performance:** The per-render filters are O(n) over Needs-you items. The per-agent count in the permission filter is O(r²) over pending Channels requests, which is a handful in practice. Draft writes are one zustand set per change. No material impact.\n- **Requirements/UX:** FR-1, FR-2 and FR-4 are implemented as the PRD decided. FR-3 is satisfied by PAN-6510's links (D-9), with the browser checks present. The non-goals hold: no server change, `issueActions.ts` untouched, ProjectHome and ConversationPanel untouched, no Board shortcut that answers or merges (board-review ac5).\n\n### Acceptance criteria → evidence\n| # | AC (short) | Status | Evidence |\n| --- | --- | --- | --- |\n| 1 | board hold hides question + plan; release restores | Met | board-hold.test ac1 (passed locally) |\n| 2 | lone permission held, first of two kept | Met | board-hold.test ac2 |\n| 3 | no question popup in any render on arrival | Met | board-hold.test ac3 (records every render) |\n| 4 | reopen with board hold navigates first | Met | board-hold.test ac4; code at usePendingInputDialogs.ts line 97 |\n| 5 | refused send keeps 'Use Postgres' + error after remount | Met | PendingQuestionForm.test answer-drafts.ac1 |\n| 6 | accepted send clears draft | Met | answer-drafts.ac2 |\n| 7 | keyHints placeholder | Met | answer-drafts.ac3 |\n| 8 | Loop tests pass unedited after move | Met | LoopQueueColumn.test + LoopPage.test pass; the diff adds cases only |\n| 9 | plan feedback 'Split it' kept + toast | Met | decision-answer-extract.ac2 |\n| 10 | no Kc with keyHints false | Met | decision-answer-extract.ac3; factory-answers ac4 |\n| 11 | BoardDecision per kind; open → nothing | Met | factory-answers ac1–ac1d |\n| 12 | issue id → onOpenIssue once; hold untouched | Met | factory-answers ac2 |\n| 13 | Enter on option doesn't reach document | Met | factory-answers ac3 |\n| 14 | max-h-60 overflow-y-auto, no Kc | Met | factory-answers ac4 |\n| 15 | one POST; Loop shows no row | Met (weak) | POST asserted; Loop half is a tautology (advisory 2); `isSubjectUnresolved` check is real |\n| 16 | plan + permission 409 → errors; no dialog subject | Met (spec note) | permission inline error; plan toast (advisory 5); dialogs null |\n| 17 | refusal keeps text; retry/double-click | Met (framing) | advisory 3 |\n| 18 | open-kind → Open, item.open once, no POST | Met | NeedsYouStrip.test strip-routing.ac4 |\n| 19 | second question while typing; drawer releases; unmount leaves false | Partly unverified | hold/focus/value/drawer tested; unmount not exercised (advisory 4) |\n| 20 | Enter busy guard; '+2 more in Loop' → /work/loop | Met | strip-routing.ac6 (both) |\n| 21–22 | strip project / query filters | Met | strip-work-filter.ac1/ac2 |\n| 23 | KanbanBoard project='ops' filters strip | Met | KanbanBoard.test (new case) |\n| 24–25 | Review changes only on ready; opens drawer on files | Met | board-review ac1/ac2 |\n| 26 | merge confirm; Cancel nothing; confirm once | Met | board-review ac3 |\n| 27 | 400 head refusal shown; card keeps Merge | Met | board-review ac4 |\n| 28 | j/Enter/m/a send no merge | Met | board-review ac5 |\n| 29–33 | Playwright 1440 light, 390 dark, 403, empty, loading, review | Met (locally) | 6/6 pass locally; not on CI (advisory 1) |\n| 34 | dashboard-views.mdx content | Met | grep of the Board section |\n| 35 | DASHBOARD-ARCHITECTURE section | Met | `## Board decisions (PAN-6511)` at line 4547 names the files |\n| 36 | changelog accepted, starts `#### New` | Met | file content; `npm run lint:docs` exit 0 locally (it never ran on CI, which stopped at manual-memo) |\n| 37 | subset lists 4 files; `git diff --check` clean | Met | subset diff; `git diff --check 6b3a587f7f5 HEAD` → exit 0 |\n\n## Verification\n- `gh pr checks 6535` (HEAD 3084ffc): **`lint` and `lint-group (core)` FAIL** (manual-memo, quoted above). Pass: build (22), lint-group effect/skills/state, test-shard 1/4 and 3/4, integrations, Clean install + server smoke, Prompt change trailer, mobile-android, `overdeck/test` (verification gate: install + typecheck). Pending at review time: test-shard 2/4 and 4/4, test-e2e, bare-host-linux, CodeRabbit (CodeRabbit has posted no findings yet).\n- `lint:effect-diagnostics`: CI `lint-group (effect)` passed for this exact HEAD; reused.\n- Focused Vitest, 10 named files (factory-answers, NeedsYouStrip, board-hold, board-review, PendingQuestionForm, LoopQueueColumn, LoopPage, fr7-conversation-pending-input, countAgreement, usePendingInputDialogs.loop-hold): **10 files, 87 tests passed**. This run started at 00:37:44, before the work agent's uncommitted edit (00:38:12), so it ran HEAD content.\n- `npm run build`, then `npx playwright test tests/pan-6511-board-answers.spec.ts` against the isolated fixture: **6 passed**. Limit: the build ran after the uncommitted NeedsYouStrip edit appeared. That edit only replaces three `useMemo` wrappers with plain `const`s, which is the same behavior, so the result stands for HEAD's logic but is not a byte-exact HEAD run.\n- `npm run lint:manual-memo` locally: passes only with the uncommitted edit; HEAD has 6 call sites against a baseline of 3 (CI confirms the failure).\n- CI's lint chain stops at its first failure, so the steps after manual-memo never ran on CI. I ran each one locally: `lint:workspace-doors`, `park-exits`, `agent-dir-removal`, `slash-commands`, `prompts`, `file-size`, `hook-bundles`, `browser-page-scripts`, `source-introspection`, `no-coderabbit-merge-gate`, `circular`, `ratchet-audit`, `quarantine-audit`, `effect-facades`, `docs` and `last-verified`, plus `upstream-ports`: **all exit 0**. Manual-memo is the only lint failure.\n- Move fidelity: `diff -w` of base `LoopQueueColumn.tsx` lines 40–215 against `DecisionAnswer.tsx` lines 25–180 shows only exports, the draft store wiring and the `keyHints` branches. `PlanAnswer` and `PermissionAnswer` logic is otherwise identical, so the \"no Loop behavior change\" non-goal holds.\n- `item.open()` under the hold: \"Read the plan\" and `onCannotSend` call `openPendingInputSubject`, which pushes `/issues/<id>` (or `/conv/<id>`). `getTabFromPath` keeps the last surface and opens the drawer, so `drawer.issueId` is set, the strip sets `board` false, and the requested dialog can open. A conversation subject leaves Work, which unmounts the strip. So no answer path is dead on Board.\n- Not run: the full test suite (CI owns it), live endpoint checks (a frontend-only change; fixture coverage is enough).\n\n## Scope Note\n**The head moved during this review.** This run is pinned to `3084ffc43a6`. While it ran, the work agent committed and pushed `e82c962eae9` (\"fix: drop manual useMemo wrapping added for the Work filter\"). That commit replaces the three `useMemo` wrappers with plain `const`s and touches nothing else in `src/` (plus `.pan/continues`). It is exactly the fix the blocker asks for, and locally `lint:manual-memo` passes with it. At the end of this review, CI on `e82c962` had just restarted, with every job pending. The verdict below is for `3084ffc`, where the required `lint` check is red. The next cycle needs only to confirm CI `lint` green on the new head, and should carry these items in the same push:\n- add `tests/pan-6511-board-answers.spec.ts` to `test:playwright` (advisory 1);\n- correct the reversed hold-release sentence and the Deft/GitLab misplacement in `features/dashboard-views.mdx` and the `NeedsYouStrip.tsx` header (advisory 8).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6511/.pan/review/agent-pan-6511-review-3084ffc4/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6511 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T05:53:43Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6511\n\nPull request: https://github.com/eltmon/overdeck/pull/6535 (head `e82c962e`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/151423745894/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49221391849/job/151423745894  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/lib/__tests__/issue-actions-surface-parity.test.tsx\u001b[2m > \u001b[22missue action cross-surface parity\u001b[2m > \u001b[22m'ready_to_merge' state matches the 'board' oracle\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [Function] to not throw an error but 'Error: pinned component mismatch' was thrown\u001b[39m\n\n\u001b[32m- Expected:\u001b[39m\nundefined\n\n\u001b[31m+ Received:\u001b[39m\n\"Error: pinned component mismatch\"\n\n\u001b[36m \u001b[2m❯\u001b[22m src/lib/__tests__/issue-actions-surface-parity.test.tsx:\u001b[2m698:56\u001b[22m\u001b[39m\n    \u001b[90m696|\u001b[39m     \u001b[35mconst\u001b[39m actual \u001b[33m=\u001b[39m \u001b[34mobserveSurface\u001b[39m(surface)\u001b[33m;\u001b[39m\n    \u001b[90m697|\u001b[39m\n    \u001b[90m698|\u001b[39m     \u001b[34mexpect\u001b[39m(() \u001b[33m=>\u001b[39m \u001b[34mcompareSurface\u001b[39m(expected\u001b[33m,\u001b[39m actual))\u001b[33m.\u001b[39mnot\u001b[33m.\u001b[39m\u001b[34mtoThrow\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                                                        \u001b[31m^\u001b[39m\n    \u001b[90m699|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m700|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m981 passed\u001b[39m\u001b[22m\u001b[90m (982)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-14T06:00:27Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6511 (PR #6535)\n\nCodeRabbit posted 8 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4908911995 · docs/DASHBOARD-ARCHITECTURE.md:4577 [Minor]: Qualify the approval-at-head guarantee.\n  https://github.com/eltmon/overdeck/pull/6535#discussion_r4908911995\n- Thread 4908912003 · features/dashboard-views.mdx:257 [Minor]: Describe opening the drawer as releasing the popup hold.\n  https://github.com/eltmon/overdeck/pull/6535#discussion_r4908912003\n- Thread 4908912012 · src/dashboard/frontend/src/App/hooks/usePendingInputDialogs.ts:152 [Minor]: Lone permission requests can be hidden before their agent appears on the Board.\n  https://github.com/eltmon/overdeck/pull/6535#discussion_r4908912012\n- Thread 4908912017 · src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx:584 [Minor]: Keep Board shortcuts from intercepting this button's Enter key.\n  https://github.com/eltmon/overdeck/pull/6535#discussion_r4908912017\n- Thread 4908912021 · src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.tsx:160 [Major]: Keep permission-blocked subjects out of inline plan controls.\n  https://github.com/eltmon/overdeck/pull/6535#discussion_r4908912021\n- Thread 4908912027 · src/dashboard/frontend/src/components/needsYou/DecisionAnswer.tsx:227 [Major]: Key the plan controls by plan identity.\n  https://github.com/eltmon/overdeck/pull/6535#discussion_r4908912027\n- Thread 4908912033 · src/dashboard/frontend/src/components/needsYou/PendingQuestionForm.tsx:62 [Minor]: Show the restored typed answer on phones.\n  https://github.com/eltmon/overdeck/pull/6535#discussion_r4908912033\n- Thread 4908912041 · src/dashboard/frontend/src/components/needsYou/PendingQuestionForm.tsx:77 [Minor]: Save keyboard selections in the draft.\n  https://github.com/eltmon/overdeck/pull/6535#discussion_r4908912041\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6535/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6511 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6535 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 5,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-14T06:13:49Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6511\n\n# Review — PAN-6511\n## Verdict: CHANGES REQUESTED — the Board's new inline Approve can send the raw plan keystroke `2` into a pending terminal permission prompt (spec defect: PRD D-15 kept the Loop's unguarded `queueItemKind`)\n\n## Context\n- Run ID: agent-pan-6511-review-998f8ef4\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6511/.pan/review/agent-pan-6511-review-998f8ef4/context.json\n- Branch / workspace: feature/pan-6511 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6511\n- PR: https://github.com/eltmon/overdeck/pull/6535 (MERGEABLE)\n- HEAD reviewed: 998f8ef480b6454da11840ebfcebdeb9ffc5111e\n- Prior cycle: agent-pan-6511-review-3084ffc4 at 3084ffc43a6 (CHANGES REQUESTED: manual-memo lint)\n- Commits since the prior cycle: e82c962eae9 (drop the `useMemo`s), c58ae291b2d (fixes for the review findings), e79196edf87 (surface-parity oracle), 998f8ef480b (merge of origin/main, which brings in PAN-6147 and PAN-6513; outside this PR's scope)\n\n## Blocking Findings\n\n### [security/correctness] Inline plan Approve on a permission-blocked subject — `src/dashboard/frontend/src/components/needsYou/DecisionAnswer.tsx:28`\n- Severity: ! (MUST)\n- Classification / requirement scope: **specification defect**, in_pr_scope (this PR exposes it on the Board). The code follows PRD **D-15**, which says: \"A subject parked on a terminal permission prompt that also carries a question or plan is classified by `queueItemKind` exactly as on Loop (question first). The popups skip such subjects (`permissionBlocked` in `usePendingInputDialogs.ts`); the Board inherits the Loop's handling unchanged. Changing it for both surfaces is out of scope.\" The non-goal list repeats it: \"No change to how a subject parked on a terminal permission prompt is classified.\" The implementation complied; the requirement is the flaw.\n- Trigger and changed-code connection: The state is a subject with `pendingProposedPlan` and a terminal permission prompt pending at the same time. The server emits both together: `src/lib/overdeck/conversation-reads.ts` (lines 438–455) returns `pendingProposedPlan` from the transcript and `pendingPermission` from the pane on the same row, and for agents `lib/store.ts` sets `permissionView: 'terminal'` next to `pendingProposedPlan`. The app-wide popup guards exactly this combination: `permissionBlockedConversations` / `permissionBlockedAgents` in `usePendingInputDialogs.ts` (lines 190–200) keep it out of `visiblePlanApprovalSubjects` (line 234). `queueItemKind` (line 28) has no such guard, so it returns `plan`. Before this PR the Board strip showed such a subject with **Open** only; now `NeedsYouStrip` routes it to `BoardDecision`, which renders **Approve**.\n- Expected / observed / impact: Expected: a subject parked on a terminal permission prompt is answered in its permission view (what Open and the popup rule already do). Observed (static trace): clicking **Approve** calls `postPlanAction` → `/api/agents/:id/plan-action` (`routes/agents/permissions.ts`, line 267) or `/api/conversations/:name/plan-action`, and both call `deliverPlanActionToSession`, which sends the raw keystroke `approve-manual` → `'2'` (`src/lib/overdeck/conversation-delivery.ts`, `PLAN_ACTION_KEYSTROKES`, line 60; `sendRawKeystroke`, line 99). With a Claude Code permission menu on screen, `2` selects that menu's second choice, a \"yes, and don't ask again\" grant, for a tool call the operator never saw. The route returns `{ ok: true }`, and the card marks the plan resolved. The impact is an unreviewed, persistent permission grant from a one-click Board control.\n- Evidence: a static trace through server and client (files and lines above). Limit: I did not reproduce the coexisting state at runtime. The guard that already exists on the popup path for both agents and conversations shows the project treats the state as real. The Loop's Queue has had the same unguarded path since PAN-6143. This PR extends it to the Board, which is the default surface and shows the control without keyboard selection.\n- Why the prior cycle missed it: I accepted D-15 as settled scope and did not trace the plan-action delivery path down to the raw keystroke. CodeRabbit's comment on `NeedsYouStrip.tsx` line 161 prompted the trace.\n- Fix (spec correction + code): Amend D-15 and the matching non-goal so a permission-blocked subject classifies as `open`, which routes to its permission view, on **both** surfaces. In code, as the first line of `queueItemKind`: `if (subject?.permissionView !== undefined) return allowOnceTarget(subject) ? 'permission' : 'open';`. Also cover the conversation case, where the row carries `pendingPermission`, if its subject does not set `permissionView` (verify in `useDecisions` / the subject mapping). Add a `queueItemKind` test for a plan subject and a question subject with `permissionView: 'terminal'`. The work agent has this exact change uncommitted in the working tree (`DecisionAnswer.tsx` plus a `LoopQueueColumn.test.tsx` case); commit it with a note that it supersedes D-15.\n\n## Prior-cycle findings: verification\n| Prior finding | Status | Evidence |\n| --- | --- | --- |\n| Blocker: 3 hand-written `useMemo` in NeedsYouStrip.tsx (manual-memo ratchet) | **Fixed** | e82c962: the three filters are plain `const`s. CI on e82c962: `lint` success, `lint-group (core)` success. |\n| Advisory 1: Playwright spec not in `test:playwright` | Fixed | c58ae29 appends `tests/pan-6511-board-answers.spec.ts` to `src/dashboard/frontend/package.json` `test:playwright`. |\n| Advisory 2: tautological empty-`items` Loop render | Fixed | c58ae29 removes it; the `isSubjectUnresolved` assertion remains as the real evidence. |\n| Advisory 4: unmount not exercised | Fixed | NeedsYouStrip.test strip-routing.ac5 now closes the drawer (hold returns true), unmounts, and asserts `board` false. |\n| Advisory 8: mdx hold-release reversed; Deft/GitLab misplaced; Recovery/Disabled missing | Fixed | `features/dashboard-views.mdx` now says opening the drawer releases the hold and closing it re-applies it. The Deft/GitLab examples are gone, and the Recovery (\"Send it again, or click Open\") and Disabled (`j`/`k`/`Enter` never answer or merge) sentences are added. The `NeedsYouStrip.tsx` header is corrected. |\n| Advisory 9: DASHBOARD-ARCHITECTURE Loop-hold wording | Fixed | Now says `.active` gates `isOpen` in `AppLiveStoreHost.tsx`; only `board` is in the filters. |\n| Advisory 3, 5, 6, 10 | Unchanged, by choice | Test framing, plan-error toast (D-1, same handling as the Loop), small draft entries left in memory, and the 5-second `useDecisions` poll remain advisory. |\n\nNew code in this cycle:\n- **e79196e** teaches `expectedActions()` in `src/dashboard/frontend/src/lib/__tests__/issue-actions-surface-parity.test.tsx` that a Board card in derived state `ready` pins `review-changes`. The condition is exactly `surface === 'board' && state.derived?.state === 'ready'`, which matches `isReadyToMerge` in `KanbanCards.tsx`. Every other surface and state still expects `[]`, so the oracle is not loosened elsewhere. This is the test that failed CI `test-e2e` on e82c962: `'ready_to_merge' state matches the 'board' oracle` threw \"pinned component mismatch\" (job log, 2026-12-14T05:53Z). It passes locally now.\n- **998f8ef (merge)**: `git diff --stat e79196edf87 998f8ef480b` over every PR-scope path (`src/dashboard/frontend`, the mdx, DASHBOARD-ARCHITECTURE, changelog, subset) is empty. The merge touched none of this PR's files.\n\n## Non-blocking Findings\n\nCodeRabbit posted 8 inline comments on this cycle (06:00Z). One (mdx wording) is already fixed in c58ae29. I traced the other seven against the code at 998f8ef:\n\n1. (Promoted to the blocking finding above: plan Approve on a permission-blocked subject.)\n2. **~ [pre-existing on the Loop, exposed] `PlanAnswer` is not keyed by plan identity** — `DecisionAnswer.tsx`, line 227. Needs-you items key a subject by issue (`pendingInputItemKey` → `issue:<ID>`, `lib/selectors/needsYou.ts`, lines 90–94), so when two agents on one issue each wait on a plan, approving the first shows the second under the same row and card key. `PlanAnswer` keeps its state: `sending` is never reset after success, so the second plan's Approve stays on \"Sending…\", and the draft effect can copy the first plan's feedback under the second plan's `toolUseId`. The Loop's `QueueRow` had the same unkeyed `PlanAnswer` at base; the draft carry-over is new. This is rare (two plan-awaiting agents on one issue). Fix: `<PlanAnswer key={toolUseId} …/>`.\n3. **~ [new, mild] On the phone, a restored typed draft is hidden** — `PendingQuestionForm.tsx`, lines 61–62. After a refused phone send, the form remounts with `customText` restored but `typing` false, so the textarea stays behind **Type an answer** while Send is enabled and resends the hidden text. The text is what the operator typed and tried to send, and picking an option clears it (`choose` → `setCustomText('')`), so nothing unintended is sent. It is a visibility gap. Fix: `useState(() => (draft?.customText ?? '').length > 0)`.\n4. **~ [new, minor] A Loop digit-key pick is not saved in the draft** — `PendingQuestionForm.tsx`, lines 75–77. The effect saves `chosen`, not the effective `selections`, so a refused send loses a keyboard pick (a clicked pick survives). The error still shows, and the operator re-picks.\n5. **~ [pre-existing pattern, exposed] With a card focused by `j`, Enter on Review changes opens the focused card instead.** The Board's `document` handler (`KanbanBoard.tsx`, lines 559–574) does not skip buttons, and on Enter it calls `preventDefault` (which cancels the button's click) and opens `focusedIssueId`. Merge to main already behaved this way. Keyboard use without `j` focus works. The work agent has an uncommitted fix for this (`onKeyDown` stopPropagation on the action row), which is not part of this HEAD.\n6. **? [transient] A lone Channels permission request from an agent with no `agentsById` row yet is held with no Board card.** This can happen in the window after a dashboard restart, before `agent.created` arrives. It clears on its own when the row arrives. The work agent has an uncommitted guard (`agentsById[request.agentId]`) for it.\n7. **~ [doc] DASHBOARD-ARCHITECTURE line 4576 says the merge endpoint refuses an unapproved head**; for Deft issues, `requireApprovalAtHead = !deft` waives approval. The PRD named this limitation. Add one clause.\n8. Carried from the prior cycle (unchanged, optional): advisory 3 (retry/double-click test framing), 5 (plan refusal is a toast, per D-1), 6 (draft entries left in memory, bounded), 10 (the Board's 5-second `useDecisions` poll, same as the Loop).\n\n## Coverage\n\n### Changed-file ledger (30 files)\n| File | Status |\n| --- | --- |\n| `lib/loop/loopPopupHold.ts`, `lib/needsYou/answerDrafts.ts` | Reviewed in the prior cycle; unchanged since. |\n| `App/hooks/usePendingInputDialogs.ts` | Reviewed in the prior cycle; unchanged at HEAD (CodeRabbit item 6 traced). |\n| `components/needsYou/PendingQuestionForm.tsx`, `components/needsYou/DecisionAnswer.tsx` | Reviewed in the prior cycle; unchanged. Items 1–4 traced. |\n| `components/loop/LoopQueueColumn.tsx` | Reviewed in the prior cycle (faithful move, `diff -w`); unchanged. |\n| `components/KanbanBoard/factory-answers.tsx`, `components/KanbanBoard.tsx` | Reviewed in the prior cycle; unchanged. |\n| `components/KanbanBoard/NeedsYouStrip.tsx` | Re-reviewed: memo removal (e82c962) and header wording (c58ae29). Correct. |\n| `components/KanbanBoard/cards/KanbanCards.tsx` | Reviewed in the prior cycle; unchanged at HEAD (item 5 traced). |\n| `src/dashboard/frontend/package.json` | New in this cycle: the spec is appended to `test:playwright`. Correct. |\n| `lib/__tests__/issue-actions-surface-parity.test.tsx` | New in this cycle: a narrowly scoped oracle update; reviewed above. |\n| `components/KanbanBoard/NeedsYouStrip.test.tsx`, `components/KanbanBoard/__tests__/factory-answers.test.tsx` | Re-reviewed (unmount case added; tautology removed). |\n| The remaining test files (board-hold, board-review, fr7, KanbanBoard.test, loopPopupHold.test) | Bodies read in the prior cycle; unchanged since. |\n| `LoopQueueColumn.test` and `PendingQuestionForm.test` (new cases), `answerDrafts.test`, `tests/pan-6511-board-answers.spec.ts` (lines 113 on) | Ran and passed (the spec 6/6 in the prior cycle); case names checked, bodies not read line by line. |\n| `features/dashboard-views.mdx`, `docs/DASHBOARD-ARCHITECTURE.md` | Re-reviewed: prior findings fixed; item 7 is open. |\n| `changelog.d/pan-6511.md`, `scripts/frontend-test-subset.txt` | Reviewed in the prior cycle; unchanged. |\n| `.pan/drafts`, `.pan/specs`, `.pan/continues` | Planning artifacts; not applicable as code. |\n\n### Dimensions\n- **Correctness:** The prior blocker is fixed. Routing, the hold, the draft lifecycle, keydown isolation on the strip, and the filters are as reviewed in the prior cycle. One blocking specification defect remains (above). CodeRabbit items 2–7 are advisory.\n- **Security:** Frontend only; no new route; text renders as React text. The blocking finding is a possible unreviewed permission grant through the raw plan keystroke, newly reachable from the Board.\n- **Performance:** The memo removal is neutral, because the React Compiler memoizes the component. No material impact.\n- **Requirements/UX:** All 37 ACs are met as in the prior cycle's matrix. AC-7 (the Playwright spec) now also runs in CI's `test-e2e`. The non-goals hold, but the D-15 non-goal itself needs the correction above.\n\n### Acceptance criteria → evidence\nThe prior cycle's AC matrix stands (agent-pan-6511-review-3084ffc4/review.md). Changes to it:\n- AC 15 (one POST; Loop shows no row): evidence is now the `isSubjectUnresolved` rule check only; the tautological render is gone.\n- AC 19 (… unmounting leaves `board` false): **now Met** (strip-routing.ac5 unmount case).\n- AC 29–33 (Playwright): met locally in the prior cycle; the spec is now in `test:playwright`. CI `test-e2e` on 998f8ef was pending at review time.\n- AC 34 (mdx): Met; now also carries the Recovery and Disabled sentences from WI-9.\n\n## Verification\n- CI on 998f8ef at review time: `CodeRabbit` pass, `integrations` pass, `lint-group (state)` pass, `Prompt change trailer gate` pass, `bare-host-changes` pass. Pending: `build`, `lint-group core/effect/skills`, `test-e2e`, `test-shard 1–4`, `mobile-android`, `Clean install`. **The test jobs on this head are unverified.**\n- CI on e82c962: `lint` success (the prior blocker's fix is confirmed on CI); `test-e2e` failed only on `issue-actions-surface-parity › 'ready_to_merge' state matches the 'board' oracle` (1 failed, 981 passed), which e79196e fixes. CI on e79196e was cancelled when it was superseded.\n- Local focused Vitest (10 named files: issue-actions-surface-parity, factory-answers, NeedsYouStrip, fr7-conversation-pending-input, PendingQuestionForm, answerDrafts, KanbanBoard, loopPopupHold, LoopPage, countAgreement): **10 files, 208 tests passed.** Limit: the working tree held the work agent's uncommitted edits (an `agentsById` guard in `usePendingInputDialogs.ts`, an action-row `onKeyDown` in `KanbanCards.tsx`, and new test cases in other files). None of these touches pinned components or the assertions in the files I ran, so the results stand for HEAD's behavior, but they are not a byte-exact HEAD run.\n- `git diff --check 6b3a587f7f5 e79196edf87`: clean.\n- `lint:effect-diagnostics`: CI `lint-group (effect)` passed on e82c962. On 998f8ef it was pending, so it is unverified for this exact head (the PR-scope TypeScript is unchanged from e82c962 apart from test files).\n- Not run: the full suite (CI owns it), and a Playwright rerun (the PR-scope source changed only by the memo removal and a comment since the prior cycle's 6/6 pass).\n\n## Scope Note\n- **Specification correction needed (PRD D-15 and its non-goal).** The blocking finding asks for a change that the PRD put out of scope, so the fix must state that it supersedes D-15 for both the Loop and the Board. The change is one line in `queueItemKind` plus a test, and the work agent has it uncommitted already.\n- The work agent is editing the working tree during review. Its uncommitted changes cover the blocker, CodeRabbit items 2 (`PlanAnswer` key), 5 (action-row Enter `stopPropagation`) and 6 (`agentsById` guard), with tests. None of these are part of this verdict. Items 3, 4 and 7 (phone typing restore, digit-pick draft, Deft clause in the docs) are still open and optional; folding them into the same push would save a cycle.\n- CI on 998f8ef at review time: build, Clean install, mobile-android, lint-group skills/state, integrations, CodeRabbit and the Prompt-trailer gate pass. **lint-group core/effect, test-e2e and test-shard 1–4 were still pending**, so the test results on this head are unverified.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6511/.pan/review/agent-pan-6511-review-998f8ef4/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6511 -m \"Fixed review issues\"`"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

@@ -32,6 +32,8 @@ export function usePendingInputDialogs() {
   const queryClient = useQueryClient();
   const issueTitleById = useDashboardStore(useShallow((s) => issueTitlesByIdentifier(s.issuesRaw)));
   const channelPermissionRequests = useDashboardStore(selectChannelPermissionRequests);
+  const agentsById = useDashboardStore((s) => s.agentsById);
+  const boardHold = useLoopPopupHold((s) => s.board);
   const { agentsWithAskUserQuestion, agentsWithProposedPlan } = useLivePendingAgentInputs();
   const resolvedPlanToolUseIds = useAskUserQuestionUiStore((s) => s.resolvedPlanToolUseIds);
   const dismissedPlanSubjectIds = useAskUserQuestionUiStore((s) => s.dismissedPlanSubjectIds);
@@ -93,7 +95,7 @@ export function usePendingInputDialogs() {
     // popups while it is in view. A reopen from a toast or a notification goes
     // to its subject first (the issue drawer or page, or the conversation),
     // which releases the hold, so the dialog can open.
-    if (useLoopPopupHold.getState().active) {
+    if (useLoopPopupHold.getState().active || useLoopPopupHold.getState().board) {
       if (convRow) navigateToDecisionSubject({ id: askUserQuestionReopenId, source: 'conversation' });
       else if (agentEntry?.issueId) navigateToDecisionSubject({ id: askUserQuestionReopenId, source: 'agent', issueId: agentEntry.issueId });
     }
@@ -142,9 +144,20 @@ export function usePendingInputDialogs() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askUserQuestionReopenNonce]);
 
-  const visibleChannelPermissionRequests = channelPermissionRequests.filter(
-    (request) => !optimisticallyResolvedChannelPermissionRequestIds.has(request.requestId)
-  );
+  const visibleChannelPermissionRequests = channelPermissionRequests.filter((request) => {
+    if (optimisticallyResolvedChannelPermissionRequestIds.has(request.requestId)) return false;
+    // PAN-6511 — the Board strip answers a lone permission request inline on
+    // its card; an agent with several requests still needs the modal queue.
+    // Only when the agent already has an `agentsById` row: the Board builds
+    // its cards from that map, so a request from an agent not in it yet (a
+    // narrow window after a dashboard restart, before `agent.created`
+    // arrives) would otherwise have no visible control anywhere.
+    if (boardHold && agentsById[request.agentId]) {
+      const agentRequestCount = channelPermissionRequests.filter((r) => r.agentId === request.agentId).length;
+      if (agentRequestCount === 1) return false;
+    }
+    return true;
+  });
   const currentChannelPermissionRequest = visibleChannelPermissionRequests[0] ?? null;
   const channelPermissionAgentId = currentChannelPermissionRequest?.agentId;
   const channelPermissionAgentIssueId = useDashboardStore((s) =>
@@ -216,6 +229,8 @@ export function usePendingInputDialogs() {
   const visiblePlanApprovalSubjects = planApprovalSubjects.filter((s) => {
     const toolUseId = s.pendingProposedPlan?.toolUseId;
     if (!toolUseId) return false;
+    // PAN-6511 — the Board strip answers plan approvals inline on its card.
+    if (boardHold) return false;
     if (permissionBlocked(s)) return false;
     if (resolvedPlanToolUseIds.has(toolUseId)) return false;
     if (dismissedPlanSubjectIds.has(s.id)) return false;
@@ -255,6 +270,8 @@ export function usePendingInputDialogs() {
   const visibleAskUserQuestionSubjects = askUserQuestionSubjects.filter((s) => {
     const toolUseId = s.pendingAskUserQuestion?.toolUseId;
     if (!toolUseId) return false;
+    // PAN-6511 — the Board strip answers AskUserQuestion inline on its card.
+    if (boardHold && (s.pendingAskUserQuestion?.questions?.length ?? 0) > 0) return false;
     if (permissionBlocked(s)) return false;
     if (optimisticallyAnsweredAskUserQuestionIds.has(toolUseId)) return false;
     if (dismissedAskUserQuestionAgentIds.has(s.id)) return false;

@@ -23,6 +23,7 @@ src/App/hooks/useDesktopActivityNotifications.test.tsx
 src/App/hooks/useLivePendingAgentInputs.test.tsx
 src/App/hooks/useMcpSignInNotifications.test.tsx
 src/App/hooks/usePendingInputAnnouncements.test.tsx
+src/App/hooks/usePendingInputDialogs.board-hold.test.tsx
 src/App/hooks/usePendingInputDialogs.loop-hold.test.tsx
 src/App/hooks/usePendingInputDialogs.permission-hold.test.tsx
 src/App/hooks/usePendingInputDialogs.permission-notify.test.tsx
@@ -190,6 +191,7 @@ src/components/loop/__tests__/LoopIssuesColumn.test.tsx
 src/components/loop/__tests__/LoopPage.test.tsx
 src/components/loop/__tests__/LoopPrsColumn.test.tsx
 src/components/loop/__tests__/LoopQueueColumn.test.tsx
+src/components/needsYou/__tests__/answerDrafts.test.tsx
 src/components/needsYou/__tests__/PendingQuestionForm.test.tsx
 src/components/orders/__tests__/AddIssuesPanel.test.tsx
 src/components/orders/__tests__/BookHeader.test.tsx
@@ -237,6 +239,8 @@ src/components/IssueActionMenu/__tests__/IssueActionInlineBody.test.tsx
 src/components/IssueActionMenu/__tests__/useIssueActions.render-count.test.tsx
 src/components/KanbanBoard.test.tsx
 src/components/KanbanBoard/NeedsYouStrip.test.tsx
+src/components/KanbanBoard/__tests__/board-review.test.tsx
+src/components/KanbanBoard/__tests__/factory-answers.test.tsx
 src/components/KanbanBoard/cards/KanbanCards.jira.test.tsx
 src/components/RestartApprovalBanner.test.tsx
 src/components/Settings/__tests__/ColorThemeEditor.test.tsx

@@ -1,0 +1,786 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T03:50:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6511: Answer agent questions and review changes directly on Board",
+    "updated": "2026-12-14T03:58:43.291Z"
+  },
+  "plan": {
+    "id": "pan-6511",
+    "title": "Answer agent questions and review changes directly on Board",
+    "status": "running",
+    "uid": "0e0a5d15-2713-46e1-866b-2c555e0b3000",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T03:50:00Z",
+    "updated": "2026-12-14T03:58:43.291Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6511",
+        "label": "PAN-6511",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6511/.pan/drafts/pan-6511.md",
+        "label": "PRD draft (.pan/drafts/pan-6511.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "board",
+      "needs-you",
+      "factory-campaign"
+    ],
+    "narratives": {
+      "Problem": "The Board's Needs-you strip answers only by free text to agent questions, ignores option lists, plans and permission requests, and loses typed answers when a send fails. Ready cards offer Merge but no direct way to look at the changes first. The Loop already has the right controls, popup hold and confirmation.",
+      "Proposal": "Move the Loop's decision controls into one shared module and render them on the Board strip through BoardDecision for questions, plans and single permission requests, keeping Open for everything else. Each Board card holds its own popup subject while rendered with the drawer closed (one popup-hold store). Drafts survive a refused send until the server accepts. The strip follows Work's filters. Ready cards gain Review changes, which opens the drawer on Changes where the existing Merge to main confirmation and the server's approval-at-head check apply.",
+      "NonGoals": "- No new HTTP route, server change, setting, persisted state or telemetry change.\n- No client-side head pin and no expectedHeadSha sent from the Board.\n- No acceptance-evidence or reviewed-revision panel (PAN-6515).\n- No change to lib/issueActions.ts, its menus or phase primaries, or docs/ISSUE-VIEW.md.\n- No change to ProjectHome or ConversationPanel (PAN-6510 links stand).\n- No Loop behavior change other than drafts surviving a refusal and the moved code.\n- No Board keyboard shortcut that answers, approves or merges.\n- No viewport-intersection visibility check and no per-card popup registration.\n- No change to how a subject parked on a terminal permission prompt is classified (inherited from the Loop's queueItemKind).\n- No change to the Ready to start or Having trouble groups other than the Work filter.\n- No copying docs/design/factory/work.html into this branch and no committed screenshots.\n- No raise of any scripts/file-size-allowlist.txt row."
+    },
+    "autoDecisions": [
+      {
+        "summary": "One input owner: lib/loop/loopPopupHold.ts gains a board flag that the mounted strip sets while the drawer is closed; usePendingInputDialogs then drops answerable subjects (questions, plans, single-request permissions) inside its visible* filters.",
+        "rationale": "Setting the flag at strip mount, not per card, means a newly arriving question never opens its popup for a render (no focus steal, no open telemetry); unanswerable subjects still get their popup; it mirrors the Loop's posture, and items off the strip are reached through '+N more in Loop' and Work's filter line."
+      },
+      {
+        "summary": "'Visible' means the Board strip is mounted and the issue drawer is closed; no viewport-intersection check.",
+        "rationale": "Same rule the Loop uses; the drawer is where Read the plan, Open and onCannotSend send the operator, so the popup must be free there."
+      },
+      {
+        "summary": "Keep answer drafts in an in-memory store keyed by toolUseId and clear them only after an accepted POST, for the Board, the Loop and the phone card alike.",
+        "rationale": "markAnswered and markPlanResolved hide the item before the POST, so a refused send remounts the form empty today; FR-2 requires the draft to survive and the issue asks for the same error handling everywhere."
+      },
+      {
+        "summary": "No new server route and no client head pin: the existing POST /api/issues/:id/merge already refuses an approval not proven at the current PR head and a head that moved after the gate.",
+        "rationale": "evaluateMergeReadiness (pr-facts.ts) and manualMergeStart (merge-target.ts) are the server-side current-revision check; DerivedPrState has no head SHA and expectedHeadSha would switch triggerMerge onto the automatic path."
+      },
+      {
+        "summary": "Review changes is a Board-card navigation button (IssueActionMenu pinned prop) that opens the drawer on Changes › Files; the issue-actions registry is unchanged.",
+        "rationale": "It is navigation like a card click; a registry key would change menus, phase primaries and inline snapshots on every surface for a Board-scoped feature."
+      },
+      {
+        "summary": "FR-3's ProjectHome and ConversationPanel links are satisfied by PAN-6510's Open in Work; this issue adds only the browser checks.",
+        "rationale": "ProjectOverview.tsx and ConversationHeaderMenu.tsx already open /work/board with project and issue preserved, which is where the strip and review action live."
+      },
+      {
+        "summary": "The Board strip follows Work's project and search filters (new FR-4).",
+        "rationale": "The design reference filters the strip, and Work's filter line already tells the operator that filtered-out waiting items are hidden."
+      },
+      {
+        "summary": "'When disabled' and 'without opt-in' map to the open decision kind (today's Open path) and keyboardShortcutsDisabled; no setting is added.",
+        "rationale": "No opt-in setting exists for this feature, and NFR-1 asks to preserve existing behavior, which the open kind does exactly."
+      },
+      {
+        "summary": "Changelog file is changelog.d/pan-6511.md, not changelog.d/6511.md.",
+        "rationale": "changelog.d/README.md requires the lowercase issue id; PAN-6510 used pan-6510.md."
+      }
+    ],
+    "items": [
+      {
+        "id": "popup-hold-board",
+        "title": "Add the Board popup hold to lib/loop/loopPopupHold.ts and filter answerable subjects in usePendingInputDialogs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6511",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/loop/loopPopupHold.ts",
+            "src/dashboard/frontend/src/lib/loop/__tests__/loopPopupHold.test.ts",
+            "src/dashboard/frontend/src/App/hooks/usePendingInputDialogs.ts",
+            "src/dashboard/frontend/src/App/hooks/usePendingInputDialogs.board-hold.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/loop/__tests__/loopPopupHold.test.ts src/App/hooks/usePendingInputDialogs.board-hold.test.tsx src/App/hooks/usePendingInputDialogs.loop-hold.test.tsx src/App/hooks/usePendingInputDialogs.permission-hold.test.tsx src/App/AppLiveStoreHost.render-count.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "loopPopupHold.test.ts, usePendingInputDialogs.board-hold.test.tsx, the two existing usePendingInputDialogs hold tests and AppLiveStoreHost.render-count.test.tsx pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "strip-routing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 and D-3. In lib/loop/loopPopupHold.ts keep active/setActive exactly and add board: boolean (default false) with setBoard(board); update the module header (PAN-6511, the visible Board strip holds the popups of answerable subjects, UI state only, never persisted). In App/hooks/usePendingInputDialogs.ts read boardHold = useLoopPopupHold((s) => s.board) and change only the three visible* filters: visibleChannelPermissionRequests (line ~145) drops a request when boardHold and its agent has exactly one request in channelPermissionRequests; visiblePlanApprovalSubjects (line ~216) returns false when boardHold; visibleAskUserQuestionSubjects (line ~255) returns false when boardHold and s.pendingAskUserQuestion.questions is non-empty. Reopen branch at line ~96 becomes `const hold = useLoopPopupHold.getState(); if (hold.active || hold.board) {` with its body unchanged. Do not change AppLiveStoreHost.tsx. New test file usePendingInputDialogs.board-hold.test.tsx follows usePendingInputDialogs.loop-hold.test.tsx; extend loopPopupHold.test.ts. Fake timers for any wait."
+        },
+        "items": [
+          {
+            "id": "popup-hold-board.ac1",
+            "title": "Given board true, an agent with a question and a conversation with a plan, usePendingInputDialogs returns currentAskUserQuestionSubject null and currentPlanApprovalSubject null; after setBoard(false) it returns both subjects.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "popup-hold-board.ac2",
+            "title": "Given board true, an agent with one channel permission request gives currentChannelPermissionRequest null, while an agent with two requests still gives its first request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "popup-hold-board.ac3",
+            "title": "Given board true and a second question added to the store, currentAskUserQuestionSubject is null in every recorded render (the popup never opens for one render).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "popup-hold-board.ac4",
+            "title": "Given board true and the Loop hold off, a reopen request for an agent with a question takes the navigate-first branch (the issue drawer opens for its issue).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "answer-drafts",
+        "title": "Keep question answer drafts across a refused send in lib/needsYou/answerDrafts.ts and PendingQuestionForm",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6511",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/needsYou/answerDrafts.ts",
+            "src/dashboard/frontend/src/components/needsYou/PendingQuestionForm.tsx",
+            "src/dashboard/frontend/src/components/needsYou/__tests__/answerDrafts.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/needsYou/__tests__/answerDrafts.test.tsx src/components/needsYou/__tests__/PendingQuestionForm.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "answerDrafts.test.tsx and PendingQuestionForm.test.tsx pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2, D-5 and D-6. Create lib/needsYou/answerDrafts.ts: zustand store useAnswerDrafts with questions: Record<toolUseId, {chosen: string[]; customText: string}>, plans: Record<toolUseId, string>, setQuestion, setPlan, clear(toolUseId) removing both entries; in memory only, never persisted; header names PAN-6511 D-5. In components/needsYou/PendingQuestionForm.tsx initialize chosen and customText from the draft, write the draft on every change, clear it only after postPendingAnswer resolves, keep it in the catch branch (no try/finally). Add prop keyHints?: boolean (default true); with false the desk placeholder is 'Or type your own answer' instead of 'Or type your own answer (R)'. Phone density behavior otherwise unchanged."
+        },
+        "items": [
+          {
+            "id": "answer-drafts.ac1",
+            "title": "Given a desk question form with 'Use Postgres' typed and fetch rejecting with HTTP 500, when Send is clicked, then after the item is un-marked and the form remounts the 'Your answer' box still shows 'Use Postgres' and the error alert renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-drafts.ac2",
+            "title": "Given the same draft and fetch resolving 200, when Send is clicked, then useAnswerDrafts.getState().questions['tu-1'] is undefined.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-drafts.ac3",
+            "title": "Given keyHints={false}, the desk form's empty answer box shows the hint text 'Or type your own answer' with no '(R)'; with the prop omitted it shows 'Or type your own answer (R)'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "decision-answer-extract",
+        "title": "Move the Loop decision controls into components/needsYou/DecisionAnswer.tsx",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6511",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/needsYou/DecisionAnswer.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopQueueColumn.tsx",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopQueueColumn.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/loop/__tests__/LoopQueueColumn.test.tsx src/components/loop/__tests__/LoopPage.test.tsx",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "LoopQueueColumn.test.tsx and LoopPage.test.tsx pass",
+            "lint:changed reports no errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "board-decision"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3, D-1, D-5 and D-6. Create components/needsYou/DecisionAnswer.tsx and move LoopQueueItemKind, queueItemKind, decisionFor, useNonceAction, PlanAnswer and PermissionAnswer out of components/loop/LoopQueueColumn.tsx unchanged except: PlanAnswer reads/writes useAnswerDrafts plans for its feedback box, clears it only after postPlanAction resolves and keeps it on refusal; with keyHints=false PlanAnswer and PermissionAnswer render no <Kc>A</Kc> and the plan placeholder is 'Or ask for changes'. Export DecisionAnswer({item, decisions, error, onError, pick?, replyNonce?, approveNonce?, sendNonce?, keyHints? = true}) rendering the per-kind body QueueRow builds today (lines ~224-268), passing keyHints to PendingQuestionForm. QueueRow renders <DecisionAnswer/> as its body. LoopQueueColumn.tsx re-exports queueItemKind and type LoopQueueItemKind from '../needsYou/DecisionAnswer' so LoopPage.tsx and tests need no import change. Add one case to LoopQueueColumn.test.tsx."
+        },
+        "items": [
+          {
+            "id": "decision-answer-extract.ac1",
+            "title": "Given the existing LoopQueueColumn.test.tsx and LoopPage.test.tsx cases, they pass with no edit to their assertions after the move.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decision-answer-extract.ac2",
+            "title": "Given plan feedback 'Split it' and postPlanAction rejecting, when Send is clicked in the Loop Queue, then after the plan row returns its 'Ask for changes' box still shows 'Split it' and a toast error is raised.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decision-answer-extract.ac3",
+            "title": "Given DecisionAnswer rendered with keyHints={false} for a plan and a permission item, no element with the Kc keycap class renders inside it; with keyHints omitted the 'A' keycap renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "board-decision",
+        "title": "Add BoardDecision in components/KanbanBoard/factory-answers.tsx",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6511",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard/factory-answers.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/__tests__/factory-answers.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/KanbanBoard/__tests__/factory-answers.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-answers.test.tsx passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and D-4. Export BoardDecision({item, decisions, error, onError, onOpenIssue}). kind = queueItemKind(item); return null for 'open'. It holds no popups itself (the strip owns the hold, D-3). Render a 340 px card (data-testid board-decision, data-kind, data-needs-you-key) with the kind word (Question / Plan approval / Permission), the issue id as a button calling onOpenIssue(issueId) when present, the title without the '<ID> — ' prefix, and <DecisionAnswer keyHints={false}/> inside <div className='max-h-60 overflow-y-auto'>. Root onKeyDown: stopPropagation for Enter and Space when event.target !== event.currentTarget. Module header names PAN-6511, the reuse, that the strip holds the popups, and docs/DASHBOARD-ARCHITECTURE.md 'Board decisions (PAN-6511)'. Third-party text renders as React text only."
+        },
+        "items": [
+          {
+            "id": "board-decision.ac1",
+            "title": "Given a question item with options Left and Right, BoardDecision renders both option buttons, a 'Your answer' box and Send; given a plan item it renders Approve and Read the plan; given a single permission request it renders Allow once and Deny; given an open item it renders nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-decision.ac2",
+            "title": "Given an item on issue PAN-1, clicking the issue id button calls onOpenIssue('PAN-1') exactly once, and BoardDecision leaves useLoopPopupHold board unchanged (the strip owns the hold).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-decision.ac3",
+            "title": "Given a document keydown listener, when Enter is pressed on a focused option button inside BoardDecision, then the listener receives no event while the button's click handler runs once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-decision.ac4",
+            "title": "Given any decision kind, the card body element has the classes max-h-60 and overflow-y-auto and no element with the Kc keycap class renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "strip-routing",
+        "title": "Route answerable Needs-you cards in NeedsYouStrip to BoardDecision",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6511",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/__tests__/factory-answers.test.tsx",
+            "src/dashboard/frontend/src/__tests__/fr7-conversation-pending-input.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/KanbanBoard/__tests__/factory-answers.test.tsx src/__tests__/fr7-conversation-pending-input.test.tsx src/components/KanbanBoard/NeedsYouStrip.test.tsx src/App/__tests__/countAgreement.test.tsx src/components/loop/__tests__/LoopQueueColumn.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-answers.test.tsx, fr7-conversation-pending-input.test.tsx, NeedsYouStrip.test.tsx, countAgreement.test.tsx and LoopQueueColumn.test.tsx pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "acJustification": "AC-1 and AC-2 are campaign-named tests, and the routing change also carries the strip's popup hold, the open-kind control and the free-text Enter guard; each AC names one observable behavior of the same NeedsYouStrip change."
+        },
+        "narrative": {
+          "Action": "PRD WI-5, D-2, D-3, D-11 and D-14. In NeedsYouStrip call useDecisions() and hold an errors map keyed by toolUseId exactly as LoopQueueColumn does. StripCardView renders <BoardDecision .../> when queueItemKind(card.item) !== 'open', otherwise today's NeedsYouRow / NeedsYouItemRow unchanged; the wrapper keeps data-testid needs-you-strip-row and data-needs-you-key. NeedsYouRow's Enter handler gains '&& !busy'. Before the empty-list early return add useEffect(() => { useLoopPopupHold.getState().setBoard(drawerIssueId == null); }, [drawerIssueId]) and useEffect(() => () => useLoopPopupHold.getState().setBoard(false), []). The '+N more' text becomes a button '+N more in Loop' (data-testid needs-you-strip-more) that pushes workUrlForTab('loop') with {tab:'loop'} and dispatches popstate, as ProjectOverview.tsx openInWork does. In factory-answers.test.tsx add the tests named exactly 'answers applies the configured behavior' (AC-1) and 'answers preserves state on refusal or retry' (AC-2), per the PRD acceptance criteria. Update fr7-conversation-pending-input.test.tsx and NeedsYouStrip.test.tsx: structured-question fixtures get toolUseId and options and assert the shared form; the free-text and Open-only cases switch to subjects without a structured payload. countAgreement.test.tsx should pass unchanged (it stubs fetch); if its question fixture renders the shared form, adjust only the fixture and say so in the review. Mock fetch; fake timers for any wait."
+        },
+        "items": [
+          {
+            "id": "strip-routing.ac1",
+            "title": "Given a structured question rendered in the strip, when 'Postgres' then Send is clicked and fetch resolves 200, then exactly one POST reaches /api/agents/<id>/answer-question with answers ['Postgres'] and a Loop Queue rendered from useNeedsYouItems over the same store shows no row for that item (test 'answers applies the configured behavior').",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "strip-routing.ac2",
+            "title": "Given a plan approval and a permission request whose POSTs return 409, when Approve and Allow once are clicked, then each card returns with its error text and usePendingInputDialogs reports no current dialog subject for those held keys while the cards render.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "strip-routing.ac3",
+            "title": "Given a refused send with typed text 'Use Postgres', the card returns showing 'Use Postgres' and the error; a retry posts exactly one more request (two in total) and a double click on Send while pending adds none (test 'answers preserves state on refusal or retry').",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "strip-routing.ac4",
+            "title": "Given an open-kind item (no structured payload) in the strip, it renders Open, a click calls item.open() once, and no answer POST is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "strip-routing.ac5",
+            "title": "Given the strip mounted with the drawer closed and 'Use Postgres' typed in card A, when a second agent's question arrives, then usePendingInputDialogs reports no current question in any render, focus stays on card A's 'Your answer' box and its value is still 'Use Postgres'; setting drawer.issueId sets useLoopPopupHold board to false and unmounting the strip leaves it false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "strip-routing.ac6",
+            "title": "Given NeedsYouRow's free-text box with a send pending, pressing Enter again sends no second request; given 8 answerable items, the needs-you-strip-more button reads '+2 more in Loop' and a click makes window.location.pathname '/work/loop'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "strip-work-filter",
+        "title": "Filter the Board strip by Work's project and search",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6511",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/KanbanBoard/NeedsYouStrip.test.tsx src/components/KanbanBoard.test.tsx src/App/__tests__/countAgreement.test.tsx",
+            "npm run lint:changed",
+            "wc -l src/dashboard/frontend/src/components/KanbanBoard.tsx"
+          ],
+          "expected_outputs": [
+            "NeedsYouStrip.test.tsx, KanbanBoard.test.tsx and countAgreement.test.tsx pass",
+            "lint:changed reports no errors",
+            "KanbanBoard.tsx stays at or under 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and D-10. NeedsYouStrip({onOpenIssue, project = null, query = ''}). Needs-you cards keep an item when (!project || item.projectKey === project) && matchesWorkQuery([item.title, item.issueId], query). Ready-to-start and trouble rows keep a derivation when (!project || useProjectResolver().issue(d.issue.identifier) === project) && matchesWorkQuery([d.issue.identifier, d.issue.title], query). The count shows the filtered Needs-you number. components/KanbanBoard.tsx line ~705 passes project={project} query={query}. With no filter nothing changes."
+        },
+        "items": [
+          {
+            "id": "strip-work-filter.ac1",
+            "title": "Given Needs-you items in projects overdeck and ops, when NeedsYouStrip renders with project='ops', then one needs-you-strip-row renders and needs-you-strip-count shows 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "strip-work-filter.ac2",
+            "title": "Given query='rotate', only the item whose title contains 'Rotate' renders; given neither project nor query, both items render and the count shows 2.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "strip-work-filter.ac3",
+            "title": "Given KanbanBoard rendered with project='ops', the strip inside it renders only the ops item.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "board-review-changes",
+        "title": "Add Review changes to ready Board cards",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6511",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/__tests__/board-review.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/KanbanBoard/__tests__/board-review.test.tsx src/components/KanbanBoard.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "board-review.test.tsx and KanbanBoard.test.tsx pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7, D-7 and D-8. In IssueCard, when isReadyToMerge, pass pinned=[{key:'review-changes', render: <button type='button' data-testid={`board-review-changes-${issue.identifier}`} ...>Review changes</button>}] to the card's IssueActionMenu (mode primary-strip), styled 'h-7 rounded-md border border-input px-2.5 text-[11px] font-medium'. Click calls useDashboardStore.getState().openIssue(issue.identifier, 'files'). Do not change lib/issueActions.ts, useIssueActions.ts or any server file. New test board-review.test.tsx reuses the ready-card store setup of components/KanbanBoard.test.tsx (READY_DERIVED near line 823, DialogProvider wrapper) and covers review navigation, the existing merge confirmation, the head refusal and no shortcut merge; mock fetch."
+        },
+        "items": [
+          {
+            "id": "board-review-changes.ac1",
+            "title": "Given a card whose derived state is ready, Review changes renders; given a card in in-review, it does not render.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-review-changes.ac2",
+            "title": "Given a ready card, when Review changes is clicked, then useDashboardStore drawer.issueId equals the card id and drawer.tab equals 'files'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-review-changes.ac3",
+            "title": "Given a ready card, when Merge to main is clicked, then the confirmation dialog opens; Cancel posts nothing; confirming posts exactly once to /api/issues/<ID>/merge.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-review-changes.ac4",
+            "title": "Given the merge POST returns 400 with error 'Cannot merge: PR is not approved at PR HEAD abc123 (needs a review approving that commit)', the error alert shows that text and the card still renders Merge to main.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-review-changes.ac5",
+            "title": "Given the ready card is keyboard-focused with j, pressing Enter, m and a sends no request to /api/issues/<ID>/merge.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-check",
+        "title": "Check Board answers and review in a real browser (pan-6511-board-answers.spec.ts)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6511",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6511-board-answers.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6511-board-answers.spec.ts"
+          ],
+          "expected_outputs": [
+            "npm run build exits 0",
+            "pan-6511-board-answers.spec.ts reports 6 passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 and D-9. Copy the isolated-dashboard seeding pattern of tests/pan-6510-work.spec.ts (pan-snapshot-cache-v1 in addInitScript, /ws/rpc closed, routed /api/settings, /api/registered-projects, /api/conversations). Seed agent-pan-1 on PAN-1 with a structured question (toolUseId tu-1, options Postgres and SQLite) and a ready PAN-2 in derivedIssueStates. Route **/api/agents/*/answer-question. Six cases per the PRD: 1440 px light keyboard answer, 390 px dark width, denied 403, empty, loading, review. Isolated browser contexts only; never the live dashboard on :3011. If the loading case cannot be held in Playwright, follow the PRD implementation checkpoint fallback."
+        },
+        "items": [
+          {
+            "id": "browser-check.ac1",
+            "title": "Given 1440 px light, when the operator tabs to Postgres, presses Space, tabs to Send and presses Enter, then exactly one request reaches /api/agents/agent-pan-1/answer-question with answers ['Postgres'] and no question popup dialog renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac2",
+            "title": "Given 390 px dark, the board-decision card is visible and document.documentElement.scrollWidth is at most 390.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac3",
+            "title": "Given the answer route returns 403 {\"error\":\"Forbidden\"}, the card shows a role=alert containing 'Forbidden' and the 'Your answer' box still contains 'Use Postgres'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac4",
+            "title": "Given no agents, no needs-you-strip renders and the Board columns render; given the bootstrap not yet loaded, the Board skeleton renders and no board-decision.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac5",
+            "title": "Given the ready PAN-2 card, clicking board-review-changes-PAN-2 opens the issue drawer with the Changes tab selected.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document Board decisions in features/dashboard-views.mdx and docs/DASHBOARD-ARCHITECTURE.md, add the changelog and CI subset rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6511",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6511.md",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check",
+            "grep -c 'board-hold.test.tsx\\|board-review.test.tsx\\|factory-answers.test.tsx\\|answerDrafts.test.tsx' scripts/frontend-test-subset.txt"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no errors",
+            "git diff --check prints nothing",
+            "the grep count is 4"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. features/dashboard-views.mdx ## Board: replace the strip sentence (search 'A **Needs you** strip sits above the columns') with what the strip answers in place, the Open fallback, the Work filter, the popup rule, the '+N more in Loop' button, Review changes, the worked example ('PAN-1's agent asks Which database? ... click Postgres, then Send ... Work › Loop no longer lists it'), limitations (6 cards, Deft issues and GitLab approvals, drafts kept until reload), recovery and disabled behavior. docs/DASHBOARD-ARCHITECTURE.md: add '## Board decisions (PAN-6511)' after '## Work destination routes (PAN-6510)' with the files table, the board hold flag and the usePendingInputDialogs answerable-subject filter rule, the draft rule, the review action and why no client head pin, and the tests. changelog.d/pan-6511.md: '#### New' with one bullet led by '**Answer on Board:**' linking #6511. scripts/frontend-test-subset.txt: add the four new Vitest files in sorted position."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/dashboard-views.mdx, its Board section contains 'Review changes', 'Allow once', 'Approve' and the worked example sentence naming Postgres and Work › Loop.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, it contains the heading '## Board decisions (PAN-6511)' and names DecisionAnswer.tsx, factory-answers.tsx, answerDrafts.ts, loopPopupHold.ts and the board hold flag with the answerable-subject rule.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given changelog.d/pan-6511.md, npm run lint:docs accepts it and it starts with '#### New'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given scripts/frontend-test-subset.txt, it lists usePendingInputDialogs.board-hold.test.tsx, board-review.test.tsx, factory-answers.test.tsx and answerDrafts.test.tsx, and git diff --check prints nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "popup-hold-board",
+        "to": "strip-routing",
+        "type": "blocks"
+      },
+      {
+        "from": "answer-drafts",
+        "to": "decision-answer-extract",
+        "type": "blocks"
+      },
+      {
+        "from": "decision-answer-extract",
+        "to": "board-decision",
+        "type": "blocks"
+      },
+      {
+        "from": "board-decision",
+        "to": "strip-routing",
+        "type": "blocks"
+      },
+      {
+        "from": "strip-routing",
+        "to": "strip-work-filter",
+        "type": "blocks"
+      },
+      {
+        "from": "strip-routing",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "strip-work-filter",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "board-review-changes",
+        "to": "browser-check",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-14-PAN-6511-answer-agent-questions-and-review-changes-directly-on-board.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

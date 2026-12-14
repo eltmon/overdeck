@@ -702,7 +702,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
         />
       ) : (
         <>
-        <NeedsYouStrip onOpenIssue={openIssue} />
+        <NeedsYouStrip onOpenIssue={openIssue} project={project} query={query} />
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}

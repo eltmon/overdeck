@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Decision } from '../../lib/useDecisions';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
+import { useAnswerDrafts } from '../../lib/needsYou/answerDrafts';
 import { buildPendingAnswerRequest, postPendingAnswer, type PendingAnswerTarget } from '../../lib/pendingInputAnswer';
 import { RowButton } from '../home/sheet/RowButton';
 
@@ -30,6 +31,8 @@ export interface PendingQuestionFormProps {
   /** Desk only: send when this nonce changes; calls `onCannotSend` when the answer is incomplete. */
   sendNonce?: number;
   onCannotSend?: () => void;
+  /** Desk only: false drops the "(R)" key-hint from the typed-answer placeholder (e.g. the Board, which has no R shortcut). Default true. */
+  keyHints?: boolean;
 }
 
 export function PendingQuestionForm({
@@ -42,17 +45,23 @@ export function PendingQuestionForm({
   focusReplyNonce,
   sendNonce,
   onCannotSend,
+  keyHints = true,
 }: PendingQuestionFormProps) {
   const markAnswered = useAskUserQuestionUiStore((s) => s.markAnswered);
   const unmarkAnswered = useAskUserQuestionUiStore((s) => s.unmarkAnswered);
   const { questions, toolUseId } = pending;
   const isCodexApproval = toolUseId.startsWith('codex-approval:');
-  const [chosen, setChosen] = useState<string[]>(() => questions.map(() => ''));
+  const draft = useAnswerDrafts((s) => s.questions[toolUseId]);
+  const setQuestionDraft = useAnswerDrafts((s) => s.setQuestion);
+  const clearDraft = useAnswerDrafts((s) => s.clear);
+  const [chosen, setChosen] = useState<string[]>(() => draft?.chosen ?? questions.map(() => ''));
   // The pick nonce a click on question 0 has overridden. A pick that was
   // already there at mount was meant for another row, so it starts overridden.
   const [overriddenPick, setOverriddenPick] = useState<number | null>(() => pick?.nonce ?? null);
-  const [typing, setTyping] = useState(false);
-  const [customText, setCustomText] = useState('');
+  // PAN-6511 (CodeRabbit): a restored draft with typed text must show it —
+  // on the phone, `typing` controls whether that text or the picker shows.
+  const [typing, setTyping] = useState(() => (draft?.customText ?? '').length > 0);
+  const [customText, setCustomText] = useState(() => draft?.customText ?? '');
   const [sending, setSending] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const handledFocus = useRef(focusReplyNonce);
@@ -64,6 +73,14 @@ export function PendingQuestionForm({
   const custom = customText.trim();
   const allSelected = selections.every((s) => s.length > 0);
   const canSend = !sending && (custom.length > 0 || allSelected);
+
+  useEffect(() => {
+    // PAN-6511 (CodeRabbit): persist `selections`, not the raw `chosen` —
+    // a Loop digit key changes `selections` (via `pick`) without touching
+    // `chosen` until the option is clicked, so saving `chosen` alone drops
+    // a keyboard pick if the send is refused and the form remounts.
+    setQuestionDraft(toolUseId, { chosen: selections, customText });
+  }, [selections, customText, toolUseId, setQuestionDraft]);
 
   const choose = (qIdx: number, label: string) => {
     setChosen(selections.map((s, i) => (i === qIdx ? label : s)));
@@ -92,6 +109,7 @@ export function PendingQuestionForm({
     markAnswered(toolUseId);
     try {
       await postPendingAnswer(request, 'Failed to deliver answer');
+      clearDraft(toolUseId);
     } catch (err) {
       onError(toolUseId, err instanceof Error ? err.message : String(err));
       setSending(false);
@@ -163,7 +181,7 @@ export function PendingQuestionForm({
                 }
               }}
               disabled={sending}
-              placeholder="Or type your own answer (R)"
+              placeholder={keyHints ? 'Or type your own answer (R)' : 'Or type your own answer'}
               className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
             />
           )}

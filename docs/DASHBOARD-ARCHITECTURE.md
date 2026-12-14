@@ -4544,6 +4544,50 @@ Board, List, Loop and Analytics are the four tabs of one **Work** page. They kee
 
 Tests: `lib/work/workRoute.test.ts`, `App/__tests__/factory-work.test.tsx` (both in the CI frontend subset) and the browser check `src/dashboard/frontend/tests/pan-6510-work.spec.ts`.
 
+## Board decisions (PAN-6511)
+
+A Needs-you card for a question, a plan approval or a single permission request answers itself on
+the Board instead of opening the app-wide modal.
+
+| File (under `src/dashboard/frontend/src/`) | Role |
+| --- | --- |
+| `components/needsYou/DecisionAnswer.tsx` | The per-kind answer body (`queueItemKind`, `PlanAnswer`, `PermissionAnswer`, the `DecisionAnswer` component) moved out of `components/loop/LoopQueueColumn.tsx` so both the Loop's Queue and the Board can render the same controls; `keyHints` (default `true`) drops the Loop's keyboard hints for a caller with no shortcuts. |
+| `components/KanbanBoard/factory-answers.tsx` | `BoardDecision`: a standalone 340 px card wrapping `DecisionAnswer` with `keyHints={false}`, the kind word, the issue id as a button to `onOpenIssue`, and the title without its `<ID> — ` prefix. Returns `null` for an 'open' item — nothing to answer there. |
+| `lib/needsYou/answerDrafts.ts` | `useAnswerDrafts`: an in-memory, never-persisted store of a question's chosen options and typed text, and a plan's feedback text, keyed by `toolUseId`. A refused send un-marks the subject, which remounts its answer form; without this store the remount would lose what the operator had typed. Cleared only once the send resolves. |
+| `lib/loop/loopPopupHold.ts` | `useLoopPopupHold`: `active` (the Loop page) and `board` (the Board strip) — both booleans, both UI state only. |
+| `components/KanbanBoard/NeedsYouStrip.tsx` | Routes a card to `BoardDecision` when `queueItemKind(item) !== 'open'`; otherwise the existing `NeedsYouRow`/`NeedsYouItemRow` path. Owns the board hold (see below) and the Work project/search filter. |
+| `components/loop/LoopQueueColumn.tsx` | Re-exports `queueItemKind` and `LoopQueueItemKind` from `DecisionAnswer.tsx`, so `LoopPage.tsx` and existing tests need no import change. |
+
+**The board hold.** While `NeedsYouStrip` is mounted and the issue drawer is closed
+(`useDashboardStore((s) => s.drawer.issueId) == null`), it sets `useLoopPopupHold.getState().board = true`;
+opening the drawer, or unmounting the strip, sets it back to `false`. `usePendingInputDialogs.ts`
+(`App/hooks/`) reads `useLoopPopupHold.getState().board` inside its three `visible*` filters —
+`visibleChannelPermissionRequests`, `visiblePlanApprovalSubjects`, `visibleAskUserQuestionSubjects`:
+while the hold is on, a channel permission request drops only when its agent has exactly one
+outstanding request (an agent with several still needs the modal queue), and every plan approval and
+every AskUserQuestion drops. The Loop's own hold, `.active`, is not read in these filters — it gates
+`isOpen` at the dialog render site instead (`App/AppLiveStoreHost.tsx`). A reopen request (a toast or
+notification click) still routes to the subject first when either hold is on — the issue drawer for an
+agent, the conversation for a conversation — which closes the hold so the dialog can open there instead.
+
+**Review changes, and why it needs no client head pin.** A ready-to-merge card's `IssueActionMenu` pins a
+`review-changes` button next to the registry's existing `merge` and `viewPr` actions
+(`components/KanbanBoard/cards/KanbanCards.tsx`); it only calls `useDashboardStore.getState().openIssue(id,
+'files')`, the same destination Advanced Home's Diff button uses. It does not itself check the PR's head
+commit, because `merge`'s own endpoint (`POST /api/issues/:id/merge`) already enforces that for a normal
+PR: it refuses a stale or unapproved head server-side ("Cannot merge: PR is not approved at PR HEAD …").
+A Deft issue is the one exception (`evaluateIssueMergeGate`, `src/lib/cloister/merge-gate.ts`) — a normal
+manual merge there sets `requireApprovalAtHead = !deft` and drops `requireApproval` with it, so the
+approval check is skipped by design, not missed. Either way, Review changes is a navigation affordance
+for looking at the diff before merging, not a second gate to keep in sync with the server's.
+
+Tests: `src/lib/loop/__tests__/loopPopupHold.test.ts`, `src/App/hooks/usePendingInputDialogs.board-hold.test.tsx`,
+`src/components/needsYou/__tests__/answerDrafts.test.tsx`, `src/components/needsYou/__tests__/PendingQuestionForm.test.tsx`,
+`src/components/loop/__tests__/LoopQueueColumn.test.tsx`, `src/components/KanbanBoard/__tests__/factory-answers.test.tsx`,
+`src/components/KanbanBoard/__tests__/board-review.test.tsx`, `src/components/KanbanBoard/NeedsYouStrip.test.tsx`,
+`src/components/KanbanBoard.test.tsx`, `src/__tests__/fr7-conversation-pending-input.test.tsx` and the browser check
+`src/dashboard/frontend/tests/pan-6511-board-answers.spec.ts`.
+
 ## Project home (PAN-5294)
 
 The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `CommandDeck/index.tsx` through `renderHome`. One component tree, three states:

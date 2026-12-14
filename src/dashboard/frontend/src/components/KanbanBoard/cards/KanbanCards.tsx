@@ -13,7 +13,7 @@ import { useConvoDock } from '../../../lib/convoDock';
 import { hasActualPendingQuestion } from '../../../lib/pipeline-state';
 import { cn } from '../../../lib/utils';
 import { getIssueWorkAgentMap, isAgentSessionAttachable } from '../../../lib/workAgents';
-import { IssueActionMenu } from '../../IssueActionMenu';
+import { IssueActionMenu, type IssueActionPinnedComponent } from '../../IssueActionMenu';
 import IssueCardPrimitive from '../../primitives/IssueCard';
 import VerbBadge from '../../primitives/VerbBadge';
 import { CostBreakdownModal } from '../../CostBreakdownModal';
@@ -572,6 +572,23 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
   const panes = useDashboardStore(selectBackendPanes(issue.identifier || ''));
   const isMerged = derived?.state === 'merged' || issue.labels?.some(l => l.toLowerCase() === 'merged');
   const isReadyToMerge = derived?.state === 'ready';
+  // PAN-6511 (WI-7, D-7) — a ready card offers a direct look at the changes
+  // before Merge to main, alongside the existing merge/viewPr actions.
+  const reviewChangesPin: IssueActionPinnedComponent[] = isReadyToMerge
+    ? [{
+        key: 'review-changes',
+        render: (
+          <button
+            type="button"
+            data-testid={`board-review-changes-${issue.identifier}`}
+            onClick={() => useDashboardStore.getState().openIssue(issue.identifier, 'files')}
+            className="h-7 rounded-md border border-input px-2.5 text-[11px] font-medium"
+          >
+            Review changes
+          </button>
+        ),
+      }]
+    : [];
   const issueWorkAgents = workAgents.length > 0 ? workAgents : (workAgent ? [workAgent] : []);
   const activeAgent = issueWorkAgents.find(isAgentSessionAttachable) ?? issueWorkAgents[0] ?? planningAgent;
   const isRunning = issueWorkAgents.some(isAgentSessionAttachable);
@@ -830,9 +847,16 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
             !pinActionRow && '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100',
           )}
           onClick={(event) => event.stopPropagation()}
+          // PAN-6511 (CodeRabbit): the Board's document-level j/k/Enter
+          // listener accepts a button target, so a focused action-row
+          // button's own Enter (Review changes, Merge to main, …) must not
+          // also reach it — that would preventDefault the button's click
+          // and select whatever card the listener's own focusedIssueId
+          // names, which can be a different card than this one.
+          onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
         >
           {showActions ? (
-            <IssueActionMenu issueId={issue.identifier} mode="primary-strip" className="flex w-full items-center gap-1" openSignal={actionOpenSignal} />
+            <IssueActionMenu issueId={issue.identifier} mode="primary-strip" className="flex w-full items-center gap-1" openSignal={actionOpenSignal} pinned={reviewChangesPin} />
           ) : null}
         </div>
 
