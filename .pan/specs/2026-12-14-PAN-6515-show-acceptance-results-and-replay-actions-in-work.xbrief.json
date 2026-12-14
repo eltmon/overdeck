@@ -4,17 +4,17 @@
     "created": "2026-12-14T06:50:22Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6515: Show acceptance results and replay actions in Work",
-    "updated": "2026-12-14T06:59:11.392Z"
+    "updated": "2026-12-14T06:59:39.301Z"
   },
   "plan": {
     "id": "pan-6515",
     "title": "Show acceptance results and replay actions in Work",
-    "status": "proposed",
+    "status": "running",
     "uid": "7f1cb07c-5f01-4dc4-91cd-9203ee3953d3",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T06:50:22Z",
-    "updated": "2026-12-14T06:59:11.392Z",
+    "updated": "2026-12-14T06:59:39.301Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6515",
@@ -977,5 +977,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
