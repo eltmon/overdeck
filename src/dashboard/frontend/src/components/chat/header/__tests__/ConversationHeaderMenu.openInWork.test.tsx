@@ -154,3 +154,48 @@ describe('ConversationHeaderMenu Acceptance results (PAN-6515)', () => {
     expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/acceptance'))).toBe(false)
   })
 })
+
+describe('ConversationHeaderMenu Team notes (PAN-6521)', () => {
+  function stubTeam(projects: string[]) {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === '/api/team/me') return Response.json({ principal: { kind: 'operator', login: 'octo-host' }, projects: projects.map((projectKey) => ({ projectKey, name: projectKey, role: 'operator' })) })
+      return Response.json([])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  // AC conversation-menu-link.ac1
+  it('opens Work on the issue\'s Team tab for a shared project', async () => {
+    stubTeam(['alpha'])
+    const onPopState = vi.fn()
+    window.addEventListener('popstate', onPopState)
+    const { onClose } = renderMenu(conversation({ issueId: 'PAN-12', projectKey: 'alpha' }))
+
+    fireEvent.click(await screen.findByTestId('conversation-menu-team-notes'))
+    window.removeEventListener('popstate', onPopState)
+
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/board?project=alpha&issue=PAN-12&tab=team')
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onPopState).toHaveBeenCalledTimes(1)
+  })
+
+  // AC conversation-menu-link.ac2
+  it('is absent for a project that is not shared', async () => {
+    const fetchMock = stubTeam(['beta'])
+    renderMenu(conversation({ issueId: 'PAN-12', projectKey: 'alpha' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => String(input) === '/api/team/me')).toBe(true))
+    await Promise.resolve()
+    expect(screen.queryByTestId('conversation-menu-team-notes')).toBeNull()
+  })
+
+  // AC conversation-menu-link.ac2
+  it('is absent when the conversation has no issue', async () => {
+    const fetchMock = stubTeam(['alpha'])
+    renderMenu(conversation({ projectKey: 'alpha' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => String(input) === '/api/team/me')).toBe(true))
+    await Promise.resolve()
+    expect(screen.queryByTestId('conversation-menu-team-notes')).toBeNull()
+  })
+})
