@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6147",
   "created": "2026-12-14T03:51:30.023Z",
-  "updated": "2026-12-14T04:26:30.515Z",
+  "updated": "2026-12-14T04:26:32.117Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -180,6 +180,11 @@
     "handler-stop.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T04:26:30.515Z"
+    },
+    "boot-register": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6147",
+      "claimedAt": "2026-12-14T04:26:32.116Z"
     }
   }
 }
