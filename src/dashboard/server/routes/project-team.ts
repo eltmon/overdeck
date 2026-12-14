@@ -13,7 +13,7 @@
  * `unsupported`, signed out 409 `signed-out`. No answer carries the device token. The invitation code appears
  * only in the invite answer. Membership is read live on every request (FR-4); nothing is cached.
  */
-import { Effect, Layer } from 'effect';
+import { Data, Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
 import { getProjectSync } from '../../../lib/projects.js';
@@ -52,11 +52,14 @@ const readJsonObject = Effect.gen(function* () {
   }
 });
 
-/** Runs a service call; a thrown error (for example a corrupt team-links.json) answers 500 with its message. */
+/** A service call that threw, for example on a corrupt team-links.json. */
+class TeamServiceError extends Data.TaggedError('TeamServiceError')<{ readonly message: string }> {}
+
+/** Runs a service call; a thrown error answers 500 with its message. */
 function call<T>(run: () => Promise<T>) {
-  return Effect.tryPromise({ try: run, catch: (error) => (error instanceof Error ? error : new Error(String(error))) }).pipe(
+  return Effect.tryPromise({ try: run, catch: (error) => new TeamServiceError({ message: error instanceof Error ? error.message : String(error) }) }).pipe(
     Effect.map((value) => ({ ok: true as const, value })),
-    Effect.catch((error: Error) => Effect.succeed({ ok: false as const, response: answer({ error: error.message }, 500) })),
+    Effect.catchTag('TeamServiceError', (error) => Effect.succeed({ ok: false as const, response: answer({ error: error.message }, 500) })),
   );
 }
 
