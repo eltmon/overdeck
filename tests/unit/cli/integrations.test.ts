@@ -9,7 +9,9 @@ vi.mock('../../../src/cli/commands/dashboard-call.js', () => ({
   isDashboardUnreachable: (error: unknown) => error instanceof Error && error.message === 'unreachable',
 }));
 
-const { INTEGRATIONS_NOT_RUNNING, runIntegrationsInstall, runIntegrationsList } = await import('../../../src/cli/commands/integrations.js');
+const { INTEGRATIONS_NOT_RUNNING, runIntegrationsAllow, runIntegrationsDisallow, runIntegrationsInstall, runIntegrationsList, runIntegrationsUninstall } = await import(
+  '../../../src/cli/commands/integrations.js'
+);
 type IntegrationsDeps = import('../../../src/cli/commands/integrations.js').IntegrationsDeps;
 type InstallRow = import('../../../src/cli/commands/integrations.js').InstallRow;
 
@@ -159,5 +161,124 @@ describe('pan integrations install (PAN-6528 WI-10)', () => {
     expect(await runIntegrationsInstall({}, h.deps)).toBe(1);
     expect(h.stderr()).toBe(INTEGRATIONS_NOT_RUNNING);
     expect(INTEGRATIONS_NOT_RUNNING).toBe('Dashboard is not running. Start it with pan up.');
+  });
+});
+
+describe('pan integrations allow, disallow and uninstall (PAN-6528 WI-11)', () => {
+  const MEMBERS_PATH = '/api/anywhere/integrations/linear/ws-acme/members';
+  const ALLOWLIST_PATH = '/api/anywhere/integrations/linear/ws-acme/allowlist';
+  const MEMBERS = {
+    members: [
+      { id: 'u-ann2', name: 'Ann Lee', displayName: 'annlee' },
+      { id: 'u-sam1', name: 'Sam', displayName: 'sam.one' },
+      { id: 'u-sam2', name: 'Sam', displayName: 'sam.two' },
+      { id: 'u-kit', name: 'Kit Moss', displayName: 'kit' },
+    ],
+    truncated: false,
+  };
+
+  function routes(overrides: { members?: Answer; installs?: InstallRow[] } = {}) {
+    return fakeDeps((method, path) => {
+      if (method === 'GET' && path === '/api/anywhere/integrations?fresh=1') return listAnswer({ installs: overrides.installs ?? [install()] });
+      if (method === 'GET' && path.endsWith('/members')) return overrides.members ?? { status: 200, json: MEMBERS };
+      if (method === 'POST' || method === 'DELETE') return { status: 200, json: { installs: [] } };
+      return { status: 404, json: { error: 'unexpected' } };
+    });
+  }
+
+  function writes(h: ReturnType<typeof routes>) {
+    return h.calls.filter((call) => call.method !== 'GET');
+  }
+
+  it('allows a member by exact name, sending their id and name', async () => {
+    const h = routes();
+
+    const code = await runIntegrationsAllow('Ann Lee', {}, h.deps);
+
+    expect(code).toBe(0);
+    expect(h.calls.map((call) => call.path)).toEqual(['/api/anywhere/integrations?fresh=1', MEMBERS_PATH, ALLOWLIST_PATH]);
+    expect(writes(h)[0]?.body).toEqual({ add: [{ id: 'u-ann2', name: 'Ann Lee' }], remove: [] });
+    expect(h.stdout()).toBe('Allowed Ann Lee (u-ann2) in Acme.');
+  });
+
+  it('allows by id and by display name too', async () => {
+    const byId = routes();
+    expect(await runIntegrationsAllow('u-kit', {}, byId.deps)).toBe(0);
+    expect(writes(byId)[0]?.body).toEqual({ add: [{ id: 'u-kit', name: 'Kit Moss' }], remove: [] });
+    const byDisplay = routes();
+    expect(await runIntegrationsAllow('sam.two', {}, byDisplay.deps)).toBe(0);
+    expect(writes(byDisplay)[0]?.body).toEqual({ add: [{ id: 'u-sam2', name: 'Sam' }], remove: [] });
+  });
+
+  it('exits 1 listing both ids when two members share the name, and sends no POST', async () => {
+    const h = routes();
+
+    expect(await runIntegrationsAllow('Sam', {}, h.deps)).toBe(1);
+    expect(h.stderr()).toContain('u-sam1');
+    expect(h.stderr()).toContain('u-sam2');
+    expect(writes(h)).toHaveLength(0);
+  });
+
+  it('prints the --name hint when the members route answers 409', async () => {
+    const h = routes({ members: { status: 409, json: { error: 'Only laptop can read the Linear member list', code: 'not_target_machine' } } });
+
+    expect(await runIntegrationsAllow('Ann Lee', {}, h.deps)).toBe(1);
+    expect(h.stderr()).toContain('Only laptop can read the Linear member list');
+    expect(h.stderr()).toContain('Pass the Linear user id with --name <display name> to add without the member list.');
+    expect(writes(h)).toHaveLength(0);
+  });
+
+  it('with --name sends no members request and posts the id and name', async () => {
+    const h = routes();
+
+    expect(await runIntegrationsAllow('u-new', { name: 'Ann' }, h.deps)).toBe(0);
+    expect(h.calls.some((call) => call.path === MEMBERS_PATH)).toBe(false);
+    expect(writes(h)[0]?.body).toEqual({ add: [{ id: 'u-new', name: 'Ann' }], remove: [] });
+    const bad = routes();
+    expect(await runIntegrationsAllow('not an id', { name: 'Ann' }, bad.deps)).toBe(1);
+    expect(bad.calls).toHaveLength(0);
+  });
+
+  it('disallows an allowlisted user by name and refuses the installer', async () => {
+    const h = routes();
+    expect(await runIntegrationsDisallow('Bob Stone', {}, h.deps)).toBe(0);
+    expect(writes(h)[0]?.body).toEqual({ add: [], remove: ['u-bob'] });
+    expect(h.stdout()).toBe('Removed Bob Stone (u-bob) from Acme.');
+
+    const installer = routes();
+    expect(await runIntegrationsDisallow('u-iris', {}, installer.deps)).toBe(1);
+    expect(installer.stderr()).toBe('The installer is always allowed and cannot be removed.');
+    expect(writes(installer)).toHaveLength(0);
+  });
+
+  it('refuses uninstall without --yes and sends nothing; with --yes sends one DELETE', async () => {
+    const h = routes();
+    expect(await runIntegrationsUninstall({}, h.deps)).toBe(1);
+    expect(h.stderr()).toContain('Run again with --yes.');
+    expect(h.calls).toHaveLength(0);
+
+    const yes = routes();
+    expect(await runIntegrationsUninstall({ yes: true }, yes.deps)).toBe(0);
+    expect(writes(yes)).toEqual([{ method: 'DELETE', path: '/api/anywhere/integrations/linear/ws-acme' }]);
+    expect(yes.stdout()).toBe('Uninstalled Overdeck from Acme.');
+  });
+
+  it('exits 1 and lists the installs for two installs without --workspace or a --workspace that matches nothing', async () => {
+    const two = [install(), install({ workspaceId: 'ws-beta', workspaceName: 'Beta' })];
+    const h = routes({ installs: two });
+    expect(await runIntegrationsUninstall({ yes: true }, h.deps)).toBe(1);
+    expect(h.stderr()).toContain('Acme (ws-acme)');
+    expect(h.stderr()).toContain('Beta (ws-beta)');
+    expect(writes(h)).toHaveLength(0);
+
+    const none = routes({ installs: two });
+    expect(await runIntegrationsDisallow('Ann Lee', { workspace: 'Gamma' }, none.deps)).toBe(1);
+    expect(none.stderr()).toContain('No Linear installation matches Gamma.');
+    expect(none.stderr()).toContain('Beta (ws-beta)');
+    expect(writes(none)).toHaveLength(0);
+
+    const byName = routes({ installs: two });
+    expect(await runIntegrationsUninstall({ yes: true, workspace: 'Beta' }, byName.deps)).toBe(0);
+    expect(writes(byName)).toEqual([{ method: 'DELETE', path: '/api/anywhere/integrations/linear/ws-beta' }]);
   });
 });

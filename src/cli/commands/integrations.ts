@@ -6,6 +6,9 @@
  * `list` always asks overdeck.ai again (`?fresh=1`, D-3), because the Worker does not broadcast
  * allowlist edits. `install` prints the single-use install link; that link appears only in this
  * command's output, never in an error or a log (NFR-1).
+ *
+ * WI-11: `allow`, `disallow` and `uninstall` resolve the install from a fresh list (D-14) and the
+ * user from the member list or the allowlist (D-15); `uninstall` needs `--yes` (D-13).
  */
 import type { Command } from 'commander';
 
@@ -167,6 +170,151 @@ export async function runIntegrationsInstall(options: { json?: boolean }, deps: 
   return 0;
 }
 
+const USER_ID_RE = /^[0-9A-Za-z_-]{1,64}$/;
+const MEMBERS_HINT = 'Pass the Linear user id with --name <display name> to add without the member list.';
+
+function installPath(install: InstallRow): string {
+  return `/api/anywhere/integrations/${encodeURIComponent(install.provider)}/${encodeURIComponent(install.workspaceId)}`;
+}
+
+function installList(installs: readonly InstallRow[]): string {
+  return installs.map((install) => `  ${install.workspaceName} (${install.workspaceId})`).join('\n');
+}
+
+/**
+ * D-14: the Linear install a verb acts on, from a fresh list. `--workspace` matches the workspace id
+ * exactly, then the name exactly; without it the account's only Linear install is used. Anything
+ * else prints why (and the installs) and answers null.
+ */
+async function resolveInstall(deps: IntegrationsDeps, workspace: string | undefined): Promise<InstallRow | null> {
+  const json = await callIntegrations(deps, 'GET', '/api/anywhere/integrations?fresh=1');
+  if (json === null) return null;
+  const view = json as IntegrationsView;
+  if (view.installs === null) {
+    deps.stderr(view.installsError?.message ?? 'The installs could not be read.');
+    return null;
+  }
+  const linear = view.installs.filter((install) => install.provider === 'linear');
+  if (linear.length === 0) {
+    deps.stderr('No Linear installation. Run pan integrations install.');
+    return null;
+  }
+  if (workspace === undefined) {
+    if (linear.length === 1) return linear[0]!;
+    deps.stderr(`Several Linear installations; pick one with --workspace <id-or-name>:\n${installList(linear)}`);
+    return null;
+  }
+  const match = linear.find((install) => install.workspaceId === workspace) ?? linear.find((install) => install.workspaceName === workspace);
+  if (match) return match;
+  deps.stderr(`No Linear installation matches ${workspace}. The installations are:\n${installList(linear)}`);
+  return null;
+}
+
+/** D-15: one match on `id`, then `name`, then `displayName`; several matches print their ids. */
+function pickOne<T extends User>(candidates: readonly T[], user: string, keys: readonly (keyof T)[], deps: IntegrationsDeps): T | null | 'ambiguous' {
+  for (const key of keys) {
+    const matches = candidates.filter((candidate) => candidate[key] === user);
+    if (matches.length === 1) return matches[0]!;
+    if (matches.length > 1) {
+      deps.stderr(`Several people match ${user}; pass one id:\n${matches.map((m) => `  ${m.name} (${m.id})`).join('\n')}`);
+      return 'ambiguous';
+    }
+  }
+  return null;
+}
+
+interface Member extends User {
+  readonly displayName: string;
+}
+
+async function sendAllowlist(
+  deps: IntegrationsDeps,
+  install: InstallRow,
+  edit: { add: readonly User[]; remove: readonly string[] },
+  options: { json?: boolean },
+  text: string,
+): Promise<number> {
+  const json = await callIntegrations(deps, 'POST', `${installPath(install)}/allowlist`, edit);
+  if (json === null) return 1;
+  deps.stdout(options.json ? JSON.stringify(json, null, 2) : text);
+  return 0;
+}
+
+export async function runIntegrationsAllow(
+  user: string,
+  options: { workspace?: string; name?: string; json?: boolean },
+  deps: IntegrationsDeps = defaultDeps(),
+): Promise<number> {
+  if (options.name !== undefined && !USER_ID_RE.test(user)) {
+    deps.stderr('With --name, pass the Linear user id (letters, digits, _ and -, at most 64).');
+    return 1;
+  }
+  const install = await resolveInstall(deps, options.workspace);
+  if (!install) return 1;
+  let chosen: User;
+  if (options.name !== undefined) {
+    chosen = { id: user, name: options.name };
+  } else {
+    let answer: { status: number; json: unknown };
+    try {
+      answer = await deps.call('GET', `${installPath(install)}/members`);
+    } catch (error) {
+      deps.stderr(isDashboardUnreachable(error) ? INTEGRATIONS_NOT_RUNNING : (error as Error).message);
+      return 1;
+    }
+    if (answer.status < 200 || answer.status >= 300) {
+      const message = String((answer.json as { error?: unknown } | null)?.error ?? `HTTP ${answer.status}`);
+      deps.stderr(answer.status === 409 ? `${message}\n${MEMBERS_HINT}` : message);
+      return 1;
+    }
+    const members = ((answer.json as { members?: Member[] } | null)?.members ?? []) as readonly Member[];
+    const match = pickOne(members, user, ['id', 'name', 'displayName'], deps);
+    if (match === 'ambiguous') return 1;
+    if (match === null) {
+      deps.stderr(`No member of ${install.workspaceName} matches ${user}.`);
+      return 1;
+    }
+    chosen = { id: match.id, name: match.name };
+  }
+  return sendAllowlist(deps, install, { add: [chosen], remove: [] }, options, `Allowed ${chosen.name} (${chosen.id}) in ${install.workspaceName}.`);
+}
+
+export async function runIntegrationsDisallow(
+  user: string,
+  options: { workspace?: string; json?: boolean },
+  deps: IntegrationsDeps = defaultDeps(),
+): Promise<number> {
+  const install = await resolveInstall(deps, options.workspace);
+  if (!install) return 1;
+  if (user === install.installer.id || user === install.installer.name) {
+    deps.stderr('The installer is always allowed and cannot be removed.');
+    return 1;
+  }
+  const match = pickOne(install.allowlist, user, ['id', 'name'], deps);
+  if (match === 'ambiguous') return 1;
+  if (match === null) {
+    deps.stderr(`${user} is not on the allowlist of ${install.workspaceName}.`);
+    return 1;
+  }
+  return sendAllowlist(deps, install, { add: [], remove: [match.id] }, options, `Removed ${match.name} (${match.id}) from ${install.workspaceName}.`);
+}
+
+export async function runIntegrationsUninstall(
+  options: { workspace?: string; yes?: boolean; json?: boolean },
+  deps: IntegrationsDeps = defaultDeps(),
+): Promise<number> {
+  if (!options.yes) {
+    deps.stderr("Uninstall revokes Overdeck's Linear access and deletes the installation, its allowlist and held events. Run again with --yes.");
+    return 1;
+  }
+  const install = await resolveInstall(deps, options.workspace);
+  if (!install) return 1;
+  const json = await callIntegrations(deps, 'DELETE', installPath(install));
+  if (json === null) return 1;
+  deps.stdout(options.json ? JSON.stringify(json, null, 2) : `Uninstalled Overdeck from ${install.workspaceName}.`);
+  return 0;
+}
+
 async function exitWith(code: Promise<number>): Promise<void> {
   const result = await code;
   const { exitCli } = await import('../exit.js');
@@ -187,4 +335,24 @@ export function registerIntegrationsCommands(program: Command): void {
     .description('Print a link that installs (or reconnects) Overdeck in a Linear workspace')
     .option('--json', 'Print { url, expiresAt } as JSON')
     .action((options: { json?: boolean }) => exitWith(runIntegrationsInstall(options)));
+  integrations
+    .command('allow <user>')
+    .description('Let a Linear user delegate to Overdeck: a Linear user id, or an exact name from the member list')
+    .option('--workspace <id-or-name>', 'The Linear installation (needed when the account has several)')
+    .option('--name <display-name>', 'Treat <user> as a Linear user id with this name; skips the member list')
+    .option('--json', "Print the account's installs as JSON")
+    .action((user: string, options: { workspace?: string; name?: string; json?: boolean }) => exitWith(runIntegrationsAllow(user, options)));
+  integrations
+    .command('disallow <user>')
+    .description('Remove a Linear user (id or exact name) from the allowlist; the installer cannot be removed')
+    .option('--workspace <id-or-name>', 'The Linear installation (needed when the account has several)')
+    .option('--json', "Print the account's installs as JSON")
+    .action((user: string, options: { workspace?: string; json?: boolean }) => exitWith(runIntegrationsDisallow(user, options)));
+  integrations
+    .command('uninstall')
+    .description("Revoke Overdeck's Linear access and delete the installation, its allowlist and held events")
+    .option('--workspace <id-or-name>', 'The Linear installation (needed when the account has several)')
+    .option('--yes', 'Confirm the uninstall')
+    .option('--json', "Print the account's remaining installs as JSON")
+    .action((options: { workspace?: string; yes?: boolean; json?: boolean }) => exitWith(runIntegrationsUninstall(options)));
 }
