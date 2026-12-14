@@ -1,12 +1,12 @@
 /**
  * Conversation-list pieces for linked conversations (PAN-4650 WI-13, FR-5,
  * mockup flows a, b, l): the machine chip, the offline metadata that replaces
- * cost and model, the short ⋮ menu (a linked row cannot be renamed, archived,
- * moved or shared from here), and the list footer that brings hidden machines
- * back.
+ * cost and model, the short ⋮ menu (a linked row can be archived on its
+ * machine from here, PAN-4918 D-13, but not renamed, moved or shared), and the
+ * list footer that brings hidden machines back.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, EyeOff, MonitorSmartphone } from 'lucide-react';
+import { Archive, Copy, EyeOff, Loader2, MonitorSmartphone } from 'lucide-react';
 
 import { loadMachines, MACHINES_QUERY_KEY, setMachineHidden } from '../Settings/anywhere/machinesApi';
 import { MenuItemButton, MenuSeparator } from '../shared/ContextMenu';
@@ -73,12 +73,17 @@ export function LinkedOfflineMeta({ conv }: { conv: LinkedRow }) {
   );
 }
 
-/** The ⋮ menu of a linked row: copy its link, or hide its machine. */
-export function LinkedRowMenuItems({ conv, onCopyLink, onClose }: {
+/** The ⋮ menu of a linked row: copy its link, archive it on its machine, or hide its machine. */
+export function LinkedRowMenuItems({ conv, onCopyLink, onClose, onArchive, archivePending }: {
   conv: LinkedRow;
   onCopyLink: (event: React.MouseEvent) => void;
   onClose: () => void;
+  /** Closes the menu and asks for the machine-named confirmation (PAN-4918 D-13). */
+  onArchive: () => void;
+  archivePending: boolean;
 }) {
+  // Overdeck does not queue an archive for an offline machine.
+  const offline = isOfflineLinked(conv);
   const queryClient = useQueryClient();
   const hide = async () => {
     onClose();
@@ -96,6 +101,15 @@ export function LinkedRowMenuItems({ conv, onCopyLink, onClose }: {
         Copy link
       </MenuItemButton>
       <MenuSeparator />
+      <MenuItemButton
+        destructive
+        disabled={archivePending || offline}
+        title={offline ? `${chipMachineLabel(conv.machineLabel ?? 'another machine')} is offline` : undefined}
+        onClick={onArchive}
+      >
+        {archivePending ? <Loader2 size={14} className={styles.conversationWorkingSpinner} /> : <Archive size={14} />}
+        {archivePending ? 'Archiving…' : 'Archive'}
+      </MenuItemButton>
       <MenuItemButton onClick={() => void hide()}>
         <EyeOff size={14} />
         Hide this machine

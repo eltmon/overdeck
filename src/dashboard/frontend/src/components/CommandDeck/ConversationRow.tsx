@@ -18,7 +18,8 @@ import { currentPlatform } from '../../lib/shortcuts/keys';
 import { CONVERSATION_DRAG_TYPE, useConversationDragStore } from '../Stage/conversationDragStore';
 import { fallbackBadgeTone } from './fallbackBadge';
 import { isScrollInsideMenu, MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
-import { isOfflineLinked, LinkedMachineChip, LinkedOfflineMeta, LinkedRowMenuItems } from './LinkedConversationRow';
+import { chipMachineLabel, isOfflineLinked, LinkedMachineChip, LinkedOfflineMeta, LinkedRowMenuItems } from './LinkedConversationRow';
+import { isLinkedConversation } from '../../lib/linkedConversation';
 import { PullRequestMenuItems } from './PullRequestMenuItems';
 import { ScheduleMenuItem } from '../chat/ConversationScheduleDialog';
 import { TriageMenuItems } from './TriageMenuItems';
@@ -332,9 +333,13 @@ export function ConversationRow({
 
   const handleArchiveClick = useCallback(async () => {
     if (mutations.isArchivePending(conv.name)) return;
+    // PAN-4918 D-13: a linked row is archived on the machine that runs it; favorited rows are never linked.
+    const machine = isLinkedConversation(conv) ? chipMachineLabel(conv.machineLabel ?? 'another machine') : null;
     const ok = await confirm({
-      title: conv.isFavorited ? 'Archive favorited conversation' : 'Archive conversation',
-      message: conv.isFavorited
+      title: machine ? `Archive conversation on ${machine}` : conv.isFavorited ? 'Archive favorited conversation' : 'Archive conversation',
+      message: machine
+        ? `Archive "${conv.title ?? conv.name}" on ${machine}? This ends the session on ${machine} and moves it to that machine's archive.`
+        : conv.isFavorited
         ? `"${conv.title ?? conv.name}" is favorited.\n\nArchiving will remove the favorite, end the session, and move it to the archive.`
         : `Archive "${conv.title ?? conv.name}"? This ends the session and moves it to the archive.`,
       confirmLabel: 'Archive',
@@ -342,7 +347,7 @@ export function ConversationRow({
       variant: 'destructive',
     });
     if (ok) mutations.archive(conv.name);
-  }, [conv.isFavorited, conv.title, conv.name, confirm, mutations]);
+  }, [conv, confirm, mutations]);
 
   const offlineLinked = isOfflineLinked(conv); // PAN-4650: muted title, hollow dot, offline metadata
   const itemClass = (offlineLinked ? `${styles.linkedRowOffline} ` : '') + (isNested
@@ -812,7 +817,7 @@ export function ConversationRow({
             </MenuItemButton>
           )}
           {(onOpenBeside || onOpenInProject) && <MenuSeparator />}
-          {conv.origin === 'linked' ? <LinkedRowMenuItems conv={conv} onCopyLink={handleCopyLink} onClose={() => setMenuOpen(false)} /> : <>
+          {conv.origin === 'linked' ? <LinkedRowMenuItems conv={conv} onCopyLink={handleCopyLink} onClose={() => setMenuOpen(false)} onArchive={() => { setMenuOpen(false); void handleArchiveClick(); }} archivePending={archivePending} /> : <>
           <MenuItemButton
             onClick={() => { beginRename(); setMenuOpen(false); }}
           >

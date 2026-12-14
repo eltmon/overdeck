@@ -1,12 +1,12 @@
 /** PAN-4650 WI-13: linked rows show their machine, offline state and a short menu; hidden machines come back from the footer. */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ConversationRow } from '../ConversationRow';
 import type { Conversation } from '../ConversationList';
 import { HiddenMachinesFooter } from '../LinkedConversationRow';
-import type { ConversationMutations } from '../useConversationMutations';
+import { useConversationMutations, type ConversationMutations } from '../useConversationMutations';
 
 const setMachineHidden = vi.fn(async () => ({ status: 200, body: {} }));
 const loadMachines = vi.fn(async () => ({
@@ -22,7 +22,8 @@ vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock('../../DialogProvider', () => ({ useConfirm: () => vi.fn().mockResolvedValue(true) }));
+const { confirm } = vi.hoisted(() => ({ confirm: vi.fn(async (_options: { title: string; message: string }) => true) }));
+vi.mock('../../DialogProvider', () => ({ useConfirm: () => confirm }));
 
 const linked: Conversation = {
   id: -4,
@@ -76,13 +77,14 @@ describe('linked conversation rows (PAN-4650 WI-13)', () => {
     expect(screen.getByTestId('linked-offline-meta').textContent).toMatch(/^offline · saved \d{2}:\d{2}$/);
   });
 
-  it('ac2: the menu offers Hide this machine and no Archive, Rename or Move', async () => {
+  it('ac2 (PAN-4918 D-13): the menu offers Copy link, Archive and Hide this machine, and no Rename or Move', async () => {
     renderRow();
     fireEvent.click(screen.getByLabelText('More actions for Desk conversation'));
     const menu = screen.getByRole('menu', { name: 'Actions for Desk conversation' });
-    expect(menu.textContent).toContain('Hide this machine');
-    expect(menu.textContent).not.toContain('Archive');
+    expect(Array.from(menu.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent)).toEqual(['Copy link', 'Archive', 'Hide this machine']);
+    expect(screen.getByRole('menuitem', { name: 'Archive' })).toBeEnabled();
     expect(menu.textContent).not.toContain('Rename');
+    expect(menu.textContent).not.toContain('Move');
     fireEvent.click(screen.getByText('Hide this machine'));
     await waitFor(() => expect(setMachineHidden).toHaveBeenCalledWith('env-desk', true));
   });
@@ -93,5 +95,40 @@ describe('linked conversation rows (PAN-4650 WI-13)', () => {
     expect(footer.textContent).toBe('desk conversations hidden · Show');
     fireEvent.click(screen.getByRole('button', { name: 'Show' }));
     await waitFor(() => expect(setMachineHidden).toHaveBeenCalledWith('link-desk', false));
+  });
+
+  describe('Archive on the owner machine (PAN-4918 D-13)', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      confirm.mockClear();
+    });
+
+    function RowWithRealMutations() {
+      const real = useConversationMutations(null, vi.fn());
+      return <ConversationRow conv={{ ...linked, machineLabel: 'Edwards-MacBook-Air.local' }} isSelected={false} onSelect={vi.fn()} mutations={real} />;
+    }
+
+    it('confirming Archive names the machine and posts to the linked name', async () => {
+      const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ success: true }) }));
+      vi.stubGlobal('fetch', fetchMock);
+      renderWithClient(<RowWithRealMutations />);
+      fireEvent.click(screen.getByLabelText('More actions for Desk conversation'));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/conversations/%40env-desk%2Fconv-x/archive', { method: 'POST' }));
+      expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+        title: 'Archive conversation on Edwards-MacBook-Air',
+        message: 'Archive "Desk conversation" on Edwards-MacBook-Air? This ends the session on Edwards-MacBook-Air and moves it to that machine\'s archive.',
+        variant: 'destructive',
+      }));
+    });
+
+    it('an offline row offers Archive disabled, with the reason in its title', () => {
+      renderRow({ machineState: 'offline', machineLabel: 'Edwards-MacBook-Air.local' });
+      fireEvent.click(screen.getByLabelText('More actions for Desk conversation'));
+      const archive = screen.getByRole('menuitem', { name: 'Archive' });
+      expect(archive).toBeDisabled();
+      expect(archive).toHaveAttribute('title', 'Edwards-MacBook-Air is offline');
+    });
   });
 });
