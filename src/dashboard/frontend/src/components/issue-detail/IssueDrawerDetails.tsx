@@ -45,12 +45,13 @@ import { deriveSpecialistChips } from './deriveSpecialists';
 import { useReviewSessions } from './useReviewSessions';
 import { PickupSection, WorkspaceSection, useDrawerWorkspace } from './IssueDetailSections';
 import { pickupStageFor } from '../backlog/pickupStatus';
+import { AcceptancePanel } from '../factory-results';
 
 export interface IssueDrawerDetailsProps {
   issueId: string;
   agents: Agent[];
   onOpenAgentConversation: (agentId: string) => void;
-  onOpenTab: (tab: 'activity' | 'skills' | 'plan' | 'checks') => void;
+  onOpenTab: (tab: 'activity' | 'skills' | 'plan' | 'checks' | 'acceptance') => void;
   /** False once the Skills panel reported the issue has no project. */
   skillsAvailable: boolean;
   skillsCount: number | null;
@@ -390,6 +391,7 @@ export function IssueDrawerDetails({
             Open checks
           </button>
         </section>
+        <AcceptancePanel issueId={issueId} variant="details" onOpenAcceptance={() => onOpenTab('acceptance')} />
         <section data-section="DrawerWorkspaceSection" data-testid="drawer-details-workspace">
           <h3 className={HEADING_CLASS}>Workspace</h3>
           <WorkspaceSection issueId={issueId} bare />

@@ -1,0 +1,255 @@
+/**
+ * PAN-6515: acceptance results in Work, in a real browser — the FR-5 deep
+ * link, keyboard-only expand and Replay, 390 px and 1440 px widths in light
+ * and dark, and the loading, empty and denied states.
+ *
+ * Runs against an **isolated** dashboard (its own temp `OVERDECK_HOME`, never
+ * the operator's live dashboard on :3011) and in its own browser contexts.
+ * `npm run build` first: the fixture serves the built frontend from `dist`.
+ *
+ * The acceptance routes are stubbed with `page.route`, so these checks prove
+ * rendering and keyboard behavior only, never a live evaluation. One test asks
+ * the real server's read route once, unstubbed, to prove the route is wired
+ * and answers the page's own session with JSON.
+ *
+ * Seeding follows tests/pan-6511-board-answers.spec.ts: an `addInitScript`
+ * snapshot in `pan-snapshot-cache-v1` fills the store, and `/ws/rpc` is closed.
+ */
+
+import { test, expect, type Browser, type Page, type Route } from '@playwright/test';
+import type { DashboardSnapshot } from '@overdeck/contracts';
+import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+
+test.setTimeout(120_000);
+
+const NOW = Date.parse('2026-12-13T12:00:00.000Z');
+const HEAD = '9f8e7d6c'.padEnd(40, '0');
+const OLD = '1a2b3c4d'.padEnd(40, '0');
+const DEEP_LINK = '/work/board?project=overdeck&issue=PAN-1&tab=acceptance';
+const READ_ROUTE = /\/api\/projects\/overdeck\/acceptance(\?.*)?$/;
+const REPLAY_ROUTE = /\/api\/projects\/overdeck\/acceptance\/[^/]+\/[^/]+\/replay$/;
+const EVIDENCE_ROUTE = /\/api\/projects\/overdeck\/acceptance\/[^/]+\/[^/]+\/evidence\?/;
+
+const REGISTERED_PROJECTS = [{ key: 'overdeck', name: 'Overdeck', path: '/srv/overdeck', linearTeam: 'PAN' }];
+
+function buildSnapshot(): DashboardSnapshot {
+  return {
+    sequence: 1,
+    timestamp: new Date(NOW).toISOString(),
+    specialists: [],
+    backendPanes: [],
+    derivedIssueStates: [{ issueId: 'PAN-1', state: 'in-review' }],
+    issues: [{
+      id: 'PAN-1',
+      identifier: 'PAN-1',
+      title: 'Restore the last tab',
+      status: 'In Review',
+      state: 'in_review',
+      priority: 3,
+      labels: [],
+      url: 'https://example.com/PAN-1',
+      createdAt: new Date(NOW).toISOString(),
+      updatedAt: new Date(NOW).toISOString(),
+    }],
+    agents: [],
+  } as unknown as DashboardSnapshot;
+}
+
+function receipt(commit: string, outcome: 'pass' | 'fail', observations: unknown[] = []) {
+  return {
+    evaluationId: '11111111-1111-4111-8111-111111111111',
+    replayOf: null,
+    commit,
+    outcome,
+    reason: null,
+    detail: null,
+    observations,
+    startedAt: new Date(NOW).toISOString(),
+    finishedAt: new Date(NOW).toISOString(),
+    durationMs: 1200,
+    evidence: [{ name: 'evaluator.log', bytes: 42 }],
+    dropped: [],
+    replayable: true,
+  };
+}
+
+function readyView(criteria: unknown[]) {
+  const counts = { passed: 0, failed: 0, absent: 0, stale: 0, unavailable: 0 } as Record<string, number>;
+  for (const c of criteria as Array<{ status: string }>) counts[c.status] += 1;
+  return { issueId: 'PAN-1', status: 'ready', head: { sha: HEAD, source: 'workspace' }, criteria, counts, replays: [] };
+}
+
+const CRITERIA = [
+  {
+    itemId: 'intake', subItemId: 'intake.ac1', title: 'Restores the last tab after a refresh', scenarioId: 'restore-tab',
+    status: 'passed', reason: null, receipt: receipt(HEAD, 'pass'), receiptCount: 1,
+  },
+  {
+    itemId: 'intake', subItemId: 'intake.ac2', title: 'Retries once', scenarioId: 'retry-once',
+    status: 'failed', reason: null, receiptCount: 1,
+    receipt: receipt(HEAD, 'fail', [{ name: 'runs', expected: '1 run(s), 0 rejected', actual: '2 run(s), 0 rejected', passed: false }]),
+  },
+  {
+    itemId: 'intake', subItemId: 'intake.ac3', title: 'Keeps the filter', scenarioId: 'keep-filter',
+    status: 'stale', reason: 'older-commit', receipt: receipt(OLD, 'pass'), receiptCount: 1,
+  },
+];
+
+function projectBody(view: unknown) {
+  return { projectKey: 'overdeck', enabled: true, issues: { 'PAN-1': view } };
+}
+
+async function installFixtures(page: Page, theme: 'light' | 'dark' = 'light'): Promise<void> {
+  const cacheEntry = { data: buildSnapshot(), timestamp: new Date(NOW).toISOString() };
+  await page.addInitScript(([entry, scheme]) => {
+    localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(entry));
+    localStorage.setItem('overdeck:ui-mode', 'advanced');
+    localStorage.setItem('overdeck.ui.theme', scheme as string);
+  }, [cacheEntry, theme] as const);
+  await page.route('**/api/settings', async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    await route.fulfill({ response, json });
+  });
+  await page.route('**/api/registered-projects', (route) => route.fulfill({ json: REGISTERED_PROJECTS }));
+  await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
+  await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
+}
+
+/** Stub the read; `answer` is called per request. Replay and evidence get fixed answers. */
+async function stubAcceptance(page: Page, answer: (route: Route) => Promise<void> | void): Promise<{ replays: () => number }> {
+  let replays = 0;
+  await page.route(READ_ROUTE, (route) => answer(route));
+  await page.route(REPLAY_ROUTE, async (route) => {
+    replays += 1;
+    await route.fulfill({ status: 202, json: { status: 'started', job: {} } });
+  });
+  await page.route(EVIDENCE_ROUTE, (route) =>
+    route.fulfill({ status: 200, contentType: 'text/plain; charset=utf-8', body: 'runs: expected 1 run(s), actual 2 run(s)' }));
+  return { replays: () => replays };
+}
+
+async function newPage(browser: Browser, viewport = { width: 1440, height: 900 }) {
+  const context = await browser.newContext({ viewport });
+  return { context, page: await context.newPage() };
+}
+
+let dashboard: IsolatedDashboard;
+
+test.beforeAll(async () => {
+  dashboard = await startIsolatedDashboard();
+});
+
+test.afterAll(async () => {
+  await dashboard?.stop();
+});
+
+test.describe('PAN-6515 acceptance results in Work', () => {
+  test('the deep link opens the drawer on Changes → Acceptance', async ({ browser }) => {
+    const { context, page } = await newPage(browser);
+    await installFixtures(page);
+    await stubAcceptance(page, (route) => route.fulfill({ json: projectBody(readyView(CRITERIA)) }));
+
+    await page.goto(`${dashboard.baseUrl}${DEEP_LINK}`);
+    const panel = page.getByTestId('issue-changes-acceptance');
+    await expect(panel).toBeVisible({ timeout: 30_000 });
+    await expect(panel.getByTestId('acceptance-criterion')).toHaveCount(3);
+    await expect(panel.getByTestId('acceptance-criterion').nth(2)).toContainText('Results are for 1a2b3c4d; the current head is 9f8e7d6c');
+    await context.close();
+  });
+
+  test('keyboard only: expand, then Replay keeps focus and the URL', async ({ browser }) => {
+    const { context, page } = await newPage(browser);
+    await installFixtures(page);
+    const stub = await stubAcceptance(page, (route) => route.fulfill({ json: projectBody(readyView(CRITERIA)) }));
+
+    await page.goto(`${dashboard.baseUrl}${DEEP_LINK}`);
+    const panel = page.getByTestId('issue-changes-acceptance');
+    await expect(panel).toBeVisible({ timeout: 30_000 });
+    const searchBefore = await page.evaluate(() => window.location.search);
+
+    // Start from the Acceptance view tab, then move by Tab alone.
+    await page.getByRole('tab', { name: 'Acceptance' }).focus();
+    const isActive = (testId: string) => page.evaluate((id) => document.activeElement?.getAttribute('data-testid') === id, testId);
+    for (let i = 0; i < 10 && !(await isActive('acceptance-toggle')); i++) await page.keyboard.press('Tab');
+    expect(await isActive('acceptance-toggle')).toBe(true);
+
+    // The full variant starts expanded: Enter collapses, Enter expands again.
+    const toggle = panel.getByTestId('acceptance-toggle');
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    for (let i = 0; i < 10 && !(await isActive('acceptance-replay')); i++) await page.keyboard.press('Tab');
+    expect(await isActive('acceptance-replay')).toBe(true);
+    await page.keyboard.press('Enter');
+
+    await expect.poll(() => stub.replays()).toBe(1);
+    expect(await isActive('acceptance-replay')).toBe(true);
+    expect(await page.evaluate(() => window.location.search)).toBe(searchBefore);
+    await context.close();
+  });
+
+  for (const theme of ['light', 'dark'] as const) {
+    for (const width of [390, 1440]) {
+      test(`fits at ${width} px in ${theme}`, async ({ browser }) => {
+        const { context, page } = await newPage(browser, { width, height: 900 });
+        await installFixtures(page, theme);
+        await stubAcceptance(page, (route) => route.fulfill({ json: projectBody(readyView(CRITERIA)) }));
+
+        await page.goto(`${dashboard.baseUrl}${DEEP_LINK}`);
+        const panel = page.getByTestId('issue-changes-acceptance');
+        await expect(panel).toBeVisible({ timeout: 30_000 });
+        expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(theme === 'dark');
+        await expect(panel.getByTestId('acceptance-status')).toHaveText(['passed', 'failed', 'stale']);
+        const fits = await panel.evaluate((el) => el.scrollWidth <= el.clientWidth);
+        expect(fits).toBe(true);
+        await test.info().attach(`acceptance-${width}-${theme}`, { body: await panel.screenshot(), contentType: 'image/png' });
+        await context.close();
+      });
+    }
+  }
+
+  test('loading, empty and denied states', async ({ browser }) => {
+    const { context, page } = await newPage(browser);
+    await installFixtures(page);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let mode: 'delayed' | 'denied' = 'delayed';
+    await stubAcceptance(page, async (route) => {
+      if (mode === 'delayed') {
+        // Held, then answered with an empty view: loading first, then empty.
+        await held;
+        await route.fulfill({ json: projectBody(readyView([])) });
+      } else {
+        await route.fulfill({ status: 403, json: { error: 'insufficient_scope' } });
+      }
+    });
+
+    await page.goto(`${dashboard.baseUrl}${DEEP_LINK}`);
+    await expect(page.getByTestId('acceptance-loading')).toBeVisible({ timeout: 30_000 });
+    release();
+    await expect(page.getByTestId('acceptance-empty')).toBeVisible();
+
+    mode = 'denied';
+    await page.reload();
+    await expect(page.getByTestId('acceptance-denied')).toBeVisible({ timeout: 30_000 });
+    await context.close();
+  });
+
+  test('the real read route answers the page session with JSON', async ({ browser }) => {
+    const { context, page } = await newPage(browser);
+    await installFixtures(page);
+    await page.goto(`${dashboard.baseUrl}/work/board`);
+    await expect(page.locator('[data-testid^="kanban-column-"]').first()).toBeVisible({ timeout: 30_000 });
+
+    // Unstubbed: the isolated home registers no project, so a wired, authorized route answers 404 unknown-project.
+    const answer = await page.evaluate(async () => {
+      const response = await fetch('/api/projects/no-such-project/acceptance');
+      return { status: response.status, body: await response.json().catch(() => null) };
+    });
+    expect(answer).toEqual({ status: 404, body: { error: 'unknown-project' } });
+    await context.close();
+  });
+});

@@ -10,6 +10,7 @@ import {
 } from './pipeline-helpers';
 import { PipelineSection } from './PipelineSection';
 import { workLink } from '../../lib/work/workRoute';
+import { useAcceptanceProject } from '../factory-results';
 import { MergeTrain } from '../merge-train/train/MergeTrain';
 
 export type { IssueCostBreakdown };
@@ -46,6 +47,12 @@ function openInWork(projectKey: string | null) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
+/** PAN-6515 D-12: Loop's PR rows carry the acceptance summaries. */
+function openAcceptanceInWork(projectKey: string) {
+  window.history.pushState({ tab: 'loop' }, '', workLink('loop', { project: projectKey }));
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
 /**
  * PAN-5294 §5a — the project Home's Pipeline panel: a header with the listed
  * issue count and an Open in Work link, the lanes, then the merge train.
@@ -60,6 +67,7 @@ export function ProjectOverview({
   inReviewRef,
 }: ProjectOverviewProps) {
   const derivedByIssueId = useDashboardStore(state => state.derivedIssueStateByIssueId);
+  const acceptance = useAcceptanceProject(projectKey ?? null);
 
   const bucketedFeatures = useMemo<BucketedFeature[]>(
     () => features.map(feature => {
@@ -90,6 +98,16 @@ export function ProjectOverview({
         >
           Open in Work
         </button>
+        {projectKey && acceptance.enabled ? (
+          <button
+            type="button"
+            data-testid="project-overview-acceptance"
+            onClick={() => openAcceptanceInWork(projectKey)}
+            className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            Acceptance in Work
+          </button>
+        ) : null}
       </div>
 
       <PipelineSection

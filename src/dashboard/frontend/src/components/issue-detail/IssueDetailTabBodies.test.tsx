@@ -17,6 +17,11 @@ vi.mock('../PrdViewer', () => ({ PrdBody: () => <div data-testid="mock-prd-body"
 vi.mock('../Stage/cockpit/ChangedFilesView', () => ({ ChangedFilesView: () => <div data-testid="mock-changed-files-view" /> }));
 vi.mock('../issue-view/IssueChecksPanel', () => ({ IssueChecksPanel: () => <div data-testid="mock-issue-checks-panel" /> }));
 vi.mock('../drawer/DrawerArtifactsPanel', () => ({ default: () => <div data-testid="mock-drawer-artifacts-panel" /> }));
+vi.mock('../factory-results', () => ({
+  AcceptancePanel: (props: { issueId: string; variant: string }) => (
+    <div data-testid="mock-acceptance-panel">{`${props.issueId}:${props.variant}`}</div>
+  ),
+}));
 vi.mock('../Stage/cockpit/HappenedFeed', () => ({ default: () => <div data-testid="mock-happened-feed" /> }));
 vi.mock('../CommandDeck/ZoneCOverviewTabs/ActivityTab', () => ({ ActivityTab: () => <div data-testid="mock-activity-tab" /> }));
 vi.mock('../CommandDeck/ZoneCOverviewTabs/DiscussionsTab', () => ({ DiscussionsTab: () => <div data-testid="mock-discussions-tab" /> }));
@@ -55,6 +60,14 @@ describe('IssueDetailTabBodies', () => {
 
     rerender(<IssueChangesBody issueId="PAN-1" value="artifacts" onSelect={vi.fn()} />);
     expect(screen.getByTestId('issue-changes-artifacts')).toBeInTheDocument();
+  });
+
+  it('PAN-6515: Changes → Acceptance renders the full acceptance panel, listed after Artifacts', () => {
+    render(<IssueChangesBody issueId="PAN-1" value="acceptance" onSelect={vi.fn()} />);
+    const body = screen.getByTestId('issue-changes-acceptance');
+    expect(within(body).getByTestId('mock-acceptance-panel').textContent).toBe('PAN-1:full');
+    const tablist = screen.getByRole('tablist', { name: 'Change views' });
+    expect(within(tablist).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Files', 'Checks', 'Artifacts', 'Acceptance']);
   });
 
   it('choosing Checks emits checks', () => {

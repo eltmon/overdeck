@@ -14,6 +14,7 @@ describe('resolveIssueTab', () => {
     ['code', 'changes', 'checks', 'checks'],
     ['checks', 'changes', 'checks', 'checks'],
     ['artifacts', 'changes', 'artifacts', 'artifacts'],
+    ['acceptance', 'changes', 'acceptance', 'acceptance'],
     ['activity', 'activity', 'feed', 'activity'],
     ['timeline', 'activity', 'feed', 'activity'],
     ['history', 'activity', 'history', 'history'],

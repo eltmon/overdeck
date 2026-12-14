@@ -1301,8 +1301,10 @@ A project can opt in to running every protected scenario its plan references
 against the candidate revision, with a separate evaluator, and keeping the
 result as an immutable receipt with redacted evidence. The merge gate reads
 the receipts as described in
-[Acceptance evidence at merge](#acceptance-evidence-at-merge-pan-6514); this
-section only records them.
+[Acceptance evidence at merge](#acceptance-evidence-at-merge-pan-6514), and the
+Work UI shows them as described in
+[Acceptance results in Work](DASHBOARD-ARCHITECTURE.md#acceptance-results-in-work-pan-6515)
+(PAN-6515); this section only records them.
 
 **Opt in.** Off by default, per project in `projects.yaml`:
 

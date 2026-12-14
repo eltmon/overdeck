@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T08:12:43Z · model: claude-opus-5-5 · open: 815_
+_Last sequenced: 2026-12-14T08:42:52Z · model: claude-opus-5-5 · open: 817_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
+| 1 | PAN-6541 | S | critical | ok |  |  | One heavy e2e run sets the shared vitest:.:files footprint estimate and starves small test runs in the gate queue for ~30 min. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -73,6 +74,7 @@ _Last sequenced: 2026-12-14T08:12:43Z · model: claude-opus-5-5 · open: 815_
 | 16 | PAN-6283 | M | high | ok |  |  | MCP OAuth approval card binds nothing about the requester; one click gives a LAN caller an operate token. Require code entry. |
 | 16 | PAN-6284 | S | high | ok |  |  | Isolated agent can commit .claude/settings.json into a forwarded --cwd subdir; deny **/.claude writes, no pre-trust of subdirs. |
 | 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
+| 16 | PAN-6543 | M | high | ok |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -426,7 +428,7 @@ _Last sequenced: 2026-12-14T08:12:43Z · model: claude-opus-5-5 · open: 815_
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 347 | PAN-630 | M | high | ok |  |  | Multi-tenant workspace ACLs on a shared instance; after PAN-2608 roles. Campaign lane A, gates PAN-6520. |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 349 | PAN-6520 | L | medium | ok |  | PAN-630 | Shared team queue; after PAN-630 and PAN-6146 (PAN-6511 merged). PRD committed; held while order book drains for npm checkpoint. |
+| 349 | PAN-6520 | L | medium | ok |  |  | Shared team queue; PAN-630 merged (#6540) and PAN-6146 closed, so no open blocker. Order book sets its turn. |
 | 350 | PAN-6521 | L | medium | ok |  | PAN-6520 | Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint. |
 | 352 | PAN-6523 | L | medium | ok |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6519, PAN-6521, PAN-6522 | Cross-provider pilot scorecard; final campaign check after 8 prereqs. PRD committed; held while order book drains for npm checkpoint. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
@@ -831,6 +833,10 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
+### PAN-6541 (rank 1)
+
+New in-pipeline substrate issue with no prior rank, so it is pinned at rank 1; it is critical because one outlier peak blocked three agents' quality gates for up to 29 minutes, and the fix (separate keys, robust statistic) is contained.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1095,6 +1101,10 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 
 New follow-up from #6314: the confirmation step is already live, and if Android blocks the gestureless external-scheme hand-off then native app sign-in is broken today, so it ranks with the top security follow-ups despite being a one-off verification.
 
+### PAN-6543 (rank 16)
+
+New follow-up on the just-merged multi-tenant ACL work; several Major findings touch access enforcement (member streams that outlive membership, connections left open when token persistence fails), so it ranks beside other merged-PR CodeRabbit follow-ups in the high tier. Each finding is either fixed or closed with a reason.
+
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -1135,14 +1145,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 
 PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
 
-### PAN-6084 (rank 19)
-
-Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
-
-### PAN-6094 (rank 19)
-
-New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1150,10 +1152,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T08:12:43Z",
+  "generatedAt": "2026-12-14T08:42:52Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 815,
+  "openCount": 817,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1181,6 +1183,19 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
+    },
+    {
+      "issue": "PAN-6541",
+      "rank": 1,
+      "size": "S",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "One heavy e2e run sets the shared vitest:.:files footprint estimate and starves small test runs in the gate queue for ~30 min.",
+      "rationale": "New in-pipeline substrate issue with no prior rank, so it is pinned at rank 1; it is critical because one outlier peak blocked three agents' quality gates for up to 29 minutes, and the fix (separate keys, robust statistic) is contained.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-5566",
@@ -2037,6 +2052,19 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "dependsOn": [],
       "why": "Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now.",
       "rationale": "New follow-up from #6314: the confirmation step is already live, and if Android blocks the gestureless external-scheme hand-off then native app sign-in is broken today, so it ranks with the top security follow-ups despite being a one-off verification.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6543",
+      "rank": 16,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result).",
+      "rationale": "New follow-up on the just-merged multi-tenant ACL work; several Major findings touch access enforcement (member streams that outlive membership, connections left open when token persistence fails), so it ranks beside other merged-PR CodeRabbit follow-ups in the high tier. Each finding is either fixed or closed with a reason.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6590,11 +6618,9 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "importance": "medium",
       "score": 44,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-630"
-      ],
-      "why": "Shared team queue; after PAN-630 and PAN-6146 (PAN-6511 merged). PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "PAN-6511 merged in #6535, so that dependency is removed; rank unchanged because PAN-630 is still open.",
+      "dependsOn": [],
+      "why": "Shared team queue; PAN-630 merged (#6540) and PAN-6146 closed, so no open blocker. Order book sets its turn.",
+      "rationale": "PAN-630 merged in PR #6540, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12643,10 +12669,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
     },
     {
       "from": "PAN-630",
-      "to": "PAN-6520",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
+      "to": "PAN-6543",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6341",

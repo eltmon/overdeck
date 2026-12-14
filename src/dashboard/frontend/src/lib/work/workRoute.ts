@@ -126,11 +126,12 @@ export function bouncesWhenExperimentalOff(tab: Tab): boolean {
   return isExperimentalTab(tab) && !isWorkTab(tab);
 }
 
-/** Build a link into Work, e.g. from ProjectHome or a conversation (D-11). */
-export function workLink(view: WorkView, params: { project?: string | null; issue?: string | null }): string {
+/** Build a link into Work, e.g. from ProjectHome or a conversation (D-11); `tab` opens the issue drawer on that tab (PAN-6515). */
+export function workLink(view: WorkView, params: { project?: string | null; issue?: string | null; tab?: string | null }): string {
   const search = new URLSearchParams();
   if (params.project) search.set('project', params.project);
   if (params.issue) search.set('issue', params.issue);
+  if (params.tab) search.set('tab', params.tab);
   return withQuery(workPath(view), search);
 }
 

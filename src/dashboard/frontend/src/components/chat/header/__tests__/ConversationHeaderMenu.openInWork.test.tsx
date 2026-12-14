@@ -1,5 +1,5 @@
 import { createRef } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -110,5 +110,47 @@ describe('ConversationHeaderMenu Open in Work (PAN-6510)', () => {
     window.history.replaceState(null, '', '/popout/conversation/7')
     renderMenu(conversation({ issueId: 'PAN-7', projectKey: 'overdeck' }))
     expect(screen.queryByTestId('conversation-menu-open-in-work')).toBeNull()
+  })
+})
+
+describe('ConversationHeaderMenu Acceptance results (PAN-6515)', () => {
+  function stubAcceptance(enabled: boolean) {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === '/api/projects/overdeck/acceptance') return Response.json({ projectKey: 'overdeck', enabled, issues: {} })
+      return Response.json([])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  it('opens Work on the issue\'s Acceptance tab for an opted-in project', async () => {
+    stubAcceptance(true)
+    const onPopState = vi.fn()
+    window.addEventListener('popstate', onPopState)
+    const { onClose } = renderMenu(conversation({ issueId: 'PAN-1', projectKey: 'overdeck' }))
+
+    fireEvent.click(await screen.findByTestId('conversation-menu-acceptance'))
+    window.removeEventListener('popstate', onPopState)
+
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/board?project=overdeck&issue=PAN-1&tab=acceptance')
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onPopState).toHaveBeenCalledTimes(1)
+  })
+
+  it('is absent for a project without opt-in', async () => {
+    const fetchMock = stubAcceptance(false)
+    renderMenu(conversation({ issueId: 'PAN-1', projectKey: 'overdeck' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => String(input) === '/api/projects/overdeck/acceptance')).toBe(true))
+    await Promise.resolve()
+    expect(screen.queryByTestId('conversation-menu-acceptance')).toBeNull()
+  })
+
+  it('is absent, and asks nothing, when the conversation has no issue', async () => {
+    const fetchMock = stubAcceptance(true)
+    renderMenu(conversation({ projectKey: 'overdeck' }))
+    await Promise.resolve()
+    expect(screen.queryByTestId('conversation-menu-acceptance')).toBeNull()
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/acceptance'))).toBe(false)
   })
 })

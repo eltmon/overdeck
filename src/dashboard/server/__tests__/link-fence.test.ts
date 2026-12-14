@@ -469,6 +469,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/browser/agent/recording': 'refused',
   // PAN-6048: restarting an extension is refused for a linked machine's agent, like every browser agent route.
   'POST /api/browser/agent/extensions/:extensionId/reload': 'refused',
+  // PAN-6515 D-7: a replay writes a newer receipt; no agent replays a result, including a linked machine's.
+  'POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay': 'refused',
 };
 
 describe('every write a machine token can reach is classified for an agent actor (PAN-6231)', () => {
