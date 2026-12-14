@@ -165,16 +165,27 @@ beforeAll(async () => {
   baseUrl = `http://127.0.0.1:${(vite.httpServer?.address() as AddressInfo).port}`;
   browser = await chromium.launch();
   await mkdir(shotsDir, { recursive: true });
-  // Warm up: the first load waits for Vite's dependency optimization. This graph is bigger than
-  // the other e2e harnesses' (the real SharedConversationView pulls in ChatMarkdown, @xterm/xterm
-  // and @tanstack/react-virtual), so it gets a longer timeout.
+}, 60_000);
+
+// Warm up in its own hook, so the setup above cannot use up this hook's budget.
+beforeAll(async () => {
+  // The first load waits for Vite's dependency optimization and Tailwind's first build, about 7 s
+  // locally. A load past 60 s means something is scanning far more than the frontend (PAN-6532),
+  // so fail with that instead of eating the shard's time.
   const warm = await browser.newContext();
   const page = await warm.newPage();
   page.on('pageerror', (error) => console.error(`[harness] ${error.message}`));
-  await page.goto(`${baseUrl}/roster-harness?scene=empty`, { timeout: 300_000 });
-  await page.getByTestId('participant-roster-trigger').waitFor({ timeout: 300_000 });
+  const warmUrl = `${baseUrl}/roster-harness?scene=empty`;
+  // One 60 s budget for both waits; the hook allows 90 s, so the error below always fires first.
+  const deadline = Date.now() + 60_000;
+  try {
+    await page.goto(warmUrl, { timeout: 60_000 });
+    await page.getByTestId('participant-roster-trigger').waitFor({ timeout: Math.max(1, deadline - Date.now()) });
+  } catch (error) {
+    throw new Error(`The roster harness did not render ${warmUrl} within 60 s. Check that Tailwind loads tests/e2e/fixtures/tailwind.config.js (PAN-6532). ${String(error)}`);
+  }
   await warm.close();
-}, 360_000);
+}, 90_000);
 
 afterAll(async () => {
   await browser?.close();
