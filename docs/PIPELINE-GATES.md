@@ -1273,8 +1273,10 @@ the manifest invalid.
 Resolution has no pass state: a reference resolves `pinned` or `unknown`, and
 `unknown` is never a pass. Finalize stamps `metadata.scenarioDigest`
 (`sha256:` over the entry's canonical JSON) on every resolved reference that
-has no pin, and never overwrites a pin. The pin is in the spec from its first
-promotion, so the plan-integrity gate sees no later change.
+has no pin, and never overwrites a pin. Pins are written before the spec's
+`Plan-Finalized` commit, so they are part of the reference the plan-integrity
+gate compares against. `planDigest` ignores them, as it ignores the other
+finalize stamps, so a recorded plan critique still matches after pinning.
 
 **Recovery.** Fix the manifest on the base branch through a normal PR, or
 remove the reference, or delete a stale `scenarioDigest` so finalize re-pins

@@ -6,6 +6,7 @@ import { join } from 'path';
 import { stampPlanForFinalization } from '../../../cli/commands/plan-finalize.js';
 import { readPlanSync } from '../io.js';
 import { planDigest } from '../plan-digest.js';
+import { scenarioPinKey } from '../factory-cases.js';
 import type { XBriefDocument } from '../types.js';
 
 function makeDoc(): XBriefDocument {
@@ -75,6 +76,20 @@ describe('planDigest', () => {
 
     expect(stamped.plan.metadata?.canonicalFilename).toBeTruthy();
     expect(stamped.plan.sequence).toBe(1);
+    expect(planDigest(stamped)).toBe(before);
+  });
+
+  it('is unchanged when finalize stamps scenario pins (PAN-6512)', () => {
+    const doc = makeDoc();
+    doc.plan.items[0]!.items = [{ id: 'first.ac1', title: 'Given x then it returns y', status: 'pending', metadata: { kind: 'acceptance_criterion', scenario: 'checkout.guest-pays' } }];
+    const planPath = join(dir, 'spec.vbrief.json');
+    writeFileSync(planPath, JSON.stringify(doc, null, 2), 'utf-8');
+    const before = planDigest(readPlanSync(planPath));
+
+    stampPlanForFinalization(planPath, 'PAN-9001', 'automatic', new Map([[scenarioPinKey('first', 'first.ac1'), `sha256:${'f'.repeat(64)}`]]));
+    const stamped = readPlanSync(planPath);
+
+    expect(stamped.plan.items[0]!.items![0]!.metadata?.scenarioDigest).toBe(`sha256:${'f'.repeat(64)}`);
     expect(planDigest(stamped)).toBe(before);
   });
 });
