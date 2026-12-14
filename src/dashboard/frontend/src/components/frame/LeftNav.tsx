@@ -1,7 +1,7 @@
 /**
  * LeftNav — the left column's navigation (PAN-5293 F-D11): Project home,
  * Files (PAN-5448: opens the selected deck's work dock on Files, like
- * Ctrl+Shift+E), Loop (PAN-6143, with the Needs-you count), Flywheel (with "running" while a run is going), Order
+ * Ctrl+Shift+E), Work (PAN-6510: Board, List, Loop and Analytics, with the Needs-you count), Flywheel (with "running" while a run is going), Order
  * books, and a More ▾ menu holding every other view (MORE_GROUPS). Home
  * (`/`) is the top-bar brand. Experimental views appear only when the
  * setting is on.
@@ -9,11 +9,12 @@
 
 import { forwardRef, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, BookOpen, FolderTree, Gauge, Home, MoreHorizontal, Repeat, type LucideIcon } from 'lucide-react';
+import { Activity, BookOpen, FolderTree, Gauge, Home, LayoutGrid, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import type { Tab } from '../Header';
 import { fetchExperimentalFeaturesEnabled, isExperimentalTab } from '../../lib/experimentalFeatures';
 import { useFlywheelRunning } from '../../lib/flywheelApi';
 import { useNeedsYouItems } from '../../lib/selectors/needsYou';
+import { isWorkTab, lastWorkTab } from '../../lib/work/workRoute';
 import { selectActivePane, usePanesStore } from '../../lib/panesStore';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
 import { useWorkDockStore } from '../dock/workDockStore';
@@ -135,14 +136,14 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
         </>
       )}
       <NavButton
-        testId="sidebar-loop"
-        label="Loop"
-        icon={Repeat}
-        active={activeTab === 'loop'}
+        testId="sidebar-work"
+        label="Work"
+        icon={LayoutGrid}
+        active={isWorkTab(activeTab)}
         collapsed={collapsed}
-        onClick={() => onTabChange('loop')}
+        onClick={() => onTabChange(lastWorkTab())}
         trailing={needsCount > 0 ? (
-          <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground" data-testid="sidebar-loop-count">
+          <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground" data-testid="sidebar-work-count">
             <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-state-needs-you" />
             {needsCount}
           </span>

@@ -106,11 +106,17 @@ test.describe('PAN-5293 left column checklist', () => {
       await expect(page).toHaveURL(/\/orders/);
     });
 
-    await test.step('More groups → More ▾ opens Pipeline', async () => {
+    await test.step('More groups → More ▾ opens Backlog', async () => {
       await page.getByTestId('left-nav-more').click();
       await expect(page.getByTestId('left-nav-group-System')).toBeVisible();
-      await page.getByTestId('sidebar-pipeline').click();
-      await expect(page).toHaveURL(/\/pipeline/);
+      await page.getByTestId('sidebar-backlog').click();
+      await expect(page).toHaveURL(/\/backlog/);
+    });
+
+    // PAN-6510: Board, List, Loop and Analytics are one Work entry.
+    await test.step('Work → opens Board', async () => {
+      await page.getByTestId('sidebar-work').click();
+      await expect(page).toHaveURL(/\/work\/board/);
     });
 
     await test.step('Conversation list → a row opens its conversation in the deck', async () => {
