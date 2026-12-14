@@ -482,7 +482,15 @@ what the next quick create uses. Its fields are:
 - **Machine.** This machine (the default), **Auto**, a linked machine, or
   **Fly (new VM)**, which needs a project. On another machine, that machine
   picks the working directory from its copy of the project.
-- **Model** and **Harness.**
+- **Model** and **Harness.** The two fields follow each other. If you pick a
+  harness that cannot run the selected model, the model switches to one it
+  runs: your default conversation model when it fits, otherwise that harness's
+  first listed model. A line under the fields says what changed. If you pick a
+  model the harness cannot run, or an OpenCode row, the harness switches
+  instead. While the harness cannot run the model, **Create** stays off and the
+  dialog says why. The model list starts with the selected harness's own
+  providers, and OpenCode Zen and Go rows end with "— OpenCode Zen" or
+  "— OpenCode Go", so they never read like Anthropic's own models.
 - **Effort.** It lists the levels the model supports and starts at the default
   effort, with its source shown beside it. A model with no effort setting
   shows "Not supported by this model".

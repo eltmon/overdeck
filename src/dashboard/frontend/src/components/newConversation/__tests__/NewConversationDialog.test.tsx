@@ -7,37 +7,107 @@ vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test' })),
 }));
 
-vi.mock('../../shared/ModelPicker', () => ({
-  useAvailableModels: () => ({ groups: [], harnessPolicy: {} }),
-  pickerEffortLevels: () => undefined,
-  HARNESS_OPTIONS: [
-    { id: 'claude-code', label: 'Claude Code', description: '' },
-    { id: 'codex', label: 'Codex', description: '' },
-  ],
-  ModelSelect: ({ value, onChange }: { value: string; onChange: (id: string) => void }) => (
-    <select aria-label="Model" value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="claude-opus-5-5">Opus</option>
-      <option value="claude-haiku-4-5-20251001">Haiku</option>
-      <option value="claude-sonnet-5">Sonnet</option>
-      <option value="gpt-5.5">GPT</option>
-    </select>
-  ),
-  HarnessSelect: ({ value, onChange }: { value: string; onChange: (h: string) => void }) => (
-    <select aria-label="Harness" value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="claude-code">Claude Code</option>
-      <option value="codex">Codex</option>
-    </select>
-  ),
+// PAN-4918: the stored pair and the harness policy vary per test.
+const mocks = vi.hoisted(() => ({
+  storedModel: 'claude-opus-5-5',
+  storedHarness: 'claude-code',
+  harnessPolicy: {} as Record<string, Record<string, { allowed: boolean; reason?: string }>>,
 }));
 
+vi.mock('../../shared/ModelPicker', async () => {
+  const actual = await vi.importActual<typeof import('../../shared/ModelPicker')>('../../shared/ModelPicker');
+  const { useEffect } = await import('react');
+  type Row = import('../../shared/ModelPicker').PickerModel;
+  type Group = import('../../shared/ModelPicker').ModelGroup;
+  const groups: Group[] = [
+    {
+      provider: 'anthropic',
+      label: 'Anthropic',
+      models: [
+        { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', provider: 'anthropic' },
+        { id: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5', provider: 'anthropic' },
+        { id: 'claude-sonnet-5', label: 'Claude Sonnet 5', provider: 'anthropic' },
+      ],
+    },
+    {
+      provider: 'openai',
+      label: 'OpenAI',
+      models: [
+        { id: 'gpt-5.5', label: 'GPT-5.5', provider: 'openai' },
+        { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', provider: 'openai' },
+      ],
+    },
+    {
+      provider: 'opencode',
+      label: 'OpenCode Zen',
+      models: [{ id: 'opencode/claude-sonnet-5', label: 'Claude Sonnet 5 — OpenCode Zen', provider: 'opencode', harness: 'opencode' }],
+    },
+  ];
+  return {
+    canUsePickerHarness: actual.canUsePickerHarness,
+    getProviderForPickerModel: actual.getProviderForPickerModel,
+    useAvailableModels: () => ({ groups, harnessPolicy: mocks.harnessPolicy }),
+    pickerEffortLevels: () => undefined,
+    HARNESS_OPTIONS: [
+      { id: 'claude-code', label: 'Claude Code', description: '' },
+      { id: 'codex', label: 'Codex', description: '' },
+      { id: 'opencode', label: 'OpenCode', description: '' },
+    ],
+    // The option key is "<id>|<harness>", so rows that share an id stay distinct; onChange gets the row.
+    ModelSelect: ({ value, onChange, groups: shown }: { value: string; onChange: (id: string, row?: Row) => void; groups: Group[] }) => {
+      const rows = shown.flatMap((group) => group.models);
+      const key = (row: Row) => `${row.id}|${row.harness ?? ''}`;
+      const current = rows.find((row) => row.id === value);
+      return (
+        <select
+          aria-label="Model"
+          data-groups={shown.map((group) => group.provider).join(',')}
+          value={current ? key(current) : value}
+          onChange={(e) => {
+            const row = rows.find((r) => key(r) === e.target.value);
+            onChange(row?.id ?? e.target.value, row);
+          }}
+        >
+          {!current && <option value={value}>{value}</option>}
+          {rows.map((row) => <option key={key(row)} value={key(row)}>{row.label}</option>)}
+        </select>
+      );
+    },
+    // Like the real HarnessSelect, re-sends claude-code when policy denies the shown pair.
+    HarnessSelect: ({ value, onChange, modelId, harnessPolicy }: {
+      value: string; onChange: (h: string) => void; modelId: string; harnessPolicy?: import('../../shared/ModelPicker').HarnessPolicyDecisions;
+    }) => {
+      useEffect(() => {
+        if (!actual.canUsePickerHarness(value as never, modelId, harnessPolicy).allowed) onChange('claude-code');
+      }, [value, modelId, harnessPolicy, onChange]);
+      return (
+        <select aria-label="Harness" value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="claude-code">Claude Code</option>
+          <option value="codex">Codex</option>
+          <option value="opencode">OpenCode</option>
+        </select>
+      );
+    },
+  };
+});
+
 vi.mock('../../chat/ModelPicker', () => ({
-  loadStoredModel: () => 'claude-opus-5-5',
-  loadStoredHarness: () => 'claude-code',
+  loadStoredModel: () => mocks.storedModel,
+  loadStoredHarness: () => mocks.storedHarness,
   MODEL_EFFORT_SUPPORT: {
     'claude-opus-5-5': ['low', 'medium', 'high', 'xhigh', 'max'],
     'claude-haiku-4-5-20251001': [],
     'claude-sonnet-5': ['low', 'medium', 'high'],
+    'gpt-6.3-astra': [],
   },
+}));
+
+vi.mock('../../CommandDeck/ZoneCOverviewTabs/queries', async () => ({
+  ...await vi.importActual<typeof import('../../CommandDeck/ZoneCOverviewTabs/queries')>('../../CommandDeck/ZoneCOverviewTabs/queries'),
+  useSettingsQuery: () => ({
+    data: { models: { provider_default_harnesses: { anthropic: 'claude-code', openai: 'codex', opencode: 'opencode' } } },
+    isFetched: true,
+  }),
 }));
 
 import { useDashboardStore } from '../../../lib/store';
@@ -87,6 +157,9 @@ function renderHost() {
 beforeEach(() => {
   mockApi();
   localStorage.clear();
+  mocks.storedModel = 'claude-opus-5-5';
+  mocks.storedHarness = 'claude-code';
+  mocks.harnessPolicy = {};
   useNewConversationDialogStore.setState({ open: false, projectKey: undefined });
   useDashboardStore.setState({
     issuesRaw: [{ id: 'PAN-1', identifier: 'PAN-1', title: 'First issue', status: 'Todo', priority: 0, labels: [] }],
@@ -181,7 +254,7 @@ describe('NewConversationDialog', () => {
     fireEvent.click(within(group).getByRole('radio', { name: 'max' }));
     expect(within(group).getByRole('radio', { name: 'max' })).toHaveAttribute('aria-checked', 'true');
 
-    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'claude-sonnet-5' } });
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'claude-sonnet-5|' } });
     await waitFor(() => expect(within(group).getByRole('radio', { name: 'high' })).toHaveAttribute('aria-checked', 'true'));
     expect(within(group).queryByRole('radio', { name: 'max' })).toBeNull();
   });
@@ -200,7 +273,7 @@ describe('NewConversationDialog', () => {
     fireEvent.change(screen.getByLabelText('Project'), { target: { value: '' } });
     expect(summary()).toBe('claude-opus-5-5 · Claude Code · low · No project');
 
-    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'claude-haiku-4-5-20251001' } });
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'claude-haiku-4-5-20251001|' } });
     expect(summary()).toBe('claude-haiku-4-5-20251001 · Claude Code · No project');
   });
 
@@ -324,7 +397,7 @@ describe('NewConversationDialog', () => {
     act(() => openNewConversationDialog());
     renderHost();
     await screen.findByText('Default: high (default)');
-    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'gpt-5.5' } });
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'gpt-5.5|' } });
     fireEvent.change(screen.getByLabelText('Harness'), { target: { value: 'codex' } });
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Effort' })).getByRole('radio', { name: 'low' }));
     fireEvent.click(screen.getByRole('switch', { name: 'No context' }));
@@ -339,12 +412,95 @@ describe('NewConversationDialog', () => {
     expect(await screen.findByRole('switch', { name: 'Skip CLAUDE.md' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Harness'), { target: { value: 'codex' } });
     expect(screen.queryByRole('switch', { name: 'Skip CLAUDE.md' })).toBeNull();
-    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'claude-haiku-4-5-20251001' } });
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'gpt-6.3-astra|' } });
     expect(screen.getByText('Not supported by this model')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Create conversation' }));
     await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toMatchObject({ model: 'gpt-6.3-astra', harness: 'codex' });
     expect(posts[0]).not.toHaveProperty('effort');
     expect(posts[0]).not.toHaveProperty('skipClaudeMd');
+  });
+
+  describe('harness and model pairing (PAN-4918)', () => {
+    const note = () => document.querySelector('[data-component="pairing-note"]');
+    const blocked = () => document.querySelector('[data-component="pair-blocked"]');
+    const harnessValue = () => (screen.getByLabelText('Harness') as HTMLSelectElement).value;
+    const summary = () => document.querySelector('[data-component="new-conversation-summary"]')?.textContent;
+
+    it('(a) picking Codex on a Claude model switches to the first OpenAI model and says so', async () => {
+      act(() => openNewConversationDialog());
+      renderHost();
+      await screen.findByText('Default: high (default)');
+      fireEvent.change(screen.getByLabelText('Harness'), { target: { value: 'codex' } });
+      expect(summary()).toMatch(/^gpt-5\.5 · Codex · /);
+      expect(note()).toHaveAttribute('role', 'status');
+      expect(note()?.textContent).toBe("Codex can't run Claude Opus 5.5, so the model is now GPT-5.5.");
+      fireEvent.click(screen.getByRole('button', { name: 'Create conversation' }));
+      await waitFor(() => expect(posts).toHaveLength(1));
+      expect(posts[0]).toMatchObject({ model: 'gpt-5.5', harness: 'codex' });
+    });
+
+    it('(b) picking a Claude model on Codex moves the harness to Claude Code', async () => {
+      act(() => openNewConversationDialog());
+      renderHost();
+      await screen.findByText('Default: high (default)');
+      fireEvent.change(screen.getByLabelText('Harness'), { target: { value: 'codex' } });
+      fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'claude-sonnet-5|' } });
+      expect(harnessValue()).toBe('claude-code');
+      expect(note()?.textContent).toBe('Claude Sonnet 5 runs on Claude Code, so the harness is now Claude Code.');
+    });
+
+    it('(c) picking an OpenCode row moves the harness to OpenCode', async () => {
+      act(() => openNewConversationDialog());
+      renderHost();
+      await screen.findByText('Default: high (default)');
+      fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'opencode/claude-sonnet-5|opencode' } });
+      expect(harnessValue()).toBe('opencode');
+      expect(note()?.textContent).toBe('Claude Sonnet 5 — OpenCode Zen runs on OpenCode, so the harness is now OpenCode.');
+      fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'claude-sonnet-5|' } });
+      expect(note()).toBeNull();
+    });
+
+    it('(d) a stored Claude model on Codex blocks Create and sends nothing', async () => {
+      mocks.storedModel = 'claude-fable-5';
+      mocks.storedHarness = 'codex';
+      act(() => openNewConversationDialog());
+      renderHost();
+      await screen.findByRole('dialog');
+      const create = screen.getByRole('button', { name: 'Create conversation' });
+      expect(create).toBeDisabled();
+      expect(blocked()?.textContent).toBe("Codex can't run claude-fable-5. Pick another model or harness.");
+      expect(create).toHaveAttribute('aria-describedby', blocked()?.id);
+      fireEvent.click(create);
+      fireEvent.submit(create.closest('form') as HTMLFormElement);
+      await act(async () => { await Promise.resolve(); });
+      expect(posts).toHaveLength(0);
+      expect(harnessValue()).toBe('codex');
+    });
+
+    it('(e) a stored pair the policy denies keeps its model and blocks Create', async () => {
+      mocks.storedModel = 'opencode/claude-sonnet-5';
+      mocks.storedHarness = 'claude-code';
+      mocks.harnessPolicy = {
+        'opencode/claude-sonnet-5': { 'claude-code': { allowed: false, reason: 'OpenCode model ids require the OpenCode harness' }, opencode: { allowed: true } },
+      };
+      act(() => openNewConversationDialog());
+      renderHost();
+      await screen.findByRole('dialog');
+      await act(async () => { await Promise.resolve(); });
+      expect(summary()).toMatch(/^opencode\/claude-sonnet-5 · Claude Code/);
+      expect(screen.getByRole('button', { name: 'Create conversation' })).toBeDisabled();
+      expect(note()).toBeNull();
+    });
+
+    it('lists the selected harness\'s own provider first', async () => {
+      act(() => openNewConversationDialog());
+      renderHost();
+      await screen.findByRole('dialog');
+      expect(screen.getByLabelText('Model')).toHaveAttribute('data-groups', 'anthropic,openai,opencode');
+      fireEvent.change(screen.getByLabelText('Harness'), { target: { value: 'codex' } });
+      expect(screen.getByLabelText('Model')).toHaveAttribute('data-groups', 'openai,anthropic,opencode');
+    });
   });
 
   it('flips the No context switch on click', async () => {

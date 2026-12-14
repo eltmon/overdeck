@@ -107,6 +107,11 @@ export interface HarnessCapabilities {
    */
   readonly planAccountRoute: HarnessPlanAccountRoute | null
   /**
+   * The model providers this harness can run, or null when the harness policy alone decides
+   * (PAN-4918). Codex sends the model id to OpenAI with -m.
+   */
+  readonly servedModelProviders: readonly string[] | null
+  /**
    * PAN-5754 D-14: how an isolated agent on this harness is kept from the operator credential.
    * os-sandbox = Overdeck runs every command in the harness's OS sandbox under its isolation policy;
    * write-sandbox = writes are confined but operator secrets stay readable; harness-default = the
@@ -146,6 +151,7 @@ export const HARNESS_CAPABILITY_KEYS = [
   "conversationSkillApply",
   "startupMenuStallSignal",
   "planAccountRoute",
+  "servedModelProviders",
   "agentIsolation",
 ] as const satisfies readonly (keyof HarnessCapabilities)[]
 
@@ -178,6 +184,7 @@ export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
   conversationSkillApply: "hot-reload",
   startupMenuStallSignal: true,
   planAccountRoute: "by-model",
+  servedModelProviders: null,
   agentIsolation: "os-sandbox",
 }
 
@@ -210,6 +217,7 @@ export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
   conversationSkillApply: null,
   startupMenuStallSignal: false,
   planAccountRoute: null,
+  servedModelProviders: null,
   agentIsolation: "none",
 }
 
@@ -259,6 +267,7 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = {
   conversationSkillApply: "restart",
   startupMenuStallSignal: false,
   planAccountRoute: "codex-native",
+  servedModelProviders: ["openai"],
   agentIsolation: "write-sandbox",
 }
 
@@ -291,6 +300,7 @@ export const ACP_CAPABILITIES: HarnessCapabilities = {
   conversationSkillApply: null,
   startupMenuStallSignal: false,
   planAccountRoute: null,
+  servedModelProviders: null,
   agentIsolation: "none",
 }
 
@@ -325,6 +335,7 @@ export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
   conversationSkillApply: null,
   startupMenuStallSignal: false,
   planAccountRoute: null,
+  servedModelProviders: null,
   agentIsolation: "none",
 }
 
@@ -357,6 +368,7 @@ export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
   conversationSkillApply: null,
   startupMenuStallSignal: false,
   planAccountRoute: null,
+  servedModelProviders: null,
   agentIsolation: "none",
 }
 
@@ -405,6 +417,7 @@ export const MUSE_CAPABILITIES: HarnessCapabilities = {
   conversationSkillApply: null,
   startupMenuStallSignal: false,
   planAccountRoute: null,
+  servedModelProviders: null,
   agentIsolation: "harness-default",
 }
 
@@ -437,5 +450,6 @@ export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
   conversationSkillApply: null,
   startupMenuStallSignal: false,
   planAccountRoute: null,
+  servedModelProviders: null,
   agentIsolation: "none",
 }

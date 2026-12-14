@@ -7,15 +7,19 @@
  *
  * After a create it opens the conversation through its `/conv/<id>` route
  * (D6); the Command Deck's deep-link effect selects it.
+ *
+ * PAN-4918: model and harness follow each other through the pairing rules
+ * (`harnessModelPairing.ts`); an automatic change says so under the fields,
+ * and Create stays off while the harness cannot run the model.
  */
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, Folder } from 'lucide-react';
 import { toast } from 'sonner';
 import { EFFORT_LEVELS } from '@overdeck/contracts';
 import { cn } from '../../lib/utils';
 import { Modal } from '../shared/Modal';
-import { HARNESS_OPTIONS, HarnessSelect, ModelSelect, pickerEffortLevels, useAvailableModels, type Harness } from '../shared/ModelPicker';
+import { HARNESS_OPTIONS, HarnessSelect, ModelSelect, pickerEffortLevels, useAvailableModels, type Harness, type PickerModel } from '../shared/ModelPicker';
 import { loadStoredHarness, loadStoredModel, MODEL_EFFORT_SUPPORT } from '../chat/ModelPicker';
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState';
 import { buildConversationUrl } from '../../App/routes';
@@ -26,6 +30,9 @@ import { useNewConversationDialogStore } from './newConversationDialogStore';
 import { MachineField, type MachineChoice, parseNeedsInput, THIS_MACHINE, useMachineCwdHint } from './MachineField';
 import styles from './NewConversationDialog.module.css';
 import { FallbackModelNotice } from '../chat/FallbackModelNotice';
+import { getDefaultConversationModel } from '../chat/defaultConversationModel';
+import { useSettingsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
+import { defaultModelForHarness, harnessForModelPick, modelFitsHarness, orderGroupsForHarness, type PairingContext } from './harnessModelPairing';
 
 /** D7: match the preset by yaml key, then by display name. */
 function resolvePreset(projects: readonly RegisteredProject[], preset: string | undefined): RegisteredProject | undefined {
@@ -48,6 +55,8 @@ export function NewConversationDialogHost() {
 export function NewConversationDialog({ presetProject, onClose }: { presetProject?: string; onClose: () => void }) {
   const queryClient = useQueryClient();
   const { groups, harnessPolicy } = useAvailableModels();
+  const { data: settings } = useSettingsQuery();
+  const pairing: PairingContext = { groups, harnessPolicy, settings };
   const { data: projects, isFetched: projectsFetched } = useQuery({
     queryKey: ['registered-projects'],
     queryFn: fetchRegisteredProjects,
@@ -69,6 +78,11 @@ export function NewConversationDialog({ presetProject, onClose }: { presetProjec
   const [machine, setMachine] = useState<MachineChoice>(THIS_MACHINE);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // PAN-4918 D-7: says what an automatic model or harness change did; cleared on the next manual pick.
+  const [pairingNote, setPairingNote] = useState<string | null>(null);
+  // The model as of the last change in this event: a fallback notice sets the model and then the
+  // harness in one handler, before the state update renders.
+  const latestModel = useRef(model);
 
   const whereHeadingId = useId();
   const agentHeadingId = useId();
@@ -87,6 +101,7 @@ export function NewConversationDialog({ presetProject, onClose }: { presetProjec
   const skipMdLabelId = useId();
   const skipMdDescId = useId();
   const skillsPanelId = useId();
+  const blockedId = useId();
 
   const project = useMemo(() => projects?.find((p) => p.key === projectKey), [projects, projectKey]);
   const cwdHint = useMachineCwdHint(machine, project ? (project.name ?? project.key) : null);
@@ -119,14 +134,48 @@ export function NewConversationDialog({ presetProject, onClose }: { presetProjec
     setEffort(effortDefault.effort);
   }, [effortTouched, effortDefault]);
 
+  const harnessLabelOf = (id: Harness) => HARNESS_OPTIONS.find((h) => h.id === id)?.label ?? id;
+  const modelLabelOf = (id: string, row?: PickerModel) => row?.label ?? groups.flatMap((g) => g.models).find((m) => m.id === id)?.label ?? id;
+
   // A picked effort the new model does not support falls back to the default.
-  const chooseModel = (next: string) => {
+  const applyModel = (next: string) => {
+    latestModel.current = next;
     setModel(next);
     if (effort && !effortLevelsFor(next).includes(effort)) {
       setEffortTouched(false);
       setEffort(null);
     }
   };
+
+  // PAN-4918 D-5: a picked model moves the harness when its row requires one or the harness cannot run it.
+  const chooseModel = (next: string, row?: PickerModel) => {
+    applyModel(next);
+    const nextHarness = harnessForModelPick(next, row, harness, pairing);
+    if (nextHarness === harness) {
+      setPairingNote(null);
+      return;
+    }
+    setHarness(nextHarness);
+    const label = harnessLabelOf(nextHarness);
+    setPairingNote(`${modelLabelOf(next, row)} runs on ${label}, so the harness is now ${label}.`);
+  };
+
+  // PAN-4918 D-4: a picked harness that cannot run the model switches the model to the harness default.
+  // HarnessSelect re-sends the current harness when policy denies the pair; that changes nothing.
+  const chooseHarness = (next: Harness) => {
+    if (next === harness) return;
+    setHarness(next);
+    setPairingNote(null);
+    const current = latestModel.current;
+    if (modelFitsHarness(next, current, pairing)) return;
+    const replacement = defaultModelForHarness(next, pairing, getDefaultConversationModel() || null);
+    if (replacement === null) return;
+    applyModel(replacement);
+    setPairingNote(`${harnessLabelOf(next)} can't run ${modelLabelOf(current)}, so the model is now ${modelLabelOf(replacement)}.`);
+  };
+
+  // PAN-4918 D-8: no create request with a pair the harness cannot run.
+  const pairFits = modelFitsHarness(harness, model, pairing);
 
   const chooseProject = (key: string) => {
     const next = projects?.find((p) => p.key === key);
@@ -138,6 +187,7 @@ export function NewConversationDialog({ presetProject, onClose }: { presetProjec
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!pairFits) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -190,11 +240,19 @@ export function NewConversationDialog({ presetProject, onClose }: { presetProjec
       onSubmit={submit}
       pinned={error
         ? <p role="alert" className={styles.error}>{error}</p>
-        : (submitting && machine.machine === 'fly' ? <p role="status" className={styles.summary}>Starting a Fly machine. This takes a few minutes.</p> : null)}
+        : !pairFits
+          ? <p id={blockedId} role="status" className={styles.blocked} data-component="pair-blocked">{harnessLabel} can't run {modelLabelOf(model)}. Pick another model or harness.</p>
+          : (submitting && machine.machine === 'fly' ? <p role="status" className={styles.summary}>Starting a Fly machine. This takes a few minutes.</p> : null)}
       footer={<>
         <p className={styles.summary} data-component="new-conversation-summary">{footerSummary}</p>
         <button type="button" className={styles.button} onClick={onClose} disabled={submitting}>Cancel</button>
-        <button type="submit" className={styles.primaryButton} aria-label="Create conversation" disabled={submitting}>
+        <button
+          type="submit"
+          className={styles.primaryButton}
+          aria-label="Create conversation"
+          aria-describedby={!pairFits && !error ? blockedId : undefined}
+          disabled={submitting || !pairFits}
+        >
           {submitting ? (machine.machine === 'fly' ? 'Starting…' : 'Creating…') : 'Create'}
         </button>
       </>}
@@ -239,13 +297,23 @@ export function NewConversationDialog({ presetProject, onClose }: { presetProjec
 
       <section className={styles.section} aria-labelledby={agentHeadingId}>
         <h3 id={agentHeadingId} className={styles.sectionTitle}>Agent</h3>
-        <FallbackModelNotice model={model} harness={harness} onModelChange={chooseModel} onHarnessChange={setHarness} />
+        <FallbackModelNotice model={model} harness={harness} onModelChange={applyModel} onHarnessChange={chooseHarness} />
         <div className={styles.grid}>
           <span id={modelLabelId} className={styles.label}>Model</span>
-          <ModelSelect labelId={modelLabelId} label="Model" value={model} onChange={chooseModel} groups={groups} />
+          <ModelSelect
+            labelId={modelLabelId}
+            label="Model"
+            value={model}
+            onChange={chooseModel}
+            groups={orderGroupsForHarness(groups, harness, settings)}
+            selectedHarness={harness}
+          />
 
           <span id={harnessLabelId} className={styles.label}>Harness</span>
-          <HarnessSelect labelId={harnessLabelId} value={harness} onChange={setHarness} modelId={model} harnessPolicy={harnessPolicy} />
+          <HarnessSelect labelId={harnessLabelId} value={harness} onChange={chooseHarness} modelId={model} harnessPolicy={harnessPolicy} />
+          {pairingNote && (
+            <p role="status" className={cn(styles.hint, styles.pairingNote)} data-component="pairing-note">{pairingNote}</p>
+          )}
 
           <span id={effortLabelId} className={styles.label}>Effort</span>
           {effortSupported ? (

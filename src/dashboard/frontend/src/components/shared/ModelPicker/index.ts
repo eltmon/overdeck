@@ -10,6 +10,8 @@ export {
   FALLBACK_GROUPS,
   FALLBACK_COMPACTION_MODEL,
   HARNESS_OPTIONS,
+  harnessOnlyRowLabel,
+  orderHarnessOnlyGroupsLast,
 } from './ModelPicker';
 export { expandHarnessRows, pickerEffortLevels, KIMI_NATIVE_EFFORT_LEVELS } from './harnessRows';
 export type {

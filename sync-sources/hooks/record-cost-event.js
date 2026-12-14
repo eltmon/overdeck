@@ -20229,6 +20229,7 @@ const ACP_CAPABILITIES = {
 	conversationSkillApply: null,
 	startupMenuStallSignal: false,
 	planAccountRoute: null,
+	servedModelProviders: null,
 	agentIsolation: "none"
 };
 const OPENCODE_CAPABILITIES = {
@@ -20260,6 +20261,7 @@ const OPENCODE_CAPABILITIES = {
 	conversationSkillApply: null,
 	startupMenuStallSignal: false,
 	planAccountRoute: null,
+	servedModelProviders: null,
 	agentIsolation: "none"
 };
 ({ ...OPENCODE_CAPABILITIES });
