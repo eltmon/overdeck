@@ -28,12 +28,8 @@ vi.mock('../../../lib/projects.js', () => ({
   getProjectSync: mocks.getProjectSync,
 }));
 
-import {
-  acceptanceListCommand,
-  acceptanceReplayCommand,
-  acceptanceRunCommand,
-  registerAcceptanceCommands,
-} from '../acceptance.js';
+import { acceptanceListCommand, acceptanceReplayCommand, acceptanceRunCommand } from '../acceptance-actions.js';
+import { registerAcceptanceCommands } from '../acceptance.js';
 
 const EVAL_OLD = '11111111-1111-4111-8111-111111111111';
 const EVAL_NEW = '22222222-2222-4222-8222-222222222222';
