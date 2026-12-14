@@ -1,0 +1,439 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T18:21:54Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6591: Close-out main-verify misses green later runs when main's tip is a merge commit (rev-list --first-parent)",
+    "updated": "2026-12-14T18:33:08.623Z"
+  },
+  "plan": {
+    "id": "pan-6591",
+    "title": "Close-out main-verify misses green later runs when main's tip is a merge commit (rev-list --first-parent)",
+    "status": "proposed",
+    "uid": "34232041-eb51-4f9c-93f6-dca40a4fb805",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T18:21:54Z",
+    "updated": "2026-12-14T18:33:08.623Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6591",
+        "label": "PAN-6591",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "close-out",
+      "dod-gate",
+      "main-verify",
+      "git",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "readContainingDefaultBranchCommits (src/lib/lifecycle/dod-gate.ts line 183) lists later-green candidates with `git rev-list --first-parent <merge>..origin/main`. When origin/main's tip is a true merge commit (git pull --no-rebase), the real merges sit on its second parent and drop off the list, so DoD row 6 probes 0 CI-bearing commits and pan close refuses an issue proven green on main. The list can also include a first-parent commit that does not contain the merge (verified: 462dd906 vs merge 1c5aeb27a).",
+      "Proposal": "Swap --first-parent for --ancestry-path so candidates are exactly the descendants of the merge. Because a descendant reached only through a second parent may carry a PR or uat/** run that never tested main (plan-critic finding), accept such an off-first-parent candidate only when the GitHub Actions API lists a push run on main for its SHA; first-parent candidates count as today. New module src/lib/lifecycle/dod-main-provenance.ts holds the provenance check; dod-later-green.ts gains an optional confirmMainProvenance dep; dod-gate.ts wires it in production deps and stays under 1000 lines. Temp-git-repo tests prove the merge-tip scenario passes with provenance and misses without it. Docs: docs/MERGE-WORKFLOW.md, docs/PIPELINE-GATES.md, changelog.d/pan-6591.md. Full detail: .pan/drafts/pan-6591.md.",
+      "NonGoals": "- Changing any other --first-parent call site (dod-forge-merge.ts, pipeline-membership-gather.ts, flywheel/health.ts, factory-release-git.ts, project-changes.ts)\n- Replacing the hard-coded origin/main / main with a resolved default branch\n- Changing LATER_GREEN_SCAN_LIMIT or LATER_GREEN_CANDIDATE_LIMIT\n- Adding --topo-order or --max-count to the rev-list call\n- Provenance for non-GitHub-Actions CI (those projects keep first-parent-only acceptance)\n- Changing --accept-main-verify behaviour\n- Growing src/lib/lifecycle/dod-gate.ts past 1000 lines or touching scripts/file-size-allowlist.txt"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use git rev-list --ancestry-path <merge>..origin/main for the candidate list.",
+        "rationale": "The issue names this fix; it adds second-parent descendants and drops first-parent commits that lack the merge. Proven in a scratch repo and on this repo's history (bab7f78/c74ae3a07)."
+      },
+      {
+        "summary": "Accept an off-first-parent candidate only with main-push provenance (Actions API head_sha + branch=main + event=push).",
+        "rationale": "Plan critic round 1: a PR or uat/** run on a descendant never tested main. Live API: c74ae3a07 has 2 main push runs, PR #6581's head has 0. Non-Actions projects lose nothing: those commits were never candidates before."
+      },
+      {
+        "summary": "Provenance is an optional dep wired only in defaultMainVerifyRowDeps.",
+        "rationale": "The only production caller uses default deps; existing unit tests that pass their own deps keep their behaviour unchanged."
+      },
+      {
+        "summary": "Keep git's default newest-first order; no --topo-order or --max-count.",
+        "rationale": "The issue asks for the same order; both fixtures give identical lists either way; the fallback already slices to 50."
+      },
+      {
+        "summary": "New fixture dates every commit (GIT_AUTHOR_DATE/GIT_COMMITTER_DATE).",
+        "rationale": "Default rev-list order is by commit date; same-second fixture commits would rely on tie-breaking."
+      },
+      {
+        "summary": "No Mintlify page changes.",
+        "rationale": "grep for later-green in configuration/, reference/, features/ returns nothing."
+      }
+    ],
+    "items": [
+      {
+        "id": "ancestry-path-candidates",
+        "title": "List row-6 later-green candidates with rev-list --ancestry-path",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T18:21:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6591",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lifecycle/dod-gate.ts",
+            "tests/unit/lib/lifecycle/dod-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/dod-gate.test.ts",
+            "npm run lint:changed",
+            "wc -l src/lib/lifecycle/dod-gate.ts"
+          ],
+          "expected_outputs": [
+            "dod-gate.test.ts passes, including the new PAN-6591 candidate-list test and the renamed PAN-3628 test",
+            "lint:changed exits 0",
+            "dod-gate.ts prints at most 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6591.md WI-1. In src/lib/lifecycle/dod-gate.ts readContainingDefaultBranchCommits (~line 183) change '--first-parent' to '--ancestry-path' in the rev-list args; rewrite the 3-line doc comment on MainVerifyRowDeps.readContainingDefaultBranchCommits (~lines 157-160) in place with the PRD's text. In tests/unit/lib/lifecycle/dod-gate.test.ts rename the PAN-3628 test (~line 1045) from 'finds first-parent default-branch candidates…' to 'finds descendant default-branch candidates…' without changing its body, and add the test 'lists a merge-commit tip and its green second parent, never a first-parent commit that predates the merge (PAN-6591)' that builds the PRD's dated merge-tip fixture (base, mergeCommit, cancelledCommit, greenCommit on main; local branch from base with bookkeepingCommit; git merge --no-ff main -> mergeTip; update-ref origin/main) and asserts the candidate list."
+        },
+        "items": [
+          {
+            "id": "ancestry-path-candidates.ac1",
+            "title": "Given dod-gate.ts after the change, when grepped, then it contains 'rev-list', '--ancestry-path' and no longer contains 'rev-list', '--first-parent' with ${mergeCommit}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ancestry-path-candidates.ac2",
+            "title": "Given the merge-tip fixture (origin/main tip = merge of bookkeepingCommit and greenCommit), when readContainingDefaultBranchCommits(ctx, mergeCommit) runs, then it returns [mergeTip, greenCommit, cancelledCommit]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ancestry-path-candidates.ac3",
+            "title": "Given the same fixture, when readContainingDefaultBranchCommits runs, then the returned list excludes bookkeepingCommit, which sits on the first-parent line but predates the merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ancestry-path-candidates.ac4",
+            "title": "Given the PAN-3628 promote-merge test with its body unchanged, when `npx vitest run tests/unit/lib/lifecycle/dod-gate.test.ts` runs, then it still returns [bookkeepingCommit, laterMainCommit, promoteCommit] and the command exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "main-push-provenance-module",
+        "title": "Add dod-main-provenance.ts: confirmMainPushProvenance and countMainPushRuns",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T18:21:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6591",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lifecycle/dod-main-provenance.ts",
+            "tests/unit/lib/lifecycle/dod-main-provenance.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/dod-main-provenance.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "dod-main-provenance.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6591.md WI-2. Create src/lib/lifecycle/dod-main-provenance.ts exporting countMainPushRuns(owner, repo, sha, exec?) (runGh 'api repos/<o>/<r>/actions/runs?head_sha=<sha>&branch=main&event=push&per_page=1', returns total_count or 0), MainProvenanceDeps, defaultMainProvenanceDeps (readFirstParentCommits via execFileAsync git rev-list --first-parent <merge>..origin/main in ctx.projectPath; countMainPushRuns returns 0 when ctx.github is absent), and confirmMainPushProvenance(ctx, mergeCommit, sha, deps = defaultMainProvenanceDeps): true when sha is on the first-parent list (no GitHub call), else countMainPushRuns(ctx, sha) > 0. Never use execSync. Write tests/unit/lib/lifecycle/dod-main-provenance.test.ts with the five tests the PRD lists; drive countMainPushRuns through runGh's exec seam (fall back to vi.mock of ../github-quota/run-gh.js per the PRD checkpoint)."
+        },
+        "items": [
+          {
+            "id": "main-push-provenance-module.ac1",
+            "title": "Given a sha that readFirstParentCommits returns, when confirmMainPushProvenance runs, then it returns true and countMainPushRuns is called 0 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "main-push-provenance-module.ac2",
+            "title": "Given an off-first-parent sha, when countMainPushRuns returns 2 then confirmMainPushProvenance returns true, and when it returns 0 then confirmMainPushProvenance returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "main-push-provenance-module.ac3",
+            "title": "Given a ctx without github, when defaultMainProvenanceDeps.countMainPushRuns runs, then it returns 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "main-push-provenance-module.ac4",
+            "title": "Given a fake GhExecFn returning {\"total_count\":3}, when countMainPushRuns('eltmon','overdeck','abc123', exec) runs, then it returns 3 and the recorded gh args contain repos/eltmon/overdeck/actions/runs?head_sha=abc123&branch=main&event=push&per_page=1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "later-green-provenance-gate",
+        "title": "Skip green later-green candidates whose optional provenance check returns false",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T18:21:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6591",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lifecycle/dod-later-green.ts",
+            "tests/unit/lib/lifecycle/dod-later-green.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/dod-later-green.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "dod-later-green.test.ts passes, existing five tests unchanged",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-7"
+          ],
+          "foundationFor": [
+            "wire-provenance-row6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6591.md WI-3. Add optional confirmMainProvenance?: (ctx, mergeCommit, sha) => Promise<boolean> to LaterGreenDeps in src/lib/lifecycle/dod-later-green.ts. In findLaterGreenDefaultBranchRun add `let unproven = 0`; when ruleGreen is true and deps.confirmMainProvenance exists and resolves false, increment unproven and continue; otherwise return the run as today. Keep the call inside the existing try so a throw returns 'later-run evidence unavailable: <message>'. On a miss, append '; <unproven> green candidate(s) skipped: not CI-tested as a push to main' to the existing note only when unproven > 0. Add the five tests the PRD lists to tests/unit/lib/lifecycle/dod-later-green.test.ts."
+        },
+        "items": [
+          {
+            "id": "later-green-provenance-gate.ac1",
+            "title": "Given candidates ['side','main'] both green and confirmMainProvenance false for side and true for main, when findLaterGreenDefaultBranchRun runs, then it returns run.sha 'main'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "later-green-provenance-gate.ac2",
+            "title": "Given one green candidate rejected by confirmMainProvenance and no other candidate, when findLaterGreenDefaultBranchRun runs, then it returns run null and a note that contains '1 green candidate(s) skipped: not CI-tested as a push to main'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "later-green-provenance-gate.ac3",
+            "title": "Given confirmMainProvenance throws Error('gh down'), when findLaterGreenDefaultBranchRun runs, then it returns run null with note 'later-run evidence unavailable: gh down'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "later-green-provenance-gate.ac4",
+            "title": "Given deps without confirmMainProvenance, when the existing dod-later-green tests run, then they accept the first green candidate and pass unchanged, and confirmMainProvenance is never called for a candidate that is not green",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wire-provenance-row6",
+        "title": "Wire confirmMainPushProvenance into DoD row 6 and prove the merge-tip scenario end to end",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T18:21:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6591",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lifecycle/dod-gate.ts",
+            "tests/unit/lib/lifecycle/dod-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/dod-gate.test.ts tests/unit/lib/lifecycle/dod-later-green.test.ts tests/unit/lib/lifecycle/dod-main-provenance.test.ts",
+            "npm run lint:changed",
+            "wc -l src/lib/lifecycle/dod-gate.ts"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "lint:changed exits 0",
+            "dod-gate.ts prints at most 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6591.md WI-4. In src/lib/lifecycle/dod-gate.ts import confirmMainPushProvenance from './dod-main-provenance.js'; add optional confirmMainProvenance to interface MainVerifyRowDeps with a one-line PAN-6591 comment; set confirmMainProvenance: confirmMainPushProvenance in defaultMainVerifyRowDeps; pass confirmMainProvenance: deps.confirmMainProvenance (no ?? fallback) in checkMainVerifyRow's laterDeps. Keep the file at or under 1000 lines. In tests/unit/lib/lifecycle/dod-gate.test.ts reuse the WI-1 merge-tip fixture (extract into a helper in the describe block if inlined) and add the positive and negative tests named in the PRD, using the real git candidate reader and confirmMainPushProvenance with an injected countMainPushRuns."
+        },
+        "items": [
+          {
+            "id": "wire-provenance-row6.ac1",
+            "title": "Given the merge-tip fixture with greenCommit green and countMainPushRuns returning 1 only for greenCommit, when checkMainVerifyRow runs with the real git reader, then it returns status 'pass' and observed contains `verified on main by later green CI run <greenCommit> containing the merge`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-provenance-row6.ac2",
+            "title": "Given that positive run, when the probed shas are recorded, then they equal [mergeCommit, mergeTip, greenCommit] and never include bookkeepingCommit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-provenance-row6.ac3",
+            "title": "Given the same fixture with countMainPushRuns returning 0 for every sha, when checkMainVerifyRow runs, then it returns status 'miss' and observed contains 'green candidate(s) skipped: not CI-tested as a push to main'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-provenance-row6.ac4",
+            "title": "Given dod-gate.ts after the change, when grepped, then defaultMainVerifyRowDeps contains confirmMainProvenance: confirmMainPushProvenance and `wc -l` prints at most 1000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-ancestry-path",
+        "title": "Document descendant candidates and the main-push rule in MERGE-WORKFLOW.md, PIPELINE-GATES.md and changelog.d",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T18:21:54Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6591",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MERGE-WORKFLOW.md",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-6591.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"ancestry-path\" docs/MERGE-WORKFLOW.md docs/PIPELINE-GATES.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints at least one line from each of docs/MERGE-WORKFLOW.md and docs/PIPELINE-GATES.md"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6591.md WI-5. Rewrite the later-green sentence in the docs/MERGE-WORKFLOW.md row-6 paragraph (anchor 'The later-green fallback', ~line 1073) to say it reads the 50 newest commits on main's history that descend from the merge (git rev-list --ancestry-path <merge>..origin/main), probes at most 5 CI-bearing ones, counts first-parent candidates as before, and counts a second-parent candidate only when GitHub Actions ran a push build of it on main. In docs/PIPELINE-GATES.md's 'DoD row 6's later-green fallback' bullet (~line 525) replace 'scans up to 50 default-branch commits containing the merge' with the PRD's wording and add the main-push sentence. Create changelog.d/pan-6591.md with the PRD's exact '#### Fixed' bullet."
+        },
+        "items": [
+          {
+            "id": "docs-ancestry-path.ac1",
+            "title": "Given docs/MERGE-WORKFLOW.md after the change, when its row-6 later-green paragraph is read, then it contains `--ancestry-path`, the 50-newest/5-probed limits, and the rule that a second-parent candidate counts only with a push run on main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-ancestry-path.ac2",
+            "title": "Given docs/PIPELINE-GATES.md after the change, when grep -n 'ancestry-path' runs on it, then it prints the later-green bullet containing 'descend from the merge (`--ancestry-path`, second parents included)' followed by the main-push sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-ancestry-path.ac3",
+            "title": "Given changelog.d/pan-6591.md, when `npm run lint:docs` runs, then it exits 0 and the file contains a '#### Fixed' heading with one bullet linking issue #6591",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ancestry-path-candidates",
+        "to": "wire-provenance-row6",
+        "type": "blocks"
+      },
+      {
+        "from": "main-push-provenance-module",
+        "to": "wire-provenance-row6",
+        "type": "blocks"
+      },
+      {
+        "from": "later-green-provenance-gate",
+        "to": "wire-provenance-row6",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-14-PAN-6591-close-out-main-verify-misses-green-later-runs-when-main-s-tip-is-a-merge-commit-rev-list-first-parent.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
