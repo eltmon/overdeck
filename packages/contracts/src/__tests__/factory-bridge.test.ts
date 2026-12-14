@@ -52,6 +52,37 @@ function linearEnvelope(body: unknown, overrides: Record<string, unknown> = {}):
   }
 }
 
+const SLACK_INSTALL: DelegationInstall = { provider: "slack", installationId: "T1" }
+const SLACK_TS = "1700000000.000100"
+const SLACK_TEXT = "<@UAPP> please fix <https://github.com/acme/web/issues/42|acme/web#42>"
+
+/** An app_mention in channel C1 by U1 in team T1, linking a GitHub issue, outside a thread. */
+const SLACK_GITHUB_MENTION = {
+  type: "event_callback",
+  team_id: "T1",
+  api_app_id: "A1",
+  event_id: "Ev1",
+  event_time: 1_700_000_000,
+  event: { type: "app_mention", user: "U1", channel: "C1", ts: SLACK_TS, text: SLACK_TEXT },
+} as const
+
+function slackBody(event: Record<string, unknown> = {}, top: Record<string, unknown> = {}): Record<string, unknown> {
+  return { ...SLACK_GITHUB_MENTION, ...top, event: { ...SLACK_GITHUB_MENTION.event, ...event } }
+}
+
+function slackEnvelope(body: unknown, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    v: 2,
+    eventId: DELIVERY_ID,
+    provider: "slack",
+    installationId: "T1",
+    receivedAt: 1_700_000_000_000,
+    actorId: "U1",
+    body: JSON.stringify(body),
+    ...overrides,
+  }
+}
+
 describe("factory-bridge contract", () => {
   it("shares the body limit and holds dedupe keys for twice the event hold", () => {
     expect(DELEGATION_BODY_MAX_CHARS).toBe(INTEGRATION_BODY_MAX_BYTES)
@@ -165,5 +196,87 @@ describe("decodeDelegation", () => {
   it("rejects a body without an agent session as unrecognized", () => {
     const result = decodeDelegation(linearEnvelope({ organizationId: "org-1" }), BASE_INSTALL)
     expect(result).toMatchObject({ ok: false, code: "unrecognized_event" })
+  })
+
+  it("decodes a Slack v2 mention linking a GitHub issue into a start command", () => {
+    const result = decodeDelegation(slackEnvelope(SLACK_GITHUB_MENTION), SLACK_INSTALL)
+    expect(result).toEqual({
+      ok: true,
+      disposition: "dashboard",
+      command: {
+        v: 1,
+        action: "start",
+        provider: "slack",
+        installationId: "T1",
+        event: { id: "Ev1", deliveryId: DELIVERY_ID, receivedAt: 1_700_000_000_000 },
+        actorId: "U1",
+        project: null,
+        subject: { tracker: "github", ref: "acme/web#42", url: "https://github.com/acme/web/issues/42" },
+        sessionId: SLACK_TS,
+        replyTo: { kind: "slack-thread", channel: "C1", threadTs: SLACK_TS },
+      },
+    })
+  })
+
+  it("decodes a Slack mention inside a thread as steer with the message text", () => {
+    const result = decodeDelegation(slackEnvelope(slackBody({ thread_ts: "1699999999.000001" })), SLACK_INSTALL)
+    expect(result.ok && result.command).toMatchObject({
+      action: "steer",
+      text: SLACK_TEXT,
+      sessionId: "1699999999.000001",
+      replyTo: { kind: "slack-thread", channel: "C1", threadTs: "1699999999.000001" },
+    })
+  })
+
+  it("decodes a Slack direct message and reads a Linear issue link", () => {
+    const body = slackBody({ type: "message", channel_type: "im", text: "<https://linear.app/acme/issue/ENG-7>" })
+    const result = decodeDelegation(slackEnvelope(body), SLACK_INSTALL)
+    expect(result.ok && result.command.subject).toEqual({
+      tracker: "linear",
+      ref: "ENG-7",
+      url: "https://linear.app/acme/issue/ENG-7",
+    })
+  })
+
+  it("rejects a Slack event whose user is not the envelope actor", () => {
+    const result = decodeDelegation(slackEnvelope(slackBody({ user: "U9" })), SLACK_INSTALL)
+    expect(result).toEqual({ ok: false, code: "spoofed_actor", deliveryId: DELIVERY_ID })
+  })
+
+  it("rejects a Slack body from another team", () => {
+    const result = decodeDelegation(slackEnvelope(slackBody({}, { team_id: "T2" })), SLACK_INSTALL)
+    expect(result).toMatchObject({ ok: false, code: "cross_install" })
+  })
+
+  it("rejects Slack events that are not mentions and bot messages as unrecognized", () => {
+    const reaction = decodeDelegation(slackEnvelope(slackBody({ type: "reaction_added" })), SLACK_INSTALL)
+    expect(reaction).toMatchObject({ ok: false, code: "unrecognized_event" })
+    const bot = decodeDelegation(slackEnvelope(slackBody({ bot_id: "B1" })), SLACK_INSTALL)
+    expect(bot).toMatchObject({ ok: false, code: "unrecognized_event" })
+    const edit = decodeDelegation(slackEnvelope(slackBody({ subtype: "message_changed" })), SLACK_INSTALL)
+    expect(edit).toMatchObject({ ok: false, code: "unrecognized_event" })
+  })
+
+  it("rejects a v2 envelope naming an unknown provider", () => {
+    const result = decodeDelegation(slackEnvelope(SLACK_GITHUB_MENTION, { provider: "not-a-provider" }), SLACK_INSTALL)
+    expect(result).toEqual({ ok: false, code: "unknown_provider", deliveryId: DELIVERY_ID })
+  })
+
+  it("rejects a Slack actor outside the machine allowlist", () => {
+    const result = decodeDelegation(slackEnvelope(SLACK_GITHUB_MENTION), { ...SLACK_INSTALL, allowedActorIds: ["U2"] })
+    expect(result).toMatchObject({ ok: false, code: "actor_not_allowed" })
+  })
+
+  it("decodes a Linear body sent in envelope v2", () => {
+    const created = decodeDelegation(
+      { ...slackEnvelope(linearCreatedBody()), provider: "linear", installationId: "org-1", actorId: "user-1" },
+      BASE_INSTALL,
+    )
+    expect(created.ok && created.command.action).toBe("start")
+    const prompted = decodeDelegation(
+      { ...slackEnvelope(linearPromptedBody({ signal: "stop" })), provider: "linear", installationId: "org-1", actorId: "user-1" },
+      BASE_INSTALL,
+    )
+    expect(prompted.ok && prompted.command.action).toBe("stop")
   })
 })

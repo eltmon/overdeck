@@ -14,6 +14,8 @@
  * frames module (which imports DelegationProvider from here instead).
  */
 
+import { parseTrackerIssueUrl } from "./tracker-issue-ref"
+
 /** Version of the DelegationCommand shape (`v` field). */
 export const DELEGATION_COMMAND_VERSION = 1
 export const DELEGATION_PROVIDERS = ["linear", "slack"] as const
@@ -186,6 +188,54 @@ function linearFacts(body: Obj, kind: "created" | "prompted"): DelegationFacts |
   return { ...common, actorId, eventId, action: "steer", text }
 }
 
+/** Slack's `<url>` and `<url|label>` link syntax. */
+const SLACK_LINK = /<([^<>|]+)(?:\|[^<>]*)?>/g
+
+/** The first GitHub or Linear issue link in Slack message text, as a tracker subject. */
+function slackSubject(text: string): DelegationSubject | null {
+  for (const match of text.matchAll(SLACK_LINK)) {
+    const url = match[1]!
+    const ref = parseTrackerIssueUrl(url)
+    if (ref === null) continue
+    return ref.tracker === "github"
+      ? { tracker: "github", ref: `${ref.repository}#${ref.number}`, url }
+      : { tracker: "linear", ref: ref.identifier, url }
+  }
+  return null
+}
+
+/**
+ * Slack Events API adapter (fixture-grade, D-13): an app mention, or a direct message, starts work
+ * outside a thread and steers inside one. Bot messages and message subtypes (edits, joins) are
+ * never delegations.
+ */
+function slackFacts(body: Obj): DelegationFacts | null {
+  const installationId = nonEmpty(body["team_id"])
+  const eventId = nonEmpty(body["event_id"])
+  const event = body["event"]
+  if (body["type"] !== "event_callback" || installationId === null || eventId === null || !isObj(event)) return null
+  const mention = event["type"] === "app_mention"
+  const directMessage = event["type"] === "message" && event["channel_type"] === "im"
+  if (!(mention || directMessage) || event["subtype"] !== undefined || event["bot_id"] !== undefined) return null
+  const actorId = nonEmpty(event["user"])
+  const channel = nonEmpty(event["channel"])
+  const ts = nonEmpty(event["ts"])
+  const text = event["text"]
+  const threadTs = event["thread_ts"] === undefined ? null : nonEmpty(event["thread_ts"])
+  if (actorId === null || channel === null || ts === null || typeof text !== "string") return null
+  if (event["thread_ts"] !== undefined && threadTs === null) return null
+  const sessionId = threadTs ?? ts
+  const common = {
+    installationId,
+    actorId,
+    eventId,
+    subject: slackSubject(text),
+    sessionId,
+    replyTo: { kind: "slack-thread", channel, threadTs: sessionId },
+  } as const
+  return threadTs === null ? { ...common, action: "start" } : { ...common, action: "steer", text }
+}
+
 function reject(code: DelegationRejectionCode, deliveryId: string | null): DelegationDecodeResult {
   return { ok: false, code, deliveryId }
 }
@@ -200,7 +250,8 @@ export function decodeDelegation(frame: unknown, install: DelegationInstall): De
   if (!isObj(frame)) return reject("malformed", null)
   const deliveryId = typeof frame["eventId"] === "string" ? frame["eventId"] : null
   // 2. A known envelope version.
-  if (frame["v"] !== 1) return reject("unsupported_version", deliveryId)
+  const version = frame["v"]
+  if (version !== 1 && version !== 2) return reject("unsupported_version", deliveryId)
   // 3. Envelope fields.
   const eventId = frame["eventId"]
   const receivedAt = frame["receivedAt"]
@@ -218,18 +269,30 @@ export function decodeDelegation(frame: unknown, install: DelegationInstall): De
   ) {
     return reject("malformed", deliveryId)
   }
-  const kind = frame["kind"]
-  const envelopeSessionId = frame["sessionId"]
-  if (
-    frame["provider"] !== "linear" ||
-    !isShortId(frame["workspaceId"]) ||
-    (kind !== "created" && kind !== "prompted") ||
-    !isShortId(envelopeSessionId)
-  ) {
-    return reject("malformed", deliveryId)
+  let provider: DelegationProvider
+  let installationId: string
+  // v1 only: the Linear event kind and the session the Worker read from the body.
+  let v1: { readonly kind: "created" | "prompted"; readonly sessionId: string } | null = null
+  if (version === 1) {
+    const kind = frame["kind"]
+    const sessionId = frame["sessionId"]
+    const workspaceId = frame["workspaceId"]
+    if (frame["provider"] !== "linear" || !isShortId(workspaceId) || (kind !== "created" && kind !== "prompted") || !isShortId(sessionId)) {
+      return reject("malformed", deliveryId)
+    }
+    provider = "linear"
+    installationId = workspaceId
+    v1 = { kind, sessionId }
+  } else {
+    const named = frame["provider"]
+    if (typeof named !== "string" || !(DELEGATION_PROVIDERS as readonly string[]).includes(named)) {
+      return reject("unknown_provider", deliveryId)
+    }
+    const envelopeInstallation = frame["installationId"]
+    if (!isShortId(envelopeInstallation)) return reject("malformed", deliveryId)
+    provider = named as DelegationProvider
+    installationId = envelopeInstallation
   }
-  const provider: DelegationProvider = "linear"
-  const installationId = frame["workspaceId"]
   // 4. The envelope names this installation.
   if (provider !== install.provider || installationId !== install.installationId) return reject("cross_install", deliveryId)
   // 5. The body is a JSON object.
@@ -240,12 +303,15 @@ export function decodeDelegation(frame: unknown, install: DelegationInstall): De
     return reject("malformed", deliveryId)
   }
   if (!isObj(parsed)) return reject("malformed", deliveryId)
-  // 6. The provider adapter.
-  const facts = linearFacts(parsed, kind)
+  // 6. The provider adapter. In v2 a Linear body with agentActivity is a prompt.
+  const facts =
+    provider === "slack"
+      ? slackFacts(parsed)
+      : linearFacts(parsed, v1?.kind ?? (isObj(parsed["agentActivity"]) ? "prompted" : "created"))
   if (facts === null) return reject("unrecognized_event", deliveryId)
   // 7. The body names this installation (and, for v1, the envelope's session).
   if (facts.installationId !== install.installationId) return reject("cross_install", deliveryId)
-  if (facts.sessionId !== envelopeSessionId) return reject("malformed", deliveryId)
+  if (v1 !== null && facts.sessionId !== v1.sessionId) return reject("malformed", deliveryId)
   // 8. The authorized actor is the body's actor.
   if (facts.actorId !== actorId) return reject("spoofed_actor", deliveryId)
   // 9. The machine's optional allowlist.
