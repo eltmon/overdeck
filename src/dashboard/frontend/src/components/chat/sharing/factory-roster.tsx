@@ -12,7 +12,7 @@
  * not scroll on its own in Chromium.
  */
 import type { PresencePayload } from '@overdeck/contracts';
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 export interface RosterEntry {
   readonly githubId: number;
@@ -48,7 +48,7 @@ export const ROSTER_STACK_MAX = 4;
 const MARKER = 'rounded-md border border-border px-1.5 text-[11px] leading-4 text-muted-foreground';
 
 /** Chromium does not scroll a focused, overflowing element on its own; Home/End/PageUp/PageDown/arrows do it by hand. */
-function scrollParticipants(event: KeyboardEvent<HTMLUListElement>): void {
+function scrollParticipants(event: ReactKeyboardEvent<HTMLUListElement>): void {
   const el = event.currentTarget;
   switch (event.key) {
     case 'Home': el.scrollTop = 0; break;
