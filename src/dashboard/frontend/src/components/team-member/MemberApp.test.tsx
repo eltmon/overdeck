@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const boot = vi.hoisted(() => ({ startBootRequests: vi.fn(), ensureDashboardSession: vi.fn(async () => undefined) }));
+const boot = vi.hoisted(() => ({ startBootRequests: vi.fn(), initTelemetry: vi.fn(async () => undefined), ensureDashboardSession: vi.fn(async () => undefined) }));
 
 vi.mock('../../lib/wsTransport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/wsTransport')>()),
@@ -12,7 +12,7 @@ vi.mock('../../lib/wsTransport', async (importOriginal) => ({
 // main.tsx's operator tree and boot work, stubbed so the test sees only which tree it mounts.
 vi.mock('../../App', () => ({ default: () => <div>operator app</div> }));
 vi.mock('../../lib/bootRequests', () => ({ startBootRequests: boot.startBootRequests }));
-vi.mock('../../lib/telemetry', () => ({ initTelemetry: async () => undefined }));
+vi.mock('../../lib/telemetry', () => ({ initTelemetry: boot.initTelemetry }));
 vi.mock('../../lib/requestFailures', () => ({ installRequestFailureObserver: () => undefined }));
 vi.mock('../../lib/queryRecovery', () => ({ installQueryRecovery: () => undefined }));
 vi.mock('../../recovery', () => ({ installRecovery: () => undefined, RootErrorBoundary: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
@@ -60,6 +60,7 @@ beforeEach(() => {
   boot.ensureDashboardSession.mockReset();
   boot.ensureDashboardSession.mockResolvedValue(undefined);
   boot.startBootRequests.mockReset();
+  boot.initTelemetry.mockReset();
 });
 
 afterEach(() => {
@@ -152,6 +153,7 @@ describe('main.tsx on /team (PAN-630 D-11)', () => {
     expect(document.body.textContent).toContain('Loading your shared projects…');
     expect(document.body.textContent).not.toContain('operator app');
     expect(boot.startBootRequests).not.toHaveBeenCalled();
+    expect(boot.initTelemetry).not.toHaveBeenCalled();
   });
 
   // AC ui-member-page.ac4
@@ -159,5 +161,6 @@ describe('main.tsx on /team (PAN-630 D-11)', () => {
     await bootAt('/');
     expect(document.body.textContent).toContain('operator app');
     expect(boot.startBootRequests).toHaveBeenCalledTimes(1);
+    expect(boot.initTelemetry).toHaveBeenCalledTimes(1);
   });
 });

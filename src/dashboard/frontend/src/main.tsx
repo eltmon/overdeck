@@ -29,15 +29,16 @@ import { normalizeCurrentRoute } from './App/routes';
 import { isMemberPage, MemberApp } from './components/team-member/MemberApp';
 import './index.css';
 
-installRequestFailureObserver({ client: 'desktop' });
-void initTelemetry();
-
 // PAN-630 D-11: /team is a teammate's read-only page. It renders MemberApp, and none
-// of the operator boot work below runs there (a member credential reaches only the
-// member routes, so the operator's requests would all be refused).
+// of the operator boot work below runs there: a member credential reaches only the
+// member routes, so the operator's requests (telemetry reads /api/settings) would all
+// be refused, and each refusal writes a line to the host's team access log.
 const memberPage = isMemberPage(window.location.pathname);
 
 if (!memberPage) {
+  installRequestFailureObserver({ client: 'desktop' });
+  void initTelemetry();
+
   // Reconcile the locally-mirrored Overdeck Theme (Ledger/Broadsheet) against
   // config.yaml's resolved ui.theme once at boot — the mirror can be stale
   // relative to a change made on another device or directly in config.yaml.
