@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T10:37:50Z · model: claude-opus-5-5 · open: 814_
+_Last sequenced: 2026-12-14T11:24:46Z · model: claude-opus-5-5 · open: 813_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -382,13 +382,12 @@ _Last sequenced: 2026-12-14T10:37:50Z · model: claude-opus-5-5 · open: 814_
 | 292 | PAN-6141 | L | medium | ok |  |  | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so). |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
-| 298 | PAN-6518 | L | medium | ok |  |  | Post-deploy health checks feed regression cases. PRD committed; held while order book drains for npm checkpoint. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 299 | PAN-6517 | M | medium | ok |  |  | Opt-in run/project/order-book budgets; warn default. PRD committed; held while order book drains for npm checkpoint. |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6522 | M | medium | ok |  |  | Customer feedback grouped into issue proposals; PAN-6510 merged (#6526), now unblocked. Order book sets its turn. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
-| 301 | PAN-6519 | M | medium | ok |  | PAN-6517, PAN-6518 | Delivery time, effort, cost and regression report. PRD committed; held while order book drains for npm checkpoint. |
+| 301 | PAN-6519 | M | medium | ok |  | PAN-6517 | Delivery time, effort, cost and regression report. PAN-6518 merged (#6548); waits on PAN-6517 in pipeline. |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 310 | PAN-6138 | L | low | ok |  |  | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
@@ -1149,10 +1148,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T10:37:50Z",
+  "generatedAt": "2026-12-14T11:24:46Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 814,
+  "openCount": 813,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -6021,19 +6020,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "planning": "auto"
     },
     {
-      "issue": "PAN-6518",
-      "rank": 298,
-      "size": "L",
-      "importance": "medium",
-      "score": 46,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Post-deploy health checks feed regression cases. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Dependency PAN-6513 closed, which leaves no open blocker; the rank is unchanged because the order book still holds it for the npm checkpoint.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-1766",
       "rank": 299,
       "size": "S",
@@ -6104,11 +6090,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "score": 44,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6517",
-        "PAN-6518"
+        "PAN-6517"
       ],
-      "why": "Delivery time, effort, cost and regression report. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "PAN-6515 merged (#6542), so that dependency is removed; rank unchanged because PAN-6517 and PAN-6518 are still in the pipeline.",
+      "why": "Delivery time, effort, cost and regression report. PAN-6518 merged (#6548); waits on PAN-6517 in pipeline.",
+      "rationale": "PAN-6518 merged in #6548, so that dependency is removed; rank unchanged because PAN-6517 is still in the pipeline.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12749,13 +12734,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6518",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6519",
       "type": "contains",
       "source": "github-ref",
@@ -12819,13 +12797,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
     },
     {
       "from": "PAN-6517",
-      "to": "PAN-6519",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6518",
       "to": "PAN-6519",
       "type": "unblocks",
       "source": "ai-inferred",
