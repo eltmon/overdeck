@@ -41,6 +41,7 @@ import { integrationHandlers } from './integration-handlers.js';
 import { IntegrationInstalls, setIntegrationInstalls } from './integration-installs.js';
 import { IntegrationLedgerStore } from './integration-ledger.js';
 import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js';
+import { type LinearConversationRelay, startLinearConversationRelay } from './linear-conversation-relay.js';
 import { LinearMirrorLedger } from './linear-mirror-ledger.js';
 import { type LinearMirror, startLinearMirror } from './linear-mirror-service.js';
 import { LinearSessionStore, setLinearSessions } from './linear-sessions.js';
@@ -76,6 +77,7 @@ let integrationIntake: IntegrationIntake | null = null;
 let linearSessions: LinearSessionStore | null = null;
 let unregisterLinearHandler: (() => void) | null = null;
 let linearMirror: LinearMirror | null = null;
+let linearRelay: LinearConversationRelay | null = null;
 let reconcileTimer: NodeJS.Timeout | null = null;
 let stopTransferSweep: (() => void) | null = null;
 let workerFollower: RemoteWorkerFollower | null = null;
@@ -153,6 +155,8 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   unregisterLinearHandler = integrationHandlers.register(createLinearHandler({ sessions: linearSessions, ledger: linearMirrorLedger }));
   // PAN-6148: mirror progress, plan, questions, PR and result into each delegated issue's Linear session.
   linearMirror = startLinearMirror({ sessions: linearSessions, tokens: integrationTokens, ledger: linearMirrorLedger });
+  // PAN-6149 D-13: post each mention conversation's answer to its Linear session when its turn ends.
+  linearRelay = startLinearConversationRelay({ sessions: linearSessions, tokens: integrationTokens });
   integrationIntake = new IntegrationIntake(directory, {
     keyPair: ensureMachineKey,
     environmentId: async () => (await ensureEnvironmentIdentity()).environmentId,
@@ -287,6 +291,8 @@ export function stopAnywhere(): void {
   integrationIntake = null;
   linearMirror?.stop();
   linearMirror = null;
+  linearRelay?.stop();
+  linearRelay = null;
   unregisterLinearHandler?.();
   unregisterLinearHandler = null;
   linearSessions = null;
