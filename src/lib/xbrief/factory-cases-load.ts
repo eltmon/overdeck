@@ -1,0 +1,144 @@
+/**
+ * Loads the trusted scenario manifest from the base revision (PAN-6512).
+ *
+ * The manifest `.pan/scenarios.json` is read from git objects at the commit
+ * that `origin/<base branch>` names, or the local `<base branch>` when that
+ * ref does not exist, never from the working tree, so a candidate branch
+ * cannot change the scenarios its own criteria are checked against. The
+ * loader never fetches and runs at most four read-only git commands:
+ * `rev-parse` (origin, then local), `ls-tree`, `cat-file -s`, `cat-file blob`.
+ *
+ * Every failure is a typed `TrustedManifestResult` value, so neither exported
+ * function rejects. Pure parsing and resolution live in `factory-cases.ts`.
+ */
+
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { resolvePlanHome } from '../pan-dir/paths.js';
+import { findProjectByPath } from '../projects.js';
+import {
+  SCENARIO_MANIFEST_PATH,
+  applyScenarioPins,
+  collectScenarioRefs,
+  lintPlanScenarioRefs,
+  parseScenarioManifest,
+  planScenarioPins,
+  type TrustedManifestResult,
+} from './factory-cases.js';
+import type { QualityIssue } from './quality-lint.js';
+import type { XBriefDocument } from './types.js';
+
+const execFileAsync = promisify(execFile);
+
+/** Runs git in `repoRoot`; resolves stdout and rejects on a non-zero exit. */
+export type ScenarioGit = (repoRoot: string, args: string[]) => Promise<string>;
+
+const GIT_TIMEOUT_MS = 10_000;
+const GIT_MAX_BUFFER = 2 * 1024 * 1024;
+const MAX_MANIFEST_BYTES = 1_048_576;
+const BASE_BRANCH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+const COMMIT_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+const LS_TREE_LINE = /^(\d{6}) (\w+) ([0-9a-f]{40}(?:[0-9a-f]{24})?)\t/;
+
+const defaultGit: ScenarioGit = async (repoRoot, args) => {
+  const { stdout } = await execFileAsync('git', ['-C', repoRoot, ...args], {
+    encoding: 'utf8',
+    timeout: GIT_TIMEOUT_MS,
+    maxBuffer: GIT_MAX_BUFFER,
+  });
+  return stdout;
+};
+
+/** First stderr line of a failed git call (or its message), never more. */
+function firstErrorLine(error: unknown): string {
+  const stderr = (error as { stderr?: unknown } | null)?.stderr;
+  const text = typeof stderr === 'string' && stderr.trim() !== ''
+    ? stderr
+    : error instanceof Error ? error.message : String(error);
+  return (text.trim().split('\n')[0] ?? '').slice(0, 200);
+}
+
+async function resolveBaseCommit(repoRoot: string, baseBranch: string, git: ScenarioGit): Promise<{ baseRef: string; baseCommit: string } | null> {
+  for (const baseRef of [`origin/${baseBranch}`, baseBranch]) {
+    try {
+      const baseCommit = (await git(repoRoot, ['rev-parse', '--verify', '--quiet', `${baseRef}^{commit}`])).trim();
+      if (COMMIT_PATTERN.test(baseCommit)) return { baseRef, baseCommit };
+    } catch {
+      // Try the next ref; neither resolving is `no-base-ref`.
+    }
+  }
+  return null;
+}
+
+/** Reads and parses `.pan/scenarios.json` at the base revision of `repoRoot`. */
+export async function loadTrustedScenarioManifest(repoRoot: string, baseBranch: string, git: ScenarioGit = defaultGit): Promise<TrustedManifestResult> {
+  if (!BASE_BRANCH_PATTERN.test(baseBranch) || baseBranch.includes('..')) {
+    return { status: 'unavailable', reason: 'bad-base-branch', detail: 'base branch name is not a safe git ref name' };
+  }
+  const base = await resolveBaseCommit(repoRoot, baseBranch, git);
+  if (!base) {
+    return { status: 'unavailable', reason: 'no-base-ref', detail: `neither origin/${baseBranch} nor ${baseBranch} resolves to a commit` };
+  }
+  const { baseRef, baseCommit } = base;
+  const invalid = (error: string): TrustedManifestResult => ({ status: 'invalid', baseRef, baseCommit, errors: [error] });
+  try {
+    const listing = await git(repoRoot, ['ls-tree', '-z', baseCommit, '--', SCENARIO_MANIFEST_PATH]);
+    const line = listing.split('\0')[0] ?? '';
+    if (line === '') return { status: 'absent', baseRef, baseCommit };
+    const match = LS_TREE_LINE.exec(line);
+    if (!match) return invalid('manifest tree entry could not be read');
+    const [, mode, type, oid] = match;
+    if (type !== 'blob' || (mode !== '100644' && mode !== '100755')) {
+      return invalid(`manifest is not a regular file (mode ${mode}, type ${type})`);
+    }
+    const size = Number((await git(repoRoot, ['cat-file', '-s', oid])).trim());
+    if (!Number.isFinite(size) || size > MAX_MANIFEST_BYTES) return invalid(`manifest exceeds ${MAX_MANIFEST_BYTES} bytes`);
+    const parsed = parseScenarioManifest(await git(repoRoot, ['cat-file', 'blob', oid]));
+    if (!parsed.ok) return { status: 'invalid', baseRef, baseCommit, errors: parsed.errors };
+    return { status: 'loaded', baseRef, baseCommit, manifest: parsed.manifest };
+  } catch (error) {
+    return { status: 'unavailable', reason: 'git-failed', detail: firstErrorLine(error) };
+  }
+}
+
+export interface ScenarioCheckDeps {
+  git: ScenarioGit;
+  planHome: (workspacePath: string) => string;
+  baseBranch: (workspacePath: string) => string;
+}
+
+export interface ScenarioCheckResult {
+  issues: QualityIssue[];
+  doc: XBriefDocument;
+  pins: ReadonlyMap<string, string>;
+  manifest: TrustedManifestResult | null;
+}
+
+const defaultDeps: ScenarioCheckDeps = {
+  git: defaultGit,
+  planHome: resolvePlanHome,
+  baseBranch: (workspacePath) => findProjectByPath(workspacePath)?.workspace?.default_branch ?? 'main',
+};
+
+/**
+ * Planning-time scenario check. A plan without references returns at once,
+ * calling no dep. Otherwise it loads the trusted manifest, lints every
+ * reference and, when there are no issues, returns the plan with digests
+ * pinned on unpinned references. With issues it returns the input `doc`
+ * unchanged and empty pins. Never rejects.
+ */
+export async function checkPlanScenarios(workspacePath: string, doc: XBriefDocument, deps: Partial<ScenarioCheckDeps> = {}): Promise<ScenarioCheckResult> {
+  if (collectScenarioRefs(doc).length === 0) return { issues: [], doc, pins: new Map(), manifest: null };
+  const { git, planHome, baseBranch } = { ...defaultDeps, ...deps };
+  let manifest: TrustedManifestResult;
+  try {
+    const repoRoot = planHome(workspacePath);
+    manifest = await loadTrustedScenarioManifest(repoRoot, baseBranch(workspacePath), git);
+  } catch (error) {
+    manifest = { status: 'unavailable', reason: 'plan-home-unresolved', detail: firstErrorLine(error) };
+  }
+  const issues = lintPlanScenarioRefs(doc, manifest);
+  if (issues.length > 0) return { issues, doc, pins: new Map(), manifest };
+  const pins = planScenarioPins(doc, manifest);
+  return { issues, doc: applyScenarioPins(doc, pins), pins, manifest };
+}

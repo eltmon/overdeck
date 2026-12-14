@@ -15,6 +15,7 @@ import {
 import { parseXBriefDocument, serializeXBriefDocument } from '../io.js';
 import { subItemsOf, type XBriefDocument, type XBriefSubItem } from '../types.js';
 import { asPanSpecDocument } from '../../pan-dir/types.js';
+import { checkPlanScenarios, type ScenarioGit } from '../factory-cases-load.js';
 
 const BASE_COMMIT = 'a'.repeat(40);
 
@@ -243,5 +244,59 @@ describe('factory-cases', () => {
     expect(readCriterionScenarioRef({ id: 'a', title: 't', status: 'pending' })).toBeUndefined();
     expect(readCriterionScenarioRef(ac('a', { scenario: 42 }))).toEqual({ id: '42', valid: false });
     expect(readCriterionScenarioRef(ac('a', { scenario: 'ok.id', scenarioDigest: 'sha256:x' }))).toEqual({ id: 'ok.id', digest: 'sha256:x', valid: true });
+  });
+
+  it('cases preserves state on refusal or retry', async () => {
+    const oid = 'd'.repeat(40);
+    const countingDeps = (raw: string) => {
+      const calls = { git: 0, planHome: 0, baseBranch: 0 };
+      const git: ScenarioGit = async (_repoRoot, args) => {
+        calls.git++;
+        if (args[0] === 'rev-parse') return `${BASE_COMMIT}\n`;
+        if (args[0] === 'ls-tree') return `100644 blob ${oid}\t.pan/scenarios.json\0`;
+        if (args[0] === 'cat-file' && args[1] === '-s') return `${Buffer.byteLength(raw)}\n`;
+        if (args[0] === 'cat-file' && args[1] === 'blob') return raw;
+        throw new Error(`unexpected git ${args.join(' ')}`);
+      };
+      const deps = {
+        git,
+        planHome: (path: string) => { calls.planHome++; return path; },
+        baseBranch: () => { calls.baseBranch++; return 'main'; },
+      };
+      return { calls, deps };
+    };
+    const other = entry({ id: 'search.finds-item', runner: { path: 'tests/acceptance/search.spec.ts' } });
+
+    // (a) Control: a plan with no references touches nothing and returns the identical object.
+    const control = countingDeps(manifestText([entry()]));
+    const legacy = plan([{ id: 'plain', subs: [ac('plain.ac1')] }]);
+    const untouched = await checkPlanScenarios('/workspace', legacy, control.deps);
+    expect(control.calls).toEqual({ git: 0, planHome: 0, baseBranch: 0 });
+    expect(untouched).toEqual({ issues: [], doc: legacy, pins: new Map(), manifest: null });
+    expect(untouched.doc).toBe(legacy);
+
+    // (b) Refusal: an invalid manifest returns errors, empty pins and an unmodified doc.
+    const refs = plan([{ id: 'checkout', subs: [ac('checkout.ac1', { scenario: 'checkout.guest-pays' }), ac('checkout.ac2', { scenario: 'search.finds-item' })] }]);
+    const snapshot = structuredClone(refs);
+    const refused = await checkPlanScenarios('/workspace', refs, countingDeps(manifestText([entry(), entry()])).deps);
+    expect(refused.issues.map((issue) => issue.rule)).toEqual(['scenario-manifest-invalid']);
+    expect(refused.pins.size).toBe(0);
+    expect(refused.doc).toEqual(snapshot);
+    expect(refs).toEqual(snapshot);
+
+    // (c) Retry: the first run pins both references; the second run on its output pins nothing and changes nothing.
+    const first = countingDeps(manifestText([entry(), other]));
+    const pinned = await checkPlanScenarios('/workspace', refs, first.deps);
+    expect(pinned.issues).toEqual([]);
+    expect(pinned.pins.size).toBe(2);
+    expect(first.calls.git).toBe(4);
+    expect(refs).toEqual(snapshot);
+
+    const second = countingDeps(manifestText([entry(), other]));
+    const repeated = await checkPlanScenarios('/workspace', pinned.doc, second.deps);
+    expect(second.calls.git).toBe(4);
+    expect(repeated.issues).toEqual([]);
+    expect(repeated.pins.size).toBe(0);
+    expect(repeated.doc).toEqual(pinned.doc);
   });
 });
