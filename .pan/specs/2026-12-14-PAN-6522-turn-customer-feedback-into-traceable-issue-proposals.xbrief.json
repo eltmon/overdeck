@@ -1,0 +1,1130 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T10:47:07Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6522: Turn customer feedback into traceable issue proposals",
+    "updated": "2026-12-14T10:48:07.543Z"
+  },
+  "plan": {
+    "id": "pan-6522",
+    "title": "Turn customer feedback into traceable issue proposals",
+    "status": "running",
+    "uid": "b24f7e71-f8ed-4c2c-954f-0f366a57d6fe",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T10:47:07Z",
+    "updated": "2026-12-14T10:48:07.543Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6522",
+        "label": "PAN-6522",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6522/.pan/drafts/pan-6522.md",
+        "label": "PRD draft (.pan/drafts/pan-6522.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6505",
+        "label": "PAN-6505 (campaign parent)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "software-factory",
+      "feedback",
+      "work",
+      "tracker",
+      "dashboard"
+    ],
+    "metadata": {
+      "sizeJustification": "One vertical feature: the feedback model and store, the source readers, the tracker conversion, the service, its nine routes and the Work view only make sense together (an API with no screen gives a person nothing to approve, and a screen with no store has nothing to show). About 45 files: 14 are the six new server/lib modules and their tests plus the frontend module set and tests, 6 are mandatory route registrations (server wiring, route-scopes, no-loss matrix, telemetry list and doc), 5 are the Work tab registration files of PAN-6510, 4 are the two entry links and their existing tests, 2 are the browser check and its script list, and 5 are docs, changelog and the codebase map. Splitting into sibling issues would ship either an unusable API or a view with no data.",
+      "canonicalFilename": "2026-12-14-PAN-6522-turn-customer-feedback-into-traceable-issue-proposals.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Customer feedback reaches a team through support exports, public issue trackers and conversations, but Overdeck has no place to collect it, keep its provenance and consent, notice that several customers asked for the same thing, and turn that into one tracker issue a person approved. Teams either copy text by hand (losing provenance and leaking private details into issues) or never act on it.",
+      "Proposal": "Add an opt-in per-project feedback store (<OVERDECK_HOME>/customer-feedback/<projectKey>/) fed only by owner-selected entries from three source kinds (manual, a JSON Lines file export, or GitHub/Linear issues with one label). Store only a redacted excerpt (secrets, e-mails, phones, URL queries removed; at most 1,000 chars), the source reference, timestamps and consent. Group items into proposals by deterministic Jaccard token similarity (threshold 0.3, persisted, splittable). The owner inspects provenance, splits, dismisses or approves; approval creates one issue through the project's configured tracker using a conversion record written before the call, so a retry or double click never creates a second issue and an uncertain attempt needs a person. The service is src/dashboard/server/services/factory-signals.ts (proposeIssue), behind nine routes (approve for the feedback reads and every write, read:state only for the enabled-project list) and a new Work tab Feedback that shows only when a project opts in, linked from the project Pipeline panel and the conversation menu.",
+      "NonGoals": "- No work starts from feedback: import and conversion never call a start, plan, spawn, order-book or Flywheel door.\n- No live connectors to support tools (Intercom, Zendesk, Slack, e-mail), no PAN-6506 delegation events as a source, no automatic or scheduled import.\n- No member (teammate) HTTP route for feedback and no change to team-member-fence.ts.\n- No Settings UI for the feedback configuration; projects.yaml is the only place.\n- No editing of a tracker issue after creation and no manual linking of an existing issue to a proposal.\n- No undo for dismiss or purge, no merging of proposals, no re-grouping of stored proposals.\n- No change to IssueTracker, routes/issues.ts, AppRoutes.tsx, ProjectHome.tsx or ConversationPanel.tsx.\n- No CLI verb, no MCP tool, no phone (/m) view.\n- No model or LLM use; grouping is deterministic token similarity only.\n- Never store, log or return the original feedback text; never raise a file-size allowlist row."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Sources are manual, file (JSON Lines export) and tracker (GitHub or Linear issues with one label).",
+        "rationale": "PAN-6506's delegation ledger (RecordedRequest) stores no message text, so provider events cannot be feedback; file exports cover any support tool without new connectors, and a labelled tracker covers public feedback repositories with existing credentials."
+      },
+      {
+        "summary": "Only a redacted excerpt (max 1,000 chars) is stored; the original text is never persisted, logged or returned.",
+        "rationale": "FR-1 lists only a redacted excerpt; redactSensitiveText covers secrets only, so e-mail, phone and URL-query rules are added for customer text."
+      },
+      {
+        "summary": "Grouping is greedy Jaccard token similarity, threshold 0.3 (configurable 0.1-0.9), persisted and never recomputed on read.",
+        "rationale": "Deterministic and explainable as FR-1 requires; persistence keeps a split from being undone by a later import."
+      },
+      {
+        "summary": "\"Remove a source\" is a purge of that source's excerpts; provenance and created issue links stay, emptied open proposals are dismissed with source-removed.",
+        "rationale": "Removes customer text on request while preserving audit history (NFR-1) and the retained issue link (FR-2)."
+      },
+      {
+        "summary": "Idempotency uses a conversion record written before createIssue; an uncertain attempt scans the 50 newest issues for a marker line and otherwise requires a person (Create anyway).",
+        "rationale": "GitHub listIssues ignores query, so no reliable search exists; never creating a second issue automatically satisfies \"approve twice and count one created issue\"."
+      },
+      {
+        "summary": "All service functions require the owner role via authorizeWorkspace; HTTP stays operator-only because members are fenced to the six /api/team routes.",
+        "rationale": "FR-2 names the owner and feedback is customer data; adding member routes would change PAN-630's fence and collide with in-flight PAN-6520."
+      },
+      {
+        "summary": "Feedback reads and all writes use scope approve; only the enabled-project list uses read:state.",
+        "rationale": "Every pipeline agent token holds read:conversations (agent-token.ts), so that scope would expose customer excerpts to agents; approve is held only by operator conversation tokens, phones and linked machines (PAN-6515 D-7 precedent)."
+      },
+      {
+        "summary": "The UI is a fifth Work tab, Feedback, hidden unless a project opts in, linked from ProjectOverview and ConversationHeaderMenu.",
+        "rationale": "FR-3 asks for a Work view with project and issue preserved; hiding it keeps behavior unchanged when disabled (NFR-1); ConversationPanel.tsx is near its size cap."
+      },
+      {
+        "summary": "The destination tracker type comes from resolveTrackerType(prefix + \"-1\"), not a new rule set.",
+        "rationale": "A created issue ID must resolve back to the tracker it was created in; resolveTrackerType checks GitHub before project.tracker (concerns.md, PAN-2449), so a tracker: linear + github_repo project receives issues on GitHub, consistent with how Overdeck resolves its IDs."
+      },
+      {
+        "summary": "One plan with sizeJustification instead of sibling issues.",
+        "rationale": "Matches the campaign siblings (PAN-6515, PAN-6518); the backend without the view, or the view without the backend, ships nothing usable."
+      }
+    ],
+    "items": [
+      {
+        "id": "signals-model",
+        "title": "Add the pure feedback model: config, redaction, similarity, grouping and issue body",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T10:47:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6522",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/factory-signals-model.ts",
+            "src/lib/cloister/__tests__/factory-signals-model.test.ts",
+            "src/lib/projects.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-signals-model.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-signals-model.test.ts passes",
+            "lint:circular reports no new cycle",
+            "lint:changed reports no errors and lint-file-size reports projects.ts unchanged in line count",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "signals-store",
+            "signals-sources",
+            "signals-tracker",
+            "service-intake",
+            "service-proposals",
+            "feedback-view"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W1 and D-1, D-3 to D-7, D-14. Create src/lib/cloister/factory-signals-model.ts (pure, no I/O; header comment names PAN-6522 and those decisions) with the exact exports of the PRD \"Target contracts\" block for this file: ProjectFeedbackConfig, FeedbackConfig, ResolvedFeedbackSource, the stored shapes (FeedbackConsent, StoredFeedbackItem, FeedbackConversion, StoredProposal, FeedbackStoreState), the constants (FEEDBACK_EXCERPT_MAX=1000, FEEDBACK_TEXT_MAX=20000, DEFAULT_SIMILARITY=0.3, MAX_FEEDBACK_SOURCES=10, STOPWORDS exactly as D-5 lists, MARKER_PREFIX) and the functions resolveFeedbackConfig (D-1 rules, manual source first), redactFeedbackExcerpt (D-3 steps 1-7 in order; uses redactSensitiveText from src/lib/secret-redaction.ts), manualExternalId (D-4), similarityTokens and jaccard (D-5), assignToProposals (D-6: greedy, sorted by (receivedAt ?? importedAt, id), max-member score, threshold, tie by earlier createdAt then smaller id, only open proposals are candidates), deriveProposalTitle (D-7), fenceFor, markerLine and buildProposalIssueBody (D-14 template, exactly). In src/lib/projects.ts change ONLY line 496 (search \"verification?: ProjectVerificationConfig;\") by appending \" feedback?: import('./cloister/factory-signals-model.js').ProjectFeedbackConfig;\" on the same line: projects.ts must not grow (scripts/lint-file-size.sh compares with origin/main). factory-signals-model.ts must import nothing from src/lib/projects.ts (npm run lint:circular counts type-only imports): resolveFeedbackConfig takes a structural { feedback?: ProjectFeedbackConfig } | null | undefined. Write src/lib/cloister/__tests__/factory-signals-model.test.ts with the W1 test list. Build any secret-like fixture (sk-ant-...) by string concatenation at runtime."
+        },
+        "items": [
+          {
+            "id": "signals-model.ac1",
+            "title": "Given a text with an sk-ant- key, alice@example.com, +1 (555) 123-4567 and https://x.test/p?token=abc, when redactFeedbackExcerpt runs, then the result contains [email] and [phone], keeps https://x.test/p, and contains none of the key, the e-mail, the digits or \"token=abc\"; a 3,000-character input returns exactly 1,000 characters ending in \"…\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-model.ac2",
+            "title": "Given \"The export button does not work\" and \"Export to CSV button broken\", when similarityTokens and jaccard run, then the tokens are {export, button, work} and {export, csv, button, broken} and the score is exactly 0.4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-model.ac3",
+            "title": "Given one open proposal with the export item, when assignToProposals receives the CSV item and an unrelated \"Dark mode please\" item at threshold 0.3, then the CSV item joins the open proposal, the unrelated item creates a new open proposal, dismissed and converted proposals receive nothing, and a second run on the same input returns a deep-equal state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-model.ac4",
+            "title": "Given a feedback block with source tracker and consent per-item, a duplicate id \"manual\", and similarity 5, when resolveFeedbackConfig runs, then the tracker source is returned valid:false with an error, the \"manual\" id is refused, similarity is clamped to 0.9, sources[0].id is \"manual\", and a project without feedback.enabled returns { enabled: false }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-model.ac5",
+            "title": "Given 25 items, when buildProposalIssueBody runs, then the body has 20 item blocks, contains \"…and 5 more item(s) in Overdeck.\", and its last line equals markerLine(proposalId); an excerpt containing three backticks is fenced with four",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "signals-store",
+        "title": "Add the per-project feedback store with atomic writes, an audit log and a lock",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T10:47:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6522",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/factory-signals-store.ts",
+            "src/lib/cloister/__tests__/factory-signals-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-signals-store.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-signals-store.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W2, D-16 and D-17. Create src/lib/cloister/factory-signals-store.ts (header names PAN-6522 D-16/D-17) exporting MAX_OPEN_ITEMS=2000 (non-purged items in open proposals, D-16), customerFeedbackDir (validates the project key /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/ and throws otherwise), readFeedbackState (missing -> empty v1 state; unparsable or v!==1 -> { kind: \"unreadable\" }), writeFeedbackState (mkdir 0o700, write state.json.<pid>.<uuid>.tmp with mode 0o600, rename over state.json), appendFeedbackAudit and readFeedbackAudit (<dir>/audit.jsonl, one JSON object per line, append-only), and withFeedbackLock (in-process promise chain per key; the map entry is removed when its chain settles). Root is join(getOverdeckHome(), \"customer-feedback\", projectKey). All I/O through node:fs/promises; no sync calls. Tests in src/lib/cloister/__tests__/factory-signals-store.test.ts with a temp OVERDECK_HOME per the W2 list."
+        },
+        "items": [
+          {
+            "id": "signals-store.ac1",
+            "title": "Given no state file, when readFeedbackState runs, then it returns kind ok with an empty v1 state and creates no file; after writeFeedbackState the file reads back deep-equal and stat reports mode 0o600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-store.ac2",
+            "title": "Given a state.json containing \"{not json\", when readFeedbackState runs, then it returns kind unreadable and the file bytes are unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-store.ac3",
+            "title": "Given customerFeedbackDir(\"../x\"), when called, then it throws and no directory is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-store.ac4",
+            "title": "Given two withFeedbackLock calls on the same key whose first callback awaits a deferred promise, when both are started, then the second callback starts only after the first resolves; on two different keys both callbacks run before either deferred resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "signals-sources",
+        "title": "Read file and tracker feedback sources into bounded in-memory entries",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T10:47:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6522",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-signals-sources.ts",
+            "src/dashboard/server/services/__tests__/factory-signals-sources.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-signals-sources.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-signals-sources.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W3 and D-2. Create src/dashboard/server/services/factory-signals-sources.ts (header names PAN-6522 D-2) exporting MAX_SOURCE_ENTRIES=200, MAX_SOURCE_FILE_BYTES=2 MiB, SourceEntry, SourceRead, SourceReadDeps, parseFileSource (pure JSON Lines parser: id 1-128 chars, text required and cut to 20,000, optional created_at ISO date, optional http(s) url, optional boolean consent; bad lines go to invalidLines by 1-based number; first 200 valid entries; truncated flag) and readSourceEntries(source, projectPath, deps). file: resolve ~/ with homedir, relative paths against projectPath; stat (ENOENT -> source-missing; not a regular file or > 2 MiB -> source-too-large; other errors -> source-unreadable); readFile utf8. tracker: deps.createTracker({ type: \"github\", owner, repo }) or ({ type: \"linear\", team }); a thrown TrackerAuthError -> tracker-auth; listIssues({ labels: [label], limit: 200 }) run with Effect.runPromise and Effect.timeout(\"30 seconds\"); failure -> tracker-unavailable; map ref/url/createdAt and text = title + \"\\n\\n\" + description. Never include an error message in the result and never log entry text. Tests in src/dashboard/server/services/__tests__/factory-signals-sources.test.ts per the W3 list."
+        },
+        "items": [
+          {
+            "id": "signals-sources.ac1",
+            "title": "Given a JSON Lines file with 3 valid lines, one invalid JSON line at line 2 and one line without id at line 4, when parseFileSource runs, then it returns 3 entries in file order and invalidLines [2, 4]; with 250 valid lines it returns 200 entries and truncated true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-sources.ac2",
+            "title": "Given a stat reporting 3 MiB, when readSourceEntries reads a file source, then it returns unavailable source-too-large and readFile is never called; an ENOENT stat returns source-missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-sources.ac3",
+            "title": "Given a github tracker source with label feedback, when readSourceEntries runs, then listIssues is called once with { labels: [\"feedback\"], limit: 200 } and each entry carries the issue ref as externalId, its url and createdAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-sources.ac4",
+            "title": "Given a createTracker that throws TrackerAuthError, or a listIssues that rejects with \"secret-ish message\", when readSourceEntries runs, then it returns tracker-auth or tracker-unavailable respectively and the serialized result does not contain \"secret-ish message\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "signals-tracker",
+        "title": "Resolve the project tracker and wrap issue creation and the marker scan",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T10:47:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6522",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-signals-tracker.ts",
+            "src/dashboard/server/services/__tests__/factory-signals-tracker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-signals-tracker.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-signals-tracker.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W4, D-11 and D-13 steps 7, 9 and 11. Create src/dashboard/server/services/factory-signals-tracker.ts (header names PAN-6522 D-11/D-13) exporting resolveFeedbackTracker(projectKey, project, deps) per D-11: prefix = getIssuePrefix(project) ?? projectKey.toUpperCase().replace(/-/g, \"\"), type = resolveTrackerType(prefix + \"-1\") from src/lib/tracker-utils.ts (never a second rule set), then gitlab -> unsupported-tracker; jira -> createJiraTrackerForProject; github -> resolveGitHubIssue(prefix + \"-1\") owner/repo (isGitHub false -> no-tracker); rally -> createTracker rally with project.rally_project; linear -> createTracker linear with team = prefix; thrown TrackerAuthError -> tracker-auth, other throw -> no-tracker, classifyTrackerError (definitive for _tag TrackerAuthError or NotImplementedError, or numeric status 400-499 except 408 and 429; message passed through redactSensitiveText and cut to 300 chars), createTrackerIssue (tracker.createIssue piped through Effect.timeout(\"30 seconds\"), Effect.map to ok and Effect.catch((e) => Effect.succeed(classified(e))) BEFORE Effect.runPromise, as issue-title-fallback.ts lines 63-69 do; never classify the runPromise rejection; timeout -> definitive false) and findIssueByMarker (listIssues({ includeClosed: true, limit: 50 }) with the same timeout; returns the first issue whose description includes markerLine(proposalId), null when none, { ok: false } on failure). IssueTracker is not changed. Tests in src/dashboard/server/services/__tests__/factory-signals-tracker.test.ts per the W4 list, with vi.useFakeTimers() and vi.advanceTimersByTimeAsync(30_000) for the deadline (never a real wait)."
+        },
+        "items": [
+          {
+            "id": "signals-tracker.ac1",
+            "title": "Given injected resolveTrackerType answers gitlab, jira, rally, github (resolveGitHubIssue acme/app) and linear for prefix MIN, when resolveFeedbackTracker runs, then it returns unsupported-tracker, a jira tracker, a rally tracker, a github tracker for owner acme repo app, and a linear tracker with team MIN; github with isGitHub false returns no-tracker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-tracker.ac2",
+            "title": "Given a tracker: linear project that also sets github_repo, and a plain Linear project, when resolveFeedbackTracker runs with the real resolveTrackerType over a temp projects.yaml, then the chosen type equals resolveTrackerType(prefix + \"-1\") for both (github and linear)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-tracker.ac3",
+            "title": "Given a fake tracker whose createIssue is Effect.fail(new GitHubApiError({ operation: \"createIssue\", status: 422, message: \"x\" })), then one with status 500, then one failing with TrackerAuthError, when createTrackerIssue runs, then it returns definitive true, definitive false and definitive true respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-tracker.ac4",
+            "title": "Given a createIssue that never settles and fake timers, when createTrackerIssue runs and the clock advances 30,000 ms, then it resolves { ok: false, definitive: false }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-tracker.ac5",
+            "title": "Given 50 listed issues where the 3rd description ends with the marker line, when findIssueByMarker runs, then it returns that issue; with no marker it returns issue null; with a rejecting listIssues it returns ok false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service-intake",
+        "title": "Add the factory-signals service: read view, preview, import, manual submission and purge",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T10:47:07Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6522",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-signals.ts",
+            "src/dashboard/server/services/__tests__/factory-signals.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-signals.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-signals.test.ts passes (factory-signals intake block)",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-7",
+            "NFR-1",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "Its two files are new and shared only with service-proposals, which it blocks; no other item edits them."
+        },
+        "narrative": {
+          "Action": "PRD W5 with D-2, D-4, D-6, D-9, D-10, D-15 to D-17. Create src/dashboard/server/services/factory-signals.ts (the campaign module; header names PAN-6522 and its decisions) with SignalsDeps and live defaults (config via getProjectSync + resolveFeedbackConfig, access via liveTeamAccessDeps, the store functions, readSourceEntries, the tracker module, now = new Date().toISOString(), newId = randomUUID, log = console.log) and readFeedbackView, previewSource, importFeedback, submitManualFeedback and purgeSource with the result types of the PRD contract. Order in every function: authorizeWorkspace(actor, { kind: \"project\", projectKey }, \"own\", deps.access()) first (denied -> no store read), then unknown project -> not-found, then disabled -> { status: \"disabled\" } (no store read), then for mutations withFeedbackLock. Import: readSource, keep only requested externalIds, redact each with redactFeedbackExcerpt, dedupe by key (D-4; purged keys -> refused purged), apply consent (D-9), refuse store-full when non-purged items in open proposals would exceed MAX_OPEN_ITEMS (2,000; converted, dismissed and purged items do not count), run assignToProposals with config.similarity, write once, append one audit line. The view derives each proposal title with deriveProposalTitle and sets uncertain per the PRD. Log lines carry action, project key, outcome, IDs and reason codes only. Put the intake tests under describe(\"factory-signals intake\") in src/dashboard/server/services/__tests__/factory-signals.test.ts."
+        },
+        "items": [
+          {
+            "id": "service-intake.ac1",
+            "title": "Given a file source with three entries, when previewSource runs, then each entry carries a redacted excerpt and one of the states new, duplicate, purged or no-consent, and the state file is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-intake.ac2",
+            "title": "Given a preview of three entries, when importFeedback is called with two of the external IDs, then exactly two items are stored, each with sourceId, externalId, importedAt, consent and a redacted excerpt, and one audit line with count 2 is appended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-intake.ac3",
+            "title": "Given a per-item consent source whose entry lacks \"consent\": true, or a manual submission with consent false, when importing or submitting, then the entry is refused no-consent or the call returns consent-required and nothing is stored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-intake.ac4",
+            "title": "Given one open proposal fed only by source support-export and one converted proposal that also holds an item from it, when purgeSource(support-export) runs, then every excerpt from that source reads null, the open proposal becomes dismissed with reason source-removed, and the converted proposal keeps its conversion issue url and the item keeps its sourceId and externalId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service-proposals",
+        "title": "Add split, dismiss and the idempotent proposeIssue conversion with the AC-1 and AC-2 tests",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T10:47:07Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6522",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/factory-signals.ts",
+            "src/dashboard/server/services/__tests__/factory-signals.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-signals.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-signals.test.ts passes including \"signals applies the configured behavior\" and \"signals preserves state on refusal or retry\"",
+            "lint:changed reports no errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "signals-routes",
+            "feedback-view",
+            "browser-check"
+          ],
+          "parallelSafeReason": "It edits only the factory-signals service and test files, serialized after service-intake by a blocks edge; no other item touches them."
+        },
+        "narrative": {
+          "Action": "PRD W6 with D-7, D-8, D-12, D-13, D-15. In src/dashboard/server/services/factory-signals.ts add splitProposal, dismissProposal and proposeIssue(projectKey, proposalId, actor, input, deps) following D-13 steps 1-11 exactly, inside withFeedbackLock: authorize, disabled, read state, not-found/dismissed, created -> return converted with zero tracker calls, empty, resolve tracker, uncertain path (findIssueByMarker; found -> created recovered:true; scan failure -> unavailable tracker-unavailable; not found without confirmRetry -> refused conversion-uncertain), write creating with attempt+1 BEFORE createTrackerIssue, then created or failed{definitive}. Labels come from config.labels; Linear passes team. Every attempt and outcome appends an audit line. The module must import nothing from services/agent-spawner*, routes/agents/*, src/lib/orders/* or src/cli/*. In src/dashboard/server/services/__tests__/factory-signals.test.ts add the two campaign tests with these exact titles: \"signals applies the configured behavior\" (PRD AC-1, concrete list) and \"signals preserves state on refusal or retry\" (PRD AC-2, concrete list), plus the W6 extra cases. Fakes for the tracker; secret-like fixtures built at runtime."
+        },
+        "items": [
+          {
+            "id": "service-proposals.ac1",
+            "title": "Given the test \"signals applies the configured behavior\", when it imports a duplicate and unrelated samples, purges a source, calls as a viewer member, and approves twice (sequentially and concurrently), then it observes one stored item per key, the similar pair in one proposal, no excerpt from the purged source, denied role-too-low with zero store reads for the viewer, exactly one createIssue call with both approvals returning the same issue url, and no e-mail, key or excerpt text in project b's view, the log lines or the audit lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-proposals.ac2",
+            "title": "Given the test \"signals preserves state on refusal or retry\", when it approves a dismissed proposal, retries after a 500 failure with and without confirmRetry, repeats a split, and calls every function on a project without feedback.enabled, then it observes zero tracker calls and an unchanged state for the dismissed proposal, one listIssues and zero createIssue calls returning conversion-uncertain, then one createIssue call with attempt 2 and two audit lines, invalid-split on the repeat, and disabled with zero store reads and no customer-feedback directory for the control",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-proposals.ac3",
+            "title": "Given a creating record whose marker the scan finds, when proposeIssue runs, then the proposal becomes converted with recovered true and createIssue is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-proposals.ac4",
+            "title": "Given an open proposal with three items, when splitProposal moves one item and a similar item is imported afterwards, then two open proposals exist, the moved item is in the new one, and the new item joins the best-scoring open proposal without re-merging the split",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "signals-routes",
+        "title": "Expose the nine feedback HTTP routes with scopes, guards and registrations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T10:47:07Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6522",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/factory-signals.ts",
+            "src/dashboard/server/__tests__/factory-signals-route.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/factory-signals-route.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-signals-route.test.ts passes",
+            "route-scopes.test.ts, no-loss-matrix.test.ts and telemetry-client-route.test.ts pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Its registration files (server.ts, route-scopes.ts, no-loss-matrix.ts, telemetry.ts, TELEMETRY.md) are edited by no other item in this plan."
+        },
+        "narrative": {
+          "Action": "PRD W7, D-18 and the response-code table. Create src/dashboard/server/routes/factory-signals.ts following routes/factory-results.ts: exported handler functions with injectable deps (authorize, credential, the service functions), HttpRouter.add for each of the nine routes, and export const factorySignalsRouteLayer = Layer.mergeAll(...). GET handlers call rejectUnauthorizedDashboardRequest(request), POST handlers call rejectUnsafeDashboardMutationRequest(request), before any read; the principal is principalOf(resolveRequestCredential(request)). Validate bodies and params exactly as the table says (UUID v4 proposal IDs, source IDs, 1-100 externalIds, title 1-200, reference http(s) <= 500). Wire the layer in src/dashboard/server/server.ts next to factoryResultsRouteLayer (import near line 115, list entry near line 650). Scopes per D-18: approve for both feedback GETs and all six POSTs, read:state for /api/projects/feedback-enabled (pipeline agent tokens hold read:conversations, so that scope would expose excerpts). Add rows to src/dashboard/server/route-scopes.ts (comment \"// PAN-6522 D-18\"), tests/unit/lib/overdeck/no-loss-matrix.ts (READ for the 3 GETs, WRITE for the 6 POSTs, door \"factory-signals.<function> over the feedback store (PAN-6522)\"), the sorted TELEMETRY_CLIENT_ROUTES in packages/contracts/src/telemetry.ts, and the docs/TELEMETRY.md client_route row; also append \"feedback\" to the dashboard_tab list in telemetry.ts (search \"dashboard_tab: [\") and to the docs/TELEMETRY.md dashboard_tab row (D-19; App.tsx sends the Tab id in dashboard_tab_viewed). Tests in src/dashboard/server/__tests__/factory-signals-route.test.ts."
+        },
+        "items": [
+          {
+            "id": "signals-routes.ac1",
+            "title": "Given the route-scope table, when requiredScopeFor is asked for GET /api/projects/feedback-enabled, GET /api/projects/p/feedback and POST /api/projects/p/feedback/proposals/<uuid>/approve, then it returns read:state, approve and approve respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-routes.ac2",
+            "title": "Given a POST whose per-route guard refuses, when the approve handler runs, then it returns the guard response and the service proposeIssue is called zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-routes.ac3",
+            "title": "Given an unregistered project key, a proposal ID that is not a UUID v4, an import body with 101 external IDs and a manual body with consent false, when the routes run, then they answer 404 unknown-project, 400 invalid-proposal-id, 400 invalid-body and 400 consent-required",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-routes.ac4",
+            "title": "Given a service result converted, refused conversion-uncertain, error tracker-uncertain and denied role-too-low, when the approve route maps them, then it answers 200, 409, 502 and 403 with the bodies of the response table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signals-routes.ac5",
+            "title": "Given the contract tests route-scopes.test.ts, no-loss-matrix.test.ts and telemetry-client-route.test.ts, when they run, then they pass with the nine new paths listed in route-scopes.ts, no-loss-matrix.ts, TELEMETRY_CLIENT_ROUTES and docs/TELEMETRY.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "feedback-view",
+        "title": "Render the Feedback view with proposal cards, provenance and split, dismiss and approve actions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T10:47:07Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6522",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/feedback/feedbackApi.ts",
+            "src/dashboard/frontend/src/components/feedback/FeedbackView.tsx",
+            "src/dashboard/frontend/src/components/feedback/ProposalCard.tsx",
+            "src/dashboard/frontend/src/components/feedback/__tests__/FeedbackView.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/feedback/__tests__/FeedbackView.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "FeedbackView.test.tsx passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "Its files are new except scripts/frontend-test-subset.txt, which feedback-intake-ui also edits after a blocks edge; no backend item touches them."
+        },
+        "narrative": {
+          "Action": "PRD W8, D-20, D-21 and the feedbackApi.ts contract. Create src/dashboard/frontend/src/components/feedback/feedbackApi.ts (TypeScript mirrors of the server shapes, fetchers that return ok/denied/error with 401 and 403 both denied, POST helpers using dashboardMutationJsonHeaders(), hooks useFeedbackEnabledProjects ([\"feedback\",\"enabled\"], staleTime 60000; returns { projects: [] } while loading, on fetch failure, on a non-2xx answer and on any body whose projects is not an array) and useFeedbackProject ([\"feedback\", projectKey], staleTime 30000, no refetchInterval)), FeedbackView.tsx (export function FeedbackView({ project, query }); project rules, states, ordering, search with matchesWorkQuery, the issue= highlight read from window.location.search) and ProposalCard.tsx (D-21 exactly, all text rendered as React text, links only for http(s) with rel=\"noopener noreferrer\"). Every mutation invalidates [\"feedback\", projectKey]. No useMemo/useCallback/memo, no useState setter inside useEffect, colors only from tokens with no green for open or created. Add src/components/feedback/__tests__/FeedbackView.test.tsx and list it in scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "feedback-view.ac1",
+            "title": "Given stubbed fetches answering slowly, empty, 403 and 500, when FeedbackView renders for an enabled project, then it shows feedback-loading, feedback-empty, feedback-denied and feedback-error with a Retry button respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feedback-view.ac2",
+            "title": "Given an item whose excerpt is \"<img src=x onerror=alert(1)>\", when the card expands, then the string renders as text, no img element exists, and the provenance line shows the source ID, external ID, consent basis and recorded date",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feedback-view.ac3",
+            "title": "Given an open proposal with three items, when the user checks two and presses Split selected, Dismiss with a reason, or Create issue with an edited title, then exactly one POST is sent with exactly those item IDs, that reason, or that title, and a second click on Create issue while the request runs sends no second POST",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feedback-view.ac4",
+            "title": "Given a proposal with uncertain true, when it renders, then it shows \"Overdeck could not confirm whether the earlier attempt created an issue.\" and Create anyway, which posts confirmRetry true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feedback-view.ac5",
+            "title": "Given the URL search \"?project=demo&issue=PAN-9\", when the view renders, then the proposal converted into PAN-9 is first with data-highlighted=\"true\", and Tab reaches its expand button where Enter toggles aria-expanded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "feedback-intake-ui",
+        "title": "Add the Add feedback panel for manual entry, source preview and import, and source purge",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T10:47:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6522",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/feedback/AddFeedbackPanel.tsx",
+            "src/dashboard/frontend/src/components/feedback/__tests__/AddFeedbackPanel.test.tsx",
+            "src/dashboard/frontend/src/components/feedback/FeedbackView.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/feedback/__tests__/AddFeedbackPanel.test.tsx src/components/feedback/__tests__/FeedbackView.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "AddFeedbackPanel.test.tsx and FeedbackView.test.tsx pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W9 and D-22. Create src/dashboard/frontend/src/components/feedback/AddFeedbackPanel.tsx using the feedbackApi.ts helpers: the manual form (Feedback text maxLength 20000, optional Reference URL, optional Received on date, required consent checkbox, Add feedback), the source part (select of valid non-manual sources, Preview, rows with checkboxes disabled for duplicate/purged/no-consent, Import selected (<n>)), the result line \"Imported <a> · <d> duplicate(s) · <r> refused\", the invalidLines and truncated notes, and Remove source data with inline confirmation per source that has items (data-testid feedback-purge-<sourceId>). In FeedbackView.tsx add the Add feedback header toggle that mounts the panel. Add src/components/feedback/__tests__/AddFeedbackPanel.test.tsx and list it in scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "feedback-intake-ui.ac1",
+            "title": "Given the manual form, when the consent box is unchecked, then Add feedback is disabled; after checking it and submitting, then exactly one POST to /feedback/manual carries { text, consent: true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feedback-intake-ui.ac2",
+            "title": "Given a preview with entries in states new, new, duplicate, purged and no-consent, when it renders, then only the two new rows have enabled checkboxes, and Import selected (2) posts exactly those two external IDs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feedback-intake-ui.ac3",
+            "title": "Given an import answer with one imported and one duplicate, when it returns, then the panel renders \"Imported 1 · 1 duplicate(s) · 0 refused\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feedback-intake-ui.ac4",
+            "title": "Given a source with items, when the user presses Remove source data, then a confirmation naming the source appears and confirming sends exactly one POST to /feedback/sources/<sourceId>/purge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-view",
+        "title": "Add the Feedback tab to Work, shown only when a project turns feedback on",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T10:47:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6522",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Header.tsx",
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/App/appChromeLabels.ts",
+            "src/dashboard/frontend/src/lib/work/workRoute.ts",
+            "src/dashboard/frontend/src/lib/work/workRoute.test.ts",
+            "src/dashboard/frontend/src/App/factory-work.tsx",
+            "src/dashboard/frontend/src/App/__tests__/factory-work.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/work/workRoute.test.ts src/App/__tests__/factory-work.test.tsx",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Stage/ProjectHome.test.tsx src/App/routes.loop.test.tsx src/App/routes.bots.test.tsx src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "workRoute.test.ts and factory-work.test.tsx pass",
+            "the four regression test files pass unchanged",
+            "lint:changed reports no errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W10 and D-19. Add the Tab id \"feedback\" to the union in src/dashboard/frontend/src/components/Header.tsx, feedback: \"/work/feedback\" to TAB_PATHS in src/dashboard/frontend/src/App/routes.ts, feedback: \"Feedback\" to TAB_TITLES in src/dashboard/frontend/src/App/appChromeLabels.ts; in src/dashboard/frontend/src/lib/work/workRoute.ts add \"feedback\" to WorkView, WorkTab, WORK_VIEWS (last), WORK_TAB_BY_VIEW, WORK_VIEW_BY_TAB, WORK_VIEW_LABELS and the private WORK_TABS set at line 30 (without it isWorkTab(\"feedback\") is false and AppRoutes renders nothing at /work/feedback while typecheck stays green); LEGACY_WORK_PATHS unchanged. The telemetry dashboard_tab entry comes from signals-routes. In src/dashboard/frontend/src/App/factory-work.tsx lazy-import FeedbackView, apply the PRD before/after visibleViews filter using useFeedbackEnabledProjects, render FeedbackView({ project, query }) for view \"feedback\" outside BootstrapGate, and render work-feedback-unavailable (\"Customer feedback is off for every project.\" plus the D-1 snippet) for a direct link when no project is enabled. Extend src/dashboard/frontend/src/lib/work/workRoute.test.ts and src/dashboard/frontend/src/App/__tests__/factory-work.test.tsx per the W10 list, and confirm the regression tests ProjectHome.test.tsx, routes.loop.test.tsx, routes.bots.test.tsx and PaneWindowDeckBody.test.tsx still pass unchanged."
+        },
+        "items": [
+          {
+            "id": "work-view.ac1",
+            "title": "Given isWorkTab(\"feedback\"), workLink(\"feedback\", { project: \"p\", issue: \"PAN-1\" }) and workUrlFor(\"feedback\", \"?project=p&x=1\"), when called, then they return true, \"/work/feedback?project=p&issue=PAN-1\" and \"/work/feedback?project=p\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-view.ac2",
+            "title": "Given the enabled-projects answer is an empty list, when Work renders, then no Feedback tab exists and the path /work/feedback renders work-feedback-unavailable instead of navigating to Home",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-view.ac3",
+            "title": "Given the enabled-projects answer lists one project, when Work renders on Loop and the user presses ArrowRight on the tab list until Feedback, then the Feedback tab is selected and the panel renders FeedbackView with the current project and query",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "entry-links",
+        "title": "Link the Feedback view from the project Pipeline panel and the conversation menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T10:47:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6522",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.test.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/CommandDeck/__tests__/ProjectOverview.test.tsx src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx src/components/CommandDeck/__tests__/ProjectOverview-merge-train.test.tsx src/components/CommandDeck/__tests__/ConversationActionMenu.addSkills.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ProjectOverview.test.tsx and ConversationHeaderMenu.openInWork.test.tsx pass",
+            "ProjectOverview-merge-train.test.tsx and ConversationActionMenu.addSkills.test.tsx pass unchanged",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W11 and D-23. In src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx add a Feedback in Work button (data-testid project-overview-feedback) after Acceptance in Work, shown when useFeedbackEnabledProjects lists the project; it pushes workLink(\"feedback\", { project }) with state { tab: \"feedback\" } and dispatches popstate like openAcceptanceInWork. In src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx add FeedbackMenuItem (data-testid conversation-menu-feedback, label \"Customer feedback\") after AcceptanceResultsMenuItem, shown when the conversation resolves to an enabled project; it pushes workLink(\"feedback\", { project, issue: conversation.issueId }). Do not edit ConversationPanel.tsx or ProjectHome.tsx. Register /api/projects/feedback-enabled in the strict fetch mock of ProjectOverview.test.tsx and extend ConversationHeaderMenu.openInWork.test.tsx."
+        },
+        "items": [
+          {
+            "id": "entry-links.ac1",
+            "title": "Given a project in the enabled list, when ProjectOverview renders and the user presses Feedback in Work, then window.location becomes /work/feedback?project=<key>; for a project not in the list the button is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-links.ac2",
+            "title": "Given a conversation with issue PAN-5 in an enabled project, when the menu opens and the user presses Customer feedback, then window.location becomes /work/feedback?project=<key>&issue=PAN-5; for a disabled project the item is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-check",
+        "title": "Verify the Feedback view in a real browser: keyboard, widths, themes and states",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T10:47:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6522",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6522-feedback.spec.ts",
+            "src/dashboard/frontend/package.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6522-feedback.spec.ts"
+          ],
+          "expected_outputs": [
+            "build completes",
+            "pan-6522-feedback.spec.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W12. Create src/dashboard/frontend/tests/pan-6522-feedback.spec.ts following tests/pan-6515-acceptance.spec.ts (isolated dashboard with its own temp OVERDECK_HOME, never :3011; seeded snapshot; page.route stubs for /api/projects/feedback-enabled and /api/projects/*/feedback*; own browser context) and append it to the \"test:playwright\" script in src/dashboard/frontend/package.json. Cover the W12 checks: tab visible with two proposals, keyboard-only create flow ending in \"Created DEMO-7\", 390 px and 1440 px widths without horizontal scroll in the panel, light and dark themes, loading, empty and denied states, and the issue=DEMO-7 highlight. Run after npm run build."
+        },
+        "items": [
+          {
+            "id": "browser-check.ac1",
+            "title": "Given /work/feedback?project=demo with stubbed data, when the user only uses Tab and Enter to expand the first card, open Create issue, type a title and confirm, then the page renders \"Created DEMO-7\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac2",
+            "title": "Given viewport widths 390 and 1440 in light and dark themes, when the Feedback panel renders, then its scrollWidth is at most its clientWidth and a proposal card is visible",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac3",
+            "title": "Given stubs that delay, answer empty, and answer 403, when the view loads, then it renders feedback-loading, feedback-empty and feedback-denied respectively, and /work/feedback?project=demo&issue=DEMO-7 renders that proposal first with data-highlighted=\"true\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document customer feedback proposals for users, configuration and developers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T10:47:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6522",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "configuration/projects.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6522.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W13 exact edits: features/dashboard-views.mdx (Feedback in the Work tab list and a \"### Customer feedback\" subsection after \"### Acceptance results\" with the worked example, sources, consent, purge, uncertain state, disabled behavior, limits including that a tracker: linear project with github_repo receives feedback issues on GitHub (D-11), and recovery), configuration/projects.mdx (feedback.* rows in \"### Configuration Fields\" and a \"## Customer feedback\" section with the D-1 YAML and the D-2 JSON Lines format), docs/DASHBOARD-ARCHITECTURE.md (\"## Customer feedback proposals (PAN-6522)\" after \"## Acceptance results in Work (PAN-6515)\"), changelog.d/pan-6522.md (one \"#### New\" bullet), and one line in .overdeck/context/codebase/architecture.md naming the new modules and the <OVERDECK_HOME>/customer-feedback/ store without changing its last-verified line. Check module headers name PAN-6522."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/dashboard-views.mdx, when read, then the Work tab list names Feedback at /work/feedback and a \"### Customer feedback\" subsection shows the example with \"The export button does not work\", \"Export to CSV button broken\", similarity 0.4 and the marker line, matching factory-signals-model.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given configuration/projects.mdx, when read, then it lists every feedback.* key of D-1 with its default and contains a \"## Customer feedback\" section with the YAML example and the JSON Lines fields id, text, created_at, url and consent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md and changelog.d/pan-6522.md, when read, then the architecture section lists the nine routes with their scopes and the changelog holds one #### New bullet; npm run lint:docs and git diff --check pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "signals-model",
+        "to": "signals-store",
+        "type": "blocks"
+      },
+      {
+        "from": "signals-model",
+        "to": "signals-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "signals-model",
+        "to": "signals-tracker",
+        "type": "blocks"
+      },
+      {
+        "from": "signals-store",
+        "to": "service-intake",
+        "type": "blocks"
+      },
+      {
+        "from": "signals-sources",
+        "to": "service-intake",
+        "type": "blocks"
+      },
+      {
+        "from": "service-intake",
+        "to": "service-proposals",
+        "type": "blocks"
+      },
+      {
+        "from": "signals-tracker",
+        "to": "service-proposals",
+        "type": "blocks"
+      },
+      {
+        "from": "service-proposals",
+        "to": "signals-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "feedback-view",
+        "to": "feedback-intake-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "feedback-view",
+        "to": "work-view",
+        "type": "blocks"
+      },
+      {
+        "from": "work-view",
+        "to": "entry-links",
+        "type": "blocks"
+      },
+      {
+        "from": "signals-routes",
+        "to": "work-view",
+        "type": "blocks"
+      },
+      {
+        "from": "work-view",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "signals-model",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

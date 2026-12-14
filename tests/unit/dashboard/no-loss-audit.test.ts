@@ -64,9 +64,10 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
   it('PAN-1990 and PAN-3411 add workspace routes without removing any tab', () => {
     // +3 workspace routes, +1 for `usage`, which replaced `costs` (PAN-6056),
     // +1 for `bots` (PAN-6218), +4 for the Work views (PAN-6510: pipeline, kanban
-    // and metrics relocated, plus `loop` from PAN-6143).
-    expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_1990_TAB_PATHS).length + 9);
+    // and metrics relocated, plus `loop` from PAN-6143), +1 for the Work view Feedback (PAN-6522).
+    expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_1990_TAB_PATHS).length + 10);
     expect(TAB_PATHS.bots).toBe('/bots');
+    expect(TAB_PATHS.feedback).toBe('/work/feedback');
     expect(TAB_PATHS.workspace).toBe('/workspace');
     expect(TAB_PATHS['workspace-new']).toBe('/workspaces/new');
     expect(TAB_PATHS['project-new']).toBe('/projects/new'); // PAN-3836

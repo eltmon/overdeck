@@ -1,7 +1,7 @@
 /**
- * The shared Work route model (PAN-6510). Board, List, Loop and Analytics are the four views of
- * one Work destination at `/work/<view>`; they keep their Tab ids (`kanban`, `pipeline`, `loop`,
- * `metrics`). The URL is the only state: `project` (a registered project key), `q` (search text)
+ * The shared Work route model (PAN-6510). Board, List, Loop, Analytics and Feedback (PAN-6522) are
+ * the views of one Work destination at `/work/<view>`; they keep their Tab ids (`kanban`,
+ * `pipeline`, `loop`, `metrics`, `feedback`). The URL is the only state: `project` (a registered project key), `q` (search text)
  * and the issue drawer's `issue`, `tab` and `agent` are the shared Work parameters every view
  * reads. Moving between work tabs keeps them; entering Work from elsewhere restores only the last
  * Work view's `project` and `q` (sessionStorage), never a closed drawer's issue.
@@ -14,12 +14,12 @@ import { useSyncExternalStore } from 'react';
 import type { Tab } from '../../components/Header';
 import { isExperimentalTab } from '../experimentalFeatures';
 
-export type WorkView = 'board' | 'list' | 'loop' | 'analytics';
-export type WorkTab = Extract<Tab, 'kanban' | 'pipeline' | 'loop' | 'metrics'>;
-export const WORK_VIEWS: readonly WorkView[] = ['board', 'list', 'loop', 'analytics'];
-export const WORK_TAB_BY_VIEW: Record<WorkView, WorkTab> = { board: 'kanban', list: 'pipeline', loop: 'loop', analytics: 'metrics' };
-export const WORK_VIEW_BY_TAB: Record<WorkTab, WorkView> = { kanban: 'board', pipeline: 'list', loop: 'loop', metrics: 'analytics' };
-export const WORK_VIEW_LABELS: Record<WorkView, string> = { board: 'Board', list: 'List', loop: 'Loop', analytics: 'Analytics' };
+export type WorkView = 'board' | 'list' | 'loop' | 'analytics' | 'feedback';
+export type WorkTab = Extract<Tab, 'kanban' | 'pipeline' | 'loop' | 'metrics' | 'feedback'>;
+export const WORK_VIEWS: readonly WorkView[] = ['board', 'list', 'loop', 'analytics', 'feedback'];
+export const WORK_TAB_BY_VIEW: Record<WorkView, WorkTab> = { board: 'kanban', list: 'pipeline', loop: 'loop', analytics: 'metrics', feedback: 'feedback' };
+export const WORK_VIEW_BY_TAB: Record<WorkTab, WorkView> = { kanban: 'board', pipeline: 'list', loop: 'loop', metrics: 'analytics', feedback: 'feedback' };
+export const WORK_VIEW_LABELS: Record<WorkView, string> = { board: 'Board', list: 'List', loop: 'Loop', analytics: 'Analytics', feedback: 'Feedback' };
 export const LEGACY_WORK_PATHS: Record<string, WorkView> = { '/work': 'board', '/board': 'board', '/pipeline': 'list', '/loop': 'loop', '/metrics': 'analytics' };
 export const SHARED_WORK_PARAMS = ['project', 'q', 'issue', 'tab', 'agent'] as const;
 export const WORK_ROUTE_EVENT = 'overdeck:work-route';
@@ -27,7 +27,7 @@ export const LAST_WORK_URL_KEY = 'overdeck:last-work-url';
 
 export interface WorkRoute { project: string | null; query: string }
 
-const WORK_TABS = new Set<Tab>(['kanban', 'pipeline', 'loop', 'metrics']);
+const WORK_TABS = new Set<Tab>(['kanban', 'pipeline', 'loop', 'metrics', 'feedback']);
 /** The parameters a Work URL keeps when Work is entered from outside (D-5). */
 const RESTORED_WORK_PARAMS = ['project', 'q'] as const;
 
