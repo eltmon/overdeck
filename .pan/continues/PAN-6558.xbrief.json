@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6558",
   "created": "2026-12-14T14:07:06.709Z",
-  "updated": "2026-12-14T14:28:48.216Z",
+  "updated": "2026-12-14T14:28:52.879Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,11 @@
     "stream-resolver-parity.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T14:28:48.216Z"
+    },
+    "claude-follow-reresolve": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6558",
+      "claimedAt": "2026-12-14T14:28:52.879Z"
     }
   }
 }
