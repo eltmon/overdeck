@@ -98,6 +98,7 @@ const ROUTES: Route[] = [
   { method: 'PATCH', pattern: '/v1/orgs/:orgId/members/:userId', handler: teamsApi.changeOrgRole },
   { method: 'DELETE', pattern: '/v1/orgs/:orgId/members/:userId', handler: teamsApi.removeMember },
   { method: 'PUT', pattern: '/v1/orgs/:orgId/members/:userId/access', handler: teamsApi.setAccess },
+  { method: 'GET', pattern: '/v1/orgs/:orgId/events', handler: teamsApi.listEvents },
   { method: 'GET', pattern: '/admin', handler: adminScreen.page },
   { method: 'POST', pattern: '/admin/login', handler: adminSession.login, bucket: 'admin-login' },
   { method: 'POST', pattern: '/admin/logout', handler: adminSession.logout },

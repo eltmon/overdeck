@@ -685,3 +685,55 @@ export async function removeMember(rc: OrgsContext, actor: { userId: string }, o
   ]);
   return deleted?.meta.changes === 1;
 }
+
+export const EVENTS_DEFAULT_LIMIT = 100;
+export const EVENTS_MAX_LIMIT = 200;
+
+export interface OrgEventView {
+  eventId: number;
+  at: number;
+  action: OrgEventAction;
+  /** githubLogin is null when the account was deleted. */
+  actor: { userId: string; githubLogin: string | null };
+  subject: { userId: string; githubLogin: string | null } | null;
+  detail: Record<string, unknown>;
+}
+
+/** The membership history, newest first. Logins are joined live, so a deleted account shows a null login. */
+export async function listEvents(rc: OrgsContext, orgId: string, limit: number): Promise<OrgEventView[]> {
+  const { results } = await rc.env.DB.prepare(
+    `SELECT e.event_id, e.at, e.action, e.actor_id, a.github_login AS actor_login, e.subject_id, s.github_login AS subject_login, e.detail
+     FROM org_events e
+     LEFT JOIN users a ON a.user_id = e.actor_id AND a.deleted_at IS NULL
+     LEFT JOIN users s ON s.user_id = e.subject_id AND s.deleted_at IS NULL
+     WHERE e.org_id = ? ORDER BY e.event_id DESC LIMIT ?`,
+  )
+    .bind(orgId, limit)
+    .all<{
+      event_id: number;
+      at: number;
+      action: OrgEventAction;
+      actor_id: string;
+      actor_login: string | null;
+      subject_id: string | null;
+      subject_login: string | null;
+      detail: string;
+    }>();
+  return results.map((r) => ({
+    eventId: r.event_id,
+    at: r.at,
+    action: r.action,
+    actor: { userId: r.actor_id, githubLogin: r.actor_login },
+    subject: r.subject_id === null ? null : { userId: r.subject_id, githubLogin: r.subject_login },
+    detail: parseDetail(r.detail),
+  }));
+}
+
+function parseDetail(raw: string): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}

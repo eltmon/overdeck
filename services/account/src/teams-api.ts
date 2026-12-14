@@ -18,12 +18,15 @@ import {
   changeOrgRole as changeOrgRoleRow,
   createInvitation as createInvitationRows,
   createOrg as createOrgRows,
+  EVENTS_DEFAULT_LIMIT,
+  EVENTS_MAX_LIMIT,
   findInvitee,
   getLiveOrg,
   getOrgMember,
   getOrgProject,
   getOrgRole,
   INVITATION_CODE_RE,
+  listEvents as listEventRows,
   listOrgMembers,
   listOrgProjects,
   listOrgsForUser,
@@ -318,4 +321,17 @@ export const removeMember: Handler = async (req, rc) => {
   const now = await getOrgRole(rc, orgId, userId);
   if (!now) return memberNotFound();
   return now === 'owner' ? json({ error: 'last_owner' }, 409) : forbidden();
+};
+
+/** A12 GET /v1/orgs/:orgId/events?limit=<1..200> → `{ events }`, newest first, default 100; owners and admins only. */
+export const listEvents: Handler = async (req, rc) => {
+  const auth = await authenticateRequest(req, rc);
+  if (!auth.ok) return auth.response;
+  const found = await actorInOrg(rc, rc.params.orgId ?? '', auth.auth.userId);
+  if (!found.ok) return refusal(found.reason);
+  if (!canAdminister(found.orgRole)) return forbidden();
+  const raw = new URL(req.url).searchParams.get('limit');
+  const limit = raw === null ? EVENTS_DEFAULT_LIMIT : /^[0-9]{1,3}$/.test(raw) ? Number(raw) : 0;
+  if (limit < 1 || limit > EVENTS_MAX_LIMIT) return invalid('limit');
+  return json({ events: await listEventRows(rc, found.org.org_id, limit) });
 };

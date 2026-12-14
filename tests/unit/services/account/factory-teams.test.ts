@@ -157,6 +157,7 @@ describe('teams applies the configured behavior', () => {
       ['PATCH', '/v1/orgs/o1/members/u1'],
       ['PUT', '/v1/orgs/o1/members/u1/access'],
       ['DELETE', '/v1/orgs/o1/members/u1'],
+      ['GET', '/v1/orgs/o1/events'],
     ] as const) {
       const res = await call(method, path, { env, deps });
       expect(res.status, `${method} ${path}`).toBe(401);
@@ -665,6 +666,95 @@ describe('teams applies the configured behavior', () => {
         { deviceId: people.dave.deviceId, label: 'Linux device', platform: 'linux-x64', environmentId: ENV_A, environmentBound: true, createdAt: deps.now(), lastUsedAt: deps.now(), current: true },
       ],
     });
+    expect(await counts(env)).toEqual({ orgs: 0, org_members: 0, org_projects: 0, org_access: 0, org_invitations: 0, org_events: 0 });
+  });
+});
+
+describe('teams preserves state on refusal or retry', () => {
+  it('repeating an accept, a revoke, a removal and an unchanged access or role change writes nothing more', async () => {
+    const { env, deps, people } = await setup();
+    const { org, project } = await createOrg(env, deps, people.alice);
+    const body = { projectId: project.projectId, orgRole: 'member', access: { scope: 'project', role: 'viewer' } };
+    const forBob = await inviteOk(env, deps, people.alice, org.orgId, { ...body, githubLogin: 'bob' });
+    const forCarol = await inviteOk(env, deps, people.alice, org.orgId, { ...body, githubLogin: 'carol' });
+    const forDave = await inviteOk(env, deps, people.alice, org.orgId, { ...body, githubLogin: 'dave' });
+    const repeat = async (send: () => Promise<Response>, status: number, error?: string) => {
+      const first = await send();
+      expect(first.status).toBeLessThan(300);
+      const after = await counts(env);
+      const again = await send();
+      expect(again.status).toBe(status);
+      if (error) expect(await again.json()).toEqual({ error });
+      expect(await counts(env)).toEqual(after);
+    };
+
+    await repeat(() => accept(env, deps, people.bob, forBob.code), 409, 'invitation_used');
+    await repeat(() => api(env, deps, people.alice.token, 'DELETE', `/v1/orgs/${org.orgId}/invitations/${forCarol.invitationId}`), 404, 'invitation_not_found');
+    expect((await accept(env, deps, people.dave, forDave.code)).status).toBe(200);
+    await repeat(() => api(env, deps, people.alice.token, 'DELETE', `/v1/orgs/${org.orgId}/members/u-dave`), 404, 'member_not_found');
+    await repeat(() => api(env, deps, people.alice.token, 'PUT', `/v1/orgs/${org.orgId}/members/u-bob/access`, { scope: 'instance', role: 'editor' }), 200);
+    await repeat(() => api(env, deps, people.alice.token, 'PATCH', `/v1/orgs/${org.orgId}/members/u-bob`, { orgRole: 'admin' }), 200);
+    await repeat(() => api(env, deps, people.alice.token, 'PUT', `/v1/orgs/${org.orgId}/members/u-bob/access`, { scope: 'instance', role: null }), 200);
+  });
+
+  it('refused requests append no event', async () => {
+    const { env, deps, people } = await setup();
+    const { org, project } = await createOrg(env, deps, people.alice);
+    await addMember(env, org.orgId, people.carol, 'member');
+    const inv = await inviteOk(env, deps, people.alice, org.orgId, { githubLogin: 'bob', projectId: project.projectId, orgRole: 'member', access: null });
+    const before = await eventCount(env);
+    expect(await (await accept(env, deps, people.dave, inv.code)).json()).toEqual({ error: 'wrong_account' });
+    expect(await (await invite(env, deps, people.carol, org.orgId, { githubLogin: 'dave', projectId: project.projectId, orgRole: 'member', access: null })).json()).toEqual({ error: 'forbidden' });
+    expect(await (await api(env, deps, people.carol.token, 'PUT', `/v1/orgs/${org.orgId}/members/u-carol/access`, { scope: 'instance', role: 'owner' })).json()).toEqual({
+      error: 'forbidden',
+    });
+    expect(await (await api(env, deps, people.alice.token, 'PATCH', `/v1/orgs/${org.orgId}/members/u-alice`, { orgRole: 'member' })).json()).toEqual({ error: 'last_owner' });
+    expect(await (await api(env, deps, people.alice.token, 'DELETE', `/v1/orgs/${org.orgId}/members/u-alice`)).json()).toEqual({ error: 'last_owner' });
+    expect(await eventCount(env)).toBe(before);
+  });
+
+  it('A12 lists events newest first with logins, honours limit, refuses a member, and never shows a code', async () => {
+    const { env, deps, people } = await setup();
+    const { org, project } = await createOrg(env, deps, people.alice);
+    const inv = await inviteOk(env, deps, people.alice, org.orgId, { githubLogin: 'bob', projectId: project.projectId, orgRole: 'member', access: null });
+    deps.clock.advance(1_000);
+    expect((await accept(env, deps, people.bob, inv.code)).status).toBe(200);
+    const path = `/v1/orgs/${org.orgId}/events`;
+
+    const all = (await (await api(env, deps, people.alice.token, 'GET', path)).json()) as { events: Array<Record<string, unknown>> };
+    expect(all.events.map((e) => e.action)).toEqual(['invitation.accepted', 'invitation.created', 'project.registered', 'org.created']);
+    expect(all.events[0]).toEqual({
+      eventId: 4,
+      at: deps.now(),
+      action: 'invitation.accepted',
+      actor: { userId: 'u-bob', githubLogin: 'bob' },
+      subject: { userId: 'u-bob', githubLogin: 'bob' },
+      detail: { invitationId: inv.invitationId, projectId: project.projectId, orgRole: 'member', access: null },
+    });
+    expect(all.events[2]?.subject).toBeNull();
+    expect(JSON.stringify(all)).not.toContain('odi_');
+    expect(JSON.stringify((await dbOf(env).prepare('SELECT detail FROM org_events').all()).results)).not.toContain('odi_');
+
+    const two = (await (await api(env, deps, people.alice.token, 'GET', `${path}?limit=2`)).json()) as { events: Array<{ action: string }> };
+    expect(two.events.map((e) => e.action)).toEqual(['invitation.accepted', 'invitation.created']);
+    for (const bad of ['0', '201', 'ten', '-1']) {
+      expect(await (await api(env, deps, people.alice.token, 'GET', `${path}?limit=${bad}`)).json(), bad).toEqual({ error: 'invalid_request', field: 'limit' });
+    }
+    const member = await api(env, deps, people.bob.token, 'GET', path);
+    expect(member.status).toBe(403);
+    expect(await member.json()).toEqual({ error: 'forbidden' });
+
+    // A deleted account keeps its id in the history and shows no login.
+    await dbOf(env).prepare('UPDATE users SET deleted_at = 1 WHERE user_id = ?').bind('u-bob').run();
+    const later = (await (await api(env, deps, people.alice.token, 'GET', `${path}?limit=1`)).json()) as { events: Array<{ actor: unknown }> };
+    expect(later.events[0]?.actor).toEqual({ userId: 'u-bob', githubLogin: null });
+  });
+
+  it('an account with no org signs out and lists devices with zero rows in every org table', async () => {
+    const { env, deps, people } = await setup();
+    expect((await api(env, deps, people.dave.token, 'GET', '/v1/me')).status).toBe(200);
+    expect((await api(env, deps, people.dave.token, 'GET', '/v1/devices')).status).toBe(200);
+    expect((await api(env, deps, people.dave.token, 'DELETE', `/v1/devices/${people.dave.deviceId}`)).status).toBe(204);
     expect(await counts(env)).toEqual({ orgs: 0, org_members: 0, org_projects: 0, org_access: 0, org_invitations: 0, org_events: 0 });
   });
 });
