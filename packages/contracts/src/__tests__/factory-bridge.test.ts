@@ -134,6 +134,49 @@ describe("decodeDelegation", () => {
     })
   })
 
+  it("carries a created session's comment and promptContext on the start command, trimmed (PAN-6149)", () => {
+    const body = linearCreatedBody({
+      agentSession: {
+        id: "session-1",
+        creatorId: "user-1",
+        issue: { identifier: "ENG-12", url: ISSUE_URL },
+        comment: { id: "c1", body: "  @Overdeck what blocks this?  ", userId: "user-1" },
+      },
+      promptContext: "<issue>…</issue>",
+    })
+    const result = decodeDelegation(linearEnvelope(body), BASE_INSTALL)
+    expect(result.ok && result.command).toMatchObject({
+      action: "start",
+      text: "@Overdeck what blocks this?",
+      context: "<issue>…</issue>",
+    })
+  })
+
+  it("sets no text on a created start without a comment or with a blank comment (PAN-6149)", () => {
+    const bare = decodeDelegation(linearEnvelope(linearCreatedBody()), BASE_INSTALL)
+    if (!bare.ok) throw new Error("must decode")
+    expect("text" in bare.command).toBe(false)
+    expect("context" in bare.command).toBe(false)
+
+    const blank = decodeDelegation(
+      linearEnvelope(
+        linearCreatedBody({
+          agentSession: {
+            id: "session-1",
+            creatorId: "user-1",
+            issue: { identifier: "ENG-12", url: ISSUE_URL },
+            comment: { id: "c1", body: "   ", userId: "user-1" },
+          },
+          promptContext: "  ",
+        }),
+      ),
+      BASE_INSTALL,
+    )
+    if (!blank.ok) throw new Error("must decode")
+    expect("text" in blank.command).toBe(false)
+    expect("context" in blank.command).toBe(false)
+  })
+
   it("runs a start command only when the install opts in", () => {
     const result = decodeDelegation(linearEnvelope(linearCreatedBody()), {
       ...BASE_INSTALL,
@@ -322,6 +365,20 @@ describe("delegation command codec", () => {
     expect(parseDelegationCommand(encodeDelegationCommand(steer.command))).toEqual({ ok: true, command: steer.command })
     const answer: DelegationCommand = { ...steer.command, action: "answer", text: "yes, ship it" }
     expect(parseDelegationCommand(encodeDelegationCommand(answer))).toEqual({ ok: true, command: answer })
+  })
+
+  it("round-trips a start command's text and context and drops a non-string text (PAN-6149)", () => {
+    const linear = decodeDelegation(linearEnvelope(linearCreatedBody()), BASE_INSTALL)
+    if (!linear.ok) throw new Error("must decode")
+    const start: DelegationCommand = { ...linear.command, action: "start", text: "@Overdeck what blocks this?", context: "<issue>…</issue>" }
+    expect(parseDelegationCommand(encodeDelegationCommand(start))).toEqual({ ok: true, command: start })
+
+    const odd = JSON.stringify({ ...linear.command, text: 42, context: { nested: true } })
+    const parsed = parseDelegationCommand(odd)
+    if (!parsed.ok) throw new Error("must parse")
+    expect(parsed.command.action).toBe("start")
+    expect("text" in parsed.command).toBe(false)
+    expect("context" in parsed.command).toBe(false)
   })
 
   it("rejects invalid persisted commands as malformed", () => {

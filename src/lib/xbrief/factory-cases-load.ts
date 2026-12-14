@@ -8,8 +8,12 @@
  * loader never fetches and runs at most four read-only git commands:
  * `rev-parse` (origin, then local), `ls-tree`, `cat-file -s`, `cat-file blob`.
  *
- * Every failure is a typed `TrustedManifestResult` value, so neither exported
- * function rejects. Pure parsing and resolution live in `factory-cases.ts`.
+ * The git reads live in `readBaseRevisionBlob`, which the workflow manifest
+ * loader (`.pan/workflows.json`, PAN-6516) shares, so there is one copy of
+ * the base-revision logic.
+ *
+ * Every failure is a typed value, so no exported function rejects. Pure
+ * parsing and resolution live in `factory-cases.ts`.
  */
 
 import { execFile } from 'node:child_process';
@@ -51,7 +55,7 @@ const defaultGit: ScenarioGit = async (repoRoot, args) => {
 };
 
 /** First stderr line of a failed git call (or its message), never more. */
-function firstErrorLine(error: unknown): string {
+export function firstErrorLine(error: unknown): string {
   const stderr = (error as { stderr?: unknown } | null)?.stderr;
   const text = typeof stderr === 'string' && stderr.trim() !== ''
     ? stderr
@@ -71,8 +75,18 @@ async function resolveBaseCommit(repoRoot: string, baseBranch: string, git: Scen
   return null;
 }
 
-/** Reads and parses `.pan/scenarios.json` at the base revision of `repoRoot`. */
-export async function loadTrustedScenarioManifest(repoRoot: string, baseBranch: string, git: ScenarioGit = defaultGit): Promise<TrustedManifestResult> {
+export type BaseRevisionBlob =
+  | { status: 'absent'; baseRef: string; baseCommit: string }
+  | { status: 'unavailable'; reason: 'no-base-ref' | 'bad-base-branch' | 'git-failed'; detail: string }
+  | { status: 'invalid'; baseRef: string; baseCommit: string; error: string }
+  | { status: 'read'; baseRef: string; baseCommit: string; text: string };
+
+/**
+ * Reads one regular blob (at most 1 MiB) at `path` in the base revision of
+ * `repoRoot`; never the working tree, never fetches. Shared by the scenario
+ * and workflow manifest loaders (PAN-6516). Never rejects.
+ */
+export async function readBaseRevisionBlob(repoRoot: string, baseBranch: string, path: string, git: ScenarioGit = defaultGit): Promise<BaseRevisionBlob> {
   if (!BASE_BRANCH_PATTERN.test(baseBranch) || baseBranch.includes('..')) {
     return { status: 'unavailable', reason: 'bad-base-branch', detail: 'base branch name is not a safe git ref name' };
   }
@@ -81,9 +95,9 @@ export async function loadTrustedScenarioManifest(repoRoot: string, baseBranch: 
     return { status: 'unavailable', reason: 'no-base-ref', detail: `neither origin/${baseBranch} nor ${baseBranch} resolves to a commit` };
   }
   const { baseRef, baseCommit } = base;
-  const invalid = (error: string): TrustedManifestResult => ({ status: 'invalid', baseRef, baseCommit, errors: [error] });
+  const invalid = (error: string): BaseRevisionBlob => ({ status: 'invalid', baseRef, baseCommit, error });
   try {
-    const listing = await git(repoRoot, ['ls-tree', '-z', baseCommit, '--', SCENARIO_MANIFEST_PATH]);
+    const listing = await git(repoRoot, ['ls-tree', '-z', baseCommit, '--', path]);
     const line = listing.split('\0')[0] ?? '';
     if (line === '') return { status: 'absent', baseRef, baseCommit };
     const match = LS_TREE_LINE.exec(line);
@@ -94,12 +108,20 @@ export async function loadTrustedScenarioManifest(repoRoot: string, baseBranch: 
     }
     const size = Number((await git(repoRoot, ['cat-file', '-s', oid])).trim());
     if (!Number.isFinite(size) || size > MAX_MANIFEST_BYTES) return invalid(`manifest exceeds ${MAX_MANIFEST_BYTES} bytes`);
-    const parsed = parseScenarioManifest(await git(repoRoot, ['cat-file', 'blob', oid]));
-    if (!parsed.ok) return { status: 'invalid', baseRef, baseCommit, errors: parsed.errors };
-    return { status: 'loaded', baseRef, baseCommit, manifest: parsed.manifest };
+    return { status: 'read', baseRef, baseCommit, text: await git(repoRoot, ['cat-file', 'blob', oid]) };
   } catch (error) {
     return { status: 'unavailable', reason: 'git-failed', detail: firstErrorLine(error) };
   }
+}
+
+/** Reads and parses `.pan/scenarios.json` at the base revision of `repoRoot`. */
+export async function loadTrustedScenarioManifest(repoRoot: string, baseBranch: string, git: ScenarioGit = defaultGit): Promise<TrustedManifestResult> {
+  const blob = await readBaseRevisionBlob(repoRoot, baseBranch, SCENARIO_MANIFEST_PATH, git);
+  if (blob.status === 'invalid') return { status: 'invalid', baseRef: blob.baseRef, baseCommit: blob.baseCommit, errors: [blob.error] };
+  if (blob.status !== 'read') return blob;
+  const parsed = parseScenarioManifest(blob.text);
+  if (!parsed.ok) return { status: 'invalid', baseRef: blob.baseRef, baseCommit: blob.baseCommit, errors: parsed.errors };
+  return { status: 'loaded', baseRef: blob.baseRef, baseCommit: blob.baseCommit, manifest: parsed.manifest };
 }
 
 export interface ScenarioCheckDeps {
@@ -116,7 +138,8 @@ export interface ScenarioCheckResult {
   manifest: TrustedManifestResult | null;
 }
 
-const defaultDeps: ScenarioCheckDeps = {
+/** The production deps, shared with the workflow check in `factory-recipes-load.ts` (PAN-6516). */
+export const defaultScenarioCheckDeps: ScenarioCheckDeps = {
   git: defaultGit,
   planHome: resolvePlanHome,
   baseBranch: (repoRoot) => defaultBranchForRepo(findProjectByPath(repoRoot), repoRoot),
@@ -131,7 +154,7 @@ const defaultDeps: ScenarioCheckDeps = {
  */
 export async function checkPlanScenarios(workspacePath: string, doc: XBriefDocument, deps: Partial<ScenarioCheckDeps> = {}): Promise<ScenarioCheckResult> {
   if (collectScenarioRefs(doc).length === 0) return { issues: [], doc, pins: new Map(), manifest: null };
-  const { git, planHome, baseBranch } = { ...defaultDeps, ...deps };
+  const { git, planHome, baseBranch } = { ...defaultScenarioCheckDeps, ...deps };
   let manifest: TrustedManifestResult;
   try {
     const repoRoot = planHome(workspacePath);

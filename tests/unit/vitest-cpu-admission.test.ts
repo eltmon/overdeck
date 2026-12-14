@@ -121,7 +121,7 @@ describe('Vitest CPU admission', () => {
     }
   })
 
-  it('keys a run by its shape: any list of existing files is a files run (PAN-5285, PAN-6448)', () => {
+  it('keys a run by its shape: any list of existing files is a named run (PAN-5285, PAN-6448)', () => {
     const top = mkdtempSync(join(tmpdir(), 'pan-5285-vitest-shape-'))
     try {
       mkdirSync(join(top, '.git'))
@@ -131,25 +131,100 @@ describe('Vitest CPU admission', () => {
       expect(vitestRunShape(top, undefined)).toBe('suite')
       expect(vitestRunShape(top, [])).toBe('suite')
       expect(vitestRunShape(top, ['tests/unit'])).toBe('suite')
-      expect(vitestRunShape(top, names)).toBe('files')
-      expect(vitestRunShape(top, names.slice(0, 2))).toBe('files')
-      expect(vitestFootprintKey(top, [names[0]!])).toBe('vitest:.:files')
+      expect(vitestRunShape(top, names)).toBe('named')
+      expect(vitestRunShape(top, names.slice(0, 2))).toBe('named')
+      expect(vitestFootprintKey(top, [names[0]!])).toBe('vitest:.:named')
     } finally {
       rmSync(top, { recursive: true, force: true })
     }
   })
 
-  it('a 17-file run is a files run and keys as vitest:.:files (PAN-6448)', () => {
+  it('a 17-file run is a named run and keys as vitest:.:named (PAN-6448)', () => {
     const top = mkdtempSync(join(tmpdir(), 'pan-6448-vitest-shape-'))
     try {
       mkdirSync(join(top, '.git'))
       mkdirSync(join(top, 'tests', 'unit'), { recursive: true })
       const names = Array.from({ length: 17 }, (_, i) => `tests/unit/t${i}.test.ts`)
       for (const name of names) writeFileSync(join(top, name), '')
-      expect(vitestRunShape(top, names)).toBe('files')
-      expect(vitestFootprintKey(top, names)).toBe('vitest:.:files')
+      expect(vitestRunShape(top, names)).toBe('named')
+      expect(vitestFootprintKey(top, names)).toBe('vitest:.:named')
       // One filter that names no existing file may be a substring pattern, so the run stays a suite.
       expect(vitestRunShape(top, [...names, 'tests/unit/missing.test.ts'])).toBe('suite')
+    } finally {
+      rmSync(top, { recursive: true, force: true })
+    }
+  })
+
+  it('classifies browser and slow files as heavy (PAN-6541)', () => {
+    const top = mkdtempSync(join(tmpdir(), 'pan-6541-vitest-heavy-'))
+    try {
+      mkdirSync(join(top, '.git'))
+      mkdirSync(join(top, 'tests', 'e2e'), { recursive: true })
+      mkdirSync(join(top, 'tests', 'playwright'), { recursive: true })
+      mkdirSync(join(top, 'tests', 'integration'), { recursive: true })
+      mkdirSync(join(top, 'tests', 'unit'), { recursive: true })
+      writeFileSync(join(top, 'tests', 'e2e', 'a.spec.ts'), '')
+      writeFileSync(join(top, 'tests', 'e2e', 'b.test.ts'), '')
+      writeFileSync(join(top, 'tests', 'playwright', 'c.test.ts'), '')
+      writeFileSync(join(top, 'tests', 'integration', 'd.slow.test.ts'), '')
+      writeFileSync(join(top, 'tests', 'unit', 'u.test.ts'), '')
+
+      expect(vitestRunShape(top, ['tests/e2e/a.spec.ts'])).toBe('heavy')
+      expect(vitestRunShape(top, ['tests/e2e/b.test.ts'])).toBe('heavy')
+      expect(vitestRunShape(top, ['tests/playwright/c.test.ts'])).toBe('heavy')
+      expect(vitestRunShape(top, ['tests/integration/d.slow.test.ts'])).toBe('heavy')
+      expect(vitestRunShape(top, ['tests/e2e/a.spec.ts:12'])).toBe('heavy')
+      expect(vitestRunShape(top, ['./tests/e2e/a.spec.ts'])).toBe('heavy')
+      expect(vitestRunShape(top, [join(top, 'tests', 'e2e', 'a.spec.ts')])).toBe('heavy')
+      expect(vitestRunShape(top, ['tests/unit/u.test.ts', 'tests/e2e/a.spec.ts'])).toBe('heavy')
+      expect(vitestRunShape(top, ['tests/unit/u.test.ts'])).toBe('named')
+      expect(vitestRunShape(top, ['tests/e2e'])).toBe('suite')
+      expect(vitestFootprintKey(top, ['tests/e2e/a.spec.ts'])).toBe('vitest:.:heavy')
+    } finally {
+      rmSync(top, { recursive: true, force: true })
+    }
+  })
+
+  it('classifies heavy paths relative to the repo root from a subdirectory cwd (PAN-6541)', () => {
+    const top = mkdtempSync(join(tmpdir(), 'pan-6541-vitest-subdir-'))
+    try {
+      mkdirSync(join(top, '.git'))
+      const sub = join(top, 'sub')
+      mkdirSync(join(sub, 'tests', 'e2e'), { recursive: true })
+      mkdirSync(join(top, 'tests', 'e2e'), { recursive: true })
+      writeFileSync(join(sub, 'tests', 'e2e', 'x.spec.ts'), '')
+      writeFileSync(join(top, 'tests', 'e2e', 'y.spec.ts'), '')
+
+      // sub/tests/e2e/x.spec.ts's repo-relative path is sub/tests/e2e/x.spec.ts: not under tests/e2e/.
+      expect(vitestRunShape(sub, ['tests/e2e/x.spec.ts'])).toBe('named')
+      // ../tests/e2e/y.spec.ts resolves to top/tests/e2e/y.spec.ts: repo-relative tests/e2e/y.spec.ts.
+      expect(vitestRunShape(sub, ['../tests/e2e/y.spec.ts'])).toBe('heavy')
+    } finally {
+      rmSync(top, { recursive: true, force: true })
+    }
+  })
+
+  it("a heavy run's multi-GB peak does not raise a later light run's estimate (PAN-6541, FR-5)", async () => {
+    const top = mkdtempSync(join(tmpdir(), 'pan-6541-vitest-fr5-'))
+    try {
+      mkdirSync(join(top, '.git'))
+      mkdirSync(join(top, 'tests', 'e2e'), { recursive: true })
+      mkdirSync(join(top, 'tests', 'unit'), { recursive: true })
+      writeFileSync(join(top, 'tests', 'e2e', 'a.spec.ts'), '')
+      writeFileSync(join(top, 'tests', 'unit', 'u.test.ts'), '')
+
+      const heavyKey = vitestFootprintKey(top, ['tests/e2e/a.spec.ts'])
+      const lightKey = vitestFootprintKey(top, ['tests/unit/u.test.ts'])
+      expect(heavyKey).toBe('vitest:.:heavy')
+      expect(lightKey).toBe('vitest:.:named')
+
+      await recordGateFootprintPeak(heavyKey, 5.4 * GiB, top)
+      // Pre-PAN-6541 checkouts keep writing e2e peaks under the old `:files` key.
+      await recordGateFootprintPeak('vitest:.:files', 5.4 * GiB, top)
+      await recordGateFootprintPeak(lightKey, 1.07 * GiB, top)
+
+      await expect(readGateFootprintEstimate(lightKey, top)).resolves.toBe(1.07 * GiB)
+      await expect(readGateFootprintEstimate(heavyKey, top)).resolves.toBe(5.4 * GiB)
     } finally {
       rmSync(top, { recursive: true, force: true })
     }
@@ -166,7 +241,7 @@ describe('Vitest CPU admission', () => {
       expect(vitestRunShape(top, ['admission'])).toBe('suite')
       expect(vitestRunShape(top, ['tests/a.test.ts', 'admission'])).toBe('suite')
       // Vitest's location form targets one file; a non-numeric suffix stays a substring filter.
-      expect(vitestRunShape(top, ['tests/a.test.ts:171'])).toBe('files')
+      expect(vitestRunShape(top, ['tests/a.test.ts:171'])).toBe('named')
       expect(vitestRunShape(top, ['tests/a.test.ts:abc'])).toBe('suite')
       expect(vitestRunShape(top, ['tests/missing.test.ts:12'])).toBe('suite')
     } finally {
@@ -198,7 +273,7 @@ describe('Vitest CPU admission', () => {
     await setup({ env: {}, acquire: acquire as never, warn, startSampler: noSampler, filters: ['tests/unit/vitest-cpu-admission.test.ts'] })
 
     const key = (acquire.mock.calls[0]![0] as { footprintKey: string }).footprintKey
-    expect(key).toMatch(/:files$/)
+    expect(key).toMatch(/:named$/)
     expect(warn).toHaveBeenCalledWith(`[gate-admission] ${key} waiting in the admission queue at position 3 behind typecheck (PAN-9) in /w`)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(`[gate-admission] ${key} admitted alone after waiting past the bypass bound: needs 9.0 GiB`))
   })

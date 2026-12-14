@@ -32,7 +32,7 @@ import { agentPaneExists, closeBackendPane, launchAgentPane, resolveLaunchBacken
 import { AgentNameTakenError } from '../terminal-backends/types.js';
 import { AgentAlreadyRunningError, claimAgentStart, type StartClaim } from './start-claim.js';
 import { toPaneRole } from '../terminal-backends/tmux.js';
-import { readWorkspacePlanSync } from '../xbrief/io.js';
+import { assertWorkStartAllowed } from './workflow-start-gate.js';
 import {
   getAgentDir, getAgentState,
   markAgentRunning,
@@ -666,9 +666,7 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
   // Initialize hook for this agent (FPP support)
   initHook(agentId);
 
-  if (role !== 'strike' && role !== 'knowledge' && options.slotItemId === undefined && !readWorkspacePlanSync(options.workspace)) {
-    throw new Error(`The required xBRIEF checklist for ${options.issueId} is missing or unreadable. Run planning before spawning a work agent.`);
-  }
+  assertWorkStartAllowed({ issueId: options.issueId, role, workspace: options.workspace, slotItemId: options.slotItemId, startedBy: options.startedBy }); // PAN-6516
 
   // Determine model based on role configuration
   const modelSpawnKey = `${role}:${options.issueId}`;

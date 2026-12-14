@@ -1,0 +1,204 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T08:24:03Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6541: One heavy test run sets the shared vitest:.:files footprint and starves every small test run",
+    "updated": "2026-12-14T08:34:34.054Z"
+  },
+  "plan": {
+    "id": "pan-6541",
+    "title": "One heavy test run sets the shared vitest:.:files footprint and starves every small test run",
+    "status": "running",
+    "uid": "9eaae805-2f09-40c3-9490-ae3b7ead2b8b",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T08:24:03Z",
+    "updated": "2026-12-14T08:34:34.054Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6541",
+        "label": "PAN-6541",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6541.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "gate-admission",
+      "memory",
+      "vitest",
+      "footprint"
+    ],
+    "narratives": {
+      "Problem": "Every named-file Vitest run in a repo shares the footprint key vitest:<cwd>:files, and the admission estimate is the max of the key's last 5 peaks. One browser/Vite e2e run (5.4 GiB peak, tests/e2e/participant-roster.spec.ts) set the estimate for every later two-file unit run to 5.4 GiB, so they could not fit above the 8 GiB hard reserve and three agents waited up to 29 minutes.",
+      "Proposal": "Split the Vitest run shape into suite | named | heavy. A named-file run is heavy when any named file's repo-root-relative path starts with tests/e2e/ or tests/playwright/, or its basename ends with .slow.test.ts; a mixed run is heavy. Renaming the light shape files -> named means unsynced checkouts that still record e2e peaks under vitest:<cwd>:files cannot reach new readers. The footprint estimate rule (max of the last 5 peaks) and the admission code are unchanged (an upper median was withdrawn after plan critique round 1 because it can admit a repeated outlier below the hard reserve). Update docs/PIPELINE-GATES.md's Keys bullet and add changelog.d/pan-6541.md. Full detail in .pan/drafts/PAN-6541.md.",
+      "NonGoals": "- Changing the footprint estimate statistic (max of the last 5 peaks) for any key\n- Changing ADMISSION_TICKET_VERSION or src/lib/cloister/quality-gate-admission.ts\n- Re-estimating the head before declaring starvation (already done every poll: gate-starvation-service.ts and quality-gate-admission.ts re-read the estimate)\n- Deleting, migrating or trimming existing footprint files in ~/.overdeck/verification-workers/admission/footprints/\n- Classifying a directory filter such as `vitest run tests/e2e` as heavy (it stays suite)\n- Content-based heavy detection (reading a test file's imports)\n- Changing GATE_FOOTPRINT_HISTORY, the 2.5 GiB default estimate, the soft/hard reserves, or the alone/bypass rules\n- Per-file or per-file-set footprint keys"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split heavy runs by repo-relative path: tests/e2e/**, tests/playwright/**, *.slow.test.ts",
+        "rationale": "These are every location that imports Playwright or starts a Vite harness today; a path rule stays cheap in the Vitest globalSetup (stat only), and a light file misclassified as heavy only gets a higher, safer estimate."
+      },
+      {
+        "summary": "Rename the light named-file shape from files to named",
+        "rationale": "Workspaces run their own checkout's admission code for days; unsynced checkouts keep recording e2e peaks under :files, so a fresh key name is the only way the fix holds before every branch syncs main."
+      },
+      {
+        "summary": "Keep the max-of-last-5 estimate for every key (robust statistic withdrawn)",
+        "rationale": "Plan critique round 1 showed an upper median on a mixed key (peaks 1, 1, 9 GiB) can admit a repeated 9 GiB run below the hard reserve, which admission cannot undo; the key split alone meets the issue's acceptance line."
+      },
+      {
+        "summary": "Treat the issue's optional 're-estimate before starvation' bullet as already satisfied",
+        "rationale": "quality-gate-admission.ts re-reads the estimate every poll and gate-starvation-service.ts reads the head's estimate fresh every poll (verified during planning)."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-14-PAN-6541-one-heavy-test-run-sets-the-shared-vitest-files-footprint-and-starves-every-small-test-run.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "vitest-run-shapes",
+        "title": "Key named-file Vitest runs as named or heavy",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T08:24:03Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6541",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/vitest-cpu-admission.ts",
+            "tests/unit/vitest-cpu-admission.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/vitest-cpu-admission.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "vitest-cpu-admission.test.ts passes including the heavy classification and FR-5 acceptance tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In tests/vitest-cpu-admission.ts: extract repoRootOf(cwd) (nearest ancestor with .git, or null) from vitestFootprintKey without changing its output format; export type VitestRunShape = 'suite' | 'named' | 'heavy'; rewrite vitestRunShape per the PRD snippet: no filters or any filter not naming an existing file (after stripping a trailing :<digits>) -> 'suite'; else 'heavy' when any resolved file's repo-root-relative path (`/` separators; root falls back to cwd) starts with tests/e2e/ or tests/playwright/ or its basename ends with .slow.test.ts; else 'named'. stat only, no file reads. Update the module header and vitestRunShape doc to suite|named|heavy (PAN-6541). In tests/unit/vitest-cpu-admission.test.ts change existing 'files'/'vitest:.:files' expectations to 'named'/'vitest:.:named' and add the three PRD tests (heavy classification incl. :line, ./, absolute, mixed, directory->suite; subdirectory cwd; FR-5 acceptance including a 5.4 GiB peak under the literal old key vitest:.:files). Also update `expect(key).toMatch(/:files$/)` (~line 201) and the tests/a.test.ts:171 location case (~line 169) to named."
+        },
+        "items": [
+          {
+            "id": "vitest-run-shapes.ac1",
+            "title": "Given tests/e2e/a.spec.ts, tests/e2e/b.test.ts, tests/playwright/c.test.ts or tests/integration/d.slow.test.ts named alone or mixed with a unit file (also as :12, ./ or absolute forms), when vitestRunShape runs, then it returns 'heavy' and the key is vitest:.:heavy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vitest-run-shapes.ac2",
+            "title": "Given only tests/unit/u.test.ts (or the PAN-6448 17-file list), when vitestRunShape runs, then it returns 'named' and the key is vitest:.:named; given the directory tests/e2e, then it returns 'suite'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vitest-run-shapes.ac3",
+            "title": "Given a 5.4 GiB peak recorded under the heavy key and under the old key vitest:.:files and 1.07 GiB under the light key, when the light key's estimate is read, then it returns 1.07 GiB while the heavy key returns 5.4 GiB",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vitest-run-shapes.ac4",
+            "title": "Given cwd top/sub inside a repo rooted at top, when sub/tests/e2e/x.spec.ts is named, then the shape is 'named', and when ../tests/e2e/y.spec.ts is named, then the shape is 'heavy'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the named and heavy Vitest footprint keys",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T08:24:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6541",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-6541.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'suite|named|heavy' docs/PIPELINE-GATES.md",
+            "! grep -q 'suite|files' docs/PIPELINE-GATES.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep finds <suite|named|heavy> in PIPELINE-GATES.md",
+            "the negated grep exits 0 because <suite|files> is gone"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. docs/PIPELINE-GATES.md, the Keys bullet (grep '<suite|files>', ~line 634): change to <suite|named|heavy>; describe named (every filter an existing file, any count) and the heavy rule (any named file under tests/e2e/ or tests/playwright/ relative to the repo root, or ending in .slow.test.ts, because those start a browser or Vite harness), cite PAN-6541, say peaks under the PAN-6448 files shape are no longer read and the first named/heavy run per cwd uses the 2.5 GiB default, and call the frontend subset a named run. Keep 'tests/e2e/' and 'PAN-6541' each on one line. Leave the Footprint bullet's max wording unchanged. Add changelog.d/pan-6541.md with the '#### Fixed' bullet from the PRD. Never describe deleting footprint files."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "Given the edited docs/PIPELINE-GATES.md, when grepped, then it contains '<suite|named|heavy>' and no longer contains '<suite|files>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "Given the Keys bullet in docs/PIPELINE-GATES.md, when read, then it states that a run naming a file under tests/e2e/ is keyed heavy and cites PAN-6541",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "Given changelog.d/pan-6541.md with a single '#### Fixed' section, when npm run lint:docs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

@@ -173,3 +173,83 @@ describe('PAN-6148 activeSessions', () => {
   });
 });
 
+
+describe('PAN-6149 conversation and mention sessions', () => {
+  let dir: string;
+  let path: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pan-6149-sessions-'));
+    path = join(dir, 'integrations', 'linear-sessions.json');
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const conversation = (sessionId: string, overrides: Partial<LinearSessionRecord> = {}): LinearSessionRecord =>
+    record(sessionId, {
+      projectKey: 'myn',
+      state: 'conversation',
+      conversationName: 'brave-otter',
+      pendingTurn: { sentAt: NOW, baselineMessageId: null, attempts: 0 },
+      ...overrides,
+    });
+
+  it('round-trips a conversation record with its name and pending turn through a fresh store', async () => {
+    await new LinearSessionStore(() => path).upsert(conversation('sess-c'));
+    const restored = await new LinearSessionStore(() => path).get('sess-c');
+    expect(restored).toEqual(conversation('sess-c'));
+    expect(restored?.conversationName).toBe('brave-otter');
+    expect(restored?.pendingTurn).toEqual({ sentAt: NOW, baselineMessageId: null, attempts: 0 });
+  });
+
+  it('keeps absent fields absent and drops a record whose pending turn is invalid', async () => {
+    await new LinearSessionStore(() => path).upsert(record('sess-1'));
+    const file = JSON.parse(await readFile(path, 'utf8')) as { sessions: Record<string, unknown> };
+    file.sessions['sess-bad'] = { ...conversation('sess-bad'), pendingTurn: { sentAt: 'x', baselineMessageId: null, attempts: 0 } };
+    file.sessions['sess-bad-name'] = { ...conversation('sess-bad-name'), conversationName: '' };
+    await writeFile(path, JSON.stringify(file));
+    const store = new LinearSessionStore(() => path);
+    await expect(store.get('sess-bad')).resolves.toBeNull();
+    await expect(store.get('sess-bad-name')).resolves.toBeNull();
+    const kept = await store.get('sess-1');
+    expect(kept).toEqual(record('sess-1'));
+    expect(kept !== null && 'pendingTurn' in kept).toBe(false);
+    expect(kept !== null && 'conversationName' in kept).toBe(false);
+  });
+
+  it('sets and clears the pending turn, and lists only conversations that wait', async () => {
+    const store = new LinearSessionStore(() => path);
+    await store.upsert(conversation('sess-c'));
+    await store.upsert(record('sess-m', { state: 'mention' }));
+    expect((await store.pendingConversationTurns()).map((r) => r.sessionId)).toEqual(['sess-c']);
+
+    await store.setPendingTurn('sess-c', null, NOW + 5);
+    const cleared = await store.get('sess-c');
+    expect(cleared !== null && 'pendingTurn' in cleared).toBe(false);
+    expect(cleared?.updatedAt).toBe(NOW + 5);
+    expect(cleared?.conversationName).toBe('brave-otter');
+    await expect(store.pendingConversationTurns()).resolves.toEqual([]);
+
+    await store.setPendingTurn('sess-c', { sentAt: NOW + 6, baselineMessageId: 'm1', attempts: 0 }, NOW + 6);
+    expect((await new LinearSessionStore(() => path).get('sess-c'))?.pendingTurn).toEqual({ sentAt: NOW + 6, baselineMessageId: 'm1', attempts: 0 });
+    await store.setPendingTurn('sess-unknown', null, NOW + 7);
+    await expect(store.get('sess-unknown')).resolves.toBeNull();
+  });
+
+  it('never returns a conversation or mention record as the active session, and prunes old ones', async () => {
+    const store = new LinearSessionStore(() => path);
+    const runId = await store.startInRun(base('sess-s'), NOW);
+    await store.upsert(conversation('sess-c', { runId, startedAt: NOW + 10, updatedAt: NOW + 10 }));
+    await store.upsert(record('sess-m', { state: 'mention', runId, startedAt: NOW + 20, updatedAt: NOW + 20 }));
+
+    expect((await store.activeForIssue('ENG-42'))?.sessionId).toBe('sess-s');
+    expect((await store.activeSessions()).map((r) => r.sessionId)).toEqual(['sess-s']);
+
+    const old = NOW - LINEAR_SESSIONS_RETAIN_MS - DAY;
+    await store.upsert(record('sess-old-m', { state: 'mention', updatedAt: old }));
+    await store.upsert(record('sess-trigger', { updatedAt: NOW + 30 }));
+    await expect(store.get('sess-old-m')).resolves.toBeNull();
+    expect(await store.get('sess-c')).not.toBeNull();
+  });
+});

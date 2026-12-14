@@ -1,0 +1,53 @@
+{
+  "version": "1",
+  "issueId": "PAN-6541",
+  "created": "2026-12-14T08:35:08.461Z",
+  "updated": "2026-12-14T08:46:04.940Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "vitest-run-shapes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6541",
+      "claimedAt": "2026-12-14T08:35:08.461Z",
+      "doneAt": "2026-12-14T08:42:51.719Z"
+    },
+    "vitest-run-shapes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:42:51.719Z"
+    },
+    "vitest-run-shapes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:42:51.719Z"
+    },
+    "vitest-run-shapes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:42:51.719Z"
+    },
+    "vitest-run-shapes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:42:51.719Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6541",
+      "claimedAt": "2026-12-14T08:42:56.313Z",
+      "doneAt": "2026-12-14T08:46:04.940Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:46:04.940Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:46:04.940Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:46:04.940Z"
+    }
+  }
+}

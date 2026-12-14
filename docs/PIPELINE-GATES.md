@@ -631,23 +631,29 @@ already queued, without killing them:
   host can hold still starts once memory recovers. Peaks live one file per key
   in `~/.overdeck/verification-workers/admission/footprints/`.
 - **Keys.** `tsc:<tsconfig path>` for a typecheck lane,
-  `vitest:<cwd relative to the repo root, or .>:<suite|files>` for a local
-  Vitest run, `gate:<name>:<raw gate command>` for a verification gate, and
-  `chain:<npm script>` for an admitted chain (`chain:typecheck`,
+  `vitest:<cwd relative to the repo root, or .>:<suite|named|heavy>` for a
+  local Vitest run, `gate:<name>:<raw gate command>` for a verification gate,
+  and `chain:<npm script>` for an admitted chain (`chain:typecheck`,
   `chain:lint:effect-diagnostics`, PAN-5617). A chain's peak is its process
   tree's peak, which is its largest lane's, because its lanes run in series;
   lanes inside a chain record no peaks of their own.
-  Placeholders such as `{{CHANGED_BASE}}` stay literal in the key. A Vitest run
-  is `files` when every filter is an existing file (Vitest's `<file>:<line>`
-  location form counts), however many there are, because `maxWorkers` bounds
-  how many files run at once (PAN-6448). Vitest matches filters as path
-  substrings, so anything else counts as `suite`: no filters, a directory
-  (`vitest run tests/unit`), or a pattern such as `.test.ts` or `admission`.
-  The frontend subset (about 960 named files) is therefore a `files` run.
-  The two shapes never share peaks, so a full-suite peak
-  from `npm test` no longer becomes the estimate for `vitest run <file>`
-  (PAN-5285). Peaks stored under the old shapeless `vitest:.` key are no
-  longer read.
+  Placeholders such as `{{CHANGED_BASE}}` stay literal in the key. A Vitest
+  run is `named` when every filter is an existing file (Vitest's
+  `<file>:<line>` location form counts), however many there are, because
+  `maxWorkers` bounds how many files run at once (PAN-6448). Vitest matches
+  filters as path substrings, so anything else counts as `suite`: no filters,
+  a directory (`vitest run tests/unit`), or a pattern such as `.test.ts` or
+  `admission`. The frontend subset (about 960 named files) is therefore a
+  `named` run. A `named` run is `heavy` when any named file lies under
+  `tests/e2e/` or `tests/playwright/` (relative to the repo root) or ends in
+  `.slow.test.ts`, because those start a browser or a Vite harness, so a
+  multi-GB e2e peak never becomes the estimate for a two-file unit run
+  (PAN-6541). The shapes never share peaks, so a full-suite peak from
+  `npm test` no longer becomes the estimate for `vitest run <file>`
+  (PAN-5285), nor does a heavy run's peak become the estimate for a light
+  `named` run (PAN-6541). Peaks stored under the old shapeless `vitest:.` key,
+  or under the PAN-6448 `files` shape, are no longer read; the first `named`
+  or `heavy` run per cwd uses the 2.5 GiB default.
 - **Peaks.** A peak is the largest sum of `VmRSS` over the gate's process tree,
   sampled every 2 s. It is recorded only when the gate exited on its own; a
   timeout or a signal records nothing. macOS records no peaks and keeps the
@@ -1608,6 +1614,67 @@ yet). The PAN-5995 resume of a partially promoted UAT batch and the explorer
 PR editor do not check evidence. Strikes are covered: a planless strike
 requires nothing. Receipts are tamper-resistant against a work agent only with
 agent isolation on (see above).
+
+## Workflow templates at finalize and work start (PAN-6516)
+
+A plan can pin a workflow in `plan.metadata.workflow` (`{ id, version }`, plus
+`owner` when required). Five built-ins ship in code (`fix`, `feature`,
+`upgrade`, `migration`, `incident`, each at version 1) and a project can add
+its own workflows and a policy in `.pan/workflows.json`, read only at the base
+revision through `readBaseRevisionBlob` (shared with `.pan/scenarios.json`).
+The pure module is `src/lib/xbrief/factory-recipes.ts` (resolution, pin
+read, lint, stamp, the start decision); the loader and planning-time checks
+are `src/lib/xbrief/factory-recipes-load.ts`. A plan without a pin calls no
+dependency anywhere: no manifest read, no git command, no change.
+
+**Finalize (three sites).** `checkPlanWorkflow` runs before the PAN-6512
+scenario check in `planFinalizeCommand` (`pan plan finalize`, exit 3,
+`xBRIEF workflow check failed`), and `checkPlanFactoryPolicy` (the workflow
+check, then `checkPlanScenarios` on the stamped document) runs in
+`completePlanningArtifacts` and the complete-planning route (HTTP 422 with
+`error` naming the failed check). `--no-quality-lint` never skips it. A clean
+check stamps `digest` (sha256 over the raw `extends` chain) and `resolved`
+(the effective workflow, no commit or time) onto the pin. A pin that already
+carries both is compared, and any difference is `workflow-changed`.
+`planDigest` strips both stamps, so a critic's recorded digest still matches.
+
+**Snapshot rule.** After finalize nothing re-resolves a pinned plan: the start
+gate, the cancel guard and PAN-6517's budgets read `plan.metadata.workflow.resolved`.
+A new version, an edited project workflow or a tightened policy never changes
+a finalized plan. The plan-integrity gate protects the snapshot after work
+starts, because it strips only lifecycle fields.
+
+**Work start.** `workflowStartRefusal(doc, { issueId, startedBy, priorStartedBy })`
+allows a start when the plan has no pin, the snapshot says
+`operatorStartRequired: false`, `startedBy` satisfies `isOperatorStartedBy`, or
+`priorStartedBy` (the existing `agent-<issue>` state) does. Only an operator
+start satisfies an approval; the `released` label is never read. A pin with a
+missing or malformed snapshot fails closed. Two call sites:
+
+- `spawnIssueAgentForRoute` (`routes/agents/spawn-issue.ts`), right after the
+  empty-plan check and before any side effect, answers HTTP 403 with
+  `code: 'workflow-approval-required'`, `workflow`, `approvals`, `error` and
+  `hint`.
+- `spawnClaimedAgent` (`lib/agents/spawn.ts`), reached by `pan start` and the
+  reactive lifecycle dispatch, calls `assertWorkStartAllowed`
+  (`lib/agents/workflow-start-gate.ts`). It keeps the existing missing-plan
+  check and message and throws `WorkflowApprovalRequiredError`. Slot spawns
+  and the `strike` and `knowledge` roles are not gated.
+
+The post-planning auto-start maps that 403 to skip reason
+`approval-required`: the hand-off stands down (`handoff.abandoned`, outcome
+`stood-down`, reason `operator approval required: …`), with no retry and no
+`planning.failed`, and the issue stays Planned.
+
+**Cancel guard.** `pan task cancel` refuses (exit 1, nothing written) an item
+whose `metadata.stage` is a plan-item stage of the snapshot, or any non-empty
+`metadata.stage` when the pin has no readable snapshot
+(`workflowStageOfItem`). Other verbs are unchanged.
+
+**Limitations.** Budgets are declared, not enforced (PAN-6517 enforces them).
+Finalize never fetches. No setting forces every plan to pin a workflow. Hand
+edits of the continue file are not prevented. A process that runs `pan start`
+with operator provenance counts as an operator.
 
 ## Deployed revision verification (PAN-6518)
 

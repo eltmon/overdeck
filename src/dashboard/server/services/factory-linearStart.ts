@@ -9,7 +9,8 @@
  * `start` (a `created` session):
  * 1. The identifier must parse as `LETTERS-NUMBER`.
  * 2. The delegate check (D-5): Linear must name Overdeck's app user as the issue's delegate. A
- *    mention starts nothing and gets a fixed response.
+ *    mention (not delegated) goes to the reply module (`factory-linearReply.ts`, PAN-6149): its
+ *    comment reaches the running agent or a project conversation answers it; it starts no work.
  * 3. A mapped team (some project claims the prefix) must resolve to the Linear tracker (D-11), then
  *    starts like `pan start <ID> --plan auto`, resumes like `pan resume <ID>`, or joins an agent
  *    that is already running (D-19). An unmapped team gets a `select` question listing the
@@ -17,9 +18,14 @@
  *
  * `steer` (a reply in the session): while the session waits for its project question, a reply that
  * names an eligible project binds the team key to it and starts the issue there (D-6, D-10, D-13).
- * Any other reply gets a fixed response until PAN-6149 passes replies to the agent (D-14).
+ * Any other reply goes to the reply module (PAN-6149): it answers the agent's mirrored question,
+ * steers the running agent, continues a mention conversation, or is handled as a mention.
  *
- * `stop`: a session of the issue's active run stops that run like `pan kill <ID>` (workspace and
+ * A delegated `start` whose comment mentions Overdeck while the agent already runs also passes the
+ * comment to that agent as a message (PAN-6149 D-18).
+ *
+ * `stop`: in a mention conversation's session, Stop stops that conversation (PAN-6149 D-12). A
+ * session of the issue's active run stops that run like `pan kill <ID>` (workspace and
  * branch kept), and when the kill exits 0 the run and every session in it become `stopped`. A stop
  * from any other session stops nothing, so a late stop cannot touch a later run (D-8). A stop while
  * the project question is open cancels it. A stop that arrives while a `pan start` or `pan resume`
@@ -35,6 +41,7 @@
  */
 import type { DelegationCommand, DelegationEffect, IntegrationInstallView } from '@overdeck/contracts';
 
+import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
 import { isAlive } from '../../../lib/agents/liveness.js';
 import { launchPanCommandDetached } from '../../../lib/composer-commands/detached.js';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
@@ -48,9 +55,17 @@ import type {
   IntegrationHandlerOutcome,
   IntegrationInstallOptions,
 } from './integration-handlers.js';
-import { IntegrationRequestError } from './integration-requests.js';
 import type { IntegrationTokens } from './integration-tokens.js';
-import { createLinearAgentApi, LinearApiError, type LinearActivity, type LinearAgentApi } from './linear-agent-api.js';
+import { createLinearAgentApi, type LinearAgentApi } from './linear-agent-api.js';
+import {
+  isTransient,
+  LINEAR_RETRY_AFTER_SECONDS,
+  LinearCommandRun,
+  NO_ISSUE_ERROR,
+  trackerMismatchError,
+  UNPARSEABLE_ERROR,
+  type ResolvedLinearProject,
+} from './linear-command-run.js';
 import {
   bindIssuePrefix,
   eligibleProjects,
@@ -61,10 +76,21 @@ import {
   type BindResult,
   type ProjectEntry,
 } from './linear-project-choice.js';
-import type { LinearSessionRecord, LinearSessionState, LinearSessionStore } from './linear-sessions.js';
+import {
+  CONVERSATION_STOPPED_RESPONSE,
+  replyLinear,
+  scheduleDelegatedMention,
+  type DoorAnswer,
+  type LinearReplyDeps,
+} from './factory-linearReply.js';
+import { LinearMirrorLedger } from './linear-mirror-ledger.js';
+import type { LinearSessionStore } from './linear-sessions.js';
 
-/** Seconds the directory waits before re-sending a command that met a transient Linear failure (D-4). */
-export const LINEAR_RETRY_AFTER_SECONDS = 60;
+/** D-19: these moved to the leaf module; re-exported so existing imports keep working. */
+export { isTransient, LINEAR_RETRY_AFTER_SECONDS, LinearCommandRun, NO_ISSUE_ERROR, trackerMismatchError, UNPARSEABLE_ERROR };
+export type { ResolvedLinearProject };
+
+type Run = LinearCommandRun<LinearStartDeps>;
 
 export const startingThought = (id: string, projectName: string): string => `Starting ${id} in ${projectName}.`;
 export const resumingThought = (id: string, projectName: string): string => `Resuming ${id} in ${projectName}.`;
@@ -73,14 +99,8 @@ export const agentBlockedError = (id: string): string =>
   `Overdeck did not start ${id}: its agent cannot be started or resumed from Linear. Open the Overdeck dashboard on this machine.`;
 export const projectQuestion = (teamKey: string, id: string): string =>
   `Team ${teamKey} has no Overdeck project yet. Pick the project to run ${id} in. Overdeck remembers this choice for team ${teamKey}. You can also reply with a project key.`;
-export const NO_ISSUE_ERROR = 'Overdeck can only run a session that belongs to an issue.';
-export const UNPARSEABLE_ERROR =
-  'Overdeck cannot run this issue because its team key is not made only of letters. Overdeck issue ids look like ENG-42.';
-export const mentionResponse = (id: string): string => `Overdeck runs issues that are delegated to it. Delegate ${id} to Overdeck to start it.`;
 export const noEligibleProjectError = (id: string): string =>
   `No Overdeck project on this machine can take Linear issues, so ${id} did not start. Register a project that tracks issues in Linear, then delegate the issue again.`;
-export const trackerMismatchError = (teamKey: string, projectName: string, tracker: string, id: string): string =>
-  `Team ${teamKey} belongs to the Overdeck project ${projectName}, which tracks its issues in ${tracker}, so Overdeck did not start ${id}.`;
 export const startFailedError = (id: string): string =>
   `Overdeck could not start ${id}. Open the Overdeck dashboard on this machine for details, then delegate the issue again.`;
 export const stoppedResponse = (id: string): string => `Stopped ${id}. The workspace and branch are kept.`;
@@ -88,23 +108,17 @@ export const NOTHING_TO_STOP_RESPONSE = 'Nothing is running for this session, so
 export const CANCELLED_RESPONSE = 'Cancelled. Nothing was started.';
 export const stopFailedError = (id: string): string => `Overdeck could not stop ${id}. Stop it from the Overdeck dashboard.`;
 export const NOT_RECOGNIZED_BODY = 'That reply did not name a project Overdeck can use. Pick one of the options, or reply with a project key.';
-export const REPLY_UNHANDLED_RESPONSE =
-  'Overdeck got your reply, but it cannot pass replies to a running agent yet. Use the Overdeck dashboard to talk to the agent.';
 
 export interface LaunchedCommand {
   readonly completion: Promise<void>;
 }
 
-export interface ResolvedLinearProject {
-  readonly projectKey: string;
-  readonly projectName: string;
-  readonly projectPath: string;
-}
-
 export type WorkAgentAction = 'start' | 'resume' | 'running' | 'blocked';
 
-export interface LinearStartDeps {
-  readonly sessions: Pick<LinearSessionStore, 'get' | 'upsert' | 'startInRun' | 'runOf' | 'stopRun'>;
+export interface LinearStartDeps extends LinearReplyDeps {
+  readonly sessions: Pick<LinearSessionStore, 'get' | 'upsert' | 'startInRun' | 'runOf' | 'stopRun' | 'setPendingTurn'>;
+  /** PAN-6149 D-12: stops a mention conversation (`handleConversationStop`). */
+  stopConversation(name: string): Promise<DoorAnswer>;
   /** D-19; the default maps `getWorkAgentLifecycleState`. */
   workAgentAction(issueId: string): Promise<WorkAgentAction>;
   api(tokens: IntegrationTokens): LinearAgentApi;
@@ -165,83 +179,9 @@ export class LinearInflightStarts {
   }
 }
 
-type RunCommand = Extract<DelegationEffect, { kind: 'run' }>['command'];
-type PostResult = 'posted' | 'transient' | 'permanent';
-
-/** D-4: a Linear or directory failure that a later redelivery may not meet. */
-export function isTransient(error: unknown): boolean {
-  if (error instanceof LinearApiError) return error.code === 'unavailable';
-  if (error instanceof IntegrationRequestError) return error.code === 'offline' || error.code === 'timeout' || error.code === 'upstream_unavailable';
-  return false;
-}
-
 function sessionIdOf(command: DelegationCommand): string | null {
   if (command.sessionId) return command.sessionId;
   return command.replyTo.kind === 'linear-agent-session' ? command.replyTo.sessionId : null;
-}
-
-/** Everything one command's handling shares. */
-class LinearCommandRun {
-  constructor(
-    readonly command: RunCommand,
-    readonly sessionId: string,
-    readonly api: LinearAgentApi,
-    readonly deps: LinearStartDeps,
-  ) {}
-
-  log(outcome: string): void {
-    const line = `[linear-agent] ${this.command.event.deliveryId} ${outcome}`;
-    if (this.deps.log) this.deps.log(line);
-    else console.info(line);
-  }
-
-  done(outcome: string): IntegrationHandlerOutcome {
-    this.log(outcome);
-    return { kind: 'done' };
-  }
-
-  failed(reason: string): IntegrationHandlerOutcome {
-    this.log(reason);
-    return { kind: 'failed', reason };
-  }
-
-  retry(): IntegrationHandlerOutcome {
-    this.log('retry');
-    return { kind: 'retry', retryAfterSeconds: LINEAR_RETRY_AFTER_SECONDS };
-  }
-
-  async post(activity: LinearActivity): Promise<PostResult> {
-    try {
-      await this.api.postActivity(this.command.installationId, this.sessionId, activity);
-      return 'posted';
-    } catch (error) {
-      return isTransient(error) ? 'transient' : 'permanent';
-    }
-  }
-
-  /** A post whose failure changes nothing: logged by kind, then ignored. */
-  async postBestEffort(activity: LinearActivity): Promise<void> {
-    const result = await this.post(activity);
-    if (result !== 'posted') this.log(`post_${result}`);
-  }
-
-  async record(fields: { readonly issueId: string; readonly teamKey: string; readonly projectKey: string | null; readonly state: LinearSessionState }): Promise<void> {
-    const now = this.deps.now();
-    const existing = await this.deps.sessions.get(this.sessionId);
-    const record: LinearSessionRecord = {
-      sessionId: this.sessionId,
-      installationId: this.command.installationId,
-      issueId: fields.issueId,
-      teamKey: fields.teamKey,
-      projectKey: fields.projectKey,
-      runId: existing?.runId ?? null,
-      state: fields.state,
-      createdAt: existing?.createdAt ?? now,
-      updatedAt: now,
-      startedAt: existing?.startedAt ?? null,
-    };
-    await this.deps.sessions.upsert(record);
-  }
 }
 
 /** The target contract the campaign map named: one command in, one handler outcome out. */
@@ -257,7 +197,7 @@ export async function delegateLinear(
     (deps.log ?? console.info)(`[linear-agent] ${command.event.deliveryId} ${reason}`);
     return { kind: 'failed', reason };
   }
-  const run = new LinearCommandRun(command, sessionId, deps.api(context.tokens), deps);
+  const run = new LinearCommandRun<LinearStartDeps>(command, sessionId, deps.api(context.tokens), deps);
   switch (command.action) {
     case 'start':
       return handleStart(run);
@@ -270,7 +210,7 @@ export async function delegateLinear(
   }
 }
 
-async function handleStart(run: LinearCommandRun): Promise<IntegrationHandlerOutcome> {
+async function handleStart(run: Run): Promise<IntegrationHandlerOutcome> {
   const subject = run.command.subject;
   if (subject === null) {
     await run.postBestEffort({ type: 'error', body: NO_ISSUE_ERROR });
@@ -291,9 +231,10 @@ async function handleStart(run: LinearCommandRun): Promise<IntegrationHandlerOut
     return isTransient(error) ? run.retry() : run.failed('linear_refused');
   }
   if (delegation === null || !delegation.delegatedToApp) {
-    await run.record({ issueId: id, teamKey, projectKey: null, state: 'refused' });
-    await run.postBestEffort({ type: 'response', body: mentionResponse(id) });
-    return run.failed('not_delegated');
+    // PAN-6149 D-2: a mention, not a delegation.
+    const text = run.command.action === 'start' ? (run.command.text ?? '') : '';
+    const context = run.command.action === 'start' ? (run.command.context ?? null) : null;
+    return replyLinear({ kind: 'mention', id, teamKey, text, context }, run);
   }
 
   const project = run.deps.resolveProject(id);
@@ -325,13 +266,10 @@ async function handleStart(run: LinearCommandRun): Promise<IntegrationHandlerOut
   return run.done('awaiting_project');
 }
 
-/** WI-7: the answer to the project question, or a reply this issue does not handle yet (D-14). */
-async function handleSteer(run: LinearCommandRun, text: string): Promise<IntegrationHandlerOutcome> {
+/** WI-7: the answer to the project question; any other reply goes to the reply module (PAN-6149). */
+async function handleSteer(run: Run, text: string): Promise<IntegrationHandlerOutcome> {
   const record = await run.deps.sessions.get(run.sessionId);
-  if (record === null || record.state !== 'awaiting-project') {
-    await run.postBestEffort({ type: 'response', body: REPLY_UNHANDLED_RESPONSE });
-    return run.done('reply_unhandled');
-  }
+  if (record === null || record.state !== 'awaiting-project') return replyLinear({ kind: 'reply', text, record }, run);
   const eligible = eligibleProjects(await run.deps.listProjects());
   const match = matchProjectAnswer(text, eligible);
   if (match === null) return askAgain(run, eligible);
@@ -350,8 +288,9 @@ async function handleSteer(run: LinearCommandRun, text: string): Promise<Integra
 }
 
 /** WI-8: stop the session's run, if it is the issue's active run (D-8). */
-async function handleStop(run: LinearCommandRun): Promise<IntegrationHandlerOutcome> {
+async function handleStop(run: Run): Promise<IntegrationHandlerOutcome> {
   const record = await run.deps.sessions.get(run.sessionId);
+  if (record?.state === 'conversation' && record.conversationName !== undefined) return stopConversation(run, record.issueId, record.teamKey, record.projectKey, record.conversationName);
   if (record?.state === 'awaiting-project') {
     await run.record({ issueId: record.issueId, teamKey: record.teamKey, projectKey: record.projectKey, state: 'stopped' });
     await run.postBestEffort({ type: 'response', body: CANCELLED_RESPONSE });
@@ -398,7 +337,7 @@ async function handleStop(run: LinearCommandRun): Promise<IntegrationHandlerOutc
 }
 
 /** D-3: a kill that exits 0 stops the run and confirms; a non-zero exit leaves the run active. */
-function followKill(run: LinearCommandRun, id: string, runId: string, launched: LaunchedCommand): Promise<void> {
+function followKill(run: Run, id: string, runId: string, launched: LaunchedCommand): Promise<void> {
   return launched.completion.then(
     async () => {
       await run.deps.sessions.stopRun(id, runId, run.deps.now());
@@ -411,8 +350,26 @@ function followKill(run: LinearCommandRun, id: string, runId: string, launched: 
   );
 }
 
+/** PAN-6149 D-12: Stop in a mention conversation's session stops that conversation. */
+async function stopConversation(run: Run, id: string, teamKey: string, projectKey: string | null, name: string): Promise<IntegrationHandlerOutcome> {
+  let answer: DoorAnswer;
+  try {
+    answer = await run.deps.stopConversation(name);
+  } catch {
+    answer = { status: 500, body: {} };
+  }
+  if (answer.status >= 300 && answer.status !== 404) {
+    await run.postBestEffort({ type: 'error', body: stopFailedError(id) });
+    return run.failed('conversation_stop_failed');
+  }
+  // record() rebuilds the record from its fields, so the stopped session keeps no pending turn.
+  await run.record({ issueId: id, teamKey, projectKey, state: 'stopped' });
+  await run.postBestEffort({ type: 'response', body: CONVERSATION_STOPPED_RESPONSE });
+  return run.done('conversation_stopped');
+}
+
 /** Re-posts the project question with the not-recognized body; options in key order (no new suggestion query). */
-async function askAgain(run: LinearCommandRun, eligible: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
+async function askAgain(run: Run, eligible: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
   const posted = await run.post({ type: 'elicitation', body: NOT_RECOGNIZED_BODY, options: projectOptions(rankProjects(eligible, [])) });
   if (posted === 'transient') return run.retry();
   if (posted === 'permanent') return run.failed('linear_refused');
@@ -421,7 +378,7 @@ async function askAgain(run: LinearCommandRun, eligible: readonly ProjectEntry[]
 
 /** WI-6 steps 6-7: the tracker check, then start, resume or attach (D-11, D-19, D-8). */
 async function startMapped(
-  run: LinearCommandRun,
+  run: Run,
   id: string,
   teamKey: string,
   project: ResolvedLinearProject,
@@ -454,6 +411,12 @@ async function startMapped(
   );
   if (action === 'running') {
     await run.postBestEffort({ type: 'thought', body: alreadyRunningThought(id, project.projectName) });
+    // PAN-6149 D-18: a comment that mentions Overdeck reaches the agent that already runs.
+    const text = run.command.action === 'start' ? run.command.text : undefined;
+    if (text !== undefined) {
+      const agentId = await run.deps.runningAgentOf(id).catch(() => null);
+      if (agentId !== null) scheduleDelegatedMention(run, id, agentId, text);
+    }
     return run.done('attached');
   }
   const resume = action === 'resume';
@@ -489,7 +452,7 @@ async function startMapped(
 }
 
 /** D-3: a follower never throws into the intake; its failure is logged by kind only. */
-function follow(run: LinearCommandRun, work: Promise<void>): void {
+function follow(run: Run, work: Promise<void>): void {
   const guarded = work.catch(() => run.log('follower_failed'));
   run.deps.follow?.(guarded);
 }
@@ -505,9 +468,73 @@ async function defaultWorkAgentAction(issueId: string): Promise<WorkAgentAction>
   return 'start';
 }
 
-function defaultDeps(sessions: LinearStartDeps['sessions']): LinearStartDeps {
+/** PAN-6149 D-5: the work agent when it runs, else the planner when its pane is alive, else null. */
+async function defaultRunningAgentOf(issueId: string): Promise<string | null> {
+  const lower = issueId.toLowerCase();
+  if ((await getWorkAgentLifecycleState(issueId)).isRunning) return `agent-${lower}`;
+  if ((await isAlive(`planning-${lower}`)).alive) return `planning-${lower}`;
+  return null;
+}
+
+// The conversation and answer doors load on first use: a static import would tie this handler (and
+// anywhere-boot.ts, which imports it) to the dashboard's route modules in an import cycle.
+async function defaultPendingQuestions(agentId: string): Promise<readonly PendingQuestion[]> {
+  return (await import('../../../lib/agent-enrichment.js')).getAgentPendingQuestions(agentId);
+}
+
+async function defaultAnswerQuestion(agentId: string, body: { readonly answers: string[]; readonly toolUseId: string }) {
+  return (await import('../routes/agents/permissions.js')).handlePostAgentAnswerQuestion(agentId, { answers: body.answers, toolUseId: body.toolUseId });
+}
+
+async function defaultCreateConversation(body: { readonly message: string; readonly projectKey: string; readonly issueId: string }): Promise<DoorAnswer> {
+  const [{ handleConversationCreate }, { decodeDoorResponse }, { generateAiTitle }, { conversationReadDependencies }] = await Promise.all([
+    import('../../../lib/overdeck/conversation-runtime.js'),
+    import('../../../lib/overdeck/scheduled-message-delivery.js'),
+    import('../../../lib/overdeck/conversation-reads.js'),
+    import('../routes/conversations.js'),
+  ]);
+  // No model, harness or effort: the conversation uses the configured defaults (D-11).
+  return decodeDoorResponse(
+    await handleConversationCreate(
+      { message: body.message, projectKey: body.projectKey, issueId: body.issueId },
+      { generateAiTitle: (name, message) => generateAiTitle(name, message, conversationReadDependencies) },
+    ),
+  );
+}
+
+async function defaultMessageConversation(name: string, message: string): Promise<DoorAnswer> {
+  const [{ handleConversationMessage }, { decodeDoorResponse }] = await Promise.all([
+    import('../../../lib/overdeck/conversation-message.js'),
+    import('../../../lib/overdeck/scheduled-message-delivery.js'),
+  ]);
+  return decodeDoorResponse(await handleConversationMessage(name, { message }));
+}
+
+async function defaultStopConversation(name: string): Promise<DoorAnswer> {
+  const [{ handleConversationStop }, { decodeDoorResponse }] = await Promise.all([
+    import('../../../lib/overdeck/conversation-runtime.js'),
+    import('../../../lib/overdeck/scheduled-message-delivery.js'),
+  ]);
+  return decodeDoorResponse(await handleConversationStop(name, {}));
+}
+
+async function defaultConversationLastMessageId(name: string): Promise<string | null> {
+  return (await import('./linear-conversation-activity.js')).conversationLastMessageId(name);
+}
+
+function defaultDeps(sessions: LinearStartDeps['sessions'], ledger: LinearMirrorLedger): LinearStartDeps {
   return {
     sessions,
+    runningAgentOf: defaultRunningAgentOf,
+    pendingQuestions: defaultPendingQuestions,
+    mirroredKeys: async (sessionId) => (await ledger.get(sessionId))?.keys ?? [],
+    answerQuestion: defaultAnswerQuestion,
+    messageAgent: async (agentId, message, caller, opts) =>
+      (await import('../../../lib/agents/messaging.js')).messageAgent(agentId, message, caller, opts.dedupKey === undefined ? {} : { dedupKey: opts.dedupKey }),
+    createConversation: defaultCreateConversation,
+    messageConversation: defaultMessageConversation,
+    stopConversation: defaultStopConversation,
+    conversationLastMessageId: defaultConversationLastMessageId,
     workAgentAction: defaultWorkAgentAction,
     api: (tokens) => createLinearAgentApi({ tokens }),
     delegationEnabled: async () => (await loadConfigNoMigration()).config.integrations.linear.delegation,
@@ -536,12 +563,16 @@ export type LinearHandler = IntegrationHandler & {
   idle(): Promise<void>;
 };
 
-export function createLinearHandler(overrides: Partial<LinearStartDeps> & Pick<LinearStartDeps, 'sessions'>): LinearHandler {
+export function createLinearHandler(
+  overrides: Partial<LinearStartDeps> & Pick<LinearStartDeps, 'sessions'> & { readonly ledger?: LinearMirrorLedger },
+): LinearHandler {
   const pending = new Set<Promise<void>>();
+  // D-14: the mirror's own ledger, so a reply sees the question keys the mirror wrote.
+  const { ledger = new LinearMirrorLedger(), ...rest } = overrides;
   const deps: LinearStartDeps = {
-    ...defaultDeps(overrides.sessions),
+    ...defaultDeps(overrides.sessions, ledger),
     inflight: new LinearInflightStarts(),
-    ...overrides,
+    ...rest,
     follow: (work) => {
       pending.add(work);
       void work.finally(() => pending.delete(work));

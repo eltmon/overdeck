@@ -5,12 +5,14 @@
  * OVERDECK_GATE_ADMITTED=1. Direct agent-shell suites enter through this
  * global setup so every local Vitest invocation uses the same admission door.
  * The run's peak tree RSS (this process and its forks) is recorded under
- * `vitest:<cwd relative to the repo root>:<suite|files>` so the next run's
- * memory estimate is measured, not guessed, and a file-targeted run never
- * inherits a full-suite peak (PAN-5285). A memory timeout stops the run (FR-9).
+ * `vitest:<cwd relative to the repo root>:<suite|named|heavy>` so the next
+ * run's memory estimate is measured, not guessed, and a file-targeted run
+ * never inherits a full-suite peak (PAN-5285), nor does a light named run
+ * inherit a browser/Vite e2e run's multi-GB peak (PAN-6541). A memory
+ * timeout stops the run (FR-9).
  */
 import { existsSync, statSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 
 import {
   admittedAloneMessage,
@@ -45,33 +47,61 @@ function isFile(path: string): boolean {
   }
 }
 
+/** PAN-6541: named files that start a browser or a Vite harness; repo-root-relative, `/` separators. */
+const HEAVY_DIRS = ['tests/e2e/', 'tests/playwright/']
+const HEAVY_SUFFIX = '.slow.test.ts'
+
+export type VitestRunShape = 'suite' | 'named' | 'heavy'
+
 /**
- * PAN-5285, PAN-6448: `files` when every filter names an existing file (a
- * `<file>:<line>` location counts), at any count: `maxWorkers` bounds how many
- * files run at once, so a long list of named files peaks like a short one.
+ * PAN-5285, PAN-6448, PAN-6541: `suite` when there are no filters, or any
+ * filter does not name an existing file (a `<file>:<line>` location counts).
  * Vitest matches filters as path substrings, so a directory, a pattern such
  * as `.test.ts` or `admission`, or no filters may select a suite-sized run,
- * and those count as `suite`.
+ * and those count as `suite`. Otherwise `heavy` when at least one named file
+ * starts a browser or a Vite harness (`tests/e2e/`, `tests/playwright/`, or
+ * `*.slow.test.ts`, relative to the repo root), so a multi-GB e2e peak never
+ * becomes the estimate for a light run; else `named`.
  */
-export function vitestRunShape(cwd: string, filters: readonly string[] | undefined): 'suite' | 'files' {
+export function vitestRunShape(cwd: string, filters: readonly string[] | undefined): VitestRunShape {
   if (!filters?.length) return 'suite'
-  return filters.every((filter) => isFileFilter(cwd, filter)) ? 'files' : 'suite'
+  const files = filters.map((filter) => fileOfFilter(cwd, filter))
+  if (files.some((file) => file === null)) return 'suite'
+  const root = repoRootOf(cwd) ?? cwd
+  return files.some((file) => isHeavyFile(root, file!)) ? 'heavy' : 'named'
 }
 
-/** A filter naming one file, including Vitest's `<file>:<line>` location form. */
-function isFileFilter(cwd: string, filter: string): boolean {
-  if (isFile(resolve(cwd, filter))) return true
+/** The absolute path of the file `filter` names, including Vitest's `<file>:<line>` location form, or null. */
+function fileOfFilter(cwd: string, filter: string): string | null {
+  const direct = resolve(cwd, filter)
+  if (isFile(direct)) return direct
   const location = /^(.+):\d+$/.exec(filter)
-  return location !== null && isFile(resolve(cwd, location[1]!))
+  if (location) {
+    const stripped = resolve(cwd, location[1]!)
+    if (isFile(stripped)) return stripped
+  }
+  return null
+}
+
+/** Whether `file`, relative to `root`, starts a browser or a Vite harness. */
+function isHeavyFile(root: string, file: string): boolean {
+  const relPath = relative(root, file).split(sep).join('/')
+  return HEAVY_DIRS.some((dir) => relPath.startsWith(dir)) || basename(file).endsWith(HEAVY_SUFFIX)
+}
+
+/** The nearest ancestor of `cwd` containing `.git`, or null when there is none. */
+function repoRootOf(cwd: string): string | null {
+  for (let dir = cwd; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, '.git'))) return dir
+    if (dirname(dir) === dir) return null
+  }
 }
 
 /** D13 + PAN-5285: `vitest:<path from the nearest .git ancestor to cwd, or .>:<run shape>`. */
 export function vitestFootprintKey(cwd: string, filters?: readonly string[]): string {
   const shape = vitestRunShape(cwd, filters)
-  for (let dir = cwd; ; dir = dirname(dir)) {
-    if (existsSync(join(dir, '.git'))) return `vitest:${relative(dir, cwd) || '.'}:${shape}`
-    if (dirname(dir) === dir) return `vitest:.:${shape}`
-  }
+  const root = repoRootOf(cwd)
+  return root ? `vitest:${relative(root, cwd) || '.'}:${shape}` : `vitest:.:${shape}`
 }
 
 let admission: QualityGateAdmissionHandle | null = null
