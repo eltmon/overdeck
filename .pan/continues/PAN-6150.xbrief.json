@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6150",
   "created": "2026-12-14T10:10:50.255Z",
-  "updated": "2026-12-14T10:21:18.739Z",
+  "updated": "2026-12-14T10:21:20.000Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -59,6 +59,9 @@
       "claimedAt": "2026-12-14T10:18:41.832Z"
     },
     "register-app": {
+      "status": "blocked"
+    },
+    "worker-secrets": {
       "status": "blocked"
     }
   }
