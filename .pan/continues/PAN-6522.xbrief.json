@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6522",
   "created": "2026-12-14T10:48:24.790Z",
-  "updated": "2026-12-14T11:23:30.231Z",
+  "updated": "2026-12-14T11:23:31.330Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "service-intake.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T11:23:30.231Z"
+    },
+    "service-proposals": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T11:23:31.330Z"
     }
   }
 }
