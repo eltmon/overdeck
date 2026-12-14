@@ -4,17 +4,17 @@
     "created": "2026-12-14T00:23:59Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6510: Unify Board, Pipeline and Loop in one Work destination",
-    "updated": "2026-12-14T00:24:01.451Z"
+    "updated": "2026-12-14T00:24:27.971Z"
   },
   "plan": {
     "id": "pan-6510",
     "title": "Unify Board, Pipeline and Loop in one Work destination",
-    "status": "proposed",
+    "status": "running",
     "uid": "a0d6f7ab-d28e-4bc8-b7af-0b55e05c763c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T00:23:59Z",
-    "updated": "2026-12-14T00:24:01.451Z",
+    "updated": "2026-12-14T00:24:27.971Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6510",
@@ -1057,5 +1057,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
