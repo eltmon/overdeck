@@ -1,14 +1,14 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T16:48:47Z · model: claude-opus-5-5 · open: 825_
+_Last sequenced: 2026-12-14T18:18:54Z · model: claude-opus-5-5 · open: 833_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6564 | M | medium | ok |  |  | In pipeline. Conversation rows always show model and harness, fixed-slot meta and status; clickable mockup first, then build. |
-| 1 | PAN-6566 | S | low | ok |  |  | In pipeline. OKF viewer deep links to concept#section with copy action; needs eltmon/okf#14 heading-ID syntax. |
+| 1 | PAN-6564 | M | medium | ok |  |  | In pipeline; merged in #6578 (model and harness on every conversation row, richer meta, t3code-style status). Verifying on main. |
+| 1 | PAN-6566 | S | low | ok |  |  | In pipeline; merged (okf viewer section deep links and copy action). Verifying on main. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -118,6 +118,8 @@ _Last sequenced: 2026-12-14T16:48:47Z · model: claude-opus-5-5 · open: 825_
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
 | 25 | PAN-6561 | XS | high | ok |  |  | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
+| 25 | PAN-6586 | M | high | ok |  | PAN-6580 | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
+| 25 | PAN-6587 | M | high | ok |  | PAN-6580 | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 26 | PAN-6340 | S | medium | ok |  |  | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
@@ -259,11 +261,17 @@ _Last sequenced: 2026-12-14T16:48:47Z · model: claude-opus-5-5 · open: 825_
 | 147 | PAN-2905 | S | high | ok |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
 | 149 | PAN-2379 | S | high | ok |  |  | dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence) |
 | 150 | PAN-6557 | M | medium | ok |  |  | Home Get set up card hands out pan install commands; should install Herdr (and tmux via Homebrew) itself as a server job. |
+| 150 | PAN-6582 | L | medium | ok |  | PAN-6580 | Burn down src/dashboard/server wall-clock waits (82 files, 202 lines) to eventually()/fake timers. After PAN-6580. |
+| 150 | PAN-6583 | L | medium | ok |  | PAN-6580 | Burn down src/lib wall-clock waits (81 files, 209 lines) to eventually()/fake timers; lowers CI flake risk. After PAN-6580. |
+| 150 | PAN-6584 | L | medium | ok |  | PAN-6580 | Burn down tests/ wall-clock waits (90 files, 190 lines) to eventually()/fake timers. After PAN-6580. |
 | 153 | PAN-4302 | M | high | ok |  |  | ~19 files exec gh directly, bypassing runGh: spend is unattributed and keeps hitting GitHub during quota pause. Follow-up to PAN-4291 |
 | 154 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
 | 155 | PAN-5048 | M | high | ok |  |  | Needs-you drops an unanswered AskUserQuestion seconds after its phone push; the phone shows 'already answered' with no card. |
+| 155 | PAN-6588 | M | medium | ok |  | PAN-6580 | Triage tests the CI headroom reporter flags at ratio >=0.40; waits for PAN-6580 merge plus ten main CI runs of data. |
 | 156 | PAN-1436 | S | high | ok |  |  | PAN-1419 follow-up: stale stopped-agent zombies still pollute dashboard list |
 | 159 | PAN-3535 | S | high | ok |  |  | The drain/resume hold is re-derived from the caller's env each boot, so any restart from a clean shell silently drops it. |
+| 160 | PAN-6585 | M | medium | ok |  | PAN-6580 | Replace wall-clock budgets in 4 browser e2e/playwright specs (60 lines) or mark them wall-clock-ok. After PAN-6580. |
+| 160 | PAN-6589 | S | medium | ok |  | PAN-6580 | Decide CI shard maxWorkers and tmpfs temp dirs from PSI data; waits for PAN-6580 merge plus ten main CI runs. |
 | 162 | PAN-3325 | S | high | ok |  |  | A fresh workspace ships an empty-but-present node_modules, so tooling silently resolves the parent repo's deps and gates go false-green. |
 | 165 | PAN-3270 | S | high | ok |  |  | New workspaces arrive with empty node_modules and bun off the agent shell PATH, so the documented bun install remedy fails. |
 | 166 | PAN-4487 | XS | high | ok |  |  | cleanAgentState whitelist drops foreman, modelSpawnKey, workspaceId on every state.json write; add fields + round-trip test |
@@ -435,7 +443,7 @@ _Last sequenced: 2026-12-14T16:48:47Z · model: claude-opus-5-5 · open: 825_
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 350 | PAN-6521 | L | medium | ok |  |  | Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint. |
+| 350 | PAN-6521 | L | medium | ok |  |  | In pipeline; merged in #6555 (team notes, mentions, follows, presence in Work). Verifying on main; unblocks PAN-6523. |
 | 352 | PAN-6523 | L | medium | ok |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6521 | Cross-provider pilot scorecard; final campaign check after 7 prereqs. PRD committed; held while order book drains for npm checkpoint. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
 | 362 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
@@ -570,7 +578,7 @@ _Last sequenced: 2026-12-14T16:48:47Z · model: claude-opus-5-5 · open: 825_
 | 507 | PAN-3131 | L | medium | ok |  |  | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
 | 509 | PAN-3057 | S | medium | needs-refinement |  |  | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
 | 510 | PAN-3892 | M | medium | needs-refinement |  |  | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
-| 511 | PAN-4918 | M | medium | ok |  |  | Six Anywhere UI bugs seen while filming: Codex keeps Claude model, Zen models listed first, chip wrap, Pull-here state, no remote archive. |
+| 511 | PAN-4918 | M | medium | ok |  |  | Merged in #6581 (six Anywhere UI fixes); awaiting verification on main. Nothing left to pick up. |
 | 512 | PAN-863 | M | medium | ok |  |  | One-shot sweep of stale feature branches and worktrees predating the reaper |
 | 513 | PAN-817 | M | medium | ok |  |  | Improve planning dialog layout and content fit |
 | 517 | PAN-646 | XS | medium | needs-refinement |  |  | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
@@ -843,11 +851,11 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 
 ### PAN-6564 (rank 1)
 
-New in-pipeline issue (planning), so it is pinned at rank 1 like other new in-pipeline work. It is an operator request with a clear process: a clickable mockup for approval first, then the row rework to the Broadsheet style guide.
+In-pipeline issue, rank pinned at 1. PR #6578 merged and the issue is verifying on main; only the why text changed.
 
 ### PAN-6566 (rank 1)
 
-New in-pipeline issue, so it is pinned at rank 1. It is a small viewer feature in packages/okf whose only dependency, eltmon/okf#14, lives in another repo, so no in-repo edge is recorded.
+In-pipeline issue, rank pinned at 1. Labels moved to merged and verifying-on-main; only the why text changed.
 
 ### PAN-5566 (rank 7)
 
@@ -1160,10 +1168,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T16:48:47Z",
+  "generatedAt": "2026-12-14T18:18:54Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 825,
+  "openCount": 833,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1200,8 +1208,8 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "score": 58,
       "condition": "ok",
       "dependsOn": [],
-      "why": "In pipeline. Conversation rows always show model and harness, fixed-slot meta and status; clickable mockup first, then build.",
-      "rationale": "New in-pipeline issue (planning), so it is pinned at rank 1 like other new in-pipeline work. It is an operator request with a clear process: a clickable mockup for approval first, then the row rework to the Broadsheet style guide.",
+      "why": "In pipeline; merged in #6578 (model and harness on every conversation row, richer meta, t3code-style status). Verifying on main.",
+      "rationale": "In-pipeline issue, rank pinned at 1. PR #6578 merged and the issue is verifying on main; only the why text changed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1213,8 +1221,8 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "score": 40,
       "condition": "ok",
       "dependsOn": [],
-      "why": "In pipeline. OKF viewer deep links to concept#section with copy action; needs eltmon/okf#14 heading-ID syntax.",
-      "rationale": "New in-pipeline issue, so it is pinned at rank 1. It is a small viewer feature in packages/okf whose only dependency, eltmon/okf#14, lives in another repo, so no in-repo edge is recorded.",
+      "why": "In pipeline; merged (okf viewer section deep links and copy action). Verifying on main.",
+      "rationale": "In-pipeline issue, rank pinned at 1. Labels moved to merged and verifying-on-main; only the why text changed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2632,6 +2640,36 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix.",
       "rationale": "New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which stalls the merge pipeline, so it ranks with the other quality-gate-admission test hardening (PAN-4705) near the top; the fix is a small change to the drive budget or to fake-time-only admission in one test file.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6586",
+      "rank": 25,
+      "size": "M",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6580"
+      ],
+      "why": "Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper.",
+      "rationale": "New follow-up of PAN-6580. Sleep-then-assert waits pass only when the sleep is long enough, so they are the direct cause of the CI flakes that redden unrelated PRs; ranked beside PAN-6561, the same flake class. Needs the eventually() helper and wall-clock ratchet PAN-6580 adds.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6587",
+      "rank": 25,
+      "size": "M",
+      "importance": "high",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6580"
+      ],
+      "why": "Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet.",
+      "rationale": "New follow-up of PAN-6580. Assertions on real elapsed time fail under shard load, so they share the flake class of PAN-6561; ranked beside it. Needs the wall-clock lint baseline PAN-6580 adds.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4476,6 +4514,51 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
+      "issue": "PAN-6582",
+      "rank": 150,
+      "size": "L",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6580"
+      ],
+      "why": "Burn down src/dashboard/server wall-clock waits (82 files, 202 lines) to eventually()/fake timers. After PAN-6580.",
+      "rationale": "New follow-up of PAN-6580: ratchet burn-down of real-time waits in dashboard server tests. Same reasoning and tier as PAN-6583.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6583",
+      "rank": 150,
+      "size": "L",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6580"
+      ],
+      "why": "Burn down src/lib wall-clock waits (81 files, 209 lines) to eventually()/fake timers; lowers CI flake risk. After PAN-6580.",
+      "rationale": "New follow-up of PAN-6580: a mechanical ratchet burn-down of real-time waits in src/lib tests. Useful flake prevention but broad and low urgency, so it sits in the medium tier below the two targeted flake fixes PAN-6586 and PAN-6587.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6584",
+      "rank": 150,
+      "size": "L",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6580"
+      ],
+      "why": "Burn down tests/ wall-clock waits (90 files, 190 lines) to eventually()/fake timers. After PAN-6580.",
+      "rationale": "New follow-up of PAN-6580: ratchet burn-down of real-time waits under tests/. Same reasoning and tier as PAN-6583.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4302",
       "rank": 153,
       "size": "M",
@@ -4517,6 +4600,21 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
+      "issue": "PAN-6588",
+      "rank": 155,
+      "size": "M",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6580"
+      ],
+      "why": "Triage tests the CI headroom reporter flags at ratio >=0.40; waits for PAN-6580 merge plus ten main CI runs of data.",
+      "rationale": "New follow-up of PAN-6580. Time-gated: it needs ten main CI runs of headroom-reporter output after PAN-6580 merges, so it ranks below the conversion clusters.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1436",
       "rank": 156,
       "size": "S",
@@ -4538,6 +4636,36 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "condition": "ok",
       "dependsOn": [],
       "why": "The drain/resume hold is re-derived from the caller's env each boot, so any restart from a clean shell silently drops it.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6585",
+      "rank": 160,
+      "size": "M",
+      "importance": "medium",
+      "score": 46,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6580"
+      ],
+      "why": "Replace wall-clock budgets in 4 browser e2e/playwright specs (60 lines) or mark them wall-clock-ok. After PAN-6580.",
+      "rationale": "New follow-up of PAN-6580 for browser-driven specs, which may keep Playwright-native waits; smaller and less flake-prone than the unit clusters, so slightly lower.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6589",
+      "rank": 160,
+      "size": "S",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6580"
+      ],
+      "why": "Decide CI shard maxWorkers and tmpfs temp dirs from PSI data; waits for PAN-6580 merge plus ten main CI runs.",
+      "rationale": "New follow-up of PAN-6580. Time-gated on ten main runs of PSI data and may close with no change, so it ranks at the end of this cluster.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6709,8 +6837,8 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "score": 40,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Committed PRD flips condition to ok; rank 466 to 350 to sit right after its prereq PAN-6520 now that PAN-4971 joins the campaign tier.",
+      "why": "In pipeline; merged in #6555 (team notes, mentions, follows, presence in Work). Verifying on main; unblocks PAN-6523.",
+      "rationale": "In-pipeline issue, rank pinned at 350. PR #6555 merged and the issue is verifying on main; only the why text changed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -8412,8 +8540,8 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "score": 47,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Six Anywhere UI bugs seen while filming: Codex keeps Claude model, Zen models listed first, chip wrap, Pull-here state, no remote archive.",
-      "rationale": "New issue filed 2026-11-03 with six concrete, evidenced UI defects; ranked beside other Anywhere polish (PAN-4906) since a handoff polish pass already covers part of it.",
+      "why": "Merged in #6581 (six Anywhere UI fixes); awaiting verification on main. Nothing left to pick up.",
+      "rationale": "Labels moved to merged and verifying-on-main after PR #6581 landed; rank is unchanged because the issue closes on verification and needs no new work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12970,6 +13098,111 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.85
+    },
+    {
+      "from": "PAN-6580",
+      "to": "PAN-6582",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6580",
+      "to": "PAN-6583",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6580",
+      "to": "PAN-6584",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6580",
+      "to": "PAN-6585",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6580",
+      "to": "PAN-6586",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6580",
+      "to": "PAN-6587",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6580",
+      "to": "PAN-6588",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6580",
+      "to": "PAN-6589",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6586",
+      "to": "PAN-6582",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6586",
+      "to": "PAN-6583",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6586",
+      "to": "PAN-6584",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6587",
+      "to": "PAN-6582",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6587",
+      "to": "PAN-6583",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6587",
+      "to": "PAN-6584",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6588",
+      "to": "PAN-6589",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",
