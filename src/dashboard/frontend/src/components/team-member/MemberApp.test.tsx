@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const boot = vi.hoisted(() => ({ startBootRequests: vi.fn(), initTelemetry: vi.fn(async () => undefined), ensureDashboardSession: vi.fn(async () => undefined) }));
@@ -7,6 +7,8 @@ const boot = vi.hoisted(() => ({ startBootRequests: vi.fn(), initTelemetry: vi.f
 vi.mock('../../lib/wsTransport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/wsTransport')>()),
   ensureDashboardSession: boot.ensureDashboardSession,
+  // PAN-6521: the Team inbox and notes panels send presence heartbeats.
+  dashboardMutationJsonHeaders: async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'csrf' }),
 }));
 
 // main.tsx's operator tree and boot work, stubbed so the test sees only which tree it mounts.
@@ -38,6 +40,8 @@ vi.mock('../chat/ImageLightbox', () => ({ ImageLightboxHost: () => null }));
 import { isMemberPage, MemberApp } from './MemberApp';
 
 type Answer = { status: number; body: unknown } | 'pending';
+
+const EMPTY_INBOX = { principal: { kind: 'member', userId: 'u-vee', login: 'vee' }, presenceOptIn: false, unread: 0, notifications: [], pinned: [], snoozed: [] };
 
 function mockFetch(routes: Record<string, () => Answer>) {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -74,6 +78,7 @@ describe('MemberApp (PAN-630)', () => {
     let meAnswer: Answer = 'pending';
     mockFetch({
       '/api/team/me': () => meAnswer,
+      '/api/team/inbox?project=alpha': () => ({ status: 200, body: EMPTY_INBOX }),
       '/api/team/projects/alpha/queue': () => ({ status: 200, body: {
         projectKey: 'alpha', principal: { kind: 'member', userId: 'u-vee', login: 'vee' }, role: 'viewer', canAnswer: false,
         generatedAt: '2026-12-14T00:00:00.000Z', assignees: [],
@@ -94,7 +99,8 @@ describe('MemberApp (PAN-630)', () => {
     expect(await screen.findByText('Fix the login')).toBeTruthy();
     expect(screen.getByText('mate')).toBeTruthy();
     expect(screen.getByText('octo-host')).toBeTruthy();
-    expect(screen.queryAllByRole('button')).toEqual([]);
+    // PAN-6521: a viewer reads team notes too, so the only buttons are the inbox's Mark all read and the task rows' Notes.
+    expect(screen.queryAllByRole('button').map((button) => button.textContent)).toEqual(['Mark all read', 'Notes', 'Notes']);
     expect(boot.ensureDashboardSession).toHaveBeenCalled();
   });
 
@@ -121,6 +127,69 @@ describe('MemberApp (PAN-630)', () => {
   it('shows the revoked text when the pairing link was refused', async () => {
     boot.ensureDashboardSession.mockRejectedValue(Object.assign(new Error('Pairing failed: unknown or already used pairing credential'), { status: 401 }));
     mockFetch({});
+    renderApp();
+    expect((await screen.findByRole('alert')).textContent).toBe('This access was revoked. Ask the host for a new link.');
+  });
+});
+
+describe('MemberApp team notes (PAN-6521)', () => {
+  const QUEUE = (projectKey: string) => ({
+    projectKey, principal: { kind: 'member', userId: 'u-mate', login: 'mate' }, role: 'editor', canAnswer: true,
+    generatedAt: '2026-12-14T00:00:00.000Z', assignees: [],
+    tasks: [{ issueId: `${projectKey.slice(0, 3).toUpperCase()}-1`, title: `Task of ${projectKey}`, state: 'Todo', owner: null, ownerRevision: 0, ownerStatus: null, agents: [], decisions: [] }],
+  });
+  const ME = { principal: { kind: 'member', login: 'mate', orgId: 'o1' }, projects: [{ projectKey: 'alpha', name: 'Alpha', role: 'editor' }, { projectKey: 'beta', name: 'Beta', role: 'editor' }] };
+  const NOTES = { projectKey: 'alpha', issueId: 'ALP-1', title: 'Task of alpha', principal: { kind: 'member', userId: 'u-mate', login: 'mate' }, canPost: true, notes: [], subscription: { following: false, pinned: false, snoozedUntil: null }, viewers: [], presenceOptIn: false };
+
+  function calls(url: string): number {
+    return vi.mocked(fetch).mock.calls.filter(([called, init]) => called === url && (init as RequestInit | undefined)?.method !== 'POST').length;
+  }
+
+  // AC member-page.ac1
+  it('reads one Team inbox per shared project and renders it before that project\'s queue', async () => {
+    mockFetch({
+      '/api/team/me': () => ({ status: 200, body: ME }),
+      '/api/team/inbox?project=alpha': () => ({ status: 200, body: EMPTY_INBOX }),
+      '/api/team/inbox?project=beta': () => ({ status: 200, body: EMPTY_INBOX }),
+      '/api/team/projects/alpha/queue': () => ({ status: 200, body: QUEUE('alpha') }),
+      '/api/team/projects/beta/queue': () => ({ status: 200, body: QUEUE('beta') }),
+    });
+    renderApp();
+    expect(await screen.findByText('Task of beta')).toBeTruthy();
+    expect(await screen.findAllByRole('heading', { name: 'Team inbox' })).toHaveLength(2);
+    expect(calls('/api/team/inbox?project=alpha')).toBe(1);
+    expect(calls('/api/team/inbox?project=beta')).toBe(1);
+    const [firstInbox] = screen.getAllByRole('heading', { name: 'Team inbox' });
+    expect(firstInbox!.compareDocumentPosition(screen.getByText('Task of alpha')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  // AC member-page.ac2
+  it("toggles a task's notes with its Notes button", async () => {
+    mockFetch({
+      '/api/team/me': () => ({ status: 200, body: { ...ME, projects: [ME.projects[0]] } }),
+      '/api/team/inbox?project=alpha': () => ({ status: 200, body: EMPTY_INBOX }),
+      '/api/team/projects/alpha/queue': () => ({ status: 200, body: QUEUE('alpha') }),
+      '/api/team/projects/alpha/issues/ALP-1/notes': () => ({ status: 200, body: NOTES }),
+    });
+    renderApp();
+    const notes = await screen.findByRole('button', { name: 'Notes' });
+    expect(notes.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(notes);
+    expect(notes.getAttribute('aria-expanded')).toBe('true');
+    expect(await screen.findByText('No notes yet.')).toBeTruthy();
+    expect(calls('/api/team/projects/alpha/issues/ALP-1/notes')).toBeGreaterThanOrEqual(1);
+    fireEvent.click(notes);
+    expect(notes.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('No notes yet.')).toBeNull();
+  });
+
+  // AC member-page.ac3
+  it('shows the revoked text when the inbox answers 401', async () => {
+    mockFetch({
+      '/api/team/me': () => ({ status: 200, body: { ...ME, projects: [ME.projects[0]] } }),
+      '/api/team/inbox?project=alpha': () => ({ status: 401, body: { error: 'unauthorized' } }),
+      '/api/team/projects/alpha/queue': () => ({ status: 200, body: QUEUE('alpha') }),
+    });
     renderApp();
     expect((await screen.findByRole('alert')).textContent).toBe('This access was revoked. Ask the host for a new link.');
   });
