@@ -1,6 +1,7 @@
 import type { DomainEvent } from '@overdeck/contracts';
 import { initEventStore } from '../dashboard/server/event-store.js';
 import { getWorkspaceForIssue } from './workspaces/resolver.js';
+import { recordInterventionFact } from './cloister/delivery-facts.js';
 
 export type OperatorInterventionKind = 'tell' | 'pause' | 'restart' | 'manual_edit' | 'deep_wipe' | 'unpause' | 'untroubled';
 
@@ -25,7 +26,14 @@ export function operatorInterventionEvent(input: OperatorInterventionInput): Omi
   } as Omit<DomainEvent, 'sequence'>;
 }
 
+/**
+ * Append the `operator.intervention` event, then record its delivery fact
+ * (PAN-6519). The event store also records it for every persisted event
+ * (`initEventStore`); the shared dedupe key keeps the two writes to one row.
+ */
 export async function appendOperatorInterventionEvent(input: OperatorInterventionInput): Promise<void> {
   const store = await initEventStore();
-  await store.appendAsync(operatorInterventionEvent(input));
+  const event = operatorInterventionEvent(input);
+  await store.appendAsync(event);
+  recordInterventionFact(event);
 }

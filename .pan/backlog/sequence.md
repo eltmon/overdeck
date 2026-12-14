@@ -1,28 +1,29 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T16:07:13Z · model: claude-opus-5-5 · open: 826_
+_Last sequenced: 2026-12-14T16:24:52Z · model: claude-opus-5-5 · open: 827_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6558 | M | high | ok |  |  | In pipeline. Conversation view stops live-updating until reload (every time on macOS 0.96.3); likely a recent regression. |
 | 1 | PAN-6564 | M | medium | ok |  |  | In pipeline. Conversation rows always show model and harness, fixed-slot meta and status; clickable mockup first, then build. |
 | 1 | PAN-6566 | S | low | ok |  |  | In pipeline. OKF viewer deep links to concept#section with copy action; needs eltmon/okf#14 heading-ID syntax. |
-| 1 | PAN-6567 | S | high | ok |  |  | In pipeline. One-line test:playwright spec list makes every two spec-adding PRs conflict; move to a one-per-line list. |
+| 1 | PAN-6567 | S | high | ok |  |  | Fix merged in #6575 (one-per-line spec list); issue awaits close-out. Left at its pinned rank until it closes. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 9 | PAN-6497 | S | high | ok |  |  | Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669. |
 | 9 | PAN-6527 | S | critical | ok |  |  | Review request right after a push reads a stale GitHub head; stalled PAN-6512, PAN-6513 and PAN-630 (already-passed, tests-requeued). |
+| 9 | PAN-6580 | M | high | ok |  |  | CI unit tests time out at the 5 s default (3 tests on 12-14); survey shard load, remove real-time waits. Turns PRs and main red. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
+| 10 | PAN-6579 | XS | high | ok |  |  | oauth-service eviction test (51 real file-store writes) times out at 5 s on CI. Covered by PAN-6580; take alone only if 6580 stalls. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
@@ -842,10 +843,6 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
-### PAN-6558 (rank 1)
-
-New in-pipeline issue pinned at rank 1 per the in-pipeline rule; it is an operator-reported regression that makes the conversation view unreliable on every macOS install of the published release.
-
 ### PAN-6564 (rank 1)
 
 New in-pipeline issue (planning), so it is pinned at rank 1 like other new in-pipeline work. It is an operator request with a clear process: a clickable mockup for approval first, then the row rework to the Broadsheet style guide.
@@ -856,7 +853,7 @@ New in-pipeline issue, so it is pinned at rank 1. It is a small viewer feature i
 
 ### PAN-6567 (rank 1)
 
-New in-pipeline substrate issue, pinned at rank 1; the shared one-line spec list forced three open PRs into conflict on one merge, costing a review cycle each.
+No longer in the pipeline: its PR #6575 merged to main, so nothing is left to pick up and the node stays at its pinned rank until close-out removes it.
 
 ### PAN-5566 (rank 7)
 
@@ -882,6 +879,10 @@ New CI flake that turns green PR test shards red, which bounces PRs back as veri
 
 Raised from rank 11 to 9: a third occurrence on PAN-630 (PR #6540) on 2026-12-14 shows the stale-head read also hits the tests-requeued branch of requestReviewGuarded, not only already-passed, so every fix pushed right after an approval can strand an in-flight campaign issue until the Flywheel re-requests about 12 minutes later. The fix stays small (compare against the pushed branch tip), so it ranks with the other critical pipeline-stall fixes.
 
+### PAN-6580 (rank 9)
+
+New substrate-improvement issue ranked beside PAN-6497 because CI timeouts unrelated to the PR turn PRs and main red and cost a re-run each; it fixes the class (shard load, real-time waits, heavy setup) rather than one test, and its acceptance covers PAN-6579.
+
 ### PAN-3522 (rank 10)
 
 Raised from rank 79 to 10 because a new comment records two more restart loops on 2026-12-05 that stalled post-planning start retries (one start slipped 17.5 hours) and lost a conflict repair, so it now blocks the pipeline like PAN-5987 and PAN-6177 beside it.
@@ -905,6 +906,10 @@ New substrate issue: the restore poll treats planning panes as stack users, so i
 ### PAN-5987 (rank 10)
 
 New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.
+
+### PAN-6579 (rank 10)
+
+New flaky-test issue: a one-test fix (explicit timeout or seeded store) for a CI red that hit PR #6555; PAN-6580 lists the same test in its acceptance, so it ranks just after that root-cause issue to avoid duplicate work.
 
 ### PAN-5926 (rank 11)
 
@@ -1150,10 +1155,6 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
 
 New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
 
-### PAN-4544 (rank 19)
-
-Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1161,10 +1162,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T16:07:13Z",
+  "generatedAt": "2026-12-14T16:24:52Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 826,
+  "openCount": 827,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1192,19 +1193,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
-    },
-    {
-      "issue": "PAN-6558",
-      "rank": 1,
-      "size": "M",
-      "importance": "high",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline. Conversation view stops live-updating until reload (every time on macOS 0.96.3); likely a recent regression.",
-      "rationale": "New in-pipeline issue pinned at rank 1 per the in-pipeline rule; it is an operator-reported regression that makes the conversation view unreliable on every macOS install of the published release.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-6564",
@@ -1240,8 +1228,8 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "score": 72,
       "condition": "ok",
       "dependsOn": [],
-      "why": "In pipeline. One-line test:playwright spec list makes every two spec-adding PRs conflict; move to a one-per-line list.",
-      "rationale": "New in-pipeline substrate issue, pinned at rank 1; the shared one-line spec list forced three open PRs into conflict on one merge, costing a review cycle each.",
+      "why": "Fix merged in #6575 (one-per-line spec list); issue awaits close-out. Left at its pinned rank until it closes.",
+      "rationale": "No longer in the pipeline: its PR #6575 merged to main, so nothing is left to pick up and the node stays at its pinned rank until close-out removes it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1324,6 +1312,19 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
+      "issue": "PAN-6580",
+      "rank": 9,
+      "size": "M",
+      "importance": "high",
+      "score": 78,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "CI unit tests time out at the 5 s default (3 tests on 12-14); survey shard load, remove real-time waits. Turns PRs and main red.",
+      "rationale": "New substrate-improvement issue ranked beside PAN-6497 because CI timeouts unrelated to the PR turn PRs and main red and cost a re-run each; it fixes the class (shard load, real-time waits, heavy setup) rather than one test, and its acceptance covers PAN-6579.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3522",
       "rank": 10,
       "size": "S",
@@ -1398,6 +1399,19 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals.",
       "rationale": "New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6579",
+      "rank": 10,
+      "size": "XS",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "oauth-service eviction test (51 real file-store writes) times out at 5 s on CI. Covered by PAN-6580; take alone only if 6580 stalls.",
+      "rationale": "New flaky-test issue: a one-test fix (explicit timeout or seeded store) for a CI red that hit PR #6555; PAN-6580 lists the same test in its acceptance, so it ranks just after that root-cause issue to avoid duplicate work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13001,6 +13015,13 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6579",
+      "to": "PAN-6580",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.85
     },
     {
       "from": "PAN-750",

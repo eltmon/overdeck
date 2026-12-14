@@ -96,6 +96,17 @@ export function runSchemaTopUp(db: SqliteDatabase, statement: string): void {
 }
 
 /**
+ * PAN-6519: append-only delivery measurement facts (`src/lib/cloister/delivery-facts.ts`).
+ * The capture-start row is inserted once, when the table first exists on this machine;
+ * `INSERT OR IGNORE` on its dedupe key keeps later top-ups from moving it.
+ */
+export function ensureDeliveryFactsTableSync(db: SqliteDatabase): void {
+  runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `delivery_facts` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `issue_id` text NOT NULL, `kind` text NOT NULL, `actor` text, `at` integer NOT NULL, `dedupe_key` text NOT NULL UNIQUE)');
+  runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `delivery_facts_issue_idx` ON `delivery_facts` (`issue_id`, `at`)');
+  runSchemaTopUp(db, "INSERT OR IGNORE INTO `delivery_facts` (`issue_id`, `kind`, `actor`, `at`, `dedupe_key`) VALUES ('*', 'capture-started', NULL, CAST(strftime('%s','now') AS INTEGER) * 1000, 'capture-started')");
+}
+
+/**
  * Idempotent schema top-ups for databases created before a field/index existed
  * in the init migration. The init migration only runs on a fresh database.
  * PAN-2220: the conversation ledger-cost query joins cost_events on session_id;
@@ -134,6 +145,7 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   // PAN-5786: review dispatches and verdicts the server records (`review-run-records.ts`).
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `review_run_records` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `issue_id` text NOT NULL, `run_id` text NOT NULL, `kind` text NOT NULL, `mode` text, `anchor` text, `verdict` text, `unproven` text, `source` text NOT NULL, `recorded_at` integer NOT NULL)');
   runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `review_run_records_issue_idx` ON `review_run_records` (`issue_id`, `id`)');
+  ensureDeliveryFactsTableSync(db); // PAN-6519: delivery measurement facts.
   ensureWorkspaceTablesSync(db);
   // PAN-6436: hot-query indexes (conversations, workspaces, events, event_idempotency).
   for (const ddl of OVERDECK_PERFORMANCE_INDEX_DDL) runSchemaTopUp(db, ddl);
