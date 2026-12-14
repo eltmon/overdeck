@@ -197,14 +197,14 @@ Only Linear events reach machines today. Your machine receives each command, rec
 
 ### When it is off
 
-Every capability is unavailable until you turn it on (for Linear, `integrations.linear.delegation` in `~/.overdeck/config.yaml`). When a delegated action is unavailable, your machine records the request (who asked, which action and which issue), and nothing runs. The list appears in **Settings → Anywhere → Integrations** ([PAN-6528](https://github.com/eltmon/overdeck/issues/6528)). Projects that never turn delegation on keep their existing dashboard and `pan` command paths unchanged.
+Every capability is unavailable until you turn it on (for Linear, `integrations.linear.delegation` in `~/.overdeck/config.yaml`). When a delegated action is unavailable, your machine records the request (who asked, which action and which issue), and nothing runs. The list appears in **Settings → Anywhere → Integrations** and in `pan integrations list`; see [Linear agent](/configuration/linear-agent#recorded-requests). Projects that never turn delegation on keep their existing dashboard and `pan` command paths unchanged.
 
 ### Recovery
 
 - **Your machine was offline.** The connect service holds an event for 24 hours and sends it when the machine reconnects.
 - **The request was refused or expired.** Nothing ran. Delegate the issue again from the provider once the machine is online, or once the person is on the installation's allowlist.
 - **An event arrived twice.** A redelivered or retried event never runs twice, because your machine keeps a 48-hour record of the events it handled.
-- **The installation needs to reconnect.** Install Overdeck again from **Settings → Anywhere → Integrations**. The allowlist is kept.
+- **The installation needs to reconnect.** Install Overdeck again from **Settings → Anywhere → Integrations**. The allowlist is kept. See [Reconnect](/configuration/linear-agent#reconnect).
 
 ## GitLab Issues
 
