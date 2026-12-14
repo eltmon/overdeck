@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6506",
   "created": "2026-12-14T00:24:00.463Z",
-  "updated": "2026-12-14T00:38:34.994Z",
+  "updated": "2026-12-14T00:38:36.158Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,6 +98,11 @@
     "command-codec.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T00:38:34.994Z"
+    },
+    "delegation-ledger": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6506",
+      "claimedAt": "2026-12-14T00:38:36.158Z"
     }
   }
 }
