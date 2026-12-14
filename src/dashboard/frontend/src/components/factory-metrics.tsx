@@ -48,6 +48,8 @@ export interface DeliveryAggregate {
   attempts: number;
   verified: number;
   mergedUnverified: number;
+  /** Merged with no verdict on record, before fact capture: approval unknown. */
+  mergedReviewUnknown: number;
   failed: number;
   cancelled: number;
   abandoned: number;
@@ -153,6 +155,7 @@ function aggregate(attempts: readonly DeliveryAttempt[], window: DeliveryWindow)
     attempts: attempts.length,
     verified: verified.length,
     mergedUnverified: count('merged-unverified'),
+    mergedReviewUnknown: count('merged-review-unknown'),
     failed: cancelled + abandoned,
     cancelled,
     abandoned,

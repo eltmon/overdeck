@@ -148,7 +148,7 @@ function Totals({ totals }: { totals: DeliveryAggregate }) {
   return (
     <div data-testid="delivery-metrics-totals" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
       <Tile testId="delivery-tile-attempts" label="Attempts" value={String(totals.attempts)} note={`${totals.inFlight} in flight`} />
-      <Tile testId="delivery-tile-verified" label="Verified" value={String(totals.verified)} note={`${totals.mergedUnverified} merged without approval`} />
+      <Tile testId="delivery-tile-verified" label="Verified" value={String(totals.verified)} note={`${totals.mergedUnverified} merged without a recorded approval${totals.mergedReviewUnknown > 0 ? ` · ${totals.mergedReviewUnknown} approval unknown` : ''}`} />
       <Tile
         testId="delivery-tile-failed"
         label="Failed"

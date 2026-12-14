@@ -9,7 +9,10 @@
  * - cost: `cost_events` grouped by issue and account key, read on the database
  *   worker (`delivery-cost-rows-job.ts`), split into cash (`api`), plan
  *   (`isPlanAccountKey`) and unknown (anything else, NULL included) (D-6);
- * - review rows: `review_run_records` (`review-run-records.ts`);
+ * - review rows: `review_run_records` (`review-run-records.ts`), and the
+ *   verdict facts (`review-approved`, `review-changes-requested`) the
+ *   dashboard records for every layout; single-repository reviews write only
+ *   the facts;
  * - merges: `mergeCommitsSince` on `origin/<base>` and the local `<base>`,
  *   unioned by sha (D-3); a git failure leaves the merge unknown, never a 500;
  * - delivery facts: `delivery_facts` (`src/lib/cloister/delivery-facts.ts`);
@@ -281,34 +284,61 @@ function mergedAtByIssue(merges: readonly MergeCommit[]): Map<string, number> {
   return mergedAt;
 }
 
-/** D-7: the verdict of the oldest verdict row that is not a legacy import. */
-export function firstVerdictOf(records: readonly ReviewRunRecord[]): DeliveryAttempt['firstVerdict'] {
-  const first = [...records]
+/** One review verdict, from a `review_run_records` verdict row or a delivery fact. */
+export interface VerdictEvidence {
+  verdict: 'APPROVED' | 'CHANGES_REQUESTED';
+  at: number;
+  /** A legacy-import row: stamped with the import time, after the merge it approved. */
+  legacy: boolean;
+}
+
+/**
+ * Every verdict of one issue, oldest first: polyrepo and legacy-import rows
+ * from `review_run_records`, and the verdict facts the dashboard records for
+ * every layout (`review-approved`, `review-changes-requested`).
+ */
+export function verdictEvidence(records: readonly ReviewRunRecord[], facts: readonly DeliveryFact[]): VerdictEvidence[] {
+  const fromRows = [...records]
     .sort((a, b) => a.id - b.id)
-    .find((record) => record.kind === 'verdict' && record.source !== 'legacy-import' && record.verdict !== null);
-  return first?.verdict ?? null;
+    .flatMap((record): VerdictEvidence[] => (record.kind === 'verdict' && record.verdict !== null
+      ? [{ verdict: record.verdict, at: record.recordedAt, legacy: record.source === 'legacy-import' }]
+      : []));
+  const fromFacts = facts.flatMap((fact): VerdictEvidence[] => {
+    if (fact.kind === 'review-approved') return [{ verdict: 'APPROVED', at: fact.at, legacy: false }];
+    if (fact.kind === 'review-changes-requested') return [{ verdict: 'CHANGES_REQUESTED', at: fact.at, legacy: false }];
+    return [];
+  });
+  // A stable sort keeps the row order for rows recorded in the same millisecond.
+  return [...fromRows, ...fromFacts].sort((a, b) => a.at - b.at);
+}
+
+/** D-7: the oldest verdict that is not a legacy import. */
+export function firstVerdictOf(verdicts: readonly VerdictEvidence[]): DeliveryAttempt['firstVerdict'] {
+  return verdicts.find((verdict) => !verdict.legacy)?.verdict ?? null;
 }
 
 /**
  * D-4, in order: verified (merged, with an APPROVED verdict recorded at or
- * before the merge, or any legacy-import approval), merged-unverified,
- * cancelled, closed-merge-not-found, abandoned (no activity for 14 days),
+ * before the merge, or any legacy-import approval); merged-unverified (merged
+ * without one, when verdicts could have been recorded); merged-review-unknown
+ * (merged, no verdict on record, and the issue started before fact capture);
+ * cancelled; closed-merge-not-found; abandoned (no activity for 14 days);
  * in-flight.
  */
 export function classifyOutcome(input: {
   mergedAt: number | null;
-  records: readonly ReviewRunRecord[];
+  verdicts: readonly VerdictEvidence[];
+  /** True when every verdict of this issue could have been recorded (it started after capture). */
+  verdictsKnown: boolean;
   tracker: DeliveryTrackerRow | undefined;
   lastActivityAt: number;
   nowMs: number;
 }): DeliveryOutcome {
-  const { mergedAt, records, tracker } = input;
+  const { mergedAt, verdicts, tracker } = input;
   if (mergedAt !== null) {
-    const approved = records.some((record) =>
-      record.kind === 'verdict'
-      && record.verdict === 'APPROVED'
-      && (record.source === 'legacy-import' || record.recordedAt <= mergedAt));
-    return approved ? 'verified' : 'merged-unverified';
+    const approved = verdicts.some((verdict) => verdict.verdict === 'APPROVED' && (verdict.legacy || verdict.at <= mergedAt));
+    if (approved) return 'verified';
+    return verdicts.length > 0 || input.verdictsKnown ? 'merged-unverified' : 'merged-review-unknown';
   }
   const status = tracker?.canonicalStatus?.toLowerCase() ?? null;
   if (status === 'canceled' || status === 'cancelled') return 'cancelled';
@@ -438,9 +468,9 @@ export function buildDeliveryAttempts(
       const requestedAt = trackerRow?.createdAt ? Date.parse(trackerRow.createdAt) : Number.NaN;
       const records = recordsById.get(entry.issueId) ?? [];
       const mergedAt = mergedAtById.get(entry.issueId) ?? null;
-      const outcome = classifyOutcome({ mergedAt, records, tracker: trackerRow, lastActivityAt: entry.lastActivityAt, nowMs });
       const firstActivityAt = Math.min(...entry.inWindow);
       const issueFacts = factsById.get(entry.issueId) ?? [];
+      const verdicts = verdictEvidence(records, issueFacts);
       // D-8: facts are unknown for work that started before capture began here. "Started" is the
       // oldest activity any source shows, never the window-clipped firstActivityAt.
       const firstKnownAt = Math.min(
@@ -449,6 +479,9 @@ export function buildDeliveryAttempts(
         ...records.filter((record) => record.source !== 'legacy-import').map((record) => record.recordedAt),
       );
       const factsKnown = captureStartedAt !== null && firstKnownAt >= captureStartedAt;
+      const outcome = classifyOutcome({
+        mergedAt, verdicts, verdictsKnown: factsKnown, tracker: trackerRow, lastActivityAt: entry.lastActivityAt, nowMs,
+      });
       // D-10: seven-day counts only for a verified merge whose observation window has closed.
       const observed = outcome === 'verified' && mergedAt !== null && mergedAt + OBSERVATION_MS <= nowMs;
       const release = observed && releaseRecords !== null ? releaseCountsAfterMerge(releaseRecords, entry.issueId, mergedAt) : null;
@@ -463,7 +496,7 @@ export function buildDeliveryAttempts(
         lastActivityAt: entry.lastActivityAt,
         mergedAt,
         outcome,
-        firstVerdict: firstVerdictOf(records),
+        firstVerdict: firstVerdictOf(verdicts),
         reviewRuns: records.filter((record) => record.kind === 'dispatched').length,
         interventions: factsKnown
           ? issueFacts.filter((fact) => fact.kind === 'intervention' || fact.kind === 'decision-answered').length

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openDatabase, type SqliteDatabase } from '../../database/driver.js';
 import { ensureDeliveryFactsTableSync } from '../../overdeck/infra.js';
-import { deliveryCaptureStartedAt, listDeliveryFacts, recordDeliveryFact } from '../delivery-facts.js';
+import { deliveryCaptureStartedAt, listDeliveryFacts, recordDeliveryFact, recordReviewVerdictFact } from '../delivery-facts.js';
 
 let db: SqliteDatabase;
 
@@ -61,5 +61,18 @@ describe('delivery facts', () => {
     recordDeliveryFact({ issueId: 'PAN-4', kind: 'reopened', actor: null, at: 100 }, db);
     recordDeliveryFact({ issueId: 'PAN-4', kind: 'intervention', actor: 'pause', at: 200 }, db);
     expect(listDeliveryFacts({ issueIds: ['PAN-4'], sinceMs: 150 }, db).map((fact) => fact.kind)).toEqual(['intervention']);
+  });
+
+  it('records review verdict journal entries once per run, for every layout', () => {
+    const entry = (verdict: string, runId?: string) => ({
+      type: 'review.verdict', issueId: 'PAN-9', at: '2026-12-10T00:00:00.000Z', data: { verdict, ...(runId ? { runId } : {}) },
+    });
+    recordReviewVerdictFact(entry('APPROVED', 'run-1'), db);
+    recordReviewVerdictFact(entry('APPROVED', 'run-1'), db);
+    recordReviewVerdictFact(entry('CHANGES_REQUESTED', 'run-0'), db);
+    recordReviewVerdictFact(entry('COMMENTED', 'run-2'), db);
+    recordReviewVerdictFact({ type: 'review.dispatched', issueId: 'PAN-9', at: '2026-12-10T00:00:00.000Z', data: { verdict: 'APPROVED' } }, db);
+    expect(listDeliveryFacts({ issueIds: ['PAN-9'], sinceMs: 0 }, db).map((fact) => fact.kind).sort())
+      .toEqual(['review-approved', 'review-changes-requested']);
   });
 });

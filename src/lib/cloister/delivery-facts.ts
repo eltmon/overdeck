@@ -11,6 +11,14 @@
  *   every producer counts; `actor` is the intervention kind.
  * - `decision-answered`: `answerOperatorDecision`
  *   (`src/lib/cloister/operator-decision.ts`), keyed by question id.
+ * - `review-approved` / `review-changes-requested`: a review verdict, from the
+ *   `review.verdict` journal entry the dashboard receives for every repository
+ *   layout ({@link recordReviewVerdictFact}, called by
+ *   `refreshOnPipelineJournalEntry`), keyed by review run. Single-repository
+ *   reviews write no `review_run_records` verdict row, so this is the only
+ *   durable record of their approval (PAN-6519 review). The work agent can
+ *   write its own journal, so a forged approval could inflate this measure;
+ *   it is measurement history only.
  * - `review-minute`: one minute of active human review on the issue drawer's
  *   Changes tab, posted by the dashboard
  *   (`POST /api/projects/:projectKey/delivery-metrics/review-activity`).
@@ -29,7 +37,13 @@
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 import type { SqliteDatabase } from '../database/driver.js';
 
-export type DeliveryFactKind = 'reopened' | 'intervention' | 'decision-answered' | 'review-minute';
+export type DeliveryFactKind =
+  | 'reopened'
+  | 'intervention'
+  | 'decision-answered'
+  | 'review-minute'
+  | 'review-approved'
+  | 'review-changes-requested';
 
 export interface DeliveryFactInput {
   issueId: string;
@@ -40,6 +54,8 @@ export interface DeliveryFactInput {
   at: number;
   /** `decision-answered` only: the answered question's id. */
   questionId?: string;
+  /** `review-approved` / `review-changes-requested`: the review run id, when the verdict names one. */
+  runId?: string;
 }
 
 export interface DeliveryFact {
@@ -63,6 +79,9 @@ export function deliveryFactDedupeKey(input: DeliveryFactInput): string {
       return `decision-answered:${issue}:${input.questionId ?? input.at}`;
     case 'review-minute':
       return `review-minute:${issue}:${input.actor ?? ''}:${Math.floor(input.at / 60_000)}`;
+    case 'review-approved':
+    case 'review-changes-requested':
+      return `${input.kind}:${issue}:${input.runId ?? input.at}`;
   }
 }
 
@@ -148,4 +167,29 @@ export function recordInterventionFact(event: { type: string; timestamp: string;
     actor: typeof payload.kind === 'string' ? payload.kind : null,
     at,
   });
+}
+
+/**
+ * Record the verdict fact of a `review.verdict` pipeline journal entry
+ * (`data.verdict` `APPROVED` or `CHANGES_REQUESTED`); any other entry is
+ * ignored. Keyed by `data.runId` when present, else by the entry time, so a
+ * replayed entry adds nothing. Never throws.
+ */
+export function recordReviewVerdictFact(
+  entry: { type: string; issueId: string; at?: string; data?: Record<string, unknown> },
+  db?: SqliteDatabase,
+): void {
+  if (entry.type !== 'review.verdict' || !entry.issueId) return;
+  const verdict = entry.data?.['verdict'];
+  if (verdict !== 'APPROVED' && verdict !== 'CHANGES_REQUESTED') return;
+  const at = entry.at ? Date.parse(entry.at) : Number.NaN;
+  if (!Number.isFinite(at)) return;
+  const runId = entry.data?.['runId'];
+  recordDeliveryFact({
+    issueId: entry.issueId,
+    kind: verdict === 'APPROVED' ? 'review-approved' : 'review-changes-requested',
+    actor: null,
+    at,
+    ...(typeof runId === 'string' && runId !== '' ? { runId } : {}),
+  }, db);
 }

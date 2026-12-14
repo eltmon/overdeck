@@ -13,6 +13,8 @@
 export type DeliveryOutcome =
   | "verified"
   | "merged-unverified"
+  /** Merged, with no verdict on record from before fact capture began: approval unknown. */
+  | "merged-review-unknown"
   | "cancelled"
   | "closed-merge-not-found"
   | "abandoned"

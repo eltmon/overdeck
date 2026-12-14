@@ -393,3 +393,33 @@ describe('buildDeliveryAttempts: coverage and fact history (PAN-6519 review)', (
     expect(pan1).toMatchObject({ interventions: null, reopensAfterMerge: null });
   });
 });
+
+describe('buildDeliveryAttempts: single-repository verdict facts (PAN-6519 review)', () => {
+  const mergedAt = NOW - 10 * DAY_MS;
+  const fact = (kind: DeliveryFact['kind'], at: number): DeliveryFact => ({ issueId: 'PAN-1', kind, actor: null, at });
+
+  it('verifies a merge from an approval fact when no review row exists', async () => {
+    const response = await build({
+      merges: { origin: [merge('PAN-1', mergedAt)] },
+      facts: [fact('review-changes-requested', mergedAt - 3 * DAY_MS), fact('review-approved', mergedAt - DAY_MS)],
+    });
+    expect(attempt(response, 'PAN-1')).toMatchObject({ outcome: 'verified', firstVerdict: 'CHANGES_REQUESTED' });
+  });
+
+  it('does not verify a merge from an approval recorded after it', async () => {
+    const response = await build({
+      merges: { origin: [merge('PAN-1', mergedAt)] },
+      facts: [fact('review-approved', mergedAt + DAY_MS)],
+    });
+    expect(attempt(response, 'PAN-1').outcome).toBe('merged-unverified');
+  });
+
+  it('calls a merge with no verdict on record unknown when the issue started before capture', async () => {
+    const before = await build({ merges: { origin: [merge('PAN-1', mergedAt)] }, captureStartedAt: NOW - 5 * DAY_MS });
+    expect(attempt(before, 'PAN-1').outcome).toBe('merged-review-unknown');
+    const noCapture = await build({ merges: { origin: [merge('PAN-1', mergedAt)] }, captureStartedAt: null });
+    expect(attempt(noCapture, 'PAN-1').outcome).toBe('merged-review-unknown');
+    const after = await build({ merges: { origin: [merge('PAN-1', mergedAt)] }, captureStartedAt: NOW - 30 * DAY_MS });
+    expect(attempt(after, 'PAN-1').outcome).toBe('merged-unverified');
+  });
+});

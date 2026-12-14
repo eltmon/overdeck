@@ -179,6 +179,12 @@ describe('DeliveryMetricsPanel', () => {
     expect(screen.getByTestId('delivery-metrics-export')).toBeEnabled();
   });
 
+  it('says approval is unknown for merges from before capture, never "without approval"', async () => {
+    routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', [attempt('STO-20', { outcome: 'merged-review-unknown', mergedAt: NOW - 9 * DAY })]));
+    renderPanel('store');
+    expect(await screen.findByTestId('delivery-tile-verified')).toHaveTextContent('0 merged without a recorded approval · 1 approval unknown');
+  });
+
   it('shows review minutes as unknown when none were recorded', async () => {
     routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', [attempt('STO-13', { outcome: 'cancelled' })]));
     renderPanel('store');

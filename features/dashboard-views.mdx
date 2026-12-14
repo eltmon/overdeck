@@ -268,7 +268,7 @@ an answered decision, a review minute). Choose the window (last 7, 30 or 90 days
 
 | Measure | What it counts |
 | --- | --- |
-| Verified | Merged to the base branch, with an `APPROVED` review verdict recorded at or before the merge. A merge without one counts as merged without approval. |
+| Verified | Merged to the base branch, with an `APPROVED` review verdict recorded at or before the merge. A merge without one counts as merged without a recorded approval; a merge of an issue that started before Overdeck began recording verdicts, with no verdict on record, counts as approval unknown. |
 | Failed | Cancelled plus abandoned (no activity for 14 days). A closed issue whose merge commit was not found is counted apart, never as failed. |
 | Request → verified | From the tracker's request time to the verified merge: median and p90 (nearest rank). Verified attempts with no request time are counted on the coverage line. |
 | Review minutes | Minutes a person was active on the issue drawer's **Changes** tab: the page visible and focused, with a key, pointer, wheel or scroll event in the last minute. |
@@ -333,6 +333,9 @@ Limits:
   redeploy of the failed deployment's previous revision.
 - Answers to an agent's own AskUserQuestion and plan approvals are not counted as interventions, so
   the intervention-free rate can be too high.
+- Review verdicts are recorded when the reviewer's verdict reaches the running dashboard. A verdict
+  given while the dashboard was stopped is not recorded, so that merge counts as merged without a
+  recorded approval.
 - A merge is found by a first-parent commit on the base branch whose subject starts with the issue
   ID. A closed issue whose merge subject lacks the ID is counted as "closed with no merge found".
 - Under **All projects**, a project that could not be read is left out and named on the coverage

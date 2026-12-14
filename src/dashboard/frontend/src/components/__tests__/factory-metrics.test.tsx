@@ -82,7 +82,7 @@ describe('deriveDeliveryMetrics', () => {
     // Deduplication: 9 rows, 8 attempts.
     expect(totals.attempts).toBe(8);
     expect(totals).toMatchObject({
-      verified: 4, mergedUnverified: 0, cancelled: 1, abandoned: 1, failed: 2, closedMergeNotFound: 1, inFlight: 1,
+      verified: 4, mergedUnverified: 0, mergedReviewUnknown: 0, cancelled: 1, abandoned: 1, failed: 2, closedMergeNotFound: 1, inFlight: 1,
     });
     // Request → verified: 2, 5 and 22 days measured; PAN-3 has no request time.
     expect(totals.requestToVerificationMs).toEqual({ median: 5 * DAY, p90: 22 * DAY, measured: 3, missingTimestamp: 1 });

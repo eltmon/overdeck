@@ -4658,7 +4658,7 @@ keeps them (the `events` table keeps 7 days and the pipeline journal dies with t
 | Environment, regressions, rollbacks | PAN-6518 release records (`listReleaseRecords`), only with `verification.release.enabled`; otherwise null. |
 | Request time, cohort | Tracker `createdAt` from the shared issue cache; cohort is its ISO week (UTC). |
 | Merge time | `mergeCommitsSince` (`factory-release-git.ts`): first-parent commits on `origin/<base>` and on `refs/heads/<base>` whose subject starts with the issue id, unioned by sha, from 90 days before the window. Never fetches. |
-| Verdicts, first pass | `review_run_records` (`listReviewRunRecordsForIssues`, one query per 200 ids); legacy-import approvals count for `verified` but not for first pass. |
+| Verdicts, first pass | `review-approved` and `review-changes-requested` delivery facts, which the dashboard records for every layout, plus `review_run_records` verdict rows (`listReviewRunRecordsForIssues`, one query per 200 ids), which exist only for polyrepo and legacy-import approvals. Single-repository reviews write no verdict row, so for every supported project the facts are the record. Legacy-import approvals count for `verified` but not for first pass. |
 | Cost | `cost_events` grouped by issue and `account_key`, bounded by `ts` and the project's prefixes, run on the database worker's `read` lane (`listDeliveryCostRows`, `services/delivery-cost-rows-job.ts`): a 90-day scan takes hundreds of milliseconds warm and seconds cold. `api` → cash, `isPlanAccountKey` → plan, anything else → unknown. |
 | Reopens, interventions, review minutes | `delivery_facts` (below). |
 
@@ -4676,6 +4676,7 @@ fact measures of attempts whose first in-window activity precedes it are null (u
 | `intervention` | `recordInterventionFact` (`delivery-facts.ts`): `initEventStore` subscribes it, so every `operator.intervention` any process persists counts (restart, deep wipe, stop, pause, context save); `appendOperatorInterventionEvent` also calls it. `actor` is the kind | `intervention:<ISSUE>:<kind>:<at>` |
 | `decision-answered` | `answerOperatorDecision` (`src/lib/cloister/operator-decision.ts`) | `decision-answered:<ISSUE>:<questionId>` |
 | `review-minute` | `POST …/review-activity` | `review-minute:<ISSUE>:<actor>:<minute>` |
+| `review-approved`, `review-changes-requested` | `recordReviewVerdictFact`, called by `refreshOnPipelineJournalEntry` (`services/issue-pr-refresh.ts`) for each `review.verdict` journal entry the dashboard receives, from its own appends or the reviewer CLI's forward | `<kind>:<ISSUE>:<runId or at>` |
 
 No pipeline, merge or review code reads `delivery_facts`; it is never pipeline state.
 
@@ -4690,8 +4691,9 @@ guard before any read.
 **Builder** (`src/dashboard/server/services/delivery-attempts.ts`, `buildDeliveryAttempts`, an
 Effect with every source injectable). Membership: an issue is an attempt when it has a cost event,
 a non-legacy review row, a merge or a fact inside the window. Outcome order: `verified` (merged and
-an `APPROVED` verdict at or before the merge, or a legacy-import approval), `merged-unverified`,
-`cancelled`, `closed-merge-not-found`, `abandoned` (no activity for 14 days), `in-flight`. Seven-day
+an `APPROVED` verdict at or before the merge, or a legacy-import approval), `merged-unverified`
+(merged without one, when verdicts could have been recorded), `merged-review-unknown` (merged, no
+verdict on record, issue started before capture start), `cancelled`, `closed-merge-not-found`, `abandoned` (no activity for 14 days), `in-flight`. Seven-day
 counts are set only for a verified merge whose seven days have passed. A git failure leaves
 `mergedAt` null; a release store failure leaves the release fields null; each is listed in
 `unavailableSources`. Tracker rows come from the issue cache with `cycle: 'all'`, so cancelled
