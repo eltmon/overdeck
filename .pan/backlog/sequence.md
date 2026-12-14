@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T14:38:34Z · model: claude-opus-5-5 · open: 815_
+_Last sequenced: 2026-12-14T15:09:24Z · model: claude-opus-5-5 · open: 818_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,6 +8,8 @@ _Last sequenced: 2026-12-14T14:38:34Z · model: claude-opus-5-5 · open: 815_
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6558 | M | high | ok |  |  | In pipeline. Conversation view stops live-updating until reload (every time on macOS 0.96.3); likely a recent regression. |
+| 1 | PAN-6564 | M | medium | ok |  |  | In pipeline. Conversation rows always show model and harness, fixed-slot meta and status; clickable mockup first, then build. |
+| 1 | PAN-6566 | S | low | ok |  |  | In pipeline. OKF viewer deep links to concept#section with copy action; needs eltmon/okf#14 heading-ID syntax. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -374,16 +376,16 @@ _Last sequenced: 2026-12-14T14:38:34Z · model: claude-opus-5-5 · open: 815_
 | 282 | PAN-4811 | M | medium | ok |  |  | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
 | 283 | PAN-5079 | S | high | ok |  |  | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
 | 284 | PAN-5446 | S | medium | ok |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
-| 284 | PAN-6139 | XL | medium | ok | ✓ |  | Integration umbrella under PAN-6505; Linear/Slack children now in the campaign order book. Intake PAN-6140 merged; PAN-6146 next. |
+| 284 | PAN-6139 | XL | medium | ok | ✓ |  | Integration umbrella under PAN-6505; Linear/Slack children in the campaign order book. Intakes PAN-6140 and PAN-6146 are done. |
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
 | 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
 | 287 | PAN-6528 | M | medium | ok |  |  | Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
 | 290 | PAN-6150 | S | medium | ok |  | PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
-| 291 | PAN-6507 | M | medium | ok |  |  | GitHub Issues delegation; after PAN-6146 intake. PRD committed; held while order book drains for npm checkpoint. |
+| 291 | PAN-6507 | M | medium | ok |  |  | GitHub Issues delegation; PAN-6146 intake is done. PRD committed; held while the order book drains for the npm checkpoint. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
-| 292 | PAN-6141 | L | medium | ok |  |  | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so). |
+| 292 | PAN-6141 | L | medium | ok |  |  | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Its PAN-6146 shared intake is done. |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
@@ -725,6 +727,7 @@ _Last sequenced: 2026-12-14T14:38:34Z · model: claude-opus-5-5 · open: 815_
 | 736 | PAN-1116 | M | low | ok |  |  | Memory: cross-project search mode |
 | 737 | PAN-1065 | M | low | ok |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
 | 740 | PAN-3971 | L | low | ok |  |  | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
+| 740 | PAN-6563 | M | low | ok |  |  | Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks. |
 | 745 | PAN-3823 | XS | low | needs-refinement |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
 | 746 | PAN-1049 | M | low | needs-refinement |  |  | Spike: evaluate Tauri v2 desktop shell |
 | 747 | PAN-984 | XS | low | needs-refinement |  |  | Evaluate context-mode MCP server as session continuity + search layer |
@@ -834,6 +837,14 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 ### PAN-6558 (rank 1)
 
 New in-pipeline issue pinned at rank 1 per the in-pipeline rule; it is an operator-reported regression that makes the conversation view unreliable on every macOS install of the published release.
+
+### PAN-6564 (rank 1)
+
+New in-pipeline issue (planning), so it is pinned at rank 1 like other new in-pipeline work. It is an operator request with a clear process: a clickable mockup for approval first, then the row rework to the Broadsheet style guide.
+
+### PAN-6566 (rank 1)
+
+New in-pipeline issue, so it is pinned at rank 1. It is a small viewer feature in packages/okf whose only dependency, eltmon/okf#14, lives in another repo, so no in-repo edge is recorded.
 
 ### PAN-5566 (rank 7)
 
@@ -1135,14 +1146,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 
 New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
-### PAN-5971 (rank 19)
-
-New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
-
-### PAN-5972 (rank 19)
-
-PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1150,10 +1153,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T14:38:34Z",
+  "generatedAt": "2026-12-14T15:09:24Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 815,
+  "openCount": 818,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1192,6 +1195,32 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "dependsOn": [],
       "why": "In pipeline. Conversation view stops live-updating until reload (every time on macOS 0.96.3); likely a recent regression.",
       "rationale": "New in-pipeline issue pinned at rank 1 per the in-pipeline rule; it is an operator-reported regression that makes the conversation view unreliable on every macOS install of the published release.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6564",
+      "rank": 1,
+      "size": "M",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline. Conversation rows always show model and harness, fixed-slot meta and status; clickable mockup first, then build.",
+      "rationale": "New in-pipeline issue (planning), so it is pinned at rank 1 like other new in-pipeline work. It is an operator request with a clear process: a clickable mockup for approval first, then the row rework to the Broadsheet style guide.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6566",
+      "rank": 1,
+      "size": "S",
+      "importance": "low",
+      "score": 40,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline. OKF viewer deep links to concept#section with copy action; needs eltmon/okf#14 heading-ID syntax.",
+      "rationale": "New in-pipeline issue, so it is pinned at rank 1. It is a small viewer feature in packages/okf whose only dependency, eltmon/okf#14, lives in another repo, so no in-repo edge is recorded.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5922,8 +5951,8 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "score": 58,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Integration umbrella under PAN-6505; Linear/Slack children now in the campaign order book. Intake PAN-6140 merged; PAN-6146 next.",
-      "rationale": "Body now names it the integration umbrella under PAN-6505; rank unchanged.",
+      "why": "Integration umbrella under PAN-6505; Linear/Slack children in the campaign order book. Intakes PAN-6140 and PAN-6146 are done.",
+      "rationale": "Body now names it the integration umbrella under PAN-6505; rank unchanged. PAN-6146 closed as completed on 2026-12-14, so the why no longer calls it pending; rank unchanged.",
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
@@ -6018,8 +6047,8 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "score": 52,
       "condition": "ok",
       "dependsOn": [],
-      "why": "GitHub Issues delegation; after PAN-6146 intake. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
+      "why": "GitHub Issues delegation; PAN-6146 intake is done. PRD committed; held while the order book drains for the npm checkpoint.",
+      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG. PAN-6146 closed as completed on 2026-12-14, so the why no longer calls it pending; rank unchanged.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6043,8 +6072,8 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "score": 54,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so).",
-      "rationale": "Body now names PAN-6146 as its intake dependency, so dependsOn gains it (github-ref); rank 292 already follows PAN-6146.",
+      "why": "Slack bot: @mention or DM Overdeck to start work; approvals by DM. Its PAN-6146 shared intake is done.",
+      "rationale": "Body now names PAN-6146 as its intake dependency, so dependsOn gains it (github-ref); rank 292 already follows PAN-6146. PAN-6146 closed as completed on 2026-12-14, so the why no longer calls it pending; rank unchanged.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10304,6 +10333,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "planning": "auto"
     },
     {
+      "issue": "PAN-6563",
+      "rank": 740,
+      "size": "M",
+      "importance": "low",
+      "score": 22,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks.",
+      "rationale": "New issue, filed only. It is a well-specified provider addition modeled on the Ollama path, but it is speculative and cannot be verified live on the RTX 3090 host, so it ranks with the other low-importance local-model issues (PAN-1643, PAN-4248, PAN-4275).",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3823",
       "rank": 745,
       "size": "XS",
@@ -11991,6 +12033,13 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-4275",
+      "to": "PAN-6563",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-4297",
