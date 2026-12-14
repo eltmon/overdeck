@@ -212,4 +212,19 @@ test.describe('PAN-6519 delivery metrics in Work Analytics', () => {
     expect(asked).toBe(0);
     await context.close();
   });
+
+  test('the real read route answers the page session with JSON', async ({ browser }) => {
+    const { context, page } = await newPage(browser);
+    await installFixtures(page);
+    await page.goto(`${dashboard.baseUrl}/work/board`);
+    await expect(page.getByTestId('work-header')).toBeVisible({ timeout: 30_000 });
+
+    // Unstubbed: the isolated home registers no project, so a wired, authorized route answers 404 unknown-project.
+    const answer = await page.evaluate(async () => {
+      const response = await fetch('/api/projects/no-such-project/delivery-metrics?days=30');
+      return { status: response.status, body: await response.json().catch(() => null) };
+    });
+    expect(answer).toEqual({ status: 404, body: { error: 'unknown-project' } });
+    await context.close();
+  });
 });
