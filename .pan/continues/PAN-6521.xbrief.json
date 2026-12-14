@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6521",
   "created": "2026-12-14T12:00:15.362Z",
-  "updated": "2026-12-14T15:18:25.847Z",
+  "updated": "2026-12-14T16:16:32.338Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,6 +42,16 @@
       "reason": "resume",
       "agentModel": "claude-opus-5-5",
       "timestamp": "2026-12-14T15:18:25.846Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-14T16:09:57.609Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T16:16Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-14T16:16:32.337Z"
     }
   ],
   "items": {
@@ -299,6 +309,13 @@
       "outcome": "failed",
       "timestamp": "2026-12-14T14:33:38Z",
       "markdownBody": "# CI Failure Feedback for PAN-6521\n\nPull request: https://github.com/eltmon/overdeck/pull/6555 (head `4aa397d3`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/151717765819/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49307979100/job/151717765819  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/cloister/quality-gate-admission.test.ts\u001b[2m > \u001b[22mCPU bypass (PAN-5520)\u001b[2m > \u001b[22mnever runs two gates at once under sustained pressure (PAN-5588)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/cloister/quality-gate-admission.test.ts\u001b[2m > \u001b[22mCPU bypass (PAN-5520)\u001b[2m > \u001b[22mnever runs two gates at once under sustained pressure (PAN-5588)\n\u001b[31m\u001b[1mAssertionError\u001b[22m: condition not met within 4000 ms of real time: expected false to be true // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- true\u001b[39m\n\u001b[31m+ false\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m driveUntil tests/unit/lib/cloister/quality-gate-admission.test.ts:\u001b[2m105:81\u001b[22m\u001b[39m\n    \u001b[90m103|\u001b[39m \u001b[35masync\u001b[39m \u001b[35mfunction\u001b[39m \u001b[34mdriveUntil\u001b[39m(done\u001b[33m:\u001b[39m () \u001b[33m=>\u001b[39m boolean)\u001b[33m:\u001b[39m \u001b[33mPromise\u001b[39m\u001b[33m<\u001b[39m\u001b[35mvoid\u001b[39m\u001b[33m>\u001b[39m {\n    \u001b[90m104|\u001b[39m   \u001b[35mawait\u001b[39m \u001b[34mdrive\u001b[39m(done)\n    \u001b[90m105|\u001b[39m   expect(done(), `condition not met within ${DRIVE_BUDGET_MS} ms of re…\n    \u001b[90m   |\u001b[39m                                                                                 \u001b[31m^\u001b[39m\n    \u001b[90m106|\u001b[39m }\n    \u001b[90m107|\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m driveUntilResolved tests/unit/lib/cloister/quality-gate-admission.test.ts:\u001b[2m124:3\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m tests/unit/lib/cloister/quality-gate-admission.test.ts:\u001b[2m1692:20\u001b[22m\u001b[39m\n\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m958 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (960)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T16:16:32Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6521\n\nPull request: https://github.com/eltmon/overdeck/pull/6555 (head `0236d587`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/151797636189/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49330393055/job/151797636189  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/mcp/oauth-service.test.ts\u001b[2m > \u001b[22mregistration (D-4)\u001b[2m > \u001b[22mevicts the oldest client with no sign-in when 50 are registered\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/mcp/oauth-service.test.ts\u001b[2m > \u001b[22mregistration (D-4)\u001b[2m > \u001b[22mevicts the oldest client with no sign-in when 50 are registered\n\u001b[31m\u001b[1mError\u001b[22m: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/lib/mcp/oauth-service.test.ts:\u001b[2m102:3\u001b[22m\u001b[39m\n    \u001b[90m100|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m101|\u001b[39m\n    \u001b[90m102|\u001b[39m   it('evicts the oldest client with no sign-in when 50 are registered'…\n    \u001b[90m   |\u001b[39m   \u001b[31m^\u001b[39m\n    \u001b[90m103|\u001b[39m     \u001b[35mconst\u001b[39m first \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m \u001b[34mregister\u001b[39m(\u001b[32m'first'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m104|\u001b[39m     \u001b[35mfor\u001b[39m (\u001b[35mlet\u001b[39m i \u001b[33m=\u001b[39m \u001b[34m1\u001b[39m\u001b[33m;\u001b[39m i \u001b[33m<\u001b[39m \u001b[34m50\u001b[39m\u001b[33m;\u001b[39m i \u001b[33m+=\u001b[39m \u001b[34m1\u001b[39m) {\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m960 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (962)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
   ],
   "agentModel": "claude-opus-5-5"
