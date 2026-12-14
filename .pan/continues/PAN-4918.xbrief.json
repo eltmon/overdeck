@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4918",
   "created": "2026-12-14T15:24:42.664Z",
-  "updated": "2026-12-14T15:34:51.158Z",
+  "updated": "2026-12-14T15:34:55.737Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "picker-opencode-rows.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T15:34:51.158Z"
+    },
+    "pairing-rules": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:34:55.736Z"
     }
   }
 }
