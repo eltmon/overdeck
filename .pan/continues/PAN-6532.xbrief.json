@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6532",
+  "created": "2026-12-14T05:28:25.764Z",
+  "updated": "2026-12-14T05:28:25.764Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "harness-tailwind-config": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6532",
+      "claimedAt": "2026-12-14T05:28:25.764Z"
+    }
+  }
+}
