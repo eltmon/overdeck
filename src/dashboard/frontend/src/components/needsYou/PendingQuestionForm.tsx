@@ -58,7 +58,9 @@ export function PendingQuestionForm({
   // The pick nonce a click on question 0 has overridden. A pick that was
   // already there at mount was meant for another row, so it starts overridden.
   const [overriddenPick, setOverriddenPick] = useState<number | null>(() => pick?.nonce ?? null);
-  const [typing, setTyping] = useState(false);
+  // PAN-6511 (CodeRabbit): a restored draft with typed text must show it —
+  // on the phone, `typing` controls whether that text or the picker shows.
+  const [typing, setTyping] = useState(() => (draft?.customText ?? '').length > 0);
   const [customText, setCustomText] = useState(() => draft?.customText ?? '');
   const [sending, setSending] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -73,8 +75,12 @@ export function PendingQuestionForm({
   const canSend = !sending && (custom.length > 0 || allSelected);
 
   useEffect(() => {
-    setQuestionDraft(toolUseId, { chosen, customText });
-  }, [chosen, customText, toolUseId, setQuestionDraft]);
+    // PAN-6511 (CodeRabbit): persist `selections`, not the raw `chosen` —
+    // a Loop digit key changes `selections` (via `pick`) without touching
+    // `chosen` until the option is clicked, so saving `chosen` alone drops
+    // a keyboard pick if the send is refused and the form remounts.
+    setQuestionDraft(toolUseId, { chosen: selections, customText });
+  }, [selections, customText, toolUseId, setQuestionDraft]);
 
   const choose = (qIdx: number, label: string) => {
     setChosen(selections.map((s, i) => (i === qIdx ? label : s)));

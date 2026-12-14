@@ -173,4 +173,20 @@ describe('Board card Review changes (PAN-6511)', () => {
 
     expect(mergeCalls).toHaveLength(0);
   });
+
+  it('board-review-changes.ac6 (CodeRabbit): Enter on a focused action-row button never reaches the Board keydown listener', () => {
+    const docKeydown = vi.fn();
+    document.addEventListener('keydown', docKeydown);
+    try {
+      renderIssueCard(READY_DERIVED);
+      const button = screen.getByTestId('board-review-changes-TEST-123');
+      button.focus();
+
+      fireEvent.keyDown(button, { key: 'Enter' });
+
+      expect(docKeydown).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener('keydown', docKeydown);
+    }
+  });
 });

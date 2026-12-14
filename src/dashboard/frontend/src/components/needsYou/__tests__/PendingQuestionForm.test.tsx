@@ -164,4 +164,19 @@ describe('PendingQuestionForm', () => {
     rerender(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" keyHints={false} />);
     expect(screen.getByLabelText('Your answer')).toHaveAttribute('placeholder', 'Or type your own answer');
   });
+
+  it('CodeRabbit: phone density shows a restored typed draft immediately, not behind "Type an answer"', () => {
+    useAnswerDrafts.getState().setQuestion('tool-1', { chosen: ['', '', ''], customText: 'Use Postgres' });
+    render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="phone" />);
+
+    expect(screen.getByLabelText('Your answer')).toHaveValue('Use Postgres');
+    expect(screen.queryByRole('button', { name: 'Type an answer' })).toBeNull();
+  });
+
+  it('CodeRabbit: a keyboard-picked option (not yet clicked) is saved into the draft', () => {
+    const { rerender } = render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" pick={null} />);
+    rerender(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" pick={{ optionIndex: 1, nonce: 1 }} />);
+
+    expect(useAnswerDrafts.getState().questions['tool-1']?.chosen[0]).toBe('SQLite');
+  });
 });

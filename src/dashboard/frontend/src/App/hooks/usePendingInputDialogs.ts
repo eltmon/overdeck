@@ -32,6 +32,7 @@ export function usePendingInputDialogs() {
   const queryClient = useQueryClient();
   const issueTitleById = useDashboardStore(useShallow((s) => issueTitlesByIdentifier(s.issuesRaw)));
   const channelPermissionRequests = useDashboardStore(selectChannelPermissionRequests);
+  const agentsById = useDashboardStore((s) => s.agentsById);
   const boardHold = useLoopPopupHold((s) => s.board);
   const { agentsWithAskUserQuestion, agentsWithProposedPlan } = useLivePendingAgentInputs();
   const resolvedPlanToolUseIds = useAskUserQuestionUiStore((s) => s.resolvedPlanToolUseIds);
@@ -147,7 +148,11 @@ export function usePendingInputDialogs() {
     if (optimisticallyResolvedChannelPermissionRequestIds.has(request.requestId)) return false;
     // PAN-6511 — the Board strip answers a lone permission request inline on
     // its card; an agent with several requests still needs the modal queue.
-    if (boardHold) {
+    // Only when the agent already has an `agentsById` row: the Board builds
+    // its cards from that map, so a request from an agent not in it yet (a
+    // narrow window after a dashboard restart, before `agent.created`
+    // arrives) would otherwise have no visible control anywhere.
+    if (boardHold && agentsById[request.agentId]) {
       const agentRequestCount = channelPermissionRequests.filter((r) => r.agentId === request.agentId).length;
       if (agentRequestCount === 1) return false;
     }

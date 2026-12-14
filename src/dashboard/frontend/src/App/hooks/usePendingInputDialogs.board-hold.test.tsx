@@ -71,6 +71,7 @@ describe('usePendingInputDialogs with the Board popup hold (PAN-6511)', () => {
   it('ac2: drops a lone channel permission request while board is held, but keeps the first of two', () => {
     useLoopPopupHold.getState().setBoard(true);
     useDashboardStore.setState({
+      agentsById: { 'agent-solo': { id: 'agent-solo', issueId: 'PAN-2', status: 'running' } },
       channelPermissionRequestsById: {
         'req-1': permissionRequest('req-1', 'agent-solo', '2026-12-04T09:00:00.000Z'),
       },
@@ -79,6 +80,7 @@ describe('usePendingInputDialogs with the Board popup hold (PAN-6511)', () => {
     expect(result.current.currentChannelPermissionRequest).toBeNull();
 
     useDashboardStore.setState({
+      agentsById: { 'agent-pair': { id: 'agent-pair', issueId: 'PAN-3', status: 'running' } },
       channelPermissionRequestsById: {
         'req-2': permissionRequest('req-2', 'agent-pair', '2026-12-04T09:00:00.000Z'),
         'req-3': permissionRequest('req-3', 'agent-pair', '2026-12-04T09:01:00.000Z'),
@@ -86,6 +88,21 @@ describe('usePendingInputDialogs with the Board popup hold (PAN-6511)', () => {
     } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
     const { result: pairResult } = renderDialogs();
     expect(pairResult.current.currentChannelPermissionRequest?.requestId).toBe('req-2');
+  });
+
+  it('ac2b: keeps a lone channel permission request modal-visible when its agent has no agentsById row yet', () => {
+    // A narrow window after a dashboard restart: the request's file-backed
+    // route accepted it before the agent's own `agent.created` row arrived,
+    // so the Board builds no card for it yet (CodeRabbit #4908912012).
+    useLoopPopupHold.getState().setBoard(true);
+    useDashboardStore.setState({
+      agentsById: {},
+      channelPermissionRequestsById: {
+        'req-1': permissionRequest('req-1', 'agent-not-yet-known', '2026-12-04T09:00:00.000Z'),
+      },
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    const { result } = renderDialogs();
+    expect(result.current.currentChannelPermissionRequest?.requestId).toBe('req-1');
   });
 
   it('ac3: never opens a question popup for a single render, even as a second question arrives', () => {

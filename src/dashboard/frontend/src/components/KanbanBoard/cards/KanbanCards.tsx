@@ -847,6 +847,13 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
             !pinActionRow && '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100',
           )}
           onClick={(event) => event.stopPropagation()}
+          // PAN-6511 (CodeRabbit): the Board's document-level j/k/Enter
+          // listener accepts a button target, so a focused action-row
+          // button's own Enter (Review changes, Merge to main, …) must not
+          // also reach it — that would preventDefault the button's click
+          // and select whatever card the listener's own focusedIssueId
+          // names, which can be a different card than this one.
+          onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
         >
           {showActions ? (
             <IssueActionMenu issueId={issue.identifier} mode="primary-strip" className="flex w-full items-center gap-1" openSignal={actionOpenSignal} pinned={reviewChangesPin} />

@@ -4574,10 +4574,12 @@ agent, the conversation for a conversation — which closes the hold so the dial
 `review-changes` button next to the registry's existing `merge` and `viewPr` actions
 (`components/KanbanBoard/cards/KanbanCards.tsx`); it only calls `useDashboardStore.getState().openIssue(id,
 'files')`, the same destination Advanced Home's Diff button uses. It does not itself check the PR's head
-commit, because `merge`'s own endpoint (`POST /api/issues/:id/merge`) already refuses a stale or
-unapproved head server-side ("Cannot merge: PR is not approved at PR HEAD …") — Review changes is a
-navigation affordance for looking at the diff before merging, not a second gate to keep in sync with the
-server's.
+commit, because `merge`'s own endpoint (`POST /api/issues/:id/merge`) already enforces that for a normal
+PR: it refuses a stale or unapproved head server-side ("Cannot merge: PR is not approved at PR HEAD …").
+A Deft issue is the one exception (`evaluateIssueMergeGate`, `src/lib/cloister/merge-gate.ts`) — a normal
+manual merge there sets `requireApprovalAtHead = !deft` and drops `requireApproval` with it, so the
+approval check is skipped by design, not missed. Either way, Review changes is a navigation affordance
+for looking at the diff before merging, not a second gate to keep in sync with the server's.
 
 Tests: `src/lib/loop/__tests__/loopPopupHold.test.ts`, `src/App/hooks/usePendingInputDialogs.board-hold.test.tsx`,
 `src/components/needsYou/__tests__/answerDrafts.test.tsx`, `src/components/needsYou/__tests__/PendingQuestionForm.test.tsx`,

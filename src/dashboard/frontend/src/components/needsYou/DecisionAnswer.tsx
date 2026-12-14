@@ -27,6 +27,14 @@ export type LoopQueueItemKind = 'question' | 'plan' | 'permission' | 'open';
 /** D-6: how a Queue (or Board) item is answered. */
 export function queueItemKind(item: NeedsYouItem): LoopQueueItemKind {
   const subject = item.subject;
+  // PAN-6511 (CodeRabbit) — a subject parked on a terminal permission prompt
+  // (`permissionView` set) must not also expose its question or plan
+  // controls: an answer sent through either tool would land on the
+  // permission menu instead (PAN-4278/PAN-6014). usePendingInputDialogs
+  // already excludes these from the popup queue for the same reason
+  // (`permissionBlocked`); `allowOnceTarget` itself returns null here, so
+  // this always resolves to 'open', which routes to the permission view.
+  if (subject?.permissionView !== undefined) return allowOnceTarget(subject) ? 'permission' : 'open';
   if (subject?.pendingAskUserQuestion && subject.pendingAskUserQuestion.questions.length > 0) return 'question';
   if (subject?.pendingProposedPlan) return 'plan';
   if (allowOnceTarget(subject)) return 'permission';
@@ -224,7 +232,11 @@ export function DecisionAnswer({ item, decisions, error, onError, pick = null, r
     return (
       <>
         <p className="mt-0.5 text-[12.5px] text-body-foreground">Plan ready. Approve to start work.</p>
-        <PlanAnswer item={item} subject={subject} replyNonce={replyNonce} approveNonce={approveNonce} keyHints={keyHints} />
+        {/* PAN-6511 (CodeRabbit): keyed by the plan's own toolUseId, not the
+            item's strip key, so a second plan on the same issue/agent slot
+            remounts with its own draft and sending state, not the first
+            plan's (the selector keeps only one unresolved subject per key). */}
+        <PlanAnswer key={subject.pendingProposedPlan?.toolUseId} item={item} subject={subject} replyNonce={replyNonce} approveNonce={approveNonce} keyHints={keyHints} />
       </>
     );
   }

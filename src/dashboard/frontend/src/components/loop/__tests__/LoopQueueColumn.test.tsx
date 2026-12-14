@@ -13,7 +13,7 @@ import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
 import { useAnswerDrafts } from '../../../lib/needsYou/answerDrafts';
 import { postPlanAction } from '../../../lib/planAction';
 import { respondToChannelPermission } from '../../../App/api';
-import { DecisionAnswer } from '../../needsYou/DecisionAnswer';
+import { DecisionAnswer, queueItemKind } from '../../needsYou/DecisionAnswer';
 import { LoopQueueColumn, type LoopQueueColumnProps } from '../LoopQueueColumn';
 
 vi.mock('../../../lib/planAction', () => ({ postPlanAction: vi.fn(async () => ({ ok: true })) }));
@@ -214,5 +214,35 @@ describe('LoopQueueColumn', () => {
       </>,
     );
     expect(noHints.querySelector('.keycap')).toBeNull();
+  });
+
+  it('DecisionAnswer (CodeRabbit): a second plan under the same strip key remounts with independent state', async () => {
+    const planA = planItem();
+    const { rerender } = render(<DecisionAnswer item={planA} decisions={[]} error={undefined} onError={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    await waitFor(() => expect(postPlanAction).toHaveBeenCalledTimes(1));
+    // A successful send never resets `sending` on its own component instance.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled());
+
+    const planB = planItem();
+    planB.subject = { ...planB.subject!, pendingProposedPlan: { toolUseId: 'plan-tool-b', askedAt: '2026-12-05T10:00:00.000Z', plan: '# Plan B' } };
+    rerender(<DecisionAnswer item={planB} decisions={[]} error={undefined} onError={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: /Approve/ })).not.toBeDisabled();
+  });
+
+  it('queueItemKind (CodeRabbit): a permission-blocked subject never resolves to question or plan', () => {
+    const planBlocked = planItem();
+    planBlocked.subject = { ...planBlocked.subject!, permissionView: 'terminal' };
+    expect(queueItemKind(planBlocked)).toBe('open');
+
+    const questionBlocked = questionItem();
+    questionBlocked.subject = { ...questionBlocked.subject!, permissionView: 'terminal' };
+    expect(queueItemKind(questionBlocked)).toBe('open');
+
+    // A real, unblocked plan or question is unaffected.
+    expect(queueItemKind(planItem())).toBe('plan');
+    expect(queueItemKind(questionItem())).toBe('question');
   });
 });
