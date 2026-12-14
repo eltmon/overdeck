@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6510",
   "created": "2026-12-14T00:24:44.124Z",
-  "updated": "2026-12-14T00:30:12.462Z",
+  "updated": "2026-12-14T00:34:15.748Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -35,6 +35,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6510",
       "claimedAt": "2026-12-14T00:30:12.461Z"
+    },
+    "list-shared-filter": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T00:34:15.748Z"
     }
   }
 }
