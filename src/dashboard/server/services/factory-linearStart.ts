@@ -401,6 +401,11 @@ async function startMapped(
     launched.completion.then(
       () => undefined,
       async () => {
+        // A stop from Linear can end the start command; the stop already sent the session's one
+        // final result (FR-2), so a failed start reports only while this run is still active.
+        const current = await run.deps.sessions.get(run.sessionId);
+        const issueRun = await run.deps.sessions.runOf(id);
+        if (current?.state !== 'started' || current.runId === null || issueRun?.state !== 'active' || issueRun.runId !== current.runId) return;
         await run.record({ issueId: id, teamKey, projectKey: project.projectKey, state: 'failed' });
         await run.postBestEffort({ type: 'error', body: startFailedError(id) });
         run.log('launch_failed');

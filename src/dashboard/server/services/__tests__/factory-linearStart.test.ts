@@ -6,7 +6,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DelegationCommand, DelegationEffect, IntegrationInstallView } from '@overdeck/contracts';
 
 import type { ProjectConfig } from '../../../../lib/projects.js';
@@ -326,6 +326,23 @@ describe('linearStart', () => {
     expect((await sessions.get('sess-q'))?.state).toBe('stopped');
     expect(linear.posts.at(-1)?.activity).toEqual({ type: 'response', body: CANCELLED_RESPONSE });
     expect(launches).toHaveLength(4);
+
+    // A stop that ends a still-running start: the start's non-zero exit posts no second result.
+    launches[3]?.completion.resolve();
+    await handler.handle(effect('start', 'sess-x', 'ENG-70'), context);
+    const startLaunch = launches.at(-1);
+    expect(startLaunch?.args).toEqual(['start', 'ENG-70', '--plan', 'auto']);
+    await handler.handle(effect('stop', 'sess-x'), context);
+    expect(launches.at(-1)?.args).toEqual(['kill', 'ENG-70']);
+    launches.at(-1)?.completion.resolve();
+    // The start is still pending, so idle() would wait for it: wait for the stop's own effect instead.
+    await vi.waitFor(async () => expect((await sessions.get('sess-x'))?.state).toBe('stopped'));
+    await vi.waitFor(() => expect(linear.bodies()).toContain(stoppedResponse('ENG-70')));
+    startLaunch?.completion.reject(new Error('pan start exited 1 after pan kill'));
+    await handler.idle();
+    expect(linear.bodies()).not.toContain(startFailedError('ENG-70'));
+    expect(linear.bodies().filter((body) => body === stoppedResponse('ENG-70'))).toHaveLength(1);
+    expect((await sessions.get('sess-x'))?.state).toBe('stopped');
 
     // With delegation off, install() grants nothing: the intake records the command as 'dashboard'.
     enabled = false;
