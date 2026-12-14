@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6580",
   "created": "2026-12-14T17:19:59.522Z",
-  "updated": "2026-12-14T17:46:53.211Z",
+  "updated": "2026-12-14T17:46:58.497Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,6 +136,11 @@
     "wall-clock-ratchet.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T17:46:53.210Z"
+    },
+    "ratchet-audit-register": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6580",
+      "claimedAt": "2026-12-14T17:46:58.497Z"
     }
   }
 }
