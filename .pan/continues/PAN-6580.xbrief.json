@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6580",
   "created": "2026-12-14T17:19:59.522Z",
-  "updated": "2026-12-14T17:27:46.212Z",
+  "updated": "2026-12-14T17:27:52.552Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "headroom-reporter.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T17:27:46.211Z"
+    },
+    "qga-fifo": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6580",
+      "claimedAt": "2026-12-14T17:27:52.552Z"
     }
   }
 }
