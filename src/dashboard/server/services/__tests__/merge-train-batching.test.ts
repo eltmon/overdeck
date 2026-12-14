@@ -9,6 +9,7 @@ import type { CommitCheckRuns } from '../../../../lib/overdeck/pull-requests.js'
 import type { ReadyFeature } from '../../../../lib/cloister/uat-generation-engine.js';
 
 vi.mock('../issue-service-singleton.js', () => ({ getSharedIssueService: () => ({ getTrackerIssue: () => null }) }));
+vi.mock('../../../../lib/cloister/factory-release-store.js', () => ({ readReleaseHold: vi.fn(async () => null) }));
 
 const {
   buildSelectBatch, _resetBatchWindowClockForTests, isWindowBatch, laneStore, splitReadySetByLane, combineLaneResults, needsHumanMerge,
@@ -213,6 +214,39 @@ describe('runBatchAutoPromoteTick', () => {
     expect(routeOf('PAN-3')).toBe('per-pr');
     expect(routeOf('PAN-1')).toBe('batch');
     expect(routeOf('PAN-2')).toBe('batch');
+  });
+
+  it('holds a release-held project\'s batch and still promotes another project (PAN-6518)', async () => {
+    const promote = vi.fn(async (name: string) => ({
+      success: true as const, generation: name, mergeSha: 'm', members: [], postMergeStarted: [], invalidated: [],
+    }));
+    const webGen = { ...generation([4, 5]), name: 'uat/web-train-heron-1214' };
+    const outcomes = await runBatchAutoPromoteTick(vi.fn(), {
+      env: {},
+      listProjects: () => [
+        { key: 'web', config: { ...PROJECT, path: '/repos/web' } },
+        { key: 'overdeck', config: PROJECT },
+      ],
+      isTrainOn: () => true,
+      forgeOf: () => 'github',
+      isRequireUatBeforeMerge: () => false,
+      humanMerge: async () => null,
+      lacksBatchCi: () => false,
+      listReady: (root) => (root.endsWith('/web') ? [webGen] : [generation([1, 2, 3])]),
+      branchHead: async () => 'headsha',
+      workflowRuns: async () => [{ name: 'CI', status: 'completed', conclusion: 'success' }],
+      releaseHold: async (key) => (key === 'web'
+        ? { projectKey: 'web', environment: 'production', deploymentId: 12, sha: 'a'.repeat(40), reason: 'deployment-failed', summary: 'Release failed in production at aaaaaaa: deployment-failed', placedAt: 't' }
+        : null),
+      promote,
+      log: () => {},
+    });
+    expect(outcomes).toEqual([
+      { projectKey: 'web', generation: 'uat/web-train-heron-1214', action: 'held', detail: 'release-hold' },
+      { projectKey: 'overdeck', generation: 'uat/pan-train-otter-1114', action: 'promoted' },
+    ]);
+    expect(promote).toHaveBeenCalledTimes(1);
+    expect(promote).toHaveBeenCalledWith('uat/pan-train-otter-1114');
   });
 
   it('never auto-merges a batch with a member held for UAT', async () => {

@@ -45,6 +45,7 @@ import type { ProjectConfig } from '../../../lib/projects.js';
 import type { UatGeneration } from '../../../lib/overdeck/merge-sync.js';
 import type { CommitCheckRuns } from '../../../lib/overdeck/pull-requests.js';
 import type { PromoteResult, UatPromoteDeps } from '../../../lib/cloister/uat-promote.js';
+import type { ReleaseHold } from '../../../lib/cloister/factory-release-store.js';
 import { isAdvisoryCheckName } from '../../../lib/advisory-checks.js';
 import {
   CANCELLED_BATCH_CI_PREFIX,
@@ -142,6 +143,8 @@ export interface BatchAutoPromoteDeps {
   teardownStack?: (gen: UatGeneration) => Promise<void>;
   env?: NodeJS.ProcessEnv;
   log?: (msg: string) => void;
+  /** PAN-6518: the project's release hold; `readReleaseHold` by default. */
+  releaseHold?: (projectKey: string) => Promise<ReleaseHold | null>;
 }
 
 export type BatchAutoPromoteOutcome =
@@ -236,6 +239,8 @@ async function runTick(
   const humanMerge = deps.humanMerge ?? ((issueId: string, projectPath: string, config: ProjectConfig) =>
     needsHumanMerge(issueId, projectPath, config, deps.getIssueLabels ? { getIssueLabels: deps.getIssueLabels } : {}));
   const now = deps.now ?? Date.now;
+  const releaseHold = deps.releaseHold
+    ?? (await import('../../../lib/cloister/factory-release-store.js')).readReleaseHold;
   const notify = deps.notify ?? (await (async () => {
     const { emitActivityEntry } = await import('../../../lib/activity-logger.js');
     return (entry: { message: string; level: 'warn' }) => emitActivityEntry({ source: 'dashboard', link: '/flywheel', ...entry });
@@ -258,6 +263,14 @@ async function runTick(
       })) continue;
       const gen = listReady(projectPath).find((g) => isWindowBatch(g.name));
       if (!gen) continue;
+
+      // PAN-6518: a failed release holds automatic promotion until the operator clears the hold.
+      const hold = await releaseHold(key);
+      if (hold) {
+        say(gen.name, `${gen.name} waits: release hold on ${key} (${hold.summary})`);
+        outcomes.push({ projectKey: key, generation: gen.name, action: 'held', detail: 'release-hold' });
+        continue;
+      }
 
       // A member that only a human may merge stops the automatic merge (the
       // lane split keeps them out; this covers a change since assembly).

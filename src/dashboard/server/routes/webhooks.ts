@@ -127,6 +127,12 @@ async function dispatchWebhook(eventType: string, payload: WebhookPayload): Prom
       // Not invalidateTracker: that deletes the ETags that keep polls free.
       getSharedIssueService().resetPollCadence('github');
       break;
+    case 'deployment_status': {
+      // PAN-6518: a wake-up only; verifyRelease re-reads the deployment from the forge.
+      const { handleDeploymentStatus } = await import('../services/factory-release.js');
+      await handleDeploymentStatus(payload);
+      break;
+    }
     default:
       // Unknown events are silently accepted (GitHub expects 200)
       break;

@@ -287,6 +287,17 @@ projects:
 | `verification.acceptance.enabled` | No | `true` runs the [independent acceptance checks](/features/issue-pipeline#independent-acceptance-checks) after each passed verification run: every protected scenario the plan references is evaluated against the candidate commit and recorded as a receipt. Default: `false`. |
 | `verification.acceptance.merge` | No | `observe` or `enforce`: what the merge gate does with the acceptance receipts. `observe` reports a missing, stale, failed or unknown result without blocking; `enforce` refuses the merge unless every required scenario passed at the reviewed head, on every merge path. Any other value is treated as `enforce`. Default: `observe` when `enabled` is `true`, otherwise disabled (the gate does nothing). See [Acceptance evidence at merge](/features/issue-pipeline#acceptance-evidence-at-merge). |
 | `verification.acceptance.timeout_seconds` | No | Timeout for one acceptance evaluation, in seconds. Default: `300`; values are clamped to `10`–`1800`. The evaluator process itself never runs longer than 24 minutes, so it cannot outlive its quality-gate slot. |
+| `verification.release.enabled` | No | `true` turns on [deployed revision verification](/features/issue-pipeline#deployed-revisions) for a single-repository GitHub project: each GitHub deployment is recorded, tied to its commit and merged changes, and checked. Polyrepo projects and projects without `github_repo` are not supported. Default: `false`. |
+| `verification.release.hold` | No | `true` makes a failed release hold automatic merges for the project until `pan rollout clear-hold` is run. Default: `true`. |
+| `verification.release.environments.<name>.recovery_url` | No | Link to your rollback instructions, shown in the failure notification. Must be `https:`. Overdeck never rolls back. Default: none. |
+| `verification.release.environments.<name>.settle_seconds` | No | Seconds to wait after the `success` status before the checks run. Default: `0`; clamped to `0`–`600`. |
+| `verification.release.environments.<name>.checks[].id` | Yes (per check) | Check ID, `[a-z0-9-]`, 1–40 characters, unique in the environment. At most 10 checks per environment and 10 environments are read. |
+| `verification.release.environments.<name>.checks[].url` | Yes (per check) | The only URL the check probes. `https:`, or `http:` for `localhost`, `127.0.0.1` or `[::1]`; no user name or password. |
+| `verification.release.environments.<name>.checks[].method` | No | `GET` or `HEAD`. Default: `GET`. |
+| `verification.release.environments.<name>.checks[].expect_status` | No | Expected HTTP status, an integer `100`–`599`. Redirects are not followed, so a `302` fails a check that expects `200`. Default: `200`. |
+| `verification.release.environments.<name>.checks[].expect_body` | No | Text the body must contain, at most 200 characters, `GET` only. Default: none. |
+| `verification.release.environments.<name>.checks[].revision_header` | No | A response header that names the running commit (7–40 hex characters). A missing header or another commit makes the check `unknown`, never green. Default: none. |
+| `verification.release.environments.<name>.checks[].timeout_seconds` | No | Deadline for the check. Default: `10`; clamped to `1`–`60`. |
 | `quality_gates` | No | Map of verification gates; see [Quality gates](#quality-gates). |
 | `main_verify_required_checks` | No | List of check-run names close-out's DoD row 6 requires green on the merge commit (e.g. `- test`). Unset: every check run on the merge commit must pass, with at least one successful. Branch protection on `main` takes precedence over this setting either way. |
 | `mcp_servers` | No | MCP servers for this project's agents, in the role `mcpServers:` shape (a list of single-key maps); see [Project MCP servers](/configuration/mcp#project-mcp-servers). |
@@ -619,7 +630,7 @@ pan rollout status <issue-id>
 pan rollout retry <issue-id>
 ```
 
-`pan rollout` is distinct from `pan release`, which publishes npm stable/canary packages.
+`pan rollout` is distinct from `pan release`, which publishes npm stable/canary packages. The `release.components` engine is separate from `verification.release` (deployed revision verification): neither reads the other, and `verification.release` never runs a rollback.
 
 ## Gauntlet Lane Configuration
 

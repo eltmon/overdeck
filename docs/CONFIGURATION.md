@@ -821,6 +821,42 @@ required scenario passed at the reviewed head. See
 [Independent acceptance checks](PIPELINE-GATES.md#independent-acceptance-checks-pan-6513)
 for the evaluator contract, outcomes, bounds and limitations.
 
+### Release verification (`verification.release`)
+
+Off by default (PAN-6518). When on, Overdeck records each GitHub deployment of
+the project's configured environments, ties it to the exact commit and the
+merged changes it carries, runs the read-only checks below, and on a failure
+holds automatic merges, writes a regression draft and notifies you. It never
+creates a deployment and never rolls back. Only single-repository projects
+with `github_repo` are supported.
+
+```yaml
+verification:
+  release:
+    enabled: true            # default false
+    hold: true               # default true: a failed release holds automatic promotion
+    environments:
+      production:
+        recovery_url: https://wiki.example.com/runbooks/rollback   # https only
+        settle_seconds: 30   # wait after the success status before checking; default 0, clamped 0-600
+        checks:
+          - id: health                    # /^[a-z0-9][a-z0-9-]{0,39}$/, unique per environment
+            url: https://app.example.com/healthz
+            method: GET                   # GET (default) or HEAD
+            expect_status: 200            # default 200; integer 100-599
+            expect_body: '"ok"'           # optional substring, at most 200 characters, GET only
+            revision_header: x-app-revision   # optional
+            timeout_seconds: 10           # default 10, clamped 1-60
+```
+
+To deliver deployment events, subscribe the GitHub App or the repository
+webhook (pointed at `POST /api/webhooks/github`) to **Deployment statuses**.
+Without that subscription, run `pan rollout sync <projectKey>` by hand or from
+a schedule; it reads the newest deployments of each environment from GitHub.
+`pan rollout deployments|show|issue|holds|regression|recheck|clear-hold|sync`
+inspect and act on the records. See
+[Deployed revision verification](PIPELINE-GATES.md#deployed-revision-verification-pan-6518).
+
 ### Cloudflare Tunnels
 
 Automatically creates/deletes Cloudflare tunnel ingress routes so workspaces are accessible via public URLs (e.g., `api-feature-min-123.mindyournow.com`).
