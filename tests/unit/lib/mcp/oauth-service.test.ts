@@ -100,16 +100,22 @@ describe('registration (D-4)', () => {
   });
 
   it('evicts the oldest client with no sign-in when 50 are registered', async () => {
-    const first = await register('first');
-    for (let i = 1; i < 50; i += 1) {
-      offset += 1;
-      await register(`client ${i}`);
-    }
-    offset += 1;
-    await register('fifty-first');
+    // PAN-6580: seed the 50 clients in one write; 50 real registrations took over 5 s on a loaded CI shard.
+    const now = Date.now();
+    const seeded = Array.from({ length: 50 }, (_, i) => ({
+      clientId: `odc_${i.toString(16).padStart(32, '0')}`,
+      name: `client ${i}`,
+      redirectUris: [REDIRECT],
+      createdAt: new Date(now - (50 - i) * 1_000).toISOString(),
+      lastUsedAt: null,
+    }));
+    await writeFile(store.mcpOAuthPath(), JSON.stringify({ v: 1, clients: seeded, families: [] }));
+    const added = await register('fifty-first');
     const clients = (await store.readMcpOAuthData(Date.now() + offset)).clients;
     expect(clients).toHaveLength(50);
-    expect(clients.some((c) => c.clientId === first)).toBe(false);
+    expect(clients.some((c) => c.clientId === seeded[0]!.clientId)).toBe(false);
+    expect(clients.some((c) => c.clientId === seeded[1]!.clientId)).toBe(true);
+    expect(clients.some((c) => c.clientId === added)).toBe(true);
   });
 });
 
