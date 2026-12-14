@@ -114,7 +114,7 @@ const AGENT_SESSION_UPDATE =
   'mutation AgentSessionUpdate($id: String!, $input: AgentSessionUpdateInput!) { agentSessionUpdate(id: $id, input: $input) { success } }';
 const ISSUE_DELEGATION = 'query IssueDelegation($id: String!) { issue(id: $id) { id delegate { id } } }';
 const ISSUE_REPOSITORY_SUGGESTIONS =
-  'query IssueRepositorySuggestions($issueId: String!, $agentSessionId: String!, $candidates: [CandidateRepositoryInput!]!) ' +
+  'query IssueRepositorySuggestions($issueId: String!, $agentSessionId: String!, $candidates: [CandidateRepository!]!) ' +
   '{ issueRepositorySuggestions(issueId: $issueId, agentSessionId: $agentSessionId, candidateRepositories: $candidates) ' +
   '{ suggestions { repositoryFullName hostname confidence } } }';
 
@@ -219,8 +219,14 @@ export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
         const out: RepositorySuggestion[] = [];
         for (const entry of suggestions) {
           if (!isRecord(entry)) continue;
-          const { repositoryFullName, hostname, confidence } = entry;
-          if (typeof repositoryFullName !== 'string' || typeof hostname !== 'string') continue;
+          const { repositoryFullName, confidence } = entry;
+          if (typeof repositoryFullName !== 'string') continue;
+          // Linear may answer hostname: null; take the host from the candidate we sent, never a guess.
+          const hostname =
+            typeof entry['hostname'] === 'string'
+              ? entry['hostname']
+              : input.candidates.find((candidate) => candidate.repositoryFullName === repositoryFullName)?.hostname;
+          if (hostname === undefined) continue;
           out.push({
             repositoryFullName,
             hostname,
