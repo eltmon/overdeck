@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6521",
   "created": "2026-12-14T12:00:15.362Z",
-  "updated": "2026-12-14T12:41:31.990Z",
+  "updated": "2026-12-14T12:41:36.558Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -176,6 +176,11 @@
     "team-dialog-inbox.ac2": {
       "status": "completed",
       "doneAt": "2026-12-14T12:41:31.989Z"
+    },
+    "member-page": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6521",
+      "claimedAt": "2026-12-14T12:41:36.557Z"
     }
   }
 }
