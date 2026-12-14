@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6519",
   "created": "2026-12-14T12:23:13.002Z",
-  "updated": "2026-12-14T15:40:58.441Z",
+  "updated": "2026-12-14T16:00:33.346Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,6 +42,11 @@
       "reason": "feedback",
       "note": "[2026-12-14T15:40Z] coderabbit → FINDINGS — seq 5",
       "timestamp": "2026-12-14T15:40:58.441Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-14T16:00:33.345Z"
     }
   ],
   "items": {
