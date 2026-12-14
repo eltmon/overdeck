@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6149",
   "created": "2026-12-14T07:50:05.827Z",
-  "updated": "2026-12-14T08:18:01.732Z",
+  "updated": "2026-12-14T08:18:08.385Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "command-run-leaf.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T08:18:01.732Z"
+    },
+    "contract-start-text": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6149",
+      "claimedAt": "2026-12-14T08:18:08.385Z"
     }
   }
 }
