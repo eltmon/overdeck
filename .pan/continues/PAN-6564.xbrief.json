@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6564",
   "created": "2026-12-14T15:12:36.217Z",
-  "updated": "2026-12-14T15:49:25.356Z",
+  "updated": "2026-12-14T15:56:38.636Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -152,9 +152,22 @@
       "doneAt": "2026-12-14T15:42:43.122Z"
     },
     "impeccable-polish": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6564",
-      "claimedAt": "2026-12-14T15:49:25.355Z"
+      "claimedAt": "2026-12-14T15:49:25.355Z",
+      "doneAt": "2026-12-14T15:56:38.636Z"
+    },
+    "impeccable-polish.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:56:38.636Z"
+    },
+    "impeccable-polish.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:56:38.636Z"
+    },
+    "impeccable-polish.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:56:38.636Z"
     }
   }
 }
