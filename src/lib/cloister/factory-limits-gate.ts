@@ -86,6 +86,16 @@ export interface PreflightInput {
   agentId?: string;
 }
 
+/** D-9: only a work agent that is not a swarm slot is a run attempt; review, test, plan, strike and slots never are. */
+export function isBudgetedWorkAgent(state: { role?: string | null; slotItemId?: string; slotIndex?: number }): boolean {
+  return (state.role ?? 'work') === 'work' && state.slotItemId === undefined && state.slotIndex === undefined;
+}
+
+/** A budget refusal or an unavailable ledger, as opposed to any other error. */
+export function isBudgetRefusal(err: unknown): err is BudgetPausedError | BudgetLedgerUnavailableError {
+  return err instanceof BudgetPausedError || err instanceof BudgetLedgerUnavailableError;
+}
+
 interface Gathered {
   scopes: LaunchScope[];
   attempt: AttemptInput;

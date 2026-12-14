@@ -17,6 +17,7 @@ import type { HandoffContext } from './handoff-context.js';
 import { captureHandoffContext, buildHandoffPrompt } from './handoff-context.js';
 import { isAlive, isConfirmedDead } from '../agents/liveness.js';
 import { requireModelOverride } from '../model-validation.js';
+import { isBudgetedWorkAgent, preflightWorkLaunch } from './factory-limits-gate.js';
 
 /**
  * Handoff method type
@@ -113,6 +114,9 @@ async function performKillAndSpawn(
   options: HandoffOptions
 ): Promise<HandoffResult> {
   try {
+    // PAN-6517: a budget refusal returns before the agent is stopped; the replacement spawnAgent reserves.
+    if (isBudgetedWorkAgent(state)) preflightWorkLaunch({ issueId: state.issueId, workspace: state.workspace, agentId: state.id });
+
     // Step 1: Signal agent to save state
     // TODO: Send message to agent asking to update the continue file
     // For now, we'll capture what's there
