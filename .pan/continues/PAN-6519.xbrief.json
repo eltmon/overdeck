@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6519",
   "created": "2026-12-14T12:23:13.002Z",
-  "updated": "2026-12-14T13:02:09.741Z",
+  "updated": "2026-12-14T13:02:10.772Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -198,6 +198,11 @@
     "activity-route.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T13:02:09.741Z"
+    },
+    "fold": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T13:02:10.772Z"
     }
   }
 }
