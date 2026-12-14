@@ -21,7 +21,8 @@
  *   in a team mapped to a Linear-tracked project, Overdeck starts a project conversation seeded with
  *   the issue and the comment (D-11, configured defaults: no model is chosen here); the session
  *   becomes `conversation` with a pending turn, and `linear-conversation-relay.ts` posts the answer.
- *   A mention never calls `pan start`, `pan resume` or `pan kill`. The conversation's no-edit rule is
+ *   A reply in a `conversation` session is passed to that conversation and starts a new pending turn
+ *   (D-11). A mention never calls `pan start`, `pan resume` or `pan kill`. The conversation's no-edit rule is
  *   in its prompt only: Overdeck has no read-only conversation (documented limitation).
  *
  * Every delivery runs in a follower on a per-target promise chain (`LinearDeliveryQueue`), so
@@ -84,6 +85,8 @@ export const mentionUnmappedResponse = (teamKey: string, id: string): string =>
 export const EMPTY_MENTION_RESPONSE = 'Overdeck got the mention but no text. Mention Overdeck again with a question or a request in the same comment.';
 export const conversationFailedError = (id: string): string =>
   `Overdeck could not start a conversation about ${id}. Open the Overdeck dashboard on this machine for details.`;
+export const followUpThought = (id: string): string => `Passed your reply to the conversation about ${id}.`;
+export const CONVERSATION_ENDED_RESPONSE = 'That conversation has ended. Mention Overdeck again to start a new one.';
 
 export type LinearReplyInput =
   | { readonly kind: 'reply'; readonly text: string; readonly record: LinearSessionRecord | null }
@@ -127,6 +130,10 @@ export interface LinearReplyDeps extends LinearRunDeps {
   trackerOf(identifier: string): string;
   /** Starts a project conversation (`handleConversationCreate`), decoded to its status and JSON body. */
   createConversation(body: { readonly message: string; readonly projectKey: string; readonly issueId: string }): Promise<DoorAnswer>;
+  /** Sends a message to a conversation (`handleConversationMessage`), decoded. */
+  messageConversation(name: string, message: string): Promise<DoorAnswer>;
+  /** The conversation's newest message id, or null (the relay's activity reader). */
+  conversationLastMessageId(name: string): Promise<string | null>;
   /** Receives each follower, so a caller (or a test) can wait for it. */
   follow?(work: Promise<void>): void;
   /** In-memory delivery chains and collected answers; one per process by default. */
@@ -251,7 +258,7 @@ async function handleReply(run: ReplyRun, text: string, record: LinearSessionRec
   }
   if (record !== null && inRun) return replyToAgent(run, record, text, true);
   if (record !== null && record.state === 'mention') return replyToAgent(run, record, text, false);
-  if (record !== null && record.state === 'conversation') return run.failed('not_implemented');
+  if (record !== null && record.state === 'conversation') return followUp(run, record, text);
   // D-4: a reply in a session that has no live run of its own (a refused mention, a stopped or
   // failed run, an unknown session) is talking to Overdeck: it is handled as a mention.
   const ref = subject?.ref ?? record?.issueId ?? '';
@@ -529,4 +536,43 @@ async function handleMention(
   }
   await run.postBestEffort({ type: 'thought', body: lookingThought(id, project.projectName) });
   return run.done('conversation');
+}
+
+/** D-11: a reply in a `conversation` session continues that conversation, on the conversation's chain. */
+function followUp(run: ReplyRun, record: LinearSessionRecord, text: string): IntegrationHandlerOutcome {
+  const id = record.issueId;
+  const name = record.conversationName;
+  if (name === undefined) return run.failed('no_conversation');
+  schedule(run, `conv:${name}`, async () => {
+    let baselineMessageId: string | null = null;
+    try {
+      baselineMessageId = await run.deps.conversationLastMessageId(name);
+    } catch {
+      baselineMessageId = null;
+    }
+    const sentAt = run.deps.now();
+    let answer: DoorAnswer;
+    try {
+      answer = await run.deps.messageConversation(name, replyMessage(id, text));
+    } catch {
+      run.log('followup_failed');
+      await run.postBestEffort({ type: 'error', body: deliveryFailedError(id) });
+      return;
+    }
+    if (answer.status >= 200 && answer.status < 300) {
+      run.log('followup_sent');
+      await run.deps.sessions.setPendingTurn(run.sessionId, { sentAt, baselineMessageId, attempts: 0 }, run.deps.now());
+      await run.postBestEffort({ type: 'thought', body: followUpThought(id) });
+      return;
+    }
+    if (answer.status === 404) {
+      run.log('followup_ended');
+      await run.postBestEffort({ type: 'response', body: CONVERSATION_ENDED_RESPONSE });
+      await run.deps.sessions.setPendingTurn(run.sessionId, null, run.deps.now());
+      return;
+    }
+    run.log('followup_failed');
+    await run.postBestEffort({ type: 'error', body: deliveryFailedError(id) });
+  });
+  return run.done('followup_queued');
 }

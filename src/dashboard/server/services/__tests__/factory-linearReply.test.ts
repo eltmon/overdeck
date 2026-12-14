@@ -10,7 +10,9 @@ import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import type { MessageDeliveryOutcome } from '../../../../lib/agents/messaging.js';
 import {
   answerSentThought,
+  CONVERSATION_ENDED_RESPONSE,
   conversationFailedError,
+  followUpThought,
   deliveryFailedError,
   EMPTY_MENTION_RESPONSE,
   lookingThought,
@@ -175,6 +177,8 @@ function harness(
     },
     resolveProject: (identifier) => (identifier.startsWith('ENG-') ? MYN : null),
     trackerOf: () => 'linear',
+    messageConversation: async () => ({ status: 202, body: { ok: true } }),
+    conversationLastMessageId: async () => null,
     createConversation: async (body) => {
       createCalls.push(body);
       return { status: 201, body: { name: 'brave-otter' } };
@@ -543,5 +547,71 @@ describe('linearReply mentions', () => {
     expect(h.createCalls).toHaveLength(1);
     expect(h.createCalls[0]?.message).toContain('what is left to do here?');
     expect(await h.sessions.get('sess-1')).toMatchObject({ state: 'conversation', conversationName: 'brave-otter' });
+  });
+});
+
+describe('linearReply conversation follow-ups', () => {
+  function conversationHarness(overrides: Partial<LinearReplyDeps> = {}): Harness & { readonly sent: Array<[string, string]> } {
+    const sent: Array<[string, string]> = [];
+    let clock = NOW;
+    const h = harness({
+      now: () => (clock += 1000),
+      conversationLastMessageId: async () => 'm-7',
+      messageConversation: async (name, message) => {
+        sent.push([name, message]);
+        return { status: 202, body: { ok: true } };
+      },
+      ...overrides,
+    });
+    h.sessions.records.set(
+      'sess-1',
+      startedRecord('sess-1', { state: 'conversation', runId: null, conversationName: 'brave-otter' }),
+    );
+    return Object.assign(h, { sent });
+  }
+
+  it('passes the reply to the conversation and starts a new pending turn with the baseline read before the send', async () => {
+    const h = conversationHarness();
+    await expect(h.reply('and what about the API?', 'prompted:act-3')).resolves.toEqual({ kind: 'done' });
+    expect(h.logs).toContain('[linear-agent] delivery-prompted:act-3 followup_queued');
+    await h.settle();
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0]?.[0]).toBe('brave-otter');
+    expect(h.sent[0]?.[1]).toContain('and what about the API?');
+    expect(h.sent[0]?.[1]).toContain('OVERDECK_TRACKER_TEXT');
+    const turn = (await h.sessions.get('sess-1'))?.pendingTurn;
+    expect(turn).toMatchObject({ baselineMessageId: 'm-7', attempts: 0 });
+    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Passed your reply to the conversation about ENG-42.' }]);
+    expect(followUpThought('ENG-42')).toBe(bodies(h.linear)[0]?.body);
+    expect(h.messageCalls).toEqual([]);
+  });
+
+  it('tells the person the conversation ended on 404 and clears the pending turn', async () => {
+    const h = conversationHarness({ messageConversation: async () => ({ status: 404, body: { error: 'Conversation not found' } }) });
+    h.sessions.records.set(
+      'sess-1',
+      startedRecord('sess-1', {
+        state: 'conversation',
+        runId: null,
+        conversationName: 'brave-otter',
+        pendingTurn: { sentAt: NOW, baselineMessageId: null, attempts: 0 },
+      }),
+    );
+    await h.reply('still there?');
+    await h.settle();
+    expect(bodies(h.linear)).toEqual([{ type: 'response', body: 'That conversation has ended. Mention Overdeck again to start a new one.' }]);
+    expect(CONVERSATION_ENDED_RESPONSE).toBe(bodies(h.linear)[0]?.body);
+    const record = await h.sessions.get('sess-1');
+    expect(record !== null && 'pendingTurn' in record).toBe(false);
+  });
+
+  it('posts the delivery error on 409 or 500 and sets no pending turn', async () => {
+    for (const status of [409, 500]) {
+      const h = conversationHarness({ messageConversation: async () => ({ status, body: { error: 'busy' } }) });
+      await h.reply('hello');
+      await h.settle();
+      expect(bodies(h.linear)).toEqual([{ type: 'error', body: deliveryFailedError('ENG-42') }]);
+      expect(h.sessions.pendingTurnCalls).toEqual([]);
+    }
   });
 });
