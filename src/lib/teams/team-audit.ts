@@ -4,7 +4,9 @@
  * Append-only JSONL. Each line records one teammate request this host allowed
  * or refused, or one member-credential lifecycle step (`access.granted`,
  * `access.exchanged`, `access.revoked`, `access.changed`). The host operator's
- * own requests are not audited (D-1). It is a file, not a SQLite table, because
+ * own requests are not audited (D-1), except answers and ownership changes on a
+ * shared project (`queue.answer`, `queue.owner`, PAN-6520 D-10), because task
+ * ownership is shared state. It is a file, not a SQLite table, because
  * `overdeck.db` is a rebuildable cache and audit history cannot be rebuilt.
  *
  * `seq` is the line's revision: strictly increasing in file order. The door
@@ -16,8 +18,9 @@
  * (NFR-1), and there is no rotation.
  *
  * A line holds identifiers, the method, the path without its query, the outcome
- * and a short reason. It never holds a token, a pairing code, message text or a
- * request body: only the known fields are written, and any `od?_<hex>` credential
+ * and a short reason; a `queue.*` line also holds the decision id, the ownership
+ * revision and the new owner (PAN-6520 D-10). It never holds a token, a pairing
+ * code, message text, answer or question text, or a request body: only the known fields are written, and any `od?_<hex>` credential
  * that reaches a stored string is replaced with `[redacted]`.
  *
  * Node built-ins and `../paths.js` only; `fs/promises` only.
@@ -28,6 +31,8 @@ import { join } from 'node:path';
 import { getOverdeckHome } from '../paths.js';
 
 export const TEAM_AUDIT_FILE = 'team-audit.jsonl';
+/** `newOwner` of a `queue.owner` line: a teammate, the host operator, or no owner (PAN-6520 D-10). */
+const NEW_OWNER_PATTERN = /^(?:member:[0-9a-f-]{36}|operator|none)$/;
 /** The longest `reason` a line keeps. */
 const MAX_REASON_LENGTH = 200;
 /** An Overdeck credential (`odk_`, `odp_`, `odd_`, `odi_`, ...) followed by its secret. */
@@ -62,6 +67,12 @@ export interface TeamAuditLine {
   outcome: TeamAuditOutcome;
   status?: number;
   reason?: string;
+  /** PAN-6520 D-10: the decision (question set `toolId`) a `queue.answer` line is about. */
+  decisionId?: string;
+  /** PAN-6520 D-10: the task's ownership revision, an integer >= 0. */
+  ownerRevision?: number;
+  /** PAN-6520 D-10: the owner a `queue.owner` line set: `member:<userId>`, `operator` or `none`. */
+  newOwner?: string;
 }
 
 export type TeamAuditEntry = Omit<TeamAuditLine, 'v' | 'seq' | 'at'>;
@@ -115,6 +126,10 @@ function storedLine(entry: TeamAuditEntry, seq: number, at: string): TeamAuditLi
   if (typeof entry.status === 'number' && Number.isInteger(entry.status)) line.status = entry.status;
   const reason = optionalString(entry.reason);
   if (reason) line.reason = reason.slice(0, MAX_REASON_LENGTH);
+  const decisionId = optionalString(entry.decisionId);
+  if (decisionId) line.decisionId = decisionId;
+  if (typeof entry.ownerRevision === 'number' && Number.isInteger(entry.ownerRevision) && entry.ownerRevision >= 0) line.ownerRevision = entry.ownerRevision;
+  if (typeof entry.newOwner === 'string' && NEW_OWNER_PATTERN.test(entry.newOwner)) line.newOwner = scrub(entry.newOwner);
   return line;
 }
 

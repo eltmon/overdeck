@@ -545,6 +545,7 @@ export interface ProjectConfig {
   effort?: EffortLevel;
   /** PAN-5061: MCP servers for this project's agents (role `mcpServers:` shape) and the Claude `--strict-mcp-config` opt-in; see src/lib/projects/project-mcp.ts. */
   mcp_servers?: unknown; mcp_strict?: boolean;
+  budget?: unknown; // PAN-6517: parsed by parseProjectBudget in cloister/factory-limits.ts
 }
 
 /** Resolve the issue prefix for a project. */

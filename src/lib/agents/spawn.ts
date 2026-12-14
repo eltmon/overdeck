@@ -109,6 +109,7 @@ import { launchAndCaptureManagedKimiSession } from '../runtimes/kimi-code.js';
 import { requireManagedKimiDelivery } from './managed-kimi-delivery.js';
 import { resolveEffort } from './resolve-effort.js';
 import { assertRoleRunsOnPipeline } from '../deft/role-refusal.js';
+import { admitWorkLaunch } from '../cloister/factory-limits-gate.js';
 const execAsync = promisify(exec);
 
 export async function spawnRun(issueId: string, role: Role, options: SpawnRunOptions): Promise<AgentState> {
@@ -675,6 +676,7 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
     : {};
   const launchEffort = pickLaunchEffort({ effort: options.effort, effortSource: options.effortSource }, singleTierParams);
   const selectedModel = determineModel({ model: singleTierParams.model ?? options.model, role, spawnKey: modelSpawnKey });
+  if (role === 'work' && options.slotItemId === undefined && options.slotIndex === undefined) admitWorkLaunch({ issueId: options.issueId, agentId, workspace: options.workspace, model: selectedModel }); // PAN-6517: refuses before any launch write
   console.log(`[DEBUG] Selected model: ${selectedModel}`);
   // PAN-3842: plan-max fitness; log against the FINAL selected model so explicit overrides still warn.
   logTierFitnessAtSpawn(agentId, { tierName: singleTierParams.tierName ?? 'default', model: selectedModel, harness: singleTierParams.harness }, singleTierParams.planDifficulties ?? [], singleTierParams.planItems ?? []);

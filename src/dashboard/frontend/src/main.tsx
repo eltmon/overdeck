@@ -29,7 +29,7 @@ import { normalizeCurrentRoute } from './App/routes';
 import { isMemberPage, MemberApp } from './components/team-member/MemberApp';
 import './index.css';
 
-// PAN-630 D-11: /team is a teammate's read-only page. It renders MemberApp, and none
+// PAN-630 D-11: /team is a teammate's page (the shared queue, PAN-6520). It renders MemberApp, and none
 // of the operator boot work below runs there: a member credential reaches only the
 // member routes, so the operator's requests (telemetry reads /api/settings) would all
 // be refused, and each refusal writes a line to the host's team access log.

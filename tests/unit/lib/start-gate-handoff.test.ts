@@ -104,3 +104,16 @@ describe('deacon-lite retry on a start-gate refusal (PAN-6320)', () => {
     expect(retry.skippedReason).toBe('guardrails');
   });
 });
+
+describe('deacon-lite retry on a budget refusal (PAN-6517)', () => {
+  it('classifies a 409 budget-paused as budget-paused, which deacon-lite stands down on', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      success: false, code: 'budget-paused', budgetPaused: true, holdIds: ['h1'], reasons: ['spend-exhausted'],
+      error: 'PAN-1 is paused by its book budget (spent $8.00 plus $2.00 in flight of $10.00).',
+    }), { status: 409 })));
+
+    const retry = await spawnWorkAgentThroughAgentsEndpoint('PAN-1', 'http://127.0.0.1:3011');
+
+    expect(retry.skippedReason).toBe('budget-paused');
+  });
+});

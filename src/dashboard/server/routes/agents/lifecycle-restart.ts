@@ -36,6 +36,7 @@ import { saveAgentStateAndEmitEventProgram } from '../../services/agent-projecti
 import { EventStoreService } from '../../services/domain-services.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
+import { isBudgetRefusal } from '../../../../lib/cloister/factory-limits-gate.js';
 import {
   appendAgentLifecycleLog,
   buildPanStartArgs,
@@ -207,10 +208,13 @@ export const postAgentRecoverRoute = HttpRouter.add(
       model: recoveryModel || undefined,
     }));
 
-    const result = yield* Effect.promise(() => recoverAgent(id, {
+    const recovery = yield* Effect.promise(() => recoverAgent(id, {
       ...(recoveryModel ? { modelOverride: recoveryModel } : {}),
       force,
-    }));
+    }).catch((err: unknown) => { if (isBudgetRefusal(err)) return err; throw err; }));
+    // PAN-6517: a budget refusal is an operator hold, not a server error.
+    if (isBudgetRefusal(recovery)) return jsonResponse({ success: false, code: recovery.code, error: recovery.message }, { status: 409 });
+    const result = recovery;
     if (!result || result.action === 'already-running') {
       const error = result ? `No recovery performed: agent ${id} already has a live harness runtime` : `Could not recover agent ${id}`;
       yield* Effect.promise(() => appendAgentLifecycleLog(id, result ? 'agent.recover_skipped' : 'agent.recover_failed', { error }));

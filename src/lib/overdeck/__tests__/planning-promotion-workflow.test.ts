@@ -55,6 +55,8 @@ import { writeSpecForIssue } from '../../pan-dir/index.js';
 import { EMPTY_PROJECT_WORKFLOWS, resolveWorkflow } from '../../xbrief/factory-recipes.js';
 import { PlanQualityLintError } from '../../xbrief/quality-lint.js';
 import type { XBriefDocument } from '../../xbrief/types.js';
+import { journalHandoffStoodDown } from '../planning-handoff-journal.js';
+import { readPipelineJournal } from '../../cloister/pipeline-journal.js';
 
 const ISSUE_ID = 'PAN-6516';
 let root: string;
@@ -202,6 +204,23 @@ describe('post-planning auto-start under a workflow approval hold (PAN-6516)', (
     const result = await autoSpawn(answer(403, { success: false, code: 'workflow-approval-required', workflowApprovalRequired: true, error }));
     expect(result).toMatchObject({ workAgentSpawned: false, workAgentSkipReason: 'approval-required', workAgentError: error, workAgentHttpStatus: 403 });
     expect(result?.workAgentDeferred).toBeUndefined();
+  });
+
+  it('stands down a 409 budget-paused auto-start as an operator hold, journaling no planning.failed (PAN-6517)', async () => {
+    const error = 'PAN-1 is paused by its project budget (spent $10.00 plus $0.00 in flight of $10.00).';
+    const result = await autoSpawn(answer(409, { success: false, code: 'budget-paused', budgetPaused: true, holdIds: ['h1'], reasons: ['spend-exhausted'], error }));
+    expect(result).toMatchObject({ workAgentSpawned: false, workAgentSkipReason: 'approval-required', workAgentError: error, workAgentHttpStatus: 409 });
+    expect(result?.workAgentDeferred).toBeUndefined();
+    const workspace = mkdtempSync(join(tmpdir(), 'pan-6517-standdown-'));
+    try {
+      journalHandoffStoodDown(workspace, 'PAN-1', result!);
+      const entries = readPipelineJournal(workspace);
+      expect(entries.at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'stood-down' } });
+      expect(String(entries.at(-1)?.data?.['reason'])).toContain(error);
+      expect(entries.some((entry) => entry.type === 'planning.failed')).toBe(false);
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
   });
 
   it('still classifies any other 403 as unauthorized', async () => {

@@ -1308,6 +1308,8 @@ When a fix needs more than one of these, move the logic into a module-level func
 
 The ESLint rules use the plugin's Babel build of the compiler, which disagrees with oxc on some files, so the skip baseline (oxc, same version as the build) is the authority for "skipped" and the lint allowlist is kept separately. `react-hooks/exhaustive-deps` stays off: the compiler validates memo dependencies itself.
 
+**The coverage test has an explicit timeout.** `reactCompilerCoverage.test.ts` compiles every frontend source file (about 1,700 in December 2026), which takes 3 to 5.3 s on CI, so its baseline test sets `{ timeout: 60_000 }` instead of Vitest's 5 s default, which failed `main` once ([PAN-6550](https://github.com/eltmon/overdeck/issues/6550)). The scan is synchronous, so the larger timeout adds no run time. If CI times approach 30 s, make the scan cheaper rather than raising the timeout again.
+
 **No manual memo.** New `useMemo`, `useCallback` and `memo` are rejected by `lint:manual-memo`. Existing ones go away only after their file has no row in the skip baseline: in a skipped file the compiler adds no memoization, so removing hand-written memo there would undo the render fixes above. Until a file leaves the skip baseline, the Render discipline rules about identity-stable props for memoized children still apply to it.
 
 **Renames and moved code.** A row follows a path, not a component. When a baselined file is renamed, or code moves out of it into a new file, hand-edit the rows in all three ratchet files to the new paths, in a commit whose message names an issue, because `lint-ratchet-audit.sh` treats a new path as an increase.

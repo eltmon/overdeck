@@ -257,6 +257,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-630 D-6: GET /api/team/me, GET /api/team/projects/:projectKey/work and …/events, and POST …/issues/:issueId/start,
   // …/agents/:agentId/message and …/agents/:agentId/stop have no row (admin); a member credential
   // carries no scopes and reaches them only through the team member fence, judged by authorizeWorkspace in the route.
+  // PAN-6520 D-14: GET /api/team/projects/:projectKey/queue and POST …/issues/:issueId/answer and …/issues/:issueId/owner have no row (admin); members reach them through the same fence.
   // PAN-4960: GET /api/account has no row (admin); POST /api/account/sign-in has no row (root credentials from this machine only); GET /oauth/account/callback is outside /api/.
   // PAN-4943 W-PR1: PR-link routes (PAN-3822), for the MCP link/watch tools.
   { method: 'GET', path: '/api/conversations/:name/pull-requests', scope: 'read:conversations' },
@@ -320,6 +321,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/usage-limit-hold/:id/auto-continue', scope: 'operate' }, // PAN-6057
   { method: 'POST', path: '/api/usage-limit-hold/:id/resume', scope: 'operate' }, // PAN-6057
   { method: 'POST', path: '/api/conversations/:name/compact-and-send', scope: 'operate' }, // PAN-6057
+  // PAN-6517: budget holds. Explicit admin rows; the handlers also refuse every non-root credential.
+  { method: 'GET', path: '/api/budgets/holds', scope: 'admin' },
+  { method: 'POST', path: '/api/budgets/holds/:id/resume', scope: 'admin' },
   // PAN-5342: safe shutdown
   { method: 'GET', path: '/api/shutdown', scope: 'read:state' },
   { method: 'GET', path: '/api/shutdown/preview', scope: 'read:state' },

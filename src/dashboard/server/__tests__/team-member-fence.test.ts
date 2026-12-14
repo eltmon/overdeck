@@ -35,7 +35,7 @@ async function bodyOf(response: ReturnType<typeof rejectUnauthorizedDashboardReq
 }
 
 describe('teamMemberFence (PAN-630)', () => {
-  it('lists exactly the six member routes of D-6', () => {
+  it('lists exactly the nine member routes', () => {
     expect(MEMBER_ROUTES.map((route) => `${route.method} ${route.pattern} ${route.action}`)).toEqual([
       'GET /api/team/me principal',
       'GET /api/team/projects/:projectKey/work read',
@@ -43,7 +43,19 @@ describe('teamMemberFence (PAN-630)', () => {
       'POST /api/team/projects/:projectKey/issues/:issueId/start act',
       'POST /api/team/projects/:projectKey/agents/:agentId/message act',
       'POST /api/team/projects/:projectKey/agents/:agentId/stop own',
+      'GET /api/team/projects/:projectKey/queue read',
+      'POST /api/team/projects/:projectKey/issues/:issueId/answer act',
+      'POST /api/team/projects/:projectKey/issues/:issueId/owner act',
     ]);
+  });
+
+  // AC member-routes.ac1
+  it('passes a member on the three shared-queue routes (PAN-6520) and still refuses the operator answer routes', () => {
+    expect(teamMemberFence(MEMBER, 'GET', '/api/team/projects/alpha/queue')).toBe(false);
+    expect(teamMemberFence(MEMBER, 'POST', '/api/team/projects/alpha/issues/PAN-1/answer')).toBe(false);
+    expect(teamMemberFence(MEMBER, 'POST', '/api/team/projects/alpha/issues/PAN-1/owner')).toBe(false);
+    expect(teamMemberFence(MEMBER, 'GET', '/api/agents/x/pending-questions')).toBe(true);
+    expect(teamMemberFence(MEMBER, 'POST', '/api/agents/x/answer-question')).toBe(true);
   });
 
   it('passes a member on a member route and refuses it on any other method, path, case or extra segment', () => {
@@ -104,6 +116,17 @@ describe('member requests in the dashboard auth helpers (PAN-630 D-22)', () => {
     const lines = await readTeamAudit({ limit: 10 });
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ method: 'POST', path: '/api/dashboard/session', outcome: 'denied', actor: { kind: 'member', login: 'octo' } });
+  });
+
+  // AC member-routes.ac1
+  it('lets a member through on the shared-queue routes and refuses it on the operator pending-questions route (PAN-6520)', async () => {
+    const bearer = { authorization: `Bearer ${token}` };
+    expect(rejectUnauthorizedDashboardRequest(fakeRequest('GET', '/api/team/projects/alpha/queue', bearer))).toBeNull();
+    expect(rejectUnauthorizedDashboardRequest(fakeRequest('POST', '/api/team/projects/alpha/issues/ALP-1/answer', bearer))).toBeNull();
+    expect(rejectUnauthorizedDashboardRequest(fakeRequest('POST', '/api/team/projects/alpha/issues/ALP-1/owner', bearer))).toBeNull();
+    const refused = rejectUnauthorizedDashboardRequest(fakeRequest('GET', '/api/agents/x/pending-questions', bearer));
+    expect(refused?.status).toBe(403);
+    expect(await bodyOf(refused)).toMatchObject({ code: 'team-route-not-shared' });
   });
 
   // AC member-fence.ac5
