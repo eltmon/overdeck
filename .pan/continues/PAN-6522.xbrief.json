@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6522",
   "created": "2026-12-14T10:48:24.790Z",
-  "updated": "2026-12-14T11:14:33.957Z",
+  "updated": "2026-12-14T11:14:40.077Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "signals-tracker.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T11:14:33.957Z"
+    },
+    "service-intake": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T11:14:40.077Z"
     }
   }
 }
