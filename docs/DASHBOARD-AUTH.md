@@ -953,6 +953,51 @@ Machines and `pan machines`. Rules:
   plain-HTTP browser on another device gets the Use HTTPS page
   (`plain-http-guard.ts`, D-4645-13).
 
+## Project team routes (PAN-2608)
+
+`routes/project-team.ts` serves a project's Team section and dialog. These
+routes act as this machine's overdeck.ai account (`account.json`'s device
+token), so they are operator-only:
+
+| Route | Kind |
+| --- | --- |
+| `GET /api/projects/:projectKey/team` | read |
+| `POST /api/projects/:projectKey/team/share` | mutation |
+| `POST /api/projects/:projectKey/team/join` | mutation |
+| `GET /api/projects/:projectKey/team/choices` | read |
+| `POST /api/projects/:projectKey/team/link` | mutation |
+| `DELETE /api/projects/:projectKey/team/link` | mutation |
+| `POST /api/projects/:projectKey/team/invitations` | mutation |
+| `DELETE /api/projects/:projectKey/team/invitations/:invitationId` | mutation |
+| `PATCH /api/projects/:projectKey/team/members/:userId` | mutation |
+| `DELETE /api/projects/:projectKey/team/members/:userId` | mutation |
+| `GET /api/projects/:projectKey/team/history` | read |
+
+- **No `ROUTE_SCOPES` row.** An unlisted route needs `admin`, so every read
+  takes an admin credential (`rejectUnauthorizedDashboardRequest`) and nothing
+  less (D-10). `route-scopes.ts` names them in a comment beside PAN-4960.
+- **Mutations need the operator's browser session.** After the mutation guard
+  (`rejectUnsafeDashboardMutationRequest`), a mutation requires a
+  `root-session` credential. The internal token, every registry token, a
+  device and a phone get **403** `operator-session-required`: local agents hold
+  the internal token while agent isolation is off, and must never invite or
+  remove people.
+- **A linked machine is refused.** A request that arrives over a secure
+  channel (a linked machine) gets **403** on every team route, read or write,
+  as `routes/account.ts` does.
+- An unknown project key is **404** `Project not found`. Every answer carries
+  `Cache-Control: no-store` and never the device token; the invitation code
+  appears only in the invite answer.
+- A refused account-service call passes its status and error through; an
+  unreachable service is **502**, an older service without the org routes is
+  **501** `unsupported`, a signed-out machine is **409** `signed-out`, and a
+  device-token refusal is **409** `account-refused` (never a 401, which would
+  read as the browser's own session ending).
+
+These routes manage durable roles. They do not yet enforce them on other
+dashboard routes, `/ws/rpc` events, terminals or the CLI; that is
+[PAN-630](https://github.com/eltmon/overdeck/issues/630).
+
 ## Phone credentials (PAN-4835)
 
 `routes/phones.ts` serves the phone app's machine-side identity: a new access-
