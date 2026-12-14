@@ -41,6 +41,7 @@ import { integrationHandlers } from './integration-handlers.js';
 import { IntegrationInstalls, setIntegrationInstalls } from './integration-installs.js';
 import { IntegrationLedgerStore } from './integration-ledger.js';
 import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js';
+import { type LinearMirror, startLinearMirror } from './linear-mirror-service.js';
 import { LinearSessionStore, setLinearSessions } from './linear-sessions.js';
 import { startMcpRelayTunnel, stopMcpRelayTunnel } from './mcp-relay-service.js';
 import { RelayClient, setRelayClient } from './relay-client.js';
@@ -73,6 +74,7 @@ let integrationTokens: IntegrationTokens | null = null;
 let integrationIntake: IntegrationIntake | null = null;
 let linearSessions: LinearSessionStore | null = null;
 let unregisterLinearHandler: (() => void) | null = null;
+let linearMirror: LinearMirror | null = null;
 let reconcileTimer: NodeJS.Timeout | null = null;
 let stopTransferSweep: (() => void) | null = null;
 let workerFollower: RemoteWorkerFollower | null = null;
@@ -146,6 +148,8 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   linearSessions = new LinearSessionStore();
   setLinearSessions(linearSessions);
   unregisterLinearHandler = integrationHandlers.register(createLinearHandler({ sessions: linearSessions }));
+  // PAN-6148: mirror progress, plan, questions, PR and result into each delegated issue's Linear session.
+  linearMirror = startLinearMirror({ sessions: linearSessions, tokens: integrationTokens });
   integrationIntake = new IntegrationIntake(directory, {
     keyPair: ensureMachineKey,
     environmentId: async () => (await ensureEnvironmentIdentity()).environmentId,
@@ -278,6 +282,8 @@ export function stopAnywhere(): void {
   inbox = null;
   integrationIntake?.stop();
   integrationIntake = null;
+  linearMirror?.stop();
+  linearMirror = null;
   unregisterLinearHandler?.();
   unregisterLinearHandler = null;
   linearSessions = null;
