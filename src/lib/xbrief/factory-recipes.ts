@@ -29,12 +29,20 @@
  * chain to the pinned workflow, each exactly as parsed (built-ins: the frozen
  * code constant). `canonicalJson` is PAN-6512's function in `factory-cases.ts`.
  *
+ * Pin: `plan.metadata.workflow`, `{ id, version }` written by the planner
+ * (plus `owner` when the workflow requires one). Finalize stamps `digest` and
+ * `resolved` (the snapshot: the effective workflow without its digest, with
+ * no commit or time in it). Everything after finalize reads the snapshot and
+ * never re-resolves.
+ *
  * This module is pure: no file or process I/O. The git reads live in
  * `factory-recipes-load.ts`.
  */
 
 import { createHash } from 'node:crypto';
-import { canonicalJson, SCENARIO_ID_PATTERN } from './factory-cases.js';
+import { canonicalJson, collectScenarioRefs, isDeferredOrCancelledItem, SCENARIO_ID_PATTERN } from './factory-cases.js';
+import type { QualityIssue } from './quality-lint.js';
+import type { XBriefDocument } from './types.js';
 
 export const WORKFLOW_MANIFEST_PATH = '.pan/workflows.json';
 export const BUILTIN_WORKFLOW_IDS = ['fix', 'feature', 'upgrade', 'migration', 'incident'] as const;
@@ -463,4 +471,127 @@ export function parseWorkflowManifest(raw: string): { ok: true; project: Project
   });
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, project };
+}
+
+// ---------------------------------------------------------------------------
+// The pin in a plan: read, lint and stamp.
+// ---------------------------------------------------------------------------
+
+/** The resolved snapshot stamped on a pin: the effective workflow without its digest. No commit or time. */
+export type PinnedWorkflowSnapshot = Omit<EffectiveWorkflow, 'digest'>;
+/**
+ * `digest` and `resolved` are as found in the plan: finalize compares them
+ * with a fresh resolution before it trusts them (D-3), and after finalize the
+ * plan-integrity gate protects them.
+ */
+export interface WorkflowPin { id: string; version: number; owner?: string; digest?: string; resolved?: PinnedWorkflowSnapshot }
+export type WorkflowPinRead = { status: 'none' } | { status: 'invalid'; detail: string } | { status: 'pinned'; pin: WorkflowPin };
+
+const OWNER_MAX_LENGTH = 128;
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
+
+/**
+ * Reads `plan.metadata.workflow`. `none` when absent; `invalid` when it is not
+ * an object, `id` fails the workflow-ID pattern, `version` is not an integer
+ * of at least 1, or `owner` is present and is not a string of 1-128
+ * characters without control characters. Never throws.
+ *
+ * PAN-6517 reads the declared budget through this function:
+ * `readWorkflowPin(doc)` → `pinned` → `pin.resolved.budget`.
+ */
+export function readWorkflowPin(doc: XBriefDocument): WorkflowPinRead {
+  const raw = doc.plan.metadata?.workflow;
+  if (raw === undefined) return { status: 'none' };
+  if (!isRecord(raw)) return { status: 'invalid', detail: 'plan.metadata.workflow must be an object' };
+  const { id, version, owner, digest, resolved } = raw;
+  if (typeof id !== 'string' || !WORKFLOW_ID_PATTERN.test(id)) {
+    return { status: 'invalid', detail: `plan.metadata.workflow.id must match ${WORKFLOW_ID_PATTERN.source}` };
+  }
+  if (!isPositiveInteger(version)) return { status: 'invalid', detail: 'plan.metadata.workflow.version must be an integer of at least 1' };
+  if (owner !== undefined && (typeof owner !== 'string' || owner.length < 1 || owner.length > OWNER_MAX_LENGTH || CONTROL_CHARACTERS.test(owner))) {
+    return { status: 'invalid', detail: `plan.metadata.workflow.owner must be a string of 1-${OWNER_MAX_LENGTH} characters without control characters` };
+  }
+  const pin: WorkflowPin = { id, version };
+  if (owner !== undefined) pin.owner = owner;
+  // A non-string digest can never equal a digest, so finalize reports workflow-changed and the planner deletes it.
+  if (digest !== undefined) pin.digest = typeof digest === 'string' ? digest : '<non-string>';
+  if (resolved !== undefined) pin.resolved = resolved as PinnedWorkflowSnapshot;
+  return { status: 'pinned', pin };
+}
+
+/** The `digest` and `resolved` that finalize stamps for a resolved workflow. */
+export function workflowStamp(workflow: EffectiveWorkflow): { digest: string; resolved: PinnedWorkflowSnapshot } {
+  const { digest, ...resolved } = workflow;
+  return { digest, resolved };
+}
+
+/** A safe label for an untrusted `metadata.stage` value; never echoes arbitrary text. */
+function describeStageValue(value: unknown): string {
+  if (typeof value === 'string') return WORKFLOW_ID_PATTERN.test(value) ? JSON.stringify(value) : 'a value that is not a stage ID';
+  return Array.isArray(value) ? '[array]' : `[${value === null ? 'null' : typeof value}]`;
+}
+
+/**
+ * Plan-level rules for a pinned workflow (all `severity: 'error'`):
+ * `workflow-stage-missing` (a plan-item stage has no active item with that
+ * `metadata.stage`), `workflow-stage-unknown` (an active item names a stage
+ * that is not a plan-item stage of the workflow), `workflow-owner-missing`
+ * and `workflow-scenario-missing` (a required scenario is not the
+ * `metadata.scenario` of any active acceptance criterion).
+ */
+export function lintPlanWorkflow(doc: XBriefDocument, workflow: EffectiveWorkflow, pin: WorkflowPin): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  const label = `${workflow.id}@${workflow.version}`;
+  const planStages = workflow.stages.filter((stage) => stage.kind === 'plan-item');
+  const activeItems = (doc.plan.items ?? []).filter((item) => !isDeferredOrCancelledItem(item));
+  for (const stage of planStages) {
+    if (activeItems.some((item) => item.metadata?.stage === stage.id)) continue;
+    issues.push({
+      itemId: null,
+      rule: 'workflow-stage-missing',
+      message: `workflow ${label} needs an active item with metadata.stage "${stage.id}" (${stage.title})`,
+      severity: 'error',
+    });
+  }
+  const allowed = planStages.map((stage) => stage.id);
+  for (const item of activeItems) {
+    const stage = item.metadata?.stage;
+    if (stage === undefined || (typeof stage === 'string' && allowed.includes(stage))) continue;
+    issues.push({
+      itemId: item.id,
+      rule: 'workflow-stage-unknown',
+      message: `metadata.stage ${describeStageValue(stage)} is not a plan-item stage of workflow ${label} (allowed: ${allowed.join(', ') || 'none'})`,
+      severity: 'error',
+    });
+  }
+  if (workflow.requiresOwner && (pin.owner === undefined || pin.owner.trim() === '')) {
+    issues.push({
+      itemId: null,
+      rule: 'workflow-owner-missing',
+      message: `workflow ${label} requires an owner: set plan.metadata.workflow.owner`,
+      severity: 'error',
+    });
+  }
+  const covered = new Set(collectScenarioRefs(doc).filter(({ ref: scenarioRef }) => scenarioRef.valid).map(({ ref: scenarioRef }) => scenarioRef.id));
+  for (const scenario of workflow.requiredScenarios) {
+    if (covered.has(scenario)) continue;
+    issues.push({
+      itemId: null,
+      rule: 'workflow-scenario-missing',
+      message: `workflow ${label} requires scenario "${scenario}": give an active acceptance criterion metadata.scenario "${scenario}"`,
+      severity: 'error',
+    });
+  }
+  return issues;
+}
+
+/** A deep copy of `doc` whose pin carries `digest` and `resolved`; `id`, `version` and `owner` are kept. Never mutates `doc`. */
+export function applyWorkflowPin(doc: XBriefDocument, stamp: { digest: string; resolved: PinnedWorkflowSnapshot }): XBriefDocument {
+  const copy = structuredClone(doc);
+  const pin = copy.plan.metadata?.workflow;
+  if (!isRecord(pin)) return copy;
+  pin.digest = stamp.digest;
+  pin.resolved = structuredClone(stamp.resolved);
+  return copy;
 }

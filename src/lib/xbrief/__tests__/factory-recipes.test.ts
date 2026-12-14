@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyWorkflowPin,
   BUILTIN_WORKFLOWS,
   EMPTY_PROJECT_WORKFLOWS,
+  lintPlanWorkflow,
   parseWorkflowManifest,
+  readWorkflowPin,
   resolveWorkflow,
+  workflowStamp,
   workflowVersions,
   type EffectiveWorkflow,
   type ProjectWorkflows,
 } from '../factory-recipes.js';
+import type { XBriefDocument, XBriefItem } from '../types.js';
 
 /** Frozen digests of the shipped built-ins: editing a shipped version in place fails here. */
 const BUILTIN_DIGESTS: Record<string, string> = {
@@ -242,5 +247,115 @@ describe('recipes applies the configured behavior', () => {
     expect(() => { (workflow as { title: string }).title = 'Changed'; }).toThrow(TypeError);
     expect(() => { (workflow.stages as EffectiveWorkflow['stages'][number][]).pop(); }).toThrow(TypeError);
     expect(Object.isFrozen(BUILTIN_WORKFLOWS[0].stages)).toBe(true);
+  });
+});
+
+function plan(workflow: unknown, items: XBriefItem[] = []): XBriefDocument {
+  return {
+    xBRIEFInfo: { version: '0.8' },
+    plan: {
+      id: 'pan-1',
+      title: 'Plan',
+      status: 'proposed',
+      ...(workflow === undefined ? {} : { metadata: { workflow } }),
+      items,
+      edges: [],
+    },
+  } as unknown as XBriefDocument;
+}
+
+function item(id: string, metadata: Record<string, unknown> = {}, status = 'pending', criteria: Record<string, unknown>[] = []): XBriefItem {
+  return { id, title: id, status, metadata, items: criteria } as unknown as XBriefItem;
+}
+
+describe('workflow pin: read, lint and stamp', () => {
+  it('reads none, invalid or pinned', () => {
+    expect(readWorkflowPin(plan(undefined))).toEqual({ status: 'none' });
+    expect(readWorkflowPin(plan('fix@1'))).toMatchObject({ status: 'invalid' });
+    expect(readWorkflowPin(plan({ id: 'fix' }))).toMatchObject({ status: 'invalid', detail: expect.stringContaining('version') });
+    expect(readWorkflowPin(plan({ id: 'fix', version: 1.5 }))).toMatchObject({ status: 'invalid', detail: expect.stringContaining('version') });
+    expect(readWorkflowPin(plan({ id: 'fix', version: '1' }))).toMatchObject({ status: 'invalid' });
+    expect(readWorkflowPin(plan({ id: 'Fix!', version: 1 }))).toMatchObject({ status: 'invalid', detail: expect.stringContaining('id') });
+    expect(readWorkflowPin(plan({ id: 'incident', version: 1, owner: '@oncall\nrm -rf' }))).toMatchObject({ status: 'invalid', detail: expect.stringContaining('owner') });
+    expect(readWorkflowPin(plan({ id: 'incident', version: 1, owner: '' }))).toMatchObject({ status: 'invalid' });
+    expect(readWorkflowPin(plan({ id: 'incident', version: 1, owner: '@oncall-payments' }))).toEqual({
+      status: 'pinned',
+      pin: { id: 'incident', version: 1, owner: '@oncall-payments' },
+    });
+    expect(readWorkflowPin(plan({ id: 'fix', version: 1, digest: 42 }))).toEqual({
+      status: 'pinned',
+      pin: { id: 'fix', version: 1, digest: '<non-string>' },
+    });
+  });
+
+  it('reports missing stage items and a missing owner; a cancelled stage item does not count', () => {
+    const incident = resolved(EMPTY_PROJECT_WORKFLOWS, 'incident', 1);
+    const pin = { id: 'incident', version: 1 };
+    const rules = (doc: XBriefDocument, owner?: string) =>
+      lintPlanWorkflow(doc, incident, owner === undefined ? pin : { ...pin, owner }).map((issue) => [issue.rule, issue.itemId]);
+
+    expect(rules(plan(pin, [item('fix-it')]))).toEqual([['workflow-stage-missing', null], ['workflow-owner-missing', null]]);
+    expect(lintPlanWorkflow(plan(pin, []), incident, pin)[0].message)
+      .toBe('workflow incident@1 needs an active item with metadata.stage "triage" (Triage)');
+    expect(rules(plan(pin, [item('triage', { stage: 'triage' }, 'cancelled')]), '@oncall')).toEqual([['workflow-stage-missing', null]]);
+    expect(rules(plan(pin, [item('triage', { stage: 'triage' }, 'pending')]), '@oncall')).toEqual([]);
+    expect(rules(plan(pin, [item('triage', { stage: 'triage' })]), '   ')).toEqual([['workflow-owner-missing', null]]);
+  });
+
+  it('refuses a stage item that names a pipeline stage or an unknown stage', () => {
+    const fix = resolved(EMPTY_PROJECT_WORKFLOWS, 'fix', 1);
+    const pin = { id: 'fix', version: 1 };
+    const issues = lintPlanWorkflow(plan(pin, [item('repro', { stage: 'reproduce' }), item('skip', { stage: 'review' }), item('odd', { stage: 7 })]), fix, pin);
+    expect(issues.map((issue) => [issue.rule, issue.itemId])).toEqual([['workflow-stage-unknown', 'skip'], ['workflow-stage-unknown', 'odd']]);
+    expect(issues[0].message).toBe('metadata.stage "review" is not a plan-item stage of workflow fix@1 (allowed: reproduce)');
+    expect(issues[1].message).toContain('[number]');
+  });
+
+  it('requires an active acceptance criterion for every required scenario', () => {
+    const workflows = project({ version: 1, policy: { required_scenarios: ['checkout.guest-pays'] } });
+    const fix = resolved(workflows, 'fix', 1);
+    const pin = { id: 'fix', version: 1 };
+    const criterion = (scenario: string) => ({ id: 'repro.ac1', title: 'AC', status: 'pending', metadata: { kind: 'acceptance_criterion', scenario } });
+    const rules = (doc: XBriefDocument) => lintPlanWorkflow(doc, fix, pin).map((issue) => issue.rule);
+
+    expect(rules(plan(pin, [item('repro', { stage: 'reproduce' })]))).toEqual(['workflow-scenario-missing']);
+    expect(rules(plan(pin, [item('repro', { stage: 'reproduce' }, 'pending', [criterion('checkout.refund')])]))).toEqual(['workflow-scenario-missing']);
+    expect(rules(plan(pin, [item('repro', { stage: 'reproduce' }), item('old', {}, 'cancelled', [criterion('checkout.guest-pays')])])))
+      .toEqual(['workflow-scenario-missing']);
+    expect(rules(plan(pin, [item('repro', { stage: 'reproduce' }, 'pending', [criterion('checkout.guest-pays')])]))).toEqual([]);
+  });
+
+  it('stamps digest and resolved on a copy, keeps id, version and owner, and stores no commit or time', () => {
+    const incident = resolved(EMPTY_PROJECT_WORKFLOWS, 'incident', 1);
+    const doc = plan({ id: 'incident', version: 1, owner: '@oncall-payments' }, [item('triage', { stage: 'triage' })]);
+    const before = structuredClone(doc);
+    const stamp = workflowStamp(incident);
+    const stamped = applyWorkflowPin(doc, stamp);
+
+    expect(doc).toEqual(before);
+    expect(stamped).not.toBe(doc);
+    const pin = stamped.plan.metadata?.workflow as Record<string, unknown>;
+    expect(pin).toEqual({ id: 'incident', version: 1, owner: '@oncall-payments', digest: BUILTIN_DIGESTS.incident, resolved: stamp.resolved });
+    expect(pin.resolved).toEqual({
+      id: 'incident',
+      version: 1,
+      title: 'Incident',
+      source: 'builtin',
+      stages: [
+        { id: 'triage', title: 'Triage', kind: 'plan-item', after: [], approval: null, mandatory: false },
+        { id: 'implement', title: 'Implement', kind: 'pipeline', after: ['triage'], approval: null, mandatory: true },
+        { id: 'review', title: 'Review', kind: 'pipeline', after: ['implement'], approval: null, mandatory: true },
+        { id: 'test', title: 'Test', kind: 'pipeline', after: ['review'], approval: null, mandatory: true },
+      ],
+      approvals: [],
+      operatorStartRequired: false,
+      requiresOwner: true,
+      budget: {},
+      requiredScenarios: [],
+    });
+    const text = JSON.stringify(pin.resolved);
+    expect(text).not.toMatch(/[0-9a-f]{40}/);
+    expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
+    expect(Object.isFrozen(pin.resolved)).toBe(false);
   });
 });
