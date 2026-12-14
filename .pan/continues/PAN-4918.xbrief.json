@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4918",
   "created": "2026-12-14T15:24:42.664Z",
-  "updated": "2026-12-14T16:18:03.476Z",
+  "updated": "2026-12-14T16:31:38.212Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -292,9 +292,22 @@
       "doneAt": "2026-12-14T16:17:57.824Z"
     },
     "design-polish": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-4918",
-      "claimedAt": "2026-12-14T16:18:03.476Z"
+      "claimedAt": "2026-12-14T16:18:03.476Z",
+      "doneAt": "2026-12-14T16:31:38.211Z"
+    },
+    "design-polish.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:31:38.211Z"
+    },
+    "design-polish.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:31:38.211Z"
+    },
+    "design-polish.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:31:38.211Z"
     }
   }
 }
