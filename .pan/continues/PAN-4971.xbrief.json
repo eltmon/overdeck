@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4971",
   "created": "2026-12-14T02:02:57.140Z",
-  "updated": "2026-12-14T02:17:48.855Z",
+  "updated": "2026-12-14T02:17:56.110Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "roster-header.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T02:17:48.854Z"
+    },
+    "roster-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4971",
+      "claimedAt": "2026-12-14T02:17:56.110Z"
     }
   }
 }
