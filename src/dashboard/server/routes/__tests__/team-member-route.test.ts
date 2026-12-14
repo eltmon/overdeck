@@ -15,7 +15,8 @@ import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAcc
 import type { AgentState } from '../../../../lib/agents/agent-state-read.js';
 import { memberStartedBy } from '../../../../lib/agents/provenance.js';
 import { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } from '../../../../lib/internal-token.js';
-import { _resetTeamAuditForTests, readTeamAudit } from '../../../../lib/teams/team-audit.js';
+import { _resetTeamAuditForTests, appendTeamAudit, readTeamAudit } from '../../../../lib/teams/team-audit.js';
+import { jsonResponse } from '../../http-helpers.js';
 import type { TeamLink } from '../../../../lib/teams/team-links.js';
 import { createTeamMembership, TEAM_MEMBERSHIP_MAX_AGE_MS, type TeamMembership } from '../../services/team-membership.js';
 import { _resetDashboardSessionTokenForTests } from '../dashboard-auth.js';
@@ -26,6 +27,7 @@ const ORG_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ORG_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const VIEWER = '11111111-1111-4111-8111-111111111111';
 const TEAMMATE = '22222222-2222-4222-8222-222222222222';
+const OWNER = '33333333-3333-4333-8333-333333333333';
 const LINKS: Record<string, TeamLink> = {
   alpha: { orgId: ORG_A, projectId: 'p-alpha', linkedAt: '2026-12-01T00:00:00Z' },
   apex: { orgId: ORG_A, projectId: 'p-apex', linkedAt: '2026-12-01T00:00:00Z' },
@@ -55,6 +57,18 @@ let home: string;
 let membership: TeamMembership;
 let getOrg: ReturnType<typeof vi.fn>;
 let memberRecords: Array<{ id: string; memberUserId: string; memberLogin: string; orgId: string }>;
+let doors: { spawn: ReturnType<typeof vi.fn>; message: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; audit: ReturnType<typeof vi.fn> };
+
+async function sendPost(path: string, headers: Record<string, string>, body: unknown = {}) {
+  const req = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, {
+    method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body),
+  }));
+  const response = await Effect.runPromise(
+    Effect.scoped(Effect.flatMap(HttpRouter.toHttpEffect(teamMemberRouteLayer), (app) => Effect.provideService(app, HttpServerRequest.HttpServerRequest, req))) as Effect.Effect<HttpServerResponse.HttpServerResponse>,
+  );
+  const text = await HttpServerResponse.toWeb(response).text();
+  return { status: response.status, json: text ? (JSON.parse(text) as Record<string, unknown>) : null };
+}
 
 async function send(path: string, headers: Record<string, string>) {
   const req = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, { method: 'GET', headers }));
@@ -90,6 +104,7 @@ beforeEach(async () => {
       members: [
         { userId: VIEWER, githubLogin: 'vee', orgRole: 'member' as const, joinedAt: 0, access: [{ scope: 'project' as const, projectId: 'p-alpha', role: 'viewer' as const }] },
         { userId: TEAMMATE, githubLogin: 'mate', orgRole: 'member' as const, joinedAt: 0, access: [{ scope: 'instance' as const, projectId: null, role: 'editor' as const }] },
+        { userId: OWNER, githubLogin: 'boss', orgRole: 'owner' as const, joinedAt: 0, access: [{ scope: 'instance' as const, projectId: null, role: 'owner' as const }] },
       ],
     },
   }));
@@ -103,7 +118,17 @@ beforeEach(async () => {
     appendTeamAudit: async () => undefined,
     now: () => Date.now(),
   });
+  doors = {
+    spawn: vi.fn(() => Effect.succeed(jsonResponse({ success: true }, { status: 200 }))),
+    message: vi.fn(async () => jsonResponse({ success: true }, { status: 200 })),
+    stop: vi.fn(() => Effect.succeed(undefined)),
+    audit: vi.fn((entry: Parameters<typeof appendTeamAudit>[0]) => appendTeamAudit(entry)),
+  };
   _setTeamMemberRouteDepsForTests({
+    spawn: doors.spawn as never,
+    message: doors.message as never,
+    stop: doors.stop as never,
+    appendTeamAudit: doors.audit as never,
     accessDeps: () => ({
       effectiveRole: (orgId, userId, projectKey) => membership.effectiveRole(orgId, userId, projectKey),
       projectExists: (projectKey) => projectKey in NAMES,
@@ -229,5 +254,85 @@ describe('teammate read routes (PAN-630)', () => {
 
   it('answers 401 without a credential', async () => {
     expect((await send('/api/team/me', {})).status).toBe(401);
+  });
+
+  // AC member-actions.ac1
+  it('starts an editor\'s issue through the spawn door with a server-built body and the teammate as owner', async () => {
+    const editor = await memberBearer(TEAMMATE, ORG_A, 'mate');
+    await membership.refreshNow();
+    const res = await sendPost('/api/team/projects/alpha/issues/ALP-1/start', editor, { model: 'x', harness: 'codex', startedBy: 'operator:dashboard', issueId: 'BET-1' });
+    expect(res.status).toBe(200);
+    expect(doors.spawn).toHaveBeenCalledTimes(1);
+    expect(doors.spawn).toHaveBeenCalledWith({ body: { issueId: 'ALP-1' }, internalRequest: false, startedBy: memberStartedBy(TEAMMATE) });
+  });
+
+  // AC member-actions.ac2
+  it('refuses a viewer\'s start with role-too-low and an issue of another project with no-project-context, calling no door', async () => {
+    const viewer = await memberBearer(VIEWER, ORG_A, 'vee');
+    const editor = await memberBearer(TEAMMATE, ORG_A, 'mate');
+    await membership.refreshNow();
+    const low = await sendPost('/api/team/projects/alpha/issues/ALP-1/start', viewer);
+    expect(low.status).toBe(403);
+    expect(low.json).toEqual({ error: 'team-forbidden', reason: 'role-too-low' });
+    const other = await sendPost('/api/team/projects/alpha/issues/BET-1/start', editor);
+    expect(other.status).toBe(403);
+    expect(other.json).toEqual({ error: 'team-forbidden', reason: 'no-project-context' });
+    expect(doors.spawn).not.toHaveBeenCalled();
+  });
+
+  // AC member-actions.ac3
+  it('delivers an editor\'s plain message once and refuses a slash command', async () => {
+    const editor = await memberBearer(TEAMMATE, ORG_A, 'mate');
+    await membership.refreshNow();
+    const sent = await sendPost('/api/team/projects/alpha/agents/agent-alp-1/message', editor, { message: 'please rebase' });
+    expect(sent.status).toBe(200);
+    expect(doors.message).toHaveBeenCalledTimes(1);
+    expect(doors.message).toHaveBeenCalledWith('agent-alp-1', 'please rebase');
+    const slash = await sendPost('/api/team/projects/alpha/agents/agent-alp-1/message', editor, { message: '  /reload' });
+    expect(slash.status).toBe(403);
+    expect(slash.json).toEqual({ error: 'team-forbidden', reason: 'composer-command' });
+    expect(doors.message).toHaveBeenCalledTimes(1);
+  });
+
+  // AC member-actions.ac4
+  it('refuses an editor\'s stop and lets an owner stop once', async () => {
+    const editor = await memberBearer(TEAMMATE, ORG_A, 'mate');
+    const owner = await memberBearer(OWNER, ORG_A, 'boss');
+    await membership.refreshNow();
+    const refused = await sendPost('/api/team/projects/alpha/agents/agent-alp-1/stop', editor);
+    expect(refused.status).toBe(403);
+    expect(refused.json).toEqual({ error: 'team-forbidden', reason: 'role-too-low' });
+    expect(doors.stop).not.toHaveBeenCalled();
+    const stopped = await sendPost('/api/team/projects/alpha/agents/agent-alp-1/stop', owner);
+    expect(stopped.status).toBe(200);
+    expect(doors.stop).toHaveBeenCalledTimes(1);
+    expect(doors.stop).toHaveBeenCalledWith('agent-alp-1');
+  });
+
+  // AC member-actions.ac5
+  it('answers 503 audit-unavailable and starts nothing when the intent line cannot be written; a start writes pending then allowed', async () => {
+    const editor = await memberBearer(TEAMMATE, ORG_A, 'mate');
+    await membership.refreshNow();
+    doors.audit.mockRejectedValueOnce(new Error('EIO'));
+    const failed = await sendPost('/api/team/projects/alpha/issues/ALP-1/start', editor);
+    expect(failed.status).toBe(503);
+    expect(failed.json).toEqual({ error: 'audit-unavailable' });
+    expect(doors.spawn).not.toHaveBeenCalled();
+
+    expect((await sendPost('/api/team/projects/alpha/issues/ALP-1/start', editor)).status).toBe(200);
+    const lines = (await readTeamAudit({ projectKey: 'alpha', limit: 10 })).reverse();
+    expect(lines.map((line) => [line.action, line.outcome, line.status ?? null])).toEqual([['team.start', 'pending', null], ['team.start', 'allowed', 200]]);
+    expect(lines[0]!.requestId).toBeDefined();
+    expect(lines[1]!.requestId).toBe(lines[0]!.requestId);
+  });
+
+  it('refuses a cookie-borne member mutation without a CSRF token before authorizing', async () => {
+    const editor = await memberBearer(TEAMMATE, ORG_A, 'mate');
+    await membership.refreshNow();
+    const token = editor.authorization!.replace('Bearer ', '');
+    const res = await sendPost('/api/team/projects/alpha/issues/ALP-1/start', { cookie: `overdeck_device=${token}` });
+    expect(res.status).toBe(403);
+    expect(res.json).toEqual({ error: 'Invalid CSRF token' });
+    expect(doors.spawn).not.toHaveBeenCalled();
   });
 });

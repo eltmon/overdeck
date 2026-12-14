@@ -13,19 +13,31 @@
  *   its owner: the teammate whose `startedBy` is `operator:member:<userId>`, else the host operator.
  * - `GET /api/team/projects/:projectKey/events` (`read`, SSE): the project's live events (`projectEventStream`
  *   in `events.ts`), authorized before any frame; it ends when the member credential is revoked or closed.
+ * - `POST …/issues/:issueId/start` (`act`): starts the issue's work agent through the ordinary spawn door with a
+ *   server-built body `{ issueId }` and `startedBy: operator:member:<userId>` (D-9); every request body field is
+ *   ignored, so a teammate never picks the harness, model, machine or directory.
+ * - `POST …/agents/:agentId/message` (`act`): plain text only. A message starting with `/` answers 403
+ *   `composer-command`, and the delivery refuses every composer command (D-10, a UX guard, not a boundary: D-24).
+ * - `POST …/agents/:agentId/stop` (`own`): the operator stop door (D-10).
+ * Mutations pass the dashboard mutation guard (JSON content type; CSRF for a cookie, none for a Bearer). For a member,
+ * each allowed mutation first awaits an intent audit line (`pending`, a fresh `requestId`); if it cannot be written the
+ * route answers 503 `audit-unavailable` and acts on nothing. After the door it appends the outcome line (`allowed` or
+ * `failed`, same `requestId`, final status), logging a failed write (D-29). The host operator is not audited (D-1).
  *
  * The host operator reaches these routes through the ordinary admin check; a member passes the gate only on the
  * member routes (`team-member-fence.ts`). Nothing here takes the principal from a header, query or body (FR-2).
  * Doors are injectable (`_setTeamMemberRouteDepsForTests`) so tests stub them.
  */
+import { randomUUID } from 'node:crypto';
+
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
 import { listAgentStatesSync, type AgentState } from '../../../lib/agents/agent-state-read.js';
-import { memberOfStartedBy } from '../../../lib/agents/provenance.js';
+import { memberOfStartedBy, memberStartedBy } from '../../../lib/agents/provenance.js';
 import { readAccount } from '../../../lib/account/store.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
-import { appendTeamAudit } from '../../../lib/teams/team-audit.js';
+import { appendTeamAudit, type TeamAuditEntry } from '../../../lib/teams/team-audit.js';
 import { readTeamLinks, type TeamLink } from '../../../lib/teams/team-links.js';
 import { jsonResponse } from '../http-helpers.js';
 import { gatePathnameCased } from '../route-scopes.js';
@@ -33,7 +45,10 @@ import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { teamMembership, type TeamMembership } from '../services/team-membership.js';
 import { authorizeWorkspace, type Principal, type TeamAccessDeps, type TeamAction, type TeamDecision, type TeamResource } from '../team-access.js';
 import { liveTeamAccessDeps } from '../team-access-live.js';
-import { type DashboardCredential, rejectUnauthorizedDashboardRequest, resolveRequestCredential } from './dashboard-auth.js';
+import { handleAgentMessage } from './agents/messaging.js';
+import { operatorStopAgentProgram } from './agents/lifecycle-stop.js';
+import { spawnIssueAgentForRoute } from './agents/spawn-issue.js';
+import { type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { projectEventStreamResponse } from './events.js';
 import { httpHandler } from './http-handler.js';
 
@@ -53,6 +68,13 @@ export interface TeamMemberRouteDeps {
   openIssues(): Array<{ identifier?: string; title?: string; status?: string; state?: string; labels?: string[] }>;
   issueProject(issueId: string, labels?: string[]): string | null;
   listAgents(): AgentState[];
+  /** The spawn door (`spawnIssueAgentForRoute`). */
+  spawn(input: { body: { issueId: string }; internalRequest: false; startedBy: string }): ReturnType<typeof spawnIssueAgentForRoute>;
+  /** The message door (`handleAgentMessage`) with every composer command refused. */
+  message(agentId: string, message: string): Promise<HttpServerResponse.HttpServerResponse>;
+  /** The operator stop door. */
+  stop(agentId: string): ReturnType<typeof operatorStopAgentProgram>;
+  appendTeamAudit(entry: TeamAuditEntry): Promise<void>;
 }
 
 function liveDeps(): TeamMemberRouteDeps {
@@ -72,6 +94,10 @@ function liveDeps(): TeamMemberRouteDeps {
     openIssues: () => getSharedIssueService().getIssues({ includeCompleted: false }) as ReturnType<TeamMemberRouteDeps['openIssues']>,
     issueProject: (issueId, labels) => resolveProjectFromIssueSync(issueId, labels ?? [])?.projectKey ?? null,
     listAgents: listAgentStatesSync,
+    spawn: (input) => spawnIssueAgentForRoute(input),
+    message: (agentId, message) => handleAgentMessage(agentId, message, undefined, { authorizeComposerCommand: () => false }),
+    stop: (agentId) => operatorStopAgentProgram(agentId, { lifecycleEvent: 'agent.stop_requested', stopDocker: true }),
+    appendTeamAudit,
   };
 }
 
@@ -96,7 +122,7 @@ export function principalOf(credential: DashboardCredential | null): Principal {
 /** One `denied` line for a member request a member route refused (D-12). Fire-and-forget: a refusal changes nothing. */
 export function auditMemberRefusal(principal: Principal, request: HttpServerRequest.HttpServerRequest, projectKey: string | null, decision: Extract<TeamDecision, { ok: false }>, ids: { issueId?: string; agentId?: string } = {}): void {
   if (principal.kind !== 'member') return;
-  void appendTeamAudit({
+  void deps.appendTeamAudit({
     actor: { kind: 'member', userId: principal.userId, login: principal.login },
     action: 'team.route',
     method: request.method,
@@ -235,4 +261,132 @@ const eventsRoute = HttpRouter.add(
   ),
 );
 
-export const teamMemberRouteLayer = Layer.mergeAll(meRoute, workRoute, eventsRoute);
+function logAuditFailure(error: unknown): void {
+  console.error(`[team-member] team audit write failed: ${error instanceof Error ? error.message : String(error)}`);
+}
+
+/**
+ * One teammate mutation (D-29): the mutation guard, authorization (a refusal is one `denied` line), the awaited intent
+ * line for a member (503 `audit-unavailable` acts on nothing), the door, then the outcome line.
+ */
+function memberMutation<R>(opts: {
+  action: 'team.start' | 'team.message' | 'team.stop';
+  resource: (params: Readonly<Record<string, string | undefined>>) => TeamResource;
+  teamAction: TeamAction;
+  /** Runs after authorization; answers a refusal itself (a `denied` reason) or performs the door. */
+  run: (ctx: { request: HttpServerRequest.HttpServerRequest; params: Readonly<Record<string, string | undefined>>; refuse: (reason: string) => HttpServerResponse.HttpServerResponse; principal: Principal; act: <E, R2>(door: () => Effect.Effect<HttpServerResponse.HttpServerResponse, E, R2>) => Effect.Effect<HttpServerResponse.HttpServerResponse, never, R2> }) => Effect.Effect<HttpServerResponse.HttpServerResponse, never, R>;
+}) {
+  return httpHandler(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const guard = rejectUnsafeDashboardMutationRequest(request);
+      if (guard) return guard;
+      const params = yield* HttpRouter.params;
+      const resource = opts.resource(params);
+      const projectKey = resource.kind === 'session' ? null : resource.projectKey;
+      const ids = {
+        ...(params['issueId'] ? { issueId: params['issueId'] } : {}),
+        ...(params['agentId'] ? { agentId: params['agentId'] } : {}),
+      };
+      const principal = principalOf(deps.credential(request));
+      const decision = authorizeWorkspace(principal, resource, opts.teamAction, deps.accessDeps());
+      if (!decision.ok) {
+        auditMemberRefusal(principal, request, projectKey, decision, ids);
+        return refusalResponse(decision);
+      }
+      const path = gatePathnameCased(request.url) ?? '';
+      const base = (requestId: string): TeamAuditEntry | null => principal.kind !== 'member' ? null : {
+        requestId,
+        actor: { kind: 'member', userId: principal.userId, login: principal.login },
+        action: opts.action,
+        method: request.method,
+        path,
+        projectKey,
+        ...ids,
+        tokenId: principal.tokenId,
+        outcome: 'pending',
+      };
+      const refuse = (reason: string) => {
+        const entry = base(randomUUID());
+        if (entry) void deps.appendTeamAudit({ ...entry, outcome: 'denied', status: 403, reason }).catch(logAuditFailure);
+        return answer({ error: 'team-forbidden', reason }, 403);
+      };
+      // The door is a thunk: nothing calls it until the intent line is on disk.
+      const act = <E, R2>(door: () => Effect.Effect<HttpServerResponse.HttpServerResponse, E, R2>) =>
+        Effect.gen(function* () {
+          const intent = base(randomUUID());
+          if (intent) {
+            const written = yield* Effect.promise(() => deps.appendTeamAudit(intent).then(() => true, (error: unknown) => {
+              logAuditFailure(error);
+              return false;
+            }));
+            if (!written) return answer({ error: 'audit-unavailable' }, 503);
+          }
+          const response = yield* Effect.suspend(door).pipe(
+            Effect.catchCause((cause) => Effect.sync(() => {
+              console.error(`[team-member] ${opts.action} failed:`, cause);
+              return answer({ error: 'internal error' }, 500);
+            })),
+          );
+          if (intent) {
+            void deps.appendTeamAudit({ ...intent, outcome: response.status < 400 ? 'allowed' : 'failed', status: response.status }).catch(logAuditFailure);
+          }
+          return response;
+        });
+      return yield* opts.run({ request, params, refuse, principal, act });
+    }),
+  );
+}
+
+const startRoute = HttpRouter.add(
+  'POST',
+  '/api/team/projects/:projectKey/issues/:issueId/start',
+  memberMutation({
+    action: 'team.start',
+    teamAction: 'act',
+    resource: (params) => ({ kind: 'issue', projectKey: params['projectKey'] ?? '', issueId: params['issueId'] ?? '' }),
+    // D-9: the body is never read; the server builds it, and the start is stamped with the teammate as its owner.
+    run: ({ params, principal, act }) => act(() => deps.spawn({
+      body: { issueId: params['issueId'] ?? '' },
+      internalRequest: false,
+      startedBy: principal.kind === 'member' ? memberStartedBy(principal.userId) : 'operator:dashboard',
+    })),
+  }),
+);
+
+const messageRoute = HttpRouter.add(
+  'POST',
+  '/api/team/projects/:projectKey/agents/:agentId/message',
+  memberMutation({
+    action: 'team.message',
+    teamAction: 'act',
+    resource: (params) => ({ kind: 'agent', projectKey: params['projectKey'] ?? '', agentId: params['agentId'] ?? '' }),
+    run: ({ request, params, refuse, act }) =>
+      Effect.gen(function* () {
+        const text = yield* request.text.pipe(Effect.orElseSucceed(() => ''));
+        let message: unknown;
+        try {
+          message = (JSON.parse(text) as { message?: unknown } | null)?.message;
+        } catch {
+          message = undefined;
+        }
+        if (typeof message !== 'string' || message.trim() === '') return answer({ error: 'body must be { message: string }' }, 400);
+        // D-10: plain text only; a slash command never reaches the composer router.
+        if (message.trim().startsWith('/')) return refuse('composer-command');
+        return yield* act(() => Effect.promise(() => deps.message(params['agentId'] ?? '', message)));
+      }),
+  }),
+);
+
+const stopRoute = HttpRouter.add(
+  'POST',
+  '/api/team/projects/:projectKey/agents/:agentId/stop',
+  memberMutation({
+    action: 'team.stop',
+    teamAction: 'own',
+    resource: (params) => ({ kind: 'agent', projectKey: params['projectKey'] ?? '', agentId: params['agentId'] ?? '' }),
+    run: ({ params, act }) => act(() => deps.stop(params['agentId'] ?? '').pipe(Effect.as(answer({ success: true })))),
+  }),
+);
+
+export const teamMemberRouteLayer = Layer.mergeAll(meRoute, workRoute, eventsRoute, startRoute, messageRoute, stopRoute);
