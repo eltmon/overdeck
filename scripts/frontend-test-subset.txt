@@ -812,6 +812,7 @@ src/components/skills/SkillsPanel.test.tsx
 src/components/skills/sessionSkills.test.ts
 src/components/system-health-ui-no-loss.test.tsx
 src/components/team-member/MemberApp.test.tsx
+src/components/team-member/MemberQueue.test.tsx
 src/components/terminal/TerminalDrawer.pending.test.tsx
 src/components/terminal/terminalControlFrames.test.ts
 src/components/usage/__tests__/deepLinks.test.tsx

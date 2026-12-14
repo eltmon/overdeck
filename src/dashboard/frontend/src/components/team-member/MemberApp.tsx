@@ -3,8 +3,8 @@
  * that path, with none of the operator boot requests.
  *
  * It first runs `ensureDashboardSession()`, which exchanges a `#pair=<code>` member pairing link for the member
- * cookie, then reads `GET /api/team/me` and, for each shared project, `GET /api/team/projects/:key/work`. It is
- * read-only: no action buttons and no terminal (the shared Work view of PAN-6520 replaces it).
+ * cookie, then reads `GET /api/team/me` and, for each shared project, its shared queue (`MemberQueue`, PAN-6520):
+ * open tasks, owners and the questions agents wait on, which an editor answers, claims or releases. No terminal.
  *
  * States: loading; empty "No shared projects."; denied "This access was revoked. Ask the host for a new link." on a
  * 401 or 403 (or a refused pairing link); unavailable "The host cannot check team access right now." on a 503.
@@ -14,7 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 // and main.tsx imports this module on every path.
 import { DashboardSessionUnauthorizedError } from '../../lib/dashboardSessionError';
 import { ensureDashboardSession } from '../../lib/wsTransport';
-import { OwnerBadge } from '../project/team/OwnerBadge';
+import { MemberQueue } from './MemberQueue';
 
 const MEMBER_PAGE_PATH = '/team';
 const MUTED = 'text-[11px] text-muted-foreground';
@@ -26,21 +26,9 @@ export function isMemberPage(pathname: string): boolean {
   return pathname === MEMBER_PAGE_PATH || pathname === `${MEMBER_PAGE_PATH}/`;
 }
 
-type Owner = { kind: 'member'; login: string } | { kind: 'operator'; login: string | null };
-
 interface MeBody {
   principal: { kind: 'member'; login: string; orgId: string } | { kind: 'operator'; login: string | null };
   projects: Array<{ projectKey: string; name: string; role: string }>;
-}
-
-interface WorkBody {
-  issues: Array<{
-    issueId: string;
-    title: string;
-    state: string;
-    owner: Owner | null;
-    agents: Array<{ agentId: string; role: string; status: string; owner: Owner }>;
-  }>;
 }
 
 /** A refused or failed read; `status` is the HTTP status (0 when the session bootstrap failed). */
@@ -73,33 +61,6 @@ function stateText(error: Error): string {
   return error.message;
 }
 
-function ProjectWork({ projectKey }: { projectKey: string }) {
-  const work = useQuery({ queryKey: ['team-member-work', projectKey], queryFn: () => getJson<WorkBody>(`/api/team/projects/${encodeURIComponent(projectKey)}/work`), retry: false });
-  if (work.isPending) return <span className={MUTED}>Loading work…</span>;
-  if (work.error) return <span role="alert" className="text-[11px] text-destructive">{stateText(work.error)}</span>;
-  if (work.data.issues.length === 0) return <span className={MUTED}>No open work.</span>;
-  return (
-    <ul className="flex flex-col gap-2" aria-label={`Work in ${projectKey}`}>
-      {work.data.issues.map((issue) => (
-        <li key={issue.issueId} className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-[13px] text-foreground">{issue.issueId}</span>
-            <span className="text-[13px] text-foreground">{issue.title}</span>
-            <span className={MUTED}>{issue.state}</span>
-          </div>
-          {issue.agents.map((agent) => (
-            <div key={agent.agentId} className="flex flex-wrap items-baseline gap-x-2 pl-3">
-              <span className={MUTED}>{agent.role}</span>
-              <span className={MUTED}>{agent.status}</span>
-              <OwnerBadge login={agent.owner.login} />
-            </div>
-          ))}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 export function MemberApp() {
   const session = useQuery({ queryKey: ['team-member-session'], queryFn: startSession, retry: false, staleTime: Infinity });
   const me = useQuery({ queryKey: ['team-member-me'], queryFn: () => getJson<MeBody>('/api/team/me'), enabled: session.isSuccess, retry: false });
@@ -121,7 +82,7 @@ export function MemberApp() {
               <h2 className="text-[13px] text-foreground">{project.name}</h2>
               <span className={MUTED}>{project.role}</span>
             </div>
-            <ProjectWork projectKey={project.projectKey} />
+            <MemberQueue projectKey={project.projectKey} />
           </li>
         ))}
       </ul>

@@ -70,17 +70,18 @@ afterEach(() => {
 
 describe('MemberApp (PAN-630)', () => {
   // AC ui-member-page.ac1
-  it('shows a loading state, then each project with its role and each agent\'s owner', async () => {
+  it('shows a loading state, then each project with its role and its shared queue (PAN-6520)', async () => {
     let meAnswer: Answer = 'pending';
     mockFetch({
       '/api/team/me': () => meAnswer,
-      '/api/team/projects/alpha/work': () => ({ status: 200, body: { issues: [{
-        issueId: 'ALP-1', title: 'Fix the login', state: 'In Progress', owner: { kind: 'member', login: 'mate' },
-        agents: [
-          { agentId: 'agent-alp-1', role: 'work', status: 'running', owner: { kind: 'member', login: 'mate' } },
-          { agentId: 'review-alp-1', role: 'review', status: 'running', owner: { kind: 'operator', login: 'octo-host' } },
+      '/api/team/projects/alpha/queue': () => ({ status: 200, body: {
+        projectKey: 'alpha', principal: { kind: 'member', userId: 'u-vee', login: 'vee' }, role: 'viewer', canAnswer: false,
+        generatedAt: '2026-12-14T00:00:00.000Z', assignees: [],
+        tasks: [
+          { issueId: 'ALP-1', title: 'Fix the login', state: 'In Progress', owner: { kind: 'member', userId: 'u-mate', login: 'mate' }, ownerRevision: 0, ownerStatus: 'active', agents: [{ agentId: 'agent-alp-1', role: 'work', status: 'running' }], decisions: [] },
+          { issueId: 'ALP-2', title: 'Tidy the docs', state: 'Todo', owner: { kind: 'operator', login: 'octo-host' }, ownerRevision: 2, ownerStatus: 'active', agents: [], decisions: [] },
         ],
-      }] } }),
+      } }),
     });
     const { unmount } = renderApp();
     expect(screen.getByText('Loading your shared projects…')).toBeTruthy();
