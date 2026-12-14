@@ -18,11 +18,19 @@
  * variant sits inside a Loop row whose `mousedown` selects it. Rows are keyed by
  * criterion so a refetch keeps focus (D-14); queries poll only while a replay
  * job runs (D-13).
+ *
+ * Replay (D-11) is offered only on a row whose shown receipt is at the head or
+ * whose head is unknown, never on a stale row: a replay re-checks the
+ * receipt's own commit and cannot make an old result current. While a replay
+ * runs, the button is `aria-disabled` (not `disabled`) so it keeps focus.
+ * Evidence opens inline below its button and the panel never writes the URL,
+ * so Work's filters and focus stay where they were (D-14).
  */
 import { useId, useState, type MouseEvent } from 'react';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useProjectResolver } from '../lib/selectors/projectOf';
 import { cn } from '../lib/utils';
+import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 import { fetchRegisteredProjects } from './CommandDeck/UnknownProjectState';
 
 export type AcceptanceCriterionStatus = 'passed' | 'failed' | 'absent' | 'stale' | 'unavailable';
@@ -207,6 +215,175 @@ function stopRowEvents(event: MouseEvent): void {
   event.stopPropagation();
 }
 
+type ReplayPostResult = { kind: 'started' } | { kind: 'refused'; reason: string } | { kind: 'denied' } | { kind: 'error' };
+
+async function postReplay(projectKey: string, issueId: string, evaluationId: string): Promise<ReplayPostResult> {
+  const url = `/api/projects/${encodeURIComponent(projectKey)}/acceptance/${encodeURIComponent(issueId)}/${encodeURIComponent(evaluationId)}/replay`;
+  try {
+    const response = await fetch(url, { method: 'POST', headers: await dashboardMutationJsonHeaders(), body: '{}' });
+    if (response.status === 202) return { kind: 'started' };
+    if (response.status === 401 || response.status === 403) return { kind: 'denied' };
+    const body = (await response.json().catch(() => null)) as { status?: unknown; reason?: unknown } | null;
+    if (body?.status === 'refused' && typeof body.reason === 'string') return { kind: 'refused', reason: body.reason };
+    return { kind: 'error' };
+  } catch {
+    return { kind: 'error' };
+  }
+}
+
+type EvidenceResult = { kind: 'ok'; text: string } | { kind: 'denied' } | { kind: 'missing' } | { kind: 'error' };
+
+async function fetchEvidence(projectKey: string, issueId: string, evaluationId: string, name: string): Promise<EvidenceResult> {
+  const url = `/api/projects/${encodeURIComponent(projectKey)}/acceptance/${encodeURIComponent(issueId)}/${encodeURIComponent(evaluationId)}/evidence?name=${encodeURIComponent(name)}`;
+  try {
+    const response = await fetch(url);
+    if (response.ok) return { kind: 'ok', text: await response.text() };
+    if (response.status === 401 || response.status === 403) return { kind: 'denied' };
+    const body = (await response.json().catch(() => null)) as { reason?: unknown } | null;
+    return body?.reason === 'evidence-missing' ? { kind: 'missing' } : { kind: 'error' };
+  } catch {
+    return { kind: 'error' };
+  }
+}
+
+const EVIDENCE_MESSAGES: Record<Exclude<EvidenceResult['kind'], 'ok'>, string> = {
+  denied: 'You do not have access to this evidence.',
+  missing: 'This evidence file is no longer available.',
+  error: 'This evidence file could not be loaded.',
+};
+
+/** D-11: offered only where the shown receipt is at the head, or the head is unknown; never on a stale row. */
+function canReplay(criterion: AcceptanceCriterionView, head: AcceptanceHead | null): boolean {
+  const receipt = criterion.receipt;
+  if (!receipt?.replayable) return false;
+  if (criterion.status === 'passed' || criterion.status === 'failed') return true;
+  if (criterion.status !== 'unavailable') return false;
+  return criterion.reason === 'head-unknown' || (head !== null && receipt.commit === head.sha);
+}
+
+function latestJob(replays: readonly AcceptanceReplayJob[], criterion: AcceptanceCriterionView): AcceptanceReplayJob | null {
+  let latest: AcceptanceReplayJob | null = null;
+  for (const job of replays) {
+    if (job.criterion.itemId !== criterion.itemId || job.criterion.subItemId !== criterion.subItemId) continue;
+    if (!latest || job.startedAt >= latest.startedAt) latest = job;
+  }
+  return latest;
+}
+
+function jobMessage(job: AcceptanceReplayJob): string {
+  if (job.status === 'running') return 'Replay running…';
+  if (job.status === 'recorded') return `Replay recorded ${job.outcome ?? 'unknown'}`;
+  if (job.status === 'refused') return `Replay refused: ${job.reason ?? 'unknown'}`;
+  return 'Replay failed';
+}
+
+function postMessage(result: ReplayPostResult): string | null {
+  if (result.kind === 'refused') return `Replay refused: ${result.reason}`;
+  if (result.kind === 'denied') return 'You do not have permission to replay.';
+  if (result.kind === 'error') return 'Replay failed';
+  return null;
+}
+
+function ReplayControl({
+  projectKey,
+  issueId,
+  evaluationId,
+  job,
+}: {
+  projectKey: string;
+  issueId: string;
+  evaluationId: string;
+  job: AcceptanceReplayJob | null;
+}) {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: () => postReplay(projectKey, issueId, evaluationId),
+    onSuccess: (result) => {
+      if (result.kind === 'started') return queryClient.invalidateQueries({ queryKey: ['acceptance', projectKey] });
+      return undefined;
+    },
+  });
+  const busy = mutation.isPending || job?.status === 'running';
+  const local = mutation.data ? postMessage(mutation.data) : null;
+  const message = local ?? (job ? jobMessage(job) : null);
+  return (
+    <span className="inline-flex flex-wrap items-baseline gap-x-[8px]">
+      <button
+        type="button"
+        data-testid="acceptance-replay"
+        aria-disabled={busy}
+        className={cn('text-[12px] text-primary-ink hover:underline', busy && 'cursor-not-allowed opacity-60')}
+        onMouseDown={stopRowEvents}
+        onClick={(event) => {
+          stopRowEvents(event);
+          if (!busy) mutation.mutate();
+        }}
+      >
+        Replay
+      </button>
+      {message ? (
+        <span data-testid="acceptance-replay-state" role="status" className="text-muted-foreground">
+          {message}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function EvidenceItem({
+  projectKey,
+  issueId,
+  evaluationId,
+  name,
+}: {
+  projectKey: string;
+  issueId: string;
+  evaluationId: string;
+  name: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const contentId = useId();
+  const { data } = useQuery({
+    queryKey: ['acceptance-evidence', projectKey, issueId, evaluationId, name],
+    queryFn: () => fetchEvidence(projectKey, issueId, evaluationId, name),
+    enabled: open,
+    staleTime: STALE_TIME_MS,
+  });
+  return (
+    <li>
+      <button
+        type="button"
+        data-testid="acceptance-evidence"
+        aria-expanded={open}
+        aria-controls={contentId}
+        className="text-[12px] text-primary-ink hover:underline"
+        onMouseDown={stopRowEvents}
+        onClick={(event) => {
+          stopRowEvents(event);
+          setOpen((value) => !value);
+        }}
+      >
+        View {name}
+      </button>
+      {open ? (
+        <div id={contentId}>
+          {!data ? (
+            <p className="text-muted-foreground">Loading evidence…</p>
+          ) : data.kind === 'ok' ? (
+            <pre data-testid="acceptance-evidence-content" className="mt-[4px] max-h-[240px] overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-body-foreground">
+              {data.text}
+            </pre>
+          ) : (
+            <p data-testid="acceptance-evidence-error" className="text-muted-foreground">
+              {EVIDENCE_MESSAGES[data.kind]}
+            </p>
+          )}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
 function shortSha(sha: string): string {
   return sha.slice(0, 8);
 }
@@ -237,10 +414,14 @@ function CriterionRow({
   criterion,
   head,
   issueId,
+  projectKey,
+  replays,
 }: {
   criterion: AcceptanceCriterionView;
   head: AcceptanceHead | null;
   issueId: string;
+  projectKey: string;
+  replays: readonly AcceptanceReplayJob[];
 }) {
   const receipt = criterion.receipt;
   const context = headContext(criterion, head, issueId);
@@ -256,9 +437,9 @@ function CriterionRow({
       </div>
       {showReason ? <p className="text-muted-foreground">Reason: {criterion.reason}</p> : null}
       {receipt ? (
-        <p className="text-muted-foreground">
+        <p data-testid="acceptance-evaluation" className="text-muted-foreground">
           Evaluated {formatTime(receipt.finishedAt)} · revision {shortSha(receipt.commit)}
-          {context ? ` · ${context}` : null}
+          {context ? ` · ${context}` : null} · {criterion.receiptCount} evaluation{criterion.receiptCount === 1 ? '' : 's'} on record
         </p>
       ) : (
         <p className="text-muted-foreground">No result yet.</p>
@@ -275,6 +456,29 @@ function CriterionRow({
           ))}
         </ul>
       ) : null}
+      {receipt && receipt.evidence.length > 0 ? (
+        <ul className="mt-[4px]">
+          {receipt.evidence.map((file) => (
+            <EvidenceItem
+              key={file.name}
+              projectKey={projectKey}
+              issueId={issueId}
+              evaluationId={receipt.evaluationId}
+              name={file.name}
+            />
+          ))}
+        </ul>
+      ) : null}
+      {receipt && canReplay(criterion, head) ? (
+        <div className="mt-[4px]">
+          <ReplayControl
+            projectKey={projectKey}
+            issueId={issueId}
+            evaluationId={receipt.evaluationId}
+            job={latestJob(replays, criterion)}
+          />
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -284,7 +488,7 @@ export function AcceptanceSummary(props: {
   projectKey: string;
   variant: 'details' | 'full' | 'row';
 }) {
-  const { view, variant } = props;
+  const { view, projectKey, variant } = props;
   const [expanded, setExpanded] = useState(variant === 'full');
   const listId = useId();
   if (view.status === 'unavailable') {
@@ -325,6 +529,8 @@ export function AcceptanceSummary(props: {
               criterion={criterion}
               head={view.head}
               issueId={view.issueId}
+              projectKey={projectKey}
+              replays={view.replays ?? []}
             />
           ))}
         </ul>

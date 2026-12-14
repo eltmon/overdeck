@@ -6,6 +6,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+
+vi.mock('../../lib/wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/wsTransport')>()),
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'csrf' })),
+}));
+
 import {
   AcceptancePanel,
   AcceptanceSummary,
@@ -83,14 +89,19 @@ function render(ui: React.ReactElement) {
 }
 
 type AcceptanceAnswer = Response | (() => Promise<Response>);
+type OtherAnswer = (url: string, init?: RequestInit) => Response | undefined;
 
-/** Stub fetch: the project resolver's two reads plus the acceptance read. */
-function stubFetch(acceptance: AcceptanceAnswer) {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+/** Stub fetch: the project resolver's two reads, the acceptance read, and any replay or evidence answers. */
+function stubFetch(acceptance: AcceptanceAnswer, other: OtherAnswer = () => undefined) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === '/api/registered-projects') return Response.json([{ key: 'proj', name: 'proj', path: '/p', linearTeam: 'PAN' }]);
     if (url === '/api/conversations') return Response.json([]);
-    if (url.startsWith('/api/projects/proj/acceptance')) return typeof acceptance === 'function' ? acceptance() : acceptance.clone();
+    const answer = other(url, init);
+    if (answer) return answer;
+    if (url.startsWith('/api/projects/proj/acceptance') && init?.method === undefined) {
+      return typeof acceptance === 'function' ? acceptance() : acceptance.clone();
+    }
     throw new Error(`unexpected fetch ${url}`);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -145,6 +156,144 @@ describe('AcceptanceSummary and AcceptancePanel (PAN-6515)', () => {
     expect(observation.textContent).toContain('1 run(s), 0 rejected');
     expect(observation.textContent).toContain('2 run(s), 0 rejected');
     expect(observation.textContent).toContain('not met');
+
+    // Expired evidence and a failed replay, and no Replay on a stale row.
+    cleanup();
+    stubFetch(projectView(readyView([failed, stale])), (url, init) => {
+      if (url.includes('/evidence?name=evaluator.log')) return Response.json({ reason: 'evidence-missing' }, { status: 404 });
+      if (init?.method === 'POST') return Response.json({ status: 'refused', reason: 'not-replayable' }, { status: 409 });
+      return undefined;
+    });
+    const actions = render(<AcceptancePanel issueId="PAN-1" variant="full" />);
+    const [failedRow, staleRow2] = await within(actions.container).findAllByTestId('acceptance-criterion');
+    expect(within(staleRow2).queryByTestId('acceptance-replay')).toBeNull();
+    await user.click(within(failedRow).getByTestId('acceptance-evidence'));
+    expect((await within(failedRow).findByTestId('acceptance-evidence-error')).textContent).toBe('This evidence file is no longer available.');
+    await user.click(within(failedRow).getByTestId('acceptance-replay'));
+    expect((await within(failedRow).findByTestId('acceptance-replay-state')).textContent).toBe('Replay refused: not-replayable');
+  });
+
+  it('results preserves state on refusal or retry', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const job = (status: 'running' | 'recorded') => ({
+        replayOf: failed.receipt?.evaluationId ?? '',
+        issueId: 'PAN-1',
+        criterion: { itemId: 'intake', subItemId: 'intake.ac2' },
+        key: 'k',
+        status,
+        startedAt: '2026-12-14T10:00:00.000Z',
+        finishedAt: status === 'running' ? null : '2026-12-14T10:01:00.000Z',
+        evaluationId: status === 'running' ? null : '33333333-3333-4333-8333-333333333333',
+        outcome: status === 'running' ? null : ('pass' as const),
+        reason: null,
+        detail: null,
+      });
+      const newer = criterion({
+        subItemId: 'intake.ac2',
+        title: 'Retries once',
+        scenarioId: 'retry-once',
+        status: 'passed',
+        receipt: receipt({ evaluationId: '33333333-3333-4333-8333-333333333333', replayOf: failed.receipt?.evaluationId ?? null, finishedAt: '2026-12-14T10:01:00.000Z' }),
+        receiptCount: 2,
+      });
+      let server: AcceptanceIssueView = readyView([failed]);
+      const postAnswers: Response[] = [
+        Response.json({ status: 'refused', reason: 'in-flight' }, { status: 409 }),
+        Response.json({ status: 'started' }, { status: 202 }),
+        Response.json({ status: 'started' }, { status: 202 }),
+      ];
+      const fetchMock = stubFetch(
+        async () => projectView(server),
+        (_url, init) => (init?.method === 'POST' ? postAnswers.shift() : undefined),
+      );
+      const posts = () => fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'POST');
+      const searchBefore = window.location.search;
+
+      render(<AcceptancePanel issueId="PAN-1" variant="full" />);
+      const row = await screen.findByTestId('acceptance-criterion');
+      const replay = within(row).getByTestId('acceptance-replay');
+
+      // A 409 in-flight answer leaves status, receipt and focus unchanged.
+      replay.focus();
+      await user.keyboard('{Enter}');
+      expect((await within(row).findByTestId('acceptance-replay-state')).textContent).toBe('Replay refused: in-flight');
+      expect(row.getAttribute('data-status')).toBe('failed');
+      expect(within(row).getByTestId('acceptance-evaluation').textContent).toContain('1 evaluation on record');
+      expect(document.activeElement).toBe(replay);
+      expect(posts()).toHaveLength(1);
+
+      // Started: the read now shows a running job; pressing again while it runs sends nothing.
+      server = { ...readyView([failed]), replays: [job('running')] } as AcceptanceIssueView;
+      await user.click(replay);
+      expect((await within(row).findByTestId('acceptance-replay-state')).textContent).toBe('Replay running…');
+      expect(replay.getAttribute('aria-disabled')).toBe('true');
+      await user.click(replay);
+      await user.click(replay);
+      expect(posts()).toHaveLength(2);
+
+      // The job records a newer receipt; the 5 s poll picks it up.
+      server = { ...readyView([newer]), replays: [job('recorded')] } as AcceptanceIssueView;
+      await vi.advanceTimersByTimeAsync(5_000);
+      await waitFor(() => expect(row.getAttribute('data-status')).toBe('passed'));
+      expect(within(row).getByTestId('acceptance-replay-state').textContent).toBe('Replay recorded pass');
+      expect(within(row).getByTestId('acceptance-evaluation').textContent).toContain('2 evaluations on record');
+      expect(screen.getByTestId('acceptance-criterion')).toBe(row);
+
+      // A second replay after the job is recorded sends a second accepted POST.
+      await user.click(within(row).getByTestId('acceptance-replay'));
+      expect(posts()).toHaveLength(3);
+      expect(posts()[2]?.[0]).toBe('/api/projects/proj/acceptance/PAN-1/33333333-3333-4333-8333-333333333333/replay');
+      expect((posts()[2]?.[1] as RequestInit).body).toBe('{}');
+      expect(window.location.search).toBe(searchBefore);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('panel-actions.ac3: a disabled project renders nothing and sends no POST or evidence fetch', async () => {
+    const fetchMock = stubFetch(projectView(readyView([failed]), false));
+    const { container } = render(<AcceptancePanel issueId="PAN-1" variant="details" />);
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/projects/proj/acceptance'))).toBe(true));
+    await Promise.resolve();
+    expect(container.innerHTML).toBe('');
+    const urls = fetchMock.mock.calls.map(([url, init]) => `${(init as RequestInit | undefined)?.method ?? 'GET'} ${String(url)}`);
+    expect(urls.filter((u) => u.startsWith('POST') || u.includes('/evidence'))).toEqual([]);
+  });
+
+  it('panel-actions.ac4: a merged issue with no head offers Replay on a head-unknown row', async () => {
+    const noHead = criterion({ status: 'unavailable', reason: 'head-unknown' });
+    const fetchMock = stubFetch(projectView({ ...readyView([noHead]), head: null } as AcceptanceIssueView), (_url, init) =>
+      init?.method === 'POST' ? Response.json({ status: 'started' }, { status: 202 }) : undefined,
+    );
+    const user = userEvent.setup();
+    render(<AcceptancePanel issueId="PAN-1" variant="full" />);
+    const row = await screen.findByTestId('acceptance-criterion');
+    expect(row.textContent).toContain('not compared with a head');
+    await user.click(within(row).getByTestId('acceptance-replay'));
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'POST')).toHaveLength(1));
+  });
+
+  it('shows evidence text inline and a denied message on 403', async () => {
+    stubFetch(projectView(readyView([passed])), (url) => {
+      if (url.endsWith('/evidence?name=evaluator.log')) return new Response('runner output', { status: 200 });
+      return undefined;
+    });
+    const user = userEvent.setup();
+    render(<AcceptancePanel issueId="PAN-1" variant="full" />);
+    const button = await screen.findByTestId('acceptance-evidence');
+    await user.click(button);
+    expect((await screen.findByTestId('acceptance-evidence-content')).textContent).toBe('runner output');
+    expect(document.activeElement).toBe(button);
+    await user.click(button);
+    expect(screen.queryByTestId('acceptance-evidence-content')).toBeNull();
+
+    cleanup();
+    stubFetch(projectView(readyView([passed])), (url) => (url.includes('/evidence?') ? new Response('{}', { status: 403 }) : undefined));
+    render(<AcceptancePanel issueId="PAN-1" variant="full" />);
+    await user.click(await screen.findByTestId('acceptance-evidence'));
+    expect((await screen.findByTestId('acceptance-evidence-error')).textContent).toBe('You do not have access to this evidence.');
   });
 
   it('panel.ac1: a stale row shows the old and current commits and no passed text', () => {
