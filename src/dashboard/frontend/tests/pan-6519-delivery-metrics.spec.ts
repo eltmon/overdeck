@@ -1,0 +1,215 @@
+/**
+ * PAN-6519: delivery metrics in Work → Analytics, in a real browser — 1440 px
+ * in light and dark, 390 px without horizontal scroll, keyboard reach of the
+ * controls and an issue link, and the loading, empty, denied and
+ * Experimental-features-off states.
+ *
+ * Runs against an **isolated** dashboard (its own temp `OVERDECK_HOME`, never
+ * the operator's live dashboard on :3011) and in its own browser contexts.
+ * `npm run build` first: the fixture serves the built frontend from `dist`.
+ *
+ * The delivery-metrics route is stubbed with `page.route`, so these checks
+ * prove rendering and keyboard behavior over fixture data, never a live
+ * measurement. Seeding follows tests/pan-6515-acceptance.spec.ts.
+ */
+
+import { test, expect, type Browser, type Page, type Route } from '@playwright/test';
+import type { DashboardSnapshot, DeliveryAttempt, DeliveryMetricsResponse } from '@overdeck/contracts';
+import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+
+test.setTimeout(120_000);
+
+const DAY = 86_400_000;
+const NOW = Date.parse('2026-12-13T12:00:00.000Z');
+const ANALYTICS = '/work/analytics?project=overdeck';
+const METRICS_ROUTE = /\/api\/projects\/overdeck\/delivery-metrics(\?.*)?$/;
+const REGISTERED_PROJECTS = [{ key: 'overdeck', name: 'Overdeck', path: '/srv/overdeck', linearTeam: 'PAN' }];
+
+function buildSnapshot(): DashboardSnapshot {
+  return {
+    sequence: 1,
+    timestamp: new Date(NOW).toISOString(),
+    specialists: [],
+    backendPanes: [],
+    derivedIssueStates: [{ issueId: 'PAN-1', state: 'done' }],
+    issues: [{
+      id: 'PAN-1', identifier: 'PAN-1', title: 'Restore the last tab', status: 'Done', state: 'done', priority: 3,
+      labels: [], url: 'https://example.com/PAN-1', createdAt: new Date(NOW).toISOString(), updatedAt: new Date(NOW).toISOString(),
+    }],
+    agents: [],
+  } as unknown as DashboardSnapshot;
+}
+
+function attempt(issueId: string, over: Partial<DeliveryAttempt>): DeliveryAttempt {
+  return {
+    issueId, projectKey: 'overdeck', workflow: 'feature', environment: null, requestedAt: NOW - 20 * DAY,
+    firstActivityAt: NOW - 10 * DAY, lastActivityAt: NOW - DAY, mergedAt: null, outcome: 'in-flight', firstVerdict: null,
+    reviewRuns: 1, interventions: 0, reviewMinutes: null, reopensAfterMerge: null, regressions: null, rollbacks: null,
+    cost: { cashUsd: 0, planUsd: 0, unknownUsd: 0, unpricedEvents: 0 },
+    ...over,
+  };
+}
+
+function ready(attempts: DeliveryAttempt[]): DeliveryMetricsResponse {
+  return {
+    status: 'ready', projectKey: 'overdeck', days: 30, startMs: NOW - 30 * DAY, endMs: NOW, nowMs: NOW,
+    captureStartedAt: NOW - 60 * DAY, releaseVerification: false, truncated: false, attempts,
+  };
+}
+
+const ATTEMPTS = [
+  attempt('PAN-1', {
+    outcome: 'verified', mergedAt: NOW - 12 * DAY, firstVerdict: 'APPROVED', reviewMinutes: 14, reopensAfterMerge: 0,
+    cost: { cashUsd: 12.5, planUsd: 30, unknownUsd: 1, unpricedEvents: 0 },
+  }),
+  attempt('PAN-2', { outcome: 'cancelled', workflow: 'fix', cost: { cashUsd: 2, planUsd: 0, unknownUsd: 0, unpricedEvents: 0 } }),
+];
+
+async function installFixtures(page: Page, opts: { theme?: 'light' | 'dark'; experimental?: boolean } = {}): Promise<void> {
+  const { theme = 'light', experimental = true } = opts;
+  const cacheEntry = { data: buildSnapshot(), timestamp: new Date(NOW).toISOString() };
+  await page.addInitScript(([entry, scheme]) => {
+    localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(entry));
+    localStorage.setItem('overdeck:ui-mode', 'advanced');
+    localStorage.setItem('overdeck.ui.theme', scheme as string);
+  }, [cacheEntry, theme] as const);
+  await page.route('**/api/settings', async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    await route.fulfill({ response, json: { ...json, experimental: { ...json.experimental, experimentalFeatures: experimental } } });
+  });
+  await page.route('**/api/registered-projects', (route) => route.fulfill({ json: REGISTERED_PROJECTS }));
+  await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
+  await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
+}
+
+async function stubMetrics(page: Page, answer: (route: Route) => Promise<void> | void): Promise<void> {
+  await page.route(METRICS_ROUTE, (route) => answer(route));
+}
+
+async function newPage(browser: Browser, viewport = { width: 1440, height: 900 }) {
+  const context = await browser.newContext({ viewport });
+  return { context, page: await context.newPage() };
+}
+
+let dashboard: IsolatedDashboard;
+
+test.beforeAll(async () => {
+  dashboard = await startIsolatedDashboard();
+});
+
+test.afterAll(async () => {
+  await dashboard?.stop();
+});
+
+test.describe('PAN-6519 delivery metrics in Work Analytics', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`1440 px in ${theme}: totals with cash and plan apart`, async ({ browser }) => {
+      const { context, page } = await newPage(browser);
+      await installFixtures(page, { theme });
+      await stubMetrics(page, (route) => route.fulfill({ json: ready(ATTEMPTS) }));
+
+      await page.goto(`${dashboard.baseUrl}${ANALYTICS}`);
+      const panel = page.getByTestId('delivery-metrics-panel');
+      await expect(panel.getByTestId('delivery-metrics-totals')).toBeVisible({ timeout: 30_000 });
+      expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(theme === 'dark');
+      await expect(panel.getByTestId('delivery-cost-cash')).toContainText('Cash (API key)');
+      await expect(panel.getByTestId('delivery-cost-cash')).toContainText('14.50');
+      await expect(panel.getByTestId('delivery-cost-plan')).toContainText('Plan (estimate)');
+      await expect(panel.getByTestId('delivery-cost-plan')).toContainText('30');
+      await test.info().attach(`delivery-1440-${theme}`, { body: await panel.screenshot(), contentType: 'image/png' });
+      await context.close();
+    });
+  }
+
+  test('390 px fits without horizontal scroll', async ({ browser }) => {
+    const { context, page } = await newPage(browser, { width: 390, height: 844 });
+    await installFixtures(page);
+    await stubMetrics(page, (route) => route.fulfill({ json: ready(ATTEMPTS) }));
+
+    await page.goto(`${dashboard.baseUrl}${ANALYTICS}`);
+    const panel = page.getByTestId('delivery-metrics-panel');
+    await expect(panel.getByTestId('delivery-metrics-totals')).toBeVisible({ timeout: 30_000 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await test.info().attach('delivery-390', { body: await panel.screenshot(), contentType: 'image/png' });
+    await context.close();
+  });
+
+  test('keyboard reaches the controls, and Enter on an issue link opens the drawer', async ({ browser }) => {
+    const { context, page } = await newPage(browser);
+    await installFixtures(page);
+    await stubMetrics(page, (route) => route.fulfill({ json: ready(ATTEMPTS) }));
+
+    await page.goto(`${dashboard.baseUrl}${ANALYTICS}`);
+    const panel = page.getByTestId('delivery-metrics-panel');
+    await expect(panel.getByTestId('delivery-metrics-totals')).toBeVisible({ timeout: 30_000 });
+
+    await panel.getByTestId('delivery-metrics-window').focus();
+    const active = () => page.evaluate(() => {
+      const el = document.activeElement;
+      return el?.getAttribute('data-testid') ?? el?.textContent?.trim() ?? '';
+    });
+    const reached = new Set<string>([await active()]);
+    for (let i = 0; i < 12 && !reached.has('Show issues'); i++) {
+      await page.keyboard.press('Tab');
+      reached.add(await active());
+    }
+    for (const control of ['delivery-metrics-window', 'delivery-metrics-group-by', 'delivery-metrics-export', 'Show issues']) {
+      expect(reached.has(control), `Tab reaches ${control}`).toBe(true);
+    }
+
+    // Focus is on the first Show issues control: open it, then Tab to its first issue link.
+    await page.keyboard.press('Enter');
+    await expect(panel.getByTestId('delivery-metrics-issues')).toBeVisible();
+    await page.keyboard.press('Tab');
+    expect(await active()).toBe('PAN-1');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('issue-drawer')).toBeVisible({ timeout: 15_000 });
+    expect(await page.evaluate(() => `${window.location.pathname}${window.location.search}`)).toContain('/work/analytics?project=overdeck&issue=PAN-1');
+    await context.close();
+  });
+
+  test('loading, empty and denied states', async ({ browser }) => {
+    const { context, page } = await newPage(browser);
+    await installFixtures(page);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let mode: 'delayed' | 'denied' = 'delayed';
+    await stubMetrics(page, async (route) => {
+      if (mode === 'delayed') {
+        await held;
+        await route.fulfill({ json: ready([]) });
+      } else {
+        await route.fulfill({ status: 403, json: { error: 'insufficient_scope' } });
+      }
+    });
+
+    await page.goto(`${dashboard.baseUrl}${ANALYTICS}`);
+    await expect(page.getByTestId('delivery-metrics-loading')).toBeVisible({ timeout: 30_000 });
+    release();
+    await expect(page.getByTestId('delivery-metrics-empty')).toContainText('No delivery activity in the last 30 days');
+
+    mode = 'denied';
+    await page.reload();
+    await expect(page.getByTestId('delivery-metrics-denied')).toBeVisible({ timeout: 30_000 });
+    await context.close();
+  });
+
+  test('with Experimental features off, Analytics shows the unavailable panel with Open Settings', async ({ browser }) => {
+    const { context, page } = await newPage(browser);
+    await installFixtures(page, { experimental: false });
+    let asked = 0;
+    await stubMetrics(page, (route) => {
+      asked += 1;
+      return route.fulfill({ json: ready(ATTEMPTS) });
+    });
+
+    await page.goto(`${dashboard.baseUrl}${ANALYTICS}`);
+    const unavailable = page.getByTestId('work-analytics-unavailable');
+    await expect(unavailable).toBeVisible({ timeout: 30_000 });
+    await expect(unavailable.getByRole('button', { name: 'Open Settings' })).toBeVisible();
+    await expect(page.getByTestId('delivery-metrics-panel')).toHaveCount(0);
+    expect(asked).toBe(0);
+    await context.close();
+  });
+});

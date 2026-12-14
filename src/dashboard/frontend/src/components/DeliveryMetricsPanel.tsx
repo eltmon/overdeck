@@ -72,11 +72,11 @@ export function formatRate(rate: number | null, none = 'Unknown'): string {
 
 const countOrUnknown = (value: number | null) => (value === null ? 'Unknown' : String(value));
 
-function Tile({ label, value, note, testId }: { label: string; value: string; note?: string; testId: string }) {
+function Tile({ label, value, note, testId, compact = false }: { label: string; value: string; note?: string; testId: string; compact?: boolean }) {
   return (
     <div data-testid={testId} className="rounded-[var(--radius-md)] border border-border bg-card px-3 py-2">
       <div className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className="text-[18px] font-semibold text-foreground">{value}</div>
+      <div className={compact ? 'text-[13px] font-semibold text-foreground' : 'text-[18px] font-semibold text-foreground'}>{value}</div>
       {note ? <div className="text-[11px] text-muted-foreground">{note}</div> : null}
     </div>
   );
@@ -176,8 +176,9 @@ function Totals({ totals }: { totals: DeliveryAggregate }) {
       <Tile
         testId="delivery-tile-seven-day"
         label="Seven days after merge"
-        value={`${countOrUnknown(seven.regressions)} / ${countOrUnknown(seven.reopens)} / ${countOrUnknown(seven.rollbacks)}`}
-        note={`regressions / reopens / rollbacks${sevenNotes ? ` · ${sevenNotes}` : ''}`}
+        compact
+        value={`Regressions ${countOrUnknown(seven.regressions)} · Reopens ${countOrUnknown(seven.reopens)} · Rollbacks ${countOrUnknown(seven.rollbacks)}`}
+        note={sevenNotes || undefined}
       />
     </div>
   );
