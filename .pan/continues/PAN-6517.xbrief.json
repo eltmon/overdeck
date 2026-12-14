@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6517",
   "created": "2026-12-14T09:52:52.265Z",
-  "updated": "2026-12-14T10:33:00.143Z",
+  "updated": "2026-12-14T10:35:23.066Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -194,9 +194,18 @@
       "doneAt": "2026-12-14T10:32:59.021Z"
     },
     "route-preflight": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6517",
-      "claimedAt": "2026-12-14T10:33:00.143Z"
+      "claimedAt": "2026-12-14T10:33:00.143Z",
+      "doneAt": "2026-12-14T10:35:23.065Z"
+    },
+    "route-preflight.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:35:23.065Z"
+    },
+    "route-preflight.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:35:23.065Z"
     }
   }
 }
