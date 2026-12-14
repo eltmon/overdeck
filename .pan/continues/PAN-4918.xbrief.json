@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4918",
   "created": "2026-12-14T15:24:42.664Z",
-  "updated": "2026-12-14T15:27:12.378Z",
+  "updated": "2026-12-14T15:28:13.471Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "design-shape.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T15:27:12.378Z"
+    },
+    "capability-served-providers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:28:13.471Z"
     }
   }
 }
