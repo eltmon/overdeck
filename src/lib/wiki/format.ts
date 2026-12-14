@@ -37,7 +37,7 @@ export function parseToc(text: string, tocPath: string): WikiToc {
 
     const headingMatch = PART_HEADING_RE.exec(line);
     if (headingMatch) {
-      currentPart = { title: headingMatch[1].trim(), intro: '', entries: [] };
+      currentPart = { title: stripHeadingId(headingMatch[1].trim()), intro: '', entries: [] };
       parts.push(currentPart);
       introLines = [];
       continue;
@@ -335,6 +335,14 @@ export function parseWikiFrontMatter(text: string): { frontMatter: WikiFrontMatt
 
 const HEADING_RE = /^#\s+(.+)$/;
 
+/** okf#14 section ID suffix; same rule as HEADING_ID_PATTERN in frontend lib/remarkHeadingSlugs.ts. */
+const TRAILING_HEADING_ID_RE = /\s+\{#[A-Za-z0-9][A-Za-z0-9_.:-]*\}\s*$/;
+
+/** Removes a trailing `{#id}` (okf#14) from a heading's text; leaves other text unchanged. */
+export function stripHeadingId(text: string): string {
+  return text.replace(TRAILING_HEADING_ID_RE, '');
+}
+
 /**
  * Front matter title, else the first `# ` heading, else the file name without `.md`.
  */
@@ -343,7 +351,7 @@ export function pageTitle(frontMatter: WikiFrontMatter, body: string, path: stri
 
   for (const line of body.split('\n')) {
     const match = HEADING_RE.exec(line);
-    if (match) return match[1].trim();
+    if (match) return stripHeadingId(match[1].trim());
   }
 
   const base = path.split('/').pop() ?? path;
