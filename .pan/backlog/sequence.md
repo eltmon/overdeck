@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T13:49:37Z · model: claude-opus-5-5 · open: 815_
+_Last sequenced: 2026-12-14T14:08:42Z · model: claude-opus-5-5 · open: 814_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -387,7 +387,6 @@ _Last sequenced: 2026-12-14T13:49:37Z · model: claude-opus-5-5 · open: 815_
 | 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
-| 300 | PAN-6522 | M | medium | ok |  |  | Customer feedback grouped into issue proposals; PAN-6510 merged (#6526), now unblocked. Order book sets its turn. |
 | 300 | PAN-6553 | M | medium | ok |  |  | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 301 | PAN-6519 | M | medium | ok |  |  | Delivery time, effort, cost and regression report. PAN-6518 merged (#6548); waits on PAN-6517 in pipeline. |
@@ -428,7 +427,7 @@ _Last sequenced: 2026-12-14T13:49:37Z · model: claude-opus-5-5 · open: 815_
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
 | 350 | PAN-6521 | L | medium | ok |  |  | Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint. |
-| 352 | PAN-6523 | L | medium | ok |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6519, PAN-6521, PAN-6522 | Cross-provider pilot scorecard; final campaign check after 8 prereqs. PRD committed; held while order book drains for npm checkpoint. |
+| 352 | PAN-6523 | L | medium | ok |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6519, PAN-6521 | Cross-provider pilot scorecard; final campaign check after 7 prereqs. PRD committed; held while order book drains for npm checkpoint. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
 | 362 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
 | 363 | PAN-3701 | L | high | ok |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
@@ -1150,10 +1149,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T13:49:37Z",
+  "generatedAt": "2026-12-14T14:08:42Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 815,
+  "openCount": 814,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -6086,19 +6085,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "planning": "auto"
     },
     {
-      "issue": "PAN-6522",
-      "rank": 300,
-      "size": "M",
-      "importance": "medium",
-      "score": 42,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Customer feedback grouped into issue proposals; PAN-6510 merged (#6526), now unblocked. Order book sets its turn.",
-      "rationale": "PAN-6510 merged in #6526, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6553",
       "rank": 300,
       "size": "M",
@@ -6616,11 +6602,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
         "PAN-6150",
         "PAN-6141",
         "PAN-6519",
-        "PAN-6521",
-        "PAN-6522"
+        "PAN-6521"
       ],
-      "why": "Cross-provider pilot scorecard; final campaign check after 8 prereqs. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Dependency PAN-6514 closed (merged in #6537), so it is removed from dependsOn; the rank is unchanged because eight campaign prereqs still gate this final check.",
+      "why": "Cross-provider pilot scorecard; final campaign check after 7 prereqs. PRD committed; held while order book drains for npm checkpoint.",
+      "rationale": "Dependency PAN-6522 closed (merged in #6554), so it is removed from dependsOn; rank unchanged because seven campaign prereqs still gate this final check.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12765,13 +12750,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6522",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6523",
       "type": "contains",
       "source": "github-ref",
@@ -12818,20 +12796,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-6522",
-      "to": "PAN-6523",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6522",
-      "to": "PAN-6559",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6527",
