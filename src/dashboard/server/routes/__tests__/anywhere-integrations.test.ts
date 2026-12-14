@@ -305,3 +305,83 @@ describe('GET /api/anywhere/integrations (PAN-6528 WI-1)', () => {
     expect(response.json.requests.map((r: RecordedRequest) => r.deliveryId)).toEqual(['d-booted']);
   });
 });
+
+describe('POST /api/anywhere/integrations/install (PAN-6528 WI-2)', () => {
+  const INSTALL_URL = 'https://overdeck.ai/i/linear/install?state=acct-do.nonce-secret';
+
+  function spyConsole() {
+    return [vi.spyOn(console, 'log'), vi.spyOn(console, 'warn'), vi.spyOn(console, 'error')].map((spy) => {
+      spy.mockImplementation(() => undefined);
+      return spy;
+    });
+  }
+
+  function loggedLines(spies: ReturnType<typeof spyConsole>): string[] {
+    return spies.flatMap((spy) => spy.mock.calls.map((args) => args.map(String).join(' ')));
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function answerInstall(answer: (requestId: string) => DirectoryToMachineFrame) {
+    const pending = call('POST', '/api/anywhere/integrations/install', { body: { provider: 'linear' } });
+    await until(() => directory.framesOf('integration-install-start').length === 1);
+    const frame = directory.framesOf('integration-install-start')[0] as { requestId: string; provider: string };
+    expect(frame.provider).toBe('linear');
+    directory.emit(answer(frame.requestId));
+    return pending;
+  }
+
+  it('answers 200 with the url and expiresAt and no-store', async () => {
+    const spies = spyConsole();
+    const response = await answerInstall((requestId) => ({ type: 'integration-install-url', requestId, url: INSTALL_URL, expiresAt: 1_800_000_000_000 }));
+
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.json).toEqual({ url: INSTALL_URL, expiresAt: 1_800_000_000_000 });
+    expect(loggedLines(spies).some((line) => line.includes('state='))).toBe(false);
+  });
+
+  it('rejects a provider other than linear, or any extra field, with 400 and sends no frame', async () => {
+    for (const body of [{ provider: 'slack' }, { provider: 'linear', extra: 1 }, {}, 'linear']) {
+      const response = await call('POST', '/api/anywhere/integrations/install', { body });
+      expect(response.status).toBe(400);
+      expect(response.headers['cache-control']).toBe('no-store');
+    }
+    expect(directory.sent).toHaveLength(0);
+  });
+
+  it('answers 503 offline when the directory is offline', async () => {
+    directory.online = false;
+    const response = await call('POST', '/api/anywhere/integrations/install', { body: { provider: 'linear' } });
+
+    expect(response.status).toBe(503);
+    expect(response.json.code).toBe('offline');
+    expect(directory.sent).toHaveLength(0);
+  });
+
+  it('answers 503 for integration_not_configured and logs no install URL', async () => {
+    const spies = spyConsole();
+    const response = await answerInstall((requestId) => ({
+      type: 'error',
+      requestId,
+      code: 'integration_not_configured',
+      message: 'This directory does not serve that integration',
+    }));
+
+    expect(response.status).toBe(503);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.json.code).toBe('integration_not_configured');
+    expect(loggedLines(spies).some((line) => line.includes('state='))).toBe(false);
+  });
+
+  it('refuses a channel request with 403 and sends no frame', async () => {
+    mocks.channelOfRequest.mockReturnValue({ mode: 'link' });
+    const response = await call('POST', '/api/anywhere/integrations/install', { body: { provider: 'linear' } });
+
+    expect(response.status).toBe(403);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(directory.sent).toHaveLength(0);
+  });
+});

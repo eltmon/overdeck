@@ -10,7 +10,8 @@
  * `integration-list`, whose answer also refills the cache), the recorded requests of the booted
  * ledger store (D-2, newest first), the directory state, this machine's environment id and the
  * delegation opt-in (D-12). When the installs cannot be read it still answers 200 with
- * `installs: null` and `installsError`.
+ * `installs: null` and `installsError`. `POST /api/anywhere/integrations/install` answers a
+ * single-use install URL (install and reconnect).
  *
  * Errors map through one table (D-5, PRD 6.3). Log lines carry the route and an error code only:
  * never a token, an install URL or a member name.
@@ -192,4 +193,42 @@ const listRoute = HttpRouter.add(
   }),
 );
 
-export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute);
+/** The request body parsed as JSON, or `undefined` when it is missing or not JSON. */
+function parseJsonBody(text: string): unknown {
+  if (text.trim() === '') return undefined;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** D-10: the install body is exactly `{ provider: "linear" }`, the only provider the Worker serves. */
+function isLinearInstallBody(body: unknown): boolean {
+  return isRecord(body) && Object.keys(body).length === 1 && body['provider'] === 'linear';
+}
+
+/** FR-5: a single-use install URL; the same route reconnects. The URL appears only in this body (NFR-1). */
+const installRoute = HttpRouter.add(
+  'POST',
+  '/api/anywhere/integrations/install',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuse(request, true);
+    if (refused) return refused;
+    const body = parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => '')));
+    if (!isLinearInstallBody(body)) return json({ error: 'The body must be { "provider": "linear" }', code: 'bad_request' }, 400);
+    return yield* Effect.promise(() =>
+      requestIntegration(currentDirectoryClient(), { type: 'integration-install-start', provider: 'linear' }).then(
+        (answer) => json({ url: answer.url, expiresAt: answer.expiresAt } satisfies IntegrationInstallUrlResponse),
+        (error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/install'),
+      ),
+    );
+  }),
+);
+
+export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute);

@@ -548,6 +548,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'DELETE /api/devices/:id',                   kind: 'http', disposition: 'WRITE',       door: 'access-tokens.revokeAccessToken' },
   { surface: 'POST /api/anywhere/trusted-origins',        kind: 'http', disposition: 'WRITE',       door: 'remote-access/trusted-origins.addSavedTrustedOrigin (PAN-4445)' },
   { surface: 'GET /api/anywhere/integrations',             kind: 'http', disposition: 'READ',        door: 'integration-installs.list + integration-ledger.snapshot().requests (PAN-6528)' },
+  { surface: 'POST /api/anywhere/integrations/install',    kind: 'http', disposition: 'WRITE',       door: 'requestIntegration integration-install-start (PAN-6528): single-use 15-minute install URL' },
   { surface: 'POST /api/machines/exchange',                kind: 'http', disposition: 'WRITE',       door: 'access-tokens.createAccessToken (machine) + link-store.upsertLink (PAN-4645, pairing channel only)' },
   { surface: 'POST /api/phones/exchange',                  kind: 'http', disposition: 'WRITE',       door: 'access-tokens.createAccessToken (phone) (PAN-4835, pairing channel only)' },
   { surface: 'DELETE /api/phones/self',                    kind: 'http', disposition: 'WRITE',       door: 'access-tokens.revokeAccessToken (own phone token) (PAN-4835)' },
