@@ -1,10 +1,17 @@
 /**
  * PAN-6148: the Linear Agent Session mirror. `describe('mirrorLinear')` covers the pure mapping
- * (WI-4): the plan status table, questions, progress, the terminal rules and mark keys.
+ * (WI-4): the plan status table, questions, progress, the terminal rules and mark keys. The service
+ * tests (WI-5) drive `startLinearMirror` with fake timers, a fake event store, a fake Linear API, and
+ * a session map and ledger on a temp path.
  */
-import { describe, expect, it } from 'vitest';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AgentEnrichmentChangedEvent, DerivedIssueState } from '@overdeck/contracts';
+
+import type { StoredEvent } from '../../event-store.js';
 
 import type { XBriefDocument, XBriefItem } from '../../../../lib/xbrief/types.js';
 import {
@@ -19,8 +26,17 @@ import {
   questionsFromEnrichment,
   stepStatus,
 } from '../factory-linearUpdates.js';
-import type { LinearPlanStep } from '../linear-agent-api.js';
-import { emptyMirrorEntry, type MirrorEntry, withKey } from '../linear-mirror-ledger.js';
+import type { IntegrationTokens } from '../integration-tokens.js';
+import {
+  type LinearActivity,
+  type LinearAgentApi,
+  LinearApiError,
+  type LinearPlanStep,
+  type LinearSessionUpdate,
+} from '../linear-agent-api.js';
+import { emptyMirrorEntry, LinearMirrorLedger, type MirrorEntry, withKey } from '../linear-mirror-ledger.js';
+import { EVENT_DEBOUNCE_MS, type LinearMirror, startLinearMirror, TICK_MS } from '../linear-mirror-service.js';
+import { LinearSessionStore } from '../linear-sessions.js';
 
 const NOW = Date.UTC(2026, 11, 14, 12, 0, 0);
 const PR_URL = 'https://github.com/acme/web/pull/7';
@@ -264,5 +280,335 @@ describe('mirrorLinear', () => {
     expect(failed).toEqual([
       { kind: 'error', key: 'edge:planning.failed:t1', activity: { type: 'error', body: 'Planning ENG-42 failed. Open the Overdeck dashboard on this machine to see why.' } },
     ]);
+  });
+});
+
+// ── WI-5: the mirror service ──────────────────────────────────────────────────────────────────
+
+interface ApiCall {
+  readonly method: 'post' | 'update';
+  readonly sessionId: string;
+  readonly activity?: LinearActivity;
+  readonly update?: LinearSessionUpdate;
+  ok?: boolean;
+}
+
+class FakeLinearApi implements LinearAgentApi {
+  readonly calls: ApiCall[] = [];
+  readonly failures: Array<{ readonly match: (call: ApiCall) => boolean; readonly error: Error }> = [];
+  onCall: ((call: ApiCall) => void) | null = null;
+
+  async postActivity(_installationId: string, sessionId: string, activity: LinearActivity): Promise<void> {
+    this.record({ method: 'post', sessionId, activity });
+  }
+
+  async updateSession(_installationId: string, sessionId: string, update: LinearSessionUpdate): Promise<void> {
+    this.record({ method: 'update', sessionId, update });
+  }
+
+  async issueDelegation(): Promise<null> {
+    throw new Error('not used');
+  }
+
+  async suggestRepositories(): Promise<[]> {
+    throw new Error('not used');
+  }
+
+  failOnce(match: (call: ApiCall) => boolean, error: Error): void {
+    this.failures.push({ match, error });
+  }
+
+  posted(): ApiCall[] {
+    return this.calls.filter((call) => call.ok === true);
+  }
+
+  bodies(type?: LinearActivity['type']): string[] {
+    return this.posted()
+      .filter((call) => call.activity !== undefined && (type === undefined || call.activity.type === type))
+      .map((call) => (call.activity && 'body' in call.activity ? call.activity.body : `${call.activity?.type}`));
+  }
+
+  private record(call: ApiCall): void {
+    this.onCall?.(call);
+    const index = this.failures.findIndex((failure) => failure.match(call));
+    if (index >= 0) {
+      const [failure] = this.failures.splice(index, 1);
+      this.calls.push({ ...call, ok: false });
+      throw failure?.error;
+    }
+    this.calls.push({ ...call, ok: true });
+  }
+}
+
+function fakeStore() {
+  const subscribers = new Set<(event: StoredEvent) => void>();
+  return {
+    subscribe(fn: (event: StoredEvent) => void) {
+      subscribers.add(fn);
+      return () => {
+        subscribers.delete(fn);
+      };
+    },
+    emit(type: string, payload: unknown) {
+      for (const fn of [...subscribers]) fn({ sequence: -1, type, timestamp: new Date().toISOString(), payload });
+    },
+  };
+}
+
+function sessionBase(sessionId: string, issueId: string) {
+  return { sessionId, installationId: 'I1', issueId, teamKey: issueId.split('-')[0] ?? 'ENG', projectKey: 'myn', createdAt: Date.now() };
+}
+
+function pendingQuestion(agentId: string, issueId: string, toolUseId: string, questions: string[]) {
+  return {
+    agentId,
+    issueId,
+    pendingAskUserQuestion: {
+      toolUseId,
+      askedAt: new Date().toISOString(),
+      questions: questions.map((question) => ({ question, multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] })),
+    },
+  };
+}
+
+const PLAN_DOC = doc([item('a', 'completed', 2), item('b', 'in_progress', 1)]);
+
+describe('linear mirror service (PAN-6148)', () => {
+  let dir: string;
+  let sessionsPath: string;
+  let ledgerPath: string;
+  let mirrors: LinearMirror[];
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    vi.setSystemTime(NOW);
+    dir = await mkdtemp(join(tmpdir(), 'pan-6148-mirror-svc-'));
+    sessionsPath = join(dir, 'integrations', 'linear-sessions.json');
+    ledgerPath = join(dir, 'integrations', 'linear-mirror.json');
+    mirrors = [];
+  });
+  afterEach(async () => {
+    for (const mirror of mirrors) mirror.stop();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  function setup(options: {
+    sessions?: Pick<LinearSessionStore, 'activeSessions' | 'activeForIssue' | 'stopRun'>;
+    api?: FakeLinearApi;
+    enabled?: () => boolean;
+    derived?: Map<string, DerivedIssueState>;
+    plan?: () => LinearPlanStep[] | null;
+    ledgerAt?: string;
+  } = {}) {
+    const store = fakeStore();
+    const api = options.api ?? new FakeLinearApi();
+    const derivedMap = options.derived ?? new Map<string, DerivedIssueState>();
+    let planReads = 0;
+    const lines: string[] = [];
+    const sessions = options.sessions ?? new LinearSessionStore(() => sessionsPath);
+    const mirror = startLinearMirror({
+      sessions,
+      tokens: {} as IntegrationTokens,
+      store,
+      api: () => api,
+      ledger: new LinearMirrorLedger(() => options.ledgerAt ?? ledgerPath),
+      enabled: async () => (options.enabled ? options.enabled() : true),
+      derivedState: (issueId) => derivedMap.get(issueId) ?? null,
+      readPlan: () => {
+        planReads += 1;
+        return options.plan ? options.plan() : null;
+      },
+      log: (line) => lines.push(line),
+    });
+    mirrors.push(mirror);
+    /** Advances the clock, then waits for every queued reconcile to finish. */
+    async function advance(ms: number): Promise<void> {
+      await vi.advanceTimersByTimeAsync(ms);
+      await mirror.reconcileNow('ZZZ-0');
+    }
+    return { store, api, derived: derivedMap, mirror, advance, planReads: () => planReads, lines };
+  }
+
+  it('linearUpdates applies the configured behavior', async () => {
+    const sessions = new LinearSessionStore(() => sessionsPath);
+    await sessions.startInRun(sessionBase('S1', 'ENG-42'), Date.now());
+    let steps: LinearPlanStep[] | null = null;
+    const h = setup({ sessions, plan: () => steps });
+
+    // A single-choice question posts one elicitation within the debounce window.
+    h.store.emit('agent.enrichment_changed', pendingQuestion('agent-eng-42', 'ENG-42', 'toolu_1', ['Use Postgres?']));
+    await h.advance(EVENT_DEBOUNCE_MS);
+    const asked = h.api.posted().filter((call) => call.activity?.type === 'elicitation');
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.sessionId).toBe('S1');
+    const options = asked[0]?.activity?.type === 'elicitation' ? asked[0].activity.options : undefined;
+    expect(options?.map((option) => option.value)).toEqual(['Yes', 'No']);
+    expect(options?.map((option) => option.label)).toEqual(['Yes', 'No']);
+    // The question is answered.
+    h.store.emit('agent.enrichment_changed', { agentId: 'agent-eng-42', issueId: 'ENG-42' });
+
+    // In review with PR #7: the link and the thought, once each.
+    h.derived.set('ENG-42', derived('in-review', {}));
+    h.store.emit('issue_state.changed', { issueState: h.derived.get('ENG-42') });
+    await h.advance(EVENT_DEBOUNCE_MS);
+    await h.advance(TICK_MS);
+    await h.advance(TICK_MS);
+    const links = h.api.posted().filter((call) => call.update?.addedExternalUrls !== undefined);
+    expect(links.map((call) => call.update)).toEqual([{ addedExternalUrls: [{ label: 'Pull request #7', url: PR_URL }] }]);
+    expect(h.api.bodies('thought').filter((body) => body === `ENG-42 is in review: [#7](${PR_URL}).`)).toHaveLength(1);
+
+    // A changed plan is sent whole, once; an unchanged plan is not sent again.
+    steps = planSteps(PLAN_DOC);
+    await h.advance(TICK_MS);
+    await h.advance(TICK_MS);
+    const plans = h.api.posted().filter((call) => call.update?.plan !== undefined);
+    expect(plans).toHaveLength(1);
+    expect(plans[0]?.update?.plan?.map((step) => step.status)).toEqual(['completed', 'inProgress']);
+
+    // Ten working events within one minute: at most one ephemeral action.
+    const actionsBefore = h.api.posted().filter((call) => call.activity?.type === 'action').length;
+    for (let index = 0; index < 10; index += 1) {
+      h.store.emit('agent.activity_changed', { agentId: 'agent-eng-42', activity: 'working', currentTool: 'Bash', toolDescription: `Step ${index}` });
+      await h.advance(5_000);
+    }
+    const actions = h.api.posted().filter((call) => call.activity?.type === 'action').slice(actionsBefore);
+    expect(actions.length).toBe(1);
+    expect(actions[0]?.activity).toMatchObject({ type: 'action', action: 'Bash', ephemeral: true });
+
+    // Twenty quiet minutes while the issue is in review: exactly one ephemeral keepalive.
+    h.store.emit('agent.activity_changed', { agentId: 'agent-eng-42', activity: 'idle' });
+    const postsBefore = h.api.posted().length;
+    await h.advance(21 * 60_000);
+    const quiet = h.api.posted().slice(postsBefore);
+    expect(quiet.map((call) => call.activity)).toEqual([{ type: 'thought', body: 'Still working on ENG-42.', ephemeral: true }]);
+
+    // An issue without a session gets nothing.
+    const callsBefore = h.api.calls.length;
+    h.store.emit('agent.enrichment_changed', pendingQuestion('agent-ops-1', 'OPS-1', 'toolu_9', ['Anything?']));
+    h.store.emit('issue_state.changed', { issueState: { issueId: 'OPS-1', state: 'working' } });
+    await h.advance(EVENT_DEBOUNCE_MS);
+    expect(h.api.calls.length).toBe(callsBefore);
+
+    // Merged: one terminal response, then the run is stopped and nothing more is posted.
+    h.derived.set('ENG-42', derived('merged', { merged: true }));
+    h.store.emit('issue_state.changed', { issueState: h.derived.get('ENG-42') });
+    await h.advance(EVENT_DEBOUNCE_MS);
+    expect(h.api.posted().filter((call) => call.activity?.type === 'response').map((call) => call.activity)).toEqual([
+      { type: 'response', body: `Merged [#7](${PR_URL}). ENG-42 is done.` },
+    ]);
+    await expect(sessions.runOf('ENG-42')).resolves.toMatchObject({ state: 'stopped' });
+    const finalCalls = h.api.calls.length;
+    h.store.emit('agent.enrichment_changed', pendingQuestion('agent-eng-42', 'ENG-42', 'toolu_2', ['Again?']));
+    h.store.emit('pipeline.journal', { issueId: 'ENG-42', entry: { type: 'merge.completed', at: new Date().toISOString() } });
+    await h.advance(EVENT_DEBOUNCE_MS);
+    await h.advance(TICK_MS * 3);
+    expect(h.api.calls.length).toBe(finalCalls);
+  });
+
+  it('linearUpdates preserves state on refusal or retry', async () => {
+    const sessions = new LinearSessionStore(() => sessionsPath);
+    await sessions.startInRun(sessionBase('S1', 'ENG-42'), Date.now());
+    let steps: LinearPlanStep[] | null = null;
+    const api = new FakeLinearApi();
+    const derivedMap = new Map<string, DerivedIssueState>();
+    const h = setup({ sessions, api, derived: derivedMap, plan: () => steps });
+
+    // A transient failure: the question is retried on the next tick and the next one follows it.
+    api.failOnce((call) => call.activity?.type === 'elicitation', new LinearApiError('unavailable', 'Linear could not be reached'));
+    const twoQuestions = pendingQuestion('agent-eng-42', 'ENG-42', 'toolu_1', ['First?', 'Second?']);
+    h.store.emit('agent.enrichment_changed', twoQuestions);
+    await h.advance(EVENT_DEBOUNCE_MS);
+    expect(api.bodies('elicitation')).toEqual([]);
+    await h.advance(TICK_MS);
+    await h.advance(TICK_MS);
+    expect(api.bodies('elicitation').map((body) => body.split('\n')[0])).toEqual(['First?', 'Second?']);
+
+    // A refused plan is not retried; other ops continue.
+    derivedMap.set('ENG-42', derived('in-review', {}));
+    steps = planSteps(PLAN_DOC);
+    api.failOnce((call) => call.update?.plan !== undefined, new LinearApiError('graphql', 'Linear rejected the request'));
+    await h.advance(TICK_MS);
+    steps = [{ content: 'Changed', status: 'inProgress' }];
+    await h.advance(TICK_MS);
+    expect(api.calls.filter((call) => call.update?.plan !== undefined)).toHaveLength(1);
+    expect(api.posted().filter((call) => call.update?.addedExternalUrls !== undefined)).toHaveLength(1);
+    expect(api.bodies('thought')).toContain(`ENG-42 is in review: [#7](${PR_URL}).`);
+
+    // A restart: a new service and ledger on the same paths re-receive the same facts and post nothing new.
+    h.mirror.stop();
+    const restartedApi = new FakeLinearApi();
+    const restarted = setup({ sessions: new LinearSessionStore(() => sessionsPath), api: restartedApi, derived: derivedMap, plan: () => steps });
+    restarted.store.emit('agent.enrichment_changed', twoQuestions);
+    restarted.store.emit('issue_state.changed', { issueState: derivedMap.get('ENG-42') });
+    await restarted.advance(EVENT_DEBOUNCE_MS);
+    await restarted.advance(TICK_MS);
+    expect(restartedApi.posted().filter((call) => call.update?.plan === undefined)).toEqual([]);
+
+    // The restarted service still saw the issue in review, so a merge ends it once; another restart posts nothing.
+    derivedMap.set('ENG-42', derived('merged', { merged: true }));
+    await restarted.advance(TICK_MS);
+    expect(restartedApi.bodies('response')).toEqual([`Merged [#7](${PR_URL}). ENG-42 is done.`]);
+    restarted.mirror.stop();
+    const again = setup({ sessions: new LinearSessionStore(() => sessionsPath), derived: derivedMap });
+    again.store.emit('issue_state.changed', { issueState: derivedMap.get('ENG-42') });
+    await again.advance(EVENT_DEBOUNCE_MS);
+    await again.advance(TICK_MS);
+    expect(again.api.calls).toEqual([]);
+
+    // The target session changes between ops: the remaining ops are not posted to the old session.
+    await sessions.startInRun(sessionBase('S6', 'ENG-60'), Date.now());
+    let switched = false;
+    const switching: Pick<LinearSessionStore, 'activeSessions' | 'activeForIssue' | 'stopRun'> = {
+      activeSessions: () => sessions.activeSessions(),
+      stopRun: (issueId, runId, at) => sessions.stopRun(issueId, runId, at),
+      async activeForIssue(issueId) {
+        const record = await sessions.activeForIssue(issueId);
+        return record !== null && switched ? { ...record, sessionId: 'S6-new' } : record;
+      },
+    };
+    const switchApi = new FakeLinearApi();
+    switchApi.onCall = () => {
+      switched = true;
+    };
+    derivedMap.set('ENG-60', derived('in-review', { url: 'https://github.com/acme/web/pull/60' }));
+    const sw = setup({ sessions: switching, api: switchApi, derived: derivedMap });
+    sw.store.emit('issue_state.changed', { issueState: { ...derivedMap.get('ENG-60'), issueId: 'ENG-60' } });
+    await sw.advance(EVENT_DEBOUNCE_MS);
+    expect(switchApi.calls.map((call) => call.sessionId)).toEqual(['S6']);
+    expect(switchApi.calls[0]?.update?.addedExternalUrls).toBeDefined();
+    sw.mirror.stop();
+
+    // A session that starts on an issue already merged gets no terminal response; its run stays active.
+    await sessions.startInRun(sessionBase('S7', 'ENG-70'), Date.now());
+    derivedMap.set('ENG-70', derived('merged', { url: 'https://github.com/acme/web/pull/70', merged: true }));
+    const late = setup({ sessions, derived: derivedMap });
+    await late.advance(TICK_MS);
+    await late.advance(TICK_MS);
+    expect(late.api.bodies('response')).toEqual([]);
+    await expect(sessions.runOf('ENG-70')).resolves.toMatchObject({ state: 'active' });
+
+    // Activity events never read the plan; only the next tick does.
+    const reads = late.planReads();
+    for (let index = 0; index < 10; index += 1) {
+      late.store.emit('agent.activity_changed', { agentId: 'agent-eng-70', activity: 'working', currentTool: 'Bash', toolDescription: `Step ${index}` });
+    }
+    await vi.advanceTimersByTimeAsync(EVENT_DEBOUNCE_MS * 2);
+    expect(late.planReads()).toBe(reads);
+    late.mirror.stop();
+  });
+
+  it('posts nothing and writes no ledger when delegation is off', async () => {
+    const sessions = new LinearSessionStore(() => sessionsPath);
+    await sessions.startInRun(sessionBase('S9', 'ENG-90'), Date.now());
+    const derivedMap = new Map<string, DerivedIssueState>([['ENG-90', derived('in-review', {})]]);
+    const off = setup({ sessions, derived: derivedMap, enabled: () => false, ledgerAt: join(dir, 'off', 'linear-mirror.json') });
+    off.store.emit('agent.enrichment_changed', pendingQuestion('agent-eng-90', 'ENG-90', 'toolu_1', ['Proceed?']));
+    off.store.emit('issue_state.changed', { issueState: { ...derivedMap.get('ENG-90'), issueId: 'ENG-90' } });
+    await off.advance(EVENT_DEBOUNCE_MS);
+    await off.advance(TICK_MS);
+    expect(off.api.calls).toEqual([]);
+    await expect(stat(join(dir, 'off', 'linear-mirror.json'))).rejects.toThrow();
   });
 });
