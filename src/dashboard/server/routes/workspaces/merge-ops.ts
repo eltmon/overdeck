@@ -582,6 +582,9 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
 
       const polyMoved = await polyrepoHeadMoved(polyHeads.heads, repoKey => readWorkspaceHead(repoGit(repoKey)));
       if (polyMoved) return refuseMerge(polyMoved);
+      // PAN-6514: re-check acceptance evidence at every repo's reviewed head before any member is armed.
+      const acceptanceRefusal = await acceptanceMergeRefusal(issueId, [...reviewedHeads].map(([repoKey, sha]) => ({ repoKey, sha })));
+      if (acceptanceRefusal) return { ...refuseMerge(acceptanceRefusal), refused: true };
       setStatus(issueId, { phase: 'merging' });
       // PAN-5826: merge no member until every member can merge now; on a failure, disarm and report.
       // PAN-6070: an automatic merge needs a pipeline that ran, except on a member that declares `ci: none`, as the gate allows.
