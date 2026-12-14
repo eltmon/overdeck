@@ -1,0 +1,703 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T16:51:05Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6580: CI unit tests keep timing out at the 5 s default (three different tests on 2026-12-14): fix shard load and real-time waits",
+    "updated": "2026-12-14T17:19:25.739Z"
+  },
+  "plan": {
+    "id": "pan-6580",
+    "title": "CI unit tests keep timing out at the 5 s default (three different tests on 2026-12-14): fix shard load and real-time waits",
+    "status": "proposed",
+    "uid": "9a3c6f5d-7213-43a3-b9a4-a3ad5f6896c1",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T16:51:05Z",
+    "updated": "2026-12-14T17:19:25.739Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6580",
+        "label": "PAN-6580",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "ci",
+      "tests",
+      "vitest",
+      "flaky-tests",
+      "lint"
+    ],
+    "narratives": {
+      "Problem": "Root-suite unit tests that pass locally fail on the CI test shards; three different ones failed on 2026-12-14. Measured: the quality-gate-admission failure is a FIFO race (the ticket sequence is taken after `await mkdir`, so two acquisitions in one millisecond can queue reversed; 2.2% reversal in a standalone reproduction) that a 4 s wall-clock budget turned into a failure, and it also flakes on main; the oauth eviction failure is 51 serialized store writes at about 100 ms each on a loaded shard. The slowest shard rotates across runs and all phase times scale together, so runner speed, not file assignment, drives shard time. 765 wall-clock budget sites in 186 test files make the class large.",
+      "Proposal": "Fix the quality-gate race in production (take the ticket sequence before the first await) with a deterministic regression test, then remove the test's wall-clock drive budget; seed the oauth store in one write. Add a permanent CI-only Vitest reporter that publishes per-shard timing against each test's effective timeout plus PSI peaks to the job summary and log; add a deadline-free eventually() helper; add a ratchet lint so wall-clock budgets in root-suite tests can only shrink. File sibling issues for the burn-down, the at-risk triage and the worker/tmpfs decision. Review and test roles verify the named tests on the PR's own CI run (PRD 'Post-PR verification'). Full spec: .pan/drafts/PAN-6580.md.",
+      "NonGoals": "- Must not be approved while any 'test-shard (N/4)' job log of the PR's CI run lacks a [timeout-headroom:begin] block headed '## Test timing — shard N/4' (command: PRD .pan/drafts/PAN-6580.md, 'Post-PR verification')\n- Must not be approved while, on the PR's CI run, 'never runs two gates at once under sustained pressure (PAN-5588)' or 'evicts the oldest client with no sign-in when 50 are registered' failed or appears in a shard's at-risk table, or test-e2e shows reactCompilerCoverage.test.ts at 24000 ms or more\n- Must not set Vitest reporters when CI and OVERDECK_TEST_HEADROOM are unset, and must not omit 'github-actions' from them when GITHUB_ACTIONS=true (checked by the tsx config probe in headroom-reporter.ac4)\n- No change to testTimeout/hookTimeout, maxWorkers, pool, shard count, the shard sequencer, or .github/workflows/ci.yml\n- No production change under src/ except the ticket-ordering fix in src/lib/cloister/quality-gate-admission.ts\n- No bulk conversion of the inventory's remaining wall-clock sites and no fix for at-risk tests other than the two named ones; the sibling issues own them\n- The reporter never fails a run or sets an exit code; no changelog.d entry"
+    },
+    "autoDecisions": [
+      {
+        "summary": "No duration-aware shard sequencer, shard count, maxWorkers or global timeout change",
+        "rationale": "Across 8 runs the slowest shard rotated (s1, s2, s4) while each shard's file set stays fixed by SHA-1 path hashing, and transform/setup/import times scale together, so runner speed, not assignment, drives shard time; the issue forbids a blanket timeout bump. A follow-up decides workers/tmpfs from the reporter's PSI data."
+      },
+      {
+        "summary": "Enable the reporter from vitest.config.ts instead of editing ci.yml",
+        "rationale": "Avoids a workflow-file push (needs SSH; gh OAuth lacks workflow scope) and keeps the change in test infrastructure; the shard step already exposes GITHUB_STEP_SUMMARY and CI=true."
+      },
+      {
+        "summary": "Convert only the two named tests here; burn down the other 765 budget sites in sibling issues behind a ratchet",
+        "rationale": "The literal 'no real-time waits remain' would touch about 200 files, eight times the 25-file finalize cap; the ratchet plus eventually() stops the class from growing, and the burn-down is mechanical and parallel."
+      },
+      {
+        "summary": "'Well under their timeouts' means headroom ratio below 0.40 on every shard of the PR's final CI run (reactCompilerCoverage: whole-file time under 24 s of its 60 s)",
+        "rationale": "Observed runner variance is about 1.7x plus contention spikes, so 0.40 leaves margin for a slow runner; the reporter measures it directly."
+      },
+      {
+        "summary": "At-risk tests beyond the named two go to one tracking issue worked from main's reporter output after merge",
+        "rationale": "Exact effective timeouts exist only in the reporter's output, and planning's approximate parse put about 100 tests at ratio >= 0.40, too many for per-file issues."
+      },
+      {
+        "summary": "Fix the quality-gate flake in production code (ticket ordering) rather than only in the test",
+        "rationale": "The test's neighbours ran in 16-52 ms in the same process, ruling out starvation; the failure signature (two exhausted 4 s budgets) matches third becoming queue head, and the documented contract is FIFO admission. A test-only fix would leave production violating FIFO."
+      },
+      {
+        "summary": "Survey verification on the PR's CI run belongs to review/test roles, not checklist items",
+        "rationale": "CI triggers only on pull_request and main/uat pushes, and pan done opens the PR only after every checklist item is done; the PRD (with the planning-time per-shard survey) is committed to the branch, so the PR carries the survey."
+      },
+      {
+        "summary": "Post-PR CI checks are encoded as the first NonGoals entries",
+        "rationale": "review-context.ts passes only acceptance criteria and NonGoals (first 7 shown) to review; CI-dependent checks cannot be checklist ACs because the PR, and so CI, exists only after pan done."
+      }
+    ],
+    "items": [
+      {
+        "id": "headroom-reporter",
+        "title": "Add the CI-only timeout headroom reporter that publishes per-shard test timing and PSI peaks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T16:51:05Z",
+        "metadata": {
+          "issueLabel": "pan-6580",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "infra",
+          "files_scope": [
+            "tests/reporters/timeout-headroom-core.ts",
+            "tests/reporters/timeout-headroom.ts",
+            "tests/unit/reporters/timeout-headroom.test.ts",
+            "vitest.config.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/reporters/timeout-headroom.test.ts",
+            "env -u CI -u OVERDECK_TEST_HEADROOM npx tsx -e \"import c from './vitest.config.ts'; console.log(JSON.stringify(c.test?.reporters ?? null))\"",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timeout-headroom.test.ts passes",
+            "the tsx probe prints null",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Full spec: .pan/drafts/PAN-6580.md WI-1. Create tests/reporters/timeout-headroom-core.ts (pure: TestTiming, slowestTests(n=20), atRiskTests(threshold=0.4), headroomAnnotations(threshold=0.8,max=5, GitHub escaping), summarizePressure, renderSummary with heading '## Test timing — <label>') and tests/reporters/timeout-headroom.ts (default-export Vitest Reporter: onInit reads vitest.config.shard, enabled only when sharded or OVERDECK_TEST_HEADROOM=1, starts an unref'd 5 s setInterval reading /proc/pressure/{cpu,io,memory} parsed with parseCpuPsi from src/lib/system-health/cpu-psi.ts; onTestCaseResult records file/fullName/diagnostic().duration/options.timeout/retryCount/state; onTestRunEnd clears the interval, appends the Markdown to $GITHUB_STEP_SUMMARY when set, prints it to stdout between '[timeout-headroom:begin]' and '[timeout-headroom:end]', prints the annotations, never throws or sets an exit code). Inject readPressure/write/log/intervalMs/env for tests. In vitest.config.ts add the `headroomReporters` constant from the PRD and spread it into test: — reporters are set ONLY when CI=true or OVERDECK_TEST_HEADROOM=1, and then include 'default', 'github-actions' when GITHUB_ACTIONS=true, and the headroom reporter (an explicit list disables Vitest's automatic github-actions and agent reporters). Tests use vi.useFakeTimers + advanceTimersByTimeAsync and never read real /proc files. Checkpoint: `CI=true GITHUB_STEP_SUMMARY=<scratch file under ~/.overdeck/tmp> npx vitest run --configLoader runner --shard=1/400 tests/unit/reporters/timeout-headroom.test.ts` must write '## Test timing — shard 1/400'; if the .ts reporter path is rejected, rename the reporter to .mjs importing the .ts core."
+        },
+        "items": [
+          {
+            "id": "headroom-reporter.ac1",
+            "title": "Given a fake vitest with config.shard {index:2,count:4} and an injected PSI reader returning 'some avg10=12.50 ...', when 15 s of fake time pass and onTestRunEnd runs, then the written Markdown starts with '## Test timing — shard 2/4', the pressure table shows cpu max 12.5, and the injected log receives '[timeout-headroom:begin]', the Markdown and '[timeout-headroom:end]' in that order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "headroom-reporter.ac2",
+            "title": "Given timings at ratios 0.39, 0.40, 0.79 and 0.95, atRiskTests returns the 0.40, 0.79 and 0.95 rows and headroomAnnotations emits one '::warning file=...' line, only for the 0.95 row, with '%' and newlines in the name escaped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "headroom-reporter.ac3",
+            "title": "When config.shard is undefined and OVERDECK_TEST_HEADROOM is unset, the reporter writes and logs nothing; when the injected write throws, onTestRunEnd still resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "headroom-reporter.ac4",
+            "title": "The tsx probe of vitest.config.ts prints null with CI and OVERDECK_TEST_HEADROOM unset, and prints [\"default\",\"github-actions\",\"./tests/reporters/timeout-headroom.ts\"] with CI=true GITHUB_ACTIONS=true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "headroom-reporter.ac5",
+            "title": "When the local checkpoint runs with CI=true and --shard=1/400, it produces a summary file whose first heading is '## Test timing — shard 1/400'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "qga-fifo",
+        "title": "Queue gate-admission tickets in call order: take the ticket sequence before the first await",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T16:51:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6580",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "qga-drive"
+          ],
+          "files_scope": [
+            "src/lib/cloister/quality-gate-admission.ts",
+            "tests/unit/lib/cloister/quality-gate-admission-fifo.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/quality-gate-admission-fifo.test.ts tests/unit/lib/cloister/quality-gate-admission.test.ts tests/cloister/verification-gate.test.ts tests/unit/lib/cloister/validation.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all four files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-12",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Full spec: .pan/drafts/PAN-6580.md WI-2a. Root cause of the quality-gate flake (also flaked on main run 49300908831): acquireQualityGateAdmission takes ticketSequence++ after `await mkdir(root)`, so two acquisitions started in order in one millisecond can queue reversed. FIRST write tests/unit/lib/cloister/quality-gate-admission-fifo.test.ts per the PRD (vi.mock node:fs/promises so the first mkdir on the admission root resolves only after the second; a live owner.json for process.pid so both tickets reach disk before any head decision; start a then b with now: () => 1_000 and slots: 1; loop without a deadline until readQualityGateQueue shows 2 waiters; assert gateNames ['a','b']) and confirm it FAILS on the current code. THEN move `const createdAt = now()` and the `const ticketId = …ticketSequence++…` line to directly after `const pid = deps.pid ?? process.pid`, before any await, with the PRD's comment; confirm the test passes. No other production change. No literal vi.waitFor(/expect.poll(/callback setTimeout sleeps >= 10 ms in the new test."
+        },
+        "items": [
+          {
+            "id": "qga-fifo.ac1",
+            "title": "Given the gated-mkdir fixture, the new regression test fails on the unfixed code (waiters ['b','a']) and passes after the fix (waiters ['a','b']); the commit message records both runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "qga-fifo.ac2",
+            "title": "In src/lib/cloister/quality-gate-admission.ts, createdAt and ticketId are assigned before the first await of acquireQualityGateAdmission and the diff contains no other behavior change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "qga-fifo.ac3",
+            "title": "With the fix applied, one vitest run of quality-gate-admission.test.ts, verification-gate.test.ts and validation.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "qga-drive",
+        "title": "Remove the 4 s wall-clock budget from quality-gate-admission.test.ts drive helpers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T16:51:05Z",
+        "metadata": {
+          "issueLabel": "pan-6580",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "test",
+          "files_scope": [
+            "tests/unit/lib/cloister/quality-gate-admission.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/quality-gate-admission.test.ts",
+            "taskset -c 0 npx vitest run tests/unit/lib/cloister/quality-gate-admission.test.ts"
+          ],
+          "expected_outputs": [
+            "81 tests pass in both runs",
+            "no test exceeds 1000 ms in the pinned run"
+          ],
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Full spec: .pan/drafts/PAN-6580.md WI-2b (after qga-fifo). In tests/unit/lib/cloister/quality-gate-admission.test.ts delete `const nativeNow = Date.now`, `DRIVE_BUDGET_MS` and its comment; make `drive(done)` loop `while (!done()) await turn()` and `driveUntil(done)` just `await drive(done)`; replace the vi.setConfig comment with the PAN-6580 comment from the PRD (keep `vi.setConfig({ testTimeout: 30_000 })` and `nativeSetTimeout`). turn() and every call site stay unchanged. Planning verified all 81 tests finish in at most 31 ms locally, so no drive() call relies on its deadline; with qga-fifo in place a stall is a real bug and surfaces as the 30 s test timeout. Also append `// wall-clock-ok: real yield in a deadline-free drive (PAN-5459)` to turn()'s `nativeSetTimeout(resolve, 1)` line (the ratchet's P5 counts 1 ms sleeps)."
+        },
+        "items": [
+          {
+            "id": "qga-drive.ac1",
+            "title": "`grep -nE 'DRIVE_BUDGET_MS|nativeNow|deadline' tests/unit/lib/cloister/quality-gate-admission.test.ts` prints no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "qga-drive.ac2",
+            "title": "The file's 81 tests pass under `npx vitest run` and under `taskset -c 0 npx vitest run`, and the verbose reporter prints each test under 1000 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "qga-drive.ac3",
+            "title": "The diff preserves turn()'s nativeSetTimeout(resolve, 1) yield (now carrying a '// wall-clock-ok:' comment) and the file-level vi.setConfig({ testTimeout: 30_000 })",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "oauth-seed",
+        "title": "Seed 50 OAuth clients in one write in the oauth eviction test instead of 50 registrations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T16:51:05Z",
+        "metadata": {
+          "issueLabel": "pan-6580",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "test",
+          "files_scope": [
+            "tests/unit/lib/mcp/oauth-service.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/oauth-service.test.ts"
+          ],
+          "expected_outputs": [
+            "oauth-service.test.ts passes with the eviction test under 200 ms"
+          ],
+          "traces": [
+            "FR-7",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Full spec: .pan/drafts/PAN-6580.md WI-3. Replace the body of 'evicts the oldest client with no sign-in when 50 are registered' with the PRD's After snippet: write mcp-oauth.json via writeFile(store.mcpOAuthPath(), …) holding 50 clients (clientId `odc_` + i in 32 hex digits, createdAt now-(50-i) s, lastUsedAt null, families []), call register('fifty-first') once, and assert 50 clients remain, seeded[0] is gone, seeded[1] and the new client are present. Do not change src/lib/mcp/*. Mutation check locally (never committed): `>= MAX_CLIENTS` → `> MAX_CLIENTS` in oauth-service.ts must make the test fail."
+        },
+        "items": [
+          {
+            "id": "oauth-seed.ac1",
+            "title": "The eviction test contains exactly one register( call and creates the seeded store with a single writeFile call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "oauth-seed.ac2",
+            "title": "The test passes and its verbose duration is under 200 ms locally",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "oauth-seed.ac3",
+            "title": "With the local-only mutation `clients.length > MAX_CLIENTS` in src/lib/mcp/oauth-service.ts the test fails, and with the original code it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "eventually-helper",
+        "title": "Add the deadline-free eventually() polling helper for root-suite tests",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T16:51:05Z",
+        "metadata": {
+          "issueLabel": "pan-6580",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "test",
+          "files_scope": [
+            "tests/helpers/eventually.ts",
+            "tests/unit/helpers/eventually.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/helpers/eventually.test.ts"
+          ],
+          "expected_outputs": [
+            "eventually.test.ts passes"
+          ],
+          "traces": [
+            "FR-10",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Full spec: .pan/drafts/PAN-6580.md WI-4. Create tests/helpers/eventually.ts exactly as the PRD's code block: eventually(assertion, { intervalMs = 50, pauseMs = 10 }) retries until the assertion returns without throwing; advances fake timers by intervalMs per attempt when vi.isFakeTimers(); pauses with setTimeout from node:timers/promises (planning verified it stays real under vi.useFakeTimers()); registers onTestFinished (stop: next failed attempt rethrows) and onTestFailed (console.error '[eventually] last assertion error:' with the last error) inside try/catch for use outside a test body; no deadline. The test file must contain no literal vi.waitFor(/expect.poll(/callback setTimeout sleeps of 10 ms or more. Check the onTestFailed print by hand as the PRD says and note it in the commit message."
+        },
+        "items": [
+          {
+            "id": "eventually-helper.ac1",
+            "title": "eventually resolves with 42 after an assertion throws twice and then returns 42, having called it 3 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eventually-helper.ac2",
+            "title": "Given vi.useFakeTimers(), eventually resolves once a flag set by a faked setTimeout(…, 200) flips, by advancing fake time 50 ms per attempt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eventually-helper.ac3",
+            "title": "With vi.setSystemTime moved 10 minutes ahead between attempts, eventually still resolves when the condition finally holds (no deadline)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eventually-helper.ac4",
+            "title": "A never-true eventually started in one test and left unawaited rejects with that assertion's error once its test finishes, as the next test observes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wall-clock-ratchet",
+        "title": "Add the wall-clock wait ratchet lint and its baseline",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T16:51:05Z",
+        "metadata": {
+          "issueLabel": "pan-6580",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "infra",
+          "files_scope": [
+            "scripts/lint-test-wall-clock.mjs",
+            "scripts/test-wall-clock-baseline.txt",
+            "tests/unit/scripts/lint-test-wall-clock.test.ts",
+            "package.json"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/lint-test-wall-clock.test.ts",
+            "npm run lint:test-wall-clock",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint-test-wall-clock.test.ts passes",
+            "lint:test-wall-clock prints '✓ test wall-clock guard passed'",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Full spec: .pan/drafts/PAN-6580.md WI-5 (script, baseline, test, package.json). Write scripts/lint-test-wall-clock.mjs per the PRD: fs walk of tests/, src/, packages/ (skip node_modules, dist, .git, .cache, src/dashboard/frontend, *.slow.test.ts) keeping tests/**/*.{test,spec}.ts, tests/helpers/**/*.ts, src/**/__tests__/**/*.ts, packages/**/src/**/*.test.ts; count lines matching P1–P6 (exact regexes in the PRD Decision 11 and WI-5: vi.waitFor/waitUntil, expect.poll, now()-vs-deadline, elapsed `now() - <lowercase identifier>`, callback sleeps of >= 1 ms or by identifier, setTimeout(() => resolve/reject/…abort( expiry timers); skip lines with '// wall-clock-ok:'); modes check / --update (lower only) / --regen. Add `lint:test-wall-clock` to package.json and insert `npm run lint:test-wall-clock` after `npm run lint:source-introspection` in the lint script. Generate the baseline with --regen only after the qga-drive commit is on the branch (planning prototype: 257 files, 662 lines, ~0.5 s); after --regen, check every file in the PRD Decision 11 validation list has a row. Test copies the script into a temp root like tests/unit/scripts/lint-source-introspection.test.ts and builds pattern strings from pieces so the test file has zero matches. Baseline drift rule: re-run `npm run lint:test-wall-clock` after every `pan sync-main` and before `pan done`; when files this branch did not touch fail (main added or removed waits), run `node scripts/lint-test-wall-clock.mjs --regen` and commit it with a message naming PAN-6580 (the ratchet audit then accepts the raise)."
+        },
+        "items": [
+          {
+            "id": "wall-clock-ratchet.ac1",
+            "title": "On the branch `npm run lint:test-wall-clock` exits 0 and prints '✓ test wall-clock guard passed' in under 2 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wall-clock-ratchet.ac2",
+            "title": "Given a temp-root fixture test file with one vi.waitFor( line and no baseline row, the script exits 1 and prints the file path and eventually(); with the row '1 <path>' it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wall-clock-ratchet.ac3",
+            "title": "A count below its row exits 1 mentioning --update, and --update lowers or drops the row without ever adding one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wall-clock-ratchet.ac4",
+            "title": "The script's count covers `const elapsed = performance.now() - start`, setTimeout(r, 5), setTimeout(resolve, ms), setTimeout(() => resolve('timeout'), 300) and setTimeout(() => guard.abort(), GUARD_MS), but not `new Date(Date.now() - 60_000)`, setTimeout(r, 0), lines carrying '// wall-clock-ok:', or files under src/dashboard/frontend/ or named *.slow.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wall-clock-ratchet.ac5",
+            "title": "scripts/test-wall-clock-baseline.txt contains '#' header comment lines, a row for every file in the PRD Decision 11 validation list, and no row for tests/unit/lib/cloister/quality-gate-admission.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ratchet-audit-register",
+        "title": "Register the wall-clock baseline in lint-ratchet-audit so raised rows need an issue reference",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T16:51:05Z",
+        "metadata": {
+          "issueLabel": "pan-6580",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "infra",
+          "files_scope": [
+            "scripts/lint-ratchet-audit.sh",
+            "tests/unit/scripts/lint-ratchet-audit.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/lint-ratchet-audit.test.ts",
+            "npm run lint:ratchet-audit"
+          ],
+          "expected_outputs": [
+            "lint-ratchet-audit.test.ts passes",
+            "lint:ratchet-audit exits 0"
+          ],
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Full spec: .pan/drafts/PAN-6580.md WI-5 (audit part). In scripts/lint-ratchet-audit.sh add TEST_WALL_CLOCK_BASELINE=\"scripts/test-wall-clock-baseline.txt\" beside TMUX_PROBE_BASELINE, a count_path_baseline_increases_for_commit \"$TEST_WALL_CLOCK_BASELINE\" \"test wall-clock baseline\" line in audit_commit after the tmux one, the file in the `for file in …` list, and 'test-wall-clock' in the final ✓ message. Add one case to tests/unit/scripts/lint-ratchet-audit.test.ts modeled on the existing tmux-probe or manual-memo case."
+        },
+        "items": [
+          {
+            "id": "ratchet-audit-register.ac1",
+            "title": "Given a temp repo whose second commit raises a row in scripts/test-wall-clock-baseline.txt without an issue reference, lint-ratchet-audit.sh exits 1 and prints 'test wall-clock baseline increased'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ratchet-audit-register.ac2",
+            "title": "The same raise in a commit whose message contains 'PAN-6580' passes the audit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ratchet-audit-register.ac3",
+            "title": "The first commit that creates scripts/test-wall-clock-baseline.txt is treated as an initialization and passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "testing-docs",
+        "title": "Document real-time waits, eventually(), the ratchet and the CI headroom summary",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T16:51:05Z",
+        "metadata": {
+          "issueLabel": "pan-6580",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "docs",
+          "files_scope": [
+            "docs/TESTING.md",
+            ".overdeck/context/codebase/conventions.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Real-time waits\\|Test timing headroom on CI' docs/TESTING.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both headings found"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-8",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Full spec: .pan/drafts/PAN-6580.md WI-6. docs/TESTING.md: add '### Real-time waits' before '### Wall-clock tests (*.slow.test.ts)' and '### Test timing headroom on CI' after '### Reproducing a CI runner stall' with the content the PRD lists; add one sentence to '### Real-I/O tests over the 5 s default' about cutting real I/O first (oauth seed example). .overdeck/context/codebase/conventions.md: one bullet after the wall-clock tests bullet naming lint:test-wall-clock, the baseline, eventually() and the job-summary headroom; leave its last-verified line unchanged. No changelog.d entry; no ci.yml edit."
+        },
+        "items": [
+          {
+            "id": "testing-docs.ac1",
+            "title": "docs/TESTING.md contains a '### Real-time waits' section that names vi.waitFor, expect.poll, eventually() from tests/helpers/eventually.ts, `npm run lint:test-wall-clock` and the '// wall-clock-ok:' waiver",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "testing-docs.ac2",
+            "title": "docs/TESTING.md has a '### Test timing headroom on CI' section that shows the gh api + sed command extracting the block between '[timeout-headroom:begin]' and '[timeout-headroom:end]' and explains the 0.40 at-risk and 0.80 annotation thresholds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "testing-docs.ac3",
+            "title": "conventions.md contains a bullet naming lint:test-wall-clock and eventually(), and the diff preserves its <!-- last-verified: --> line unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "file-follow-ups",
+        "title": "File the burn-down and at-risk triage sibling issues and link the burn-down ones from the baseline header",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T16:51:05Z",
+        "metadata": {
+          "issueLabel": "pan-6580",
+          "inspectionDepth": "fast",
+          "readiness": "sequential",
+          "files_scope_confidence": "high",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "docs",
+          "files_scope": [
+            "scripts/test-wall-clock-baseline.txt"
+          ],
+          "verify_commands": [
+            "npm run lint:test-wall-clock",
+            "gh issue view 6580 --repo eltmon/overdeck --comments"
+          ],
+          "expected_outputs": [
+            "lint:test-wall-clock exits 0",
+            "PAN-6580 has a comment listing the follow-up issues"
+          ],
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Full spec: .pan/drafts/PAN-6580.md WI-7 (no CI data needed). Search for duplicates first (gh issue list --search), then gh issue create each sibling from the PRD: four eventually() burn-down issues by directory cluster (src/dashboard/server; src/lib; tests/unit+tests/lib+tests/integration+tests/helpers+other tests/; tests/e2e+tests/playwright), sleep-then-assert conversions (Appendix A B rows), elapsed-time assertions, 'Triage tests the CI headroom reporter flags as at risk' (from the next ten main runs), and 'Decide CI test-shard worker count and temp-dir placement from headroom PSI data'. Each body starts 'Follow-up of PAN-6580.' and lists its files and counts from scripts/test-wall-clock-baseline.txt. Add one '# Burn-down: <issue URL> (<cluster>)' header comment per burn-down issue to the baseline (never change a count row), then post a comment on PAN-6580 listing the issues and stating the 'no real-time waits remain' acceptance line is carried by them with the ratchet preventing new ones."
+        },
+        "items": [
+          {
+            "id": "file-follow-ups.ac1",
+            "title": "Each filed or reused issue body starts with 'Follow-up of PAN-6580.' and lists the files and baseline counts it covers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-follow-ups.ac2",
+            "title": "Every count row in scripts/test-wall-clock-baseline.txt falls under exactly one of the four burn-down issues, and an open issue that already covers a cluster is reused instead of a duplicate being filed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-follow-ups.ac3",
+            "title": "scripts/test-wall-clock-baseline.txt contains one '# Burn-down: <issue URL>' comment line per burn-down issue, its count rows are unchanged, and npm run lint:test-wall-clock still exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-follow-ups.ac4",
+            "title": "PAN-6580 contains a comment that lists every filed issue and states that the 'no real-time waits remain' acceptance line moves to them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "qga-fifo",
+        "to": "qga-drive",
+        "type": "blocks"
+      },
+      {
+        "from": "qga-drive",
+        "to": "wall-clock-ratchet",
+        "type": "blocks"
+      },
+      {
+        "from": "wall-clock-ratchet",
+        "to": "file-follow-ups",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "18 files, all CI test infrastructure. The projected-surface counter treats every top-level file (vitest.config.ts, package.json, each scripts/* file) as its own subsystem, so a single-purpose test-infra change exceeds 6. The plan is already split: the 186-file burn-down and the at-risk fixes are sibling issues (file-follow-ups). Splitting further would ship the ratchet without its eventually() replacement, or the survey without the reporter it reads.",
+      "canonicalFilename": "2026-12-14-PAN-6580-ci-unit-tests-keep-timing-out-at-the-5-s-default-three-different-tests-on-2026-12-14-fix-shard-load-and-real-time-waits.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
