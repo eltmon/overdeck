@@ -4,6 +4,7 @@
  * process setters, so the routes read the same instances the intake uses (D-2).
  */
 import { mkdtemp, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,6 +12,9 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DirectoryToMachineFrame, IntegrationInstallView, MachineToDirectoryFrame } from '@overdeck/contracts';
+
+import { sealTo } from '../../../../../services/connect/src/seal.ts';
+import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 
 const THIS_ENV = '11111111-1111-4111-8111-111111111111';
 const OTHER_ENV = '22222222-2222-4222-8222-222222222222';
@@ -41,7 +45,15 @@ const { _resetDashboardSessionTokenForTests } = await import('../dashboard-auth.
 const { setDirectoryClient } = await import('../../services/directory-client.js');
 const { IntegrationInstalls, setIntegrationInstalls } = await import('../../services/integration-installs.js');
 const { IntegrationLedgerStore, setIntegrationLedger } = await import('../../services/integration-ledger.js');
+const { IntegrationTokens, setIntegrationTokens } = await import('../../services/integration-tokens.js');
 const { anywhereIntegrationsRouteLayer } = await import('../anywhere-integrations.js');
+
+interface Sodium {
+  crypto_box_seed_keypair(pk: Buffer, sk: Buffer, seed: Buffer): void;
+}
+const sodium = createRequire(import.meta.url)('sodium-native') as Sodium;
+const keys: MachineKeyPair = { publicKey: Buffer.alloc(32), secretKey: Buffer.alloc(32) };
+sodium.crypto_box_seed_keypair(keys.publicKey, keys.secretKey, Buffer.alloc(32, 9));
 
 type DirectoryClientType = import('../../services/directory-client.js').DirectoryClient;
 type RecordedRequest = import('../../services/integration-ledger.js').RecordedRequest;
@@ -184,6 +196,7 @@ beforeEach(async () => {
 afterEach(async () => {
   installs.stop();
   setIntegrationInstalls(null);
+  setIntegrationTokens(null);
   setIntegrationLedger(null);
   setDirectoryClient(null);
   for (const key of ENV_KEYS) {
@@ -383,5 +396,125 @@ describe('POST /api/anywhere/integrations/install (PAN-6528 WI-2)', () => {
     expect(response.status).toBe(403);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(directory.sent).toHaveLength(0);
+  });
+});
+
+describe('GET /api/anywhere/integrations/:provider/:workspaceId/members (PAN-6528 WI-4)', () => {
+  const TOKEN_VALUE = 'lin_oauth_route_members_token_0123456789';
+  const MEMBERS_PAGE = {
+    data: {
+      users: {
+        nodes: [
+          { id: 'u-zoe', name: 'Zoe Secretname', displayName: 'zoe', active: true },
+          { id: 'u-ann', name: 'Ann Lee', displayName: 'ann', active: true },
+        ],
+        pageInfo: { hasNextPage: false, endCursor: null },
+      },
+    },
+  };
+  let fetchCalls: string[];
+  let consoleLines: string[];
+
+  beforeEach(() => {
+    const tokens = new IntegrationTokens({ directory, keyPair: async () => keys, now: () => 1_700_000_000_000 });
+    tokens.start();
+    setIntegrationTokens(tokens);
+    fetchCalls = [];
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      fetchCalls.push(new Headers(init?.headers).get('authorization') ?? '');
+      return new Response(JSON.stringify(MEMBERS_PAGE), { status: 200 });
+    });
+    consoleLines = [];
+    for (const method of ['log', 'warn', 'error'] as const) {
+      vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+        consoleLines.push(args.map(String).join(' '));
+      });
+    }
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function tokenFrames() {
+    return directory.framesOf('integration-token') as Array<{ requestId: string; workspaceId: string }>;
+  }
+
+  function answerToken(): void {
+    const last = tokenFrames().at(-1);
+    if (!last) throw new Error('no integration-token sent');
+    const payload = { accessToken: TOKEN_VALUE, expiresAt: 1_800_000_000_000, appUserId: 'app-user-1' };
+    const sealed = Buffer.from(sealTo(keys.publicKey, Buffer.from(JSON.stringify(payload)))).toString('base64');
+    directory.emit({ type: 'integration-token-result', requestId: last.requestId, sealed });
+  }
+
+  function expectNoSecretsLogged(): void {
+    for (const line of consoleLines) {
+      expect(line).not.toContain(TOKEN_VALUE);
+      expect(line).not.toContain('Zoe Secretname');
+      expect(line).not.toContain('Ann Lee');
+    }
+  }
+
+  it('lists the members on the target machine, sorted, with no-store', async () => {
+    fillCache([view('ws-1', THIS_ENV)]);
+
+    const pending = call('GET', '/api/anywhere/integrations/linear/ws-1/members');
+    await until(() => tokenFrames().length === 1);
+    expect(tokenFrames()[0]?.workspaceId).toBe('ws-1');
+    answerToken();
+    const response = await pending;
+
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.json).toEqual({
+      members: [
+        { id: 'u-ann', name: 'Ann Lee', displayName: 'ann' },
+        { id: 'u-zoe', name: 'Zoe Secretname', displayName: 'zoe' },
+      ],
+      truncated: false,
+    });
+    expect(fetchCalls).toEqual([`Bearer ${TOKEN_VALUE}`]);
+    expectNoSecretsLogged();
+  });
+
+  it('answers 409 not_target_machine with the target label and asks for no token elsewhere', async () => {
+    fillCache([view('ws-2', OTHER_ENV)]);
+
+    const response = await call('GET', '/api/anywhere/integrations/linear/ws-2/members');
+
+    expect(response.status).toBe(409);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.json.code).toBe('not_target_machine');
+    expect(response.json.targetLabel).toBe('laptop');
+    expect(response.json.error).toContain('laptop');
+    expect(tokenFrames()).toHaveLength(0);
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it('answers 404 for an unknown workspace and 400 for a bad provider or workspace id', async () => {
+    fillCache([view('ws-1', THIS_ENV)]);
+
+    const unknown = await call('GET', '/api/anywhere/integrations/linear/ws-missing/members');
+    expect(unknown.status).toBe(404);
+    expect(unknown.json.code).toBe('unknown_install');
+    expect((await call('GET', '/api/anywhere/integrations/github/ws-1/members')).status).toBe(400);
+    expect((await call('GET', '/api/anywhere/integrations/linear/bad%20id/members')).status).toBe(400);
+    expect(tokenFrames()).toHaveLength(0);
+  });
+
+  it('answers 409 when the directory says the install needs a reconnect', async () => {
+    fillCache([view('ws-1', THIS_ENV)]);
+
+    const pending = call('GET', '/api/anywhere/integrations/linear/ws-1/members');
+    await until(() => tokenFrames().length === 1);
+    directory.emit({ type: 'error', requestId: tokenFrames()[0]!.requestId, code: 'reconnect_required', message: 'Reconnect the Linear installation' });
+    const response = await pending;
+
+    expect(response.status).toBe(409);
+    expect(response.json.code).toBe('reconnect_required');
+    expect(fetchCalls).toHaveLength(0);
+    expectNoSecretsLogged();
   });
 });
