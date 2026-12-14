@@ -30,6 +30,11 @@ vi.mock('../lib/useDecisions', () => ({
   useDecisions: vi.fn(() => []),
 }));
 
+// PAN-6511 (strip-work-filter): NeedsYouStrip's Ready-to-start/Having-trouble
+// filter calls useProjectResolver, whose real implementation needs a
+// QueryClientProvider these NeedsYouStrip renders don't wrap with.
+vi.mock('../lib/selectors/projectOf', () => ({ useProjectResolver: () => ({ issue: () => undefined, conversation: () => undefined }) }));
+
 vi.mock('../lib/simple/useSimpleActions', () => ({
   useSimpleActions: vi.fn(),
 }));
