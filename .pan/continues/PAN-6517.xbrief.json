@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6517",
   "created": "2026-12-14T09:52:52.265Z",
-  "updated": "2026-12-14T10:41:42.303Z",
+  "updated": "2026-12-14T10:41:43.268Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -242,6 +242,11 @@
     "audit-log.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T10:41:42.303Z"
+    },
+    "holds-routes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6517",
+      "claimedAt": "2026-12-14T10:41:43.268Z"
     }
   }
 }
