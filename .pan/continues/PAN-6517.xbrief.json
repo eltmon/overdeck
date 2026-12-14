@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6517",
   "created": "2026-12-14T09:52:52.265Z",
-  "updated": "2026-12-14T10:57:22.989Z",
+  "updated": "2026-12-14T10:57:24.071Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -308,6 +308,11 @@
     "needs-you-card.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T10:57:22.989Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6517",
+      "claimedAt": "2026-12-14T10:57:24.071Z"
     }
   }
 }
