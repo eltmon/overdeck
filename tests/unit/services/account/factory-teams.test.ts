@@ -4,11 +4,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import { mintDevice } from '../../../../services/account/src/devices.ts';
+import { acceptInvitation } from '../../../../services/account/src/factory-teams.ts';
 import type { Env } from '../../../../services/account/src/env.ts';
 import { addGrant } from '../../../../services/account/src/grants.ts';
+import { dumpAllTables } from './helpers/d1.ts';
 import { call, dbOf, makeDeps, makeEnv, makeRc, type TestDeps } from './helpers/harness.ts';
 
 const ENV_A = '11111111-2222-4333-8444-555555555555';
+const WEEK = 604_800_000;
 const ORG_TABLES = ['orgs', 'org_members', 'org_projects', 'org_access', 'org_invitations', 'org_events'] as const;
 
 interface Person {
@@ -74,6 +77,33 @@ async function counts(env: Env): Promise<Record<string, number>> {
   return out;
 }
 
+interface Invitation {
+  invitationId: string;
+  code: string;
+  expiresAt: number;
+  invitee: { githubId: number; githubLogin: string };
+}
+
+async function invite(env: Env, deps: TestDeps, inviter: Person, orgId: string, body: Record<string, unknown>) {
+  return api(env, deps, inviter.token, 'POST', `/v1/orgs/${orgId}/invitations`, body);
+}
+
+async function inviteOk(env: Env, deps: TestDeps, inviter: Person, orgId: string, body: Record<string, unknown>): Promise<Invitation> {
+  const res = await invite(env, deps, inviter, orgId, body);
+  expect(res.status).toBe(201);
+  return (await res.json()) as Invitation;
+}
+
+function accept(env: Env, deps: TestDeps, person: Person, code: string) {
+  return api(env, deps, person.token, 'POST', '/v1/invitations/accept', { code });
+}
+
+async function eventCount(env: Env, action?: string): Promise<number> {
+  const db = dbOf(env);
+  const row = action === undefined ? db.prepare('SELECT COUNT(*) AS n FROM org_events') : db.prepare('SELECT COUNT(*) AS n FROM org_events WHERE action = ?').bind(action);
+  return (await row.first<number>('n')) ?? -1;
+}
+
 describe('teams applies the configured behavior', () => {
   it('A1 creates an org whose creator resolves org role owner with instance owner access', async () => {
     const { env, deps, people } = await setup();
@@ -121,6 +151,9 @@ describe('teams applies the configured behavior', () => {
       ['GET', '/v1/orgs/o1'],
       ['POST', '/v1/orgs/o1/projects'],
       ['GET', '/v1/orgs/o1/membership'],
+      ['POST', '/v1/orgs/o1/invitations'],
+      ['DELETE', '/v1/orgs/o1/invitations/i1'],
+      ['POST', '/v1/invitations/accept'],
     ] as const) {
       const res = await call(method, path, { env, deps });
       expect(res.status, `${method} ${path}`).toBe(401);
@@ -290,6 +323,195 @@ describe('teams applies the configured behavior', () => {
 
     const events = (await dbOf(env).prepare("SELECT actor_id FROM org_events WHERE action = 'project.registered' ORDER BY event_id").all()).results;
     expect(events).toEqual([{ actor_id: 'u-alice' }, { actor_id: 'u-bob' }]);
+  });
+
+  it('an invitation is accepted once: member and access rows, one invitation.accepted event, then 409 invitation_used', async () => {
+    const { env, deps, people } = await setup();
+    const { org, project } = await createOrg(env, deps, people.alice);
+    const inv = await inviteOk(env, deps, people.alice, org.orgId, {
+      githubLogin: '@BOB',
+      projectId: project.projectId,
+      orgRole: 'member',
+      access: { scope: 'project', role: 'editor' },
+    });
+    expect(inv.code).toMatch(/^odi_[0-9a-f]{64}$/);
+    expect(inv.expiresAt).toBe(deps.now() + WEEK);
+    expect(inv.invitee).toEqual({ githubId: people.bob.githubId, githubLogin: 'bob' });
+    // The code is stored only as its hash.
+    expect(dumpAllTables(dbOf(env))).not.toContain(inv.code);
+
+    deps.clock.advance(60_000);
+    const res = await accept(env, deps, people.bob, inv.code);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      org: expect.objectContaining({ orgId: org.orgId, name: 'Platform' }),
+      project: expect.objectContaining({ projectId: project.projectId, name: 'overdeck' }),
+      membership: { ok: true, orgId: org.orgId, projectId: project.projectId, orgRole: 'member', access: 'editor', accessSource: 'project' },
+    });
+    const db = dbOf(env);
+    expect(await db.prepare('SELECT org_role, joined_at FROM org_members WHERE user_id = ?').bind('u-bob').first()).toEqual({ org_role: 'member', joined_at: deps.now() });
+    expect(await db.prepare('SELECT scope, project_id, access_role FROM org_access WHERE user_id = ?').bind('u-bob').first()).toEqual({
+      scope: 'project',
+      project_id: project.projectId,
+      access_role: 'editor',
+    });
+    expect(await eventCount(env, 'invitation.accepted')).toBe(1);
+    const after = await counts(env);
+
+    const again = await accept(env, deps, people.bob, inv.code);
+    expect(again.status).toBe(409);
+    expect(await again.json()).toEqual({ error: 'invitation_used' });
+    expect(await counts(env)).toEqual(after);
+    expect(JSON.stringify((await db.prepare('SELECT detail FROM org_events').all()).results)).not.toContain('odi_');
+  });
+
+  it('an instance-scoped invitation writes an instance access row, and one with no access writes none', async () => {
+    const { env, deps, people } = await setup();
+    const { org, project } = await createOrg(env, deps, people.alice);
+    const viewer = await inviteOk(env, deps, people.alice, org.orgId, { githubLogin: 'bob', projectId: project.projectId, orgRole: 'member', access: { scope: 'instance', role: 'viewer' } });
+    const bare = await inviteOk(env, deps, people.alice, org.orgId, { githubLogin: 'carol', projectId: project.projectId, orgRole: 'admin', access: null });
+    expect(((await (await accept(env, deps, people.bob, viewer.code)).json()) as { membership: unknown }).membership).toMatchObject({ access: 'viewer', accessSource: 'instance' });
+    expect(((await (await accept(env, deps, people.carol, bare.code)).json()) as { membership: unknown }).membership).toMatchObject({ orgRole: 'admin', access: null, accessSource: null });
+    const rows = (await dbOf(env).prepare("SELECT user_id, scope, project_id FROM org_access WHERE user_id IN ('u-bob', 'u-carol')").all()).results;
+    expect(rows).toEqual([{ user_id: 'u-bob', scope: 'instance', project_id: '' }]);
+  });
+
+  it('an invitation expires exactly seven days after it was created', async () => {
+    const { env, deps, people } = await setup();
+    const { org, project } = await createOrg(env, deps, people.alice);
+    const body = { projectId: project.projectId, orgRole: 'member', access: null };
+    const forBob = await inviteOk(env, deps, people.alice, org.orgId, { ...body, githubLogin: 'bob' });
+    const forCarol = await inviteOk(env, deps, people.alice, org.orgId, { ...body, githubLogin: 'carol' });
+
+    deps.clock.advance(WEEK - 1);
+    expect((await accept(env, deps, people.carol, forCarol.code)).status).toBe(200);
+    deps.clock.advance(1);
+    const res = await accept(env, deps, people.bob, forBob.code);
+    expect(res.status).toBe(410);
+    expect(await res.json()).toEqual({ error: 'invitation_expired' });
+    expect(await dbOf(env).prepare('SELECT COUNT(*) AS n FROM org_members WHERE user_id = ?').bind('u-bob').first<number>('n')).toBe(0);
+    expect(await dbOf(env).prepare('SELECT accepted_at FROM org_invitations WHERE invitation_id = ?').bind(forBob.invitationId).first('accepted_at')).toBeNull();
+  });
+
+  it('an accept by another account is 403 wrong_account and leaves the code usable by the invitee', async () => {
+    const { env, deps, people } = await setup();
+    const { org, project } = await createOrg(env, deps, people.alice);
+    const inv = await inviteOk(env, deps, people.alice, org.orgId, { githubLogin: 'bob', projectId: project.projectId, orgRole: 'member', access: { scope: 'project', role: 'viewer' } });
+    const before = await counts(env);
+    const wrong = await accept(env, deps, people.carol, inv.code);
+    expect(wrong.status).toBe(403);
+    expect(await wrong.json()).toEqual({ error: 'wrong_account' });
+    expect(await counts(env)).toEqual(before);
+    expect(await dbOf(env).prepare('SELECT accepted_at FROM org_invitations WHERE invitation_id = ?').bind(inv.invitationId).first('accepted_at')).toBeNull();
+    expect((await accept(env, deps, people.bob, inv.code)).status).toBe(200);
+  });
+
+  it('A6 applies the role table and resolves the login to one live account', async () => {
+    const { env, deps, people } = await setup();
+    const { org, project } = await createOrg(env, deps, people.alice);
+    await addMember(env, org.orgId, people.bob, 'admin');
+    await addMember(env, org.orgId, people.carol, 'member');
+    const body = { projectId: project.projectId, access: null };
+    const before = await counts(env);
+
+    const adminInvitesAdmin = await invite(env, deps, people.bob, org.orgId, { ...body, githubLogin: 'dave', orgRole: 'admin' });
+    expect(adminInvitesAdmin.status).toBe(403);
+    expect(await adminInvitesAdmin.json()).toEqual({ error: 'forbidden' });
+    const memberInvites = await invite(env, deps, people.carol, org.orgId, { ...body, githubLogin: 'dave', orgRole: 'member' });
+    expect(await memberInvites.json()).toEqual({ error: 'forbidden' });
+    const unknown = await invite(env, deps, people.bob, org.orgId, { ...body, githubLogin: 'nobody-here', orgRole: 'member' });
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toEqual({ error: 'unknown_account' });
+    const member = await invite(env, deps, people.alice, org.orgId, { ...body, githubLogin: 'carol', orgRole: 'member' });
+    expect(member.status).toBe(409);
+    expect(await member.json()).toEqual({ error: 'already_member' });
+    const foreignProject = await invite(env, deps, people.alice, org.orgId, { ...body, projectId: 'p-elsewhere', githubLogin: 'dave', orgRole: 'member' });
+    expect(foreignProject.status).toBe(404);
+    expect(await foreignProject.json()).toEqual({ error: 'project_not_found' });
+    for (const [bad, field] of [
+      [{ ...body, githubLogin: 'not a login', orgRole: 'member' }, 'githubLogin'],
+      [{ ...body, githubLogin: 'dave', orgRole: 'owner' }, 'orgRole'],
+      [{ ...body, githubLogin: 'dave', orgRole: 'member', projectId: '' }, 'projectId'],
+      [{ ...body, githubLogin: 'dave', orgRole: 'member', access: { scope: 'everywhere', role: 'viewer' } }, 'access.scope'],
+      [{ ...body, githubLogin: 'dave', orgRole: 'member', access: { scope: 'project', role: 'controller' } }, 'access.role'],
+    ] as const) {
+      const res = await invite(env, deps, people.alice, org.orgId, bad);
+      expect(await res.json(), JSON.stringify(bad)).toEqual({ error: 'invalid_request', field });
+    }
+    expect(await counts(env)).toEqual(before);
+
+    // A stale login another account later took matches two rows: neither is picked.
+    await dbOf(env).prepare('INSERT INTO users (user_id, github_id, github_login, created_at) VALUES (?, ?, ?, ?)').bind('u-dave-2', 900, 'Dave', 1).run();
+    const ambiguous = await invite(env, deps, people.alice, org.orgId, { ...body, githubLogin: 'dave', orgRole: 'member' });
+    expect(ambiguous.status).toBe(409);
+    expect(await ambiguous.json()).toEqual({ error: 'ambiguous_login' });
+
+    await dbOf(env).prepare('UPDATE users SET deleted_at = 1 WHERE user_id = ?').bind('u-dave-2').run();
+    const ownerInvitesAdmin = await invite(env, deps, people.alice, org.orgId, { ...body, githubLogin: 'dave', orgRole: 'admin' });
+    expect(ownerInvitesAdmin.status).toBe(201);
+    expect(await eventCount(env, 'invitation.created')).toBe(1);
+  });
+
+  it('A7 revokes a pending invitation, which then answers 410 invitation_revoked', async () => {
+    const { env, deps, people } = await setup();
+    const { org, project } = await createOrg(env, deps, people.alice);
+    await addMember(env, org.orgId, people.carol, 'member');
+    const inv = await inviteOk(env, deps, people.alice, org.orgId, { githubLogin: 'bob', projectId: project.projectId, orgRole: 'member', access: null });
+    const byMember = await api(env, deps, people.carol.token, 'DELETE', `/v1/orgs/${org.orgId}/invitations/${inv.invitationId}`);
+    expect(byMember.status).toBe(403);
+
+    const res = await api(env, deps, people.alice.token, 'DELETE', `/v1/orgs/${org.orgId}/invitations/${inv.invitationId}`);
+    expect(res.status).toBe(204);
+    expect(await eventCount(env, 'invitation.revoked')).toBe(1);
+    const accepted = await accept(env, deps, people.bob, inv.code);
+    expect(accepted.status).toBe(410);
+    expect(await accepted.json()).toEqual({ error: 'invitation_revoked' });
+    const listed = (await (await api(env, deps, people.alice.token, 'GET', `/v1/orgs/${org.orgId}`)).json()) as { invitations: unknown[] };
+    expect(listed.invitations).toEqual([]);
+  });
+
+  it('A8 answers 404 for an unknown or malformed code and 400 without one', async () => {
+    const { env, deps, people } = await setup();
+    const unknown = await accept(env, deps, people.bob, `odi_${'0'.repeat(64)}`);
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toEqual({ error: 'invitation_not_found' });
+    expect(await (await accept(env, deps, people.bob, 'odi_short')).json()).toEqual({ error: 'invitation_not_found' });
+    const missing = await api(env, deps, people.bob.token, 'POST', '/v1/invitations/accept', {});
+    expect(missing.status).toBe(400);
+    expect(await missing.json()).toEqual({ error: 'invalid_request', field: 'code' });
+  });
+
+  it('A8 by an existing member answers 409 already_member and leaves the code usable', async () => {
+    const { env, deps, people } = await setup();
+    const { org, project } = await createOrg(env, deps, people.alice);
+    const body = { githubLogin: 'bob', projectId: project.projectId, orgRole: 'member', access: null };
+    const first = await inviteOk(env, deps, people.alice, org.orgId, body);
+    const second = await inviteOk(env, deps, people.alice, org.orgId, body);
+    expect((await accept(env, deps, people.bob, first.code)).status).toBe(200);
+    const res = await accept(env, deps, people.bob, second.code);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'already_member' });
+    expect(await dbOf(env).prepare('SELECT accepted_at FROM org_invitations WHERE invitation_id = ?').bind(second.invitationId).first('accepted_at')).toBeNull();
+  });
+
+  it('a member row written by a concurrent accept rolls the whole accept batch back as already_member', async () => {
+    const { env, deps, people } = await setup();
+    const { org, project } = await createOrg(env, deps, people.alice);
+    const inv = await inviteOk(env, deps, people.alice, org.orgId, { githubLogin: 'bob', projectId: project.projectId, orgRole: 'member', access: { scope: 'instance', role: 'viewer' } });
+    const db = dbOf(env);
+    // The concurrent accept lands after this accept's checks and before its batch.
+    const racing = {
+      prepare: (sql: string) => db.prepare(sql),
+      batch: async (statements: Parameters<typeof db.batch>[0]) => {
+        await db.prepare("INSERT INTO org_members (org_id, user_id, org_role, joined_at) VALUES (?, 'u-bob', 'member', 1)").bind(org.orgId).run();
+        return db.batch(statements);
+      },
+    };
+    const rc = makeRc({ env: { ...env, DB: racing as unknown as D1Database }, deps });
+    const before = await counts(env);
+    expect(await acceptInvitation(rc, { userId: 'u-bob', githubId: people.bob.githubId }, inv.code)).toEqual({ ok: false, reason: 'already_member' });
+    expect(await counts(env)).toEqual({ ...before, org_members: before.org_members + 1 });
+    expect(await db.prepare('SELECT accepted_at FROM org_invitations WHERE invitation_id = ?').bind(inv.invitationId).first('accepted_at')).toBeNull();
   });
 
   it('an account with no org keeps its /v1/me and /v1/devices responses, and no org row is written', async () => {

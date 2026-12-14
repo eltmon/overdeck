@@ -12,6 +12,7 @@
  *
  * Every mutation writes its rows and its one event in one `DB.batch`, so a failed write leaves no partial rows.
  */
+import { randomHex, sha256Hex } from './crypto.ts';
 import type { RequestContext } from './env.ts';
 
 export type OrgRole = 'owner' | 'admin' | 'member';
@@ -28,6 +29,10 @@ export const ACCESS_ROLES: readonly AccessRole[] = ['owner', 'editor', 'viewer']
 export const ACCESS_SCOPES: readonly AccessScope[] = ['instance', 'project'];
 
 export const NAME_MAX_LENGTH = 80;
+/** D-7: an invitation works for seven days. */
+export const INVITATION_TTL_MS = 604_800_000;
+export const INVITATION_CODE_RE = /^odi_[0-9a-f]{64}$/;
+const GITHUB_LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 export const REPO_MAX_LENGTH = 200;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
@@ -357,4 +362,196 @@ export function projectJson(project: OrgProjectRow) {
     registeredBy: project.registered_by,
     registeredAt: project.registered_at,
   };
+}
+
+/** A GitHub login as typed: a leading `@` and surrounding space are dropped; null when it cannot be a login. */
+export function normalizeGithubLogin(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim().replace(/^@/, '');
+  return GITHUB_LOGIN_RE.test(trimmed) ? trimmed : null;
+}
+
+export type InviteeLookup =
+  | { ok: true; userId: string; githubId: number; githubLogin: string }
+  | { ok: false; reason: 'unknown_account' | 'ambiguous_login' };
+
+/**
+ * D-4: the invitee is the live `users` row whose login matches, case ignored. No row: they never signed in.
+ * Two rows: a stale login another account later took, so neither is safe to pick. No call to GitHub.
+ */
+export async function findInvitee(rc: OrgsContext, githubLogin: string): Promise<InviteeLookup> {
+  const { results } = await rc.env.DB.prepare('SELECT user_id, github_id, github_login FROM users WHERE lower(github_login) = lower(?) AND deleted_at IS NULL LIMIT 2')
+    .bind(githubLogin)
+    .all<{ user_id: string; github_id: number; github_login: string }>();
+  if (results.length === 0) return { ok: false, reason: 'unknown_account' };
+  if (results.length > 1) return { ok: false, reason: 'ambiguous_login' };
+  const row = results[0]!;
+  return { ok: true, userId: row.user_id, githubId: row.github_id, githubLogin: row.github_login };
+}
+
+export interface InvitationRow {
+  invitation_id: string;
+  code_hash: string;
+  org_id: string;
+  project_id: string;
+  invitee_github_id: number;
+  org_role: OrgRole;
+  access_scope: AccessScope | null;
+  access_role: AccessRole | null;
+  created_by: string;
+  created_at: number;
+  expires_at: number;
+  accepted_at: number | null;
+  accepted_by: string | null;
+  revoked_at: number | null;
+}
+
+export interface InvitationInput {
+  projectId: string;
+  invitee: { userId: string; githubId: number };
+  orgRole: Exclude<OrgRole, 'owner'>;
+  access: { scope: AccessScope; role: AccessRole } | null;
+}
+
+function invitationDetail(row: Pick<InvitationRow, 'invitation_id' | 'project_id' | 'org_role' | 'access_scope' | 'access_role'>) {
+  return {
+    invitationId: row.invitation_id,
+    projectId: row.project_id,
+    orgRole: row.org_role,
+    access: row.access_scope !== null && row.access_role !== null ? { scope: row.access_scope, role: row.access_role } : null,
+  };
+}
+
+/**
+ * Creates a seven-day, single-use invitation (NFR-3). The code is 256 random bits, returned once, stored only as
+ * its SHA-256. One batch: the insert guarded on a live org, and `invitation.created` guarded on the new row.
+ * Returns null when the org was dissolved between the caller's read and this write.
+ */
+export async function createInvitation(
+  rc: OrgsContext,
+  actor: { userId: string },
+  orgId: string,
+  input: InvitationInput,
+): Promise<{ invitationId: string; code: string; expiresAt: number } | null> {
+  const code = `odi_${randomHex(32)}`;
+  const now = rc.deps.now();
+  const row = {
+    invitation_id: crypto.randomUUID(),
+    project_id: input.projectId,
+    org_role: input.orgRole,
+    access_scope: input.access?.scope ?? null,
+    access_role: input.access?.role ?? null,
+  };
+  const expiresAt = now + INVITATION_TTL_MS;
+  const db = rc.env.DB;
+  const [inserted] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO org_invitations (invitation_id, code_hash, org_id, project_id, invitee_github_id, org_role, access_scope, access_role, created_by, created_at, expires_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM orgs WHERE org_id = ? AND dissolved_at IS NULL)`,
+      )
+      .bind(row.invitation_id, await sha256Hex(code), orgId, row.project_id, input.invitee.githubId, row.org_role, row.access_scope, row.access_role, actor.userId, now, expiresAt, orgId),
+    db
+      .prepare('INSERT INTO org_events (org_id, at, actor_id, action, subject_id, detail) SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM org_invitations WHERE invitation_id = ?)')
+      .bind(orgId, now, actor.userId, 'invitation.created', input.invitee.userId, JSON.stringify(invitationDetail(row)), row.invitation_id),
+  ]);
+  return inserted?.meta.changes === 1 ? { invitationId: row.invitation_id, code, expiresAt } : null;
+}
+
+/**
+ * Revokes a pending invitation; false when it is unknown, in another org, already revoked or already accepted.
+ * The event is written first under the same pending predicate as the update, so both write or neither does.
+ */
+export async function revokeInvitation(rc: OrgsContext, actor: { userId: string }, orgId: string, invitationId: string): Promise<boolean> {
+  const now = rc.deps.now();
+  const pending = 'SELECT 1 FROM org_invitations WHERE invitation_id = ? AND org_id = ? AND revoked_at IS NULL AND accepted_at IS NULL';
+  const db = rc.env.DB;
+  const [, updated] = await db.batch([
+    db
+      .prepare(`INSERT INTO org_events (org_id, at, actor_id, action, subject_id, detail) SELECT ?, ?, ?, 'invitation.revoked', NULL, ? WHERE EXISTS (${pending})`)
+      .bind(orgId, now, actor.userId, JSON.stringify({ invitationId }), invitationId, orgId),
+    db.prepare('UPDATE org_invitations SET revoked_at = ? WHERE invitation_id = ? AND org_id = ? AND revoked_at IS NULL AND accepted_at IS NULL').bind(now, invitationId, orgId),
+  ]);
+  return updated?.meta.changes === 1;
+}
+
+export type AcceptRefusal =
+  | 'invitation_not_found'
+  | 'invitation_revoked'
+  | 'invitation_used'
+  | 'invitation_expired'
+  | 'wrong_account'
+  | 'org_not_found'
+  | 'already_member';
+
+export type AcceptResult = { ok: true; invitation: InvitationRow } | { ok: false; reason: AcceptRefusal };
+
+async function invitationByHash(rc: OrgsContext, codeHash: string): Promise<InvitationRow | null> {
+  return rc.env.DB.prepare('SELECT * FROM org_invitations WHERE code_hash = ?').bind(codeHash).first<InvitationRow>();
+}
+
+/** D-7 outcome order, read from the invitation as it stands now. Null means the invitation may be accepted. */
+async function acceptRefusal(rc: OrgsContext, invitation: InvitationRow | null, actor: { userId: string; githubId: number }): Promise<AcceptRefusal | null> {
+  if (!invitation) return 'invitation_not_found';
+  if (invitation.revoked_at !== null) return 'invitation_revoked';
+  if (invitation.accepted_at !== null) return 'invitation_used';
+  if (rc.deps.now() >= invitation.expires_at) return 'invitation_expired';
+  if (invitation.invitee_github_id !== actor.githubId) return 'wrong_account';
+  if (!(await getLiveOrg(rc, invitation.org_id))) return 'org_not_found';
+  if (await getOrgRole(rc, invitation.org_id, actor.userId)) return 'already_member';
+  return null;
+}
+
+/**
+ * Accepts an invitation (D-7, NFR-3). The D-7 checks run first; then ONE batch: (1) the conditional update that
+ * consumes the code, then the member insert, the optional access insert and `invitation.accepted`, each guarded
+ * on (1) having stamped this caller and this instant. Success needs (1) to change exactly one row. Otherwise the
+ * invitation is read again and the matching D-7 refusal returned. A member-row conflict (a concurrent accept of
+ * another invitation to the same org) rolls the whole batch back and answers `already_member`.
+ */
+export async function acceptInvitation(rc: OrgsContext, actor: { userId: string; githubId: number }, code: string): Promise<AcceptResult> {
+  const codeHash = await sha256Hex(code);
+  const invitation = await invitationByHash(rc, codeHash);
+  const refused = await acceptRefusal(rc, invitation, actor);
+  if (refused || !invitation) return { ok: false, reason: refused ?? 'invitation_not_found' };
+
+  const now = rc.deps.now();
+  const id = invitation.invitation_id;
+  const stamped = 'SELECT 1 FROM org_invitations WHERE invitation_id = ? AND accepted_by = ? AND accepted_at = ?';
+  const db = rc.env.DB;
+  const statements = [
+    db
+      .prepare(
+        'UPDATE org_invitations SET accepted_at = ?, accepted_by = ? WHERE invitation_id = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ? AND EXISTS (SELECT 1 FROM orgs WHERE org_id = ? AND dissolved_at IS NULL)',
+      )
+      .bind(now, actor.userId, id, now, invitation.org_id),
+    db
+      .prepare(`INSERT INTO org_members (org_id, user_id, org_role, joined_at) SELECT ?, ?, ?, ? WHERE EXISTS (${stamped})`)
+      .bind(invitation.org_id, actor.userId, invitation.org_role, now, id, actor.userId, now),
+  ];
+  if (invitation.access_scope !== null && invitation.access_role !== null) {
+    statements.push(
+      db
+        .prepare(`INSERT INTO org_access (org_id, user_id, scope, project_id, access_role, set_at) SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (${stamped})`)
+        .bind(invitation.org_id, actor.userId, invitation.access_scope, invitation.access_scope === 'project' ? invitation.project_id : '', invitation.access_role, now, id, actor.userId, now),
+    );
+  }
+  statements.push(
+    db
+      .prepare(`INSERT INTO org_events (org_id, at, actor_id, action, subject_id, detail) SELECT ?, ?, ?, 'invitation.accepted', ?, ? WHERE EXISTS (${stamped})`)
+      .bind(invitation.org_id, now, actor.userId, actor.userId, JSON.stringify(invitationDetail(invitation)), id, actor.userId, now),
+  );
+
+  let consumed = false;
+  try {
+    const results = await db.batch(statements);
+    consumed = results[0]?.meta.changes === 1;
+  } catch (error) {
+    if (!/UNIQUE|PRIMARY KEY/i.test(String(error))) throw error;
+    const again = await invitationByHash(rc, codeHash);
+    if (again && again.accepted_at === null && again.revoked_at === null) return { ok: false, reason: 'already_member' };
+    return { ok: false, reason: (await acceptRefusal(rc, again, actor)) ?? 'invitation_used' };
+  }
+  if (!consumed) return { ok: false, reason: (await acceptRefusal(rc, await invitationByHash(rc, codeHash), actor)) ?? 'invitation_used' };
+  return { ok: true, invitation: { ...invitation, accepted_at: now, accepted_by: actor.userId } };
 }
