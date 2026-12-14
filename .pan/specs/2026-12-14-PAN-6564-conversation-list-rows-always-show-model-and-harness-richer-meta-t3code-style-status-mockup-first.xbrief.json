@@ -4,17 +4,17 @@
     "created": "2026-12-14T15:06:25Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6564: Conversation list rows: always show model and harness, richer meta, t3code-style status",
-    "updated": "2026-12-14T15:11:46.438Z"
+    "updated": "2026-12-14T15:12:24.917Z"
   },
   "plan": {
     "id": "pan-6564",
     "title": "Conversation list rows: always show model and harness, richer meta, t3code-style status (mockup first)",
-    "status": "proposed",
+    "status": "running",
     "uid": "a6c3264b-b46c-4d05-a111-a1eea16f5191",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T15:06:25Z",
-    "updated": "2026-12-14T15:11:46.438Z",
+    "updated": "2026-12-14T15:12:24.917Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6564",
@@ -766,5 +766,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
