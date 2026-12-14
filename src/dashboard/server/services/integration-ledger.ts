@@ -195,3 +195,14 @@ export class IntegrationLedgerStore {
     }
   }
 }
+
+let current: IntegrationLedgerStore | null = null;
+
+/** PAN-6528 D-2: the booted store the intake writes to, so the management routes read the same in-memory state. */
+export function setIntegrationLedger(v: IntegrationLedgerStore | null): void {
+  current = v;
+}
+
+export function currentIntegrationLedger(): IntegrationLedgerStore | null {
+  return current;
+}
