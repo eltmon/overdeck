@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6514",
   "created": "2026-12-14T06:00:14.027Z",
-  "updated": "2026-12-14T06:09:57.392Z",
+  "updated": "2026-12-14T06:10:03.108Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "proof-contract.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T06:09:57.392Z"
+    },
+    "proof-loader": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6514",
+      "claimedAt": "2026-12-14T06:10:03.108Z"
     }
   }
 }
