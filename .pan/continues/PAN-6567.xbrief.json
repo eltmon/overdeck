@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6567",
   "created": "2026-12-14T15:27:58.739Z",
-  "updated": "2026-12-14T15:27:58.740Z",
+  "updated": "2026-12-14T15:32:30.094Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,34 @@
   "sessionHistory": [],
   "items": {
     "ci-runner": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6567",
-      "claimedAt": "2026-12-14T15:27:58.739Z"
+      "claimedAt": "2026-12-14T15:27:58.739Z",
+      "doneAt": "2026-12-14T15:32:30.093Z"
+    },
+    "ci-runner.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:32:30.093Z"
+    },
+    "ci-runner.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:32:30.093Z"
+    },
+    "ci-runner.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:32:30.093Z"
+    },
+    "ci-runner.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:32:30.093Z"
+    },
+    "ci-runner.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:32:30.093Z"
+    },
+    "ci-runner.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:32:30.093Z"
     }
   }
 }
