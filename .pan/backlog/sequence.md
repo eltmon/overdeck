@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T05:29:34Z · model: claude-opus-5-5 · open: 820_
+_Last sequenced: 2026-12-14T06:30:37Z · model: claude-opus-5-5 · open: 818_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -369,28 +369,26 @@ _Last sequenced: 2026-12-14T05:29:34Z · model: claude-opus-5-5 · open: 820_
 | 284 | PAN-5446 | S | medium | ok |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
 | 284 | PAN-6139 | XL | medium | ok | ✓ |  | Integration umbrella under PAN-6505; Linear/Slack children now in the campaign order book. Intake PAN-6140 merged; PAN-6146 next. |
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
-| 286 | PAN-6147 | M | medium | ok |  |  | Linear agent: delegating an issue runs it via pan start; stop signal stops it. Owns session map. Campaign lane B. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
 | 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
-| 287 | PAN-6148 | M | medium | ok |  | PAN-6147 | Linear agent: mirror progress, xBRIEF plan, questions, PR link and result into the Linear Agent Session. Campaign lane B. |
+| 287 | PAN-6148 | M | medium | ok |  |  | Linear agent: mirror progress, xBRIEF plan, questions, PR link and result into the Linear Agent Session. Campaign lane B. |
 | 287 | PAN-6528 | M | medium | ok |  |  | Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
-| 288 | PAN-6149 | S | medium | ok |  | PAN-6147, PAN-6148 | Linear agent: Linear replies answer questions or steer; an @mention starts a conversation. Campaign lane B. |
-| 290 | PAN-6150 | S | medium | ok |  | PAN-6147, PAN-6148, PAN-6149, PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
+| 288 | PAN-6149 | S | medium | ok |  | PAN-6148 | Linear agent: Linear replies answer questions or steer; an @mention starts a conversation. Campaign lane B. |
+| 290 | PAN-6150 | S | medium | ok |  | PAN-6148, PAN-6149, PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
 | 291 | PAN-6507 | M | medium | ok |  |  | GitHub Issues delegation; after PAN-6146 intake. PRD committed; held while order book drains for npm checkpoint. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 292 | PAN-6141 | L | medium | ok |  |  | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so). |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
 | 296 | PAN-6511 | M | medium | ok |  |  | Loop decision controls reused on Board; PAN-6510 Work page merged (#6526), so it is unblocked. Order book sets its turn. |
-| 296 | PAN-6513 | L | medium | ok |  |  | Independent acceptance checks with replay evidence; PAN-6512 scenarios merged (#6524), now unblocked. |
 | 297 | PAN-6516 | L | medium | ok |  |  | Versioned project workflows per work type; PAN-6512 merged (#6524), now unblocked. Order book sets its turn. |
-| 298 | PAN-6514 | M | medium | ok |  | PAN-6513 | Opt-in merge gate on fresh acceptance evidence. PRD committed; held while order book drains for npm checkpoint. |
-| 298 | PAN-6518 | L | medium | ok |  | PAN-6513 | Post-deploy health checks feed regression cases. PRD committed; held while order book drains for npm checkpoint. |
+| 298 | PAN-6514 | M | medium | ok |  |  | Opt-in merge gate on fresh acceptance evidence. PRD committed; held while order book drains for npm checkpoint. |
+| 298 | PAN-6518 | L | medium | ok |  |  | Post-deploy health checks feed regression cases. PRD committed; held while order book drains for npm checkpoint. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 299 | PAN-6517 | M | medium | ok |  | PAN-6516 | Opt-in run/project/order-book budgets; warn default. PRD committed; held while order book drains for npm checkpoint. |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
-| 300 | PAN-6515 | M | medium | ok |  | PAN-6511, PAN-6513 | Acceptance results and replay actions in Work. PRD committed; held while order book drains for npm checkpoint. |
+| 300 | PAN-6515 | M | medium | ok |  | PAN-6511 | Acceptance results and replay actions in Work. PRD committed; held while order book drains for npm checkpoint. |
 | 300 | PAN-6522 | M | medium | ok |  |  | Customer feedback grouped into issue proposals; PAN-6510 merged (#6526), now unblocked. Order book sets its turn. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 301 | PAN-6519 | M | medium | ok |  | PAN-6515, PAN-6517, PAN-6518 | Delivery time, effort, cost and regression report. PRD committed; held while order book drains for npm checkpoint. |
@@ -1155,10 +1153,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T05:29:34Z",
+  "generatedAt": "2026-12-14T06:30:37Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 820,
+  "openCount": 818,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -5856,19 +5854,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
-      "issue": "PAN-6147",
-      "rank": 286,
-      "size": "M",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Linear agent: delegating an issue runs it via pan start; stop signal stops it. Owns session map. Campaign lane B.",
-      "rationale": "Now part of PAN-6505 with a committed campaign PRD; prereqs unchanged, rank unchanged.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2211",
       "rank": 287,
       "size": "M",
@@ -5903,9 +5888,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6147"
-      ],
+      "dependsOn": [],
       "why": "Linear agent: mirror progress, xBRIEF plan, questions, PR link and result into the Linear Agent Session. Campaign lane B.",
       "rationale": "Now part of PAN-6505 with a committed campaign PRD; prereqs unchanged, rank unchanged.",
       "gate": "auto",
@@ -5945,11 +5928,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "score": 52,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6147",
         "PAN-6148"
       ],
       "why": "Linear agent: Linear replies answer questions or steer; an @mention starts a conversation. Campaign lane B.",
-      "rationale": "Now part of PAN-6505 with a committed campaign PRD; prereqs unchanged, rank unchanged.",
+      "rationale": "Dependency PAN-6147 closed, so it is removed from dependsOn; the rank is unchanged because PAN-6148 still gates this issue.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5961,13 +5943,12 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "score": 50,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6147",
         "PAN-6148",
         "PAN-6149",
         "PAN-6528"
       ],
       "why": "Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain.",
-      "rationale": "Rank unchanged at 290; PAN-6146 dropped from dependsOn because it merged (#6530), but PAN-6147, PAN-6148, PAN-6149 and PAN-6528 still block it.",
+      "rationale": "Dependency PAN-6147 closed, so it is removed from dependsOn; the rank is unchanged because PAN-6148, PAN-6149 and PAN-6528 still gate it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6048,19 +6029,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
-      "issue": "PAN-6513",
-      "rank": 296,
-      "size": "L",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Independent acceptance checks with replay evidence; PAN-6512 scenarios merged (#6524), now unblocked.",
-      "rationale": "PAN-6512 merged in #6524, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6516",
       "rank": 297,
       "size": "L",
@@ -6080,9 +6048,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "importance": "medium",
       "score": 48,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6513"
-      ],
+      "dependsOn": [],
       "why": "Opt-in merge gate on fresh acceptance evidence. PRD committed; held while order book drains for npm checkpoint.",
       "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
       "gate": "auto",
@@ -6095,11 +6061,9 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "importance": "medium",
       "score": 46,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6513"
-      ],
+      "dependsOn": [],
       "why": "Post-deploy health checks feed regression cases. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
+      "rationale": "Dependency PAN-6513 closed, which leaves no open blocker; the rank is unchanged because the order book still holds it for the npm checkpoint.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6151,11 +6115,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "score": 46,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6511",
-        "PAN-6513"
+        "PAN-6511"
       ],
       "why": "Acceptance results and replay actions in Work. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
+      "rationale": "Dependency PAN-6513 closed, so it is removed from dependsOn; the rank is unchanged because PAN-6511 is still in review.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12680,13 +12643,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "from": "PAN-6139",
-      "to": "PAN-6147",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6139",
       "to": "PAN-6148",
       "type": "contains",
       "source": "github-ref",
@@ -12719,27 +12675,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-6147",
-      "to": "PAN-6148",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6147",
-      "to": "PAN-6149",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6147",
-      "to": "PAN-6150",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6148",
@@ -12890,13 +12825,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6147",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6148",
       "type": "contains",
       "source": "github-ref",
@@ -12947,13 +12875,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     {
       "from": "PAN-6505",
       "to": "PAN-6511",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
-      "to": "PAN-6513",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
@@ -13069,34 +12990,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-6513",
-      "to": "PAN-6514",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6513",
-      "to": "PAN-6515",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6513",
-      "to": "PAN-6518",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6513",
-      "to": "PAN-6532",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
     },
     {
       "from": "PAN-6514",
