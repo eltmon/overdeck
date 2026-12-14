@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6580",
   "created": "2026-12-14T17:19:59.522Z",
-  "updated": "2026-12-14T17:50:14.965Z",
+  "updated": "2026-12-14T17:50:21.756Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -154,6 +154,11 @@
     "ratchet-audit-register.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T17:50:14.965Z"
+    },
+    "testing-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6580",
+      "claimedAt": "2026-12-14T17:50:21.756Z"
     }
   }
 }
