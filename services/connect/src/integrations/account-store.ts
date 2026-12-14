@@ -38,6 +38,12 @@ import { bytesToBase64, sha256Hex } from '../inbox.ts';
 import { logFrame } from '../log.ts';
 import { sealTo } from '../seal.ts';
 
+/**
+ * PAN-6506 D-3: the providers this Worker serves. A machine frame naming another known provider is
+ * answered `integration_not_configured` (PAN-6141 adds Slack's routes).
+ */
+export const SERVED_INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = ['linear'];
+
 /** How long an install link stays usable (FR-3). */
 export const INTEGRATION_STATE_TTL_MS = 900_000;
 
@@ -425,6 +431,7 @@ export async function handleIntegrationRequest(frame: IntegrationRequestFrame, c
 
 async function answer(frame: IntegrationRequestFrame, ctx: IntegrationRequestContext): Promise<DirectoryToMachineFrame> {
   if (parseLinearConfig(ctx.env) === null) throw new IntegrationRequestError('integration_not_configured');
+  if ('provider' in frame && !SERVED_INTEGRATION_PROVIDERS.includes(frame.provider)) throw new IntegrationRequestError('integration_not_configured');
   switch (frame.type) {
     case 'integration-install-start': {
       const config = parseConfig(ctx.env);

@@ -221,7 +221,7 @@ describe('integration request decoding (PAN-6140 WI-7)', () => {
     const ws = t.machine(ENV_1);
     const add = Array.from({ length: 51 }, (_, i) => ({ id: `u-${i}`, name: `User ${i}` }));
     for (const frame of [
-      { type: 'integration-install-start', requestId: 'r1', provider: 'slack' },
+      { type: 'integration-install-start', requestId: 'r1', provider: 'not-a-provider' },
       { type: 'integration-allowlist', requestId: 'r2', provider: 'linear', workspaceId: 'org-1', add, remove: [] },
       { type: 'integration-allowlist', requestId: 'r3', provider: 'linear', workspaceId: 'org-1', add: [], remove: Array.from({ length: 51 }, (_, i) => `u-${i}`) },
       { type: 'integration-allowlist', requestId: 'r4', provider: 'linear', workspaceId: 'org-1', add: [{ id: 'u', name: 'bad\u0007name' }], remove: [] },
@@ -237,6 +237,33 @@ describe('integration request decoding (PAN-6140 WI-7)', () => {
     const t = setup();
     const phone = t.phone();
     expect(await t.request(phone, { type: 'integration-list', requestId: 'r1' })).toMatchObject({ type: 'error', code: 'bad_frame' });
+    expect(t.installCalls).toEqual([]);
+  });
+
+  it('answers integration_not_configured with the requestId to a slack install-start, token and uninstall', async () => {
+    const t = setup();
+    const ws = t.machine(ENV_1);
+    for (const frame of [
+      { type: 'integration-install-start', requestId: 'r1', provider: 'slack' },
+      { type: 'integration-token', requestId: 'r2', provider: 'slack', workspaceId: 'T1', forceRefresh: false },
+      { type: 'integration-uninstall', requestId: 'r3', provider: 'slack', workspaceId: 'T1' },
+    ]) {
+      expect(await t.request(ws, frame), frame.type).toEqual({
+        type: 'error',
+        code: 'integration_not_configured',
+        message: 'Integrations are not configured on this directory',
+        requestId: frame.requestId,
+      });
+    }
+    expect(t.installCalls).toEqual([]);
+    expect(t.db.prepare('SELECT * FROM integration_states').all()).toEqual([]);
+  });
+
+  it('answers bad_frame to a phone that sends a slack integration frame', async () => {
+    const t = setup();
+    const phone = t.phone();
+    expect(await t.request(phone, { type: 'integration-install-start', requestId: 'r1', provider: 'slack' }))
+      .toMatchObject({ type: 'error', code: 'bad_frame' });
     expect(t.installCalls).toEqual([]);
   });
 
