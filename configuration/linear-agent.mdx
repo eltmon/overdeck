@@ -37,9 +37,29 @@ If the command fails after it started, Overdeck posts an error in the session an
 
 Press **Stop** in the Linear session. Your machine stops every agent of that run as `pan kill ENG-42` does, keeps the workspace and the branch, and posts "Stopped ENG-42. The workspace and branch are kept.".
 
-A run lasts from the start until a stop from Linear. Every session of the run can stop it: the session that delegated the issue, and any session that joined while it ran. A stop from a session whose run already ended does not touch a newer run on the same issue; Overdeck answers that nothing is running for that session. A stop while the project question is still open cancels it ("Cancelled. Nothing was started.").
+A run lasts from the start until a stop from Linear, or until its pull request merges or the issue closes. Every session of the run can stop it: the session that delegated the issue, and any session that joined while it ran. A stop from a session whose run already ended does not touch a newer run on the same issue; Overdeck answers that nothing is running for that session. A stop while the project question is still open cancels it ("Cancelled. Nothing was started.").
 
 A stop that arrives while `pan start` is still setting up the issue waits for that command to finish, then stops the agent it started. The confirmation comes after the stop, never before.
+
+## What Linear shows
+
+While your machine runs a delegated issue, the issue's Linear session shows what Overdeck is doing. Overdeck checks every 30 seconds, and within a few seconds of a change in the pipeline, and posts only what the session does not show yet.
+
+| What | When | What you see |
+| --- | --- | --- |
+| Current step | The work or planning agent uses a tool, at most once a minute | A short-lived action with the tool's name. `Bash`, `Agent` and `Task` also show their description; other tools show the current plan step instead, so a URL or a search pattern never leaves your machine. |
+| Pipeline moves | The issue's pipeline state changes | "Working on ENG-42.", "ENG-42 is in review: [#7](…).", "Review asked for changes to ENG-42. The agent is making them." and "ENG-42 passed review and checks and is ready to merge: [#7](…)." |
+| Plan | The issue's xBRIEF changes | The xBRIEF's top-level items, up to 50, as the session plan. A completed item is completed, a claimed or running item is in progress, a cancelled item is canceled, and every other item is pending. |
+| Questions | An agent asks a question (AskUserQuestion or `pan ask`) | One question per agent question, in order. A single-choice question shows its options; a multiple-choice question lists them in the text. Each ends "Answer in the Overdeck dashboard on this machine." |
+| Pull request | The issue has a pull request | A link on the session, labelled "Pull request #7" (or "Merge request !7" on GitLab). |
+| Errors | The pipeline needs a person | One error per occurrence: "Merging ENG-42 failed. Open the Overdeck dashboard on this machine to see why.", "The review of ENG-42 stalled and needs a person. Open the Overdeck dashboard on this machine.", "ENG-42 has a merge conflict that Overdeck could not repair. Open the Overdeck dashboard on this machine.", "The checks for ENG-42 could not run because its stack is down. Open the Overdeck dashboard on this machine." and "Planning ENG-42 failed. Open the Overdeck dashboard on this machine to see why." An error does not end the run. |
+| Result | The pull request merges, or the issue closes | One final response: "Merged [#7](…). ENG-42 is done." or "ENG-42 was closed without a merge. Overdeck will not post more updates here." |
+
+After the final response, Overdeck ends the run and writes nothing more to its sessions. A stop from Linear then answers that nothing is running, and a new delegation starts a new run.
+
+Linear marks a session stale after 30 minutes without a post. So while work runs, Overdeck posts the short-lived thought "Still working on ENG-42." when it has posted nothing for 20 minutes. It posts nothing while a question waits for an answer, so the session keeps waiting for input.
+
+When delegation is off, Overdeck posts nothing to Linear.
 
 ## Worked example
 
@@ -48,12 +68,20 @@ Team `ENG` in Linear has no Overdeck project yet, and `ENG-42` is delegated to O
 1. Overdeck asks in the session: "Team ENG has no Overdeck project yet. Pick the project to run ENG-42 in. Overdeck remembers this choice for team ENG. You can also reply with a project key." The options include **Mind Your Now (myn)**.
 2. You pick **Mind Your Now (myn)**. `projects.yaml` now lists `ENG` in the `myn` project's `issue_prefixes`.
 3. Overdeck posts "Starting ENG-42 in Mind Your Now." and runs `pan start ENG-42 --plan auto` in that project.
-4. Later you press **Stop**. Overdeck stops the run and posts "Stopped ENG-42. The workspace and branch are kept.".
+4. While the agent works, the session shows "Working on ENG-42.", the plan and the agent's current step.
+5. The agent opens pull request #7. The session gets the link and "ENG-42 is in review: [#7](https://github.com/acme/web/pull/7).".
+6. The pull request merges. Overdeck posts "Merged [#7](https://github.com/acme/web/pull/7). ENG-42 is done." and ends the run.
+
+To stop the run before it ends, press **Stop**. Overdeck stops the run and posts "Stopped ENG-42. The workspace and branch are kept.".
 
 ## Limitations
 
 - Mentions and replies to a running agent are not handled yet ([PAN-6149](https://github.com/eltmon/overdeck/issues/6149)). A reply while the agent runs gets a fixed answer that points to the dashboard.
-- Progress, plans, pull requests and results do not show in Linear yet ([PAN-6148](https://github.com/eltmon/overdeck/issues/6148)).
+- Answers to questions are taken in the Overdeck dashboard. A reply in Linear gets a fixed answer until [PAN-6149](https://github.com/eltmon/overdeck/issues/6149) passes replies to the agent.
+- Plan approvals and permission prompts show only in the dashboard.
+- When another session joins a run, Overdeck writes to the newest session only.
+- Linear's plan view is a preview feature. If Linear refuses a plan, Overdeck stops sending the plan for that session until the dashboard restarts.
+- If an agent dies without a stop, Linear shows nothing about it, and the session goes stale after 30 minutes. Check the dashboard.
 - Your machine starts the issue with `pan start`, which reads the issue through this machine's Linear tracker setup. A delegated issue starts only if `pan start ENG-42` would work in a terminal on this machine.
 - A run you started or stopped from the dashboard stays part of the Linear run. A later delegation joins it, and a stop from Linear stops it.
 - Your machine remembers a start it is still running only until the dashboard restarts. A stop sent right after a restart, while that start is still setting up, can find nothing to stop and confirm too early. Stop the agent from the dashboard if it still comes up.
@@ -62,4 +90,5 @@ Team `ENG` in Linear has no Overdeck project yet, and `ENG-42` is delegated to O
 ## Recovery
 
 - **The start failed.** Read the error in the Linear session and the issue in the Overdeck dashboard, fix the cause, then delegate the issue again.
+- **Nothing appears in Linear.** Check that `integrations.linear.delegation` is `true` and that this machine is signed in to overdeck.ai. Overdeck catches up within 30 seconds after either changes.
 - **A stop got no answer**, for example across a dashboard restart. Press **Stop** again: it stops the run if it is still active and confirms.

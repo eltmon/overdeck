@@ -65,6 +65,8 @@ class FakeLinear implements LinearAgentApi {
     this.posts.push({ sessionId, activity });
   }
 
+  async updateSession(): Promise<void> {}
+
   async issueDelegation(_installationId: string, identifier: string): Promise<{ issueUuid: string; delegatedToApp: boolean } | null> {
     this.delegationCalls.push(identifier);
     const next = this.delegations.shift();
@@ -79,7 +81,7 @@ class FakeLinear implements LinearAgentApi {
   }
 
   bodies(): string[] {
-    return this.posts.map((post) => post.activity.body);
+    return this.posts.map((post) => ('body' in post.activity ? post.activity.body : ''));
   }
 }
 

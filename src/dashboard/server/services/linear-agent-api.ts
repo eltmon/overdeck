@@ -1,9 +1,13 @@
 /**
- * Machine-side Linear agent API for the Linear delegation handler (PAN-6147 WI-3, FR-4, D-5, D-12).
+ * Machine-side Linear agent API for the Linear delegation handler (PAN-6147 WI-3, FR-4, D-5, D-12)
+ * and the Agent Session mirror (PAN-6148 WI-1, FR-1, FR-4, FR-5).
  *
- * Three calls, each made with the install's app token inside `tokens.withToken('linear', …)`:
- * - `postActivity` posts a `thought`, `response`, `error` or `elicitation` into an Agent Session
- *   (`agentActivityCreate`); an elicitation with options is a `select` signal.
+ * Four calls, each made with the install's app token inside `tokens.withToken('linear', …)`:
+ * - `postActivity` posts a `thought`, `action`, `response`, `error` or `elicitation` into an Agent
+ *   Session (`agentActivityCreate`); an elicitation with options is a `select` signal. A thought or
+ *   an action may be `ephemeral`, so Linear replaces it with the next activity (PAN-6148).
+ * - `updateSession` sets the session's plan or adds external URLs such as the pull request
+ *   (`agentSessionUpdate`, PAN-6148). Linear replaces the whole plan on every update.
  * - `issueDelegation` reads `issue(id:) { id delegate { id } }` and reports whether the issue's
  *   delegate is the install's app user (the delegate check of D-5: a mention starts nothing).
  * - `suggestRepositories` asks `issueRepositorySuggestions` to rank candidate repositories, so the
@@ -41,12 +45,37 @@ export class LinearApiError extends Error {
 }
 
 export type LinearActivity =
-  | { readonly type: 'thought' | 'response' | 'error'; readonly body: string }
+  | { readonly type: 'thought'; readonly body: string; readonly ephemeral?: boolean }
+  | { readonly type: 'response' | 'error'; readonly body: string }
+  | {
+      readonly type: 'action';
+      readonly action: string;
+      readonly parameter: string;
+      readonly result?: string;
+      readonly ephemeral?: boolean;
+    }
   | {
       readonly type: 'elicitation';
       readonly body: string;
       readonly options?: readonly { readonly label: string; readonly value: string }[];
     };
+
+/** One step of a session plan (PAN-6148 D-8). Linear replaces the whole array on every update. */
+export interface LinearPlanStep {
+  readonly content: string;
+  readonly status: 'pending' | 'inProgress' | 'completed' | 'canceled';
+}
+
+export interface LinearExternalUrl {
+  readonly label: string;
+  readonly url: string;
+}
+
+/** The fields `updateSession` sends; an absent field is left out of the mutation input. */
+export interface LinearSessionUpdate {
+  readonly plan?: readonly LinearPlanStep[];
+  readonly addedExternalUrls?: readonly LinearExternalUrl[];
+}
 
 export interface RepositoryCandidate {
   readonly hostname: string;
@@ -64,6 +93,8 @@ export interface LinearIssueDelegation {
 
 export interface LinearAgentApi {
   postActivity(installationId: string, sessionId: string, activity: LinearActivity): Promise<void>;
+  /** `agentSessionUpdate(id:, input:)` with only the present fields of `update`. */
+  updateSession(installationId: string, sessionId: string, update: LinearSessionUpdate): Promise<void>;
   /** `issue(id: identifier) { id delegate { id } }`; delegated = delegate.id === token.appUserId. null when Linear has no such issue. */
   issueDelegation(installationId: string, identifier: string): Promise<LinearIssueDelegation | null>;
   suggestRepositories(
@@ -79,6 +110,8 @@ export interface LinearAgentApiDeps {
 
 const AGENT_ACTIVITY_CREATE =
   'mutation AgentActivityCreate($input: AgentActivityCreateInput!) { agentActivityCreate(input: $input) { success } }';
+const AGENT_SESSION_UPDATE =
+  'mutation AgentSessionUpdate($id: String!, $input: AgentSessionUpdateInput!) { agentSessionUpdate(id: $id, input: $input) { success } }';
 const ISSUE_DELEGATION = 'query IssueDelegation($id: String!) { issue(id: $id) { id delegate { id } } }';
 const ISSUE_REPOSITORY_SUGGESTIONS =
   'query IssueRepositorySuggestions($issueId: String!, $agentSessionId: String!, $candidates: [CandidateRepositoryInput!]!) ' +
@@ -124,7 +157,17 @@ export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
 
   return {
     async postActivity(installationId, sessionId, activity) {
-      const input: Record<string, unknown> = { agentSessionId: sessionId, content: { type: activity.type, body: activity.body } };
+      const content =
+        activity.type === 'action'
+          ? {
+              type: 'action',
+              action: activity.action,
+              parameter: activity.parameter,
+              ...(activity.result !== undefined ? { result: activity.result } : {}),
+            }
+          : { type: activity.type, body: activity.body };
+      const input: Record<string, unknown> = { agentSessionId: sessionId, content };
+      if ((activity.type === 'thought' || activity.type === 'action') && activity.ephemeral === true) input['ephemeral'] = true;
       if (activity.type === 'elicitation' && activity.options !== undefined && activity.options.length > 0) {
         input['signal'] = 'select';
         input['signalMetadata'] = { options: activity.options.map((option) => ({ label: option.label, value: option.value })) };
@@ -133,6 +176,19 @@ export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
         const data = await graphql(token.accessToken, AGENT_ACTIVITY_CREATE, { input });
         const result = data['agentActivityCreate'];
         if (!isRecord(result) || result['success'] !== true) throw new LinearApiError('graphql', 'Linear did not record the activity');
+      });
+    },
+
+    async updateSession(installationId, sessionId, update) {
+      const input: Record<string, unknown> = {};
+      if (update.plan !== undefined) input['plan'] = update.plan.map((step) => ({ content: step.content, status: step.status }));
+      if (update.addedExternalUrls !== undefined) {
+        input['addedExternalUrls'] = update.addedExternalUrls.map((link) => ({ label: link.label, url: link.url }));
+      }
+      await deps.tokens.withToken('linear', installationId, async (token) => {
+        const data = await graphql(token.accessToken, AGENT_SESSION_UPDATE, { id: sessionId, input });
+        const result = data['agentSessionUpdate'];
+        if (!isRecord(result) || result['success'] !== true) throw new LinearApiError('graphql', 'Linear did not update the session');
       });
     },
 

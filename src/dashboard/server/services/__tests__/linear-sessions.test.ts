@@ -143,3 +143,33 @@ describe('linear session map (PAN-6147)', () => {
     expect(file.runs['ENG-2']).toBeDefined();
   });
 });
+
+describe('PAN-6148 activeSessions', () => {
+  let dir: string;
+  let path: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pan-6148-sessions-'));
+    path = join(dir, 'integrations', 'linear-sessions.json');
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('lists the latest-started session of every active run and skips stopped runs', async () => {
+    const store = new LinearSessionStore(() => path);
+    await store.startInRun(base('sess-a1', 'ENG-1'), NOW);
+    await store.startInRun(base('sess-a2', 'ENG-1'), NOW + 1000);
+    await store.startInRun(base('sess-b1', 'ENG-2'), NOW + 2000);
+    await store.startInRun(base('sess-c1', 'ENG-3'), NOW + 3000);
+    await store.stopRun('ENG-3', 'sess-c1', NOW + 4000);
+
+    const active = await store.activeSessions();
+    expect(active.map((record) => record.sessionId).sort()).toEqual(['sess-a2', 'sess-b1']);
+    for (const record of active) {
+      await expect(store.activeForIssue(record.issueId)).resolves.toEqual(record);
+    }
+    await expect(store.activeForIssue('ENG-3')).resolves.toBeNull();
+  });
+});
+

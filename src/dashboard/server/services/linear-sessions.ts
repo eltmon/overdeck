@@ -7,7 +7,8 @@
  * an issue joins the issue's active run, or opens a new run whose id is the session id. A stop from
  * any session of the active run stops it, and a late stop from an older run finds its own session
  * already `stopped`, so it cannot touch a newer run (D-8). PAN-6148 (mirroring) and PAN-6149
- * (replies) find a session by issue through `activeForIssue`.
+ * (replies) find a session by issue through `activeForIssue`. PAN-6148's mirror lists every target
+ * session with `activeSessions`.
  *
  * The file is `${OVERDECK_HOME}/integrations/linear-sessions.json`. Persistence copies
  * `integration-ledger.ts`: directory 0700, a temp file written 0600 then renamed into place, every
@@ -211,6 +212,21 @@ export class LinearSessionStore {
         if (best === null || (record.startedAt ?? 0) > (best.startedAt ?? 0)) best = record;
       }
       return best;
+    });
+  }
+
+  /** PAN-6148 D-18: for every issue whose run is active, the session `activeForIssue` would return. */
+  activeSessions(): Promise<LinearSessionRecord[]> {
+    return this.enqueue(async () => {
+      const current = await this.load();
+      const best = new Map<string, LinearSessionRecord>();
+      for (const record of Object.values(current.sessions)) {
+        const run = current.runs[record.issueId];
+        if (run === undefined || run.state !== 'active' || record.runId !== run.runId || record.state !== 'started') continue;
+        const prior = best.get(record.issueId);
+        if (prior === undefined || (record.startedAt ?? 0) > (prior.startedAt ?? 0)) best.set(record.issueId, record);
+      }
+      return [...best.values()];
     });
   }
 
