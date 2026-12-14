@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6148",
   "created": "2026-12-14T06:00:18.696Z",
-  "updated": "2026-12-14T06:20:14.732Z",
+  "updated": "2026-12-14T06:20:18.590Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -40,6 +40,11 @@
     "sessions-active.ac2": {
       "status": "completed",
       "doneAt": "2026-12-14T06:20:14.731Z"
+    },
+    "mirror-ledger": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6148",
+      "claimedAt": "2026-12-14T06:20:18.590Z"
     }
   }
 }
