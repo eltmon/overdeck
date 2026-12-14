@@ -1072,9 +1072,15 @@ the row in all-checks mode: the merge commit passes when at least one check run 
 success, none failed, and none is still running (skipped and neutral runs are ignored either
 way). The later-green fallback
 ([`src/lib/lifecycle/dod-later-green.ts`](../src/lib/lifecycle/dod-later-green.ts)) works the
-same way in both modes — it accepts a later default-branch commit that contains the merge only
-when that commit carries at least one check run and, in all-checks mode, carries every check
-that ran on the merge commit. A merge commit with zero check runs of its own (for example one
+same way in both modes — it reads the 50 newest commits on `main`'s history that descend from
+the merge (`git rev-list --ancestry-path <merge>..origin/main`), so a merge commit at `main`'s
+tip (for example from `git pull --no-rebase`) does not hide a green commit on its second
+parent, and a first-parent commit that predates the merge is never counted. It probes at most
+5 of those commits that carry a CI run, accepting one only when that commit carries at least
+one check run and, in all-checks mode, carries every check that ran on the merge commit. A
+candidate on `main`'s first-parent line counts as before, while one reached only through a
+second parent counts only when GitHub Actions ran a `push` build of it on `main` (a PR or
+`uat/**` run never tested `main`). A merge commit with zero check runs of its own (for example one
 pushed together with a later commit, so GitHub ran CI only on the tip) passes through that
 later commit once it carries any check run and is green. A project whose main CI is
 path-filtered, with a small workflow running on every commit, should set
