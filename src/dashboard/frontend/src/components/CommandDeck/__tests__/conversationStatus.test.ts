@@ -14,6 +14,8 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
     ['1 forking (summarizing)', { forkStatus: 'summarizing' }, 'live', 'Forking', 'Working'],
     ['1 forking (spawning)', { forkStatus: 'spawning' }, 'live', 'Forking', 'Working'],
     ['1 forking (injecting)', { forkStatus: 'injecting' }, 'live', 'Forking', 'Working'],
+    // Review PAN-6564: the server also writes 'handoff' while a handoff document is written.
+    ['1 forking (handoff)', { forkStatus: 'handoff' }, 'live', 'Forking', 'Working'],
     ['2 spawn failed', { spawnError: 'boom' }, 'error', 'Spawn failed', null],
     ['2 fork failed', { forkStatus: 'failed' }, 'error', 'Fork failed', null],
     ['3 awaiting permission', { isAwaitingPermission: true }, 'needs-you', 'Waiting for your permission', 'Needs you'],
@@ -39,6 +41,21 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
     expect(resolveConversationStatus({ ...base, isCompacting: true }).pulse).toBe(true);
     expect(resolveConversationStatus({ ...base, isWorking: true }).pulse).toBe(false);
     expect(resolveConversationStatus({ ...base, sessionAlive: true }).pulse).toBe(false);
+  });
+
+  it('names the glyph by variant, independent of the label copy', () => {
+    expect(resolveConversationStatus({ ...base, forkStatus: 'handoff' }).variant).toBe('forking');
+    expect(resolveConversationStatus({ ...base, isCompacting: true }).variant).toBe('compacting');
+    expect(resolveConversationStatus({ ...base, isAwaitingPermission: true }).variant).toBe('permission');
+    expect(resolveConversationStatus({ ...base, pendingInputCount: 1 }).variant).toBe('pending-input');
+    expect(resolveConversationStatus({ ...base, isWorking: true }).variant).toBe('working');
+    expect(resolveConversationStatus({ ...base, forkStatus: 'failed' }).variant).toBe('fork-failed');
+  });
+
+  it('treats a handoff fork with no live session as forking, not ended', () => {
+    const result = resolveConversationStatus({ ...base, forkStatus: 'handoff', sessionAlive: false });
+    expect(result.kind).toBe('live');
+    expect(result.activityWord).toBe('Working');
   });
 
   describe('priority conflicts', () => {

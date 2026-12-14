@@ -80,33 +80,31 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
   const size = variant === 'nested' ? 10 : 12;
   const dotSize = variant === 'nested' ? 6 : 7;
 
-  switch (status.kind) {
-    case 'live':
-      if (status.label === 'Forking') {
-        return <Loader2 size={size} className={styles.conversationWorkingSpinner} aria-label={`Forking ${conv.name}`} />;
-      }
-      if (status.label === 'Compacting') {
-        return (
-          <span title="Compacting conversation history" style={{ display: 'contents' }}>
-            <Scissors size={size} className={styles.conversationWorkingPulse} aria-label={`Compacting ${conv.name}`} />
-          </span>
-        );
-      }
+  switch (status.variant) {
+    case 'forking':
+      return <Loader2 size={size} className={styles.conversationWorkingSpinner} aria-label={`Forking ${conv.name}`} />;
+    case 'compacting':
+      return (
+        <span title="Compacting conversation history" style={{ display: 'contents' }}>
+          <Scissors size={size} className={styles.conversationWorkingPulse} aria-label={`Compacting ${conv.name}`} />
+        </span>
+      );
+    case 'working':
       return <WorkingSpinner size={size} currentTool={conv.currentTool ?? null} aria-label={`Agent working in ${conv.name}`} />;
-    case 'error':
+    case 'spawn-failed':
+    case 'fork-failed':
       return (
         <span title={status.label} style={{ display: 'contents' }}>
           <AlertCircle size={size} className={styles.conversationStatusError} aria-label={`${status.label}: ${conv.name}`} />
         </span>
       );
-    case 'needs-you':
-      if (status.label === 'Waiting for your permission') {
-        return (
-          <span title={status.label} style={{ display: 'contents' }}>
-            <TriangleAlert size={size} className={styles.conversationPermissionAlert} aria-label={`Waiting for permission in ${conv.name}`} />
-          </span>
-        );
-      }
+    case 'permission':
+      return (
+        <span title={status.label} style={{ display: 'contents' }}>
+          <TriangleAlert size={size} className={styles.conversationPermissionAlert} aria-label={`Waiting for permission in ${conv.name}`} />
+        </span>
+      );
+    case 'pending-input':
       // PAN-1520 — conv has an open AskUserQuestion/plan-mode/etc. Pulses so
       // the row is spottable from a distance, and clicking it re-opens the
       // dialog: dismissing (or losing) the modal must never strand the
@@ -129,9 +127,9 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
           }}
         />
       );
-    case 'limited':
+    case 'usage-limit':
       return limitEntry ? <UsageLimitMark entry={limitEntry} size={size} /> : null;
-    case 'stuck':
+    case 'stalled':
       // The stalled text badge on the meta line carries the accessible label.
       return <AlertCircle size={size} className={styles.conversationStalledIcon} aria-hidden="true" />;
     case 'idle':

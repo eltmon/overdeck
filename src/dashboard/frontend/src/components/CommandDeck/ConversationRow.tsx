@@ -385,7 +385,7 @@ export function ConversationRow({
       {conv.forkStatus && conv.forkStatus !== 'failed' && (
         <span className={styles.conversationForkStatus} title={`Fork: ${conv.forkStatus}`}>
           <Loader2 size={10} className={styles.conversationWorkingSpinner} />
-          <span>{conv.forkStatus === 'summarizing' ? 'Summarizing...' : conv.forkStatus === 'spawning' ? 'Spawning...' : 'Injecting...'}</span>
+          <span>{conv.forkStatus === 'summarizing' ? 'Summarizing...' : conv.forkStatus === 'spawning' ? 'Spawning...' : conv.forkStatus === 'handoff' ? 'Handing off...' : 'Injecting...'}</span>
         </span>
       )}
       {conv.forkStatus === 'failed' && (

@@ -188,3 +188,8 @@ Resolved `--state-live` = `rgb(59, 130, 246)`, `--state-waiting` = `rgb(120, 113
 - The three model labels render whole (`scrollWidth <= clientWidth`).
 - The working Pi row's glyph computes to `--state-live` in both themes. The idle dots compute fill and stroke `--state-waiting`.
 - I5 is checked here on inbox rows, which carry no project mark (see "Invariants kept").
+
+## Review corrections
+
+- **Status row 1 covers every in-flight fork status.** PRD §4.3 row 1 listed only `summarizing`, `spawning` and `injecting`. The server also writes `handoff` while it writes a handoff document, and the session does not exist yet during that time, so such a row resolved to `Ended`. Row 1 now reads "`forkStatus` set and not `failed`", the same rule the list, the lifecycle sweeper and the row's fork badge use. The fork badge labels `handoff` as `Handing off...`. The status slot now picks its glyph from a `variant` field on the resolver's result instead of comparing label text.
+- **The tail and the PR badge.** See "Open decision". The question is with the operator.

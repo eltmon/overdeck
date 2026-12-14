@@ -941,6 +941,13 @@ describe('ConversationRow status slot (PAN-6564)', () => {
     expect(glyph.closest('[data-status-kind]')).toHaveAttribute('data-status-kind', 'error');
   });
 
+  it('draws an in-flight handoff fork as forking, not ended', () => {
+    renderRow({ sessionAlive: false, forkStatus: 'handoff' } as Partial<Conversation>);
+    expect(screen.getByLabelText('Forking test-conversation')).toHaveClass(styles.conversationWorkingSpinner);
+    expect(screen.queryByLabelText('Ended: test-conversation')).not.toBeInTheDocument();
+    expect(screen.getByText('Handing off...')).toBeInTheDocument();
+  });
+
   it('keeps the working label and draws it in the live colour class', () => {
     renderRow({ sessionAlive: true, isWorking: true });
     expect(screen.getByLabelText('Agent working in test-conversation')).toHaveClass(styles.conversationWorkingSpinner);
