@@ -451,3 +451,37 @@ export function parseDelegationCommand(
   const command = commandOf(value)
   return command === null ? { ok: false, code: "malformed" } : { ok: true, command }
 }
+
+// ---------------------------------------------------------------------------------------------
+// The ledger: a command runs at most once per provider event, and every decision is audited with
+// ids and outcomes only. Pure: it never mutates its input and returns new objects.
+
+/**
+ * Apply one decode result at `now`: prune entries older than DELEGATION_DEDUPE_MS, then record a
+ * rejection, a duplicate or a new command. Only a new accepted command yields an effect, of the
+ * kind its disposition names ('run', or 'dashboard' when the install lacks the capability).
+ */
+export function applyDelegation(
+  ledger: DelegationLedger,
+  result: DelegationDecodeResult,
+  now: number,
+): { readonly ledger: DelegationLedger; readonly effects: readonly DelegationEffect[] } {
+  const cutoff = now - DELEGATION_DEDUPE_MS
+  const seen: Record<string, number> = {}
+  for (const [key, at] of Object.entries(ledger.seen)) if (at > cutoff) seen[key] = at
+  const audit = ledger.audit.filter((entry) => entry.at > cutoff)
+
+  if (!result.ok) {
+    audit.push({ at: now, key: null, deliveryId: result.deliveryId, outcome: "rejected", code: result.code })
+    return { ledger: { seen, audit }, effects: [] }
+  }
+  const key = delegationKey(result.command)
+  const deliveryId = result.command.event.deliveryId
+  if (Object.hasOwn(seen, key)) {
+    audit.push({ at: now, key, deliveryId, outcome: "duplicate", code: null })
+    return { ledger: { seen, audit }, effects: [] }
+  }
+  seen[key] = now
+  audit.push({ at: now, key, deliveryId, outcome: result.disposition, code: null })
+  return { ledger: { seen, audit }, effects: [{ kind: result.disposition, command: result.command }] }
+}

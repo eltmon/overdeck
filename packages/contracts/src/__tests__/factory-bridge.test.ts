@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest"
 
 import { INTEGRATION_BODY_MAX_BYTES, INTEGRATION_HOLD_MS } from "../connect"
 import {
+  applyDelegation,
   capabilityOf,
   decodeDelegation,
   delegationKey,
   encodeDelegationCommand,
   parseDelegationCommand,
   type DelegationCommand,
+  type DelegationDecodeResult,
+  type DelegationLedger,
   DELEGATION_BODY_MAX_CHARS,
   DELEGATION_DEDUPE_MS,
   DELEGATION_PROVIDERS,
@@ -345,5 +348,92 @@ describe("delegation command codec", () => {
     if (!linear.ok) throw new Error("must decode")
     const withExtra = JSON.stringify({ ...linear.command, token: "secret" })
     expect(parseDelegationCommand(withExtra)).toEqual({ ok: true, command: linear.command })
+  })
+})
+
+describe("delegation ledger", () => {
+  const T0 = 1_700_000_000_000
+
+  function decoded(frame: unknown, install: DelegationInstall): DelegationDecodeResult & { ok: true } {
+    const result = decodeDelegation(frame, install)
+    if (!result.ok) throw new Error(`expected a command, got ${result.code}`)
+    return result
+  }
+
+  /** Snapshot an input ledger so a later deep-equal proves the call did not mutate it. */
+  function frozenCopy(ledger: DelegationLedger): DelegationLedger {
+    return JSON.parse(JSON.stringify(ledger)) as DelegationLedger
+  }
+
+  it("bridge preserves state on refusal or retry", () => {
+    const optedIn: DelegationInstall = { ...BASE_INSTALL, capabilities: { start: true } }
+    const created = decoded(linearEnvelope(linearCreatedBody()), optedIn)
+
+    // (a) The same accepted command twice: one run, then a duplicate with no effect.
+    const first = applyDelegation(EMPTY_DELEGATION_LEDGER, created, T0)
+    expect(first.effects).toEqual([{ kind: "run", command: created.command }])
+    const before = frozenCopy(first.ledger)
+    const second = applyDelegation(first.ledger, created, T0 + 1_000)
+    expect(second.effects).toEqual([])
+    expect(Object.keys(second.ledger.seen)).toEqual(["linear:org-1:created:session-1"])
+    expect(second.ledger.seen["linear:org-1:created:session-1"]).toBe(T0)
+    expect(second.ledger.audit.map((entry) => entry.outcome)).toEqual(["run", "duplicate"])
+    // (f) Inputs are never mutated.
+    expect(first.ledger).toEqual(before)
+    expect(EMPTY_DELEGATION_LEDGER).toEqual({ seen: {}, audit: [] })
+
+    // (b) A refusal changes nothing but the audit.
+    const spoofed = decodeDelegation(linearEnvelope(linearCreatedBody(), { actorId: "user-2" }), optedIn)
+    expect(spoofed).toMatchObject({ ok: false, code: "spoofed_actor" })
+    const refused = applyDelegation(second.ledger, spoofed, T0 + 2_000)
+    expect(refused.effects).toEqual([])
+    expect(refused.ledger.seen).toEqual(second.ledger.seen)
+    expect(refused.ledger.audit.slice(2)).toEqual([
+      { at: T0 + 2_000, key: null, deliveryId: DELIVERY_ID, outcome: "rejected", code: "spoofed_actor" },
+    ])
+
+    // (c) Control without opt-in: the same command goes to the dashboard and nothing runs.
+    const control = applyDelegation(EMPTY_DELEGATION_LEDGER, decoded(linearEnvelope(linearCreatedBody()), BASE_INSTALL), T0)
+    expect(control.effects).toHaveLength(1)
+    expect(control.effects.filter((effect) => effect.kind === "run")).toHaveLength(0)
+    expect(control.effects[0]!.kind).toBe("dashboard")
+    expect(control.ledger.audit.map((entry) => entry.outcome)).toEqual(["dashboard"])
+
+    // (d) Linear and Slack commands that share one delivery id are different events.
+    const slack = decoded(slackEnvelope(SLACK_GITHUB_MENTION), SLACK_INSTALL)
+    expect(slack.command.event.deliveryId).toBe(created.command.event.deliveryId)
+    const both = applyDelegation(first.ledger, slack, T0 + 3_000)
+    expect(both.effects).toEqual([{ kind: "dashboard", command: slack.command }])
+
+    // (e) After the dedupe window the key is pruned, so a redelivery runs again.
+    const later = applyDelegation(first.ledger, created, T0 + DELEGATION_DEDUPE_MS + 1)
+    expect(later.effects).toEqual([{ kind: "run", command: created.command }])
+    expect(later.ledger.audit.map((entry) => entry.outcome)).toEqual(["run"])
+
+    // (g) The same installation id and provider event id under two providers never collide.
+    const linearSame: DelegationCommand = { ...created.command, installationId: "same-1", event: { ...created.command.event, id: "created:x" } }
+    const slackSame: DelegationCommand = { ...slack.command, installationId: "same-1", event: { ...slack.command.event, id: "created:x" } }
+    expect(delegationKey(linearSame)).not.toBe(delegationKey(slackSame))
+    const g1 = applyDelegation(EMPTY_DELEGATION_LEDGER, { ok: true, command: linearSame, disposition: "run" }, T0)
+    const g2 = applyDelegation(g1.ledger, { ok: true, command: slackSame, disposition: "run" }, T0)
+    expect([...g1.effects, ...g2.effects]).toHaveLength(2)
+
+    // (h) A ledger restored from JSON (a restart) still recognizes the redelivery.
+    const restored = JSON.parse(JSON.stringify(first.ledger)) as DelegationLedger
+    const redelivered = applyDelegation(restored, created, T0 + 5_000)
+    expect(redelivered.effects).toEqual([])
+    expect(redelivered.ledger.audit.at(-1)).toEqual({
+      at: T0 + 5_000,
+      key: "linear:org-1:created:session-1",
+      deliveryId: DELIVERY_ID,
+      outcome: "duplicate",
+      code: null,
+    })
+  })
+
+  it("keeps ids and outcomes only in the audit, never text", () => {
+    const steer = decoded(slackEnvelope(slackBody({ thread_ts: "1699999999.000001" })), SLACK_INSTALL)
+    const { ledger } = applyDelegation(EMPTY_DELEGATION_LEDGER, steer, T0)
+    expect(JSON.stringify(ledger)).not.toContain("please fix")
   })
 })
