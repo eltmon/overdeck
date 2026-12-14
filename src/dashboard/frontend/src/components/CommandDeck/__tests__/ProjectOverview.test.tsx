@@ -526,6 +526,23 @@ describe('ProjectOverview', () => {
     }
   });
 
+  it('PAN-6519: Delivery metrics opens Work Analytics filtered to the project', () => {
+    window.history.replaceState(null, '', '/command-deck/overdeck');
+    const onPopState = vi.fn();
+    window.addEventListener('popstate', onPopState);
+    try {
+      render(
+        <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
+      );
+      fireEvent.click(screen.getByTestId('project-overview-delivery-metrics'));
+      expect(`${window.location.pathname}${window.location.search}`).toBe('/work/analytics?project=overdeck');
+      expect(window.history.state).toEqual({ tab: 'metrics' });
+      expect(onPopState).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('popstate', onPopState);
+    }
+  });
+
   it('PAN-6515: Acceptance in Work opens Loop for an opted-in project', async () => {
     acceptanceEnabled = true;
     window.history.replaceState(null, '', '/command-deck/overdeck');
