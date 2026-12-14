@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6150",
   "created": "2026-12-14T10:10:50.255Z",
-  "updated": "2026-12-14T15:58:28.687Z",
+  "updated": "2026-12-14T16:00:00.003Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,7 +108,9 @@
       "doneAt": "2026-12-14T15:48:33.701Z"
     },
     "live-offline": {
-      "status": "pending"
+      "status": "pending",
+      "claimedBy": "agent-pan-6150",
+      "claimedAt": "2026-12-14T16:00:00.002Z"
     },
     "live-project-question": {
       "status": "completed",
