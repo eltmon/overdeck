@@ -188,7 +188,7 @@ export function AppRoutes({
         <BootstrapGate fallback={<PipelineSkeleton />}>
           <Suspense fallback={<PipelineSkeleton />}>
             <div className="w-full h-full overflow-hidden">
-              <PipelineView onSearchOpen={onSearchOpen} onTabChange={(tab) => onTabChange(tab as Tab)} keyboardShortcutsDisabled={keyboardShortcutsDisabled} />
+              <PipelineView onSearchOpen={onSearchOpen} keyboardShortcutsDisabled={keyboardShortcutsDisabled} />
             </div>
           </Suspense>
         </BootstrapGate>

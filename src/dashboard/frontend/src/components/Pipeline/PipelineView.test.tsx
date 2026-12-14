@@ -147,7 +147,7 @@ describe('PipelineView', () => {
     const planPhase = phaseScope(container, 'plan');
 
     expect(topBar).toHaveClass('h-[52px]');
-    expect(screen.getByRole('heading', { name: 'Pipeline' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'List' })).toBeInTheDocument();
     expect(strip).toHaveAttribute('data-columns', '5');
 
     expect(within(shipPhase).getByText('Ready to ship')).toBeTruthy();
@@ -623,23 +623,70 @@ describe('PipelineView', () => {
     expect(scroller.scrollTop).toBe(160);
   });
 
-  it('syncs phase and project filters to the URL', () => {
+  it('syncs the phase filter to the URL', () => {
     renderPipelineView();
 
     fireEvent.click(screen.getByRole('button', { name: 'work' }));
     expect(window.location.search).toBe('?phase=work');
     expect(screen.getByText('Active work')).toBeInTheDocument();
     expect(screen.queryByText('Ready to ship')).toBeNull();
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'all' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Overdeck' }));
-    expect(window.location.search).toBe('?projects=pan');
-    expect(screen.getByText('Ready to ship')).toBeInTheDocument();
-    expect(screen.getByText('Planned work')).toBeInTheDocument();
-    expect(screen.queryByText('Active work')).toBeNull();
-    const reviewPhase = phaseScope(document.body, 'review');
-    expect(within(reviewPhase).getByText('0')).toBeTruthy();
-    expect(within(reviewPhase).queryByRole('button')).toBeNull();
+  // PAN-6510: Work owns the project and search filters; List only reads them.
+  describe('shared Work filters', () => {
+    beforeEach(() => {
+      const baseFetch = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === '/api/registered-projects') {
+          return new Response(JSON.stringify([
+            { key: 'overdeck', name: 'Overdeck', path: '/p/overdeck', linearTeam: 'PAN' },
+            { key: 'ops', name: 'Operations', path: '/p/ops', linearTeam: 'OPS' },
+          ]), { status: 200 });
+        }
+        return baseFetch(input, init);
+      });
+      useDashboardStore.setState((state) => ({
+        issuesRaw: [
+          ...state.issuesRaw,
+          issue({ identifier: 'OPS-9', title: 'Ops board cleanup', priority: 2, status: 'In Progress', state: 'in_progress' }),
+        ],
+        derivedIssueStateByIssueId: { ...state.derivedIssueStateByIssueId, 'OPS-9': { issueId: 'OPS-9', state: 'working' } },
+      }) as Parameters<typeof useDashboardStore.setState>[0]);
+    });
+
+    it('renders only the issues of the shared project and writes no projects key', async () => {
+      renderPipelineView({ project: 'ops' });
+
+      expect(await screen.findByText('Ops board cleanup')).toBeInTheDocument();
+      expect(screen.queryByText('Active work')).toBeNull();
+      expect(screen.queryByText('Ready to ship')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'work' }));
+      expect(new URLSearchParams(window.location.search).has('projects')).toBe(false);
+      expect(screen.getByText('Ops board cleanup')).toBeInTheDocument();
+    });
+
+    it('renders only the issues whose id or title contains the query', () => {
+      renderPipelineView({ query: 'BOARD' });
+
+      expect(screen.getByText('Ops board cleanup')).toBeInTheDocument();
+      expect(screen.queryByText('Active work')).toBeNull();
+      expect(screen.queryByText('Planned work')).toBeNull();
+    });
+
+    it('matches the query against the issue id', () => {
+      renderPipelineView({ query: 'pan-3' });
+
+      expect(screen.getByText('Planned work')).toBeInTheDocument();
+      expect(screen.queryByText('Ops board cleanup')).toBeNull();
+    });
+
+    it('renders no project chips and no List | Board | Analytics control', () => {
+      const { container } = renderPipelineView({ onSearchOpen: () => {} });
+
+      expect(container.querySelector('[aria-label="Pipeline project filter"]')).toBeNull();
+      expect(container.querySelector('[data-component="pipeline-segmented-control"]')).toBeNull();
+      expect(screen.getByRole('button', { name: /Start agent/ })).toBeInTheDocument();
+    });
   });
 
   it('maps ship modifiers to the legacy merge subviews', () => {
@@ -704,20 +751,10 @@ describe('PipelineView', () => {
   });
 
   it('renders empty-state card when no issues match the active phase filter', () => {
-    const { container } = renderPipelineView();
+    // The query keeps only PAN-1 (ship), so the work phase has nothing to show.
+    const { container } = renderPipelineView({ query: 'ready to ship' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'ship' }));
-    // After filtering to 'ship', PAN-1 is in ship, so not empty — flip to a phase with nothing
-    fireEvent.click(screen.getByRole('button', { name: 'plan' }));
-    // PAN-3 is in plan, so still not empty — use a combination that yields empty
-    // Apply a project filter that has no planned issues in 'plan' phase
-    fireEvent.click(screen.getByRole('button', { name: 'all' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Overdeck' }));
-    fireEvent.click(screen.getByRole('button', { name: 'ship' }));
-
-    // Overdeck project has PAN-1 in ship, so not empty. Filter to a phase with no Overdeck issues
     fireEvent.click(screen.getByRole('button', { name: 'work' }));
-    // PAN-1 is Overdeck in ship; PAN-2, PAN-6, PAN-7 are Operations (not Overdeck) in work
     const emptyState = container.querySelector('[data-component="pipeline-empty-state"]');
     expect(emptyState).toBeInTheDocument();
     expect(emptyState).toHaveTextContent('No issues match the selected filters.');
