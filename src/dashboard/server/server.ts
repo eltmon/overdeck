@@ -120,6 +120,7 @@ import { fleetSettingsRouteLayer } from './routes/fleet-settings.js'
 import { directoryRouteLayer } from './routes/directory.js'
 import { accountRouteLayer } from './routes/account.js'
 import { projectTeamRouteLayer } from './routes/project-team.js'
+import { teamMemberRouteLayer } from './routes/team-member.js'
 import { directoryApprovalRouteLayer } from './routes/directory-approval.js'
 import { pushRouteLayer } from './routes/push.js'
 import { tailscaleRouteLayer } from './routes/tailscale.js'
@@ -653,6 +654,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   directoryRouteLayer,
   accountRouteLayer,
   projectTeamRouteLayer,
+  teamMemberRouteLayer,
   directoryApprovalRouteLayer,
   pushRouteLayer,
   tailscaleRouteLayer,

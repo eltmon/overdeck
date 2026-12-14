@@ -673,6 +673,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/projects/:projectKey/team/dashboard-access', kind: 'http', disposition: 'READ', door: 'access-tokens.listAccessTokens: live member credentials of the linked org (PAN-630)' },
   { surface: 'POST /api/projects/:projectKey/team/dashboard-access', kind: 'http', disposition: 'WRITE', door: 'project-team.memberAccess (A3) -> team-audit access.granted -> pairing-credentials.issuePairingCredential({ member }) (PAN-630)' },
   { surface: 'DELETE /api/projects/:projectKey/team/dashboard-access/:tokenId', kind: 'http', disposition: 'WRITE', door: 'access-tokens.revokeAccessToken + closeDeviceConnections + team-audit access.revoked (PAN-630)' },
+  { surface: 'GET /api/team/me', kind: 'http', disposition: 'AGGREGATE', door: 'team-member: credential principal + team-links + team-membership snapshot (PAN-630)' },
+  { surface: 'GET /api/team/projects/:projectKey/work', kind: 'http', disposition: 'AGGREGATE', door: 'team-member: authorizeWorkspace(read) + issue-data cache + listAgentStatesSync owners (PAN-630)' },
   { surface: 'POST /api/account/sign-in',                   kind: 'http', disposition: 'WRITE',       door: 'account-sign-in.begin: pending PKCE slot (PAN-4960)' },
   { surface: 'GET /oauth/account/callback',                kind: 'http', disposition: 'WRITE',       door: 'account-sign-in.complete -> /oauth/token + writeAccount + directory recheck (PAN-4960)' },
   { surface: 'POST /api/directory/join',                   kind: 'http', disposition: 'WRITE',       door: 'directory-approval.join -> directory approval-request (PAN-2356)' },

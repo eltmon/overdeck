@@ -31,6 +31,8 @@ import { Data, Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
 import { listAccessTokens, revokeAccessToken } from '../../../lib/access-tokens.js';
+import { listAgentStatesSync } from '../../../lib/agents/agent-state-read.js';
+import { memberStartedBy } from '../../../lib/agents/provenance.js';
 import { getProjectSync } from '../../../lib/projects.js';
 import { appendTeamAudit, readTeamAudit, type TeamAuditEntry } from '../../../lib/teams/team-audit.js';
 import { closeDeviceConnections } from '../device-connections.js';
@@ -315,13 +317,17 @@ const listDashboardAccessRoute = HttpRouter.add(
       const result = yield* call(async () => {
         const orgId = await projectTeamService().linkedOrgId(ctx.projectKey);
         if (orgId === null) return [];
+        const agents = listAgentStatesSync().filter((agent) => agent.status !== 'stopped');
         return (await memberCredentialsOf(orgId)).map((record) => ({
           tokenId: record.id,
           userId: record.memberUserId ?? '',
           login: record.memberLogin ?? '',
           createdAt: record.createdAt,
           lastUsedAt: record.lastUsedAt,
-          activeWork: [] as Array<{ issueId: string; agentId: string }>,
+          // The live agents this teammate started (FR-6): their startedBy is operator:member:<userId>.
+          activeWork: agents
+            .filter((agent) => record.memberUserId !== undefined && agent.startedBy === memberStartedBy(record.memberUserId))
+            .map((agent) => ({ issueId: agent.issueId, agentId: agent.id })),
         }));
       });
       return result.ok ? answer({ credentials: result.value }) : result.response;
