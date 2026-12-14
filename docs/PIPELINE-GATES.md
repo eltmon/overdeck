@@ -631,23 +631,29 @@ already queued, without killing them:
   host can hold still starts once memory recovers. Peaks live one file per key
   in `~/.overdeck/verification-workers/admission/footprints/`.
 - **Keys.** `tsc:<tsconfig path>` for a typecheck lane,
-  `vitest:<cwd relative to the repo root, or .>:<suite|files>` for a local
-  Vitest run, `gate:<name>:<raw gate command>` for a verification gate, and
-  `chain:<npm script>` for an admitted chain (`chain:typecheck`,
+  `vitest:<cwd relative to the repo root, or .>:<suite|named|heavy>` for a
+  local Vitest run, `gate:<name>:<raw gate command>` for a verification gate,
+  and `chain:<npm script>` for an admitted chain (`chain:typecheck`,
   `chain:lint:effect-diagnostics`, PAN-5617). A chain's peak is its process
   tree's peak, which is its largest lane's, because its lanes run in series;
   lanes inside a chain record no peaks of their own.
-  Placeholders such as `{{CHANGED_BASE}}` stay literal in the key. A Vitest run
-  is `files` when every filter is an existing file (Vitest's `<file>:<line>`
-  location form counts), however many there are, because `maxWorkers` bounds
-  how many files run at once (PAN-6448). Vitest matches filters as path
-  substrings, so anything else counts as `suite`: no filters, a directory
-  (`vitest run tests/unit`), or a pattern such as `.test.ts` or `admission`.
-  The frontend subset (about 960 named files) is therefore a `files` run.
-  The two shapes never share peaks, so a full-suite peak
-  from `npm test` no longer becomes the estimate for `vitest run <file>`
-  (PAN-5285). Peaks stored under the old shapeless `vitest:.` key are no
-  longer read.
+  Placeholders such as `{{CHANGED_BASE}}` stay literal in the key. A Vitest
+  run is `named` when every filter is an existing file (Vitest's
+  `<file>:<line>` location form counts), however many there are, because
+  `maxWorkers` bounds how many files run at once (PAN-6448). Vitest matches
+  filters as path substrings, so anything else counts as `suite`: no filters,
+  a directory (`vitest run tests/unit`), or a pattern such as `.test.ts` or
+  `admission`. The frontend subset (about 960 named files) is therefore a
+  `named` run. A `named` run is `heavy` when any named file lies under
+  `tests/e2e/` or `tests/playwright/` (relative to the repo root) or ends in
+  `.slow.test.ts`, because those start a browser or a Vite harness, so a
+  multi-GB e2e peak never becomes the estimate for a two-file unit run
+  (PAN-6541). The shapes never share peaks, so a full-suite peak from
+  `npm test` no longer becomes the estimate for `vitest run <file>`
+  (PAN-5285), nor does a heavy run's peak become the estimate for a light
+  `named` run (PAN-6541). Peaks stored under the old shapeless `vitest:.` key,
+  or under the PAN-6448 `files` shape, are no longer read; the first `named`
+  or `heavy` run per cwd uses the 2.5 GiB default.
 - **Peaks.** A peak is the largest sum of `VmRSS` over the gate's process tree,
   sampled every 2 s. It is recorded only when the gate exited on its own; a
   timeout or a signal records nothing. macOS records no peaks and keeps the
