@@ -30,13 +30,14 @@ function link(): MachineLink {
   };
 }
 
-function deps(answer: LinkForwardResponse | Error): LinkedProxyDeps & { forward: ReturnType<typeof vi.fn> } {
+function deps(answer: LinkForwardResponse | Error): LinkedProxyDeps & { forward: ReturnType<typeof vi.fn>; dropLinkedRow: ReturnType<typeof vi.fn> } {
   return {
     getLink: async (key) => (key === 'desk' || key === ENV ? link() : null),
     forward: vi.fn(async (_env: string, _init: LinkForwardInit) => {
       if (answer instanceof Error) throw answer;
       return answer;
     }),
+    dropLinkedRow: vi.fn(),
   };
 }
 
@@ -89,7 +90,7 @@ describe('linked conversation proxy (PAN-4650 WI-6)', () => {
       waitOnline: async () => false,
       localKey: async () => { throw new Error('unused'); },
     };
-    const d: LinkedProxyDeps = { getLink: async () => link(), forward: (env, init) => linkForward(env, { ...init, routeSource: offline }) };
+    const d: LinkedProxyDeps = { getLink: async () => link(), forward: (env, init) => linkForward(env, { ...init, routeSource: offline }), dropLinkedRow: vi.fn() };
     const response = await forwardLinkedConversationRequest({ method: 'GET', target: parseLinkedConversationPath('/api/conversations/@desk/conv-x/about')!, query: '' }, d);
     expect(response.status).toBe(503);
     expect(JSON.parse(await HttpServerResponse.toWeb(response).text())).toMatchObject({ code: 'machine-offline' });
@@ -118,5 +119,49 @@ describe('linked conversation proxy (PAN-4650 WI-6)', () => {
     expect(actorForSender('conv-20261101-1234')).toBe('operator');
     expect(actorForSender('agent-pan-4650')).toEqual({ agentId: 'agent-pan-4650' });
     expect(actorForSender('bad sender!')).toBeNull();
+  });
+});
+
+describe('linked archive drops the cached row (PAN-4918 D-14, D-15)', () => {
+  const ENV_B = 'env-b';
+  function envBDeps(status: number) {
+    const answer: LinkForwardResponse = { status, headers: { 'content-type': 'application/json' }, body: Buffer.from('{"success":true}') };
+    return {
+      getLink: async (key: string) => (key === ENV_B ? { ...link(), environmentId: ENV_B } : null),
+      forward: vi.fn(async () => answer),
+      dropLinkedRow: vi.fn(),
+    } satisfies LinkedProxyDeps;
+  }
+  const send = (method: string, rest: string, d: LinkedProxyDeps) =>
+    forwardLinkedConversationRequest({ method, target: parseLinkedConversationPath(`/api/conversations/%40${ENV_B}%2Fdesk${rest}`)!, query: '' }, d);
+
+  it('a 200 archive answer drops the row and comes back unchanged', async () => {
+    const d = envBDeps(200);
+    const response = await send('POST', '/archive', d);
+    expect(d.dropLinkedRow).toHaveBeenCalledWith(ENV_B, 'desk');
+    expect(response.status).toBe(200);
+    expect(await HttpServerResponse.toWeb(response).text()).toBe('{"success":true}');
+  });
+
+  it('a refused archive, a stop and a GET of /archive leave the cache alone', async () => {
+    const refused = envBDeps(409);
+    await send('POST', '/archive', refused);
+    const stop = envBDeps(200);
+    await send('POST', '/stop', stop);
+    const read = envBDeps(200);
+    await send('GET', '/archive', read);
+    expect(refused.dropLinkedRow).not.toHaveBeenCalled();
+    expect(stop.dropLinkedRow).not.toHaveBeenCalled();
+    expect(read.dropLinkedRow).not.toHaveBeenCalled();
+  });
+
+  it('a failure to drop the row never changes the answer', async () => {
+    const d = envBDeps(200);
+    d.dropLinkedRow.mockImplementation(() => { throw new Error('database is locked'); });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const response = await send('POST', '/archive', d);
+    expect(response.status).toBe(200);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
