@@ -121,6 +121,7 @@ describe('listLinearMembers (PAN-6528 WI-3)', () => {
 
     expect(result.truncated).toBe(true);
     expect(h.fetchFn).toHaveBeenCalledTimes(LINEAR_MEMBERS_MAX_PAGES);
+    expect(h.bodies.every((body) => body.query.includes('includeDisabled: false'))).toBe(true);
     expect(result.members).toHaveLength(LINEAR_MEMBERS_MAX_PAGES);
   });
 
