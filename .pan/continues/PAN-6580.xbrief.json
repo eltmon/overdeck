@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6580",
   "created": "2026-12-14T17:19:59.522Z",
-  "updated": "2026-12-14T17:53:54.662Z",
+  "updated": "2026-12-14T17:54:00.471Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -172,6 +172,11 @@
     "testing-docs.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T17:53:54.662Z"
+    },
+    "file-follow-ups": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6580",
+      "claimedAt": "2026-12-14T17:54:00.471Z"
     }
   }
 }
