@@ -9,16 +9,16 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DelegationCommand, DelegationEffect, IntegrationInstallView } from '@overdeck/contracts';
 
+import type { MessageDeliveryOutcome } from '../../../../lib/agents/messaging.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
+import { CONVERSATION_STOPPED_RESPONSE, lookingThought, replySentThought } from '../factory-linearReply.js';
 import {
   alreadyRunningThought,
   CANCELLED_RESPONSE,
   createLinearHandler,
-  mentionResponse,
   NOT_RECOGNIZED_BODY,
   NOTHING_TO_STOP_RESPONSE,
   projectQuestion,
-  REPLY_UNHANDLED_RESPONSE,
   resumingThought,
   startFailedError,
   startingThought,
@@ -116,20 +116,22 @@ function effect(
   sessionId: string,
   ref: string | null = 'ENG-42',
   text = '',
+  eventId?: string,
 ): Extract<DelegationEffect, { kind: 'run' }> {
   deliveries += 1;
   const base = {
     v: 1 as const,
     provider: 'linear' as const,
     installationId: 'ws-1',
-    event: { id: `evt-${deliveries}`, deliveryId: `00000000-0000-4000-8000-${String(deliveries).padStart(12, '0')}`, receivedAt: NOW },
+    event: { id: eventId ?? `evt-${deliveries}`, deliveryId: `00000000-0000-4000-8000-${String(deliveries).padStart(12, '0')}`, receivedAt: NOW },
     actorId: 'u-allowed',
     project: null,
     subject: ref === null ? null : { tracker: 'linear' as const, ref, url: null },
     sessionId,
     replyTo: { kind: 'linear-agent-session' as const, sessionId },
   };
-  const command: DelegationCommand = action === 'steer' ? { ...base, action, text } : { ...base, action };
+  const command: DelegationCommand =
+    action === 'steer' ? { ...base, action, text } : action === 'start' && text !== '' ? { ...base, action, text } : { ...base, action };
   return { kind: 'run', command };
 }
 
@@ -146,6 +148,10 @@ describe('linearStart', () => {
   let agentAction: WorkAgentAction;
   let enabled: boolean;
   let binds: Array<[string, string]>;
+  let runningAgent: string | null;
+  let messages: Array<[string, string, { readonly dedupKey?: string }]>;
+  let creates: Array<{ readonly projectKey: string; readonly issueId: string }>;
+  let stops: string[];
   let handler: LinearHandler;
   const context: IntegrationHandlerContext = { install: view(), tokens: {} as IntegrationTokens, now: NOW };
 
@@ -172,6 +178,25 @@ describe('linearStart', () => {
       },
       now: () => NOW,
       log: (line) => logs.push(line),
+      // PAN-6149 reply deps: stubs, so no agent, conversation or transcript is touched.
+      runningAgentOf: async () => runningAgent,
+      pendingQuestions: async () => [],
+      mirroredKeys: async () => [],
+      answerQuestion: async () => ({ body: { success: true, deliveryOk: true } }),
+      messageAgent: async (agentId, message, _caller, opts): Promise<MessageDeliveryOutcome> => {
+        messages.push([agentId, message, opts]);
+        return { delivered: true, queuedToMail: false };
+      },
+      createConversation: async (body) => {
+        creates.push({ projectKey: body.projectKey, issueId: body.issueId });
+        return { status: 201, body: { name: 'brave-otter' } };
+      },
+      messageConversation: async () => ({ status: 202, body: {} }),
+      conversationLastMessageId: async () => null,
+      stopConversation: async (name) => {
+        stops.push(name);
+        return { status: 200, body: { success: true } };
+      },
       ...overrides,
     });
   }
@@ -189,6 +214,10 @@ describe('linearStart', () => {
     agentAction = 'start';
     enabled = true;
     binds = [];
+    runningAgent = null;
+    messages = [];
+    creates = [];
+    stops = [];
     handler = build();
   });
   afterEach(async () => {
@@ -248,11 +277,14 @@ describe('linearStart', () => {
     await expect(handler.handle(effect('start', 'sess-5', 'EN2-42'), context)).resolves.toEqual({ kind: 'failed', reason: 'unparseable_identifier' });
     expect(linear.posts.at(-1)?.activity).toEqual({ type: 'error', body: UNPARSEABLE_ERROR });
 
-    // A created session that is a mention (the issue is not delegated to Overdeck).
+    // A created session that is a mention (the issue is not delegated to Overdeck): PAN-6149 answers
+    // it with a project conversation, and nothing launches.
     linear.delegations.push({ issueUuid: 'uuid-ENG-45', delegatedToApp: false });
-    await expect(handler.handle(effect('start', 'sess-6', 'ENG-45'), context)).resolves.toEqual({ kind: 'failed', reason: 'not_delegated' });
-    expect(linear.posts.at(-1)?.activity).toEqual({ type: 'response', body: mentionResponse('ENG-45') });
-    expect((await sessions.get('sess-6'))?.state).toBe('refused');
+    await expect(handler.handle(effect('start', 'sess-6', 'ENG-45', '@Overdeck what blocks this?'), context)).resolves.toEqual({ kind: 'done' });
+    expect(creates).toEqual([{ projectKey: 'myn', issueId: 'ENG-45' }]);
+    expect(linear.posts.at(-1)?.activity).toEqual({ type: 'thought', body: lookingThought('ENG-45', 'Mind Your Now') });
+    expect(await sessions.get('sess-6')).toMatchObject({ state: 'conversation', conversationName: 'brave-otter' });
+    expect(launches).toHaveLength(2);
 
     // A prefix whose project tracks issues in GitHub.
     mapped.set('PAN', { projectKey: 'overdeck', projectName: 'Overdeck', projectPath: '/projects/overdeck' });
@@ -424,13 +456,148 @@ describe('linearStart', () => {
       expect(logs.join('\n')).not.toContain('backend');
     });
 
-    it('answers a reply on a started session with the reply-unhandled response', async () => {
+    it('passes a reply on a started session to the running agent', async () => {
       await handler.handle(effect('start', 'sess-s'), context);
       expect(launches).toHaveLength(1);
-      await expect(handler.handle(effect('steer', 'sess-s', 'ENG-42', 'please hurry'), context)).resolves.toEqual({ kind: 'done' });
-      expect(linear.posts.at(-1)?.activity).toEqual({ type: 'response', body: REPLY_UNHANDLED_RESPONSE });
+      runningAgent = 'agent-eng-42';
+      await expect(handler.handle(effect('steer', 'sess-s', 'ENG-42', 'please hurry', 'prompted:act-1'), context)).resolves.toEqual({ kind: 'done' });
+      launches[0]?.completion.resolve();
+      await handler.idle();
+      expect(messages).toHaveLength(1);
+      expect(messages[0]?.[0]).toBe('agent-eng-42');
+      expect(messages[0]?.[2]).toEqual({ dedupKey: 'linear:prompted:act-1' });
+      expect(linear.posts.at(-1)?.activity).toEqual({ type: 'thought', body: replySentThought('ENG-42') });
       expect(launches).toHaveLength(1);
       expect(binds).toEqual([]);
     });
+  });
+});
+
+describe('linearStart PAN-6149 wiring', () => {
+  let dir: string;
+  let sessions: LinearSessionStore;
+  let linear: FakeLinear;
+  let launches: Launch[];
+  let agentAction: WorkAgentAction;
+  let runningAgent: string | null;
+  let messages: Array<[string, string, { readonly dedupKey?: string }]>;
+  let stops: string[];
+  let handler: LinearHandler;
+  const context: IntegrationHandlerContext = { install: view(), tokens: {} as IntegrationTokens, now: NOW };
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pan-6149-handler-'));
+    sessions = new LinearSessionStore(() => join(dir, 'integrations', 'linear-sessions.json'));
+    linear = new FakeLinear();
+    launches = [];
+    agentAction = 'running';
+    runningAgent = 'agent-eng-42';
+    messages = [];
+    stops = [];
+    handler = createLinearHandler({
+      sessions,
+      workAgentAction: async () => agentAction,
+      api: () => linear,
+      delegationEnabled: async () => true,
+      listProjects: async () => [projectEntry('myn', 'Mind Your Now')],
+      resolveProject: (identifier) => (identifier.startsWith('ENG-') ? MYN : null),
+      trackerOf: () => 'linear',
+      bindPrefix: async () => ({ ok: true, changed: false }),
+      launch: async (args, input) => {
+        const completion = deferred();
+        launches.push({ args, cwd: input.cwd, completion });
+        return { completion: completion.promise };
+      },
+      now: () => NOW,
+      log: () => undefined,
+      runningAgentOf: async () => runningAgent,
+      pendingQuestions: async () => [],
+      mirroredKeys: async () => [],
+      answerQuestion: async () => ({ body: { success: true } }),
+      messageAgent: async (agentId, message, _caller, opts) => {
+        messages.push([agentId, message, opts]);
+        return { delivered: true, queuedToMail: false };
+      },
+      createConversation: async () => ({ status: 201, body: { name: 'brave-otter' } }),
+      messageConversation: async () => ({ status: 202, body: {} }),
+      conversationLastMessageId: async () => null,
+      stopConversation: async (name) => {
+        stops.push(name);
+        return { status: 200, body: { success: true } };
+      },
+    });
+  });
+  afterEach(async () => {
+    for (const launch of launches) launch.completion.resolve();
+    await handler.idle();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('passes a delegated mention to the agent that already runs, and launches nothing', async () => {
+    await expect(handler.handle(effect('start', 'sess-d', 'ENG-42', 'please also cover the empty case', 'created:sess-d'), context)).resolves.toEqual({
+      kind: 'done',
+    });
+    await handler.idle();
+    expect(linear.posts[0]?.activity).toEqual({ type: 'thought', body: alreadyRunningThought('ENG-42', 'Mind Your Now') });
+    expect(messages).toHaveLength(1);
+    expect(messages[0]?.[0]).toBe('agent-eng-42');
+    expect(messages[0]?.[1]).toContain('please also cover the empty case');
+    expect(messages[0]?.[2]).toEqual({ dedupKey: 'linear:created:sess-d' });
+    expect(linear.posts.at(-1)?.activity).toEqual({ type: 'thought', body: replySentThought('ENG-42') });
+    expect(launches).toHaveLength(0);
+  });
+
+  it('starts a delegated issue whose agent is not running and does not pass the comment on', async () => {
+    agentAction = 'start';
+    runningAgent = null;
+    await handler.handle(effect('start', 'sess-e', 'ENG-42', 'please also cover the empty case', 'created:sess-e'), context);
+    for (const launch of launches) launch.completion.resolve();
+    await handler.idle();
+    expect(launches.map((launch) => launch.args)).toEqual([['start', 'ENG-42', '--plan', 'auto']]);
+    expect(messages).toEqual([]);
+  });
+
+  it('stops a mention conversation from Linear Stop, and stops nothing in a mention session', async () => {
+    await sessions.upsert({
+      sessionId: 'sess-c',
+      installationId: 'ws-1',
+      issueId: 'ENG-42',
+      teamKey: 'ENG',
+      projectKey: 'myn',
+      runId: null,
+      state: 'conversation',
+      createdAt: NOW,
+      updatedAt: NOW,
+      startedAt: null,
+      conversationName: 'brave-otter',
+      pendingTurn: { sentAt: NOW, baselineMessageId: null, attempts: 0 },
+    });
+    await expect(handler.handle(effect('stop', 'sess-c'), context)).resolves.toEqual({ kind: 'done' });
+    expect(stops).toEqual(['brave-otter']);
+    const stopped = await sessions.get('sess-c');
+    expect(stopped?.state).toBe('stopped');
+    expect(stopped !== null && 'pendingTurn' in stopped).toBe(false);
+    expect(linear.posts.at(-1)?.activity).toEqual({
+      type: 'response',
+      body: 'Stopped the conversation. Its transcript stays in the Overdeck dashboard on this machine.',
+    });
+    expect(CONVERSATION_STOPPED_RESPONSE).toBe('Stopped the conversation. Its transcript stays in the Overdeck dashboard on this machine.');
+
+    await sessions.upsert({
+      sessionId: 'sess-m',
+      installationId: 'ws-1',
+      issueId: 'ENG-42',
+      teamKey: 'ENG',
+      projectKey: 'myn',
+      runId: null,
+      state: 'mention',
+      createdAt: NOW,
+      updatedAt: NOW,
+      startedAt: null,
+    });
+    await expect(handler.handle(effect('stop', 'sess-m'), context)).resolves.toEqual({ kind: 'done' });
+    expect(linear.posts.at(-1)?.activity).toEqual({ type: 'response', body: NOTHING_TO_STOP_RESPONSE });
+    expect(launches).toHaveLength(0);
+    expect(stops).toEqual(['brave-otter']);
   });
 });
