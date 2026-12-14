@@ -239,4 +239,31 @@ describe('team membership snapshot (PAN-630)', () => {
     expect(service.isFresh(ORG_A)).toBe(true);
     expect(h.getOrg).toHaveBeenCalledTimes(1);
   });
+
+  // D-27 / membership-sync.ac5: a read that was in flight when the org was invalidated never revives it.
+  it('discards an A3 answer that was in flight when the org was invalidated', async () => {
+    const h = harness([RECORD]);
+    h.orgAnswer.set(ORG_A, orgDetail(ORG_A, [member(USER, [{ scope: 'instance', projectId: null, role: 'editor' }])]));
+    const service = createTeamMembership(h.deps);
+    await service.refreshNow();
+    expect(service.isFresh(ORG_A)).toBe(true);
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const before = orgDetail(ORG_A, [member(USER, [{ scope: 'instance', projectId: null, role: 'editor' }])]);
+    h.getOrg.mockImplementationOnce(async () => {
+      await gate;
+      return before;
+    });
+    const inFlight = service.refreshNow();
+    await vi.advanceTimersByTimeAsync(0);
+    service.invalidate(ORG_A);
+    h.orgAnswer.set(ORG_A, { ok: false, kind: 'unreachable', detail: 'down' });
+    const after = service.refreshNow(ORG_A);
+    release();
+    await inFlight;
+    await after;
+    expect(service.isFresh(ORG_A)).toBe(false);
+    expect(service.effectiveRole(ORG_A, USER, 'alpha')).toEqual({ fresh: false });
+  });
 });

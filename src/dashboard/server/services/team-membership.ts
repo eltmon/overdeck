@@ -24,7 +24,10 @@
  *   snapshot, which ages out (fail closed); nothing is revoked.
  * - `invalidate(orgId)` (D-27), called by a local Team mutation, marks the org
  *   stale and closes every member connection of that org at once. Only a later
- *   successful A3 read makes it fresh again.
+ *   successful A3 read makes it fresh again: each org has an epoch that
+ *   `invalidate` bumps, and a refresh that started before the bump discards its
+ *   answer for that org, so a read taken before the mutation never revives the
+ *   old grant.
  *
  * Refreshes run one at a time on a serialized chain. Before
  * `startTeamMembershipService`, `teamMembership()` answers stale for every org.
@@ -125,6 +128,8 @@ function errorText(error: unknown): string {
 
 export function createTeamMembership(deps: TeamMembershipDeps): TeamMembership & { start(): void } {
   const snapshots = new Map<string, OrgSnapshot>();
+  /** Bumped by `invalidate`; a refresh keeps its answer only when the org's epoch did not move meanwhile. */
+  const epochs = new Map<string, number>();
   let timer: ReturnType<typeof setInterval> | null = null;
   let chain: Promise<void> = Promise.resolve();
 
@@ -162,6 +167,7 @@ export function createTeamMembership(deps: TeamMembershipDeps): TeamMembership &
     const records = deps.listMemberRecords();
     const orgIds = [...new Set(records.map((record) => record.orgId))].filter((orgId) => only === undefined || orgId === only);
     if (orgIds.length === 0) return;
+    const startEpochs = new Map(orgIds.map((orgId) => [orgId, epochs.get(orgId) ?? 0] as const));
     let account: { baseUrl: string; accessToken: string } | null;
     let links: Record<string, TeamLink>;
     try {
@@ -174,6 +180,8 @@ export function createTeamMembership(deps: TeamMembershipDeps): TeamMembership &
     if (account === null) return; // Signed out: keep the old snapshots and let them age out.
     for (const orgId of orgIds) {
       const result = await deps.getOrg(account.baseUrl, account.accessToken, orgId);
+      // D-27: the org was invalidated while this read was in flight; its answer predates the change.
+      if ((epochs.get(orgId) ?? 0) !== startEpochs.get(orgId)) continue;
       const orgRecords = records.filter((record) => record.orgId === orgId);
       if (!result.ok) {
         if (result.kind === 'refused' && ORG_GONE_ERRORS.has(result.error)) {
@@ -225,6 +233,7 @@ export function createTeamMembership(deps: TeamMembershipDeps): TeamMembership &
     },
     refreshNow,
     invalidate(orgId) {
+      epochs.set(orgId, (epochs.get(orgId) ?? 0) + 1);
       const snapshot = snapshots.get(orgId);
       if (snapshot) snapshot.invalidated = true;
       for (const record of deps.listMemberRecords()) if (record.orgId === orgId) deps.closeDeviceConnections(record.id);
