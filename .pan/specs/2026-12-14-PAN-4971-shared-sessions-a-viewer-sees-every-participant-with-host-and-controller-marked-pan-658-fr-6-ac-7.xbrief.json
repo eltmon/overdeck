@@ -4,17 +4,17 @@
     "created": "2026-12-14T01:52:49Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-4971: Shared Sessions: a viewer sees every participant with host and controller marked (PAN-658 FR-6, AC-7)",
-    "updated": "2026-12-14T02:02:16.913Z"
+    "updated": "2026-12-14T02:02:39.801Z"
   },
   "plan": {
     "id": "pan-4971",
     "title": "Shared Sessions: a viewer sees every participant with host and controller marked (PAN-658 FR-6, AC-7)",
-    "status": "proposed",
+    "status": "running",
     "uid": "ed1c5a50-0f7b-4a0d-a181-3baa77d30d0d",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T01:52:49Z",
-    "updated": "2026-12-14T02:02:16.913Z",
+    "updated": "2026-12-14T02:02:39.801Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/4971",
@@ -382,5 +382,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
