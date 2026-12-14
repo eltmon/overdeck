@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6564",
   "created": "2026-12-14T15:12:36.217Z",
-  "updated": "2026-12-14T15:56:38.636Z",
+  "updated": "2026-12-14T15:56:52.650Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -168,6 +168,11 @@
     "impeccable-polish.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T15:56:38.636Z"
+    },
+    "browser-verify": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6564",
+      "claimedAt": "2026-12-14T15:56:52.650Z"
     }
   }
 }
