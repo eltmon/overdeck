@@ -20,6 +20,9 @@ import type { IssuePullRequestData } from '../../overdeck/pull-requests.js';
 // PAN-4852: the SageOx merge guard reads git and projects.yaml; these tests judge
 // forge facts and the Deft guard only (repo-merge-guards.test.ts covers SageOx).
 vi.mock('../../sageox/merge-guard.js', () => ({ sageoxMergeGuardForIssue: vi.fn(async () => ({ ok: true })) }));
+// PAN-6514: the default acceptance decision reads projects.yaml, git and the receipt
+// store; here it answers as a project without the opt-in does (factory-proof.test.ts covers it).
+vi.mock('../factory-proof-load.js', () => ({ readAcceptanceMergeDecision: vi.fn(async () => ({ mode: 'disabled', ok: true })) }));
 
 const HEAD = 'dddd444400000000000000000000000000000000';
 
@@ -448,7 +451,7 @@ describe('evaluateIssueMergeGate — acceptance evidence decision (PAN-6514)', (
       ...base('PAN-63'),
       acceptanceEvidence: async () => ({ mode: 'disabled' as const, ok: true }),
     });
-    // Without the dep the default reads projects.yaml; PAN-63's project has no verification.acceptance.
+    // Without the dep the default decision runs (mocked above as a project with no verification.acceptance).
     const without = await evaluateIssueMergeGate('PAN-63', base('PAN-63'));
     expect(withDep).toEqual(without);
     expect(withDep).not.toHaveProperty('acceptance');
