@@ -1,0 +1,255 @@
+/**
+ * PAN-6510 (WI-5) — the Work destination: one header with Board, List, Loop and Analytics tabs,
+ * a shared project and search filter held in the URL, and the experimental Analytics switch.
+ */
+import { useEffect, useState, type ReactNode } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { Tab } from '../../components/Header';
+import type { NeedsYouItem } from '../../lib/selectors/needsYou';
+import { useDashboardStore } from '../../lib/store';
+import { WORK_VIEW_BY_TAB, isWorkTab, workUrlForTab, type WorkTab } from '../../lib/work/workRoute';
+import { WorkView } from '../factory-work';
+import { getTabFromPath, normalizeCurrentRoute } from '../routes';
+
+let experimental = true;
+let needsItems: NeedsYouItem[] = [];
+
+function stub(testId: string, rowAttr: 'data-issue-id' | 'data-issue') {
+  return function Stub({ project, query }: { project?: string | null; query?: string }) {
+    return (
+      <div data-testid={testId} data-project={project ?? ''} data-query={query ?? ''}>
+        <div {...{ [rowAttr]: 'PAN-1' }}>PAN-1</div>
+        <div {...{ [rowAttr]: 'PAN-2' }}>PAN-2</div>
+      </div>
+    );
+  };
+}
+
+vi.mock('../../components/KanbanBoard', () => ({ KanbanBoard: stub('board-stub', 'data-issue-id') }));
+vi.mock('../../components/Pipeline/PipelineView', () => ({ PipelineView: stub('list-stub', 'data-issue-id') }));
+vi.mock('../../components/loop/LoopPage', () => ({ LoopPage: stub('loop-stub', 'data-issue') }));
+vi.mock('../../components/MetricsPage', () => ({ MetricsPage: () => <div data-testid="metrics-stub" /> }));
+vi.mock('../../components/MetricsSummaryRow', () => ({ MetricsSummaryRow: () => null }));
+vi.mock('../../components/BootstrapGate', () => ({ BootstrapGate: ({ children }: { children: ReactNode }) => <>{children}</> }));
+vi.mock('../../components/CommandDeck/UnknownProjectState', () => ({
+  fetchRegisteredProjects: vi.fn(async () => [
+    { key: 'overdeck', name: 'Overdeck', path: '/p/overdeck' },
+    { key: 'myn', name: 'Mind Your Now', path: '/p/myn' },
+  ]),
+}));
+vi.mock('../../lib/experimentalFeatures', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/experimentalFeatures')>()),
+  fetchExperimentalFeaturesEnabled: vi.fn(async () => experimental),
+}));
+vi.mock('../../lib/selectors/needsYou', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/selectors/needsYou')>()),
+  useNeedsYouItems: () => needsItems,
+}));
+
+/** Mirrors App: a tab change pushes the work tab's URL; Back re-reads the tab from the path. */
+function Host({ onOpenSettings = () => {} }: { onOpenSettings?: () => void }) {
+  const [tab, setTab] = useState<WorkTab>(() => getTabFromPath() as WorkTab);
+  useEffect(() => {
+    const onPopState = () => {
+      normalizeCurrentRoute();
+      setTab(getTabFromPath() as WorkTab);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+  const onTabChange = (next: Tab) => {
+    if (!isWorkTab(next)) return;
+    window.history.pushState({ tab: next }, '', workUrlForTab(next));
+    setTab(next);
+  };
+  return (
+    <WorkView
+      view={WORK_VIEW_BY_TAB[tab]}
+      onTabChange={onTabChange}
+      onSearchOpen={() => {}}
+      onOpenIssue={() => {}}
+      onPlanDialogChange={() => {}}
+      onOpenSettings={onOpenSettings}
+    />
+  );
+}
+
+function renderHost(path: string, props: { onOpenSettings?: () => void } = {}) {
+  window.history.replaceState(null, '', path);
+  normalizeCurrentRoute();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <Host {...props} />
+    </QueryClientProvider>,
+  );
+}
+
+function currentUrl(): string {
+  return `${window.location.pathname}${window.location.search}`;
+}
+
+function needsItem(key: string, projectKey: string, title: string, issueId: string): NeedsYouItem {
+  return { key, kind: 'pending-input', title, ask: 'Approve?', issueId, projectKey, since: '2026-12-13T00:00:00.000Z', open: () => {} } as NeedsYouItem;
+}
+
+async function projectsLoaded() {
+  await screen.findByRole('option', { name: 'Overdeck' });
+}
+
+beforeEach(() => {
+  experimental = true;
+  needsItems = [];
+  sessionStorage.clear();
+  useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } } as never);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, '', '/');
+});
+
+describe('WorkView (PAN-6510)', () => {
+  it('work applies the configured behavior', async () => {
+    // Legacy routes open their Work view.
+    for (const [path, testId] of [['/board', 'board-stub'], ['/pipeline', 'list-stub'], ['/loop', 'loop-stub'], ['/metrics', 'metrics-stub']] as const) {
+      const { unmount } = renderHost(path);
+      expect(await screen.findByTestId(testId)).toBeInTheDocument();
+      expect(window.location.pathname.startsWith('/work/')).toBe(true);
+      unmount();
+    }
+
+    needsItems = [
+      needsItem('a', 'overdeck', 'Fix the build', 'PAN-9'),
+      needsItem('b', 'myn', 'Rotate keys', 'MIN-4'),
+    ];
+    renderHost('/work/board');
+    await projectsLoaded();
+    expect(screen.queryByTestId('work-filter-indicator')).toBeNull();
+
+    // The header sets the shared project and query; the view receives them.
+    fireEvent.change(screen.getByTestId('work-project'), { target: { value: 'overdeck' } });
+    fireEvent.change(screen.getByTestId('work-search'), { target: { value: 'fix' } });
+    expect(currentUrl()).toBe('/work/board?project=overdeck&q=fix');
+    expect(screen.getByTestId('board-stub').dataset).toMatchObject({ project: 'overdeck', query: 'fix' });
+    expect(screen.getByTestId('work-filter-indicator')).toHaveTextContent('Filtered by Overdeck matching “fix” · 1 waiting for you hidden by this filter');
+
+    // The selected issue survives a view switch by click.
+    act(() => useDashboardStore.getState().openIssue('PAN-2'));
+    fireEvent.click(screen.getByTestId('work-tab-list'));
+    expect(window.location.pathname).toBe('/work/list');
+    expect(new URLSearchParams(window.location.search).get('issue')).toBe('PAN-2');
+    expect(screen.getByTestId('list-stub').dataset).toMatchObject({ project: 'overdeck', query: 'fix' });
+    expect(screen.getByTestId('work-tab-list')).toHaveAttribute('aria-selected', 'true');
+
+    // ArrowRight on a focused tab moves to and activates the next tab, and owns the key.
+    const seen: boolean[] = [];
+    const onDocumentKey = (event: KeyboardEvent) => seen.push(event.defaultPrevented);
+    document.addEventListener('keydown', onDocumentKey);
+    screen.getByTestId('work-tab-list').focus();
+    fireEvent.keyDown(screen.getByTestId('work-tab-list'), { key: 'ArrowRight' });
+    document.removeEventListener('keydown', onDocumentKey);
+    expect(seen).toEqual([true]);
+    expect(screen.getByTestId('loop-stub').dataset).toMatchObject({ project: 'overdeck', query: 'fix' });
+    expect(document.activeElement).toBe(screen.getByTestId('work-tab-loop'));
+
+    // A filter change replaces the Loop entry; Back restores List with its own project and query.
+    fireEvent.change(screen.getByTestId('work-project'), { target: { value: 'myn' } });
+    expect(screen.getByTestId('loop-stub').dataset.project).toBe('myn');
+    act(() => {
+      window.history.back();
+    });
+    await waitFor(() => expect(window.location.pathname).toBe('/work/list'));
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(await screen.findByTestId('list-stub')).toHaveAttribute('data-project', 'overdeck');
+    expect(screen.getByTestId('list-stub')).toHaveAttribute('data-query', 'fix');
+
+    // Closing the drawer focuses the closed issue's row in the visible view.
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    act(() => useDashboardStore.getState().closeIssue());
+    act(() => {
+      vi.advanceTimersToNextFrame();
+    });
+    expect(document.activeElement).toHaveAttribute('data-issue-id', 'PAN-2');
+    expect(document.activeElement).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('work preserves state on refusal or retry', async () => {
+    experimental = false;
+    const onOpenSettings = vi.fn();
+    const { unmount } = renderHost('/work/analytics?project=overdeck&q=x', { onOpenSettings });
+
+    expect(await screen.findByTestId('work-analytics-unavailable')).toHaveTextContent(
+      'Analytics is an experimental view. Turn on Experimental features in Settings to use it.',
+    );
+    expect(screen.queryByTestId('work-tab-analytics')).toBeNull();
+    expect(currentUrl()).toBe('/work/analytics?project=overdeck&q=x');
+    // With no Analytics tab, Board is the tab list's keyboard stop.
+    expect(screen.getByTestId('work-tab-board')).toHaveAttribute('tabindex', '0');
+    fireEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    unmount();
+
+    // Board, List and Loop need no opt-in.
+    renderHost('/work/board');
+    expect(await screen.findByTestId('board-stub')).toBeInTheDocument();
+    const push = vi.spyOn(window.history, 'pushState');
+    const replace = vi.spyOn(window.history, 'replaceState');
+    fireEvent.click(screen.getByTestId('work-tab-board'));
+    fireEvent.click(screen.getByTestId('work-tab-board'));
+    expect(push).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByTestId('work-search'), { target: { value: 'abc' } });
+    fireEvent.change(screen.getByTestId('work-search'), { target: { value: 'abc' } });
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(push).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('work-tab-list'));
+    expect(await screen.findByTestId('list-stub')).toHaveAttribute('data-query', 'abc');
+    fireEvent.click(screen.getByTestId('work-tab-loop'));
+    expect(await screen.findByTestId('loop-stub')).toHaveAttribute('data-query', 'abc');
+  });
+
+  it('shows a loading line for Analytics while the setting loads', () => {
+    renderHost('/work/analytics');
+    expect(screen.getByTestId('work-analytics-loading')).toHaveTextContent('Loading…');
+  });
+
+  it('names an unregistered project instead of hiding work silently', async () => {
+    renderHost('/work/board?project=ghost');
+    expect(await screen.findByRole('option', { name: 'Unknown project: ghost' })).toBeInTheDocument();
+    expect(screen.getByTestId('work-project')).toHaveValue('ghost');
+    expect(screen.getByTestId('work-filter-indicator')).toHaveTextContent('Project ghost is not registered.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(currentUrl()).toBe('/work/board');
+    expect(screen.queryByTestId('work-filter-indicator')).toBeNull();
+  });
+
+  it('keeps j off the Board and List handlers while the project select has focus', async () => {
+    renderHost('/work/board');
+    await projectsLoaded();
+    const onDocumentKey = vi.fn();
+    document.addEventListener('keydown', onDocumentKey);
+    fireEvent.keyDown(screen.getByTestId('work-project'), { key: 'j' });
+    document.removeEventListener('keydown', onDocumentKey);
+    expect(onDocumentKey).not.toHaveBeenCalled();
+  });
+
+  it('moves with Home and End and wraps with ArrowLeft', async () => {
+    renderHost('/work/board');
+    await screen.findByTestId('work-tab-analytics');
+    fireEvent.keyDown(screen.getByTestId('work-tab-board'), { key: 'ArrowLeft' });
+    expect(await screen.findByTestId('metrics-stub')).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByTestId('work-tab-analytics'), { key: 'Home' });
+    expect(await screen.findByTestId('board-stub')).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByTestId('work-tab-board'), { key: 'End' });
+    expect(await screen.findByTestId('metrics-stub')).toBeInTheDocument();
+  });
+});

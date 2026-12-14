@@ -1,0 +1,315 @@
+/**
+ * The Work destination (PAN-6510): one page with Board, List, Loop and Analytics tabs over the
+ * existing KanbanBoard, PipelineView, LoopPage and MetricsPage. The header owns the shared Work
+ * filters (project, search); the URL holds them (lib/work/workRoute.ts), so every view reads the
+ * same project and query, and a filter is never active without the filter indicator saying so.
+ *
+ * Analytics stays an experimental view: with Experimental features off its tab is hidden and a
+ * direct link shows an unavailable panel instead of bouncing to Home.
+ *
+ * See docs/DASHBOARD-ARCHITECTURE.md "Work destination routes (PAN-6510)".
+ */
+import { lazy, Suspense, useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+
+import { BootstrapGate } from '../components/BootstrapGate';
+import { fetchRegisteredProjects } from '../components/CommandDeck/UnknownProjectState';
+import type { Tab } from '../components/Header';
+import { KanbanSkeleton } from '../components/skeletons/KanbanSkeleton';
+import { PipelineSkeleton } from '../components/skeletons/PipelineSkeleton';
+import { fetchExperimentalFeaturesEnabled } from '../lib/experimentalFeatures';
+import { useNeedsYouItems } from '../lib/selectors/needsYou';
+import { useDashboardStore } from '../lib/store';
+import { cn } from '../lib/utils';
+import {
+  WORK_TAB_BY_VIEW,
+  WORK_VIEWS,
+  WORK_VIEW_LABELS,
+  matchesWorkQuery,
+  rememberWorkUrl,
+  setWorkFilter,
+  useWorkRoute,
+  type WorkView as WorkViewName,
+} from '../lib/work/workRoute';
+
+const KanbanBoard = lazy(() => import('../components/KanbanBoard').then((m) => ({ default: m.KanbanBoard })));
+const MetricsSummaryRow = lazy(() => import('../components/MetricsSummaryRow').then((m) => ({ default: m.MetricsSummaryRow })));
+const MetricsPage = lazy(() => import('../components/MetricsPage').then((m) => ({ default: m.MetricsPage })));
+const PipelineView = lazy(() => import('../components/Pipeline/PipelineView').then((m) => ({ default: m.PipelineView })));
+const LoopPage = lazy(() => import('../components/loop/LoopPage').then((m) => ({ default: m.LoopPage })));
+
+export interface WorkViewProps {
+  view: WorkViewName;
+  onTabChange: (tab: Tab) => void;
+  onSearchOpen: () => void;
+  onOpenIssue: (issueId: string) => void;
+  onPlanDialogChange: (issueId: string | null) => void;
+  onOpenSettings: () => void;
+  keyboardShortcutsDisabled?: boolean;
+}
+
+/** The key a Work tab acts on (D-16): the next tab to select, or null for keys it leaves alone. */
+function tabForKey(key: string, current: WorkViewName, visible: readonly WorkViewName[]): WorkViewName | null {
+  const index = visible.indexOf(current);
+  const count = visible.length;
+  if (index === -1 || count === 0) return null;
+  switch (key) {
+    case 'ArrowRight': return visible[(index + 1) % count];
+    case 'ArrowLeft': return visible[(index - 1 + count) % count];
+    case 'Home': return visible[0];
+    case 'End': return visible[count - 1];
+    case 'Enter':
+    case ' ': return current;
+    default: return null;
+  }
+}
+
+function escapeAttr(value: string): string {
+  return typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(value) : value.replace(/["\\]/g, '\\$&');
+}
+
+function PanelFallback({ view }: { view: WorkViewName }) {
+  return view === 'board'
+    ? <div className="h-full w-full overflow-auto p-6"><KanbanSkeleton /></div>
+    : <PipelineSkeleton />;
+}
+
+export function WorkView({
+  view,
+  onTabChange,
+  onSearchOpen,
+  onOpenIssue,
+  onPlanDialogChange,
+  onOpenSettings,
+  keyboardShortcutsDisabled = false,
+}: WorkViewProps) {
+  const { project, query } = useWorkRoute();
+  const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
+  const needsItems = useNeedsYouItems();
+  const experimentalQuery = useQuery({
+    queryKey: ['settings', 'experimental-features'],
+    queryFn: fetchExperimentalFeaturesEnabled,
+    staleTime: 30_000,
+  });
+  const experimentalFeaturesEnabled = experimentalQuery.data === true;
+  const projectsQuery = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects });
+  const registered = Array.isArray(projectsQuery.data) ? projectsQuery.data : [];
+  const projectOptions = [...registered].sort((a, b) => (a.name ?? a.key).localeCompare(b.name ?? b.key));
+  const projectRow = project ? registered.find((row) => row.key === project) : undefined;
+  // Decided only once the list has loaded, so a direct link never flashes "unknown".
+  const unknownProject = Boolean(project) && projectsQuery.isSuccess && !projectRow;
+
+  const visibleViews = WORK_VIEWS.filter((v) => v !== 'analytics' || experimentalFeaturesEnabled);
+  const viewIsVisible = visibleViews.includes(view);
+  // The roving tab stop: the selected tab, or the first tab while the view has no tab (Analytics off).
+  const tabStop = viewIsVisible ? view : visibleViews[0];
+
+  const hiddenWaiting = project || query
+    ? needsItems.filter((item) => (project && item.projectKey !== project) || !matchesWorkQuery([item.title, item.issueId], query)).length
+    : 0;
+
+  // D-5: remember this Work URL so entering Work from elsewhere restores its project and query.
+  useEffect(() => {
+    if (window.location.pathname.startsWith('/work/')) rememberWorkUrl(`${window.location.pathname}${window.location.search}`);
+  }, [view, project, query, drawerIssueId]);
+
+  // D-6: when the issue drawer closes, focus the closed issue's row or card in the visible view.
+  const lastDrawerIssue = useRef<string | null>(null);
+  useEffect(() => {
+    if (drawerIssueId) {
+      lastDrawerIssue.current = drawerIssueId;
+      return;
+    }
+    const closed = lastDrawerIssue.current;
+    lastDrawerIssue.current = null;
+    if (!closed) return;
+    const frame = window.requestAnimationFrame(() => {
+      const id = escapeAttr(closed);
+      const target = document.getElementById('work-panel')
+        ?.querySelector<HTMLElement>(`[data-issue-id="${id}"], [data-issue="${id}"]`);
+      if (!target) return;
+      if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+      target.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [drawerIssueId]);
+
+  function selectView(next: WorkViewName) {
+    if (next !== view) onTabChange(WORK_TAB_BY_VIEW[next]);
+  }
+
+  function onTabsKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement;
+    const current = target.dataset.workView as WorkViewName | undefined;
+    if (!current || target.getAttribute('role') !== 'tab') return;
+    const next = tabForKey(event.key, current, visibleViews);
+    if (!next) return;
+    // D-16: the Board, List and Loop key handlers skip events already handled here.
+    event.preventDefault();
+    selectView(next);
+    document.getElementById(`work-tab-${next}`)?.focus();
+  }
+
+  function onHeaderKeyDown(event: KeyboardEvent<HTMLElement>) {
+    // D-16: Board and List read j/k/Enter on any non-input target, a <select> included.
+    if ((event.target as HTMLElement).tagName === 'SELECT') event.stopPropagation();
+  }
+
+  const projectLabel = projectRow?.name ?? project;
+  const trimmedQuery = query.trim();
+  const indicatorParts: string[] = [];
+  if (project) indicatorParts.push(unknownProject ? `Project ${project} is not registered.` : `Filtered by ${projectLabel}`);
+  if (trimmedQuery) indicatorParts.push(`${project ? 'matching' : 'Matching'} “${trimmedQuery}”`);
+
+  let panel: ReactNode;
+  if (view === 'board') {
+    panel = (
+      <div className="h-full w-full overflow-auto p-6">
+        <MetricsSummaryRow />
+        <KanbanBoard
+          selectedIssue={null}
+          onSelectIssue={(issueId) => {
+            if (issueId) onOpenIssue(issueId);
+          }}
+          onPlanDialogChange={onPlanDialogChange}
+          keyboardShortcutsDisabled={keyboardShortcutsDisabled}
+          project={project}
+          query={query}
+        />
+      </div>
+    );
+  } else if (view === 'list') {
+    panel = (
+      <div className="h-full w-full overflow-hidden">
+        <PipelineView onSearchOpen={onSearchOpen} keyboardShortcutsDisabled={keyboardShortcutsDisabled} project={project} query={query} />
+      </div>
+    );
+  } else if (view === 'loop') {
+    panel = (
+      <div className="h-full w-full overflow-hidden">
+        <LoopPage keyboardShortcutsDisabled={keyboardShortcutsDisabled} project={project} query={query} />
+      </div>
+    );
+  } else if (experimentalQuery.isPending) {
+    panel = <p data-testid="work-analytics-loading" className="px-[22px] py-4 text-[13px] text-muted-foreground">Loading…</p>;
+  } else if (!experimentalFeaturesEnabled) {
+    // Off, or the setting could not be read: an explicit unavailable panel, never a silent bounce.
+    panel = (
+      <div data-testid="work-analytics-unavailable" className="flex flex-col items-start gap-3 px-[22px] py-6 text-[13px] text-muted-foreground">
+        <p>Analytics is an experimental view. Turn on Experimental features in Settings to use it.</p>
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="rounded-[var(--radius-sm)] border border-border bg-card px-3 py-1.5 text-[12px] font-medium text-foreground hover:bg-accent"
+        >
+          Open Settings
+        </button>
+      </div>
+    );
+  } else {
+    panel = (
+      <div className="h-full w-full overflow-auto">
+        <MetricsPage />
+      </div>
+    );
+  }
+
+  return (
+    <section data-component="work-view" className="flex h-full w-full flex-col overflow-hidden bg-background">
+      <header
+        data-testid="work-header"
+        onKeyDown={onHeaderKeyDown}
+        className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-[22px] py-[10px]"
+      >
+        <h1 className="mr-2 text-[15px] font-semibold text-foreground">Work</h1>
+        <div
+          role="tablist"
+          aria-label="Work views"
+          data-testid="work-tabs"
+          onKeyDown={onTabsKeyDown}
+          className="flex items-center gap-[2px] rounded-[var(--radius-lg)] border border-border bg-card p-[2px]"
+        >
+          {visibleViews.map((v) => {
+            const selected = v === view;
+            return (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                id={`work-tab-${v}`}
+                data-testid={`work-tab-${v}`}
+                data-work-view={v}
+                aria-selected={selected}
+                aria-controls="work-panel"
+                tabIndex={v === tabStop ? 0 : -1}
+                onClick={() => selectView(v)}
+                className={cn(
+                  'rounded-[calc(var(--radius-lg)-2px)] px-[10px] py-[5px] text-[12px] font-medium leading-none text-muted-foreground transition-colors hover:text-foreground',
+                  selected && 'bg-accent text-foreground',
+                )}
+              >
+                {WORK_VIEW_LABELS[v]}
+              </button>
+            );
+          })}
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Project"
+            data-testid="work-project"
+            value={project ?? ''}
+            onChange={(event) => setWorkFilter({ project: event.target.value || null })}
+            className="h-[30px] rounded-[var(--radius-sm)] border border-border bg-card px-2.5 text-[12.5px] text-foreground"
+          >
+            <option value="">All projects</option>
+            {projectOptions.map((row) => <option key={row.key} value={row.key}>{row.name ?? row.key}</option>)}
+            {unknownProject && project ? <option value={project}>{`Unknown project: ${project}`}</option> : null}
+          </select>
+          <input
+            type="search"
+            aria-label="Find work"
+            placeholder="Find work"
+            data-testid="work-search"
+            value={query}
+            onChange={(event) => setWorkFilter({ query: event.target.value })}
+            className="h-[30px] w-[220px] max-w-full rounded-[var(--radius-sm)] border border-border bg-card px-2.5 text-[12.5px] text-foreground placeholder:text-muted-foreground"
+          />
+        </div>
+      </header>
+      {indicatorParts.length > 0 ? (
+        <div
+          role="status"
+          data-testid="work-filter-indicator"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-[22px] py-[6px] text-[12px] text-muted-foreground"
+        >
+          <span>
+            {indicatorParts.join(' ')}
+            {hiddenWaiting > 0 ? ` · ${hiddenWaiting} waiting for you hidden by this filter` : null}
+          </span>
+          <button
+            type="button"
+            onClick={() => setWorkFilter({ project: null, query: '' })}
+            className="text-[12px] font-medium text-foreground underline-offset-2 hover:underline"
+          >
+            Clear filters
+          </button>
+        </div>
+      ) : null}
+      <div
+        id="work-panel"
+        role="tabpanel"
+        aria-labelledby={viewIsVisible ? `work-tab-${view}` : undefined}
+        aria-label={viewIsVisible ? undefined : WORK_VIEW_LABELS[view]}
+        className="min-h-0 flex-1 overflow-hidden"
+      >
+        {view === 'analytics' ? (
+          <Suspense fallback={<PanelFallback view={view} />}>{panel}</Suspense>
+        ) : (
+          <BootstrapGate fallback={<PanelFallback view={view} />}>
+            <Suspense fallback={<PanelFallback view={view} />}>{panel}</Suspense>
+          </BootstrapGate>
+        )}
+      </div>
+    </section>
+  );
+}

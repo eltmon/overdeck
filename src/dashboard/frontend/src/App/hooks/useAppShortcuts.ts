@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { Tab } from '../../components/Header'
 import { installShortcutListener, registerShortcut, type ShortcutDef } from '../../lib/shortcuts/registry'
+import { lastWorkTab } from '../../lib/work/workRoute'
 
 export interface AppShortcutActions {
   isPaletteOpen: boolean
@@ -18,9 +19,10 @@ export interface AppShortcutActions {
 }
 
 const LENSES: ReadonlyArray<{ id: string; key: string; tab: Tab; label: string }> = [
-  { id: 'app.lens-loop', key: 'G L', tab: 'loop', label: 'Go to Loop' },
-  { id: 'app.lens-pipeline', key: 'G P', tab: 'pipeline', label: 'Go to Pipeline' },
-  { id: 'app.lens-board', key: 'G B', tab: 'kanban', label: 'Go to Board' },
+  // PAN-6510: Loop, List (pipeline) and Board are Work views; setActiveTab carries the Work filters.
+  { id: 'app.lens-loop', key: 'G L', tab: 'loop', label: 'Go to Work: Loop' },
+  { id: 'app.lens-pipeline', key: 'G P', tab: 'pipeline', label: 'Go to Work: List' },
+  { id: 'app.lens-board', key: 'G B', tab: 'kanban', label: 'Go to Work: Board' },
   { id: 'app.lens-agents', key: 'G A', tab: 'agents', label: 'Go to Agents' },
   { id: 'app.lens-command-deck', key: 'G C', tab: 'command-deck', label: 'Go to Command Deck' },
   { id: 'app.lens-usage', key: 'G U', tab: 'usage', label: 'Go to Usage' },
@@ -91,6 +93,16 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
           run: () => setActiveTab(lens.tab),
         }),
       ),
+      {
+        // PAN-6510 (D-9): open Work at its last view.
+        id: 'app.lens-work',
+        keys: { mac: 'G W', other: 'G W' },
+        scope: 'not-editing',
+        label: 'Go to Work',
+        group: 'Navigation',
+        when: () => !paletteOpenRef.current,
+        run: () => setActiveTab(lastWorkTab()),
+      },
     ],
     [openShortcutsSheet, setActiveTab, setIsSearchOpen, setIsPaletteOpen, setPaletteInitialScope],
   )

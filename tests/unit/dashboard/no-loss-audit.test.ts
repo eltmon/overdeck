@@ -14,7 +14,7 @@
  * environment above breaks the CLI import chain (PAN-3286 WI-9).
  */
 import { describe, expect, it } from 'vitest';
-import { TAB_PATHS } from '../../../src/dashboard/frontend/src/App/routes.js';
+import { TAB_PATHS, getTabFromPath, normalizeCurrentRoute } from '../../../src/dashboard/frontend/src/App/routes.js';
 
 // Route-table check: every tab that existed on origin/main before PAN-1990
 // keeps its exact path. PAN-1990 only adds `workspace`.
@@ -22,11 +22,11 @@ import { TAB_PATHS } from '../../../src/dashboard/frontend/src/App/routes.js';
 // is back on the pre-PAN-1990 list with its original path.
 // PAN-6056 relocated `costs` (`/costs`) to the `usage` tab; `/costs` redirects
 // there (see the cost view row below).
+// PAN-6510 relocated `pipeline`, `kanban` and `metrics` (and the later `loop`) under
+// `/work/<view>`; their old paths redirect there (see PAN_6510_RELOCATED_PATHS).
 const PRE_PAN_1990_TAB_PATHS: Record<string, string> = {
   home: '/',
   flywheel: '/flywheel',
-  pipeline: '/pipeline',
-  kanban: '/board',
   'command-deck': '/command-deck',
   agents: '/agents',
   orders: '/orders',
@@ -35,7 +35,6 @@ const PRE_PAN_1990_TAB_PATHS: Record<string, string> = {
   knowledge: '/knowledge',
   autopreso: '/autopreso',
   activity: '/activity',
-  metrics: '/metrics',
   skills: '/skills',
   context: '/context',
   health: '/health',
@@ -44,6 +43,15 @@ const PRE_PAN_1990_TAB_PATHS: Record<string, string> = {
   deacon: '/deacon',
   sessions: '/sessions',
   'awaiting-merge': '/awaiting-merge',
+};
+
+// PAN-6510: the four Work views keep their tab ids; each old path still resolves to its tab
+// and redirects (query kept) to its Work path.
+const PAN_6510_RELOCATED_PATHS: Record<string, { tab: string; legacy: string; path: string }> = {
+  pipeline: { tab: 'pipeline', legacy: '/pipeline', path: '/work/list' },
+  kanban: { tab: 'kanban', legacy: '/board', path: '/work/board' },
+  metrics: { tab: 'metrics', legacy: '/metrics', path: '/work/analytics' },
+  loop: { tab: 'loop', legacy: '/loop', path: '/work/loop' },
 };
 
 describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
@@ -55,13 +63,28 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
 
   it('PAN-1990 and PAN-3411 add workspace routes without removing any tab', () => {
     // +3 workspace routes, +1 for `usage`, which replaced `costs` (PAN-6056),
-    // +1 for `loop` (PAN-6143), +1 for `bots` (PAN-6218).
-    expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_1990_TAB_PATHS).length + 6);
-    expect(TAB_PATHS.loop).toBe('/loop');
+    // +1 for `bots` (PAN-6218), +4 for the Work views (PAN-6510: pipeline, kanban
+    // and metrics relocated, plus `loop` from PAN-6143).
+    expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_1990_TAB_PATHS).length + 9);
     expect(TAB_PATHS.bots).toBe('/bots');
     expect(TAB_PATHS.workspace).toBe('/workspace');
     expect(TAB_PATHS['workspace-new']).toBe('/workspaces/new');
     expect(TAB_PATHS['project-new']).toBe('/projects/new'); // PAN-3836
+  });
+
+  it('Board, Pipeline, Loop and Metrics relocated under /work and their old paths redirect (PAN-6510)', () => {
+    try {
+      for (const { tab, legacy, path } of Object.values(PAN_6510_RELOCATED_PATHS)) {
+        expect(TAB_PATHS[tab as keyof typeof TAB_PATHS]).toBe(path);
+        window.history.replaceState(null, '', `${legacy}?issue=PAN-1`);
+        expect(getTabFromPath()).toBe(tab);
+        normalizeCurrentRoute();
+        expect(`${window.location.pathname}${window.location.search}`).toBe(`${path}?issue=PAN-1`);
+        expect(getTabFromPath()).toBe(tab);
+      }
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
   });
 
   it('Sidebar nav item affordance relocated: Sidebar -> LeftColumn + WorkspacesSection (PAN-5293)', async () => {

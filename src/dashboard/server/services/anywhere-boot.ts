@@ -35,6 +35,11 @@ import { startDirectoryRtc, stopDirectoryRtc } from './directory-rtc.js';
 import { InboxDedupe } from '../../../lib/triggers/inbox.js';
 import { triggerDeliveryDependencies } from '../routes/trigger-hooks.js';
 import { InboxClient } from './inbox-client.js';
+import { IntegrationIntake } from './factory-intake.js';
+import { integrationHandlers } from './integration-handlers.js';
+import { IntegrationInstalls, setIntegrationInstalls } from './integration-installs.js';
+import { IntegrationLedgerStore } from './integration-ledger.js';
+import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js';
 import { startMcpRelayTunnel, stopMcpRelayTunnel } from './mcp-relay-service.js';
 import { RelayClient, setRelayClient } from './relay-client.js';
 import { setHeartbeatConversationsHashSource, setHeartbeatEndpointsHashSource, setHeartbeatMachineFactsSource } from './link-heartbeat.js';
@@ -61,6 +66,9 @@ let directory: DirectoryClient | null = null;
 let approvals: DirectoryApprovalService | null = null;
 let relay: RelayClient | null = null;
 let inbox: InboxClient | null = null;
+let integrationInstalls: IntegrationInstalls | null = null;
+let integrationTokens: IntegrationTokens | null = null;
+let integrationIntake: IntegrationIntake | null = null;
 let reconcileTimer: NodeJS.Timeout | null = null;
 let stopTransferSweep: (() => void) | null = null;
 let workerFollower: RemoteWorkerFollower | null = null;
@@ -123,6 +131,23 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
     random: Math.random,
   });
   setDirectoryClient(directory);
+  // PAN-6146: integration intake, installs cache and token client subscribe before the socket opens (D-11).
+  integrationInstalls = new IntegrationInstalls(directory);
+  integrationInstalls.start();
+  setIntegrationInstalls(integrationInstalls);
+  integrationTokens = new IntegrationTokens({ directory, keyPair: ensureMachineKey, now: Date.now });
+  integrationTokens.start();
+  setIntegrationTokens(integrationTokens);
+  integrationIntake = new IntegrationIntake(directory, {
+    keyPair: ensureMachineKey,
+    environmentId: async () => (await ensureEnvironmentIdentity()).environmentId,
+    installs: integrationInstalls,
+    ledger: new IntegrationLedgerStore(),
+    handlers: integrationHandlers,
+    tokens: integrationTokens,
+    now: Date.now,
+  });
+  integrationIntake.start();
   await directory.start();
   // WI-11: `rtc://` and `rtc+turn://` routes dial through the directory; incoming data channels
   // run the same secure-channel handshake as TCP.
@@ -243,6 +268,14 @@ export function stopAnywhere(): void {
   supervisor = null;
   inbox?.stop();
   inbox = null;
+  integrationIntake?.stop();
+  integrationIntake = null;
+  integrationTokens?.stop();
+  integrationTokens = null;
+  setIntegrationTokens(null);
+  integrationInstalls?.stop();
+  integrationInstalls = null;
+  setIntegrationInstalls(null);
   approvals?.stop();
   approvals = null;
   setApprovalService(null);

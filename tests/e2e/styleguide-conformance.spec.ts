@@ -519,7 +519,7 @@ describe('styleguide rendered surface conformance', () => {
     await expect.poll(() => page.locator('[data-component="agents-live"]').count(), renderPoll).toBe(1);
 
     await page.getByRole('button', { name: 'Start agent' }).click();
-    await expect.poll(() => page.url(), renderPoll).toBe(`${baseUrl}/board`);
+    await expect.poll(() => page.url(), renderPoll).toBe(`${baseUrl}/work/board`);
 
     await context.close();
   }, 45_000);

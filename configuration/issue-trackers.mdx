@@ -193,16 +193,17 @@ The request came from Slack, the issue lives in GitHub, and replies go to the Sl
 
 ### Limitations
 
-Only Linear events reach machines today, and the machine-side intake that runs these commands is [PAN-6146](https://github.com/eltmon/overdeck/issues/6146). The command format and the Slack reader exist so that the next providers share one path: Slack ([PAN-6141](https://github.com/eltmon/overdeck/issues/6141)), GitHub Issues ([PAN-6507](https://github.com/eltmon/overdeck/issues/6507)), Jira ([PAN-6508](https://github.com/eltmon/overdeck/issues/6508)) and Rally ([PAN-6509](https://github.com/eltmon/overdeck/issues/6509)) follow.
+Only Linear events reach machines today. Your machine receives each command, records it once and acknowledges it; running Linear delegations is [PAN-6147](https://github.com/eltmon/overdeck/issues/6147). The command format and the Slack reader exist so that the next providers share one path: Slack ([PAN-6141](https://github.com/eltmon/overdeck/issues/6141)), GitHub Issues ([PAN-6507](https://github.com/eltmon/overdeck/issues/6507)), Jira ([PAN-6508](https://github.com/eltmon/overdeck/issues/6508)) and Rally ([PAN-6509](https://github.com/eltmon/overdeck/issues/6509)) follow.
 
 ### When it is off
 
-Every capability is unavailable until you turn it on for an installation. When a delegated action is unavailable, the request appears in the dashboard for a person to decide, and nothing runs. Projects that never turn delegation on keep their existing dashboard and `pan` command paths unchanged.
+Every capability is unavailable until you turn it on for an installation. When a delegated action is unavailable, your machine records the request (who asked, which action and which issue), and nothing runs. The list appears in **Settings → Anywhere → Integrations** ([PAN-6528](https://github.com/eltmon/overdeck/issues/6528)). Projects that never turn delegation on keep their existing dashboard and `pan` command paths unchanged.
 
 ### Recovery
 
 - **Your machine was offline.** The connect service holds an event for 24 hours and sends it when the machine reconnects.
 - **The request was refused or expired.** Nothing ran. Delegate the issue again from the provider once the machine is online, or once the person is on the installation's allowlist.
+- **An event arrived twice.** A redelivered or retried event never runs twice, because your machine keeps a 48-hour record of the events it handled.
 - **The installation needs to reconnect.** Install Overdeck again from **Settings → Anywhere → Integrations**. The allowlist is kept.
 
 ## GitLab Issues
@@ -470,7 +471,7 @@ When shadow mode applies, `pan start` records the issue as in progress in Overde
 
 The dashboard shows issues from all configured trackers:
 
-- **Board** (`/board`) displays issues by status
+- **Board** (`/work/board`, a tab of Work) displays issues by status
 - Filter by project and cycle on the **Board**
 - **Create workspaces** from any tracker
 - **Spawn agents** regardless of tracker source

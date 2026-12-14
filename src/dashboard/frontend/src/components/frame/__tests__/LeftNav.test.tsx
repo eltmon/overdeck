@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LeftNav } from '../LeftNav';
 import { MORE_GROUPS } from '../navGroups';
 import { isExperimentalTab } from '../../../lib/experimentalFeatures';
+import { rememberWorkUrl } from '../../../lib/work/workRoute';
 import { usePanesStore } from '../../../lib/panesStore';
 import { useWorkDockStore } from '../../dock/workDockStore';
 import type { Tab } from '../../Header';
@@ -99,7 +100,7 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
     expect(onTabChange).toHaveBeenCalledWith('usage');
   });
 
-  it('More lists every group with its items; Context and Skills sit under System; Pipeline changes tab', () => {
+  it('More lists every group with its items; Context and Skills sit under System; Agents changes tab', () => {
     renderNav({ experimental: true });
     fireEvent.click(screen.getByTestId('left-nav-more'));
     for (const group of MORE_GROUPS) {
@@ -113,8 +114,8 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
     expect(within(system).getByTestId('sidebar-context')).toBeInTheDocument();
     expect(within(system).getByTestId('sidebar-skills')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('sidebar-pipeline'));
-    expect(onTabChange).toHaveBeenCalledWith('pipeline');
+    fireEvent.click(screen.getByTestId('sidebar-agents'));
+    expect(onTabChange).toHaveBeenCalledWith('agents');
     expect(screen.queryByTestId('left-nav-more-menu')).not.toBeInTheDocument();
   });
 
@@ -125,7 +126,7 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
     const view = renderNav({ experimental: false });
     fireEvent.click(screen.getByTestId('left-nav-more'));
     for (const id of experimentalIds) expect(screen.queryByTestId(`sidebar-${id}`)).not.toBeInTheDocument();
-    expect(screen.getByTestId('sidebar-pipeline')).toBeInTheDocument();
+    expect(screen.getByTestId('sidebar-backlog')).toBeInTheDocument();
     view.unmount();
 
     renderNav({ experimental: true });
@@ -164,7 +165,7 @@ describe('LeftNav current-state (PAN-5335 WI-4)', () => {
   });
 
   it('only More is current on a plain More tab, and More is not current on settings', () => {
-    const view = renderNav({ activeTab: 'metrics', experimental: true });
+    const view = renderNav({ activeTab: 'health', experimental: true });
     expect(screen.getByTestId('left-nav-project-home')).not.toHaveAttribute('aria-current');
     expect(screen.getByTestId('left-nav-more')).toHaveAttribute('aria-current', 'page');
     view.unmount();
@@ -240,26 +241,55 @@ describe('LeftNav Files item (PAN-5448)', () => {
   });
 });
 
-describe('LeftNav Loop item (PAN-6143 FR-2)', () => {
+describe('LeftNav Work item (PAN-6510 D-8)', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+  });
+
   it('sits first after the project items, before Flywheel, with the Needs-you count', () => {
     needsYouCount = 2;
     renderNav();
     const ids = Array.from(screen.getByTestId('left-nav').querySelectorAll('[data-testid]'), (el) => el.getAttribute('data-testid'));
-    expect(ids.indexOf('sidebar-loop')).toBeGreaterThan(ids.indexOf('left-nav-files'));
-    expect(ids.indexOf('sidebar-loop')).toBeLessThan(ids.indexOf('sidebar-flywheel'));
-    expect(screen.getByTestId('sidebar-loop-count')).toHaveTextContent('2');
+    expect(ids.indexOf('sidebar-work')).toBeGreaterThan(ids.indexOf('left-nav-files'));
+    expect(ids.indexOf('sidebar-work')).toBeLessThan(ids.indexOf('sidebar-flywheel'));
+    expect(screen.getByTestId('sidebar-work')).toHaveTextContent('Work');
+    expect(screen.getByTestId('sidebar-work-count')).toHaveTextContent('2');
   });
 
   it('shows no count when nothing needs you', () => {
     renderNav();
-    expect(screen.getByTestId('sidebar-loop')).toBeInTheDocument();
-    expect(screen.queryByTestId('sidebar-loop-count')).not.toBeInTheDocument();
+    expect(screen.getByTestId('sidebar-work')).toBeInTheDocument();
+    expect(screen.queryByTestId('sidebar-work-count')).not.toBeInTheDocument();
   });
 
-  it('opens the Loop tab on click and marks it active', () => {
-    renderNav({ activeTab: 'loop' });
-    fireEvent.click(screen.getByTestId('sidebar-loop'));
-    expect(onTabChange).toHaveBeenCalledWith('loop');
-    expect(screen.getByTestId('sidebar-loop').className).toContain('bg-accent');
+  it.each(['kanban', 'pipeline', 'loop', 'metrics'] as Tab[])('is active on the %s work tab', (activeTab) => {
+    renderNav({ activeTab, experimental: true });
+    expect(screen.getByTestId('sidebar-work').className).toContain('bg-accent');
+  });
+
+  it('is not active outside Work', () => {
+    renderNav({ activeTab: 'flywheel' });
+    expect(screen.getByTestId('sidebar-work').className).not.toContain('bg-accent');
+  });
+
+  it('opens Board when no Work URL is remembered, else the last Work view', () => {
+    const view = renderNav();
+    fireEvent.click(screen.getByTestId('sidebar-work'));
+    expect(onTabChange).toHaveBeenLastCalledWith('kanban');
+    view.unmount();
+
+    rememberWorkUrl('/work/loop?q=x');
+    renderNav();
+    fireEvent.click(screen.getByTestId('sidebar-work'));
+    expect(onTabChange).toHaveBeenLastCalledWith('loop');
+  });
+
+  it('no duplicate top-level work entries', () => {
+    renderNav({ experimental: true });
+    fireEvent.click(screen.getByTestId('left-nav-more'));
+    for (const id of ['sidebar-kanban', 'sidebar-pipeline', 'sidebar-loop', 'sidebar-metrics']) {
+      expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    }
+    expect(screen.getAllByTestId('sidebar-work')).toHaveLength(1);
   });
 });

@@ -28,7 +28,8 @@ import { CostWarningStyles } from './components/shared/costWarning';
 import { Issue } from './types';
 import { useDashboardStore } from './lib/store';
 import { usePanesStore } from './lib/panesStore';
-import { fetchExperimentalFeaturesEnabled, isExperimentalTab } from './lib/experimentalFeatures';
+import { fetchExperimentalFeaturesEnabled } from './lib/experimentalFeatures';
+import { bouncesWhenExperimentalOff, isWorkTab, workUrlForTab } from './lib/work/workRoute';
 import type { ViewMode as ConversationViewMode } from './components/chat/ConversationPanel';
 import {
   conversationHitNeedsLocator,
@@ -324,13 +325,15 @@ function DesktopApp() {
   // tab and let the effect below reconcile once the value is known.
   const setActiveTab = useCallback((tab: Tab) => {
     const denyExperimental = experimentalFeaturesKnown && !experimentalFeaturesEnabled;
-    const nextTab = denyExperimental && isExperimentalTab(tab) ? 'home' : tab;
+    // PAN-6510: Analytics (metrics) is a Work view; Work shows its own unavailable panel instead.
+    const nextTab = denyExperimental && bouncesWhenExperimentalOff(tab) ? 'home' : tab;
     setActiveTabState(nextTab);
     capture('dashboard_tab_viewed', { tab: nextTab });
     capturePageview(nextTab);
     const path = TAB_PATHS[nextTab];
     if (window.location.pathname !== path) {
-      window.history.pushState({ tab: nextTab }, '', path);
+      // PAN-6510: a work tab carries the shared Work parameters (project, q, issue drawer).
+      window.history.pushState({ tab: nextTab }, '', isWorkTab(nextTab) ? workUrlForTab(nextTab) : path);
     }
   }, [experimentalFeaturesEnabled, experimentalFeaturesKnown]);
 
@@ -342,7 +345,7 @@ function DesktopApp() {
 
   useEffect(() => {
     if (!experimentalFeaturesKnown) return;
-    if (!experimentalFeaturesEnabled && isExperimentalTab(activeTab)) {
+    if (!experimentalFeaturesEnabled && bouncesWhenExperimentalOff(activeTab)) {
       setActiveTab('home');
     }
   }, [activeTab, experimentalFeaturesEnabled, experimentalFeaturesKnown, setActiveTab]);

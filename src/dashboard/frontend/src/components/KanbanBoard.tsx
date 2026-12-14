@@ -7,7 +7,7 @@ import {
   closestCorners,
   useDroppable,
 } from '@dnd-kit/core';
-import { Issue, Agent, LinearProject, STATUS_ORDER, STATUS_LABELS, CanonicalState } from '../types';
+import { Issue, Agent, STATUS_ORDER, STATUS_LABELS, CanonicalState } from '../types';
 import { Tag } from 'lucide-react';
 import { PlanDialog } from './PlanDialog';
 // PAN-1048 — SpecialistAgent type retired; specialist-style indicators now
@@ -17,6 +17,8 @@ import { refreshDashboardState } from '../lib/refresh-dashboard-state';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 import { getIssueWorkAgentMap } from '../lib/workAgents';
 import { useBulkSelection } from '../hooks/useBulkSelection';
+import { useProjectResolver } from '../lib/selectors/projectOf';
+import { matchesWorkQuery } from '../lib/work/workRoute';
 import { BulkActionBar } from './BulkActionBar';
 import { BulkAgentWarningDialog } from './BulkAgentWarningDialog';
 import { BulkCloseOutProgress, type BulkCloseResult } from './BulkCloseOutProgress';
@@ -92,6 +94,8 @@ interface KanbanBoardProps {
   onBulkSelectAll?: (issueIds: string[]) => void;
   onBulkDeselectAll?: (issueIds: string[]) => void;
   keyboardShortcutsDisabled?: boolean; // PAN-1234: suppress j/k/Enter while palette/search is open
+  project?: string | null; // PAN-6510: shared Work project key; null shows all projects
+  query?: string; // PAN-6510: shared Work search text (issue id or title)
 }
 // Undo history entry
 interface UndoEntry {
@@ -101,12 +105,12 @@ interface UndoEntry {
   timestamp: number;
 }
 
-export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssue: externalOnSelectIssue, onPlanDialogChange, bulkSelectedIds, onBulkToggle, onBulkSelectAll, onBulkDeselectAll, keyboardShortcutsDisabled = false }: KanbanBoardProps) {
+export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssue: externalOnSelectIssue, onPlanDialogChange, bulkSelectedIds, onBulkToggle, onBulkSelectAll, onBulkDeselectAll, keyboardShortcutsDisabled = false, project = null, query = '' }: KanbanBoardProps) {
   const queryClient = useQueryClient();
   const [internalSelectedIssue, setInternalSelectedIssue] = useState<string | null>(null);
   // PAN-1234: keyboard navigation focus target on the Board lens.
   const [focusedIssueId, setFocusedIssueId] = useState<string | null>(null);
-  const [selectedProjects, setSelectedProjects] = useState<Set<string>>(new Set()); // Empty = all projects
+  const resolver = useProjectResolver();
   const [planDialogIssue, setPlanDialogIssue] = useState<Issue | null>(null); // Lifted dialog state
   // PAN-4198 (D8): one Plan dialog, and the operator picks interview vs
   // automatic inside it, so the board no longer pre-answers that.
@@ -187,7 +191,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
   const derivedIssueStateByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
 
   // Bulk selection state — key based on filters so selection survives data refreshes
-  const internalBulkSelection = useBulkSelection(`${cycleFilter}-${includeCompleted}-${Array.from(selectedProjects).sort().join(',')}`);
+  const internalBulkSelection = useBulkSelection(`${cycleFilter}-${includeCompleted}-${project ?? ''}-${query}`);
   const bulkSelection = useMemo(() =>
     bulkSelectedIds && onBulkToggle && onBulkSelectAll && onBulkDeselectAll
       ? { selectedIds: bulkSelectedIds, toggle: onBulkToggle, selectAll: onBulkSelectAll, deselectAll: onBulkDeselectAll, clear: () => onBulkDeselectAll(Array.from(bulkSelectedIds)), isSelected: (id: string) => bulkSelectedIds.has(id), count: bulkSelectedIds.size }
@@ -423,53 +427,10 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
     refetchInterval: 60_000,
   });
 
-  // Fetch registered projects from projects.yaml
-  interface RegisteredProject {
-    key: string;
-    name: string;
-    linearTeam: string | null;
-    githubRepo: string | null;
-    linearProject: string | null;
-  }
-  const { data: registeredProjects = [] } = useQuery<RegisteredProject[]>({
-    queryKey: ['registered-projects'],
-    queryFn: async () => {
-      const res = await fetch('/api/registered-projects');
-      if (!res.ok) return [];
-      return res.json();
-    },
-    staleTime: 60000,
-  });
-
-  // Extract unique projects from issues, then merge registered projects that have no issues yet
-  const projects = useMemo(() => {
-    const projectMap = new Map<string, LinearProject>();
-    for (const issue of (issues || [])) {
-      if (issue.project && !projectMap.has(issue.project.id)) {
-        projectMap.set(issue.project.id, issue.project);
-      }
-    }
-    // Add registered projects that aren't already represented by issues
-    const existingNames = new Set(Array.from(projectMap.values()).map(p => p.name.toLowerCase()));
-    for (const rp of registeredProjects) {
-      const displayName = rp.linearProject || rp.githubRepo || rp.name;
-      if (!existingNames.has(displayName.toLowerCase()) && !existingNames.has(rp.name.toLowerCase())) {
-        projectMap.set(`registered:${rp.key}`, {
-          id: `registered:${rp.key}`,
-          name: displayName,
-          color: '#6b7280', // neutral gray for projects with no issues yet
-        });
-      }
-    }
-    return Array.from(projectMap.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [issues, registeredProjects]);
-
-  // Filter issues by selected projects
-  const filteredIssuesBase = useMemo(() => {
-    if (!issues) return [];
-    if (selectedProjects.size === 0) return issues; // Show all if none selected
-    return issues.filter(issue => issue.project && selectedProjects.has(issue.project.id));
-  }, [issues, selectedProjects]);
+  // PAN-6510: the shared Work filters — one registered project key and the search text.
+  const filteredIssuesBase = useMemo(() => (issues ?? []).filter((issue) =>
+    (!project || resolver.issue(issue.identifier) === project) && matchesWorkQuery([issue.identifier, issue.title], query),
+  ), [issues, project, query, resolver]);
 
   const filteredIssuesWithReviewState = useMemo(() => (
     filteredIssuesBase.map((issue) => applyDerivedStateToIssue(issue, derivedIssueStateByIssueId[issue.identifier]))
@@ -525,18 +486,6 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
   const groupedByLabels = useMemo(() => groupByLabels(filteredIssues), [filteredIssues]);
   const groupedByProject = useMemo(() => groupByProject(filteredIssues), [filteredIssues]);
   const groupedByCanceledType = useMemo(() => groupByCanceledType(filteredIssues), [filteredIssues]);
-
-  const toggleProject = (projectId: string) => {
-    setSelectedProjects(prev => {
-      const next = new Set(prev);
-      if (next.has(projectId)) {
-        next.delete(projectId);
-      } else {
-        next.add(projectId);
-      }
-      return next;
-    });
-  };
 
 
   const grouped = useMemo(() => groupByStatus(filteredIssues, includeCompleted), [filteredIssues, includeCompleted]);
@@ -697,10 +646,6 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
         allExpanded={allExpanded}
         onExpandAllFeatures={expandAllFeatures}
         onCollapseAllFeatures={collapseAllFeatures}
-        projects={projects}
-        selectedProjects={selectedProjects}
-        onToggleProject={toggleProject}
-        onClearProjects={() => setSelectedProjects(new Set())}
       />
 
       {/* All Issues - List View (grouped by labels); PAN-6446: virtualized */}

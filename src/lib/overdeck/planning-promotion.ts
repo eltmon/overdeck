@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -42,9 +42,10 @@ import { loadRemoteAgentState } from '../remote/remote-agents.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
 import { agentPaneExists, closeAgentPane } from '../terminal-backends/launch.js';
 import { isAlive, isLiveOnRecordEvidence } from '../agents/liveness.js';
-import { findPlan, findWorkspaceDraftPlan, readPlan } from '../xbrief/io.js';
+import { findPlan, findWorkspaceDraftPlan, readPlan, serializeXBriefDocument } from '../xbrief/io.js';
 import { formatPlanFinalizedTrailer, planFinalizedHash } from '../xbrief/plan-finalized.js';
 import { assertPlanQuality, PlanQualityLintError } from '../xbrief/quality-lint.js';
+import { checkPlanScenarios } from '../xbrief/factory-cases-load.js';
 import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.js';
 import { resolveIssueProjectPath } from './issue-reads.js';
 
@@ -185,6 +186,12 @@ export async function completePlanningArtifacts(options: {
     throw new Error(`Workspace xBRIEF is for ${workspaceIssueId.toUpperCase()}, not ${upperIssueId}`);
   }
   assertPlanQuality(workspaceDoc);
+  const scenarioCheck = await checkPlanScenarios(workspacePath, workspaceDoc); // PAN-6512: validate and pin scenario references
+  if (scenarioCheck.issues.length > 0) throw new PlanQualityLintError(scenarioCheck.issues);
+  if (scenarioCheck.pins.size > 0) { // keep the pins in the draft, so a later completion reports drift instead of re-pinning
+    await writeFile(`${workspacePlanPath}.tmp`, serializeXBriefDocument(scenarioCheck.doc), 'utf-8');
+    await rename(`${workspacePlanPath}.tmp`, workspacePlanPath);
+  }
 
   // PAN-3917: the promoted spec lands in the ISSUE WORKSPACE's own `.pan/specs`,
   // on the feature branch, and is committed there by this function's caller.
@@ -195,11 +202,11 @@ export async function completePlanningArtifacts(options: {
   try {
     proposed = existingSpec
       ? await (async () => {
-          const nextDoc = asPanSpecDocument(workspaceDoc, 'proposed');
+          const nextDoc = asPanSpecDocument(scenarioCheck.doc, 'proposed');
           await Effect.runPromise(writeSpecDocument(workspacePath, existingSpec.path, nextDoc));
           return { path: existingSpec.path, filename: existingSpec.filename };
         })()
-      : await Effect.runPromise(writeSpecForIssue(workspacePath, workspaceDoc, 'proposed')).then((e) => ({ path: e.path, filename: e.filename }));
+      : await Effect.runPromise(writeSpecForIssue(workspacePath, scenarioCheck.doc, 'proposed')).then((e) => ({ path: e.path, filename: e.filename }));
     emitCompletePlanningPhase(upperIssueId, 'specWrite', 'success', 'proposed xBRIEF spec written', {
       path: proposed.path,
       filename: proposed.filename,
@@ -692,6 +699,8 @@ export async function completePlanningForIssue(options: {
           }
           throw error;
         }
+        const scenarioIssues = (await checkPlanScenarios(workspacePath, workspaceDoc)).issues;
+        if (scenarioIssues.length > 0) return jsonResponse({ error: 'xBRIEF scenario check failed', qualityIssues: scenarioIssues }, { status: 422 });
         const critique = await applyCritiqueGateForPromotion({ issueId: id, workspacePath, doc: workspaceDoc, forced: (body as any)?.critic === true, warn: console.warn });
         if (!critique.ok) {
           emitCompletePlanningPhase(id, 'critiqueGate', 'failure', critique.message);

@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-13T22:20:49Z · model: claude-opus-5-5 · open: 823_
+_Last sequenced: 2026-12-14T02:53:18Z · model: claude-opus-5-5 · open: 822_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -51,6 +51,7 @@ _Last sequenced: 2026-12-13T22:20:49Z · model: claude-opus-5-5 · open: 823_
 | 15 | PAN-6129 | M | high | ok |  |  | Resumed agents reuse launch-time isolation policy; post-reboot reviewers still recreate .git/config.lock; security fixes miss them. |
 | 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
 | 15 | PAN-6464 | M | high | ok |  |  | Advisory CodeRabbit feedback lands after approval, so every PR re-pushes and pays a second verify, review and CI cycle. |
+| 15 | PAN-6527 | S | high | ok |  |  | Review request seconds after a push reads a stale GitHub head, answers already-passed, and stalls the new head unreviewed. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
 | 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
@@ -367,34 +368,32 @@ _Last sequenced: 2026-12-13T22:20:49Z · model: claude-opus-5-5 · open: 823_
 | 284 | PAN-2608 | M | medium | ok |  |  | Durable owner/editor/viewer roles and orgs; campaign starts the shared-instance milestone. Lane A root, gates PAN-630. |
 | 284 | PAN-5446 | S | medium | ok |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
 | 284 | PAN-6139 | XL | medium | ok | ✓ |  | Integration umbrella under PAN-6505; Linear/Slack children now in the campaign order book. Intake PAN-6140 merged; PAN-6146 next. |
-| 284 | PAN-6506 | L | medium | ok |  |  | Campaign root: tracker-neutral delegation events; lane A order 1. PRD committed; held while order book drains for npm checkpoint. |
-| 284 | PAN-6510 | L | medium | ok |  |  | Campaign root: one Work page for Board/Pipeline/Loop. PRD committed; held while order book drains for npm checkpoint. |
-| 284 | PAN-6512 | M | medium | ok |  |  | Campaign root: xBRIEF ACs link to versioned scenarios. PRD committed; held while order book drains for npm checkpoint. |
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
 | 285 | PAN-4971 | S | medium | ok |  |  | Viewer roster of all participants with host/controller marked. Frontend-only; campaign lane A root, prereq of PAN-6521. |
-| 285 | PAN-6146 | M | medium | ok |  | PAN-6506 | Linear/Slack machine-side intake, token client, install + allowlist. Lane B root; waits on PAN-6506 (campaign order book). |
+| 285 | PAN-6146 | M | medium | ok |  |  | Linear/Slack machine-side intake, token client, install + allowlist. Lane B root; PAN-6506 prereq now merged. |
 | 286 | PAN-6147 | M | medium | ok |  | PAN-6146 | Linear agent: delegating an issue runs it via pan start; stop signal stops it. Owns session map. Campaign lane B. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
 | 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
 | 287 | PAN-6148 | M | medium | ok |  | PAN-6147 | Linear agent: mirror progress, xBRIEF plan, questions, PR link and result into the Linear Agent Session. Campaign lane B. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
 | 288 | PAN-6149 | S | medium | ok |  | PAN-6147, PAN-6148 | Linear agent: Linear replies answer questions or steer; an @mention starts a conversation. Campaign lane B. |
-| 290 | PAN-6150 | S | medium | ok |  | PAN-6146, PAN-6147, PAN-6148, PAN-6149 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
+| 289 | PAN-6528 | M | medium | ok |  | PAN-6146 | Linear agent install/allowlist UI: Settings Integrations panel, routes, member listing, pan integrations. Split from PAN-6146. |
+| 290 | PAN-6150 | S | medium | ok |  | PAN-6146, PAN-6147, PAN-6148, PAN-6149, PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
 | 291 | PAN-6507 | M | medium | ok |  | PAN-6146 | GitHub Issues delegation; after PAN-6146 intake. PRD committed; held while order book drains for npm checkpoint. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 292 | PAN-6141 | L | medium | ok |  | PAN-6146 | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so). |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 293 | PAN-6508 | M | medium | ok |  | PAN-6146 | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
-| 296 | PAN-6511 | M | medium | ok |  | PAN-6510 | Loop decision controls reused on Board; after PAN-6510. PRD committed; held while order book drains for npm checkpoint. |
-| 296 | PAN-6513 | L | medium | ok |  | PAN-6512 | Independent acceptance checks with replay evidence; after PAN-6512. PRD committed; held while order book drains for npm checkpoint. |
-| 297 | PAN-6516 | L | medium | ok |  | PAN-6512 | Versioned project workflows per work type. PRD committed; held while order book drains for npm checkpoint. |
+| 296 | PAN-6511 | M | medium | ok |  |  | Loop decision controls reused on Board; PAN-6510 Work page merged (#6526), so it is unblocked. Order book sets its turn. |
+| 296 | PAN-6513 | L | medium | ok |  |  | Independent acceptance checks with replay evidence; PAN-6512 scenarios merged (#6524), now unblocked. |
+| 297 | PAN-6516 | L | medium | ok |  |  | Versioned project workflows per work type; PAN-6512 merged (#6524), now unblocked. Order book sets its turn. |
 | 298 | PAN-6514 | M | medium | ok |  | PAN-6513 | Opt-in merge gate on fresh acceptance evidence. PRD committed; held while order book drains for npm checkpoint. |
 | 298 | PAN-6518 | L | medium | ok |  | PAN-6513 | Post-deploy health checks feed regression cases. PRD committed; held while order book drains for npm checkpoint. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 299 | PAN-6517 | M | medium | ok |  | PAN-6516 | Opt-in run/project/order-book budgets; warn default. PRD committed; held while order book drains for npm checkpoint. |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6515 | M | medium | ok |  | PAN-6511, PAN-6513 | Acceptance results and replay actions in Work. PRD committed; held while order book drains for npm checkpoint. |
-| 300 | PAN-6522 | M | medium | ok |  | PAN-6506, PAN-6510 | Customer feedback grouped into issue proposals. PRD committed; held while order book drains for npm checkpoint. |
+| 300 | PAN-6522 | M | medium | ok |  |  | Customer feedback grouped into issue proposals; PAN-6510 merged (#6526), now unblocked. Order book sets its turn. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 301 | PAN-6519 | M | medium | ok |  | PAN-6515, PAN-6517, PAN-6518 | Delivery time, effort, cost and regression report. PRD committed; held while order book drains for npm checkpoint. |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
@@ -1015,6 +1014,10 @@ New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flyw
 
 New substrate-improvement issue with measured evidence (three PRs on 2026-12-12 each lost 20-30 minutes to a second verify, review and CI round). Merging the CodeRabbit feedback into the review round removes a whole pipeline cycle per PR, so it sits in the same band as PAN-6114, which also cuts wasted CI restarts. It carries needs-handoff (TENET-10), so it goes through a supervised pan handoff, not autonomous pickup; the choice between the two designs is a planning decision, not missing scope.
 
+### PAN-6527 (rank 15)
+
+New substrate-improvement issue with a reproduction on PAN-6512 (PR #6524): the review guard trusts the GitHub PR head, which lags a fresh push, so the request no-ops and the issue stalls with an approval that no longer covers the head. It is the race that stalls the second cycle PAN-6464 describes, so it sits in the same band at rank 15; the fix is small (compare against the local branch tip) but it touches review routes, so it needs a supervised handoff under TENET-10.
+
 ### PAN-4511 (rank 16)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
@@ -1147,10 +1150,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 
 New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
 
-### PAN-6115 (rank 19)
-
-New substrate issue: small change that removes an admission wait from about 17% of verifications.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1158,10 +1157,10 @@ New substrate issue: small change that removes an admission wait from about 17% 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-13T22:20:49Z",
+  "generatedAt": "2026-12-14T02:53:18Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 823,
+  "openCount": 822,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1759,6 +1758,19 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "dependsOn": [],
       "why": "Advisory CodeRabbit feedback lands after approval, so every PR re-pushes and pays a second verify, review and CI cycle.",
       "rationale": "New substrate-improvement issue with measured evidence (three PRs on 2026-12-12 each lost 20-30 minutes to a second verify, review and CI round). Merging the CodeRabbit feedback into the review round removes a whole pipeline cycle per PR, so it sits in the same band as PAN-6114, which also cuts wasted CI restarts. It carries needs-handoff (TENET-10), so it goes through a supervised pan handoff, not autonomous pickup; the choice between the two designs is a planning decision, not missing scope.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6527",
+      "rank": 15,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Review request seconds after a push reads a stale GitHub head, answers already-passed, and stalls the new head unreviewed.",
+      "rationale": "New substrate-improvement issue with a reproduction on PAN-6512 (PR #6524): the review guard trusts the GitHub PR head, which lags a fresh push, so the request no-ops and the issue stalls with an approval that no longer covers the head. It is the race that stalls the second cycle PAN-6464 describes, so it sits in the same band at rank 15; the fix is small (compare against the local branch tip) but it touches review routes, so it needs a supervised handoff under TENET-10.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5833,45 +5845,6 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "isEpic": true
     },
     {
-      "issue": "PAN-6506",
-      "rank": 284,
-      "size": "L",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Campaign root: tracker-neutral delegation events; lane A order 1. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6510",
-      "rank": 284,
-      "size": "L",
-      "importance": "medium",
-      "score": 55,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Campaign root: one Work page for Board/Pipeline/Loop. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6512",
-      "rank": 284,
-      "size": "M",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Campaign root: xBRIEF ACs link to versioned scenarios. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4778",
       "rank": 285,
       "size": "S",
@@ -5904,11 +5877,9 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "importance": "medium",
       "score": 58,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6506"
-      ],
-      "why": "Linear/Slack machine-side intake, token client, install + allowlist. Lane B root; waits on PAN-6506 (campaign order book).",
-      "rationale": "Campaign order book makes PAN-6506 a prereq, so it gains that dependency; rank 285 already sits after PAN-6506 at 284, so no move.",
+      "dependsOn": [],
+      "why": "Linear/Slack machine-side intake, token client, install + allowlist. Lane B root; PAN-6506 prereq now merged.",
+      "rationale": "PAN-6506 merged in #6525, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6000,6 +5971,21 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6528",
+      "rank": 289,
+      "size": "M",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6146"
+      ],
+      "why": "Linear agent install/allowlist UI: Settings Integrations panel, routes, member listing, pan integrations. Split from PAN-6146.",
+      "rationale": "New issue split from PAN-6146 at plan finalize; it depends on PAN-6146's intake and token client and gates the PAN-6150 live check, so it sits just ahead of PAN-6150 in campaign lane B.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6150",
       "rank": 290,
       "size": "S",
@@ -6010,10 +5996,11 @@ New substrate issue: small change that removes an admission wait from about 17% 
         "PAN-6146",
         "PAN-6147",
         "PAN-6148",
-        "PAN-6149"
+        "PAN-6149",
+        "PAN-6528"
       ],
       "why": "Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain.",
-      "rationale": "Now part of PAN-6505 with a committed campaign PRD; prereqs unchanged, rank unchanged.",
+      "rationale": "Body now also depends on PAN-6528 (the management surface split from PAN-6146); rank unchanged because it was already last in the Linear chain.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6093,11 +6080,9 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "importance": "medium",
       "score": 50,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6510"
-      ],
-      "why": "Loop decision controls reused on Board; after PAN-6510. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
+      "dependsOn": [],
+      "why": "Loop decision controls reused on Board; PAN-6510 Work page merged (#6526), so it is unblocked. Order book sets its turn.",
+      "rationale": "PAN-6510 merged in #6526, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6108,11 +6093,9 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "importance": "medium",
       "score": 52,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6512"
-      ],
-      "why": "Independent acceptance checks with replay evidence; after PAN-6512. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
+      "dependsOn": [],
+      "why": "Independent acceptance checks with replay evidence; PAN-6512 scenarios merged (#6524), now unblocked.",
+      "rationale": "PAN-6512 merged in #6524, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6123,11 +6106,9 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "importance": "medium",
       "score": 48,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6512"
-      ],
-      "why": "Versioned project workflows per work type. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
+      "dependsOn": [],
+      "why": "Versioned project workflows per work type; PAN-6512 merged (#6524), now unblocked. Order book sets its turn.",
+      "rationale": "PAN-6512 merged in #6524, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6224,12 +6205,9 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "importance": "medium",
       "score": 42,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6506",
-        "PAN-6510"
-      ],
-      "why": "Customer feedback grouped into issue proposals. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
+      "dependsOn": [],
+      "why": "Customer feedback grouped into issue proposals; PAN-6510 merged (#6526), now unblocked. Order book sets its turn.",
+      "rationale": "PAN-6510 merged in #6526, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12802,6 +12780,13 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "confidence": 1
     },
     {
+      "from": "PAN-6139",
+      "to": "PAN-6528",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6141",
       "to": "PAN-6523",
       "type": "unblocks",
@@ -12856,6 +12841,13 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-6146",
+      "to": "PAN-6528",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6147",
@@ -13083,13 +13075,6 @@ New substrate issue: small change that removes an admission wait from about 17% 
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6506",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6507",
       "type": "contains",
       "source": "github-ref",
@@ -13111,21 +13096,7 @@ New substrate issue: small change that removes an admission wait from about 17% 
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6510",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6511",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
-      "to": "PAN-6512",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
@@ -13208,18 +13179,11 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "confidence": 1
     },
     {
-      "from": "PAN-6506",
-      "to": "PAN-6146",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6506",
-      "to": "PAN-6522",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
+      "from": "PAN-6505",
+      "to": "PAN-6528",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6507",
@@ -13243,20 +13207,6 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "confidence": 0.9
     },
     {
-      "from": "PAN-6510",
-      "to": "PAN-6511",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6510",
-      "to": "PAN-6522",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-6511",
       "to": "PAN-6515",
       "type": "unblocks",
@@ -13266,20 +13216,6 @@ New substrate issue: small change that removes an admission wait from about 17% 
     {
       "from": "PAN-6511",
       "to": "PAN-6520",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6512",
-      "to": "PAN-6513",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6512",
-      "to": "PAN-6516",
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
@@ -13367,6 +13303,20 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-6527",
+      "to": "PAN-6464",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6528",
+      "to": "PAN-6150",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",

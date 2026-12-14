@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type RefObject } from 'react';
-import { Archive, Copy, Download, ExternalLink, FileDiff, FileText, GitBranchPlus, Hash, Info, Loader2, MonitorSmartphone, PackagePlus, Share2, Sparkles, Square, Star, Users, UsersRound, Wrench } from 'lucide-react';
+import { Archive, Copy, Download, ExternalLink, FileDiff, FileText, GitBranchPlus, Hash, Info, LayoutGrid, Loader2, MonitorSmartphone, PackagePlus, Share2, Sparkles, Square, Star, Users, UsersRound, Wrench } from 'lucide-react';
 import { getHarnessBehavior } from '@overdeck/contracts';
 import { toast } from 'sonner';
 import type { Conversation } from '../../CommandDeck/ConversationList';
@@ -18,6 +18,10 @@ import { useConversationChangesContext } from '../conversationChanges/Conversati
 import { fetchFullTranscript, type MessagesResponse } from '../messagesQuery';
 import type { ViewMode } from '../useNeedsTerminalAutoSwitch';
 import { useSkillsPanelStore } from '../../skills/sessionSkills';
+import { useQuery } from '@tanstack/react-query';
+import { fetchRegisteredProjects } from '../../CommandDeck/UnknownProjectState';
+import { resolveEffectiveProjectKey } from '../../CommandDeck/projectsData';
+import { workLink } from '../../../lib/work/workRoute';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 type DeliveryMethod = 'auto' | 'channels' | 'tmux';
@@ -41,6 +45,31 @@ function copyText(text: string, done: string): void {
   void navigator.clipboard.writeText(text).then(
     () => { toast.success(done); },
     () => { toast.error('Could not copy to the clipboard'); },
+  );
+}
+
+/**
+ * PAN-6510 (D-11, D-17): open Work's Board with the conversation's project and issue, so the
+ * App's popstate handler switches to Work and the issue drawer opens. The project is the row's
+ * projectKey, else the key resolveEffectiveProjectKey derives from it (what the project resolver
+ * returns for this conversation), read from the registered-projects query the header shares.
+ */
+function OpenInWorkMenuItem({ conversation, onDone }: { conversation: Conversation; onDone: () => void }) {
+  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
+  const project = conversation.projectKey ?? resolveEffectiveProjectKey(conversation, registeredProjects ?? []);
+  if (!conversation.issueId && !project) return null;
+  return (
+    <MenuItemButton
+      data-testid="conversation-menu-open-in-work"
+      onClick={() => {
+        onDone();
+        window.history.pushState({ tab: 'kanban' }, '', workLink('board', { project, issue: conversation.issueId }));
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }}
+    >
+      <LayoutGrid size={14} />
+      Open in Work
+    </MenuItemButton>
   );
 }
 
@@ -246,6 +275,9 @@ export function ConversationHeaderMenu({
           <ExternalLink size={14} />
           Open in new window
         </MenuItemButton>
+        {!native && !window.location.pathname.startsWith('/popout/') && (
+          <OpenInWorkMenuItem conversation={conversation} onDone={onClose} />
+        )}
         {hasConversationChanges(conversation) && (
           <MenuItemButton onClick={() => { openConversationDiffWindow(conversation, { rootId: changesRootId }); onClose(); }}>
             <FileDiff size={14} />
