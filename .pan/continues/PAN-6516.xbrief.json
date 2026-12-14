@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6516",
   "created": "2026-12-14T07:44:27.134Z",
-  "updated": "2026-12-14T08:50:06.348Z",
+  "updated": "2026-12-14T08:52:51.250Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -200,9 +200,22 @@
       "doneAt": "2026-12-14T08:50:04.987Z"
     },
     "handoff-approval-hold": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6516",
-      "claimedAt": "2026-12-14T08:50:06.348Z"
+      "claimedAt": "2026-12-14T08:50:06.348Z",
+      "doneAt": "2026-12-14T08:52:51.249Z"
+    },
+    "handoff-approval-hold.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:52:51.249Z"
+    },
+    "handoff-approval-hold.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:52:51.249Z"
+    },
+    "handoff-approval-hold.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T08:52:51.249Z"
     }
   }
 }
