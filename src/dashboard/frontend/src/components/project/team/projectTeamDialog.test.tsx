@@ -10,7 +10,14 @@ import { HomeHeader } from '../../Stage/HomePane/HomeHeader';
 import { ProjectTeamDialogHost, useProjectTeamDialog } from './projectTeamDialog';
 
 // PAN-2608 FR-3: both entry points open the Team dialog without navigating. The section has its own test.
-vi.mock('./ProjectTeamSection', () => ({ ProjectTeamSection: ({ projectKey }: { projectKey: string }) => <p>Team section for {projectKey}</p> }));
+vi.mock('./ProjectTeamSection', () => ({
+  ProjectTeamSection: ({ projectKey, issueId }: { projectKey: string; issueId?: string | null }) => (
+    <>
+      <p>Team section for {projectKey}</p>
+      <p>Queue issue: {issueId ?? 'none'}</p>
+    </>
+  ),
+}));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../../DialogProvider', () => ({ useConfirm: () => vi.fn().mockResolvedValue(true) }));
 
@@ -87,6 +94,7 @@ describe('Team dialog entry points (PAN-2608 FR-3)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Team · overdeck' });
     expect(dialog.textContent).toContain('Team section for overdeck');
     expect(dialog.textContent).not.toContain('Opened from');
+    expect(dialog.textContent).toContain('Queue issue: none');
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -103,6 +111,8 @@ describe('Team dialog entry points (PAN-2608 FR-3)', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Project team…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Team · overdeck' });
     expect(dialog.textContent).toContain('Opened from PAN-1');
+    // AC operator-queue-panel.ac4: the issue reaches the section, which hands it to the Shared queue panel (D-13).
+    expect(dialog.textContent).toContain('Queue issue: PAN-1');
     expect(onClose).toHaveBeenCalled();
     expect(window.location.pathname).toBe(before);
   });

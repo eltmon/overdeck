@@ -1,7 +1,8 @@
 /**
  * The Team dialog (PRD PAN-2608 FR-3). Opened from the project Home header's Team button and from a
  * conversation's ⋯ menu, it shows ProjectTeamSection for one project in a Modal. Opening it never navigates, so
- * the current deck, conversation and issue stay where they are; the subtitle names the issue it was opened from.
+ * the current deck, conversation and issue stay where they are; the subtitle names the issue it was opened from, and
+ * the Shared queue panel lists that issue first (PAN-6520 D-13).
  */
 import { create } from 'zustand';
 import { Modal } from '../../shared/Modal';
@@ -40,7 +41,7 @@ export function ProjectTeamDialogHost() {
       size="wide"
       onClose={hide}
     >
-      <ProjectTeamSection projectKey={target.projectKey} />
+      <ProjectTeamSection projectKey={target.projectKey} issueId={target.issueId} />
     </Modal>
   );
 }

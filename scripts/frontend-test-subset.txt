@@ -764,6 +764,7 @@ src/components/project/new/__tests__/AddProjectNestedStep.test.tsx
 src/components/project/new/__tests__/AddProjectSuggestions.test.tsx
 src/components/project/team/DashboardAccessPanel.test.tsx
 src/components/project/team/ProjectTeamSection.test.tsx
+src/components/project/team/SharedQueuePanel.test.tsx
 src/components/project/team/projectTeamDialog.test.tsx
 src/components/push/__tests__/TurnOnNotificationsButton.test.tsx
 src/components/resources/AgentGroupsSection.test.tsx
