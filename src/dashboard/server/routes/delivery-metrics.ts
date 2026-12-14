@@ -13,6 +13,8 @@
  * human review minutes) records one `review-minute` delivery fact for this
  * minute and answers `{ recorded }` (`false`: the minute was already
  * recorded). The issue must resolve to the project (`404 not-in-project`).
+ * Phone credentials hold `approve` but are refused (`403 phone-not-captured`):
+ * review minutes count only the dashboard's Changes tab (PRD non-goal).
  *
  * Each handler calls the per-route dashboard guard before any read, because
  * the remote request gate lets loopback peers through without a credential and
@@ -28,7 +30,9 @@ import { recordDeliveryFact } from '../../../lib/cloister/delivery-facts.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { buildDeliveryAttempts } from '../services/delivery-attempts.js';
 import { jsonResponse } from '../http-helpers.js';
-import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
+import { channelOfRequest } from '../channel-peer.js';
+import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveDashboardCredential } from './dashboard-auth.js';
+import type { HeaderMap } from './origin-validation.js';
 import { httpHandler } from './http-handler.js';
 
 const ISSUE_ID_PATTERN = /^[A-Z][A-Z0-9]{0,31}-\d{1,9}$/;
@@ -126,6 +130,11 @@ export async function handleReviewActivity(
   return jsonResponse({ recorded: deps.record(issueId, deps.now()) });
 }
 
+/** A request carrying a phone credential (PAN-4837); phones never record review minutes. */
+export function isPhoneRequest(request: HttpServerRequest.HttpServerRequest): boolean {
+  return resolveDashboardCredential(request.headers as HeaderMap, channelOfRequest(request))?.kind === 'phone';
+}
+
 const reviewActivityRoute = HttpRouter.add(
   'POST',
   '/api/projects/:projectKey/delivery-metrics/review-activity',
@@ -135,6 +144,7 @@ const reviewActivityRoute = HttpRouter.add(
       const params = yield* HttpRouter.params;
       const authError = rejectUnsafeDashboardMutationRequest(request);
       if (authError) return authError;
+      if (isPhoneRequest(request)) return jsonResponse({ error: 'phone-not-captured' }, { status: 403 });
       const text = yield* request.text.pipe(Effect.orElseSucceed(() => ''));
       let body: unknown = null;
       try {
