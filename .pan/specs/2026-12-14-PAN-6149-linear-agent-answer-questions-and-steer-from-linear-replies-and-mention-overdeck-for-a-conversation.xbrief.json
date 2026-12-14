@@ -4,17 +4,17 @@
     "created": "2026-12-14T07:39:24Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6149: Linear agent: answer questions and steer from Linear replies, and @mention Overdeck for a conversation",
-    "updated": "2026-12-14T07:49:15.599Z"
+    "updated": "2026-12-14T07:49:49.194Z"
   },
   "plan": {
     "id": "pan-6149",
     "title": "Linear agent: answer questions and steer from Linear replies, and @mention Overdeck for a conversation",
-    "status": "proposed",
+    "status": "running",
     "uid": "14125025-4b62-4ca4-8202-15f348a5ff73",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T07:39:24Z",
-    "updated": "2026-12-14T07:49:15.599Z",
+    "updated": "2026-12-14T07:49:49.194Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6149",
@@ -1086,5 +1086,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
