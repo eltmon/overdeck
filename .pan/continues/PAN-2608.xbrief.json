@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-2608",
   "created": "2026-12-14T01:37:42.503Z",
-  "updated": "2026-12-14T01:40:58.686Z",
+  "updated": "2026-12-14T01:47:47.537Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,30 @@
       "doneAt": "2026-12-14T01:40:54.073Z"
     },
     "resolve-membership": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-2608",
-      "claimedAt": "2026-12-14T01:40:58.686Z"
+      "claimedAt": "2026-12-14T01:40:58.686Z",
+      "doneAt": "2026-12-14T01:47:47.536Z"
+    },
+    "resolve-membership.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:47:47.536Z"
+    },
+    "resolve-membership.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:47:47.536Z"
+    },
+    "resolve-membership.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:47:47.536Z"
+    },
+    "resolve-membership.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:47:47.536Z"
+    },
+    "resolve-membership.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:47:47.536Z"
     }
   }
 }
