@@ -202,6 +202,19 @@ describe("decodeDelegation", () => {
     expect(empty.ok && empty.command).toMatchObject({ action: "steer", text: "" })
   })
 
+  it("prompted select pick decodes as the observed Linear payload", () => {
+    // PAN-6150 IC-3, observed live 2026-12-14: picking a `select` option sends an ordinary prompt
+    // whose content.body is the option's value (not its label), with no signal or signalMetadata.
+    // Elicitation options [{ value: "llc", label: "Linear live check (llc)" }]; the pick arrived as:
+    const pick = decodeDelegation(
+      linearEnvelope(
+        linearPromptedBody({ signal: null, signalMetadata: null, content: { type: "prompt", body: "llc" } }),
+      ),
+      BASE_INSTALL,
+    )
+    expect(pick.ok && pick.command).toMatchObject({ action: "steer", text: "llc" })
+  })
+
   it("rejects an unknown envelope version", () => {
     expect(decodeDelegation(linearEnvelope(linearCreatedBody(), { v: 3 }), BASE_INSTALL)).toEqual({
       ok: false,
