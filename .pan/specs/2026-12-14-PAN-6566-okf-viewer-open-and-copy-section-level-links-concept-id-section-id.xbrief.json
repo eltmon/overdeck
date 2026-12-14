@@ -4,17 +4,17 @@
     "created": "2026-12-14T15:13:25Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6566: okf viewer: open and copy section-level links (concept-id#section-id)",
-    "updated": "2026-12-14T15:22:39.360Z"
+    "updated": "2026-12-14T15:23:06.382Z"
   },
   "plan": {
     "id": "pan-6566",
     "title": "okf viewer: open and copy section-level links (concept-id#section-id)",
-    "status": "proposed",
+    "status": "running",
     "uid": "b55548d3-2dc2-4359-b04e-9b924ba47696",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T15:13:25Z",
-    "updated": "2026-12-14T15:22:39.360Z",
+    "updated": "2026-12-14T15:23:06.382Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6566",
@@ -621,5 +621,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }

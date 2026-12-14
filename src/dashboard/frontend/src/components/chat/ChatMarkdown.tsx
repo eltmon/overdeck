@@ -615,9 +615,9 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
   const remarkPlugins = useMemo(
     () => [
       remarkGfm,
+      ...(docLocation ? [remarkHeadingSlugs] : []),
       [remarkConversationReferences, { refs: conversationRefs, _cacheBust: conversationRefsCacheBust }],
       [remarkBareFileTextLinks, { cwd }],
-      ...(docLocation ? [remarkHeadingSlugs] : []),
     ] as ReactMarkdownRemarkPlugins,
     [cwd, conversationRefs, conversationRefsCacheBust, docLocation],
   );
