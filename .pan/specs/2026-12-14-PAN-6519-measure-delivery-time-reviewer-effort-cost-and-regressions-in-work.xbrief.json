@@ -4,17 +4,17 @@
     "created": "2026-12-14T12:15:33Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6519: Measure delivery time, reviewer effort, cost and regressions in Work",
-    "updated": "2026-12-14T12:22:27.882Z"
+    "updated": "2026-12-14T12:22:53.291Z"
   },
   "plan": {
     "id": "pan-6519",
     "title": "Measure delivery time, reviewer effort, cost and regressions in Work",
-    "status": "proposed",
+    "status": "running",
     "uid": "cd270fbf-2a43-4ee1-8990-f63920144b83",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T12:15:33Z",
-    "updated": "2026-12-14T12:22:27.882Z",
+    "updated": "2026-12-14T12:22:53.291Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6519",
@@ -1424,5 +1424,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
