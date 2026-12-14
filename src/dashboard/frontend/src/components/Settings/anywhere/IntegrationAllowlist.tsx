@@ -92,8 +92,8 @@ function MemberPicker({ install, allowed, busy, onAllow, onClose }: PickerProps)
               {shown.map((member) => {
                 const isAllowed = allowed.has(member.id);
                 return (
-                  <li key={member.id} className="flex flex-wrap items-center justify-between gap-2 py-1">
-                    <span className="min-w-0 break-words text-xs text-foreground">
+                  <li key={member.id} className="flex items-center justify-between gap-2 py-1">
+                    <span className="min-w-0 flex-1 break-words text-xs text-foreground">
                       {member.name}
                       {member.displayName && member.displayName !== member.name ? (
                         <span className="text-muted-foreground"> ({member.displayName})</span>
@@ -155,8 +155,8 @@ export function IntegrationAllowlist({ install, onInstalls }: IntegrationAllowli
       <ul className="space-y-0.5">
         <li className="text-xs text-foreground break-words">{install.installer.name} (installer, always allowed)</li>
         {install.allowlist.map((user) => (
-          <li key={user.id} className="flex flex-wrap items-center justify-between gap-2">
-            <span className="min-w-0 break-words text-xs text-foreground">{user.name}</span>
+          <li key={user.id} className="flex items-center justify-between gap-2">
+            <span className="min-w-0 flex-1 break-words text-xs text-foreground">{user.name}</span>
             <button
               type="button"
               aria-label={`Remove ${user.name}`}
