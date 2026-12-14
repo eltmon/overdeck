@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6506",
   "created": "2026-12-14T00:24:00.463Z",
-  "updated": "2026-12-14T00:48:35.896Z",
+  "updated": "2026-12-14T00:48:37.460Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,6 +164,11 @@
     "worker-served-gate.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T00:48:35.896Z"
+    },
+    "docs-connect-service": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6506",
+      "claimedAt": "2026-12-14T00:48:37.460Z"
     }
   }
 }
