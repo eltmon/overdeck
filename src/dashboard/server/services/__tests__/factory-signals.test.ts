@@ -86,6 +86,7 @@ function harness(options: { feedback?: ProjectFeedbackConfig | undefined; initia
     writeState: vi.fn(async (state: FeedbackStoreState) => { current = structuredClone(state); writes.push(structuredClone(state)); }),
     appendAudit: vi.fn(async (_key: string, line: FeedbackAuditLine) => { audits.push(line); }),
     readSource,
+    trackerType: () => 'github',
     now: () => `2026-12-14T00:00:${String(clock++).padStart(2, '0')}.000Z`,
     newId: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, '0')}`,
     log: (line) => { logs.push(line); },
@@ -366,6 +367,7 @@ describe('factory-signals intake', () => {
         ['manual', true], ['support-export', true], ['public-issues', true], ['old-source', false],
       ]);
       expect(view.view.counts).toEqual({ open: 1, converted: 0, dismissed: 1, items: 2 });
+      expect(view.view.tracker).toBe('github');
     });
   });
 });
@@ -423,6 +425,7 @@ function liveHarness(options: {
     appendAudit,
     readSource: vi.fn(async (source) => ({ status: 'ok' as const, entries: options.entries?.[source.id] ?? [], invalidLines: [], truncated: false })),
     resolveTracker: () => ({ ok: true, tracker: options.tracker.tracker, type: 'github', prefix: 'ACME', team: null }),
+    trackerType: () => 'github',
     log: (line) => { logs.push(line); },
   };
   return { deps, logs, readState, writeState };

@@ -10,6 +10,7 @@ import { NotImplementedError, TrackerAuthError, type Issue, type IssueTracker } 
 import {
   classifyTrackerError,
   createTrackerIssue,
+  feedbackTrackerType,
   findIssueByMarker,
   resolveFeedbackTracker,
   type FeedbackTrackerDeps,
@@ -91,6 +92,15 @@ describe('resolveFeedbackTracker', () => {
     expect(resolveFeedbackTracker('mind', project(), auth)).toEqual({ ok: false, reason: 'tracker-auth' });
     const other = deps('linear', { createTracker: vi.fn(() => { throw new Error('boom'); }) as never });
     expect(resolveFeedbackTracker('mind', project(), other)).toEqual({ ok: false, reason: 'no-tracker' });
+  });
+});
+
+describe('feedbackTrackerType', () => {
+  it('names the type for <prefix>-1 and null when resolution throws', () => {
+    const resolveTrackerType = vi.fn(() => 'jira' as const);
+    expect(feedbackTrackerType('mind', project(), { resolveTrackerType })).toBe('jira');
+    expect(resolveTrackerType).toHaveBeenCalledWith('MIN-1');
+    expect(feedbackTrackerType('mind', project(), { resolveTrackerType: () => { throw new Error('bad yaml'); } })).toBeNull();
   });
 });
 

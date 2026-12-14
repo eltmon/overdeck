@@ -148,6 +148,7 @@ src/components/diff/__tests__/DiffReviewNoteAnnotation.test.tsx
 src/components/diff/__tests__/DiffReviewNotesBar.test.tsx
 src/components/diff/__tests__/PatchFiles.test.tsx
 src/components/diff/__tests__/markdownPreviewSource.test.ts
+src/components/feedback/__tests__/FeedbackView.test.tsx
 src/components/flywheel/__tests__/FlywheelOrderBookCard.test.tsx
 src/components/frame/__tests__/ConversationsSection.test.tsx
 src/components/frame/__tests__/IssuesSection.test.tsx

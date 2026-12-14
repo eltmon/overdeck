@@ -60,7 +60,7 @@ import { issueIdFromTrackerIssue } from '../../../lib/tracker/issue-id.js';
 import { authorizeWorkspace, type Principal, type TeamAccessDeps } from '../team-access.js';
 import { liveTeamAccessDeps } from '../team-access-live.js';
 import { readSourceEntries } from './factory-signals-sources.js';
-import { createTrackerIssue, findIssueByMarker, resolveFeedbackTracker } from './factory-signals-tracker.js';
+import { createTrackerIssue, feedbackTrackerType, findIssueByMarker, resolveFeedbackTracker } from './factory-signals-tracker.js';
 
 // ─── Contract ───────────────────────────────────────────────────────────────
 
@@ -77,6 +77,8 @@ export interface FeedbackViewSource {
 
 export interface FeedbackProjectView {
   projectKey: string; enabled: true;
+  /** The tracker a conversion creates the issue in (D-11), for the card's button text; null when unresolved. */
+  tracker: TrackerType | null;
   sources: FeedbackViewSource[];
   proposals: FeedbackViewProposal[];
   counts: { open: number; converted: number; dismissed: number; items: number };
@@ -93,6 +95,7 @@ export interface SignalsDeps {
   readState: typeof readFeedbackState; writeState: typeof writeFeedbackState; appendAudit: typeof appendFeedbackAudit;
   readSource: typeof readSourceEntries;
   resolveTracker: typeof resolveFeedbackTracker; createIssue: typeof createTrackerIssue; findByMarker: typeof findIssueByMarker;
+  trackerType: typeof feedbackTrackerType;
   now(): string; newId(): string; log(line: string): void;
 }
 
@@ -116,6 +119,7 @@ const liveDeps: SignalsDeps = {
   resolveTracker: resolveFeedbackTracker,
   createIssue: createTrackerIssue,
   findByMarker: findIssueByMarker,
+  trackerType: feedbackTrackerType,
   now: () => new Date().toISOString(),
   newId: randomUUID,
   // Server log line: IDs, counts and reason codes only (NFR-4).
@@ -231,6 +235,7 @@ export async function readFeedbackView(
     view: {
       projectKey,
       enabled: true,
+      tracker: ready.deps.trackerType(projectKey, ready.project),
       sources: viewSources(ready.config, state),
       proposals: state.proposals.map((proposal) => viewProposal(proposal, itemsById)),
       counts: {

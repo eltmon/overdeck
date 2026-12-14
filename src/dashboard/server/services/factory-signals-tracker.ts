@@ -68,6 +68,19 @@ function feedbackPrefix(projectKey: string, project: ProjectConfig): string {
   return (getIssuePrefix(project) || projectKey.replace(/-/g, '')).toUpperCase();
 }
 
+/** The tracker type feedback issues go to (D-11), without building a tracker; null when it cannot be resolved. */
+export function feedbackTrackerType(
+  projectKey: string,
+  project: ProjectConfig,
+  deps: Partial<Pick<FeedbackTrackerDeps, 'resolveTrackerType'>> = {},
+): TrackerType | null {
+  try {
+    return (deps.resolveTrackerType ?? liveDeps.resolveTrackerType)(`${feedbackPrefix(projectKey, project)}-1`);
+  } catch {
+    return null;
+  }
+}
+
 /** Resolve the tracker a project's feedback issues go to (D-11). Never throws. */
 export function resolveFeedbackTracker(
   projectKey: string,
