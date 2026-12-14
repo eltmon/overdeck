@@ -4,17 +4,17 @@
     "created": "2026-12-14T08:24:03Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6541: One heavy test run sets the shared vitest:.:files footprint and starves every small test run",
-    "updated": "2026-12-14T08:34:06.020Z"
+    "updated": "2026-12-14T08:34:34.054Z"
   },
   "plan": {
     "id": "pan-6541",
     "title": "One heavy test run sets the shared vitest:.:files footprint and starves every small test run",
-    "status": "proposed",
+    "status": "running",
     "uid": "9eaae805-2f09-40c3-9490-ae3b7ead2b8b",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T08:24:03Z",
-    "updated": "2026-12-14T08:34:06.020Z",
+    "updated": "2026-12-14T08:34:34.054Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6541",
@@ -200,5 +200,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
