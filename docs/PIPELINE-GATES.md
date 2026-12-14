@@ -1300,7 +1300,7 @@ them after verification.
 A project can opt in to running every protected scenario its plan references
 against the candidate revision, with a separate evaluator, and keeping the
 result as an immutable receipt with redacted evidence. PAN-6514 (merge gate)
-and PAN-6515 (Work UI) read the receipts; this section only records them.
+and PAN-6515 (Work UI, see [Acceptance results in Work](DASHBOARD-ARCHITECTURE.md#acceptance-results-in-work-pan-6515)) read the receipts; this section only records them.
 
 **Opt in.** Off by default, per project in `projects.yaml`:
 

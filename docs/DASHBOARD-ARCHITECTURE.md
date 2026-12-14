@@ -4588,6 +4588,59 @@ Tests: `src/lib/loop/__tests__/loopPopupHold.test.ts`, `src/App/hooks/usePending
 `src/components/KanbanBoard.test.tsx`, `src/__tests__/fr7-conversation-pending-input.test.tsx` and the browser check
 `src/dashboard/frontend/tests/pan-6511-board-answers.spec.ts`.
 
+## Acceptance results in Work (PAN-6515)
+
+The Work UI shows the PAN-6513 acceptance receipts of an opted-in project
+(`verification.acceptance.enabled: true`) beside the issue and its pull request. One server read
+model names each criterion's status; the frontend renders the word and never computes it.
+
+| File | Role |
+| --- | --- |
+| `src/lib/cloister/factory-results.ts` | The read model: `assessCriterion` (the join rule below), `resolveAcceptanceHead`, `buildIssueAcceptanceView`, `buildProjectAcceptanceView` (at most 25 issues per read, 4 at a time; a disabled project is answered without reading the plan, git or the receipt store). Every dependency is injectable. It does not import PAN-6514's `factory-proof.ts`. |
+| `src/dashboard/server/routes/factory-results.ts` | The three routes, the in-memory replay job registry and the evidence file reader. |
+| `src/dashboard/frontend/src/components/factory-results.tsx` | `fetchAcceptance`, `useAcceptanceProject`, `useAcceptanceIssues`, `useLoopAcceptance`, `AcceptanceSummary` (`details`, `full`, `row`) and `AcceptancePanel`. |
+| `components/issue-detail/IssueDrawerDetails.tsx`, `IssueDetailTabBodies.tsx`, `issueTabs.ts` | Overview → Acceptance (`details`) and Changes → Acceptance (`full`, tab value `acceptance`). |
+| `components/loop/LoopPrsColumn.tsx` | The `row` summary on non-merged PR rows; one read per project per 25 rows. |
+| `components/CommandDeck/ProjectOverview.tsx`, `components/chat/header/ConversationHeaderMenu.tsx`, `lib/work/workRoute.ts` | **Acceptance in Work** (opens Loop), **Acceptance results** (opens `/work/board?project=<key>&issue=<ID>&tab=acceptance`), and `workLink`'s `tab` parameter. |
+
+**Routes.** Each handler also runs the per-route dashboard guard before any read, because the remote
+request gate lets loopback peers through without a credential.
+
+| Route | Scope | Answers |
+| --- | --- | --- |
+| `GET /api/projects/:projectKey/acceptance?issues=A,B` | `read:state` | `{ projectKey, enabled, issues }`; every `ready` issue view carries `replays`. At most 25 IDs. |
+| `POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay` | `approve` | `202 { status: 'started', job }`, or `409` refused (`disabled`, `not-replayable`, `in-flight`). Agent tokens never hold `approve`, so an agent cannot replay its own failing result here. |
+| `GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence?name=<name>` | `read:conversations` | One evidence file the receipt lists, as `text/plain` with `nosniff` and `no-store`; the path must stay inside the evidence directory after `realpath`; 1 MiB cap. |
+
+**Join rule (D-2).** For each scenario-referencing criterion, with its permitted receipts newest
+first: none → `absent`; head unknown → `unavailable` (`head-unknown`), showing the newest receipt;
+otherwise the newest receipt whose `commit` is the head and whose `scenarioDigest` equals the plan's
+pin decides: `pass` → `passed`, `fail` → `failed`, `unknown` → `unavailable` with the receipt's
+reason. No such receipt → `stale` (`scenario-changed` when a head receipt has another digest, else
+`older-commit`). The head is matched before the newest receipt is taken, because a replay of an old
+commit writes a newer receipt at that old commit.
+
+**Head (D-3).** `git rev-parse HEAD` in `workspaces/feature-<id>` when it exists, else
+`refs/heads/feature/<id>`, else `refs/remotes/origin/feature/<id>`, else `null`. Git runs through
+promisified `execFile` with a 10 s timeout; the forge is never asked.
+
+**Replay registry (D-6).** The POST starts `replayEvaluation` in the background and answers at once. A
+second replay of the same `receiptKey` while one runs is refused with zero `replayEvaluation` calls.
+Finished jobs stay visible for 15 minutes and are pruned on each access; at most 200 jobs, oldest
+finished first. A dashboard restart forgets the jobs, not the receipts.
+
+**Polling (D-13).** The acceptance queries use `staleTime: 30_000` and refetch every 5 s only while
+one of their issues has a running replay job.
+
+Tests: `src/lib/cloister/__tests__/factory-results.test.ts`,
+`src/dashboard/server/__tests__/factory-results-route.test.ts`,
+`src/dashboard/frontend/src/components/__tests__/factory-results.test.tsx`,
+`components/issue-detail/IssueDrawerDetails.test.tsx`, `IssueDetailTabBodies.test.tsx`, `issueTabs.test.ts`,
+`components/loop/__tests__/LoopPrsColumn.test.tsx`, `components/CommandDeck/__tests__/ProjectOverview.test.tsx`,
+`components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx`, `lib/work/workRoute.test.ts`
+and the browser check `src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts` (stubbed routes; it
+proves rendering, not a live evaluation).
+
 ## Project home (PAN-5294)
 
 The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `CommandDeck/index.tsx` through `renderHome`. One component tree, three states:

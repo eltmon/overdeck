@@ -121,6 +121,8 @@ Evidence: overdeck-evidence://shop/PAN-123/5b77f0c3-2e19-4b8d-8f6a-0d4c7e1b9a25
 
 `pan acceptance run PAN-123` evaluates the current head on demand. Without the opt-in it exits `1` with a hint, and nothing else changes.
 
+The dashboard shows the results in Work, beside the issue and its pull request, and can replay a result from there. See [Acceptance results](/features/dashboard-views#acceptance-results).
+
 Limitations: only a single-repo project whose plans live in that repo is supported, and remote workspaces are skipped. The candidate is a bare copy with no installed dependencies, so a runner installs what it needs within its timeout, and runner helpers must sit in the runner's directory. Overdeck cannot block the evaluator's network without agent isolation, and receipts are tamper-resistant against a work agent only when isolation is on. If a receipt is missing after a passed run, run `pan acceptance run <id>`. The full reference, including the outcome table and the receipt store layout, is in [PIPELINE-GATES.md](https://github.com/eltmon/overdeck/blob/main/docs/PIPELINE-GATES.md#independent-acceptance-checks-pan-6513).
 
 ## Review
