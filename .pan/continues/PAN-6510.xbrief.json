@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6510",
   "created": "2026-12-14T00:24:44.124Z",
-  "updated": "2026-12-14T01:12:53.654Z",
+  "updated": "2026-12-14T01:12:58.888Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -210,6 +210,11 @@
     "link-conversation.ac2": {
       "status": "completed",
       "doneAt": "2026-12-14T01:12:53.653Z"
+    },
+    "browser-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T01:12:58.888Z"
     }
   }
 }
