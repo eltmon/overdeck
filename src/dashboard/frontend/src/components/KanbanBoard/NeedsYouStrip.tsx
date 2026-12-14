@@ -249,20 +249,21 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
   const resolver = useProjectResolver();
   // PAN-6511 (WI-6, D-10): filter the shared list by Work's project/search
   // before building cards, so the count matches what is actually shown.
-  const filteredNeedsItems = useMemo(() => needsItems.filter((it) =>
+  // The React Compiler memoizes this component, so these stay plain consts.
+  const filteredNeedsItems = needsItems.filter((it) =>
     (!project || it.projectKey === project) && matchesWorkQuery([it.title, it.issueId], query),
-  ), [needsItems, project, query]);
+  );
   const cards = useMemo(() => simpleNeedsYouCards(filteredNeedsItems, byIdentifier), [filteredNeedsItems, byIdentifier]);
   // Secondary sections (Ready to start / Having trouble) compute "already
   // covered" against the full, unfiltered list — an issue the filter hides
   // from the main count must not look uncovered — then filter the result.
   const secondary = useMemo(() => simpleSecondarySections(bucketNeeds, needsItems), [bucketNeeds, needsItems]);
-  const filteredReadyToStart = useMemo(() => secondary.readyToStart.filter((d) =>
+  const filteredReadyToStart = secondary.readyToStart.filter((d) =>
     (!project || resolver.issue(d.issue.identifier) === project) && matchesWorkQuery([d.issue.identifier, d.issue.title], query),
-  ), [secondary.readyToStart, project, query, resolver]);
-  const filteredTrouble = useMemo(() => secondary.trouble.filter((t) =>
+  );
+  const filteredTrouble = secondary.trouble.filter((t) =>
     (!project || resolver.issue(t.derivation.issue.identifier) === project) && matchesWorkQuery([t.derivation.issue.identifier, t.derivation.issue.title], query),
-  ), [secondary.trouble, project, query, resolver]);
+  );
   const needsCount = filteredNeedsItems.length;
 
   const decisions = useDecisions();
