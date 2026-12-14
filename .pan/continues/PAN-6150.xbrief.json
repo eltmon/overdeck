@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6150",
   "created": "2026-12-14T10:10:50.255Z",
-  "updated": "2026-12-14T15:47:58.580Z",
+  "updated": "2026-12-14T15:48:33.701Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -99,9 +99,10 @@
       "status": "pending"
     },
     "live-stop-refuse": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6150",
-      "claimedAt": "2026-12-14T15:47:58.580Z"
+      "claimedAt": "2026-12-14T15:47:58.580Z",
+      "doneAt": "2026-12-14T15:48:33.701Z"
     },
     "live-offline": {
       "status": "pending"
@@ -210,6 +211,18 @@
     "install-live.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T15:43:44.727Z"
+    },
+    "live-stop-refuse.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:48:33.701Z"
+    },
+    "live-stop-refuse.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:48:33.701Z"
+    },
+    "live-stop-refuse.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:48:33.701Z"
     }
   }
 }
