@@ -564,6 +564,21 @@ describe('App primary routing', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/'));
     expect(screen.getByTestId('home-page')).toBeInTheDocument();
   });
+
+  // PAN-6510 (D-7): Analytics is a Work view; Work shows its own unavailable panel.
+  it('keeps /work/analytics while experimental features are off but still bounces agents', async () => {
+    window.history.replaceState(null, '', '/agents');
+    renderApp();
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+
+    act(() => {
+      window.history.pushState(null, '', '/work/analytics?project=a&q=x');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await act(async () => {});
+
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/analytics?project=a&q=x');
+  });
 });
 
 describe('App feed column removed (PAN-5293)', () => {
@@ -837,6 +852,15 @@ describe('App global lens chord shortcuts', () => {
     fireEvent.keyDown(document, { key: 'g' });
     fireEvent.keyDown(document, { key: 'p' });
     expect(window.location.pathname).toBe('/work/list');
+  });
+
+  // PAN-6510 (D-5): moving between work tabs keeps project, q and the issue drawer.
+  it('carries the shared Work parameters from List to Board with g b', () => {
+    window.history.replaceState(null, '', '/work/list?project=a&q=x&phase=ship&issue=PAN-1');
+    renderApp();
+    fireEvent.keyDown(document, { key: 'g' });
+    fireEvent.keyDown(document, { key: 'b' });
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/board?project=a&q=x&issue=PAN-1');
   });
 
   it('navigates to Board with g b', () => {
