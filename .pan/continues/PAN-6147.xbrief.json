@@ -1,0 +1,232 @@
+{
+  "version": "1",
+  "issueId": "PAN-6147",
+  "created": "2026-12-14T03:51:30.023Z",
+  "updated": "2026-12-14T04:59:37.206Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T04:59Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-14T04:59:37.205Z"
+    }
+  ],
+  "items": {
+    "config-optin": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6147",
+      "claimedAt": "2026-12-14T03:51:30.023Z",
+      "doneAt": "2026-12-14T04:02:30.162Z"
+    },
+    "config-optin.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:02:30.162Z"
+    },
+    "config-optin.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:02:30.162Z"
+    },
+    "config-optin.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:02:30.162Z"
+    },
+    "async-install": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6147",
+      "claimedAt": "2026-12-14T04:02:38.793Z",
+      "doneAt": "2026-12-14T04:06:24.907Z"
+    },
+    "async-install.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:06:24.907Z"
+    },
+    "async-install.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:06:24.907Z"
+    },
+    "linear-api": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6147",
+      "claimedAt": "2026-12-14T04:06:25.953Z",
+      "doneAt": "2026-12-14T04:09:58.061Z"
+    },
+    "linear-api.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:09:58.061Z"
+    },
+    "linear-api.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:09:58.061Z"
+    },
+    "linear-api.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:09:58.061Z"
+    },
+    "linear-api.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:09:58.061Z"
+    },
+    "session-map": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6147",
+      "claimedAt": "2026-12-14T04:09:59.481Z",
+      "doneAt": "2026-12-14T04:12:22.918Z"
+    },
+    "session-map.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:12:22.918Z"
+    },
+    "session-map.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:12:22.918Z"
+    },
+    "session-map.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:12:22.918Z"
+    },
+    "session-map.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:12:22.918Z"
+    },
+    "project-choice": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6147",
+      "claimedAt": "2026-12-14T04:12:24.060Z",
+      "doneAt": "2026-12-14T04:15:30.294Z"
+    },
+    "project-choice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:15:30.294Z"
+    },
+    "project-choice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:15:30.294Z"
+    },
+    "project-choice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:15:30.294Z"
+    },
+    "project-choice.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:15:30.294Z"
+    },
+    "project-choice.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:15:30.294Z"
+    },
+    "handler-start": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6147",
+      "claimedAt": "2026-12-14T04:15:31.388Z",
+      "doneAt": "2026-12-14T04:20:34.501Z"
+    },
+    "handler-start.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:20:34.501Z"
+    },
+    "handler-start.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:20:34.501Z"
+    },
+    "handler-start.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:20:34.501Z"
+    },
+    "handler-start.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:20:34.501Z"
+    },
+    "handler-start.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:20:34.501Z"
+    },
+    "handler-choice": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6147",
+      "claimedAt": "2026-12-14T04:20:35.820Z",
+      "doneAt": "2026-12-14T04:23:25.089Z"
+    },
+    "handler-choice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:23:25.089Z"
+    },
+    "handler-choice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:23:25.089Z"
+    },
+    "handler-choice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:23:25.089Z"
+    },
+    "handler-choice.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:23:25.089Z"
+    },
+    "handler-stop": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6147",
+      "claimedAt": "2026-12-14T04:23:26.374Z",
+      "doneAt": "2026-12-14T04:26:30.515Z"
+    },
+    "handler-stop.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:26:30.515Z"
+    },
+    "handler-stop.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:26:30.515Z"
+    },
+    "handler-stop.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:26:30.515Z"
+    },
+    "handler-stop.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:26:30.515Z"
+    },
+    "boot-register": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6147",
+      "claimedAt": "2026-12-14T04:26:32.116Z",
+      "doneAt": "2026-12-14T04:33:31.259Z"
+    },
+    "boot-register.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:33:31.259Z"
+    },
+    "boot-register.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:33:31.259Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6147",
+      "claimedAt": "2026-12-14T04:33:32.646Z",
+      "doneAt": "2026-12-14T04:34:36.548Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:34:36.548Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:34:36.548Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:34:36.548Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-14T04:59:37Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6147\n\n# Review — PAN-6147\n## Verdict: CHANGES REQUESTED — a Linear stop that arrives while `pan start` is still starting posts \"Stopped ENG-42.\" while the start goes on (FR-2)\n\n## Context\n- Run ID: agent-pan-6147-review-6f2e39a3\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6147/.pan/review/agent-pan-6147-review-6f2e39a3/context.json\n- Branch / workspace: feature/pan-6147 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6147\n- PR: [#6534](https://github.com/eltmon/overdeck/pull/6534)\n- HEAD reviewed: 6f2e39a34eb5d3b00b363adc7fc0e6ce5be7f9be\n- Base: merge-base a6542233b66 with origin/main. No prior review cycle: the PR has no reviews, and the pipeline journal shows only this head's verification. Commit eac1094 (the start-failure guard) was the work agent's own fix before the PR opened.\n\n## Blocking Findings\n\n### [correctness] A stop during an in-flight start confirms a stop that did not happen — `src/dashboard/server/services/factory-linearStart.ts:328`\n- Severity: ! (MUST)\n- Classification / requirement scope: specification defect (the code follows WI-8 step 3 and D-3 exactly), in_pr_scope. Requirements broken: FR-2 \"Resolve a prompted stop against the recorded run, stop only that run, preserve its workspace and send one result\", and the Linear stop contract that PRD §3 quotes: \"`stop`: halt at once, make no further changes or API calls, then post one final `response` or `error`.\"\n- Flawed spec text: WI-8 step 3, \"the follower: exit 0 → `sessions.stopRun(issueId, runId, now)` then post stopped `response`\". D-3 has the same rule: \"a kill that exits 0 posts the stop `response`\". Both treat `pan kill` exit 0 as proof that the run stopped.\n- Trigger and changed-code connection:\n  1. A delegated, mapped issue reaches `startMapped`. `sessions.startInRun` marks the session `started` and the run `active` (line 374). Then `launch(['start', id, '--plan', 'auto'])` spawns the detached `pan start` (line 393), and `handle` returns `done`.\n  2. `launchPanCommandDetached` creates `~/.overdeck/agents/agent-eng-42/` for its `spawn.log` before the child runs (`src/lib/composer-commands/detached.ts`, `const agentDir = resolveAgentDirectory(...); await mkdir(agentDir, ...)`).\n  3. The user presses Stop in Linear before `pan start` has written agent state or opened a pane. `handleStop` passes the active-run check and launches `pan kill ENG-42` (line 323).\n  4. `killCommand` (`src/cli/commands/kill.ts`) resolves `ENG-42` as `{ kind: 'issue' }` (`src/cli/agent-target.ts` line 178). It finds the `agent-eng-42` directory, which has no state and no live pane. It prints `nothing to do`, leaves `killedAny` false, and returns without `exitCli`, so the exit code is 0.\n  5. The stop follower (lines 330-334) runs `stopRun` and posts `Stopped ENG-42. The workspace and branch are kept.`\n  6. Nothing ends the detached `pan start` child. It goes on to `POST /start-planning`, or to sync-main, preflight and `spawnAgent` for a planned issue, and the agent comes up.\n- Expected / observed / impact: Expected: the run stops, or the session gets the stop-failed error. Observed: Linear shows \"Stopped ENG-42.\" while an autonomous agent starts on the machine. The session is now `stopped`, so a second Stop gets \"Nothing is running for this session\" (lines 313-315). The user can no longer stop it from that session. They have to use the dashboard, or re-delegate and stop again. The docs make it worse: \"Recovery → A stop got no answer → Press Stop again\" does not cover this case, because this stop did get an answer, and it was false. The window opens at delegation. For an unplanned issue it lasts at least until the dashboard server writes the preliminary `planning-<id>` state inside the start-planning stream. The server, not the `pan start` child, spawns the planner, and this review did not trace whether `stopAgent` on that starting record, before its pane exists, prevents the spawn. So the window may be longer. For a planned issue it lasts through sync-main and the workspace and Docker preflight before `spawnAgent` (`src/cli/commands/start.ts` around lines 800-1015), which can take tens of seconds. The most natural trigger is someone pressing Stop right after delegating by mistake.\n- Evidence:\n  - Static trace as above.\n  - Runtime probe, isolated: with `OVERDECK_HOME` set to a scratch home that holds only `agents/agent-zzz-91234/spawn.log`, `pan kill ZZZ-91234` printed `agent-zzz-91234: nothing to do` and exited 0. The probe ran the installed `pan`, not this branch's build. This branch does not change `kill.ts`, and its HEAD source has the same path (`nothing to do`, then `if (!killedAny) return;` with no `exitCli`).\n  - The handler test \"A stop that ends a still-running start\" (`factory-linearStart.test.ts`) fakes `launch`. It assumes the kill ends the start, so it cannot show this.\n  - Limit: the full delegate-then-stop sequence was not run end to end against a live Linear install (that is PAN-6150).\n- Fix (implementation and spec correction):\n  - Spec: amend WI-8 step 3 and D-3. Exit 0 of `pan kill` counts as \"stopped\" only when no start or resume that this handler launched for the issue is still running.\n  - Implementation, keeping D-3 (`handle` never awaits): `createLinearHandler` keeps an in-memory map of issue id → the pending `completion` of the start or resume it launched. `handleStop` still returns `done` at once. Its follower first waits for that completion to settle (either way), then launches `pan kill`, then applies the existing exit-0 / non-zero rule. A liveness check right after the kill exits 0 is not enough on its own: at that moment the agent has not come up yet, so the check would also find nothing and still post \"Stopped\". Any liveness check must run after the in-flight start has settled.\n  - Add a test: a stop while the start's `completion` is still pending must not post `stoppedResponse` until the kill runs after the start settles. Also record the restart limit: the in-memory map does not survive a dashboard restart, and the detached start does.\n\n## Non-blocking Findings\n\n### [correctness] ~ A second session during auto-planning restarts the live planner — `factory-linearStart.ts:424` (`defaultWorkAgentAction`)\n- Classification: specification defect in D-19, plus a pre-existing `pan start` gap that this PR exposes; in_pr_scope (exposure).\n- Trigger: an issue is in auto-planning after a delegation (no work agent yet). Then a second `created` session arrives on it: a re-delegation, or a mention, which D-5 knowingly counts as a delegation. `defaultWorkAgentAction` reads only the work agent's lifecycle, so it answers `start`. The handler runs `pan start ENG-42 --plan auto` again and posts a second \"Starting ENG-42 in …\" thought.\n- What happens next (static trace): `pan start` has no live-planner guard. `startPlanningForIssue` refuses only a live `agent-<id>` session (`src/lib/overdeck/planning-sessions.ts` around line 288). The spawn then runs `closeAgentPane(sessionName)`: \"Close an existing planning pane or session if any\" (`src/lib/planning/spawn-planning-session.ts` lines 520-521). So the live planner is closed and planning starts over. That wastes tokens and planning progress. It does not merge or lose committed work.\n- Evidence limit: static trace only, not reproduced. One link is untraced: whether the `in_planning` lifecycle transition, or another step in `startPlanningForIssue`, refuses an issue that is already in planning before the spawn reaches `closeAgentPane`. If it does, this advisory reduces to a misleading second \"Starting\" thought and a start-failed error.\n- Fix: make `workAgentAction` answer `running` (attach) when a `planning-<id>` pane is live. Amend D-19 to say so.\n\n### [security] ? A team key can collide across Linear workspaces\n- Classification: unconfirmed hypothesis / specification concern.\n- The handler resolves the project only by the team-key prefix. The delegate check (D-5) proves the issue is delegated in the installing Linear workspace. It does not prove that the matched project tracks that workspace.\n- Suppose an allowlisted user in an installed Linear workspace A delegates `MIN-42`, and the operator's `MIN` project tracks Linear workspace B. Then `pan start MIN-42` reads B's `MIN-42` through the machine's own Linear key (IC-4).\n- This needs an operator who installs the app in a second Linear org that shares a team key. What would establish impact: confirm that two installs can share a team key, and decide whether the project should record its Linear workspace id.\n\n### [correctness] ~ A failed start leaves the run `active`\n- `startMapped`'s launch-throw path (line 395) and the start-failed follower (line 409) mark the session `failed`, but the issue's run stays `active`.\n- A later delegation joins that run (runId = the failed session). That works, but `runs` entries for active runs are never pruned, because `bounded()` drops only stopped runs.\n- Bounded by the number of issues; advisory.\n\n### [performance] ~ `handle` holds the serial intake queue for several Linear calls\n- The intake runs frames one at a time (`factory-intake.ts` `this.queue = this.queue.then(...)`).\n- The unmapped path makes three sequential Linear calls (`issueDelegation`, `suggestRepositories`, `postActivity`), each with a 10 s timeout and a possible `withToken` retry after a 401. So one frame can hold the queue for about 30-60 s when Linear is slow.\n- This is bounded, and D-3 keeps `pan` completion out of the queue. Advisory.\n\n### Nits and notes\n- `bounded()` in `linear-sessions.ts` keeps the newest 1000 sessions by `updatedAt`, whatever their state. Past 1000 newer records, a live `awaiting-project` or `started` record can be evicted. This matches the PRD and AC-13; advisory.\n- `sync-sources/hooks/record-cost-event.js` is the regenerated hook bundle (it carries the new config module). It is consistent with the source.\n- IC-1 to IC-4 (Linear payload shapes, the `CandidateRepositoryInput` type name, where a picked option lands, and whether `pan start` needs a personal Linear key) are verified only against fixtures. The live check is pending under [PAN-6150](https://github.com/eltmon/overdeck/issues/6150). No live check is claimed here.\n\n## Coverage\n\n### Changed-file ledger (29 files)\n| File | Status |\n| --- | --- |\n| src/dashboard/server/services/factory-linearStart.ts | reviewed in full (blocker + advisories) |\n| src/dashboard/server/services/linear-agent-api.ts | reviewed in full; timeout via AbortController + setTimeout, no token or body in messages |\n| src/dashboard/server/services/linear-sessions.ts | reviewed in full; 0700/0600, temp + rename, commit-after-write, corrupt move-aside |\n| src/dashboard/server/services/linear-project-choice.ts | reviewed in full; D-9/D-10/D-12/D-13 match the PRD |\n| src/dashboard/server/services/anywhere-boot.ts | reviewed; register before `integrationIntake.start()`, unregister in `stopAnywhere()`; `startAnywhere` runs once from `main.ts`, so a double register is not reachable |\n| src/dashboard/server/services/factory-intake.ts | reviewed; `await` on `install()` |\n| src/dashboard/server/services/integration-handlers.ts | reviewed; `IntegrationInstallOptions` type, async `install()` |\n| src/lib/config-yaml/integrations.ts, defaults.ts, merge.ts, schema.ts, load.ts | reviewed; same pattern as `computer_use`, stripped from project layers |\n| src/lib/config-yaml/__tests__/integrations.test.ts | reviewed |\n| src/dashboard/server/services/__tests__/factory-linearStart.test.ts | reviewed (behavior bodies) |\n| src/dashboard/server/services/__tests__/linear-agent-api.test.ts | reviewed (timeout, error kinds, token spy) |\n| src/dashboard/server/services/__tests__/linear-sessions.test.ts | reviewed (mode, corrupt, failed write, cap) |\n| src/dashboard/server/services/__tests__/linear-project-choice.test.ts | reviewed (test names + run) |\n| src/dashboard/server/services/__tests__/factory-intake.test.ts | reviewed; new async-install test; `CountingHandler.install` return type widened, behavior unchanged |\n| sync-sources/hooks/record-cost-event.js | reviewed; generated bundle consistent with source |\n| configuration/linear-agent.mdx | reviewed; accurate except it does not cover the blocker's false confirmation |\n| configuration/issue-trackers.mdx, docs.json, docs/CONFIGURATION.md, docs/CONNECT-SERVICE.md, changelog.d/pan-6147.md | reviewed |\n| .overdeck/context/codebase/architecture.md | reviewed; merge kept the `services/connect` row and adds the intake/handler pointer |\n| .pan/drafts/pan-6147.md | read as the requirement source |\n| .pan/continues/PAN-6147.xbrief.json, .pan/specs/…-from-linear.xbrief.json | not applicable: plan artifacts, not shipped code; the PRD is the requirement source |\n\n### Dimensions\n- Correctness: one blocker (stop during in-flight start) and two advisories (planner restart, run never cleared after a failed start).\n- Security: no token, body, title or reply text reaches logs, errors, `failed.reason` or the session file. The identifier reaches argv only after `parseIssueId` (`LETTERS-NUMBER`), and `spawnPanCli` takes an argv array. The opt-in is global-only. One hypothesis: team-key collision across Linear workspaces.\n- Performance: no sync child process. File I/O is async. Config reads are mtime-cached. `resolveProjectFromIssueSync` and `resolveTrackerType` are cached reads. The queue-hold note is advisory.\n- Requirements/UX: FR-1, FR-3 to FR-7 and NFR-1/NFR-2 are met. FR-2 fails in the window described in the blocker. The docs are complete, and `lint:docs` passes.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1-3 | met | integrations.test.ts (default false, true, 'yes' throws naming the key, strip) |\n| 4 | met | factory-intake.test.ts \"an async install() supplies the capabilities\" |\n| 5 | met | existing intake tests pass; only the `CountingHandler.install` return type was widened |\n| 6 | met | linear-agent-api.test.ts \"posts an elicitation with options as a select signal\" |\n| 7 | met | 401 → ProviderUnauthorizedError, errors[] → graphql, fake-timer 10 s → unavailable |\n| 8 | met | \"compares the issue delegate with the app user\" |\n| 9 | met | error messages and the console spy contain no token |\n| 10-13 | met | linear-sessions.test.ts (restart, run join/stop/new run, corrupt + 0600, failed write, cap) |\n| 14-18 | met | linear-project-choice.test.ts |\n| 19-23 | met | \"linearStart applies the configured behavior\", \"install() grants…\" |\n| 24-27 | met | describe('project choice') |\n| 28 | met with fakes; the real stop fails in the in-flight-start window (blocker) | \"linearStart preserves state on refusal or retry\" |\n| 29-31 | met | same test |\n| 32 | met | anywhere-boot.ts: register at line 148, before `integrationIntake.start()` at line 158 |\n| 33 | met (static) | `stopAnywhere()` calls `unregisterLinearHandler?.()` and `setLinearSessions(null)` |\n| 34-36 | met | headings and exact strings present, docs.json entry, issue-trackers text, CONNECT-SERVICE paragraph, changelog; `npm run lint:docs` exit 0 |\n\n## Verification\n- `npx vitest run` on the 6 touched test files: 6 files, 37 tests passed.\n- `npm run lint:docs`: passed (96 docs files, 107 published pages, 7 changelog entries).\n- `git diff --check a6542233b66 HEAD`: clean.\n- `npm run lint:effect-diagnostics`: passed (227 known findings, none new).\n- CI on HEAD 6f2e39a: test-shard 1/4 to 4/4 pass, build (22) pass, lint and lint-group core/effect/skills/state pass, integrations pass, clean-install smoke pass, `overdeck/test` (install + typecheck verification gate) pass. Still pending at signal time, so unverified: `test-e2e` and `bare-host-linux`.\n- Runtime probe (isolated scratch `OVERDECK_HOME`): `pan kill ZZZ-91234` with only an empty agent directory → `nothing to do`, exit 0.\n- Not run: the full test suite (CI owns it) and live Linear checks (PAN-6150).\n\n## Scope Note\nThe blocker is a specification defect: the code does what WI-8 and D-3 say. The fix needs a small spec amendment (stop waits for, or checks, an in-flight start) along with the code change, so the work agent should update `.pan/drafts/pan-6147.md` WI-8/D-3 in the same change.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6147/.pan/review/agent-pan-6147-review-6f2e39a3/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6147 -m \"Fixed review issues\"`"
+    }
+  ]
+}
