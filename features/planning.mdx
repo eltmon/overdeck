@@ -268,7 +268,7 @@ The policy applies to every workflow a plan of that project pins, and the strict
 
 - Stages are added along the `extends` chain; a child can only add stages, and declaring a stage twice is an error.
 - Approvals add up. A stage with `"approval": "operator"`, or a policy with `"operator_start": true`, means an operator must start the work.
-- Each budget field is the smallest value in the chain and the policy. In the example `payments-fix@1` resolves `max_usd` to `25`, not `100`. Budgets are declared here and enforced by [PAN-6517](https://github.com/eltmon/overdeck/issues/6517).
+- Each budget field is the smallest value in the chain and the policy. In the example `payments-fix@1` resolves `max_usd` to `25`, not `100`. Budgets are declared here and enforced at every work launch when [hard budgets](/features/costs#hard-budgets) are on.
 - Required scenarios add up: `payments-fix@1` requires `checkout.guest-pays` and `checkout.refund`, and the plan needs an active acceptance criterion with each as its `metadata.scenario`.
 
 The manifest is strict. An unknown key on a workflow, stage, budget or policy, a stage named `implement`, `review`, `test` or `work-start`, a project workflow using a built-in ID, a duplicate `id` and `version`, an `extends` or `after` cycle, or an `after` naming a stage outside the chain makes the whole manifest invalid.

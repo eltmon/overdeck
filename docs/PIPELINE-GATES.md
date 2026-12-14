@@ -1671,10 +1671,102 @@ whose `metadata.stage` is a plan-item stage of the snapshot, or any non-empty
 `metadata.stage` when the pin has no readable snapshot
 (`workflowStageOfItem`). Other verbs are unchanged.
 
-**Limitations.** Budgets are declared, not enforced (PAN-6517 enforces them).
+**Limitations.** Budgets are enforced at launch only when `[budgets] enforce` is on (see
+[Budget holds at launch and retry](#budget-holds-at-launch-and-retry-pan-6517)).
 Finalize never fetches. No setting forces every plan to pin a workflow. Hand
 edits of the continue file are not prevented. A process that runs `pan start`
 with operator provenance counts as an operator.
+
+## Budget holds at launch and retry (PAN-6517)
+
+Opt-in hard limits on spend (`max_usd`), elapsed minutes (`max_minutes`) and
+retries (`max_retries`) for three scopes: the run (`run:<ISSUE>`, limits from
+the pinned workflow budget `plan.metadata.workflow.resolved.budget`), the
+project (`project:<key>:<periodStart>`, the `budget:` block in
+`projects.yaml`, period `day`, `week` or `month` in UTC, no minutes) and the
+running order book that lists the issue (`book:<key>:<bookId>`,
+`settings.budget`). With `[budgets] enforce` unset or false in
+`cloister.toml`, every check returns `allowed` before any other read, and the
+warning-only `[cost_limits]` alerts (`checkCostLimits`) are unchanged. The pure
+contract is `lib/cloister/factory-limits.ts`; the ledger is
+`factory-limits-store.ts`; the gate is `factory-limits-gate.ts`.
+
+**Launch sites.** Every work-agent launch that is not a swarm slot is an
+attempt and is checked before the site stops an agent or writes a launcher, a
+pane or agent state:
+
+- `spawnClaimedAgent` (`lib/agents/spawn.ts`) calls `admitWorkLaunch` right
+  after the model is selected; a refusal rejects the spawn.
+- `resumeAgent` (`lib/agents/resume.ts`) returns `{ success: false, error }`
+  before the launcher write and `beginAgentLaunch`.
+- `restartAgent` (`lib/agents/recovery.ts`) checks after the model resolves
+  and before the restart warning and the stop, so a refused restart leaves the
+  running agent untouched.
+- `recoverAgent` throws `BudgetPausedError` before closing the dead pane.
+- `performHandoff` (`lib/cloister/handoff.ts`) calls `preflightWorkLaunch`
+  before it waits, stops or respawns; the replacement spawn reserves.
+- The start route (`POST /api/agents`, `spawn-issue.ts`) runs
+  `budgetPreflightResponse` after the workflow approval check. It may record a
+  hold but never an attempt, because its detached `pan start` reserves in
+  `spawnClaimedAgent`. A pause answers HTTP **409**
+  `{ success: false, code: 'budget-paused', budgetPaused: true, holdIds, reasons, error, hint }`
+  (never 403, which unattended callers read as unauthorized); an unavailable
+  ledger answers 503 `code: 'budget-ledger-unavailable'`.
+
+A refusal never calls `recordAgentFailure`, so it never raises
+`consecutiveFailures` or marks an agent troubled. The `messageAgent` relaunch
+fallback is not gated: it is unreachable while
+`ALLOW_SESSION_ROTATION_ON_RESUME` is false.
+
+**Reservation.** `reserveRun` runs in one `BEGIN IMMEDIATE` transaction, so
+the dashboard and a detached `pan start` serialize:
+
+1. An unresolved hold on any of the launch's scope keys pauses it (the issue
+   gets its own hold row with the same reason).
+2. Settlements are computed: the run's own earlier open attempt always (the
+   new launch supersedes it), another run's open attempt only when its agent is
+   neither running nor starting and it is older than `LAUNCH_GRACE_MS` (5
+   minutes). A settled attempt records the cost its issue recorded since it was
+   reserved.
+3. Each scope is evaluated against its effective limits: per field the smaller
+   of the stored limits (set at the first reservation, only ever lowered by later
+   reservations) and the file's current
+   value, plus the scope's grants. An unparsable input yields
+   `limits-unreadable`. A retry beyond `max_retries` yields
+   `retries-exhausted`; `now − anchor ≥ max_minutes` yields `time-exhausted`;
+   settled plus in-flight spend at or over `max_usd`, or a positive estimate
+   that would take it over, yields `spend-exhausted`. A model with no price
+   under any `max_usd`, without an `unpriced` grant, yields `pricing-unknown`.
+4. Any reason inserts one hold per failing scope (deduplicated on scope, issue
+   and reason) and returns `paused`: no attempt, no estimate, no settlement.
+   Otherwise the settlements are written and the attempt
+   (`run:<ISSUE>#<n>`, estimate `budgets.reserve_usd`) is inserted.
+
+Settled spend is always the sum of `cost_events` in the scope's window; in
+flight is, per open attempt, its estimate less the cost its issue recorded since
+it was reserved.
+
+**Tables** (`overdeck.db`, created lazily): `budget_scopes` (anchor and stored
+limits of runs and books), `budget_attempts`, `budget_holds` and
+`budget_grants`. Rows are never deleted; a hold is updated once, to resolve it.
+
+**Stand-down.** `classifySpawnSkip` maps the 409 to skip reason
+`budget-paused`, which is in deacon-lite's `STAND_DOWN_SKIP_REASONS`: the
+deferred hand-off retry journals `handoff.abandoned` (outcome `stood-down`)
+instead of retrying for two hours. The post-planning auto-start maps it to
+`approval-required` and stands down without `planning.failed`.
+
+**Resume door.** `GET /api/budgets/holds` lists open holds (project holds of
+an ended period are left out). `POST /api/budgets/holds/:id/resume` with
+`{ add?: { usd?, minutes?, retries? }, allowUnpriced?, reason }` answers 404
+for an unknown hold, 409 for a resolved one, 400 for a malformed body or a
+missing matching field (`add-required`). It appends one `budget.resumed` line
+to `<OVERDECK_HOME>/logs/budget-audit.jsonl` first (500 and no change if that
+fails), then inserts the grants and resolves every open hold of the scope in
+one transaction. Both routes admit only the internal token or the root
+session; their route-scope rows are `admin`. Resuming never starts an agent.
+The CLI forms are `pan cost holds` and `pan cost resume`, which refuses inside
+an agent session; the dashboard form is the Needs you budget hold card.
 
 ## Deployed revision verification (PAN-6518)
 

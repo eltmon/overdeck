@@ -24,6 +24,7 @@ import { BackendRestartCard } from './BackendRestartCard';
 import { UsageLimitHoldCard } from './UsageLimitHoldCard';
 import { PlanUsageAlertCard } from './plan-usage/PlanUsageAlertCard';
 import { McpSignInCard } from './McpSignInCard';
+import { BudgetHoldCard } from './BudgetHoldCard';
 import { ConnectorRequestCard } from './ConnectorRequestCard';
 import { AwaitingInputIndicator } from './AwaitingInputIndicator';
 import { formatRelativeTime } from '../lib/formatRelativeTime';
@@ -182,6 +183,9 @@ function Group({ title, hint, decisions, onOpenSubject }: { title: string; hint:
           // PAN-5686 — a bot's access request has its own card, checked before mcpSignIn.
           : d.connectorRequest
           ? <ConnectorRequestCard key={`connector-request:${d.id}`} decision={d} />
+          // PAN-6517 — a budget hold has its own card with the resume form.
+          : d.budgetHold
+          ? <BudgetHoldCard key={d.id} decision={d} />
           // PAN-4946 — an MCP sign-in has its own card, checked before agentRequest.
           : d.mcpSignIn
           ? <McpSignInCard key={`mcp-sign-in:${d.id}`} decision={d} />

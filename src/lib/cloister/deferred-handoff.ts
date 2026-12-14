@@ -215,7 +215,7 @@ function defaultSpawn(issueId: string, startedBy: string): Promise<SpawnWorkAgen
 }
 
 /** Skip reasons that end the retries without calling it a failure: the operator or the tracker decided. */
-const STAND_DOWN_SKIP_REASONS = new Set(['paused', 'troubled', 'closed-issue', 'already-running']);
+const STAND_DOWN_SKIP_REASONS = new Set(['paused', 'troubled', 'closed-issue', 'already-running', 'budget-paused']);
 /** Skip reasons no amount of waiting fixes. */
 const GIVE_UP_SKIP_REASONS = new Set(['unauthorized']);
 

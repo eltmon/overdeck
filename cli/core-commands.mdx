@@ -531,6 +531,8 @@ pan cost budget check team-monthly
 | `pan cost budget list` | Lists all budgets | none |
 | `pan cost budget check <id>` | Checks budget status | none |
 | `pan cost budget delete <id>` | Deletes a budget | none |
+| `pan cost holds` | Lists work launches paused by a [hard budget](/features/costs#hard-budgets), with settled and in-flight spend | `--json` |
+| `pan cost resume <holdId>` | Raises a paused budget with a logged adjustment and lifts the scope's holds; refused inside an agent session | `--add-usd <n>`, `--add-minutes <n>`, `--add-retries <n>`, `--allow-unpriced`, `--reason <text>` (required) |
 | `pan cost sync` | Imports cost events from per-project WAL files into the local database | none |
 | `pan cost backfill` | Reconstructs cost events from stored harness session transcripts | `--write` (persists non-duplicate reconstructed events in paced batches; prints the expected write time first, then progress) |
 
