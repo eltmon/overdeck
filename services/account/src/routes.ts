@@ -23,6 +23,7 @@ import * as deletion from './deletion.ts';
 import * as mcpRelayApi from './mcp-relay-api.ts';
 import * as mcpGateway from './mcp-gateway.ts';
 import * as mcpGatewayIdentity from './mcp-gateway-identity.ts';
+import * as teamsApi from './teams-api.ts';
 import * as adminScreen from './admin/screen.ts';
 import * as adminSession from './admin/session.ts';
 import * as adminBlocks from './admin/blocks.ts';
@@ -85,6 +86,12 @@ const ROUTES: Route[] = [
   { method: 'POST', pattern: '/v1/mcp-relay/eab', handler: mcpRelayApi.issueEabHandler },
   // No bucket: only the relay calls it, with the shared secret (PAN-6242 A-10).
   { method: 'POST', pattern: '/v1/mcp-gateway/identity', handler: mcpGatewayIdentity.redeem },
+  // PAN-2608: organizations, durable membership and invitations. No bucket (D-13).
+  { method: 'POST', pattern: '/v1/orgs', handler: teamsApi.createOrg },
+  { method: 'GET', pattern: '/v1/orgs', handler: teamsApi.listOrgs },
+  { method: 'GET', pattern: '/v1/orgs/:orgId', handler: teamsApi.getOrg },
+  { method: 'POST', pattern: '/v1/orgs/:orgId/projects', handler: teamsApi.registerProject },
+  { method: 'GET', pattern: '/v1/orgs/:orgId/membership', handler: teamsApi.membership },
   { method: 'GET', pattern: '/admin', handler: adminScreen.page },
   { method: 'POST', pattern: '/admin/login', handler: adminSession.login, bucket: 'admin-login' },
   { method: 'POST', pattern: '/admin/logout', handler: adminSession.logout },
