@@ -248,6 +248,20 @@ export function deriveDeliveryMetrics(attempts: readonly DeliveryAttempt[], wind
 export const REVIEW_TICK_MS = 60_000;
 const ACTIVITY_EVENTS = ['keydown', 'pointerdown', 'wheel', 'scroll'] as const;
 
+/** POST one review minute; the HTTP status, or null when the request failed (dropped, never replayed). */
+async function postReviewMinute(projectKey: string, issueId: string): Promise<number | null> {
+  try {
+    const response = await fetch(reviewActivityPath(projectKey), {
+      method: 'POST',
+      headers: await dashboardMutationJsonHeaders(),
+      body: JSON.stringify({ issueId }),
+    });
+    return response.status;
+  } catch {
+    return null;
+  }
+}
+
 /** Posts active human review minutes for `issueId` while mounted (D-9). Renders nothing. */
 export function ReviewActivityTracker({ issueId }: { issueId: string }) {
   const projectKey = useProjectResolver().issue(issueId);
@@ -272,18 +286,9 @@ export function ReviewActivityTracker({ issueId }: { issueId: string }) {
       if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
       if (Date.now() - lastInputAt > REVIEW_TICK_MS) return;
       sending = true;
-      try {
-        const response = await fetch(reviewActivityPath(projectKey), {
-          method: 'POST',
-          headers: await dashboardMutationJsonHeaders(),
-          body: JSON.stringify({ issueId }),
-        });
-        if (response.status === 401 || response.status === 403) refused = true;
-      } catch {
-        // Dropped: the next active tick sends its own minute, never a backlog.
-      } finally {
-        sending = false;
-      }
+      const status = await postReviewMinute(projectKey, issueId);
+      sending = false;
+      if (status === 401 || status === 403) refused = true;
     };
     const timer = setInterval(() => {
       void tick();
