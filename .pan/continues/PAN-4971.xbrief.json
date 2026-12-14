@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-4971",
   "created": "2026-12-14T02:02:57.140Z",
-  "updated": "2026-12-14T02:41:58.030Z",
+  "updated": "2026-12-14T03:06:49.849Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T03:06Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-14T03:06:49.849Z"
+    }
+  ],
   "items": {
     "roster-component": {
       "status": "completed",
@@ -97,5 +103,14 @@
       "status": "completed",
       "doneAt": "2026-12-14T02:41:58.029Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-14T03:06:49Z",
+      "markdownBody": "# CodeRabbit findings for PAN-4971 (PR #6529)\n\nCodeRabbit posted 3 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4907903040 · docs/SHARED-SESSIONS.md:276 [Minor]: Describe the live, non-lobby visibility gate.\n  https://github.com/eltmon/overdeck/pull/6529#discussion_r4907903040\n- Thread 4907903048 · docs/SHARED-SESSIONS.md:424 [Minor]: Limit the controller-row claim to dashboard viewers.\n  https://github.com/eltmon/overdeck/pull/6529#discussion_r4907903048\n- Thread 4907903057 · src/dashboard/frontend/src/components/chat/sharing/factory-roster.tsx:103 [Minor]: Do not restore roster focus after focus leaves the disclosure.\n  https://github.com/eltmon/overdeck/pull/6529#discussion_r4907903057\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6529/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-4971 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6529 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
 }
