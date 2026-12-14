@@ -1,10 +1,21 @@
 /**
  * PAN-6519: delivery metrics in Work → Analytics — the fold.
  */
-import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeliveryAttempt } from '@overdeck/contracts';
 
-import { deriveDeliveryMetrics, isoWeek, nearestRank } from '../factory-metrics';
+vi.mock('../../lib/wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/wsTransport')>()),
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'csrf' })),
+}));
+vi.mock('../../lib/selectors/projectOf', () => ({
+  useProjectResolver: () => ({ issue: (id: string) => (id.startsWith('PAN-') ? 'overdeck' : undefined), conversation: () => undefined }),
+}));
+
+import { REVIEW_TICK_MS, ReviewActivityTracker, deriveDeliveryMetrics, isoWeek, nearestRank } from '../factory-metrics';
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-12-14T00:00:00.000Z');
@@ -119,5 +130,85 @@ describe('deriveDeliveryMetrics', () => {
     expect(nearestRank([3, 1, 2, 4], 0.9)).toBe(4);
     expect(isoWeek(Date.parse('2026-01-01T00:00:00Z'))).toBe('2026-W01');
     expect(isoWeek(Date.parse('2027-01-01T00:00:00Z'))).toBe('2026-W53');
+  });
+});
+
+describe('ReviewActivityTracker', () => {
+  const URL = '/api/projects/overdeck/delivery-metrics/review-activity';
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let hasFocus: ReturnType<typeof vi.spyOn>;
+  let visibility: DocumentVisibilityState;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    fetchMock = vi.fn(async () => new Response(JSON.stringify({ recorded: true }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    visibility = 'visible';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  function mount(experimental: boolean) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryDefaults(['settings', 'experimental-features'], { staleTime: Infinity });
+    client.setQueryData(['settings', 'experimental-features'], experimental);
+    render(createElement(QueryClientProvider, { client }, createElement(ReviewActivityTracker, { issueId: 'PAN-1' })));
+  }
+
+  const posts = () => fetchMock.mock.calls.filter(([url]) => url === URL).length;
+
+  /** One active minute: input, then the tick. */
+  async function activeTick() {
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }));
+      await vi.advanceTimersByTimeAsync(REVIEW_TICK_MS);
+    });
+  }
+
+  it('metrics preserves state on refusal or retry', async () => {
+    // Refusal: a 403 stops posting for this mount.
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 403 }));
+    mount(true);
+    await activeTick();
+    expect(posts()).toBe(1);
+    for (let index = 0; index < 3; index += 1) await activeTick();
+    expect(posts()).toBe(1);
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'POST', body: JSON.stringify({ issueId: 'PAN-1' }) });
+    cleanup();
+
+    // Retry: after a network error the next active tick sends again, and only its own minute.
+    fetchMock.mockClear();
+    fetchMock.mockRejectedValueOnce(new TypeError('network down'));
+    mount(true);
+    await activeTick();
+    await activeTick();
+    expect(posts()).toBe(2);
+    cleanup();
+
+    // Inactive: hidden, unfocused or no recent input sends nothing.
+    fetchMock.mockClear();
+    mount(true);
+    visibility = 'hidden';
+    await activeTick();
+    visibility = 'visible';
+    hasFocus.mockReturnValue(false);
+    await activeTick();
+    hasFocus.mockReturnValue(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(REVIEW_TICK_MS); });
+    expect(posts()).toBe(0);
+    cleanup();
+
+    // Control: with Experimental features off, five ticks send nothing.
+    fetchMock.mockClear();
+    mount(false);
+    for (let index = 0; index < 5; index += 1) await activeTick();
+    expect(posts()).toBe(0);
   });
 });

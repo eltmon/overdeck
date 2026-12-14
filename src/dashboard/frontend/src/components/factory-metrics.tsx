@@ -16,8 +16,21 @@
  * count is null when every contributing value is null. A verified merge less
  * than seven days before `nowMs` is observing and left out of the seven-day
  * counts. Null always means unknown, never zero.
+ *
+ * `ReviewActivityTracker` (mounted by the issue drawer's Changes tab) posts one
+ * active review minute (D-9) at each 60-second tick when Experimental
+ * features is on, the document is visible and focused, and a key, pointer,
+ * wheel or scroll event happened in the last 60 seconds. A 401 or 403 stops
+ * posting for the mount; any other failure is dropped and the next tick tries
+ * again, with no backlog replay.
  */
-import type { DeliveryAttempt } from '@overdeck/contracts';
+import { useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { reviewActivityPath, type DeliveryAttempt } from '@overdeck/contracts';
+
+import { fetchExperimentalFeaturesEnabled } from '../lib/experimentalFeatures';
+import { useProjectResolver } from '../lib/selectors/projectOf';
+import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 
 const DAY_MS = 86_400_000;
 const OBSERVATION_MS = 7 * DAY_MS;
@@ -229,4 +242,57 @@ export function deriveDeliveryMetrics(attempts: readonly DeliveryAttempt[], wind
       .map(([key, members]) => ({ key, label: groupLabel(key, dimension), aggregate: aggregate(members, window) }));
   }
   return { totals: aggregate(unique, window), groups };
+}
+
+/** The review tracker's tick, and how recent the last input must be to count the minute as active. */
+export const REVIEW_TICK_MS = 60_000;
+const ACTIVITY_EVENTS = ['keydown', 'pointerdown', 'wheel', 'scroll'] as const;
+
+/** Posts active human review minutes for `issueId` while mounted (D-9). Renders nothing. */
+export function ReviewActivityTracker({ issueId }: { issueId: string }) {
+  const projectKey = useProjectResolver().issue(issueId);
+  const { data: enabled = false } = useQuery({
+    queryKey: ['settings', 'experimental-features'],
+    queryFn: fetchExperimentalFeaturesEnabled,
+    staleTime: 30_000,
+  });
+
+  useEffect(() => {
+    if (!enabled || !projectKey) return undefined;
+    let lastInputAt = Number.NEGATIVE_INFINITY;
+    let refused = false;
+    let sending = false;
+    const onInput = () => {
+      lastInputAt = Date.now();
+    };
+    for (const type of ACTIVITY_EVENTS) window.addEventListener(type, onInput, { capture: true, passive: true });
+
+    const tick = async () => {
+      if (refused || sending) return;
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
+      if (Date.now() - lastInputAt > REVIEW_TICK_MS) return;
+      sending = true;
+      try {
+        const response = await fetch(reviewActivityPath(projectKey), {
+          method: 'POST',
+          headers: await dashboardMutationJsonHeaders(),
+          body: JSON.stringify({ issueId }),
+        });
+        if (response.status === 401 || response.status === 403) refused = true;
+      } catch {
+        // Dropped: the next active tick sends its own minute, never a backlog.
+      } finally {
+        sending = false;
+      }
+    };
+    const timer = setInterval(() => {
+      void tick();
+    }, REVIEW_TICK_MS);
+    return () => {
+      clearInterval(timer);
+      for (const type of ACTIVITY_EVENTS) window.removeEventListener(type, onInput, { capture: true });
+    };
+  }, [enabled, projectKey, issueId]);
+
+  return null;
 }
