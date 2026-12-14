@@ -1,0 +1,352 @@
+{
+  "version": "1",
+  "issueId": "PAN-6522",
+  "created": "2026-12-14T10:48:24.790Z",
+  "updated": "2026-12-14T13:05:57.899Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T12:25Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-14T12:25:25.824Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-14T12:31:19.977Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T12:42Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-14T12:42:42.664Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T12:59Z] verification-gate → FAILED — seq 3",
+      "timestamp": "2026-12-14T12:59:42.460Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T13:05Z] coderabbit → FINDINGS — seq 4",
+      "timestamp": "2026-12-14T13:05:57.899Z"
+    }
+  ],
+  "items": {
+    "signals-model": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T10:48:24.790Z",
+      "doneAt": "2026-12-14T10:56:17.732Z"
+    },
+    "signals-model.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:56:17.732Z"
+    },
+    "signals-model.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:56:17.732Z"
+    },
+    "signals-model.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:56:17.732Z"
+    },
+    "signals-model.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:56:17.732Z"
+    },
+    "signals-model.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:56:17.732Z"
+    },
+    "signals-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T10:56:26.416Z",
+      "doneAt": "2026-12-14T11:01:52.995Z"
+    },
+    "signals-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:01:52.995Z"
+    },
+    "signals-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:01:52.995Z"
+    },
+    "signals-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:01:52.995Z"
+    },
+    "signals-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:01:52.995Z"
+    },
+    "signals-sources": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T11:01:54.265Z",
+      "doneAt": "2026-12-14T11:08:12.019Z"
+    },
+    "signals-sources.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:08:12.019Z"
+    },
+    "signals-sources.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:08:12.019Z"
+    },
+    "signals-sources.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:08:12.019Z"
+    },
+    "signals-sources.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:08:12.019Z"
+    },
+    "signals-tracker": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T11:08:13.353Z",
+      "doneAt": "2026-12-14T11:14:33.957Z"
+    },
+    "signals-tracker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:14:33.957Z"
+    },
+    "signals-tracker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:14:33.957Z"
+    },
+    "signals-tracker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:14:33.957Z"
+    },
+    "signals-tracker.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:14:33.957Z"
+    },
+    "signals-tracker.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:14:33.957Z"
+    },
+    "service-intake": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T11:14:40.077Z",
+      "doneAt": "2026-12-14T11:23:30.231Z"
+    },
+    "service-intake.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:23:30.231Z"
+    },
+    "service-intake.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:23:30.231Z"
+    },
+    "service-intake.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:23:30.231Z"
+    },
+    "service-intake.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:23:30.231Z"
+    },
+    "service-proposals": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T11:23:31.330Z",
+      "doneAt": "2026-12-14T11:28:44.982Z"
+    },
+    "service-proposals.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:28:44.982Z"
+    },
+    "service-proposals.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:28:44.982Z"
+    },
+    "service-proposals.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:28:44.982Z"
+    },
+    "service-proposals.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:28:44.982Z"
+    },
+    "signals-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T11:28:46.186Z",
+      "doneAt": "2026-12-14T11:35:15.761Z"
+    },
+    "signals-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:35:15.761Z"
+    },
+    "signals-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:35:15.761Z"
+    },
+    "signals-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:35:15.761Z"
+    },
+    "signals-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:35:15.761Z"
+    },
+    "signals-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:35:15.761Z"
+    },
+    "feedback-view": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T11:35:22.272Z",
+      "doneAt": "2026-12-14T11:41:38.963Z"
+    },
+    "feedback-view.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:41:38.963Z"
+    },
+    "feedback-view.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:41:38.963Z"
+    },
+    "feedback-view.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:41:38.963Z"
+    },
+    "feedback-view.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:41:38.963Z"
+    },
+    "feedback-view.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:41:38.963Z"
+    },
+    "feedback-intake-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T11:41:39.967Z",
+      "doneAt": "2026-12-14T11:48:26.035Z"
+    },
+    "feedback-intake-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:48:26.035Z"
+    },
+    "feedback-intake-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:48:26.035Z"
+    },
+    "feedback-intake-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:48:26.035Z"
+    },
+    "feedback-intake-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:48:26.035Z"
+    },
+    "work-view": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T11:48:27.012Z",
+      "doneAt": "2026-12-14T11:53:25.870Z"
+    },
+    "work-view.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:53:25.870Z"
+    },
+    "work-view.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:53:25.870Z"
+    },
+    "work-view.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:53:25.870Z"
+    },
+    "entry-links": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T11:53:26.852Z",
+      "doneAt": "2026-12-14T11:59:33.111Z"
+    },
+    "entry-links.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:59:33.111Z"
+    },
+    "entry-links.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:59:33.111Z"
+    },
+    "browser-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T11:59:39.820Z",
+      "doneAt": "2026-12-14T12:06:23.968Z"
+    },
+    "browser-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:06:23.968Z"
+    },
+    "browser-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:06:23.968Z"
+    },
+    "browser-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:06:23.968Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6522",
+      "claimedAt": "2026-12-14T12:06:25.040Z",
+      "doneAt": "2026-12-14T12:07:25.994Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:07:25.994Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:07:25.994Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:07:25.994Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T12:25:25Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6522\n\nPull request: https://github.com/eltmon/overdeck/pull/6554 (head `b89bd24c`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/151634413517/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49284181023/job/151634413517  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/no-loss-audit.test.ts\u001b[2m > \u001b[22mno-loss audit (PAN-1990 ac1, ac2)\u001b[2m > \u001b[22mPAN-1990 and PAN-3411 add workspace routes without removing any tab\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/no-loss-audit.test.ts\u001b[2m > \u001b[22mno-loss audit (PAN-1990 ac1, ac2)\u001b[2m > \u001b[22mPAN-1990 and PAN-3411 add workspace routes without removing any tab\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 28 to be 27 // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- 27\u001b[39m\n\u001b[31m+ 28\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/dashboard/no-loss-audit.test.ts:\u001b[2m68:43\u001b[22m\u001b[39m\n    \u001b[90m 66|\u001b[39m     // +1 for `bots` (PAN-6218), +4 for the Work views (PAN-6510: pipe…\n    \u001b[90m 67|\u001b[39m     \u001b[90m// and metrics relocated, plus `loop` from PAN-6143).\u001b[39m\n    \u001b[90m 68|\u001b[39m     expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_199…\n    \u001b[90m   |\u001b[39m                                           \u001b[31m^\u001b[39m\n    \u001b[90m 69|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[33mTAB_PATHS\u001b[39m\u001b[33m.\u001b[39mbots)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[32m'/bots'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 70|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[33mTAB_PATHS\u001b[39m\u001b[33m.\u001b[39mworkspace)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[32m'/workspace'\u001b[39m)\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m956 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (959)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T12:42:42Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6522\n\nPull request: https://github.com/eltmon/overdeck/pull/6554 (head `d1c892f4`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/151643698766/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49286792412/job/151643698766  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/App/routes.loop.test.tsx\u001b[2m > \u001b[22mthe /loop route\u001b[2m > \u001b[22mrenders LoopPage for the loop tab and passes keyboardShortcutsDisabled\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/App/routes.loop.test.tsx\u001b[2m > \u001b[22mthe /loop route\u001b[2m > \u001b[22mmounts the Work page for the kanban tab (PAN-6510)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/App/routes.loop.test.tsx\u001b[2m > \u001b[22mthe /loop route\u001b[2m > \u001b[22mmounts the Work page for the pipeline tab (PAN-6510)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/App/routes.loop.test.tsx\u001b[2m > \u001b[22mthe /loop route\u001b[2m > \u001b[22mmounts the Work page for the loop tab (PAN-6510)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/App/routes.loop.test.tsx\u001b[2m > \u001b[22mthe /loop route\u001b[2m > \u001b[22mmounts the Work page for the metrics tab (PAN-6510)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/App/routes.loop.test.tsx\u001b[2m > \u001b[22mthe /loop route\u001b[2m > \u001b[22mshows the pipeline skeleton until the first snapshot arrives\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ Array(1) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"GET /api/projects/feedback-enabled\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/test-setup.ts:\u001b[2m41:20\u001b[22m\u001b[39m\n    \u001b[90m 39|\u001b[39m   if (globalThis.fetch === guardedFetch) globalThis.fetch = environmen…\n    \u001b[90m 40|\u001b[39m   guardedFetch \u001b[33m=\u001b[39m undefined\u001b[33m;\u001b[39m\n    \u001b[90m 41|\u001b[39m   \u001b[34mexpect\u001b[39m(requests)\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m([])\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                    \u001b[31m^\u001b[39m\n    \u001b[90m 42|\u001b[39m })\u001b[33m;\u001b[39m\n    \u001b[90m 43|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/knowledge/KnowledgePage.test.tsx\u001b[2m > \u001b[22mKnowledgePage\u001b[2m > \u001b[22mregisters /knowledge without changing existing tab paths\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { Object (home, loop, ...) } to deeply equal { Object (home, loop, ...) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Recei\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m988 passed\u001b[39m\u001b[22m\u001b[90m (990)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T12:59:42Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6522 (attempt 1/3):\n\nFailed check: typecheck\n\nVerification FAILED at typecheck (781673ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6522/.overdeck/verification/2026-12-14T12-46-22-360Z-d0bd96cd.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6522/.overdeck/verification/2026-12-14T12-46-22-360Z-d0bd96cd.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-6522 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-6522 -m \"Fixed typecheck\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    },
+    {
+      "seq": 4,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-14T13:05:57Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6522 (PR #6554)\n\nCodeRabbit posted 12 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4913409194 · .pan/drafts/pan-6522.md:376 [Major]: Give project detail and enabled-project discovery different cache keys.\n  https://github.com/eltmon/overdeck/pull/6554#discussion_r4913409194\n- Thread 4913409205 · src/dashboard/frontend/src/components/feedback/AddFeedbackPanel.tsx:136 [Major]: Keep the refreshed preview bound to the selected source.\n  https://github.com/eltmon/overdeck/pull/6554#discussion_r4913409205\n- Thread 4913409215 · src/dashboard/server/services/factory-signals-sources.ts:140 [Major]: Enforce the byte limit while reading the export.\n  https://github.com/eltmon/overdeck/pull/6554#discussion_r4913409215\n- Thread 4913409228 · src/dashboard/server/services/factory-signals-tracker.ts:68 [Major]: Use configured `issue_prefixes` when selecting the feedback tracker.\n  https://github.com/eltmon/overdeck/pull/6554#discussion_r4913409228\n- Thread 4913409239 · src/dashboard/server/services/factory-signals-tracker.ts:129 [Major]: Treat Rally readback failures after creation as uncertain.\n  https://github.com/eltmon/overdeck/pull/6554#discussion_r4913409239\n- Thread 4913409253 · src/dashboard/server/services/factory-signals-tracker.ts:163 [Major]: Match the standalone proposal marker, not a substring.\n  https://github.com/eltmon/overdeck/pull/6554#discussion_r4913409253\n- Thread 4913409263 · src/dashboard/server/services/factory-signals.ts:166 [Major]: Preserve the mutation result and audit outcome when append fails.\n  https://github.com/eltmon/overdeck/pull/6554#discussion_r4913409263\n- Thread 4913409279 · src/dashboard/server/services/factory-signals.ts:349 [Major]: Do not group new feedback into an uncertain conversion.\n  https://github.com/eltmon/overdeck/pull/6554#discussion_r4913409279\n- Thread 4913409290 · src/dashboard/server/services/factory-signals.ts:475 [Major]: Preserve uncertain-conversion protection when splitting.\n  https://github.com/eltmon/overdeck/pull/6554#discussion_r4913409290\n- Thread 4913409296 · src/lib/cloister/factory-signals-model.ts:174 [Major]: Avoid restarting the email scan at every character.\n  https://github.com/eltmon/overdeck/pull/6554#discussion_r4913409296\n- Thread 4913409314 · src/lib/cloister/factory-signals-store.ts:61 [Major]: Migrate the feedback store when the project key changes.\n  https://github.com/eltmon/overdeck/pull/6554#discussion_r4913409314\n- Thread 4913409326 · src/lib/cloister/factory-signals-store.ts:153 [Major]: Serialize approvals across dashboard processes that share a store.\n  https://github.com/eltmon/overdeck/pull/6554#discussion_r4913409326\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6554/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6522 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6554 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

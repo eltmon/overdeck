@@ -414,8 +414,9 @@ before a write.
    `triggers.json`, `fly-machines.json`, `sprite-machines.json`,
    `agents/*/remote-state.json`, `remote-lanes/*/lane.json`, the `projects`
    map of `specialists/registry.json`, and the directories
-   `specialists/<key>`, `packs/sageox/bindings/<key>`, `locks/records/<key>`
-   and `state/<key>`. Preflight refuses when a target already exists, and
+   `specialists/<key>`, `packs/sageox/bindings/<key>`, `locks/records/<key>`,
+   `state/<key>` and `customer-feedback/<key>` (PAN-6522; its `state.json`
+   then names the new key). Preflight refuses when a target already exists, and
    when `locks/records/<old>` holds a **live** record lock: its `owner.json`
    pid is running, its `owner.json` exists but cannot be read (for example
    `EACCES` or `EIO`), or it has no usable `owner.json` and is younger than the

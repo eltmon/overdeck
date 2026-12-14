@@ -298,6 +298,17 @@ projects:
 | `verification.release.environments.<name>.checks[].expect_body` | No | Text the body must contain, at most 200 characters, `GET` only. Default: none. |
 | `verification.release.environments.<name>.checks[].revision_header` | No | A response header that names the running commit (7–40 hex characters). A missing header or another commit makes the check `unknown`, never green. Default: none. |
 | `verification.release.environments.<name>.checks[].timeout_seconds` | No | Deadline for the check. Default: `10`; clamped to `1`–`60`. |
+| `feedback.enabled` | No | `true` turns on [customer feedback proposals](#customer-feedback) for this project: the Work view **Feedback** and its routes. Default: `false`; without it the project looks unchanged. |
+| `feedback.similarity` | No | How alike two pieces of feedback must be to join one proposal: the share of distinct words they have in common. Default: `0.3`; clamped to `0.1`–`0.9`. |
+| `feedback.labels` | No | Labels added to every issue created from a proposal. At most 10, each 1–50 characters. Default: none. |
+| `feedback.sources[].id` | Yes (per source) | Source ID, `[a-z0-9-]`, starting with a letter or digit, at most 40 characters, unique, never `manual` (hand entries always use `manual`). At most 10 sources are read. |
+| `feedback.sources[].kind` | Yes (per source) | `file` (a JSON Lines export on disk) or `tracker` (open issues with one label). |
+| `feedback.sources[].path` | Yes (for `file`) | The export's path: absolute, `~/…`, or relative to the project path. At most 2 MiB. |
+| `feedback.sources[].consent` | No | `per-item` (import only lines with `"consent": true`) or `source-terms` (the source's own terms cover every entry). Default: `per-item`. A `tracker` source must set `source-terms`. |
+| `feedback.sources[].tracker` | Yes (for `tracker`) | `github` or `linear`. It may differ from the project's own tracker. |
+| `feedback.sources[].repo` | Yes (for `github`) | The repository as `owner/repo`. |
+| `feedback.sources[].team` | Yes (for `linear`) | The Linear team key. |
+| `feedback.sources[].label` | Yes (for `tracker`) | The label that marks feedback issues, 1–50 characters. |
 | `quality_gates` | No | Map of verification gates; see [Quality gates](#quality-gates). |
 | `main_verify_required_checks` | No | List of check-run names close-out's DoD row 6 requires green on the merge commit (e.g. `- test`). Unset: every check run on the merge commit must pass, with at least one successful. Branch protection on `main` takes precedence over this setting either way. |
 | `mcp_servers` | No | MCP servers for this project's agents, in the role `mcpServers:` shape (a list of single-key maps); see [Project MCP servers](/configuration/mcp#project-mcp-servers). |
@@ -562,6 +573,51 @@ These repositories count as configured:
 `#42` refers to PR 42 in the first of these: `github_repo`, then `gitlab_repo`,
 then the `origin` remotes. A link to any other repository is refused, and
 nothing is stored.
+
+## Customer feedback
+
+The optional `feedback:` block turns on customer feedback proposals for one project: the Work view
+**Feedback** collects feedback you select, groups similar feedback into proposals, and turns a
+proposal into one issue in the project's tracker when you press **Create issue** (see
+[Customer feedback](/features/dashboard-views#customer-feedback)). Hand entries need no source.
+
+```yaml
+feedback:
+  enabled: true                 # default false
+  similarity: 0.3               # default 0.3, clamped to 0.1–0.9
+  labels: [customer-feedback]   # labels on created issues; default none
+  sources:                      # at most 10; manual entry needs no source
+    - id: support-export
+      kind: file
+      path: ~/exports/support-feedback.jsonl   # absolute, ~/…, or relative to the project path
+      consent: per-item         # per-item (default) | source-terms
+    - id: public-issues
+      kind: tracker
+      tracker: github           # github | linear
+      repo: acme/app-feedback   # github: owner/repo
+      # team: CUST              # linear: team key
+      label: feedback
+      consent: source-terms     # required for tracker sources
+```
+
+A `file` source is a JSON Lines file: one JSON object per line, blank lines skipped.
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `id` | Yes | The entry's ID in the support tool, 1–128 characters. Overdeck treats a stored `(source, id)` pair as a duplicate. |
+| `text` | Yes | The feedback text. Overdeck keeps only a redacted excerpt of at most 1,000 characters. |
+| `created_at` | No | When the feedback arrived, as an ISO date. |
+| `url` | No | An `http` or `https` link back to the entry. |
+| `consent` | No | `true` when the customer agreed. A `per-item` source imports only lines with `true`. |
+
+```json
+{"id": "T-1042", "text": "The export button does not work.", "created_at": "2026-12-01T09:30:00Z", "url": "https://support.example.com/tickets/1042", "consent": true}
+```
+
+A line that does not parse or breaks a rule is skipped, and the preview lists its line number. A
+preview reads at most 200 entries. An invalid source is listed with its error and cannot be
+previewed. The issue goes to the tracker the project's own issue IDs resolve to; a GitLab project
+cannot receive one.
 
 ## Release Configuration
 

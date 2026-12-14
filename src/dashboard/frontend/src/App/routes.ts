@@ -25,6 +25,7 @@ export const TAB_PATHS: Record<Tab, string> = {
   health: '/health',
   settings: '/settings',
   bots: '/bots',
+  feedback: '/work/feedback',
   'god-view': '/god-view',
   deacon: '/deacon',
   sessions: '/sessions',
