@@ -62,6 +62,7 @@ import {
 import { buildResumeContract, type ResumeCause } from '../resume-contract.js';
 import { withReviewLifecycleGuardForAgent } from '../review-lifecycle-guard.js';
 import { ensureOnCurrentClaudeAccount } from '../claude-account-use.js';
+import { admitWorkLaunch, isBudgetedWorkAgent, isBudgetRefusal } from '../cloister/factory-limits-gate.js';
 
 /**
  * Resume a suspended agent (PAN-80)
@@ -454,6 +455,16 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
         issueId,
       });
       return { success: false, error: resumeMessage.error };
+    }
+    // PAN-6517: a budget refusal returns before the launcher write and beginAgentLaunch.
+    if (isBudgetedWorkAgent(agentState)) {
+      try {
+        admitWorkLaunch({ issueId, agentId: normalizedId, workspace: agentState.workspace, model });
+      } catch (err) {
+        if (!isBudgetRefusal(err)) throw err;
+        logAgentLifecycle(normalizedId, `resumeAgent BLOCKED: ${err.message}`);
+        return { success: false, error: err.message };
+      }
     }
     const effectiveMessage = resumeMessage.message ?? defaultResumeMessage;
 

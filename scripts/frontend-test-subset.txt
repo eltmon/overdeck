@@ -148,6 +148,8 @@ src/components/diff/__tests__/DiffReviewNoteAnnotation.test.tsx
 src/components/diff/__tests__/DiffReviewNotesBar.test.tsx
 src/components/diff/__tests__/PatchFiles.test.tsx
 src/components/diff/__tests__/markdownPreviewSource.test.ts
+src/components/feedback/__tests__/AddFeedbackPanel.test.tsx
+src/components/feedback/__tests__/FeedbackView.test.tsx
 src/components/flywheel/__tests__/FlywheelOrderBookCard.test.tsx
 src/components/frame/__tests__/ConversationsSection.test.tsx
 src/components/frame/__tests__/IssuesSection.test.tsx
@@ -401,6 +403,7 @@ src/components/__tests__/AgentRequestCard.test.tsx
 src/components/__tests__/AgentRequestDialogHost.test.tsx
 src/components/__tests__/AskUserQuestionDialog.test.tsx
 src/components/__tests__/BackendRestartCard.test.tsx
+src/components/__tests__/BudgetHoldCard.test.tsx
 src/components/__tests__/ConnectorRequestCard.test.tsx
 src/components/__tests__/DecisionsPanel.test.tsx
 src/components/__tests__/DegradedModeBanner.test.tsx
@@ -764,6 +767,7 @@ src/components/project/new/__tests__/AddProjectNestedStep.test.tsx
 src/components/project/new/__tests__/AddProjectSuggestions.test.tsx
 src/components/project/team/DashboardAccessPanel.test.tsx
 src/components/project/team/ProjectTeamSection.test.tsx
+src/components/project/team/SharedQueuePanel.test.tsx
 src/components/project/team/projectTeamDialog.test.tsx
 src/components/push/__tests__/TurnOnNotificationsButton.test.tsx
 src/components/resources/AgentGroupsSection.test.tsx
@@ -812,6 +816,7 @@ src/components/skills/SkillsPanel.test.tsx
 src/components/skills/sessionSkills.test.ts
 src/components/system-health-ui-no-loss.test.tsx
 src/components/team-member/MemberApp.test.tsx
+src/components/team-member/MemberQueue.test.tsx
 src/components/terminal/TerminalDrawer.pending.test.tsx
 src/components/terminal/terminalControlFrames.test.ts
 src/components/usage/__tests__/deepLinks.test.tsx
@@ -990,3 +995,5 @@ src/lib/__tests__/planUsageAlerts.test.ts
 src/components/chat/__tests__/useCompactAndSend.test.ts
 src/components/skills/AvailablePacksSection.test.tsx
 src/components/skills/LiveLoadNotice.test.tsx
+src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx
+src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx

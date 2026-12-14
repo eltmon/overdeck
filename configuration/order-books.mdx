@@ -120,6 +120,18 @@ A closed issue in a queued or active book is not a problem: it has landed. A one
 
 **More settings** holds the **Extra instructions file**, a markdown file added to every issue's kickoff brief, and **Preview what the Flywheel receives**.
 
+### Hard budget
+
+A book can carry a hard budget in `settings.budget`: `max_usd` (dollars, greater than 0), `max_minutes` (whole minutes, greater than 0) and `max_retries` (whole retries, 0 or more). While the book is running and [hard budgets](/features/costs#hard-budgets) are on, a work launch of any of its issues is refused once the book's limit is used up, and the issue shows in Needs you until an operator resumes it. Set it from the CLI; the page and the MCP tools do not edit it:
+
+```bash
+pan orders set 2026-12-14-factory --max-usd 150 --max-minutes 2880 --max-retries 10
+pan orders set 2026-12-14-factory --max-retries 3    # keeps max_usd and max_minutes
+pan orders set 2026-12-14-factory --no-budget        # removes the budget
+```
+
+The limits are fixed when the book first launches an issue: a later edit can lower them but never raise them. An operator raises them with `pan cost resume` or the Needs you card.
+
 The Flywheel page shows the active book's issue list read-only and links to `/orders?project=<key>&book=<id>`.
 
 ### Pick the project
@@ -190,6 +202,7 @@ Without the flag, the command resolves the project that contains your current di
 | Rename | click the name | `pan orders rename` | `update_order_book` (`name`) |
 | Parallel limit | stepper in the parallel lane | `pan orders set --parallel` | `update_order_book` (`parallelLimit`) |
 | Extra instructions file | More settings | `pan orders set --brief` | `update_order_book` (`briefFile`) |
+| Hard budget (`budget`: `max_usd`, `max_minutes`, `max_retries`) | not on the page | `pan orders set <id> --max-usd`, `--max-minutes`, `--max-retries`, `--no-budget` | not available |
 | Pause or resume pickup | Pause pickup, Resume pickup | `pan orders pause`, `pan orders resume` | `update_order_book` (`pickup`) |
 | Queue, move back to draft, archive | header buttons | `pan orders queue`, `unqueue`, `archive`, `unarchive` | `update_order_book` (`status`) |
 | Add issues | Add issues | `pan orders add` | `add_order_book_issues` |

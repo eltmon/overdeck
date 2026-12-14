@@ -31,6 +31,7 @@ import { fetchHarnessAutoUpdate, HARNESS_AUTO_UPDATE_QUERY_KEY } from './harness
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY, fetchBackendRestartRecovery } from './backendRestartRecovery';
 import { fetchUsageLimitHold, heldSubjectKinds, USAGE_LIMIT_HOLD_QUERY_KEY, usageLimitHoldLabel } from './usageLimitHold';
 import { publishUsageLimitHold } from './useUsageLimitHoldEntry';
+import { BUDGET_HOLDS_QUERY_KEY, type BudgetHoldRow, fetchBudgetHolds } from './budgetHolds';
 import { planUsageAlertDecisions, useDismissedPlanUsageAlerts, type PlanUsageAlert } from './planUsageAlerts';
 import type { SettingsConfig } from '../components/Settings/types';
 import type {
@@ -188,6 +189,8 @@ export interface Decision {
   connectorNotice?: ConnectorNoticeRow;
   /** PAN-5686 — set on a bot's access request waiting for root's decision. */
   connectorRequest?: ConnectorAccessRequestRow;
+  /** PAN-6517 — a work launch refused by a hard budget; BudgetHoldCard renders it. */
+  budgetHold?: BudgetHoldRow;
 }
 
 /**
@@ -226,6 +229,8 @@ const BLOCKING_KINDS = new Set([
   'connectorRequest',
   // PAN-5093 — free disk is critical; writes can fail mid-write soon.
   'diskCritical',
+  // PAN-6517 — no work agent of the issue starts again until an operator resumes the budget.
+  'budgetHold',
 ]);
 
 export function isBlockingDecision(kinds: ReadonlyArray<string>): boolean {
@@ -397,6 +402,20 @@ export function mcpSignInDecisions(rows: ReadonlyArray<McpSignInApproval>): Deci
     since: row.createdAt,
     blocking: true,
     mcpSignIn: row,
+  }));
+}
+
+/** PAN-6517 — one blocking decision per open budget hold. */
+export function budgetHoldDecisions(rows: ReadonlyArray<BudgetHoldRow>): Decision[] {
+  return rows.map((row) => ({
+    id: `budget-hold:${row.id}`,
+    source: 'agent',
+    label: `${row.issueId} paused by its ${row.scope} budget`,
+    issueId: row.issueId,
+    kinds: ['budgetHold'],
+    since: row.createdAt,
+    blocking: true,
+    budgetHold: row,
   }));
 }
 
@@ -752,6 +771,14 @@ export function useDecisions(): Decision[] {
     enabled: canSeeMcpSignIns,
   });
 
+  // PAN-6517 — budget holds, root only: both budget routes refuse every other credential.
+  const { data: budgetHolds = [] } = useQuery({
+    queryKey: BUDGET_HOLDS_QUERY_KEY,
+    queryFn: ({ signal }) => fetchBudgetHolds(signal),
+    refetchInterval: 5000,
+    enabled: canSeeMcpSignIns,
+  });
+
   return useMemo(() => {
     const out: Decision[] = [...fleetDecisions(fleet.machines), ...unreachableMachineDecisions(fleet.unreachable)];
     // PAN-5856 D9: a held session keeps only the kinds with their own payload;
@@ -821,6 +848,7 @@ export function useDecisions(): Decision[] {
       out.push(...mcpSignInDecisions(Array.isArray(mcpSignInApprovals) ? mcpSignInApprovals : []));
       out.push(...connectorRequestDecisions(Array.isArray(connectorAccessRequests) ? connectorAccessRequests : []));
       out.push(...connectorNoticeDecisions(Array.isArray(connectorNotices) ? connectorNotices : []));
+      out.push(...budgetHoldDecisions(Array.isArray(budgetHolds) ? budgetHolds : []));
     }
 
     // Blocking first, then oldest first — the longest-stalled agent is the one
@@ -831,7 +859,7 @@ export function useDecisions(): Decision[] {
       return a.since.localeCompare(b.since);
     });
     return out;
-  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, backendRestart, usageLimitHold, planUsage, warnPercent, dismissedAlerts]);
+  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, budgetHolds, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, backendRestart, usageLimitHold, planUsage, warnPercent, dismissedAlerts]);
 }
 
 /** PAN-6220 FR-2: whether the decision feeds have answered, so a phone screen can tell loading from empty. */

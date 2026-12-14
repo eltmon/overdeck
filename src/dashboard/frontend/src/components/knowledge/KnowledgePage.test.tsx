@@ -80,6 +80,7 @@ describe('KnowledgePage', () => {
       health: '/health',
       settings: '/settings',
       bots: '/bots',
+      feedback: '/work/feedback',
       'god-view': '/god-view',
       deacon: '/deacon',
       sessions: '/sessions',

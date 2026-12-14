@@ -19,6 +19,12 @@ import { commandAction, commitOrders, formatBook, type OrdersCommandDeps, panDir
 interface OrdersSetOptions {
   parallel?: number;
   brief?: string | false;
+  /** PAN-6517: merged into the book's existing budget. */
+  maxUsd?: number;
+  maxMinutes?: number;
+  maxRetries?: number;
+  /** `false` with --no-budget: remove the budget. Commander defaults it to `true`. */
+  budget?: boolean;
   project?: string;
 }
 
@@ -45,6 +51,24 @@ function parseParallel(value: string): number {
   return parsed;
 }
 
+function parseMaxUsd(value: string): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) throw new InvalidArgumentError('must be a number greater than 0');
+  return parsed;
+}
+
+function parseMaxMinutes(value: string): number {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1) throw new InvalidArgumentError('must be an integer greater than 0');
+  return parsed;
+}
+
+function parseMaxRetries(value: string): number {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0) throw new InvalidArgumentError('must be an integer of at least 0');
+  return parsed;
+}
+
 function parseCandidatesLimit(value: string): number {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > 100) throw new InvalidArgumentError('must be an integer from 1 to 100');
@@ -59,9 +83,13 @@ export async function runOrdersRename(bookId: string, name: string, deps: Orders
 }
 
 export async function runOrdersSet(bookId: string, options: OrdersSetOptions, deps: OrdersCommandDeps = {}): Promise<OrderBook> {
-  if (options.parallel === undefined && options.brief === undefined) {
-    throw new Error('--parallel, --brief or --no-brief is required');
+  const budgetFlags = { max_usd: options.maxUsd, max_minutes: options.maxMinutes, max_retries: options.maxRetries };
+  const setsBudget = Object.values(budgetFlags).some((value) => value !== undefined);
+  const removesBudget = options.budget === false;
+  if (options.parallel === undefined && options.brief === undefined && !setsBudget && !removesBudget) {
+    throw new Error('--parallel, --brief, --no-brief, --max-usd, --max-minutes, --max-retries or --no-budget is required');
   }
+  if (setsBudget && removesBudget) throw new Error('--no-budget cannot be combined with --max-usd, --max-minutes or --max-retries');
   if (options.parallel !== undefined && (!Number.isInteger(options.parallel) || options.parallel < 1 || options.parallel > 8)) {
     throw new Error('--parallel must be an integer from 1 to 8');
   }
@@ -69,9 +97,16 @@ export async function runOrdersSet(bookId: string, options: OrdersSetOptions, de
     throw new Error('--brief must be a .md path');
   }
   const panDir = panDirFor(deps);
-  const patch: { laneAConcurrency?: number; briefOverlay?: string } = {};
+  const patch: Partial<OrderBook['settings']> = {};
   if (options.parallel !== undefined) patch.laneAConcurrency = options.parallel;
   if (options.brief !== undefined) patch.briefOverlay = options.brief === false ? '' : options.brief;
+  if (removesBudget) patch.budget = undefined;
+  if (setsBudget) {
+    const current = (await requireBook(panDir, bookId)).settings.budget ?? {};
+    const merged = { ...current };
+    for (const [field, value] of Object.entries(budgetFlags)) if (value !== undefined) merged[field as keyof typeof merged] = value;
+    patch.budget = merged;
+  }
   const book = await setSettings(panDir, bookId, patch);
   await commitOrders(panDir, `chore(orders): update settings of ${bookId}`);
   return book;
@@ -180,10 +215,14 @@ export function registerOrdersEditCommands(orders: Command): void {
 
   orders
     .command('set <id>')
-    .description('Change an order book\'s parallel limit or extra instructions file')
+    .description('Change an order book\'s parallel limit, extra instructions file or hard budget')
     .option('--parallel <n>', 'How many lane A issues run at once (1-8)', parseParallel)
     .option('--brief <path>', 'A repo-relative .md path added to every issue\'s kickoff brief')
     .option('--no-brief', 'Clear the extra instructions file')
+    .option('--max-usd <n>', 'Hard spend limit for the running book, in US dollars (PAN-6517)', parseMaxUsd)
+    .option('--max-minutes <n>', 'Hard elapsed-time limit for the running book, in minutes', parseMaxMinutes)
+    .option('--max-retries <n>', 'Hard limit on work-agent retries across the book', parseMaxRetries)
+    .option('--no-budget', 'Remove the book\'s hard budget')
     .option('--project <key>', 'Resolve the order book in another registered project')
     .action((id: string, options: OrdersSetOptions) => commandAction(async () => {
       console.log(formatBook(await runOrdersSet(id, options, { projectKey: options.project })));

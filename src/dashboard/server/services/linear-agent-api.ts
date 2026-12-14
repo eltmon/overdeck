@@ -12,6 +12,8 @@
  *   delegate is the install's app user (the delegate check of D-5: a mention starts nothing).
  * - `suggestRepositories` asks `issueRepositorySuggestions` to rank candidate repositories, so the
  *   project question lists the likeliest project first (D-12).
+ * - `listLinearMembers` (PAN-6528 WI-3) pages through the workspace's active users for the
+ *   allowlist member picker; it shares `linearGraphql` and the failure kinds below.
  *
  * Failure kinds: a 401 throws `ProviderUnauthorizedError`, so `withToken` retries once with a fresh
  * token. A network error, the 10 s timeout, a non-200 status, a body that is not JSON or has no
@@ -118,42 +120,51 @@ const ISSUE_REPOSITORY_SUGGESTIONS =
   '{ issueRepositorySuggestions(issueId: $issueId, agentSessionId: $agentSessionId, candidateRepositories: $candidates) ' +
   '{ suggestions { repositoryFullName hostname confidence } } }';
 
+/**
+ * One Linear GraphQL call with the install's access token (PAN-6528 WI-3 moved it to module level so
+ * the member list shares it). Failure kinds are those of the module header.
+ */
+export async function linearGraphql(
+  fetchFn: typeof fetch,
+  accessToken: string,
+  query: string,
+  variables: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LINEAR_CALL_TIMEOUT_MS);
+  let status: number;
+  let text: string;
+  try {
+    const res = await fetchFn(LINEAR_GRAPHQL_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ query, variables }),
+      signal: controller.signal,
+    });
+    status = res.status;
+    // Read the body inside the timeout too, so a stalled body cannot hang the intake.
+    text = await res.text();
+  } catch {
+    throw new LinearApiError('unavailable', controller.signal.aborted ? 'Linear did not answer in time' : 'Linear could not be reached');
+  } finally {
+    clearTimeout(timer);
+  }
+  if (status === 401) throw new ProviderUnauthorizedError('Linear refused the integration access token');
+  if (status !== 200) throw new LinearApiError('unavailable', `Linear answered HTTP ${status}`);
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new LinearApiError('unavailable', 'Linear answered a body that is not JSON');
+  }
+  if (!isRecord(body)) throw new LinearApiError('unavailable', 'Linear answered a malformed body');
+  if (Array.isArray(body['errors']) && body['errors'].length > 0) throw new LinearApiError('graphql', 'Linear rejected the request');
+  if (!isRecord(body['data'])) throw new LinearApiError('unavailable', 'Linear answered no data');
+  return body['data'];
+}
+
 export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
   const fetchFn = deps.fetch ?? fetch;
-
-  async function graphql(accessToken: string, query: string, variables: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), LINEAR_CALL_TIMEOUT_MS);
-    let status: number;
-    let text: string;
-    try {
-      const res = await fetchFn(LINEAR_GRAPHQL_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ query, variables }),
-        signal: controller.signal,
-      });
-      status = res.status;
-      // Read the body inside the timeout too, so a stalled body cannot hang the intake.
-      text = await res.text();
-    } catch {
-      throw new LinearApiError('unavailable', controller.signal.aborted ? 'Linear did not answer in time' : 'Linear could not be reached');
-    } finally {
-      clearTimeout(timer);
-    }
-    if (status === 401) throw new ProviderUnauthorizedError('Linear refused the integration access token');
-    if (status !== 200) throw new LinearApiError('unavailable', `Linear answered HTTP ${status}`);
-    let body: unknown;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      throw new LinearApiError('unavailable', 'Linear answered a body that is not JSON');
-    }
-    if (!isRecord(body)) throw new LinearApiError('unavailable', 'Linear answered a malformed body');
-    if (Array.isArray(body['errors']) && body['errors'].length > 0) throw new LinearApiError('graphql', 'Linear rejected the request');
-    if (!isRecord(body['data'])) throw new LinearApiError('unavailable', 'Linear answered no data');
-    return body['data'];
-  }
 
   return {
     async postActivity(installationId, sessionId, activity) {
@@ -173,7 +184,7 @@ export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
         input['signalMetadata'] = { options: activity.options.map((option) => ({ label: option.label, value: option.value })) };
       }
       await deps.tokens.withToken('linear', installationId, async (token) => {
-        const data = await graphql(token.accessToken, AGENT_ACTIVITY_CREATE, { input });
+        const data = await linearGraphql(fetchFn, token.accessToken, AGENT_ACTIVITY_CREATE, { input });
         const result = data['agentActivityCreate'];
         if (!isRecord(result) || result['success'] !== true) throw new LinearApiError('graphql', 'Linear did not record the activity');
       });
@@ -186,7 +197,7 @@ export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
         input['addedExternalUrls'] = update.addedExternalUrls.map((link) => ({ label: link.label, url: link.url }));
       }
       await deps.tokens.withToken('linear', installationId, async (token) => {
-        const data = await graphql(token.accessToken, AGENT_SESSION_UPDATE, { id: sessionId, input });
+        const data = await linearGraphql(fetchFn, token.accessToken, AGENT_SESSION_UPDATE, { id: sessionId, input });
         const result = data['agentSessionUpdate'];
         if (!isRecord(result) || result['success'] !== true) throw new LinearApiError('graphql', 'Linear did not update the session');
       });
@@ -194,7 +205,7 @@ export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
 
     issueDelegation(installationId, identifier) {
       return deps.tokens.withToken('linear', installationId, async (token) => {
-        const data = await graphql(token.accessToken, ISSUE_DELEGATION, { id: identifier });
+        const data = await linearGraphql(fetchFn, token.accessToken, ISSUE_DELEGATION, { id: identifier });
         const issue = data['issue'];
         if (issue === null || issue === undefined) return null;
         if (!isRecord(issue) || typeof issue['id'] !== 'string' || issue['id'] === '') {
@@ -208,7 +219,7 @@ export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
 
     suggestRepositories(installationId, input) {
       return deps.tokens.withToken('linear', installationId, async (token) => {
-        const data = await graphql(token.accessToken, ISSUE_REPOSITORY_SUGGESTIONS, {
+        const data = await linearGraphql(fetchFn, token.accessToken, ISSUE_REPOSITORY_SUGGESTIONS, {
           issueId: input.issueUuid,
           agentSessionId: input.sessionId,
           candidates: input.candidates.map((candidate) => ({ hostname: candidate.hostname, repositoryFullName: candidate.repositoryFullName })),
@@ -241,4 +252,78 @@ export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export const LINEAR_MEMBERS_PAGE_SIZE = 100;
+export const LINEAR_MEMBERS_MAX_PAGES = 10;
+/** The Worker's integration user id rule (`services/connect/src/protocol.ts` `INTEGRATION_ID_RE`). */
+export const INTEGRATION_USER_ID_RE = /^[0-9A-Za-z_-]{1,64}$/;
+/** The Worker's name limit (`MAX_INTEGRATION_NAME_CHARS`). */
+export const INTEGRATION_NAME_MAX_CHARS = 128;
+/** The Worker's control-character rule (`CONTROL_CHARS`), global for removal. */
+const CONTROL_CHARS_G = /[\u0000-\u001f\u007f-\u009f]/g;
+
+const LINEAR_MEMBERS =
+  `query Members($after: String) { users(first: ${LINEAR_MEMBERS_PAGE_SIZE}, after: $after, includeDisabled: false) ` +
+  '{ nodes { id name displayName active } pageInfo { hasNextPage endCursor } } }';
+
+export interface LinearMember {
+  readonly id: string;
+  readonly name: string;
+  readonly displayName: string;
+}
+
+/** D-8: control characters removed, trimmed, cut to 128 characters. */
+function memberText(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value.replace(CONTROL_CHARS_G, '').trim().slice(0, INTEGRATION_NAME_MAX_CHARS);
+}
+
+/** D-8: null for a node that cannot be allowlisted (inactive, bad id, no usable name). */
+function memberOf(node: unknown): LinearMember | null {
+  if (!isRecord(node) || node['active'] !== true) return null;
+  const id = node['id'];
+  if (typeof id !== 'string' || !INTEGRATION_USER_ID_RE.test(id)) return null;
+  const displayName = memberText(node['displayName']);
+  const name = memberText(node['name']) || displayName;
+  if (name === '') return null;
+  return { id, name, displayName: displayName || name };
+}
+
+/**
+ * PAN-6528 WI-3 (FR-3, D-7, D-8): the Linear workspace's active members, through one
+ * `withToken('linear', installationId, …)` call per page. Follows `endCursor` for at most
+ * `LINEAR_MEMBERS_MAX_PAGES` pages; `truncated` when the last page read still had a next page.
+ * The live shape with an app-actor token is checked in PAN-6150; tests use a recorded fixture.
+ */
+export async function listLinearMembers(
+  deps: LinearAgentApiDeps,
+  installationId: string,
+): Promise<{ readonly members: readonly LinearMember[]; readonly truncated: boolean }> {
+  const fetchFn = deps.fetch ?? fetch;
+  const members: LinearMember[] = [];
+  let after: string | null = null;
+  let truncated = false;
+  for (let page = 1; page <= LINEAR_MEMBERS_MAX_PAGES; page += 1) {
+    const variables: Record<string, unknown> = { after };
+    const data = await deps.tokens.withToken('linear', installationId, (token) => linearGraphql(fetchFn, token.accessToken, LINEAR_MEMBERS, variables));
+    const users = data['users'];
+    const nodes = isRecord(users) ? users['nodes'] : undefined;
+    if (!Array.isArray(nodes)) throw new LinearApiError('unavailable', 'Linear answered a malformed member list');
+    for (const node of nodes) {
+      const member = memberOf(node);
+      if (member) members.push(member);
+    }
+    const pageInfo = isRecord(users) ? users['pageInfo'] : undefined;
+    const hasNextPage = isRecord(pageInfo) && pageInfo['hasNextPage'] === true;
+    const endCursor = isRecord(pageInfo) ? pageInfo['endCursor'] : undefined;
+    if (!hasNextPage) break;
+    if (page === LINEAR_MEMBERS_MAX_PAGES || typeof endCursor !== 'string' || endCursor === '') {
+      truncated = true;
+      break;
+    }
+    after = endCursor;
+  }
+  members.sort((a, b) => a.name.localeCompare(b.name));
+  return { members, truncated };
 }

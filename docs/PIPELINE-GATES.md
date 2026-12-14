@@ -1671,10 +1671,199 @@ whose `metadata.stage` is a plan-item stage of the snapshot, or any non-empty
 `metadata.stage` when the pin has no readable snapshot
 (`workflowStageOfItem`). Other verbs are unchanged.
 
-**Limitations.** Budgets are declared, not enforced (PAN-6517 enforces them).
+**Limitations.** Budgets are enforced at launch only when `[budgets] enforce` is on (see
+[Budget holds at launch and retry](#budget-holds-at-launch-and-retry-pan-6517)).
 Finalize never fetches. No setting forces every plan to pin a workflow. Hand
 edits of the continue file are not prevented. A process that runs `pan start`
 with operator provenance counts as an operator.
+
+## Budget holds at launch and retry (PAN-6517)
+
+Opt-in hard limits on spend (`max_usd`), elapsed minutes (`max_minutes`) and
+retries (`max_retries`) for three scopes: the run (`run:<ISSUE>`, limits from
+the pinned workflow budget `plan.metadata.workflow.resolved.budget`), the
+project (`project:<key>:<periodStart>`, the `budget:` block in
+`projects.yaml`, period `day`, `week` or `month` in UTC, no minutes) and the
+running order book that lists the issue (`book:<key>:<bookId>`,
+`settings.budget`). With `[budgets] enforce` unset or false in
+`cloister.toml`, every check returns `allowed` before any other read, and the
+warning-only `[cost_limits]` alerts (`checkCostLimits`) are unchanged. The pure
+contract is `lib/cloister/factory-limits.ts`; the ledger is
+`factory-limits-store.ts`; the gate is `factory-limits-gate.ts`.
+
+**Launch sites.** Every work-agent launch that is not a swarm slot is an
+attempt and is checked before the site stops an agent or writes a launcher, a
+pane or agent state:
+
+- `spawnClaimedAgent` (`lib/agents/spawn.ts`) calls `admitWorkLaunch` right
+  after the model is selected; a refusal rejects the spawn.
+- `resumeAgent` (`lib/agents/resume.ts`) returns `{ success: false, error }`
+  before the launcher write and `beginAgentLaunch`.
+- `restartAgent` (`lib/agents/recovery.ts`) checks after the model resolves
+  and before the restart warning and the stop, so a refused restart leaves the
+  running agent untouched.
+- `recoverAgent` throws `BudgetPausedError` before closing the dead pane.
+- `performHandoff` (`lib/cloister/handoff.ts`) calls `preflightWorkLaunch`
+  before it waits, stops or respawns; the replacement spawn reserves.
+- The start route (`POST /api/agents`, `spawn-issue.ts`) runs
+  `budgetPreflightResponse` after the workflow approval check. It may record a
+  hold but never an attempt, because its detached `pan start` reserves in
+  `spawnClaimedAgent`. A pause answers HTTP **409**
+  `{ success: false, code: 'budget-paused', budgetPaused: true, holdIds, reasons, error, hint }`
+  (never 403, which unattended callers read as unauthorized); an unavailable
+  ledger answers 503 `code: 'budget-ledger-unavailable'`.
+
+A refusal never calls `recordAgentFailure`, so it never raises
+`consecutiveFailures` or marks an agent troubled. The `messageAgent` relaunch
+fallback is not gated: it is unreachable while
+`ALLOW_SESSION_ROTATION_ON_RESUME` is false.
+
+**Reservation.** `reserveRun` runs in one `BEGIN IMMEDIATE` transaction, so
+the dashboard and a detached `pan start` serialize:
+
+1. An unresolved hold on any of the launch's scope keys pauses it (the issue
+   gets its own hold row with the same reason).
+2. Settlements are computed: the run's own earlier open attempt always (the
+   new launch supersedes it), another run's open attempt only when its agent is
+   neither running nor starting and it is older than `LAUNCH_GRACE_MS` (5
+   minutes). A settled attempt records the cost its issue recorded since it was
+   reserved.
+3. Each scope is evaluated against its effective limits: per field the smaller
+   of the stored limits (set at the first reservation, only ever lowered by later
+   reservations) and the file's current
+   value, plus the scope's grants. An unparsable input yields
+   `limits-unreadable`. A retry beyond `max_retries` yields
+   `retries-exhausted`; `now − anchor ≥ max_minutes` yields `time-exhausted`;
+   settled plus in-flight spend at or over `max_usd`, or a positive estimate
+   that would take it over, yields `spend-exhausted`. A model with no price
+   under any `max_usd`, without an `unpriced` grant, yields `pricing-unknown`.
+4. Any reason inserts one hold per failing scope (deduplicated on scope, issue
+   and reason) and returns `paused`: no attempt, no estimate, no settlement.
+   Otherwise the settlements are written and the attempt
+   (`run:<ISSUE>#<n>`, estimate `budgets.reserve_usd`) is inserted.
+
+Settled spend is always the sum of `cost_events` in the scope's window; in
+flight is, per open attempt, its estimate less the cost its issue recorded since
+it was reserved.
+
+**Tables** (`overdeck.db`, created lazily): `budget_scopes` (anchor and stored
+limits of runs and books), `budget_attempts`, `budget_holds` and
+`budget_grants`. Rows are never deleted; a hold is updated once, to resolve it.
+
+**Stand-down.** `classifySpawnSkip` maps the 409 to skip reason
+`budget-paused`, which is in deacon-lite's `STAND_DOWN_SKIP_REASONS`: the
+deferred hand-off retry journals `handoff.abandoned` (outcome `stood-down`)
+instead of retrying for two hours. The post-planning auto-start maps it to
+`approval-required` and stands down without `planning.failed`.
+
+**Resume door.** `GET /api/budgets/holds` lists open holds (project holds of
+an ended period are left out). `POST /api/budgets/holds/:id/resume` with
+`{ add?: { usd?, minutes?, retries? }, allowUnpriced?, reason }` answers 404
+for an unknown hold, 409 for a resolved one, 400 for a malformed body or a
+missing matching field (`add-required`). It appends one `budget.resumed` line
+to `<OVERDECK_HOME>/logs/budget-audit.jsonl` first (500 and no change if that
+fails), then inserts the grants and resolves every open hold of the scope in
+one transaction. Both routes admit only the internal token or the root
+session; their route-scope rows are `admin`. Resuming never starts an agent.
+The CLI forms are `pan cost holds` and `pan cost resume`, which refuses inside
+an agent session; the dashboard form is the Needs you budget hold card.
+
+## Deployed revision verification (PAN-6518)
+
+Opt-in per project with `verification.release` in `projects.yaml` (see
+[CONFIGURATION.md](CONFIGURATION.md#release-verification-verificationrelease)).
+Off, nothing runs and nothing is stored. It is separate from the
+`release.components` engine (`runRelease`, `pan rollout status|retry`):
+neither reads the other, a `runRelease` result never counts as `verified`, and
+this capability never runs a rollback.
+
+**Event source (D-1, D-2).** A `deployment_status` delivery on the signed
+`POST /api/webhooks/github` route is only a wake-up: `handleDeploymentStatus`
+([`factory-release.ts`](../src/dashboard/server/services/factory-release.ts))
+takes `repository.full_name` and `deployment.id`, then `verifyRelease` reads
+the deployment and all its statuses from GitHub with `runGh`. No webhook value
+is stored. The freshness window reads `deployment_status.updated_at` and
+`created_at`. `check_suite`, `check_run`, `status` and merges never create or
+change a release record. `pan rollout sync <project>` reads the newest 10
+deployments of each configured environment when no webhook arrives: it records
+them oldest first without side effects, then verifies only the newest finished
+one, so an old failure followed by a newer success places no hold.
+
+**Correlation (D-5).** In the project's main checkout:
+`git fetch origin <base>`, then `git merge-base --is-ancestor <sha> origin/<base>`
+decides whether the deployed commit is on the base branch. A failed fetch
+leaves it unresolved (never "no"), so the next call recomputes it. The changes
+are the first-parent commits since the previous current deployment, at most 50.
+Git runs through async `execFile` with the repo-exec guard, so repository hooks
+never run.
+
+**Deployment state (D-9), first match wins:**
+
+| State | Reason | When |
+|---|---|---|
+| `unknown` | `revision-unresolved` | Ancestry could not be decided. |
+| `unknown` | `not-on-base-branch` | The deployed commit is not on `origin/<base>`. |
+| `failed` | `deployment-failed` | The newest status is `failure` or `error`. |
+| `pending` | `not-deployed` | No `success` status yet. |
+| newest check run | its reason | `verified`, `failed` or `unknown` from the last check run. |
+| `deployed` | `no-checks` / `checks-pending` | No check run (yet). |
+
+**Release status of an issue (D-10):** `failed` when the newest finished
+deployment failed and contains the PR's merge commit; else the current
+deployment's state when it contains it; else `merged`. `unknown` with
+`disabled`, `no-merge-commit` or `revision-unresolved` otherwise.
+
+**Checks (D-6, D-7)** ([`factory-release-checks.ts`](../src/lib/cloister/factory-release-checks.ts)).
+Checks run one at a time for the current deployment only, after
+`settle_seconds`. Each is a `GET` or `HEAD` to the configured URL with
+`redirect: 'manual'`, no credentials and a 64 KiB body cap; the deadline is an
+`AbortController` plus the injected timer, raced against the request. One check
+run spends at most 5 minutes; the rest are `unknown`/`budget-exhausted`.
+Classification, first match wins: deadline → `unknown`/`timeout`; other error
+→ `unknown`/`unreachable`; `revision_header` missing → `unknown`/`revision-missing`;
+a header naming another commit → `unknown`/`revision-mismatch`; another status
+(a 3xx included) → `fail`/`status-mismatch`; missing `expect_body` →
+`fail`/`body-mismatch`; otherwise `pass`. A response from another revision is
+never green and never a regression of this one. Body excerpts and URLs are
+redacted.
+
+**Side effects (D-11 to D-14).** Only for the newest finished deployment of the
+environment, and only when the derived state differs from the snapshot's
+`effects.state`, so a duplicate event or a recheck that fails again notifies
+nobody twice. `failed`: place the project hold (when `hold` is true), write the
+regression draft once, and emit one `release-failed:<project>:<id>` activity
+(error, desktop). `unknown` and `verified`: one `release-unknown` /
+`release-verified` entry each. A deployment lock (`wx`, stale after 20 minutes
+or a dead pid) makes verification single-flight; a status that arrives while
+the lock is held is applied by one re-read before the lock is released.
+
+**Store (D-8)** ([`factory-release-store.ts`](../src/lib/cloister/factory-release-store.ts)),
+under `<OVERDECK_HOME>/release/`: `deployments/<project>/<id>/deployment.json`
+(statuses merged by ID, rewritten by temp file and rename),
+`checks/<checkRunId>.json` and `regression-draft.json` (written once),
+`holds/<project>.json`, the append-only `hold-log/<project>.jsonl`, and
+`locks/`. It is outside every workspace and outside the paths an isolated agent
+can write. PAN-6519 reads it through `listReleaseRecords`, `readReleaseRecord`,
+`listReleaseHolds` and `readReleaseHold`.
+
+**Hold doors (D-15, D-16).** The auto-merge executor checks the hold after the
+Deft hold; a held row stays `pending` and merges on the first tick after the
+hold is cleared. Batch auto-promote reports `action: 'held'`,
+`detail: 'release-hold'`. Manual merges and the merge gate are unchanged, so a
+fix can land. Only `pan rollout clear-hold <project> --reason "…"` clears a
+hold; it logs the reason and the OS user. Overdeck never clears a hold by
+itself, and never rolls back.
+
+**Deploy chip (D-18).** `withReleaseHolds` in
+[`deploy-progress.ts`](../src/dashboard/server/services/deploy-progress.ts)
+shows each held project as a `failed` deploy with trigger
+`release verification · <environment>` and the hold summary as its error; a
+reload of the same project wins.
+
+**Limitations.** GitHub deployments only; single-repository projects with
+`github_repo` only. No authenticated probes, no polling loop (run
+`pan rollout sync` from a schedule), and no resume of a check run a dashboard
+restart interrupted (`pan rollout sync` runs it).
 
 ## Semgrep sast gate (PAN-4590)
 

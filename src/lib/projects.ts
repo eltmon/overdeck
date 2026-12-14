@@ -493,7 +493,7 @@ export interface ProjectConfig {
    */
   merge_train?: 'enabled' | 'disabled';
   /** Merge checks: pre-push quality gates and main-verification fallback requirements. */
-  quality_gates?: Record<string, QualityGateConfig>; main_verify_required_checks?: string[]; verification?: ProjectVerificationConfig;
+  quality_gates?: Record<string, QualityGateConfig>; main_verify_required_checks?: string[]; verification?: ProjectVerificationConfig; feedback?: import('./cloister/factory-signals-model.js').ProjectFeedbackConfig;
   /** Version-string propagation performed after a UAT batch merge. */
   version_sync?: VersionSyncConfig;
   /** Release components and rollout checks for coordinated post-merge release. */
@@ -545,6 +545,7 @@ export interface ProjectConfig {
   effort?: EffortLevel;
   /** PAN-5061: MCP servers for this project's agents (role `mcpServers:` shape) and the Claude `--strict-mcp-config` opt-in; see src/lib/projects/project-mcp.ts. */
   mcp_servers?: unknown; mcp_strict?: boolean;
+  budget?: unknown; // PAN-6517: parsed by parseProjectBudget in cloister/factory-limits.ts
 }
 
 /** Resolve the issue prefix for a project. */

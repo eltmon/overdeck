@@ -349,7 +349,7 @@ function getInternalDashboardOrigin(): string {
 function classifyAutoSpawnSkip(status: number, body: Record<string, unknown>): NonNullable<CompletePlanningAutoSpawnResult['workAgentSkipReason']> {
   const error = typeof body['error'] === 'string' ? body['error'] : '';
   if (body['diskLow'] === true) return 'guardrails'; // PAN-4961: retryable once space returns
-  if (body['code'] === 'workflow-approval-required') return 'approval-required'; // PAN-6516: an operator hold, not a failure
+  if (body['code'] === 'workflow-approval-required' || body['code'] === 'budget-paused') return 'approval-required'; // PAN-6516, PAN-6517: an operator hold, not a failure
   if (status === 401 || status === 403) return 'unauthorized';
   // PAN-6320: only the start gate's 409 carries the lifecycle snapshot.
   const startGate = classifyStartGateRefusal(status, body);

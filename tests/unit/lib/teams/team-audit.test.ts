@@ -121,3 +121,44 @@ describe('team audit log (PAN-630)', () => {
     expect((await fileLines())[0]).toMatchObject({ path: '/api/team/me', reason: 'presented [redacted]' });
   });
 });
+
+describe('team audit queue fields (PAN-6520 D-10)', () => {
+  const MEMBER_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+  // AC audit-fields.ac1
+  it('stores decisionId, ownerRevision and newOwner with their shapes', async () => {
+    await appendTeamAudit(entry({ action: 'queue.owner', decisionId: 'toolu_1', ownerRevision: 3, newOwner: `member:${MEMBER_ID}` }));
+    await appendTeamAudit(entry({ action: 'queue.owner', ownerRevision: 0, newOwner: 'operator' }));
+    await appendTeamAudit(entry({ action: 'queue.owner', newOwner: 'none' }));
+    const lines = await fileLines();
+    expect(lines[0]).toMatchObject({ decisionId: 'toolu_1', ownerRevision: 3, newOwner: `member:${MEMBER_ID}` });
+    expect(lines[1]).toMatchObject({ ownerRevision: 0, newOwner: 'operator' });
+    expect(lines[2]).toMatchObject({ newOwner: 'none' });
+  });
+
+  // AC audit-fields.ac2
+  it('drops an ownerRevision that is negative or fractional and a newOwner of another shape', async () => {
+    await appendTeamAudit(entry({ ownerRevision: -1, newOwner: 'admin' }));
+    await appendTeamAudit(entry({ ownerRevision: 1.5, newOwner: 'member:octo' }));
+    for (const line of await fileLines()) {
+      expect(line).not.toHaveProperty('ownerRevision');
+      expect(line).not.toHaveProperty('newOwner');
+    }
+  });
+
+  // AC audit-fields.ac3
+  it('scrubs a credential in decisionId', async () => {
+    await appendTeamAudit(entry({ decisionId: `operator-decision:odk_${'a1'.repeat(32)}` }));
+    const raw = await readFile(teamAuditPath(), 'utf8');
+    expect(raw).not.toContain('odk_');
+    expect((await fileLines())[0]!.decisionId).toBe('operator-decision:[redacted]');
+  });
+
+  // AC audit-fields.ac4
+  it('an entry without the three fields keeps exactly the PAN-630 line shape', async () => {
+    await appendTeamAudit(entry({ requestId: 'r1', issueId: 'PAN-1', agentId: 'agent-pan-1', tokenId: 'tok-1' }));
+    expect(Object.keys((await fileLines())[0]!).sort()).toEqual(
+      ['v', 'seq', 'at', 'requestId', 'actor', 'action', 'method', 'path', 'projectKey', 'issueId', 'agentId', 'tokenId', 'outcome', 'status', 'reason'].sort(),
+    );
+  });
+});

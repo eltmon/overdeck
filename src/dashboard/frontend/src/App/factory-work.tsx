@@ -1,11 +1,15 @@
 /**
- * The Work destination (PAN-6510): one page with Board, List, Loop and Analytics tabs over the
- * existing KanbanBoard, PipelineView, LoopPage and MetricsPage. The header owns the shared Work
+ * The Work destination (PAN-6510): one page with Board, List, Loop, Analytics and Feedback tabs over
+ * the existing KanbanBoard, PipelineView, LoopPage, MetricsPage and FeedbackView (PAN-6522). The header owns the shared Work
  * filters (project, search); the URL holds them (lib/work/workRoute.ts), so every view reads the
  * same project and query, and a filter is never active without the filter indicator saying so.
  *
  * Analytics stays an experimental view: with Experimental features off its tab is hidden and a
  * direct link shows an unavailable panel instead of bouncing to Home.
+ *
+ * Feedback (PAN-6522 D-19) shows only while at least one project has `feedback.enabled: true`; a
+ * direct link while none has it shows `work-feedback-unavailable` with the projects.yaml snippet.
+ * Its panel reads no store snapshot, so it is not wrapped in BootstrapGate.
  *
  * See docs/DASHBOARD-ARCHITECTURE.md "Work destination routes (PAN-6510)".
  */
@@ -15,6 +19,7 @@ import { useQuery } from '@tanstack/react-query';
 import { BootstrapGate } from '../components/BootstrapGate';
 import { fetchRegisteredProjects } from '../components/CommandDeck/UnknownProjectState';
 import type { Tab } from '../components/Header';
+import { FEEDBACK_CONFIG_SNIPPET, useFeedbackEnabledProjects } from '../components/feedback/feedbackApi';
 import { KanbanSkeleton } from '../components/skeletons/KanbanSkeleton';
 import { PipelineSkeleton } from '../components/skeletons/PipelineSkeleton';
 import { fetchExperimentalFeaturesEnabled } from '../lib/experimentalFeatures';
@@ -37,6 +42,7 @@ const MetricsSummaryRow = lazy(() => import('../components/MetricsSummaryRow').t
 const MetricsPage = lazy(() => import('../components/MetricsPage').then((m) => ({ default: m.MetricsPage })));
 const PipelineView = lazy(() => import('../components/Pipeline/PipelineView').then((m) => ({ default: m.PipelineView })));
 const LoopPage = lazy(() => import('../components/loop/LoopPage').then((m) => ({ default: m.LoopPage })));
+const FeedbackView = lazy(() => import('../components/feedback/FeedbackView').then((m) => ({ default: m.FeedbackView })));
 
 export interface WorkViewProps {
   view: WorkViewName;
@@ -99,7 +105,9 @@ export function WorkView({
   // Decided only once the list has loaded, so a direct link never flashes "unknown".
   const unknownProject = Boolean(project) && projectsQuery.isSuccess && !projectRow;
 
-  const visibleViews = WORK_VIEWS.filter((v) => v !== 'analytics' || experimentalFeaturesEnabled);
+  const feedbackEnabled = useFeedbackEnabledProjects();
+  const feedbackProjects = feedbackEnabled.projects;
+  const visibleViews = WORK_VIEWS.filter((v) => (v !== 'analytics' || experimentalFeaturesEnabled) && (v !== 'feedback' || feedbackProjects.length > 0));
   const viewIsVisible = visibleViews.includes(view);
   // The roving tab stop: the selected tab, or the first tab while the view has no tab (Analytics off).
   const tabStop = viewIsVisible ? view : visibleViews[0];
@@ -190,6 +198,26 @@ export function WorkView({
         <LoopPage keyboardShortcutsDisabled={keyboardShortcutsDisabled} project={project} query={query} />
       </div>
     );
+  } else if (view === 'feedback') {
+    if (feedbackProjects.length > 0) {
+      panel = (
+        <div className="h-full w-full overflow-auto">
+          <FeedbackView project={project} query={query} />
+        </div>
+      );
+    } else if (!feedbackEnabled.loaded) {
+      panel = <p data-testid="work-feedback-loading" className="px-[22px] py-4 text-[13px] text-muted-foreground">Loading…</p>;
+    } else {
+      panel = (
+        <div data-testid="work-feedback-unavailable" className="flex flex-col items-start gap-3 px-[22px] py-6 text-[13px] text-muted-foreground">
+          <p>Customer feedback is off for every project.</p>
+          <p>Turn it on for a project in projects.yaml:</p>
+          <pre className="overflow-x-auto whitespace-pre rounded-[var(--radius-sm)] border border-border p-2 font-mono text-[11px] text-foreground">
+            {FEEDBACK_CONFIG_SNIPPET}
+          </pre>
+        </div>
+      );
+    }
   } else if (experimentalQuery.isPending) {
     panel = <p data-testid="work-analytics-loading" className="px-[22px] py-4 text-[13px] text-muted-foreground">Loading…</p>;
   } else if (!experimentalFeaturesEnabled) {
@@ -302,7 +330,7 @@ export function WorkView({
         aria-label={viewIsVisible ? undefined : WORK_VIEW_LABELS[view]}
         className="min-h-0 flex-1 overflow-hidden"
       >
-        {view === 'analytics' ? (
+        {view === 'analytics' || view === 'feedback' ? (
           <Suspense fallback={<PanelFallback view={view} />}>{panel}</Suspense>
         ) : (
           <BootstrapGate fallback={<PanelFallback view={view} />}>

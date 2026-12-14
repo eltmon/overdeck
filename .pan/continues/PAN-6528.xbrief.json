@@ -1,0 +1,319 @@
+{
+  "version": "1",
+  "issueId": "PAN-6528",
+  "created": "2026-12-14T13:40:51.000Z",
+  "updated": "2026-12-14T14:21:57.183Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "routes-foundation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T13:40:51.000Z",
+      "doneAt": "2026-12-14T13:44:57.175Z"
+    },
+    "routes-foundation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:44:57.175Z"
+    },
+    "routes-foundation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:44:57.175Z"
+    },
+    "routes-foundation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:44:57.175Z"
+    },
+    "routes-foundation.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:44:57.175Z"
+    },
+    "routes-foundation.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:44:57.175Z"
+    },
+    "route-install": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T13:45:05.521Z",
+      "doneAt": "2026-12-14T13:49:18.779Z"
+    },
+    "route-install.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:49:18.779Z"
+    },
+    "route-install.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:49:18.779Z"
+    },
+    "route-install.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:49:18.779Z"
+    },
+    "route-install.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:49:18.779Z"
+    },
+    "linear-members-client": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T13:49:22.197Z",
+      "doneAt": "2026-12-14T13:52:59.776Z"
+    },
+    "linear-members-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:52:59.776Z"
+    },
+    "linear-members-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:52:59.776Z"
+    },
+    "linear-members-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:52:59.776Z"
+    },
+    "linear-members-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:52:59.776Z"
+    },
+    "route-members": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T13:53:04.758Z",
+      "doneAt": "2026-12-14T13:55:38.460Z"
+    },
+    "route-members.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:55:38.460Z"
+    },
+    "route-members.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:55:38.460Z"
+    },
+    "route-members.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:55:38.460Z"
+    },
+    "route-members.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:55:38.460Z"
+    },
+    "route-allowlist": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T13:55:44.958Z",
+      "doneAt": "2026-12-14T13:57:46.019Z"
+    },
+    "route-allowlist.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:57:46.019Z"
+    },
+    "route-allowlist.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:57:46.019Z"
+    },
+    "route-allowlist.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:57:46.019Z"
+    },
+    "route-allowlist.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:57:46.019Z"
+    },
+    "route-uninstall": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T13:58:02.009Z",
+      "doneAt": "2026-12-14T13:59:33.675Z"
+    },
+    "route-uninstall.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:59:33.675Z"
+    },
+    "route-uninstall.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:59:33.675Z"
+    },
+    "route-uninstall.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:59:33.675Z"
+    },
+    "panel-shell": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T13:59:38.420Z",
+      "doneAt": "2026-12-14T14:02:51.822Z"
+    },
+    "panel-shell.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:02:51.822Z"
+    },
+    "panel-shell.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:02:51.822Z"
+    },
+    "panel-shell.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:02:51.822Z"
+    },
+    "panel-shell.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:02:51.822Z"
+    },
+    "panel-shell.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:02:51.822Z"
+    },
+    "panel-install-actions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T14:02:59.739Z",
+      "doneAt": "2026-12-14T14:05:41.246Z"
+    },
+    "panel-install-actions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:05:41.246Z"
+    },
+    "panel-install-actions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:05:41.246Z"
+    },
+    "panel-install-actions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:05:41.246Z"
+    },
+    "panel-install-actions.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:05:41.246Z"
+    },
+    "panel-allowlist": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T14:05:51.244Z",
+      "doneAt": "2026-12-14T14:08:38.639Z"
+    },
+    "panel-allowlist.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:08:38.639Z"
+    },
+    "panel-allowlist.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:08:38.639Z"
+    },
+    "panel-allowlist.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:08:38.639Z"
+    },
+    "panel-allowlist.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:08:38.639Z"
+    },
+    "panel-allowlist.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:08:38.639Z"
+    },
+    "panel-playwright": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T14:08:43.962Z",
+      "doneAt": "2026-12-14T14:13:59.196Z"
+    },
+    "panel-playwright.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:13:59.196Z"
+    },
+    "panel-playwright.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:13:59.196Z"
+    },
+    "panel-playwright.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:13:59.196Z"
+    },
+    "panel-playwright.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:13:59.196Z"
+    },
+    "cli-list-install": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T14:14:03.356Z",
+      "doneAt": "2026-12-14T14:16:48.685Z"
+    },
+    "cli-list-install.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:16:48.685Z"
+    },
+    "cli-list-install.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:16:48.685Z"
+    },
+    "cli-list-install.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:16:48.685Z"
+    },
+    "cli-list-install.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:16:48.685Z"
+    },
+    "cli-list-install.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:16:48.685Z"
+    },
+    "cli-allow-uninstall": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T14:17:22.512Z",
+      "doneAt": "2026-12-14T14:19:33.062Z"
+    },
+    "cli-allow-uninstall.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:19:33.062Z"
+    },
+    "cli-allow-uninstall.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:19:33.062Z"
+    },
+    "cli-allow-uninstall.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:19:33.062Z"
+    },
+    "cli-allow-uninstall.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:19:33.062Z"
+    },
+    "cli-allow-uninstall.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:19:33.062Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T14:19:37.875Z",
+      "doneAt": "2026-12-14T14:21:57.183Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:21:57.183Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:21:57.183Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:21:57.183Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:21:57.183Z"
+    },
+    "docs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:21:57.183Z"
+    }
+  }
+}

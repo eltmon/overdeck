@@ -139,6 +139,16 @@ export interface ProjectVerificationConfig {
     /** PAN-6514: merge-gate mode; unset = observe when enabled, else disabled */
     merge?: 'observe' | 'enforce';
   };
+  /** PAN-6518: opt-in verification of deployed revisions (GitHub deployments). */
+  release?: {
+    enabled?: boolean;
+    hold?: boolean;
+    environments?: Record<string, {
+      recovery_url?: string;
+      settle_seconds?: number;
+      checks?: Array<{ id?: string; url?: string; method?: string; expect_status?: number; expect_body?: string; revision_header?: string; timeout_seconds?: number }>;
+    }>;
+  };
 }
 
 export interface QualityGateConfig {

@@ -5,6 +5,9 @@ import { parseIssueId, resolveIssueId } from '../../lib/issue-id.js';
 import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { getReleaseSet, type ReleaseSet } from '../../lib/release-set.js';
 import { runRelease } from '../../lib/release/release-engine.js';
+import { lazyAction } from '../lazy-action.js';
+
+const deployments = () => import('./rollout-deployments.js');
 
 export function registerRolloutCommands(program: Command): void {
   const rollout = program
@@ -20,6 +23,53 @@ export function registerRolloutCommands(program: Command): void {
     .command('retry <issueId>')
     .description('Re-run the release engine for an issue and print the resulting status')
     .action(rolloutRetryCommand);
+
+  // PAN-6518: deployed revisions (GitHub deployments, verification.release).
+  rollout
+    .command('deployments <projectKey>')
+    .description('List the recorded deployments of a project, newest first, with their state')
+    .option('--environment <name>', 'Only this environment')
+    .option('--json', 'Print JSON')
+    .action(lazyAction(deployments, 'rolloutDeploymentsCommand'));
+
+  rollout
+    .command('show <projectKey> <deploymentId>')
+    .description('Show one deployment: revision, statuses, changes, check runs and regression draft')
+    .option('--json', 'Print JSON')
+    .action(lazyAction(deployments, 'rolloutShowCommand'));
+
+  rollout
+    .command('issue <issueId>')
+    .description("Show where an issue's merged change is: merged, deployed, verified, failed or unknown")
+    .option('--json', 'Print JSON')
+    .action(lazyAction(deployments, 'rolloutIssueCommand'));
+
+  rollout
+    .command('holds')
+    .description('List the release holds that stop automatic merges')
+    .option('--json', 'Print JSON')
+    .action(lazyAction(deployments, 'rolloutHoldsCommand'));
+
+  rollout
+    .command('regression <projectKey> <deploymentId>')
+    .description('Print the regression draft of a failed deployment')
+    .action(lazyAction(deployments, 'rolloutRegressionCommand'));
+
+  rollout
+    .command('recheck <projectKey> <deploymentId>')
+    .description('Run the release checks of a deployment again; earlier check runs are kept')
+    .action(lazyAction(deployments, 'rolloutRecheckCommand'));
+
+  rollout
+    .command('clear-hold <projectKey>')
+    .description('Clear the release hold of a project so automatic merges resume')
+    .requiredOption('--reason <text>', 'Why the hold can be cleared (1 to 500 characters)')
+    .action(lazyAction(deployments, 'rolloutClearHoldCommand'));
+
+  rollout
+    .command('sync <projectKey>')
+    .description('Read the newest deployments of each configured environment from GitHub and verify them')
+    .action(lazyAction(deployments, 'rolloutSyncCommand'));
 }
 
 function statusColor(status: string): ChalkInstance {

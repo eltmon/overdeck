@@ -25,6 +25,7 @@ import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { DEFT_ESCALATION_TOOL_ID_PREFIX, DEFT_MENU_TOOL_ID_PREFIX } from '../../../../lib/deft/pending.js';
 import { answerDeftEscalation, answerDeftMenu } from '../../../../lib/deft/pending-answer.js';
 import { noteOperatorAnswer } from '../../../../lib/push/operator-answers.js';
+import { liveFactoryQueueDeps, submitDecisionAnswer, teamDecisionRef, type FactoryQueueDeps } from '../../services/factory-queue.js';
 import { ReadModelService } from '../../read-model.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { jsonResponse } from '../../http-helpers.js';
@@ -143,10 +144,14 @@ export const getAgentPendingQuestionsRoute = HttpRouter.add(
 //
 // Body: { answers: string[], toolUseId?: string }  — one chosen-option label per
 // question; toolUseId picks the question set (PAN-4383: an operator decision).
+// PAN-6520 D-11: with `exactToolUseId` (the team paths), an unmatched toolUseId is
+// `409 decision-closed` instead of the first-question fallback, and a failed
+// AskUserQuestion delivery is `502 delivery-failed`; without it nothing changes.
 
 export async function handlePostAgentAnswerQuestion(
   id: string,
   body: Record<string, unknown>,
+  opts: { exactToolUseId?: boolean } = {},
 ): Promise<{ body: Record<string, unknown>; status?: number }> {
   if (!id.trim()) return { body: { error: 'missing agent id' }, status: 400 };
   const answers = body['answers'];
@@ -161,7 +166,7 @@ export async function handlePostAgentAnswerQuestion(
   const pendingQuestions = await getAgentPendingQuestions(id);
   const matched = toolUseId ? pendingQuestions.find((q) => q.toolId === toolUseId) : undefined;
   const deftToolId = toolUseId?.startsWith(DEFT_ESCALATION_TOOL_ID_PREFIX) || toolUseId?.startsWith(DEFT_MENU_TOOL_ID_PREFIX);
-  if (!matched && (isOperatorDecisionToolId(toolUseId) || deftToolId)) {
+  if (!matched && (isOperatorDecisionToolId(toolUseId) || deftToolId || (opts.exactToolUseId && toolUseId !== undefined))) {
     return { body: { error: 'This decision was already answered or withdrawn', code: 'decision-closed' }, status: 409 };
   }
   if (pendingQuestions.length === 0) {
@@ -208,6 +213,7 @@ export async function handlePostAgentAnswerQuestion(
   const delivery = await deliverAgentMessage(id, message, 'ask-user-question-answer');
   // PAN-5111: note the question the handler answered, never a stale caller id.
   if (delivery.ok) noteOperatorAnswer(`auq:${questionSet.toolId}`);
+  else if (opts.exactToolUseId) return { body: { error: delivery.failure ?? 'delivery failed', code: 'delivery-failed' }, status: 502 };
   // PAN-6149 D-20: additive; the Linear reply module reports a failed delivery instead of "Sent".
   return { body: { success: true, agentId: id, delivered: answers.length, deliveryOk: delivery.ok } };
 }
@@ -218,10 +224,25 @@ export const postAgentAnswerQuestionRoute = HttpRouter.add(
   httpHandler(Effect.gen(function* () {
     const params = yield* HttpRouter.params;
     const body = (yield* readJsonBody) as Record<string, unknown>;
-    const result = yield* Effect.promise(() => handlePostAgentAnswerQuestion(params['id'] ?? '', body));
+    const id = params['id'] ?? '';
+    // PAN-6520 D-7: on a shared project the host operator's answer goes through the claim door; elsewhere it is unchanged.
+    const result = yield* Effect.promise(() => answerQuestionForOperator(id, body));
     return jsonResponse(result.body, { status: result.status });
   })),
 );
+
+/** PAN-6520 D-7(b): the host operator's answer. A shared project's decision passes the claim door; any other keeps the main path. */
+export async function answerQuestionForOperator(id: string, body: Record<string, unknown>, deps: FactoryQueueDeps = liveFactoryQueueDeps()) {
+  const toolUseId = typeof body['toolUseId'] === 'string' ? body['toolUseId'] : undefined;
+  const ref = await teamDecisionRef(id, toolUseId, deps);
+  if (ref === null) return handlePostAgentAnswerQuestion(id, body);
+  const ownerRevision = typeof body['ownerRevision'] === 'number' && Number.isInteger(body['ownerRevision']) ? body['ownerRevision'] : null;
+  return submitDecisionAnswer({ kind: 'operator' }, ref, {
+    ownerRevision,
+    requestPath: `/api/agents/${id}/answer-question`,
+    deliver: () => handlePostAgentAnswerQuestion(id, { ...body, toolUseId: ref.decisionId }, { exactToolUseId: true }),
+  }, deps);
+}
 
 // ─── Route: POST /api/agents/:id/plan-action (PAN-1520 FR-4) ─────────────────
 //

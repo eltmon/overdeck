@@ -275,8 +275,100 @@ at which Overdeck starts warning before the limit itself is reached.
 Crossing a limit writes one activity entry per limit, entity, level and day: a warning at the
 alert threshold, and an error with a desktop notification when the limit is reached. With
 `per_issue_usd` set, the issue header's cost also shows today's spend against it ("today &#36;21.00
-of &#36;25.00"), in the warning colour from the alert threshold. A limit never stops or pauses an
-agent; it exists for visibility only.
+of &#36;25.00"), in the warning colour from the alert threshold. A `[cost_limits]` limit never
+stops or pauses an agent; it exists for visibility only. To refuse new work once a budget is
+spent, use [Hard budgets](#hard-budgets).
+
+## Hard budgets
+
+Hard budgets refuse to launch a work agent once a run, a project or an order book has used up
+its spend, its time or its retries. They are off by default. Turn them on in
+`~/.overdeck/cloister.toml`:
+
+```toml
+[budgets]
+enforce = true
+reserve_usd = 5
+```
+
+`reserve_usd` (default `0`) is the estimate each launch holds "in flight" until its cost is
+recorded, so two launches that start at the same moment cannot both spend the last dollars.
+
+With `enforce` off, nothing below runs: no launch is checked, nothing is written, and
+`[cost_limits]` warnings work exactly as before.
+
+### Where limits come from
+
+| Scope | Configured in | `max_usd` counts | `max_minutes` counts | `max_retries` counts | Window |
+| --- | --- | --- | --- | --- | --- |
+| Run | the workflow budget pinned in the plan ([Choose a workflow](/features/planning#choose-a-workflow)) | spend of the issue since its first launch | minutes since the first launch | relaunches of the issue's work agent | first launch until the issue is done |
+| Project | `budget:` of the project in `~/.overdeck/projects.yaml` | spend of the project's issues in the period | not available | relaunches in the period | the current UTC day, ISO week (from Monday) or month |
+| Order book | `settings.budget` of the running book | spend of the book's issues since its first launch | minutes since the book's first launch | relaunches of the book's issues | first launch until the book is done |
+
+```yaml
+# ~/.overdeck/projects.yaml
+projects:
+  overdeck:
+    issue_prefix: PAN
+    budget:
+      period: day
+      max_usd: 200
+      max_retries: 20
+```
+
+```bash
+pan orders set 2026-12-14-factory --max-usd 150 --max-minutes 2880 --max-retries 10
+```
+
+A run's and a book's limits are fixed when they first launch: editing the plan or the order book
+file afterwards can only tighten them. Raising a limit needs an operator.
+
+### What is checked
+
+Every launch of an issue's work agent is checked first: Start, `pan start`, resume, restart,
+crash recovery and a model handoff. The first launch is an attempt; every later one is a retry.
+A refusal is recorded as a hold and the agent is not started. A running agent is never stopped,
+and a refused restart or handoff leaves the running agent alone. Review and test agents are not
+checked, but their spend counts toward every scope.
+
+Spend is the recorded cost of the scope's issues plus the estimates of launches whose cost has
+not arrived yet. A launch is refused when that total has reached the limit, or when the launch's
+own estimate would take it over the limit.
+
+### Worked example
+
+A running order book has `max_usd: 10`, `reserve_usd = 2`, and its issues have spent &#36;8.00.
+Two of its issues start at the same moment. The first launch reserves the last &#36;2.00 and
+starts. The second is refused, and Needs you shows the book as paused with the reason
+`spent $8.00 plus $2.00 in flight of $10.00`. When the first agent's cost is recorded, the
+estimate is replaced by the real cost; a crashed attempt that is relaunched is counted once.
+
+### Resume a paused issue
+
+A paused issue appears in **Needs you** with its scope, the reason, and the spent and in-flight
+amounts on separate lines. Enter the amount to add (prefilled with what brings the scope back
+under its limit), type a reason and choose **Resume**. A pause for a model with no known price
+asks you to allow the unpriced model for that run instead. From a terminal:
+
+```bash
+pan cost holds
+pan cost resume <holdId> --add-usd 5 --reason "one more retry"
+```
+
+Resuming writes a grant, records one line in `~/.overdeck/logs/budget-audit.jsonl`, and lifts
+every hold of that scope. It does not start the agent: start the issue again. Only the operator
+can resume; an agent token gets 403, and `pan cost resume` refuses inside an agent session.
+
+### Limitations
+
+- A project has no elapsed-time limit; cap each run with the workflow's `max_minutes` instead.
+- Re-planning does not reset a run's budget; a grant does.
+- A pause for an unpriced model after a dashboard Start shows only in Needs you, because the
+  model is chosen after the Start request has answered.
+- A linked machine checks its own ledger with its own settings.
+- Spend counts only models with a known price.
+- Review, test and other specialist launches are not checked.
+- A running agent is never stopped by a budget.
 
 ## Get help
 

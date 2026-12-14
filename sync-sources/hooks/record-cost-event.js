@@ -19861,6 +19861,11 @@ const OrderBookItem = Struct({
 	addedAt: String$1,
 	addedBy: String$1
 });
+const OrderBookBudget = Struct({
+	max_usd: optional(Number$1),
+	max_minutes: optional(Number$1),
+	max_retries: optional(Number$1)
+});
 Struct({
 	id: String$1,
 	name: String$1,
@@ -19871,7 +19876,8 @@ Struct({
 		posture: OrderBookPosture,
 		postureSetAt: optional(String$1),
 		postureSetBy: optional(String$1),
-		postureReason: optional(String$1)
+		postureReason: optional(String$1),
+		budget: optional(OrderBookBudget)
 	}),
 	items: ArraySchema(OrderBookItem),
 	runId: optional(String$1),

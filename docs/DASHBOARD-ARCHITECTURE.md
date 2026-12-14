@@ -1308,6 +1308,8 @@ When a fix needs more than one of these, move the logic into a module-level func
 
 The ESLint rules use the plugin's Babel build of the compiler, which disagrees with oxc on some files, so the skip baseline (oxc, same version as the build) is the authority for "skipped" and the lint allowlist is kept separately. `react-hooks/exhaustive-deps` stays off: the compiler validates memo dependencies itself.
 
+**The coverage test has an explicit timeout.** `reactCompilerCoverage.test.ts` compiles every frontend source file (about 1,700 in December 2026), which takes 3 to 5.3 s on CI, so its baseline test sets `{ timeout: 60_000 }` instead of Vitest's 5 s default, which failed `main` once ([PAN-6550](https://github.com/eltmon/overdeck/issues/6550)). The scan is synchronous, so the larger timeout adds no run time. If CI times approach 30 s, make the scan cheaper rather than raising the timeout again.
+
 **No manual memo.** New `useMemo`, `useCallback` and `memo` are rejected by `lint:manual-memo`. Existing ones go away only after their file has no row in the skip baseline: in a skipped file the compiler adds no memoization, so removing hand-written memo there would undo the render fixes above. Until a file leaves the skip baseline, the Render discipline rules about identity-stable props for memoized children still apply to it.
 
 **Renames and moved code.** A row follows a path, not a component. When a baselined file is renamed, or code moves out of it into a new file, hand-edit the rows in all three ratchet files to the new paths, in a commit whose message names an issue, because `lint-ratchet-audit.sh` treats a new path as an increase.
@@ -4640,6 +4642,90 @@ Tests: `src/lib/cloister/__tests__/factory-results.test.ts`,
 `components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx`, `lib/work/workRoute.test.ts`
 and the browser check `src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts` (stubbed routes; it
 proves rendering, not a live evaluation).
+
+## Customer feedback proposals (PAN-6522)
+
+An opted-in project (`feedback.enabled: true`) collects operator-selected customer feedback, groups
+it into proposals by text similarity, and converts a proposal into one tracker issue on request. Only
+a redacted excerpt and its provenance are stored; the original text stays in memory during a preview
+or import and is never written, logged or returned (NFR-4). Nothing here starts, plans or spawns
+work.
+
+| File | Role |
+| --- | --- |
+| `src/lib/cloister/factory-signals-model.ts` | Pure: `resolveFeedbackConfig` (D-1), `redactFeedbackExcerpt` (D-3), `manualExternalId` (D-4), `similarityTokens`/`jaccard` (D-5), `assignToProposals` (D-6), `deriveProposalTitle` (D-7), `fenceFor`/`markerLine`/`buildProposalIssueBody` (D-14), and the stored shapes. Imports nothing from `projects.ts` (`ProjectConfig.feedback` names its type through an inline `import()`). |
+| `src/lib/cloister/factory-signals-store.ts` | `<OVERDECK_HOME>/customer-feedback/<projectKey>/`: `state.json` (temp file + rename, mode `0o600`, directory `0o700`) and append-only `audit.jsonl`; `withFeedbackLock` chains promises per project key (D-16, D-17). |
+| `src/dashboard/server/services/factory-signals-sources.ts` | `readSourceEntries`: a `file` source (JSON Lines, 2 MiB, first 200 valid entries) or a `tracker` source (`listIssues({ labels: [label], limit: 200 })`, 30 s). Failures are reason codes (D-2). |
+| `src/dashboard/server/services/factory-signals-tracker.ts` | `resolveFeedbackTracker` and `feedbackTrackerType` from `resolveTrackerType(<prefix>-1)`, the prefix being `issue_prefix`, else the first `issue_prefixes` entry, else the derived key (D-11), `classifyTrackerError`, `createTrackerIssue`, `findIssueByMarker` (30 s; errors classified inside the Effect pipeline, D-24a). |
+| `src/dashboard/server/services/factory-signals.ts` | The service: `readFeedbackView`, `previewSource`, `importFeedback`, `submitManualFeedback`, `purgeSource`, `splitProposal`, `dismissProposal`, `proposeIssue`. |
+| `src/dashboard/server/routes/factory-signals.ts` | The nine routes and the response table (`factorySignalsRouteLayer`). |
+| `src/dashboard/frontend/src/components/feedback/` | `feedbackApi.ts` (fetchers, POST helpers, `useFeedbackEnabledProjects`, `useFeedbackProject`), `FeedbackView.tsx`, `ProposalCard.tsx`, `AddFeedbackPanel.tsx`. |
+| `App/factory-work.tsx`, `lib/work/workRoute.ts`, `components/CommandDeck/ProjectOverview.tsx`, `components/chat/header/ConversationHeaderMenu.tsx` | The Work tab `feedback` (shown only while a project is enabled), **Feedback in Work** and **Customer feedback** (D-19, D-23). |
+
+**Routes (D-18).** GETs run `rejectUnauthorizedDashboardRequest`, POSTs
+`rejectUnsafeDashboardMutationRequest`, before any read; the principal is
+`principalOf(resolveRequestCredential(request))`.
+
+| Route | Scope |
+| --- | --- |
+| `GET /api/projects/feedback-enabled` | `read:state` (keys and names only) |
+| `GET /api/projects/:projectKey/feedback` | `approve` |
+| `GET /api/projects/:projectKey/feedback/sources/:sourceId/preview` | `approve` |
+| `POST /api/projects/:projectKey/feedback/import` | `approve` |
+| `POST /api/projects/:projectKey/feedback/manual` | `approve` |
+| `POST /api/projects/:projectKey/feedback/sources/:sourceId/purge` | `approve` |
+| `POST /api/projects/:projectKey/feedback/proposals/:proposalId/split` | `approve` |
+| `POST /api/projects/:projectKey/feedback/proposals/:proposalId/dismiss` | `approve` |
+| `POST /api/projects/:projectKey/feedback/proposals/:proposalId/approve` | `approve` |
+
+The reads need `approve` too: excerpts are private customer text and every pipeline agent token holds
+`read:conversations`. No agent token holds `approve`, so no agent can read, import or convert
+feedback; the link fence table classes the six POSTs `refused`.
+
+**Redaction (D-3).** Cut to 20,000 characters, `redactSensitiveText`, e-mail addresses → `[email]`,
+digit runs with at least 9 digits → `[phone]`, URL query and fragment dropped, whitespace collapsed,
+cut to 1,000 characters ending in `…`.
+
+**Grouping (D-5, D-6).** Tokens: NFKC, lower case, placeholders removed, split on non-letters and
+non-digits, length ≥ 3, the `STOPWORDS` list dropped, one trailing `s` dropped from tokens of 5+
+letters not ending in `ss`. Similarity is the Jaccard index. `assignToProposals` takes new items
+oldest first and joins each to the open proposal whose best member scores highest at or above the
+threshold (tie: earlier `createdAt`, then smaller ID), else opens a proposal. A proposal whose
+conversion is uncertain (`isConversionUncertain`) takes no new items and cannot be split, so the
+issue a recovery scan finds holds exactly its items. Grouping is persisted, never recomputed on
+read, so a split is never undone.
+
+**Conversion (D-12, D-13).** `proposeIssue` runs inside the project lock: authorize (`own`),
+disabled, read, `not-found`/`dismissed`, already `created` → return it with zero tracker calls,
+`empty`, resolve the tracker. An uncertain record (`creating`, or `failed` and not definitive) scans
+the first 50 issues `listIssues({ includeClosed: true, limit: 50 })` returns for the marker line
+`Overdeck-Feedback-Proposal: <id>` as each body's last non-empty line: found → `created` with `recovered: true`; not found →
+`conversion-uncertain` unless `confirmRetry`. Then `creating` (attempt + 1) is written **before**
+`createIssue`, and the outcome becomes `created` or `failed { definitive }` (`TrackerAuthError`,
+`NotImplementedError` or a 4xx other than 408/429 is definitive). Every outcome appends an audit line.
+
+**Authorization (D-15).** Every service function calls `authorizeWorkspace(actor, project, 'own')`
+first; the operator passes, a member needs role `owner`. Members cannot reach the routes yet: the
+team member fence admits none of them.
+
+**Store.** `state.json` is `{ v: 1, projectKey, items, proposals }`; a file that does not parse or has
+another `v` is unreadable and never overwritten. At most 2,000 non-purged items in open proposals
+(`store-full`). An audit append that fails after the state was written is logged
+(`audit-append-failed`) and the committed result is still returned. Purge (D-10) nulls the excerpts of one source, removes them from open proposals and
+dismisses an emptied one with `source-removed`; converted proposals keep their items and issue link.
+
+Tests: `src/lib/cloister/__tests__/factory-signals-model.test.ts`,
+`src/lib/cloister/__tests__/factory-signals-store.test.ts`,
+`src/dashboard/server/services/__tests__/factory-signals-sources.test.ts`,
+`src/dashboard/server/services/__tests__/factory-signals-tracker.test.ts`,
+`src/dashboard/server/services/__tests__/factory-signals.test.ts` (with "signals applies the configured
+behavior" and "signals preserves state on refusal or retry"),
+`src/dashboard/server/__tests__/factory-signals-route.test.ts`, `link-fence.test.ts`,
+`src/dashboard/frontend/src/components/feedback/__tests__/FeedbackView.test.tsx`,
+`AddFeedbackPanel.test.tsx`, `App/__tests__/factory-work.test.tsx`, `lib/work/workRoute.test.ts`,
+`ProjectOverview.test.tsx`, `ConversationHeaderMenu.openInWork.test.tsx` and the browser check
+`src/dashboard/frontend/tests/pan-6522-feedback.spec.ts` (stubbed routes; it proves rendering, not a
+tracker call).
 
 ## Project home (PAN-5294)
 

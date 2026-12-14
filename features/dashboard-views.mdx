@@ -31,7 +31,7 @@ once [Experimental features](#experimental-features) is turned on.
 | View | Path | Purpose |
 | --- | --- | --- |
 | Home | `/` | The landing page: one sheet ordered by what needs you, and the composer. |
-| Work | `/work/board` | Board, List, Loop and Analytics (experimental) for every project, with one project filter and search. |
+| Work | `/work/board` | Board, List, Loop, Analytics (experimental) and Feedback (when a project turns it on) for every project, with one project filter and search. |
 | Project home | `/command-deck/<project>` | A selected project's conversations, issues and workspaces. |
 | Flywheel | `/flywheel` | The [Flywheel](/features/flywheel) loop: its lane board, Needs-you items, switches and conversation. |
 | Order books | `/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
@@ -151,12 +151,13 @@ other view, a top banner offers the same checklist whenever a required tool is m
 **Work** is one page for the issues you are working on. Open it from the **Work** item in the left
 column (it shows the Needs-you count), with `G` then `W`, from **Open in Work** on a project's Home
 pane, or from **Open in Work** in a conversation's `⋯` menu. Work opens the view you used last in
-this browser tab, or **Board** the first time. It has four tabs:
+this browser tab, or **Board** the first time. It has these tabs:
 
 - **Board** (`/work/board`) is the kanban view.
 - **List** (`/work/list`) shows every issue by lifecycle phase.
 - **Loop** (`/work/loop`) shows issues, the Needs-you queue and pull requests side by side.
 - **Analytics** (`/work/analytics`) is the metrics dashboard. It is experimental.
+- **Feedback** (`/work/feedback`) groups customer feedback into issue proposals. It shows only when a project turns it on.
 
 The header holds a **Project** select and a **Find work** box. The select starts at **All
 projects** and lists every registered project; choosing one shows only that project's issues in
@@ -251,6 +252,78 @@ polyrepo project records no results, so its criteria show `absent`. Replay state
 dashboard for 15 minutes after a replay finishes and are lost when the dashboard restarts; the new
 result itself is kept.
 
+### Customer feedback
+
+The **Feedback** tab collects customer feedback you choose to keep, groups similar feedback into
+**proposals**, and turns a proposal into one issue in the project's tracker when you say so. It
+stores only a redacted excerpt of each piece of feedback, with where it came from and the customer's
+consent. Nothing starts work: a created issue waits in the tracker like any other.
+
+Turn it on per project in `projects.yaml` with `feedback.enabled: true` (see
+[Customer feedback](/configuration/projects#customer-feedback)). Until at least one project does,
+the tab is hidden, and a link to `/work/feedback` says "Customer feedback is off for every project."
+with the setting to add.
+
+For example, add two pieces of feedback by hand to a project whose issues live on GitHub as `DEMO`:
+"The export button does not work" and "Export to CSV button broken". Their words share `export` and
+`button` out of five distinct words, a similarity of 0.4, which is above the default 0.3, so both
+join one proposal titled "The export button does not work". Open it, press **Create issue**, keep or
+edit the title and press **Create issue in GitHub**. The card then reads "Created DEMO-7" with
+**Open DEMO-7 in Work**. The issue body lists both redacted excerpts with their provenance and ends
+with the line `Overdeck-Feedback-Proposal: <proposal id>`.
+
+**Adding feedback.** **Add feedback** in the view's header opens two ways in:
+
+- **By hand:** paste the text, optionally a reference URL and the date it arrived, and check "The
+  customer agreed that this feedback may be stored and used to improve the product". The same text
+  added twice counts as a duplicate.
+- **From a source:** pick a configured source and press **Preview**. A `file` source reads a JSON
+  Lines export a support tool wrote; a `tracker` source reads the open issues with one label in a
+  GitHub repository or a Linear team. The preview shows redacted entries and stores nothing. Check
+  the entries to keep and press **Import selected**. Entries already stored, removed, or without
+  consent cannot be checked.
+
+Each request answers with a line such as "Imported 1 · 1 duplicate(s) · 0 refused".
+
+**Consent.** A hand entry needs the consent box. A `file` source with `consent: per-item` imports
+only lines that carry `"consent": true`. A source with `consent: source-terms` (required for
+`tracker` sources) is covered by its own terms, and every entry records that basis.
+
+**Proposals.** Open proposals come first, by item count; **Converted** and **Dismissed** follow,
+collapsed. Each item shows its excerpt and a line such as `support-export · T-1 · received … ·
+consent: customer-agreed (recorded … by operator)`. Check items and press **Split selected** to move
+them to a new proposal; a later import never merges them back. A proposal waiting on an
+uncertain conversion takes no new feedback and cannot be split. **Dismiss** ends a proposal for good,
+with an optional reason. The **Find work** box searches titles and excerpts, and
+`/work/feedback?project=<key>&issue=<ID>` puts the proposal converted into `<ID>` first. **Customer
+feedback** in a conversation's `⋯` menu and **Feedback in Work** on a project's Home pane open it.
+
+**When creating an issue fails.** If the tracker refuses the issue (for example a missing token or a
+validation error), the card says "The tracker refused the issue: …" and **Create issue** works again.
+If Overdeck cannot tell whether the earlier attempt created an issue (a timeout, a server error, or
+the dashboard stopped mid-call), it looks for the `Overdeck-Feedback-Proposal:` line among the
+tracker's 50 most recent issues and links the issue it finds. When it finds none, the card says
+"Overdeck could not confirm whether the earlier attempt created an issue." Search the tracker for the
+title, then press **Create anyway** or **Dismiss**. Overdeck never creates a second issue on its own.
+
+**Removing a source.** **Remove source data** in the Add feedback panel deletes every stored excerpt
+from one source after you confirm. Provenance and consent records stay, open proposals left empty are
+dismissed with the reason `source-removed`, and created issues keep their links. Issues already in
+the tracker are not changed. Removing a source from `projects.yaml` only stops new previews and
+imports.
+
+Limits: a source read returns at most 200 entries, and a `file` source is at most 2 MiB. One import
+takes at most 100 entries, a hand entry at most 20,000 characters, and a project holds at most 2,000
+items in open proposals; convert, dismiss or remove a source to make room. Each excerpt keeps at most
+1,000 characters. Tracker calls time out after 30 seconds. GitLab projects cannot receive issues. A
+`tracker: linear` project that also sets `github_repo` receives feedback issues on GitHub, where
+Overdeck already resolves its issue IDs. Only the operator can open the view for now; teammates
+cannot reach it yet.
+
+Recovery: the data lives under `~/.overdeck/customer-feedback/<project>/`. If `state.json` there
+cannot be read, the view says so and Overdeck never overwrites the file. Move it aside to start the
+project empty; `audit.jsonl` beside it keeps the history of every change.
+
 ## Loop
 
 The **Loop** tab of Work (`/work/loop`) shows Overdeck's basic loop for every connected project on
@@ -332,6 +405,12 @@ question or merge a card.
 Worked example: PAN-1's agent asks "Which database?" with options Postgres and SQLite. Click Postgres,
 then Send — the agent gets the answer and the card disappears from the strip. Work › Loop no longer
 lists it either, since both read the same answered state.
+
+On a project shared with a team, a task can belong to a teammate. Answering one of its questions then
+returns "Owned by &lt;login&gt;. Reassign it to yourself in Project team → Shared queue first." and
+nothing reaches the agent. To answer it yourself, open the project's **Team** dialog, press **Take** on
+the task under **Shared queue**, then send the answer again. See [Shared
+queue](/configuration/shared-sessions#shared-queue).
 
 A ready-to-merge card also offers **Review changes**, next to Merge to main and Open pull request: it
 opens the issue drawer on the Changes tab, so you can look at the diff before merging.

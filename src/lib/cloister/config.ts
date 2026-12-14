@@ -294,6 +294,20 @@ export interface CostLimitsConfig {
 }
 
 /**
+ * Hard budgets at launch and retry — OPT-IN, no defaults (PAN-6517).
+ *
+ * With `enforce` unset or false, no work launch is checked and nothing is
+ * read or written; `[cost_limits]` warnings work unchanged. With it on, the
+ * run, project and order book limits are checked by
+ * `cloister/factory-limits-gate.ts`. `reserve_usd` is the estimate each launch
+ * holds in flight until its cost is recorded (default 0).
+ */
+export interface BudgetsConfig {
+  enforce?: boolean;
+  reserve_usd?: number;
+}
+
+/**
  * Retention policy configuration
  */
 export interface RetentionConfig {
@@ -374,6 +388,7 @@ export interface CloisterConfig {
   cost_tracking?: CostTrackingConfig;
   auto_restart?: AutoRestartConfig;
   cost_limits?: CostLimitsConfig;
+  budgets?: BudgetsConfig;
   retention?: RetentionConfig;
   close_out?: CloseOutConfig;
   orphanProposedReconciler?: OrphanProposedReconcilerConfig;
@@ -528,6 +543,7 @@ export const DEFAULT_CLOISTER_CONFIG: CloisterConfig = {
     backoff_seconds: [30, 60, 120], // 30s, 1m, 2m
   },
   // cost_limits: intentionally no default — checking is opt-in (see CostLimitsConfig).
+  // budgets: intentionally no default — enforcement is opt-in (PAN-6517).
   retention: {
     agent_state_days: 7,
     reviewer_state_days: 1,
