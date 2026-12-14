@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T07:26:50Z · model: claude-opus-5-5 · open: 817_
+_Last sequenced: 2026-12-14T08:12:43Z · model: claude-opus-5-5 · open: 815_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -12,6 +12,7 @@ _Last sequenced: 2026-12-14T07:26:50Z · model: claude-opus-5-5 · open: 817_
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 9 | PAN-6497 | S | high | ok |  |  | Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669. |
+| 9 | PAN-6527 | S | critical | ok |  |  | Review request right after a push reads a stale GitHub head; stalled PAN-6512, PAN-6513 and PAN-630 (already-passed, tests-requeued). |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -24,7 +25,6 @@ _Last sequenced: 2026-12-14T07:26:50Z · model: claude-opus-5-5 · open: 817_
 | 11 | PAN-6127 | S | critical | ok |  |  | Close-out main-verify fallback walks --first-parent, misses green CI behind a merge commit on main, so pan close is refused. |
 | 11 | PAN-6338 | S | critical | ok |  |  | Verification-stuck pause counts any 3 red CI runs, so an agent fixing a different failure each run is paused on an approved PR. |
 | 11 | PAN-6383 | S | critical | ok |  |  | Single-repo merge door tells the work agent to git rebase and force-push, which the git guard refuses, so non-clean merges stall. |
-| 11 | PAN-6527 | S | critical | ok |  |  | Review request right after a push reads a stale GitHub head, answers already-passed; stalled PAN-6512 and PAN-6513 unreviewed. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
@@ -371,18 +371,16 @@ _Last sequenced: 2026-12-14T07:26:50Z · model: claude-opus-5-5 · open: 817_
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
 | 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
-| 287 | PAN-6148 | M | medium | ok |  |  | Linear agent: mirror progress, xBRIEF plan, questions, PR link and result into the Linear Agent Session. Campaign lane B. |
 | 287 | PAN-6528 | M | medium | ok |  |  | Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
-| 288 | PAN-6149 | S | medium | ok |  | PAN-6148 | Linear agent: Linear replies answer questions or steer; an @mention starts a conversation. Campaign lane B. |
-| 290 | PAN-6150 | S | medium | ok |  | PAN-6148, PAN-6149, PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
+| 288 | PAN-6149 | S | medium | ok |  |  | Linear agent: Linear replies answer questions or steer; an @mention starts a conversation. Campaign lane B. |
+| 290 | PAN-6150 | S | medium | ok |  | PAN-6149, PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
 | 291 | PAN-6507 | M | medium | ok |  |  | GitHub Issues delegation; after PAN-6146 intake. PRD committed; held while order book drains for npm checkpoint. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 292 | PAN-6141 | L | medium | ok |  |  | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so). |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
 | 297 | PAN-6516 | L | medium | ok |  |  | Versioned project workflows per work type; PAN-6512 merged (#6524), now unblocked. Order book sets its turn. |
-| 298 | PAN-6514 | M | medium | ok |  |  | Opt-in merge gate on fresh acceptance evidence. PRD committed; held while order book drains for npm checkpoint. |
 | 298 | PAN-6518 | L | medium | ok |  |  | Post-deploy health checks feed regression cases. PRD committed; held while order book drains for npm checkpoint. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 299 | PAN-6517 | M | medium | ok |  | PAN-6516 | Opt-in run/project/order-book budgets; warn default. PRD committed; held while order book drains for npm checkpoint. |
@@ -430,7 +428,7 @@ _Last sequenced: 2026-12-14T07:26:50Z · model: claude-opus-5-5 · open: 817_
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
 | 349 | PAN-6520 | L | medium | ok |  | PAN-630 | Shared team queue; after PAN-630 and PAN-6146 (PAN-6511 merged). PRD committed; held while order book drains for npm checkpoint. |
 | 350 | PAN-6521 | L | medium | ok |  | PAN-6520 | Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint. |
-| 352 | PAN-6523 | L | medium | ok |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6514, PAN-6519, PAN-6521, PAN-6522 | Cross-provider pilot scorecard; final campaign check after 9 prereqs. PRD committed; held while order book drains for npm checkpoint. |
+| 352 | PAN-6523 | L | medium | ok |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6519, PAN-6521, PAN-6522 | Cross-provider pilot scorecard; final campaign check after 8 prereqs. PRD committed; held while order book drains for npm checkpoint. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
 | 362 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
 | 363 | PAN-3701 | L | high | ok |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
@@ -853,6 +851,10 @@ Its prerequisite PAN-6177 merged (PR #6489, phase and whole-collection bounds), 
 
 New CI flake that turns green PR test shards red, which bounces PRs back as verification feedback and slows every merge; it takes rank 9, freed by the closed PAN-6482, because a reliable CI suite is pipeline substrate and the fix is a scoped scaffolding change with clear acceptance.
 
+### PAN-6527 (rank 9)
+
+Raised from rank 11 to 9: a third occurrence on PAN-630 (PR #6540) on 2026-12-14 shows the stale-head read also hits the tests-requeued branch of requestReviewGuarded, not only already-passed, so every fix pushed right after an approval can strand an in-flight campaign issue until the Flywheel re-requests about 12 minutes later. The fix stays small (compare against the pushed branch tip), so it ranks with the other critical pipeline-stall fixes.
+
 ### PAN-3522 (rank 10)
 
 Raised from rank 79 to 10 because a new comment records two more restart loops on 2026-12-05 that stalled post-planning start retries (one start slipped 17.5 hours) and lost a conflict repair, so it now blocks the pipeline like PAN-5987 and PAN-6177 beside it.
@@ -900,10 +902,6 @@ New pipeline-stall bug with a named cause in ci-failure-feedback.ts and clear ac
 ### PAN-6383 (rank 11)
 
 New issue. The merge door's non-CLEAN single-repo path sends rebase and --force-with-lease instructions that launcher-git-guard refuses, so every approved PR behind main stalls until someone intervenes. PAN-5815 already fixed the polyrepo twin by having the server merge the target itself, so the fix is a well-scoped port; it sits in the critical merge-stall tier beside PAN-6062 and PAN-6079.
-
-### PAN-6527 (rank 11)
-
-Raised from rank 15 to the critical pipeline-stall band at rank 11: a second occurrence on PAN-6513 (PR #6533) on 2026-12-14 shows the race recurs whenever an agent pushes a fix right after approval, and each hit leaves a campaign issue unreviewed until someone re-requests by hand. The fix is small and scoped to requestReviewGuarded comparing against the pushed branch tip, so it pays back quickly.
 
 ### PAN-4733 (rank 12)
 
@@ -1152,10 +1150,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T07:26:50Z",
+  "generatedAt": "2026-12-14T08:12:43Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 817,
+  "openCount": 815,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1246,6 +1244,19 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "dependsOn": [],
       "why": "Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669.",
       "rationale": "New CI flake that turns green PR test shards red, which bounces PRs back as verification feedback and slows every merge; it takes rank 9, freed by the closed PAN-6482, because a reliable CI suite is pipeline substrate and the fix is a scoped scaffolding change with clear acceptance.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6527",
+      "rank": 9,
+      "size": "S",
+      "importance": "critical",
+      "score": 83,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Review request right after a push reads a stale GitHub head; stalled PAN-6512, PAN-6513 and PAN-630 (already-passed, tests-requeued).",
+      "rationale": "Raised from rank 11 to 9: a third occurrence on PAN-630 (PR #6540) on 2026-12-14 shows the stale-head read also hits the tests-requeued branch of requestReviewGuarded, not only already-passed, so every fix pushed right after an approval can strand an in-flight campaign issue until the Flywheel re-requests about 12 minutes later. The fix stays small (compare against the pushed branch tip), so it ranks with the other critical pipeline-stall fixes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1402,19 +1413,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "dependsOn": [],
       "why": "Single-repo merge door tells the work agent to git rebase and force-push, which the git guard refuses, so non-clean merges stall.",
       "rationale": "New issue. The merge door's non-CLEAN single-repo path sends rebase and --force-with-lease instructions that launcher-git-guard refuses, so every approved PR behind main stalls until someone intervenes. PAN-5815 already fixed the polyrepo twin by having the server merge the target itself, so the fix is a well-scoped port; it sits in the critical merge-stall tier beside PAN-6062 and PAN-6079.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6527",
-      "rank": 11,
-      "size": "S",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Review request right after a push reads a stale GitHub head, answers already-passed; stalled PAN-6512 and PAN-6513 unreviewed.",
-      "rationale": "Raised from rank 15 to the critical pipeline-stall band at rank 11: a second occurrence on PAN-6513 (PR #6533) on 2026-12-14 shows the race recurs whenever an agent pushes a fix right after approval, and each hit leaves a campaign issue unreviewed until someone re-requests by hand. The fix is small and scoped to requestReviewGuarded comparing against the pushed branch tip, so it pays back quickly.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5881,19 +5879,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "planning": "auto"
     },
     {
-      "issue": "PAN-6148",
-      "rank": 287,
-      "size": "M",
-      "importance": "medium",
-      "score": 54,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Linear agent: mirror progress, xBRIEF plan, questions, PR link and result into the Linear Agent Session. Campaign lane B.",
-      "rationale": "Now part of PAN-6505 with a committed campaign PRD; prereqs unchanged, rank unchanged.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6528",
       "rank": 287,
       "size": "M",
@@ -5926,9 +5911,7 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "importance": "medium",
       "score": 52,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6148"
-      ],
+      "dependsOn": [],
       "why": "Linear agent: Linear replies answer questions or steer; an @mention starts a conversation. Campaign lane B.",
       "rationale": "Dependency PAN-6147 closed, so it is removed from dependsOn; the rank is unchanged because PAN-6148 still gates this issue.",
       "gate": "auto",
@@ -5942,12 +5925,11 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "score": 50,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6148",
         "PAN-6149",
         "PAN-6528"
       ],
       "why": "Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain.",
-      "rationale": "Dependency PAN-6147 closed, so it is removed from dependsOn; the rank is unchanged because PAN-6148, PAN-6149 and PAN-6528 still gate it.",
+      "rationale": "Dependency PAN-6148 closed (merged in #6538), so it is removed from dependsOn; the rank is unchanged because PAN-6149 and PAN-6528 still gate it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6024,19 +6006,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "dependsOn": [],
       "why": "Versioned project workflows per work type; PAN-6512 merged (#6524), now unblocked. Order book sets its turn.",
       "rationale": "PAN-6512 merged in #6524, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6514",
-      "rank": 298,
-      "size": "M",
-      "importance": "medium",
-      "score": 48,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Opt-in merge gate on fresh acceptance evidence. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6657,13 +6626,12 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
         "PAN-6509",
         "PAN-6150",
         "PAN-6141",
-        "PAN-6514",
         "PAN-6519",
         "PAN-6521",
         "PAN-6522"
       ],
-      "why": "Cross-provider pilot scorecard; final campaign check after 9 prereqs. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Committed PRD flips condition to ok; rank 468 to 352 so the final campaign check stays just behind its last prereq PAN-6521.",
+      "why": "Cross-provider pilot scorecard; final campaign check after 8 prereqs. PRD committed; held while order book drains for npm checkpoint.",
+      "rationale": "Dependency PAN-6514 closed (merged in #6537), so it is removed from dependsOn; the rank is unchanged because eight campaign prereqs still gate this final check.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12626,13 +12594,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
     },
     {
       "from": "PAN-6139",
-      "to": "PAN-6148",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6139",
       "to": "PAN-6149",
       "type": "contains",
       "source": "github-ref",
@@ -12658,20 +12619,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-6148",
-      "to": "PAN-6149",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6148",
-      "to": "PAN-6150",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6149",
@@ -12808,13 +12755,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6148",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6149",
       "type": "contains",
       "source": "github-ref",
@@ -12851,13 +12791,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
     {
       "from": "PAN-6505",
       "to": "PAN-6509",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
-      "to": "PAN-6514",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
@@ -12952,20 +12885,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-6514",
-      "to": "PAN-6523",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6514",
-      "to": "PAN-6539",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6515",
