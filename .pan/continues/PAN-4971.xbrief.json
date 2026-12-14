@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4971",
   "created": "2026-12-14T02:02:57.140Z",
-  "updated": "2026-12-14T02:19:46.792Z",
+  "updated": "2026-12-14T02:41:58.030Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,9 +76,26 @@
       "doneAt": "2026-12-14T02:19:40.992Z"
     },
     "roster-e2e": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-4971",
-      "claimedAt": "2026-12-14T02:19:46.792Z"
+      "claimedAt": "2026-12-14T02:19:46.792Z",
+      "doneAt": "2026-12-14T02:41:58.029Z"
+    },
+    "roster-e2e.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:41:58.029Z"
+    },
+    "roster-e2e.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:41:58.029Z"
+    },
+    "roster-e2e.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:41:58.029Z"
+    },
+    "roster-e2e.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T02:41:58.029Z"
     }
   }
 }
