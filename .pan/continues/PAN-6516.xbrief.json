@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6516",
   "created": "2026-12-14T07:44:27.134Z",
-  "updated": "2026-12-14T08:21:10.120Z",
+  "updated": "2026-12-14T08:21:12.137Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "recipes-pin-lint.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T08:21:10.120Z"
+    },
+    "recipes-load": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6516",
+      "claimedAt": "2026-12-14T08:21:12.137Z"
     }
   }
 }
