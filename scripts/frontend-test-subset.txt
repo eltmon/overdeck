@@ -13,6 +13,7 @@ src/App/__tests__/StandaloneConversationPopoutRoute.test.tsx
 src/App/__tests__/StandalonePaneRoute.test.tsx
 src/App/__tests__/StandaloneDiffPopoutRoute.test.tsx
 src/App/__tests__/countAgreement.test.tsx
+src/App/__tests__/factory-work.test.tsx
 src/App/api.test.ts
 src/App/appChromeLabels.test.ts
 src/App/hooks/__tests__/useAppShortcuts.test.tsx
@@ -518,6 +519,7 @@ src/components/chat/continueOnDevice/__tests__/HandOffTab.test.tsx
 src/components/chat/continueOnDevice/__tests__/OpenOnScreenTab.test.tsx
 src/components/chat/continueOnDevice/__tests__/continueOnDeviceStore.test.ts
 src/components/chat/conversationChanges/__tests__/ConversationChangesScope.test.tsx
+src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx
 src/components/chat/header/__tests__/ConversationStatusLine.test.tsx
 src/components/chat/header/__tests__/OpenFolderMenuItems.test.tsx
 src/components/chat/header/__tests__/headerChanges.test.tsx
@@ -947,6 +949,7 @@ src/lib/simple/useSimpleActions.test.tsx
 src/lib/uiCommands/leaderTab.test.ts
 src/lib/uiCommands/openPathInDeck.test.ts
 src/lib/uiCommands/useUiCommands.test.tsx
+src/lib/work/workRoute.test.ts
 src/pages/HomePage.test.tsx
 src/pages/__tests__/BacklogSequencerPage.context-menu.test.tsx
 src/pages/__tests__/BacklogSequencerPage.test.tsx

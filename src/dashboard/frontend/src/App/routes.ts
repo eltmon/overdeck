@@ -1,13 +1,14 @@
 import type { ViewMode as ConversationViewMode } from '../components/chat/ConversationPanel';
 import type { Tab } from '../components/Header';
+import { LEGACY_WORK_PATHS, WORK_TAB_BY_VIEW, normalizeLegacyWorkUrl } from '../lib/work/workRoute';
 
 export const LAST_TAB_STORAGE_KEY = 'overdeck:last-tab';
 
 export const TAB_PATHS: Record<Tab, string> = {
   home: '/',
-  loop: '/loop',
-  pipeline: '/pipeline',
-  kanban: '/board',
+  loop: '/work/loop',
+  pipeline: '/work/list',
+  kanban: '/work/board',
   'command-deck': '/command-deck',
   agents: '/agents',
   orders: '/orders',
@@ -17,7 +18,7 @@ export const TAB_PATHS: Record<Tab, string> = {
   knowledge: '/knowledge',
   autopreso: '/autopreso',
   activity: '/activity',
-  metrics: '/metrics',
+  metrics: '/work/analytics',
   usage: '/usage',
   skills: '/skills',
   context: '/context',
@@ -63,7 +64,11 @@ export function getTabFromPath(): Tab {
   if (path.startsWith('/command-deck/')) return 'command-deck';
   // PAN-1990: /workspace/<id> deep-link into the Workspace view.
   if (path.startsWith('/workspace/')) return 'workspace';
-  return PATH_TO_TAB[path] || 'home';
+  const tab = PATH_TO_TAB[path];
+  if (tab) return tab;
+  // PAN-6510: a legacy Work path (/board, /pipeline, /loop, /metrics, /work) still names its view.
+  if (Object.prototype.hasOwnProperty.call(LEGACY_WORK_PATHS, path)) return WORK_TAB_BY_VIEW[LEGACY_WORK_PATHS[path]];
+  return 'home';
 }
 
 /** Extract issue id from /issues/:id direct-link routes. */
@@ -210,8 +215,15 @@ export const LEGACY_REDIRECTS: Record<string, string> = {
 
 /** Rewrites a retired path in place (replaceState), so a bookmark lands on its new home. */
 export function normalizeCurrentRoute() {
-  const target = LEGACY_REDIRECTS[window.location.pathname];
-  if (target) window.history.replaceState(window.history.state, '', target);
+  const { pathname, search, hash } = window.location;
+  const target = LEGACY_REDIRECTS[pathname];
+  if (target) {
+    window.history.replaceState(window.history.state, '', target);
+    return;
+  }
+  // PAN-6510: the old Board, Pipeline, Loop and Metrics paths now live under /work/<view>.
+  const workUrl = normalizeLegacyWorkUrl(pathname, search, hash);
+  if (workUrl) window.history.replaceState(window.history.state, '', workUrl);
 }
 
 /** Extract conversation route key from /conv/:key path, or null if not matching. */

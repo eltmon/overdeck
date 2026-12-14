@@ -1,0 +1,282 @@
+{
+  "version": "1",
+  "issueId": "PAN-6510",
+  "created": "2026-12-14T00:24:44.124Z",
+  "updated": "2026-12-14T01:37:48.618Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T01:33Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-14T01:33:37.178Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T01:37Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-14T01:37:48.618Z"
+    }
+  ],
+  "items": {
+    "work-route-model": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T00:24:44.124Z",
+      "doneAt": "2026-12-14T00:30:01.860Z"
+    },
+    "work-route-model.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:30:01.860Z"
+    },
+    "work-route-model.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:30:01.860Z"
+    },
+    "work-route-model.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:30:01.860Z"
+    },
+    "work-route-model.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:30:01.860Z"
+    },
+    "work-paths": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T00:30:12.461Z",
+      "doneAt": "2026-12-14T00:35:24.853Z"
+    },
+    "list-shared-filter": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T00:34:15.748Z",
+      "doneAt": "2026-12-14T00:40:07.946Z"
+    },
+    "work-paths.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:35:24.853Z"
+    },
+    "work-paths.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:35:24.853Z"
+    },
+    "work-paths.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:35:24.853Z"
+    },
+    "work-paths.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:35:24.853Z"
+    },
+    "board-shared-filter": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T00:39:19.603Z",
+      "doneAt": "2026-12-14T00:43:20.386Z"
+    },
+    "list-shared-filter.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:40:07.946Z"
+    },
+    "list-shared-filter.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:40:07.946Z"
+    },
+    "list-shared-filter.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:40:07.946Z"
+    },
+    "board-shared-filter.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:43:20.386Z"
+    },
+    "board-shared-filter.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:43:20.386Z"
+    },
+    "board-shared-filter.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:43:20.386Z"
+    },
+    "loop-shared-filter": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T00:43:21.695Z",
+      "doneAt": "2026-12-14T00:46:51.272Z"
+    },
+    "loop-shared-filter.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:46:51.272Z"
+    },
+    "loop-shared-filter.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:46:51.272Z"
+    },
+    "loop-shared-filter.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:46:51.272Z"
+    },
+    "tab-carry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T00:46:56.466Z",
+      "doneAt": "2026-12-14T00:50:17.264Z"
+    },
+    "tab-carry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:50:17.264Z"
+    },
+    "tab-carry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:50:17.264Z"
+    },
+    "work-view-shell": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T00:50:22.225Z",
+      "doneAt": "2026-12-14T01:00:01.652Z"
+    },
+    "work-view-shell.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:00:01.652Z"
+    },
+    "work-view-shell.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:00:01.652Z"
+    },
+    "work-view-shell.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:00:01.652Z"
+    },
+    "work-view-shell.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:00:01.652Z"
+    },
+    "work-view-shell.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:00:01.652Z"
+    },
+    "nav-work-entry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T01:00:05.721Z",
+      "doneAt": "2026-12-14T01:03:11.241Z"
+    },
+    "nav-work-entry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:03:11.241Z"
+    },
+    "nav-work-entry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:03:11.241Z"
+    },
+    "nav-work-entry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:03:11.241Z"
+    },
+    "keys-and-palette": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T01:03:12.184Z",
+      "doneAt": "2026-12-14T01:06:00.440Z"
+    },
+    "keys-and-palette.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:06:00.440Z"
+    },
+    "keys-and-palette.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:06:00.440Z"
+    },
+    "keys-and-palette.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:06:00.440Z"
+    },
+    "link-project-home": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T01:06:01.372Z",
+      "doneAt": "2026-12-14T01:08:40.948Z"
+    },
+    "link-project-home.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:08:40.948Z"
+    },
+    "link-project-home.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:08:40.948Z"
+    },
+    "link-conversation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T01:08:42.222Z",
+      "doneAt": "2026-12-14T01:12:53.653Z"
+    },
+    "link-conversation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:12:53.653Z"
+    },
+    "link-conversation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:12:53.653Z"
+    },
+    "browser-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T01:12:58.888Z",
+      "doneAt": "2026-12-14T01:17:19.912Z"
+    },
+    "browser-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:17:19.912Z"
+    },
+    "browser-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:17:19.912Z"
+    },
+    "browser-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:17:19.912Z"
+    },
+    "browser-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:17:19.912Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6510",
+      "claimedAt": "2026-12-14T01:17:21.135Z",
+      "doneAt": "2026-12-14T01:19:17.854Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:19:17.854Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:19:17.854Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T01:19:17.854Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T01:33:37Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6510\n\nPull request: https://github.com/eltmon/overdeck/pull/6526 (head `e0dac67e`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/151327170339/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49191389763/job/151327170339  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/no-loss-audit.test.ts\u001b[2m > \u001b[22mno-loss audit (PAN-1990 ac1, ac2)\u001b[2m > \u001b[22mevery pre-change tab route is preserved with its exact path\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/no-loss-audit.test.ts\u001b[2m > \u001b[22mno-loss audit (PAN-1990 ac1, ac2)\u001b[2m > \u001b[22mevery pre-change tab route is preserved with its exact path\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected '/work/list' to be '/pipeline' // Object.is equality\u001b[39m\n\nExpected: \u001b[32m\"/\u001b[7mpipeline\u001b[27m\"\u001b[39m\nReceived: \u001b[31m\"/\u001b[7mwork/list\u001b[27m\"\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/dashboard/no-loss-audit.test.ts:\u001b[2m52:56\u001b[22m\u001b[39m\n    \u001b[90m 50|\u001b[39m   it('every pre-change tab route is preserved with its exact path', ()…\n    \u001b[90m 51|\u001b[39m     \u001b[35mfor\u001b[39m (\u001b[35mconst\u001b[39m [tab\u001b[33m,\u001b[39m path] \u001b[35mof\u001b[39m \u001b[33mObject\u001b[39m\u001b[33m.\u001b[39m\u001b[34mentries\u001b[39m(\u001b[33mPRE_PAN_1990_TAB_PATHS\u001b[39m)) {\n    \u001b[90m 52|\u001b[39m       \u001b[34mexpect\u001b[39m(\u001b[33mTAB_PATHS\u001b[39m[tab \u001b[35mas\u001b[39m keyof \u001b[35mtypeof\u001b[39m \u001b[33mTAB_PATHS\u001b[39m])\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(path)\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                                                        \u001b[31m^\u001b[39m\n    \u001b[90m 53|\u001b[39m     }\n    \u001b[90m 54|\u001b[39m   })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/no-loss-audit.test.ts\u001b[2m > \u001b[22mno-loss audit (PAN-1990 ac1, ac2)\u001b[2m > \u001b[22mPAN-1990 and PAN-3411 add workspace routes without removing any tab\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/no-loss-audit.test.ts\u001b[2m > \u001b[22mno-loss audit (PAN-1990 ac1, ac2)\u001b[2m > \u001b[22mPAN-1990 and PAN-3411 add workspace routes without removing any tab\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected '/work/loop' to be '/loop' // Object.is equality\u001b[39m\n\nExpected: \u001b\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m938 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (941)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-14T01:37:48Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6510\n\n# Review — PAN-6510\n## Verdict: CHANGES REQUESTED — the root no-loss audit (tests/unit/dashboard/no-loss-audit.test.ts) fails on CI test-shard 1/4 because TAB_PATHS moved to /work/* and the audit was not updated\n\n## Context\n- Run ID: agent-pan-6510-review-e0dac67e\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6510/.pan/review/agent-pan-6510-review-e0dac67e/context.json\n- Branch / workspace: feature/pan-6510 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6510\n- PR: https://github.com/eltmon/overdeck/pull/6526\n- HEAD reviewed: e0dac67e5a03c25fb78ee90f3ff06ca047752ee5\n- Base / prior cycle SHA: merge base 35ec269c289 (origin/main); no prior review cycle\n\n## Blocking Findings\n\n### [correctness] The PAN-1990 no-loss audit still pins the old tab paths, so the CI test job is red — `tests/unit/dashboard/no-loss-audit.test.ts:52`\n- Severity: ! MUST\n- Classification / requirement scope: implementation defect (a repo-wide contract test the change breaks); in_pr_scope. The PRD (WI-2, D-2) changes `TAB_PATHS` but never names this audit, so it is also a small plan gap.\n- Trigger and changed-code connection: `src/dashboard/frontend/src/App/routes.ts` changes `TAB_PATHS` to `kanban: '/work/board'`, `pipeline: '/work/list'`, `loop: '/work/loop'`, `metrics: '/work/analytics'`. The audit's `PRE_PAN_1990_TAB_PATHS` table asserts the exact old paths (`pipeline: '/pipeline'`, `kanban: '/board'`, `metrics: '/metrics'`) at line 52, and line 60 asserts `TAB_PATHS.loop === '/loop'`.\n- Expected / observed / impact: expected a green CI test job. Observed in CI run 49191389763, job `test-shard (1/4)` (https://github.com/eltmon/overdeck/actions/runs/49191389763/job/151327170339): `Test Files 1 failed | 938 passed`, with 2 failures — `every pre-change tab route is preserved with its exact path` (`expected '/work/list' to be '/pipeline'`) and `PAN-1990 and PAN-3411 add workspace routes without removing any tab` (`expected '/work/loop' to be '/loop'`). The PR cannot merge with a red required test job.\n- Evidence: CI job log, fetched through `gh api repos/eltmon/overdeck/actions/jobs/151327170339/logs`. At review time the work agent's worktree held an **uncommitted** edit to this file (git status: ` M tests/unit/dashboard/no-loss-audit.test.ts`, already adding `{ tab, legacy, path: '/work/list' }` rows). Review judges committed HEAD e0dac67e only, so that edit is not credited.\n- Fix: record the four moves as relocations in the audit, following the `costs` → `usage` precedent (PAN-6056). For each of `kanban`, `pipeline`, `loop` and `metrics`, assert the new `TAB_PATHS` value **and** that the legacy path still resolves: `normalizeLegacyWorkUrl('<legacy>', '')` returns the new path and `getTabFromPath()` on the legacy path returns the same tab. Update line 60 to `/work/loop`. Commit and push, then let CI rerun.\n\n## Non-blocking Findings\n\n1. **~ SHOULD — validation gap: the new conversation-menu test does not run on CI.** `src/dashboard/frontend/src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx` is the only proof of AC-33 and AC-34, but it is not listed in `scripts/frontend-test-subset.txt`, and CI runs only that subset for frontend Vitest (`npm run test:frontend-subset`, PAN-4697). The PRD only required `factory-work.test.tsx` and `workRoute.test.ts` in the subset (line 263), so this follows the plan, but the test will silently not guard the feature. Add the line in sorted position. It passes locally (see Verification).\n2. **? MAY — Board and List now subscribe to the `['conversations']` query.** `useProjectResolver()` (lib/selectors/projectOf.ts) brings a 10 s `refetchInterval` conversations query into `KanbanBoard` and `PipelineView`. Because the resolver memo changes whenever conversations data changes, the Board and List filter memos recompute even when `project` is null. The query is normally already live app-wide (left column), and the filter is O(issues × projects) over small arrays, so no material impact is expected. Measured impact would be needed to raise this.\n3. **Note (spec-consistent, not a defect):** `OpenInWorkMenuItem` uses `conversation.projectKey ?? resolveEffectiveProjectKey(...)`, exactly as D-17 says. For a linked conversation from another machine, `resolveEffectiveProjectKey` alone would prefer the local key mapped from `gitOrigin`; the D-17 order prefers the row's own `projectKey`. If linked conversations should land on the local project, D-17 is the place to change it.\n4. **? Spec concern against D-3 — a single legacy `?projects=` value is usually not a registered key.** The old List chip values were `issue.project.id || issue.project.name` (the removed PipelineView test wrote `?projects=pan` for the Overdeck project, whose registered key is `overdeck`). `normalizeLegacyWorkUrl` maps one value straight to `project=<value>` as D-3 says, so `/pipeline?projects=pan` lands on `/work/list?project=pan`: the list is empty and the indicator says \"Project pan is not registered.\" with **Clear filters**. Nothing is hidden silently, so this is not an implementation defect. If old bookmarks matter, D-3 should map the old id through the registered projects (or drop unregistered values) instead.\n5. **Note:** `features/dashboard-views.mdx` keeps the section heading `## Pipeline` for what is now the List tab; its body says \"The List tab of Work (`/work/list`), formerly the Pipeline\". Readable as is; a later docs pass could rename the heading.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| `src/dashboard/frontend/src/lib/work/workRoute.ts` | Reviewed: route model, legacy mapping (`?projects=` single/multi per D-3), carry rule (D-5), `setWorkFilter` replaceState + event, `useWorkRoute` (useSyncExternalStore string snapshot), `matchesWorkQuery`. No import of `App/routes.ts` (no cycle). |\n| `src/dashboard/frontend/src/App/routes.ts` | Reviewed: new `TAB_PATHS`, legacy fallback in `getTabFromPath`, `normalizeCurrentRoute` keeps query and hash. Breaks the root no-loss audit (blocker). |\n| `src/dashboard/frontend/src/App/AppRoutes.tsx` | Reviewed: one `WorkView` for all four work tabs; removed imports cleaned up. |\n| `src/dashboard/frontend/src/App.tsx` | Reviewed: `setActiveTab` uses `bouncesWhenExperimentalOff` and pushes `workUrlForTab`; bounce effect exempts work tabs; popstate path normalizes first and `syncDrawerFromUrl` opens `?issue=`. |\n| `src/dashboard/frontend/src/App/factory-work.tsx` | Reviewed: header, roving tabs (D-16 preventDefault), select stopPropagation, filter indicator with hidden Needs-you count, unknown project, Analytics loading/unavailable, remember effect, drawer-close focus (targets `data-issue-id` on IssueRow/IssueCard primitives used by List and Board, `data-issue` on Loop rows). Titles render as text. |\n| `src/dashboard/frontend/src/App/hooks/useAppShortcuts.ts` | Reviewed: relabelled G B/P/L; new G W → `lastWorkTab()`. |\n| `src/dashboard/frontend/src/components/KanbanBoard.tsx` | Reviewed: chips and local registered-projects query removed; resolver + query filter; bulk-selection key updated. 903 lines. |\n| `src/dashboard/frontend/src/components/KanbanBoard/views/KanbanFilterBar.tsx` | Reviewed: Projects row removed. |\n| `src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx` | Reviewed: `projects` param and chips removed, segmented control and `onTabChange` removed, TopBar `List`/`Work`, filter by resolver + query; `phase`/`blocked`/`noPr` still written by `replaceFilterUrl` (keeps project/q since it starts from `location.href`). |\n| `src/dashboard/frontend/src/components/loop/LoopPage.tsx` | Reviewed: local project select removed; three columns and queue filtered by props. |\n| `src/dashboard/frontend/src/components/frame/LeftNav.tsx` | Reviewed: `sidebar-work` + `sidebar-work-count`, active for any work tab, opens `lastWorkTab()`. |\n| `src/dashboard/frontend/src/components/frame/navGroups.ts` | Reviewed: Board, Pipeline, Metrics removed from More; unused icons removed. |\n| `src/dashboard/frontend/src/components/CommandPalette.tsx` | Reviewed: relabel in place, 1124 lines (at cap, not raised). |\n| `src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx` | Reviewed: Open in Work → `/work/board?project=<key>` + one popstate. |\n| `src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx` | Reviewed: Open in Work item, hidden for `native` and `/popout/`, project fallback per D-17, pushes then popstate. |\n| `src/dashboard/frontend/package.json` | Reviewed: adds `tests/pan-6510-work.spec.ts` to `test:playwright` (run by CI `test-e2e`). |\n| `scripts/frontend-test-subset.txt` | Reviewed: adds factory-work and workRoute tests (missing the menu test, advisory 1). |\n| `src/dashboard/frontend/src/lib/work/workRoute.test.ts` | Reviewed. |\n| `src/dashboard/frontend/src/App/__tests__/factory-work.test.tsx` | Reviewed: fake timers for rAF; failure paths (unknown project, experimental off, loading) exercised. |\n| `src/dashboard/frontend/src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx` | Reviewed. |\n| `src/dashboard/frontend/src/App/hooks/__tests__/useAppShortcuts.test.tsx` | Reviewed. |\n| `src/dashboard/frontend/src/App/routes.legacy-redirect.test.ts`, `routes.loop.test.tsx` | Reviewed. |\n| `src/dashboard/frontend/src/App.test.tsx` | Reviewed (path expectation updates). |\n| `src/dashboard/frontend/src/components/KanbanBoard.test.tsx`, `Pipeline/PipelineView.test.tsx`, `loop/__tests__/LoopPage.test.tsx`, `frame/__tests__/LeftNav.test.tsx`, `CommandDeck/__tests__/ProjectOverview.test.tsx`, `CommandPalette.test.tsx`, `knowledge/KnowledgePage.test.tsx` | Reviewed (new filter cases, path and label updates). |\n| `src/dashboard/frontend/tests/pan-6510-work.spec.ts` | Reviewed: isolated dashboard fixture, seeded snapshot, no live operator state. |\n| `src/dashboard/frontend/tests/pan-5293-left-column.spec.ts`, `tests/e2e/styleguide-conformance.spec.ts` | Reviewed (testid and path updates). |\n| `features/dashboard-views.mdx`, `features/keyboard-shortcuts.mdx`, `configuration/issue-trackers.mdx`, `docs/DASHBOARD-ARCHITECTURE.md`, `changelog.d/pan-6510.md` | Reviewed. |\n| `.pan/drafts/pan-6510.md`, `.pan/continues/PAN-6510.xbrief.json`, `.pan/specs/…xbrief.json` | Not applicable to runtime: planning artifacts; read the PRD for requirements. |\n| `tests/unit/dashboard/no-loss-audit.test.ts` | **Not changed at HEAD but broken by it** (blocker). |\n\n### Four dimensions\n- **Correctness:** traced setActiveTab → pushState(workUrlForTab), popstate → normalizeCurrentRoute → getTabFromPath → syncDrawerFromUrl, header → setWorkFilter → replaceState + WORK_ROUTE_EVENT → useWorkRoute, drawer close → rAF focus. Legacy pushers (`HomeSheetHeader` `/loop`, `AdvancedReadySection` `/pipeline`) resolve through `getTabFromPath`'s legacy fallback and the popstate normalize. No server SPA allowlist pins the old paths (grep of src/dashboard/server, src/lib: none). LeftNav's `moreActive` is computed by `MORE_GROUPS` membership, so with Board, Pipeline and Metrics removed from More, More does not light up together with Work on a work tab. One defect: the root audit test (blocker).\n- **Security:** frontend-only. Query text is compared with `includes`, never parsed or rendered as HTML; issue titles render as React text. URL params are written with `URLSearchParams`. `escapeAttr` uses `CSS.escape` for the focus selector. No new route, token or storage of private content (sessionStorage holds only a path + project/q). No finding.\n- **Performance:** filters are O(issues × registered projects) in memos; `useWorkRoute` uses a string snapshot (stable between renders); setWorkFilter does one replaceState per change. Advisory 2 only.\n- **Requirements/UX:** FR-1 (one Work entry, four tabs, mapped keys/URLs, experimental Analytics) met; FR-2 (shared project/q/issue in URL, indicator with hidden Needs-you count, focus restore, history) met; FR-3 (ProjectHome and conversation links, keyboard, widths/themes, empty/denied states) met in code and tests, browser half pending CI `test-e2e`. Non-goals respected: no server change, no `/m` change, no new Tab id, no allowlist raise (no diff to `scripts/file-size-allowlist.txt`), no screenshots committed.\n\n### AC-to-evidence matrix\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1 | met | workRoute.test.ts `normalizeLegacyWorkUrl` cases (passed locally) |\n| 2 | met | workRoute.test.ts `workUrlForTab` cases |\n| 3 | met | workRoute.test.ts `bouncesWhenExperimentalOff`, `matchesWorkQuery` |\n| 4 | met | workRoute.test.ts `setWorkFilter` cases |\n| 5, 6, 7 | met | routes.legacy-redirect.test.ts, routes.loop.test.tsx (CI shards 2–4 green; legacy-redirect passed locally) |\n| 8 | met (Vitest) / unverified (e2e) | KnowledgePage.test.tsx updated, CI subset green; styleguide-conformance runs in `test-e2e`, pending |\n| 9, 10, 11 | met | PipelineView.test.tsx (passed locally) |\n| 12, 13 | met | KanbanBoard.test.tsx (passed locally) |\n| 14 | met | KanbanFilterBar has no Projects row; `wc -l KanbanBoard.tsx` = 903 |\n| 15, 16, 17 | met | LoopPage.test.tsx (passed locally) |\n| 18, 19, 20, 21 | met | factory-work.test.tsx (passed locally) |\n| 22 | met | AppRoutes renders WorkView for `isWorkTab`; subset lists both files |\n| 23 | met (code) / unverified (browser) | App.tsx setActiveTab + workUrlForTab; browser half in pan-6510-work.spec.ts, `test-e2e` pending |\n| 24 | met | App.tsx uses `bouncesWhenExperimentalOff`; workRoute.test.ts |\n| 25, 26, 27 | met | LeftNav.test.tsx Work item block (passed locally) |\n| 28, 29 | met | useAppShortcuts.test.tsx Work lens block (passed locally) |\n| 30 | met | palette labels; `wc -l CommandPalette.tsx` = 1124 |\n| 31, 32 | met | ProjectOverview.test.tsx (CI subset green) |\n| 33, 34 | met locally / not on CI | ConversationHeaderMenu.openInWork.test.tsx passed locally; not in CI subset (advisory 1) |\n| 35, 36, 37, 38 | unverified | pan-6510-work.spec.ts in `test:playwright`; CI `test-e2e` pending at review time |\n| 39 | met | `## Work` section, Work row `/work/board`, no Board/Pipeline/Loop/Metrics rows; `npm run lint:docs` passed |\n| 40 | met | keyboard-shortcuts.mdx rows |\n| 41 | met | DASHBOARD-ARCHITECTURE section present; changelog has `#### New`; `git diff --check origin/main...HEAD` clean |\n| (implicit) CI test job green | **unmet** | test-shard (1/4) red on no-loss-audit (blocker) |\n\n## Verification\n- `overdeck/verification` gate: journal `verification.passed` at head e0dac67e (install + typecheck; tests on CI). Commit status `overdeck/test` success.\n- CI run 49191389763 at e0dac67e: `test-shard (1/4)` **fail** (no-loss-audit, 2 tests); shards 2/4, 3/4, 4/4 pass; `lint`, `lint-group (core|effect|skills|state)`, `build (22)`, `integrations`, `mobile-android`, clean-install smoke, `bare-host-linux` pass; `test-e2e` **pending** at signal time (unverified; it covers ACs 35–38 and the styleguide spec). Rechecked just before signaling; `origin/feature/pan-6510` still at e0dac67e.\n- Test bodies read (not only names) for ACs 9–17 (KanbanBoard, PipelineView, LoopPage tests) and 25–34 (LeftNav, useAppShortcuts, ProjectOverview, CommandPalette, openInWork tests); each asserts what its AC states.\n- Focused Vitest (9 files, from `src/dashboard/frontend`): factory-work, workRoute, ConversationHeaderMenu.openInWork, KanbanBoard, PipelineView, LoopPage, LeftNav, routes.legacy-redirect, useAppShortcuts — `9 passed, 209 tests passed`.\n- `npm run lint:docs` — passed (96 docs files, 106 pages, 2 changelog entries).\n- `npm run lint:effect-diagnostics` — passed (227 known findings; none new). CI `lint-group (effect)` also green.\n- `git diff --check origin/main...HEAD` — clean.\n- Not run: the full suite (CI owns it), Playwright locally (CI `test-e2e` owns it).\n\n## Scope Note\nAt review time the work agent's worktree had uncommitted changes to `tests/unit/dashboard/no-loss-audit.test.ts` and `.pan/continues/PAN-6510.xbrief.json`, so the blocker appears to be in progress. The next cycle should review the pushed head and confirm `test-shard (1/4)` and `test-e2e` are green.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6510/.pan/review/agent-pan-6510-review-e0dac67e/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6510 -m \"Fixed review issues\"`"
+    }
+  ]
+}

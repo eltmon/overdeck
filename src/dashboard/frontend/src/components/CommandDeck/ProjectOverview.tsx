@@ -9,6 +9,7 @@ import {
   groupPipelineEntries,
 } from './pipeline-helpers';
 import { PipelineSection } from './PipelineSection';
+import { workLink } from '../../lib/work/workRoute';
 import { MergeTrain } from '../merge-train/train/MergeTrain';
 
 export type { IssueCostBreakdown };
@@ -39,14 +40,15 @@ function derivedForFeature(
     derivedByIssueId[feature.issueId.toLowerCase()];
 }
 
-function openBoard() {
-  window.history.pushState({ tab: 'kanban' }, '', '/board');
+/** PAN-6510 (D-11): open Work's Board filtered to this project. */
+function openInWork(projectKey: string | null) {
+  window.history.pushState({ tab: 'kanban' }, '', workLink('board', { project: projectKey }));
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
 /**
  * PAN-5294 §5a — the project Home's Pipeline panel: a header with the listed
- * issue count and an Open the board link, the lanes, then the merge train.
+ * issue count and an Open in Work link, the lanes, then the merge train.
  */
 export function ProjectOverview({
   projectKey,
@@ -83,10 +85,10 @@ export function ProjectOverview({
         <span className="text-[12px] text-muted-foreground">{listedCount} {listedCount === 1 ? 'issue' : 'issues'}</span>
         <button
           type="button"
-          onClick={openBoard}
+          onClick={() => openInWork(projectKey ?? null)}
           className="ml-auto rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
         >
-          Open the board
+          Open in Work
         </button>
       </div>
 

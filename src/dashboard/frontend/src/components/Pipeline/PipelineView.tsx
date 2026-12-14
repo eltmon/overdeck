@@ -28,9 +28,11 @@ import {
   type ShipRowStatus,
   type WorkAgentRecord,
 } from '../../lib/pipeline-state';
+import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { useSharedTick } from '../../lib/useSharedTick';
 import { useVirtualList } from '../../lib/useVirtualList';
 import { cn } from '../../lib/utils';
+import { matchesWorkQuery } from '../../lib/work/workRoute';
 import type { Agent, DerivedIssueState, Issue } from '../../types';
 import MetricStrip from '../primitives/MetricStrip';
 import PhaseHeader from '../primitives/PhaseHeader';
@@ -74,14 +76,8 @@ const PRIORITY_MAP: Record<number, IssueRowPriority> = {
 
 type PipelineFilterState = {
   phase: PipelineIssuePhase | 'all';
-  projects: string[];
   blocked: boolean;
   noPr: boolean;
-};
-
-type ProjectOption = {
-  id: string;
-  name: string;
 };
 
 function priorityForIssue(priority: number): IssueRowPriority {
@@ -94,17 +90,15 @@ function agentSub(agent: Agent) {
 
 function readFilterState(): PipelineFilterState {
   if (typeof window === 'undefined') {
-    return { phase: 'all', projects: [], blocked: false, noPr: false };
+    return { phase: 'all', blocked: false, noPr: false };
   }
 
   const params = new URLSearchParams(window.location.search);
   const phaseParam = params.get('phase');
   const phase = PHASES.includes(phaseParam as PipelineIssuePhase) ? (phaseParam as PipelineIssuePhase) : 'all';
-  const projects = params.get('projects')?.split(',').map((project) => project.trim()).filter(Boolean) ?? [];
 
   return {
     phase,
-    projects,
     blocked: params.has('blocked'),
     noPr: params.has('noPr'),
   };
@@ -120,12 +114,6 @@ function replaceFilterUrl(filter: PipelineFilterState) {
     url.searchParams.set('phase', filter.phase);
   }
 
-  if (filter.projects.length > 0) {
-    url.searchParams.set('projects', filter.projects.join(','));
-  } else {
-    url.searchParams.delete('projects');
-  }
-
   if (filter.blocked) {
     url.searchParams.set('blocked', '1');
   } else {
@@ -139,11 +127,6 @@ function replaceFilterUrl(filter: PipelineFilterState) {
   }
 
   window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-}
-
-function projectOptionForIssue(issue: Issue): ProjectOption | null {
-  if (!issue.project) return null;
-  return { id: issue.project.id || issue.project.name, name: issue.project.name };
 }
 
 /** The forge refuses this PR — red checks or a conflict. */
@@ -216,9 +199,12 @@ function verbBadgeForPhase(phase: PipelineIssuePhase, issue: Issue, derived: Der
 
 type PipelineViewProps = {
   onSearchOpen?: () => void;
-  onTabChange?: (tab: string) => void;
   /** PAN-1234: suppress j/k/Enter shortcuts while search/command palette is open. */
   keyboardShortcutsDisabled?: boolean;
+  /** PAN-6510: the shared Work project (a registered project key); null or absent shows all projects. */
+  project?: string | null;
+  /** PAN-6510: the shared Work search text (matched against the issue id and title). */
+  query?: string;
 };
 
 type PipelineIssueRowProps = {
@@ -272,7 +258,7 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
   );
 }
 
-export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisabled = false }: PipelineViewProps = {}) {
+export function PipelineView({ onSearchOpen, keyboardShortcutsDisabled = false, project = null, query = '' }: PipelineViewProps = {}) {
   const { formatCost, display } = useMoneyFormat();
   const issues = useDashboardStore(selectIssues) as Issue[];
   const derivedByIssueId = useDashboardStore((state) => state.derivedIssueStateByIssueId);
@@ -286,6 +272,7 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
   const liveReviewerCount = liveReviewerIssueIds.size;
   const openIssue = useDashboardStore((state) => state.openIssue);
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
+  const resolver = useProjectResolver();
   const [filter, setFilter] = useState(readFilterState);
   // PAN-1234: keyboard navigation focus target on the Pipeline lens.
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
@@ -319,17 +306,6 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
 
   const agentByIssueId = useMemo(() => firstAgentByIssueId(agents), [agents]);
 
-  const projectOptions = useMemo(() => {
-    const map = new Map<string, ProjectOption>();
-    for (const issue of issues) {
-      const option = projectOptionForIssue(issue);
-      if (option && !map.has(option.id)) {
-        map.set(option.id, option);
-      }
-    }
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [issues]);
-
   const groupedIssues = useMemo(() => {
     const groups: Record<PipelineIssuePhase, Issue[]> = {
       ship: [],
@@ -343,10 +319,9 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
     for (const issue of issues) {
       if (isOutsidePipeline(issue)) continue;
 
-      const projectOption = projectOptionForIssue(issue);
-      if (filter.projects.length > 0 && (!projectOption || !filter.projects.includes(projectOption.id))) {
-        continue;
-      }
+      // PAN-6510: the shared Work filters — one registered project key and the search text.
+      if (project && resolver.issue(issue.identifier) !== project) continue;
+      if (!matchesWorkQuery([issue.identifier, issue.title], query)) continue;
 
       const derived = derivedForIssue(derivedByIssueId, issue);
       let phase = getPipelineIssuePhase(derived, issue);
@@ -371,7 +346,7 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
     }
 
     return groups;
-  }, [filter, issues, derivedByIssueId]);
+  }, [filter, issues, derivedByIssueId, project, query, resolver]);
 
   const visiblePhases = filter.phase === 'all' ? PHASES : [filter.phase];
 
@@ -514,13 +489,6 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
     updateFilter(next, phase === 'all' ? undefined : phase);
   }
 
-  function toggleProject(projectId: string) {
-    const projects = filter.projects.includes(projectId)
-      ? filter.projects.filter((selected) => selected !== projectId)
-      : [...filter.projects, projectId];
-    updateFilter({ ...filter, projects });
-  }
-
   function toggleShipModifier(modifier: 'blocked' | 'noPr') {
     updateFilter({ ...filter, phase: 'ship', [modifier]: !filter[modifier] }, 'ship');
   }
@@ -528,8 +496,8 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
   return (
     <section className="flex h-full w-full flex-col overflow-hidden bg-background" data-component="pipeline-view">
       <TopBar
-        title="Pipeline"
-        breadcrumb="Unified operations"
+        title="List"
+        breadcrumb="Work"
         search={
           onSearchOpen ? (
             <button
@@ -540,32 +508,6 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
             >
               Search issues, agents, branches…
             </button>
-          ) : undefined
-        }
-        segmentedControl={
-          onTabChange ? (
-            <div
-              data-component="pipeline-segmented-control"
-              className="flex items-center gap-[2px] rounded-[var(--radius-lg)] border border-border bg-card p-[2px]"
-            >
-              {(['List', 'Board', 'Analytics'] as const).map((label) => (
-                <button
-                  key={label}
-                  type="button"
-                  aria-pressed={label === 'List'}
-                  onClick={() => {
-                    if (label === 'Board') onTabChange('kanban');
-                    else if (label === 'Analytics') onTabChange('metrics');
-                  }}
-                  className={cn(
-                    'rounded-[calc(var(--radius-lg)-2px)] px-[10px] py-[5px] text-[12px] font-medium leading-none text-muted-foreground transition-colors hover:text-foreground',
-                    label === 'List' && 'bg-accent text-foreground',
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
           ) : undefined
         }
         actions={
@@ -600,27 +542,6 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
             </button>
           ))}
         </div>
-        {projectOptions.length > 0 && (
-          <div className="flex min-w-0 flex-wrap items-center gap-[6px]" aria-label="Pipeline project filter">
-            {projectOptions.map((project) => {
-              const selected = filter.projects.includes(project.id);
-              return (
-                <button
-                  key={project.id}
-                  type="button"
-                  className={cn(
-                    'rounded-full border border-border px-[9px] py-[5px] text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground',
-                    selected && 'border-primary/50 bg-primary/10 text-foreground',
-                  )}
-                  aria-pressed={selected}
-                  onClick={() => toggleProject(project.id)}
-                >
-                  {project.name}
-                </button>
-              );
-            })}
-          </div>
-        )}
         <div className="ml-auto flex items-center gap-[6px]" aria-label="Pipeline merge modifiers">
           <button
             type="button"

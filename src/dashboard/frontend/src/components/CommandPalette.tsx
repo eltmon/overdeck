@@ -519,9 +519,9 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       onSelect: () => openNewConversationDialog(),
     },
     { // PAN-6143: the Loop page
-      id: 'open-loop', label: 'Open Loop', icon: Repeat, group: 'Actions',
+      id: 'open-loop', label: 'Open Work: Loop', icon: Repeat, group: 'Actions',
       description: 'Issues, the Needs-you queue and pull requests across all projects',
-      keywords: ['loop', 'queue', 'issues', 'prs', 'pull requests', 'needs you'],
+      keywords: ['loop', 'queue', 'issues', 'prs', 'pull requests', 'needs you', 'work'],
       onSelect: () => onNavigate('loop'),
     },
     { // PAN-3964: the Flywheel page
@@ -607,11 +607,11 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
     },
     {
       id: 'open-kanban',
-      label: 'Go to Kanban Board',
+      label: 'Open Work: Board',
       description: 'View issues and agent status',
       icon: FolderOpen,
       group: 'Navigation',
-      keywords: ['board', 'issues', 'home'],
+      keywords: ['board', 'issues', 'home', 'work'],
       onSelect: () => onNavigate('kanban'),
     },
     {

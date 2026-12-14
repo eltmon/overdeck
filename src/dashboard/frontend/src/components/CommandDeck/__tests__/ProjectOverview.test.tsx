@@ -499,18 +499,19 @@ describe('ProjectOverview', () => {
     expect(screen.queryByRole('region', { name: 'Current CI health' })).not.toBeInTheDocument();
   });
 
-  it('Open the board navigates to /board', () => {
+  it('Open in Work opens Work\'s Board filtered to the project (PAN-6510)', () => {
     window.history.replaceState(null, '', '/command-deck/overdeck');
     const onPopState = vi.fn();
     window.addEventListener('popstate', onPopState);
     try {
       render(
-        <ProjectOverview projectName="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
+        <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
       );
 
-      fireEvent.click(screen.getByRole('button', { name: 'Open the board' }));
+      expect(screen.queryByRole('button', { name: 'Open the board' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Open in Work' }));
 
-      expect(window.location.pathname).toBe('/board');
+      expect(`${window.location.pathname}${window.location.search}`).toBe('/work/board?project=overdeck');
       expect(window.history.state).toEqual({ tab: 'kanban' });
       expect(onPopState).toHaveBeenCalledTimes(1);
     } finally {

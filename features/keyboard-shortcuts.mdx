@@ -17,9 +17,10 @@ Press `?` anywhere outside a text field to open the **Keyboard shortcuts** sheet
 | Command palette | `⌘K` | `Ctrl+K` |
 | Find a conversation | `⌘J` | `Ctrl+J` |
 | Search | `/` | `/` |
-| Go to Loop | `G` then `L` | `G` then `L` |
-| Go to Pipeline | `G` then `P` | `G` then `P` |
-| Go to Board | `G` then `B` | `G` then `B` |
+| Go to Work (its last view; Board the first time) | `G` then `W` | `G` then `W` |
+| Go to Work: Loop | `G` then `L` | `G` then `L` |
+| Go to Work: List | `G` then `P` | `G` then `P` |
+| Go to Work: Board | `G` then `B` | `G` then `B` |
 | Go to Agents (experimental; opens Home while Experimental features is off) | `G` then `A` | `G` then `A` |
 | Go to Command Deck | `G` then `C` | `G` then `C` |
 | Go to Usage | `G` then `U` | `G` then `U` |
@@ -47,7 +48,8 @@ These keys work only where named, and the `?` sheet does not list them.
 
 | Action | macOS | Linux and Windows | Where |
 | --- | --- | --- | --- |
-| Next or previous issue, then open it | `J` / `K`, then `↵` | `J` / `K`, then `↵` | Board and Pipeline, when you are not typing |
+| Next or previous issue, then open it | `J` / `K`, then `↵` | `J` / `K`, then `↵` | Work Board and List, when you are not typing |
+| Previous or next Work tab, first or last | `←` / `→`, `Home` / `End` | `←` / `→`, `Home` / `End` | the Work tab list, when a tab has focus |
 | Undo the last status move | `⌘Z` | `Ctrl+Z` | Board |
 | Undo the last settle or snooze | `⌘Z` | `Ctrl+Z` | the Conversations list, when it has focus |
 | Open the folder in your preferred editor | `⌘⇧O` | `Ctrl+Shift+O` | a conversation, or an issue's open-in picker |
@@ -80,7 +82,7 @@ opens: `/` opens issue search instead.
 
 Before you type anything, the palette lists built-in actions, workspaces, issues and running agents.
 The `pan` command catalog appears only once you start typing. Example actions: **New workspace…**,
-**Open Flywheel**, **Open Settings**, **Go to Kanban Board** and **View Agents**; there are more.
+**Open Flywheel**, **Open Settings**, **Open Work: Board** and **View Agents**; there are more.
 
 As you type, local results (actions, commands, issues, agents, workspaces) filter instantly against
 your text. Once you have typed two or more characters, the palette also searches conversations and

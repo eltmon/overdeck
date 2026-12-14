@@ -196,6 +196,11 @@ vi.mock('./components/CommandDeck', () => ({
     </div>
   ),
 }));
+// PAN-6510: WorkView counts the Needs-you items its filter hides; the store mock has no plan usage.
+vi.mock('./lib/selectors/needsYou', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./lib/selectors/needsYou')>()),
+  useNeedsYouItems: () => [],
+}));
 vi.mock('./components/Pipeline/PipelineView', () => ({
   PipelineView: () => <div data-testid="pipeline-view" />,
 }));
@@ -520,7 +525,7 @@ describe('App primary routing', () => {
 
     expect(window.location.pathname).toBe('/issues/PAN-1234');
     expect(window.location.search).toBe('');
-    await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-1234', '/pipeline', '/issues/PAN-1234'));
+    await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-1234', '/work/list', '/issues/PAN-1234'));
   });
 
   it('PAN-6444: syncs the drawer from ?issue= on initial load', () => {
@@ -554,7 +559,7 @@ describe('App primary routing', () => {
     window.dispatchEvent(new PopStateEvent('popstate'));
 
     expect(window.location.pathname).toBe('/issues/PAN-999');
-    await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-999', '/pipeline', '/issues/PAN-999'));
+    await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-999', '/work/list', '/issues/PAN-999'));
   });
 
   it('redirects direct experimental routes to Home when experimental features are off', async () => {
@@ -563,6 +568,21 @@ describe('App primary routing', () => {
 
     await waitFor(() => expect(window.location.pathname).toBe('/'));
     expect(screen.getByTestId('home-page')).toBeInTheDocument();
+  });
+
+  // PAN-6510 (D-7): Analytics is a Work view; Work shows its own unavailable panel.
+  it('keeps /work/analytics while experimental features are off but still bounces agents', async () => {
+    window.history.replaceState(null, '', '/agents');
+    renderApp();
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+
+    act(() => {
+      window.history.pushState(null, '', '/work/analytics?project=a&q=x');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await act(async () => {});
+
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/analytics?project=a&q=x');
   });
 });
 
@@ -836,14 +856,23 @@ describe('App global lens chord shortcuts', () => {
     renderApp();
     fireEvent.keyDown(document, { key: 'g' });
     fireEvent.keyDown(document, { key: 'p' });
-    expect(window.location.pathname).toBe('/pipeline');
+    expect(window.location.pathname).toBe('/work/list');
+  });
+
+  // PAN-6510 (D-5): moving between work tabs keeps project, q and the issue drawer.
+  it('carries the shared Work parameters from List to Board with g b', () => {
+    window.history.replaceState(null, '', '/work/list?project=a&q=x&phase=ship&issue=PAN-1');
+    renderApp();
+    fireEvent.keyDown(document, { key: 'g' });
+    fireEvent.keyDown(document, { key: 'b' });
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/board?project=a&q=x&issue=PAN-1');
   });
 
   it('navigates to Board with g b', () => {
     renderApp();
     fireEvent.keyDown(document, { key: 'g' });
     fireEvent.keyDown(document, { key: 'b' });
-    expect(window.location.pathname).toBe('/board');
+    expect(window.location.pathname).toBe('/work/board');
   });
 
   it('navigates to Agents with g a', () => {

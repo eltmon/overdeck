@@ -107,7 +107,7 @@ function seed() {
 
 let uninstall: () => void = () => {};
 
-function renderPage(props: { keyboardShortcutsDisabled?: boolean } = {}) {
+function renderPage(props: { keyboardShortcutsDisabled?: boolean; project?: string | null; query?: string } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false }, mutations: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(QueryClientProvider, { client }, createElement(DialogProvider, null, children));
@@ -216,14 +216,30 @@ describe('LoopPage', () => {
     expect(window.location.pathname).toBe('/issues/PAN-4');
   });
 
-  it('filters every column by the project chip', () => {
-    renderPage();
-
-    fireEvent.change(screen.getByTestId('loop-project-chip'), { target: { value: 'myn' } });
+  // PAN-6510: Work owns the project and search filters; Loop only reads them.
+  it('filters every column by the shared project and renders no project select', () => {
+    renderPage({ project: 'myn' });
 
     expect(rowsIn(0, 'loop-issue-row').map((el) => el.dataset.issue).sort()).toEqual(['MIN-6', 'MIN-7']);
     expect(rowsIn(1, 'loop-queue-row')).toHaveLength(0);
     expect(rowsIn(2, 'loop-pr-row').map((el) => el.dataset.pr)).toEqual(['70']);
+    expect(screen.queryByTestId('loop-project-chip')).toBeNull();
+  });
+
+  it('counts only the shared project\'s rows in each column', () => {
+    stubViewport(true);
+    renderPage({ project: 'myn' });
+
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Issues2', 'Queue0', 'PRs1']);
+  });
+
+  it('filters every column and its count by the shared query', () => {
+    stubViewport(true);
+    renderPage({ query: ' pan-1 ' });
+
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Issues1', 'Queue1', 'PRs0']);
+    fireEvent.click(screen.getByRole('tab', { name: /Queue/ }));
+    expect(rowsIn(1, 'loop-queue-row')).toHaveLength(1);
   });
 
   it('shows a tab strip and one column below 1180 px', () => {
