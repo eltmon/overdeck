@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6515",
   "created": "2026-12-14T06:59:46.859Z",
-  "updated": "2026-12-14T07:37:19.523Z",
+  "updated": "2026-12-14T07:37:20.649Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,6 +166,11 @@
     "drawer-mount.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T07:37:19.523Z"
+    },
+    "loop-rows": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6515",
+      "claimedAt": "2026-12-14T07:37:20.649Z"
     }
   }
 }
