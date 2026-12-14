@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6149",
   "created": "2026-12-14T07:50:05.827Z",
-  "updated": "2026-12-14T09:01:45.519Z",
+  "updated": "2026-12-14T09:01:47.000Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -210,6 +210,11 @@
     "handler-wiring.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T09:01:45.519Z"
+    },
+    "conversation-relay": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6149",
+      "claimedAt": "2026-12-14T09:01:47.000Z"
     }
   }
 }
