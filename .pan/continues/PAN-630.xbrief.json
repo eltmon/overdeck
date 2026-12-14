@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-630",
   "created": "2026-12-14T04:46:02.354Z",
-  "updated": "2026-12-14T05:48:18.382Z",
+  "updated": "2026-12-14T05:53:46.229Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,6 +76,30 @@
     "team-audit.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T05:48:18.382Z"
+    },
+    "membership-sync": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:53:46.229Z"
+    },
+    "membership-sync.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:53:46.229Z"
+    },
+    "membership-sync.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:53:46.229Z"
+    },
+    "membership-sync.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:53:46.229Z"
+    },
+    "membership-sync.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:53:46.229Z"
+    },
+    "membership-sync.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T05:53:46.229Z"
     }
   }
 }
