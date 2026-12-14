@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T03:54:57Z · model: claude-opus-5-5 · open: 823_
+_Last sequenced: 2026-12-14T04:29:12Z · model: claude-opus-5-5 · open: 821_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -370,8 +370,6 @@ _Last sequenced: 2026-12-14T03:54:57Z · model: claude-opus-5-5 · open: 823_
 | 284 | PAN-5446 | S | medium | ok |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
 | 284 | PAN-6139 | XL | medium | ok | ✓ |  | Integration umbrella under PAN-6505; Linear/Slack children now in the campaign order book. Intake PAN-6140 merged; PAN-6146 next. |
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
-| 285 | PAN-4971 | S | medium | ok |  |  | Viewer roster of all participants with host/controller marked. Frontend-only; campaign lane A root, prereq of PAN-6521. |
-| 285 | PAN-6146 | M | medium | ok |  |  | Linear/Slack machine-side intake, token client, install + allowlist. Lane B root; PAN-6506 prereq now merged. |
 | 286 | PAN-6147 | M | medium | ok |  |  | Linear agent: delegating an issue runs it via pan start; stop signal stops it. Owns session map. Campaign lane B. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
 | 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
@@ -1158,10 +1156,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T03:54:57Z",
+  "generatedAt": "2026-12-14T04:29:12Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 823,
+  "openCount": 821,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -5868,32 +5866,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image.",
       "rationale": "New, found while planning PAN-4682; sits next to it because both fix the Fly image path, and until it ships Fly VMs miss the #4652/#4296 Dockerfile changes. Workflow edits need an SSH push and the secret needs an operator.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-4971",
-      "rank": 285,
-      "size": "S",
-      "importance": "medium",
-      "score": 48,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Viewer roster of all participants with host/controller marked. Frontend-only; campaign lane A root, prereq of PAN-6521.",
-      "rationale": "Joined PAN-6505 as a lane A root with a committed PRD and gates PAN-6521, so rank moves 465 to 285 into the campaign tier.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6146",
-      "rank": 285,
-      "size": "M",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Linear/Slack machine-side intake, token client, install + allowlist. Lane B root; PAN-6506 prereq now merged.",
-      "rationale": "PAN-6506 merged in #6525, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12289,20 +12261,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "confidence": 0.6
     },
     {
-      "from": "PAN-4971",
-      "to": "PAN-6521",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-4971",
-      "to": "PAN-6532",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-5048",
       "to": "PAN-5028",
       "type": "informs",
@@ -12752,13 +12710,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "from": "PAN-6139",
-      "to": "PAN-6146",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6139",
       "to": "PAN-6147",
       "type": "contains",
       "source": "github-ref",
@@ -12798,62 +12749,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-6146",
-      "to": "PAN-6141",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6146",
-      "to": "PAN-6147",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6146",
-      "to": "PAN-6150",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6146",
-      "to": "PAN-6507",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6146",
-      "to": "PAN-6508",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6146",
-      "to": "PAN-6509",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6146",
-      "to": "PAN-6520",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6146",
-      "to": "PAN-6528",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6147",
@@ -13025,21 +12920,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-4971",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6141",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
-      "to": "PAN-6146",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
