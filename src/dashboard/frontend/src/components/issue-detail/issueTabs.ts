@@ -1,8 +1,8 @@
 export type IssueTabEntryId = 'session' | 'tasks' | 'plan' | 'changes' | 'activity' | 'decisions' | 'discussion' | 'skills' | 'overview';
-export type IssueTabView = 'conversation' | 'terminal' | 'map' | 'prd' | 'files' | 'checks' | 'artifacts' | 'feed' | 'history';
+export type IssueTabView = 'conversation' | 'terminal' | 'map' | 'prd' | 'files' | 'checks' | 'artifacts' | 'acceptance' | 'feed' | 'history';
 /** Canonical tab values: what onSelectTab emits and what a new link carries. */
 export type IssueTabValue =
-  | 'conversation' | 'terminal' | 'tasks' | 'plan' | 'prd' | 'files' | 'checks' | 'artifacts'
+  | 'conversation' | 'terminal' | 'tasks' | 'plan' | 'prd' | 'files' | 'checks' | 'artifacts' | 'acceptance'
   | 'activity' | 'history' | 'decisions' | 'discussion' | 'skills' | 'overview';
 
 // PAN-5253: one tab set. Ids are stable; labels and order are not.
@@ -36,6 +36,8 @@ const TAB_TABLE: Record<string, ResolvedIssueTab> = {
   code: at('changes', 'checks', 'checks'),
   checks: at('changes', 'checks', 'checks'),
   artifacts: at('changes', 'artifacts', 'artifacts'),
+  // PAN-6515 FR-5: /work/board?project=<key>&issue=<ID>&tab=acceptance opens Changes → Acceptance.
+  acceptance: at('changes', 'acceptance', 'acceptance'),
   activity: at('activity', 'feed', 'activity'),
   timeline: at('activity', 'feed', 'activity'),
   history: at('activity', 'history', 'history'),
@@ -56,7 +58,7 @@ export function resolveIssueTab(raw: string | null | undefined): ResolvedIssueTa
 export const ISSUE_TAB_VIEWS: Partial<Record<IssueTabEntryId, ReadonlyArray<{ value: IssueTabValue; label: string }>>> = {
   session: [{ value: 'conversation', label: 'Conversation' }, { value: 'terminal', label: 'Terminal' }],
   plan: [{ value: 'plan', label: 'Map' }, { value: 'prd', label: 'PRD' }],
-  changes: [{ value: 'files', label: 'Files' }, { value: 'checks', label: 'Checks' }, { value: 'artifacts', label: 'Artifacts' }],
+  changes: [{ value: 'files', label: 'Files' }, { value: 'checks', label: 'Checks' }, { value: 'artifacts', label: 'Artifacts' }, { value: 'acceptance', label: 'Acceptance' }],
   activity: [{ value: 'activity', label: 'Feed' }, { value: 'history', label: 'Status history' }],
 };
 

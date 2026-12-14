@@ -121,6 +121,8 @@ Evidence: overdeck-evidence://shop/PAN-123/5b77f0c3-2e19-4b8d-8f6a-0d4c7e1b9a25
 
 `pan acceptance run PAN-123` evaluates the current head on demand. Without the opt-in it exits `1` with a hint, and nothing else changes.
 
+The dashboard shows the results in Work, beside the issue and its pull request, and can replay a result from there. See [Acceptance results](/features/dashboard-views#acceptance-results).
+
 ### Acceptance evidence at merge
 
 Set `merge: enforce` to make every merge path require a passing receipt for each required scenario at the commit the review approved:

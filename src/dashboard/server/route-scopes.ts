@@ -38,6 +38,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-5219: the phone issue sheet's cost and checks sections.
   { method: 'GET', path: '/api/issues/:id/check-runs', scope: 'read:state' },
   { method: 'GET', path: '/api/issues/:id/costs', scope: 'read:costs' },
+  // PAN-6515 D-7: the Work UI's acceptance results (structured, already-redacted receipts).
+  { method: 'GET', path: '/api/projects/:projectKey/acceptance', scope: 'read:state' },
+  // PAN-6515 D-7: a replay writes a newer receipt, so agent tokens (never `approve`) cannot replay their own result.
+  { method: 'POST', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay', scope: 'approve' },
+  // PAN-6515 D-7: raw evaluator output reads like a transcript.
+  { method: 'GET', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence', scope: 'read:conversations' },
   { method: 'GET', path: '/api/agents', scope: 'read:state' },
   { method: 'GET', path: '/api/agent-directory', scope: 'read:state' },
   { method: 'GET', path: '/api/flywheel/status', scope: 'read:state' },

@@ -188,6 +188,69 @@ Limits: Work filters one project at a time. An issue whose ID prefix matches no 
 appears only under **All projects**, and an unregistered `project=` in a link shows "Project <key>
 is not registered." with **Clear filters**. The phone app at `/m` is unchanged.
 
+### Acceptance results
+
+A project that runs [independent acceptance checks](/features/issue-pipeline#independent-acceptance-checks) shows their results in
+Work. Each acceptance criterion of the plan that names a protected scenario gets one row with one of
+five status words. The dashboard shows the word the server chose; it never decides a status itself.
+
+| Word | What it means |
+| --- | --- |
+| `passed` | The newest result at the current head, for the scenario version the plan pins, passed. |
+| `failed` | That result failed. Its observations show what was expected and what happened. |
+| `stale` | Results exist, but none is for the current head and pinned scenario. An old pass never counts as current. |
+| `absent` | No result has been recorded for this criterion. |
+| `unavailable` | The evaluation could not decide (for example `timeout`), or the head is unknown. |
+
+The current head is the issue's workspace commit, or else its local feature branch, or else
+`origin`'s feature branch. When none of them exists, as after a merged issue's workspace and branch
+are removed, every row with results reads `unavailable` and says "not compared with a head".
+
+For example, an issue with three scenario criteria could show:
+
+```text
+Acceptance · 1 passed · 1 failed · 1 stale
+passed  Restores the last tab after a refresh  restore-tab
+        Evaluated … · revision 9f8e7d6c · at the current head · 1 evaluation on record
+failed  Retries once  retry-once
+        runs · expected 1 run(s), 0 rejected · actual 2 run(s), 0 rejected · ✗ not met
+stale   Keeps the filter  keep-filter
+        Results are for 1a2b3c4d; the current head is 9f8e7d6c. A new verification run
+        or `pan acceptance run PAN-1` checks the current head.
+```
+
+The results show in three places, all as the same summary:
+
+- The issue drawer's **Overview** tab has an **Acceptance** section after **Verification**, collapsed,
+  with **Open acceptance**.
+- The drawer's **Changes → Acceptance** view shows the summary expanded. The link
+  `/work/board?project=<key>&issue=<ID>&tab=acceptance` opens it directly, and **Acceptance results**
+  in a conversation's `⋯` menu opens it for that conversation's issue.
+- Each open pull request row in [Loop](#loop) shows the collapsed summary. **Acceptance in Work** on a
+  project's Home pane opens Loop for that project.
+
+Each recorded result has a **View <file>** button per evidence file, which shows the redacted file
+under the button. **Replay** runs a stored evaluation again with its stored fixtures, at that
+result's own commit, and records a new result next to the old one. It is offered only on a row whose
+result is at the current head, or whose head is unknown, never on a `stale` row: replaying an old
+commit cannot make it current. While a replay runs, the row shows "Replay running…" and the button
+stays inactive; it then shows "Replay recorded <outcome>", "Replay refused: <reason>" or "Replay
+failed". Replay needs the operator's own session or a phone or machine link; an agent cannot replay
+from here.
+
+To fix a `stale` row, run a new verification or `pan acceptance run <ID>`, which evaluates the current
+head. `pan acceptance list <ID>` lists every recorded result, newest first.
+
+Nothing about acceptance shows for a project until its `projects.yaml` entry sets
+`verification.acceptance.enabled: true`. Without it, the drawer, Loop, Home and the conversation menu
+look as before, and only a direct Changes → Acceptance link says the checks are off, with the
+setting to add.
+
+Limits: the head comes from the workspace or the branch, never from the pull request on the forge. A
+polyrepo project records no results, so its criteria show `absent`. Replay states are kept in the
+dashboard for 15 minutes after a replay finishes and are lost when the dashboard restarts; the new
+result itself is kept.
+
 ## Loop
 
 The **Loop** tab of Work (`/work/loop`) shows Overdeck's basic loop for every connected project on
@@ -225,7 +288,8 @@ fixes** (checks failed or changes requested), **In review**, **Being built**, **
 pipeline** (an open pull request the pipeline never picked up) and **Merged this week**. A row shows
 the PR number (`!` for a GitLab merge request), the checks and the review state. Clicking a row
 opens the issue view. **Merge** on a ready row always asks first and then uses the same merge door
-as the issue page; no key merges.
+as the issue page; no key merges. For a project with acceptance checks, each open row also shows its
+[acceptance summary](#acceptance-results), which expands in place without opening the row.
 
 The keys work when you are not typing and no dialog is open:
 
@@ -443,8 +507,10 @@ has its own row. Below it, a phase strip shows Plan, Work, Review, Test, Ship, D
 status sentence and the **Pickup** chip beside it. Nine tabs follow: Overview, Conversation, Tasks,
 Plan, Changes, Activity, Decisions, Discussion, Skills. Decisions shows
 only for Deft issues, and Skills hides when the issue has no project. Conversation splits into
-Conversation / Terminal; Plan into Map / PRD; Changes into Files / Checks / Artifacts; Activity into
-Feed / Status history. An issue opens on the tab that fits its state: Conversation when an agent is
+Conversation / Terminal; Plan into Map / PRD; Changes into Files / Checks / Artifacts / Acceptance;
+Activity into Feed / Status history. For a project with acceptance checks, Overview also has an
+**Acceptance** section and Changes → Acceptance lists every result (see
+[Acceptance results](#acceptance-results)). An issue opens on the tab that fits its state: Conversation when an agent is
 running or waiting for you, or the issue is in work or review; Plan when it is planned and not
 started; Overview otherwise. A link opens on the tab it names; the address carries a tab once you pick
 one.
