@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6150",
   "created": "2026-12-14T10:10:50.255Z",
-  "updated": "2026-12-14T10:21:27.643Z",
+  "updated": "2026-12-14T10:21:29.968Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -77,6 +77,9 @@
       "status": "blocked"
     },
     "live-question-merge": {
+      "status": "blocked"
+    },
+    "live-stop-refuse": {
       "status": "blocked"
     }
   }
