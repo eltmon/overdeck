@@ -22,6 +22,7 @@ export type Tab =
   | 'autopreso'
   | 'settings'
   | 'bots'
+  | 'feedback'
   | 'god-view'
   | 'deacon'
   | 'sessions'

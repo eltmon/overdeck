@@ -154,3 +154,40 @@ describe('ConversationHeaderMenu Acceptance results (PAN-6515)', () => {
     expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/acceptance'))).toBe(false)
   })
 })
+
+describe('ConversationHeaderMenu Customer feedback (PAN-6522)', () => {
+  function stubFeedback(projects: Array<{ projectKey: string; name: string }>) {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === '/api/projects/feedback-enabled') return Response.json({ projects })
+      return Response.json([])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  it('opens Work Feedback with the project and issue for an enabled project', async () => {
+    stubFeedback([{ projectKey: 'overdeck', name: 'Overdeck' }])
+    const onPopState = vi.fn()
+    window.addEventListener('popstate', onPopState)
+    const { onClose } = renderMenu(conversation({ issueId: 'PAN-5', projectKey: 'overdeck' }))
+
+    const item = await screen.findByTestId('conversation-menu-feedback')
+    expect(item.textContent).toContain('Customer feedback')
+    fireEvent.click(item)
+    window.removeEventListener('popstate', onPopState)
+
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/feedback?project=overdeck&issue=PAN-5')
+    expect(window.history.state).toEqual({ tab: 'feedback' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onPopState).toHaveBeenCalledTimes(1)
+  })
+
+  it('is absent for a project without feedback', async () => {
+    const fetchMock = stubFeedback([{ projectKey: 'other', name: 'Other' }])
+    renderMenu(conversation({ issueId: 'PAN-5', projectKey: 'overdeck' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => String(input) === '/api/projects/feedback-enabled')).toBe(true))
+    await Promise.resolve()
+    expect(screen.queryByTestId('conversation-menu-feedback')).toBeNull()
+  })
+})

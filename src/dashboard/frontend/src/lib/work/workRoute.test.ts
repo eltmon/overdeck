@@ -5,6 +5,7 @@ import {
   LAST_WORK_URL_KEY,
   WORK_ROUTE_EVENT,
   bouncesWhenExperimentalOff,
+  isWorkTab,
   lastWorkTab,
   matchesWorkQuery,
   normalizeLegacyWorkUrl,
@@ -109,6 +110,12 @@ describe('Work route model (PAN-6510)', () => {
   it('workLink sets project and issue when present', () => {
     expect(workLink('board', { project: 'overdeck', issue: 'PAN-9' })).toBe('/work/board?project=overdeck&issue=PAN-9');
     expect(workLink('board', { project: null })).toBe('/work/board');
+  });
+
+  it('PAN-6522: Feedback is a Work tab with its own path', () => {
+    expect(isWorkTab('feedback')).toBe(true);
+    expect(workLink('feedback', { project: 'p', issue: 'PAN-1' })).toBe('/work/feedback?project=p&issue=PAN-1');
+    expect(workUrlFor('feedback', '?project=p&x=1')).toBe('/work/feedback?project=p');
   });
 
   it('PAN-6515: workLink adds the issue drawer tab after the issue', () => {

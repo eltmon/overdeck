@@ -43,6 +43,8 @@ function seedStores(): void {
     mkdirSync(join(home, dir), { recursive: true });
   }
   writeFileSync(join(home, 'state', OLD, 'marker.txt'), 'old state', 'utf-8');
+  writeJson(`customer-feedback/${OLD}/state.json`, { v: 1, projectKey: OLD, items: [], proposals: [] }, 0o600);
+  writeFileSync(join(home, 'customer-feedback', OLD, 'audit.jsonl'), '{"at":"t","action":"manual","outcome":"ok"}\n', 'utf-8');
 }
 
 /** Every file path and its bytes under the home, for no-change assertions. */
@@ -119,6 +121,10 @@ describe('overdeckFileSteps (PAN-6230 W20)', () => {
       expect(existsSync(join(home, dir))).toBe(true);
     }
     expect(readFileSync(join(home, 'state', NEW, 'marker.txt'), 'utf-8')).toBe('old state');
+    // PAN-6522: the feedback store moves with its audit log, and its state names the new key.
+    expect(JSON.parse(readFileSync(join(home, 'customer-feedback', NEW, 'state.json'), 'utf-8'))).toEqual({ v: 1, projectKey: NEW, items: [], proposals: [] });
+    expect(statSync(join(home, 'customer-feedback', NEW, 'state.json')).mode & 0o777).toBe(0o600);
+    expect(readFileSync(join(home, 'customer-feedback', NEW, 'audit.jsonl'), 'utf-8')).toContain('"action":"manual"');
   });
 
   it('refuses on a live lock and names its issue and pid', async () => {

@@ -44,6 +44,8 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   + `factory-linearUpdates.ts` + `linear-mirror-ledger.ts` posts progress, plan, questions, PR and result to
   the session; PAN-6149's `factory-linearReply.ts` (replies and mentions) and `linear-conversation-relay.ts`
   (mention conversation answers)). See `docs/ANYWHERE-ARCHITECTURE.md`.
+  Customer feedback proposals (PAN-6522) are `services/factory-signals*.ts` (service, sources, tracker)
+  over `src/lib/cloister/factory-signals-{model,store}.ts`, stored in `<OVERDECK_HOME>/customer-feedback/`.
   `connect-runtime.ts` owns the `pan connect` runtime (`ensureDurableRuntime`,
   `isRuntimePackageRoot`); `update-manager.ts` installs updates into it when the dashboard
   runs from it (PAN-4722).
