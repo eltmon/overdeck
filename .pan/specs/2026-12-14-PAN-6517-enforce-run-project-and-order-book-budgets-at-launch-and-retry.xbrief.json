@@ -4,17 +4,17 @@
     "created": "2026-12-14T09:41:22Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6517: Enforce run, project and order book budgets at launch and retry",
-    "updated": "2026-12-14T09:51:24.519Z"
+    "updated": "2026-12-14T09:51:53.189Z"
   },
   "plan": {
     "id": "pan-6517",
     "title": "Enforce run, project and order book budgets at launch and retry",
-    "status": "proposed",
+    "status": "running",
     "uid": "497ccb15-09b5-4205-a1bf-5df0c9e4a49c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T09:41:22Z",
-    "updated": "2026-12-14T09:51:24.519Z",
+    "updated": "2026-12-14T09:51:53.189Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6517",
@@ -1241,5 +1241,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
