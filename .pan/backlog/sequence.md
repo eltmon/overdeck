@@ -10,7 +10,6 @@ _Last sequenced: 2026-12-14T03:54:57Z · model: claude-opus-5-5 · open: 823_
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
-| 8 | PAN-6532 | S | critical | ok |  |  | participant-roster e2e spec cold-compiles Vite ~215 s in a unit shard and timed out on main; red main stalls every merge. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 9 | PAN-6497 | S | high | ok |  |  | Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
@@ -29,6 +28,7 @@ _Last sequenced: 2026-12-14T03:54:57Z · model: claude-opus-5-5 · open: 823_
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
 | 12 | PAN-6344 | M | high | ok |  |  | No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row. |
+| 12 | PAN-6532 | S | high | ok |  |  | participant-roster e2e spec cold-compiles Vite ~215 s in a unit shard; hit the 300 s timeout on main, green only on rerun. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 13 | PAN-6346 | XS | high | ok |  |  | Skill ends idle loops with phase=idle but the watchdog stands down only on phase=stopping, so it re-sends /pan-flywheel every 20 min. |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -373,18 +373,18 @@ _Last sequenced: 2026-12-14T03:54:57Z · model: claude-opus-5-5 · open: 823_
 | 285 | PAN-4971 | S | medium | ok |  |  | Viewer roster of all participants with host/controller marked. Frontend-only; campaign lane A root, prereq of PAN-6521. |
 | 285 | PAN-6146 | M | medium | ok |  |  | Linear/Slack machine-side intake, token client, install + allowlist. Lane B root; PAN-6506 prereq now merged. |
 | 286 | PAN-6147 | M | medium | ok |  |  | Linear agent: delegating an issue runs it via pan start; stop signal stops it. Owns session map. Campaign lane B. |
-| 286 | PAN-6528 | M | medium | ok |  |  | Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
 | 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
 | 287 | PAN-6148 | M | medium | ok |  | PAN-6147 | Linear agent: mirror progress, xBRIEF plan, questions, PR link and result into the Linear Agent Session. Campaign lane B. |
+| 287 | PAN-6528 | M | medium | ok |  |  | Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
 | 288 | PAN-6149 | S | medium | ok |  | PAN-6147, PAN-6148 | Linear agent: Linear replies answer questions or steer; an @mention starts a conversation. Campaign lane B. |
 | 290 | PAN-6150 | S | medium | ok |  | PAN-6147, PAN-6148, PAN-6149, PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
-| 291 | PAN-6507 | M | medium | ok |  | PAN-6146 | GitHub Issues delegation; after PAN-6146 intake. PRD committed; held while order book drains for npm checkpoint. |
+| 291 | PAN-6507 | M | medium | ok |  |  | GitHub Issues delegation; after PAN-6146 intake. PRD committed; held while order book drains for npm checkpoint. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
-| 292 | PAN-6141 | L | medium | ok |  | PAN-6146 | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so). |
+| 292 | PAN-6141 | L | medium | ok |  |  | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so). |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
-| 293 | PAN-6508 | M | medium | ok |  | PAN-6146 | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
+| 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
 | 296 | PAN-6511 | M | medium | ok |  |  | Loop decision controls reused on Board; PAN-6510 Work page merged (#6526), so it is unblocked. Order book sets its turn. |
 | 296 | PAN-6513 | L | medium | ok |  |  | Independent acceptance checks with replay evidence; PAN-6512 scenarios merged (#6524), now unblocked. |
 | 297 | PAN-6516 | L | medium | ok |  |  | Versioned project workflows per work type; PAN-6512 merged (#6524), now unblocked. Order book sets its turn. |
@@ -411,7 +411,7 @@ _Last sequenced: 2026-12-14T03:54:57Z · model: claude-opus-5-5 · open: 823_
 | 318 | PAN-4886 | S | medium | ok |  |  | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
 | 319 | PAN-1435 | XS | high | ok |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
 | 320 | PAN-6071 | M | medium | ok |  |  | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane; P2, P3 and P8 have landed. |
-| 320 | PAN-6509 | M | low | ok |  | PAN-6146 | Rally delegation; niche tracker. PRD committed; held while order book drains for npm checkpoint. |
+| 320 | PAN-6509 | M | low | ok |  |  | Rally delegation; niche tracker. PRD committed; held while order book drains for npm checkpoint. |
 | 322 | PAN-4297 | L | medium | ok |  |  | Hosted encrypted vault on overdeck.ai in tester mode; account service built 2026-10-02, billing no longer a prerequisite |
 | 323 | PAN-2350 | L | high | needs-refinement | ✓ |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
 | 324 | PAN-1217 | XS | high | ok |  |  | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
@@ -434,8 +434,8 @@ _Last sequenced: 2026-12-14T03:54:57Z · model: claude-opus-5-5 · open: 823_
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 347 | PAN-630 | M | high | ok |  | PAN-2608 | Multi-tenant workspace ACLs on a shared instance; after PAN-2608 roles. Campaign lane A, gates PAN-6520. |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 349 | PAN-6520 | L | medium | ok |  | PAN-630, PAN-6511, PAN-6146 | Shared team queue; after PAN-630, PAN-6511, PAN-6146. PRD committed; held while order book drains for npm checkpoint. |
-| 350 | PAN-6521 | L | medium | ok |  | PAN-6520, PAN-4971 | Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint. |
+| 349 | PAN-6520 | L | medium | ok |  | PAN-630, PAN-6511 | Shared team queue; after PAN-630, PAN-6511, PAN-6146. PRD committed; held while order book drains for npm checkpoint. |
+| 350 | PAN-6521 | L | medium | ok |  | PAN-6520 | Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint. |
 | 352 | PAN-6523 | L | medium | ok |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6514, PAN-6519, PAN-6521, PAN-6522 | Cross-provider pilot scorecard; final campaign check after 9 prereqs. PRD committed; held while order book drains for npm checkpoint. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
 | 362 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
@@ -851,10 +851,6 @@ New substrate issue ranked in the critical tier: since agent isolation went live
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
 
-### PAN-6532 (rank 8)
-
-New substrate issue ranked in the top tier: the spec added by PAN-4971 failed main CI at 2f5e03feb on a 300 s page.goto timeout, and a red main empties the merge gate for every PR. The fix is small and well scoped (warm the Vite cache, move the spec to test-e2e, or fail fast), with a mechanical acceptance check of under 60 s cold.
-
 ### PAN-6476 (rank 9)
 
 Its prerequisite PAN-6177 merged (PR #6489, phase and whole-collection bounds), so the leaf-read timeouts here are now the remaining work for a spawn gate that cannot hang; rank 9 kept, dependency dropped.
@@ -926,6 +922,10 @@ New issue, ranked beside PAN-6338: four dashboard route guards and the committed
 ### PAN-6344 (rank 12)
 
 Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate row now exists on main and this issue is unblocked; rank held at 12 beside sibling PAN-6341.
+
+### PAN-6532 (rank 12)
+
+New substrate flake ranked beside PAN-4733 (moving browser specs out of unit shards): the spec added by PAN-4971 timed out in main CI run 49205619270 and passed only on rerun, so it fails on runner load and will redden main or PR shards again. The fix is small and scoped (warm the Vite cache, move the spec to test-e2e, or fail fast) with a mechanical under-60 s acceptance check.
 
 ### PAN-4710 (rank 13)
 
@@ -1230,19 +1230,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
-      "issue": "PAN-6532",
-      "rank": 8,
-      "size": "S",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "participant-roster e2e spec cold-compiles Vite ~215 s in a unit shard and timed out on main; red main stalls every merge.",
-      "rationale": "New substrate issue ranked in the top tier: the spec added by PAN-4971 failed main CI at 2f5e03feb on a 300 s page.goto timeout, and a red main empties the merge gate for every PR. The fix is small and well scoped (warm the Vite cache, move the spec to test-e2e, or fail fast), with a mechanical acceptance check of under 60 s cold.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6476",
       "rank": 9,
       "size": "M",
@@ -1473,6 +1460,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row.",
       "rationale": "Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate row now exists on main and this issue is unblocked; rank held at 12 beside sibling PAN-6341.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6532",
+      "rank": 12,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "participant-roster e2e spec cold-compiles Vite ~215 s in a unit shard; hit the 300 s timeout on main, green only on rerun.",
+      "rationale": "New substrate flake ranked beside PAN-4733 (moving browser specs out of unit shards): the spec added by PAN-4971 timed out in main CI run 49205619270 and passed only on rerun, so it fails on runner load and will redden main or PR shards again. The fix is small and scoped (warm the Vite cache, move the spec to test-e2e, or fail fast) with a mechanical under-60 s acceptance check.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5911,19 +5911,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
-      "issue": "PAN-6528",
-      "rank": 286,
-      "size": "M",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now.",
-      "rationale": "Moved from 289 to 286 because its only dependency, PAN-6146, merged (#6530); it can now run in parallel with PAN-6147 ahead of the still-blocked PAN-6148 and PAN-6149.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2211",
       "rank": 287,
       "size": "M",
@@ -5963,6 +5950,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       ],
       "why": "Linear agent: mirror progress, xBRIEF plan, questions, PR link and result into the Linear Agent Session. Campaign lane B.",
       "rationale": "Now part of PAN-6505 with a committed campaign PRD; prereqs unchanged, rank unchanged.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6528",
+      "rank": 287,
+      "size": "M",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now.",
+      "rationale": "Moved from 289 to 287 because its only dependency, PAN-6146, merged (#6530); it can now run beside in-pipeline PAN-6147, ahead of the still-blocked PAN-6148 and PAN-6149.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6020,9 +6020,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "importance": "medium",
       "score": 52,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6146"
-      ],
+      "dependsOn": [],
       "why": "GitHub Issues delegation; after PAN-6146 intake. PRD committed; held while order book drains for npm checkpoint.",
       "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
       "gate": "auto",
@@ -6047,9 +6045,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6146"
-      ],
+      "dependsOn": [],
       "why": "Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so).",
       "rationale": "Body now names PAN-6146 as its intake dependency, so dependsOn gains it (github-ref); rank 292 already follows PAN-6146.",
       "gate": "auto",
@@ -6074,9 +6070,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "importance": "medium",
       "score": 46,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6146"
-      ],
+      "dependsOn": [],
       "why": "Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint.",
       "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
       "gate": "auto",
@@ -6431,9 +6425,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "importance": "low",
       "score": 38,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6146"
-      ],
+      "dependsOn": [],
       "why": "Rally delegation; niche tracker. PRD committed; held while order book drains for npm checkpoint.",
       "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
       "gate": "auto",
@@ -6728,8 +6720,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "condition": "ok",
       "dependsOn": [
         "PAN-630",
-        "PAN-6511",
-        "PAN-6146"
+        "PAN-6511"
       ],
       "why": "Shared team queue; after PAN-630, PAN-6511, PAN-6146. PRD committed; held while order book drains for npm checkpoint.",
       "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
@@ -6744,8 +6735,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "score": 40,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6520",
-        "PAN-4971"
+        "PAN-6520"
       ],
       "why": "Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint.",
       "rationale": "Committed PRD flips condition to ok; rank 466 to 350 to sit right after its prereq PAN-6520 now that PAN-4971 joins the campaign tier.",
