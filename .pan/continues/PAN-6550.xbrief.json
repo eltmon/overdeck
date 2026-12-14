@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6550",
   "created": "2026-12-14T10:44:35.914Z",
-  "updated": "2026-12-14T10:48:57.728Z",
+  "updated": "2026-12-14T10:54:35.234Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,10 @@
     "docs-timeout-note.ac2": {
       "status": "completed",
       "doneAt": "2026-12-14T10:48:57.728Z"
+    },
+    "explicit-timeout.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:54:35.233Z"
     }
   }
 }
