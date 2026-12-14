@@ -224,7 +224,11 @@ async function defaultReadPullRequest(issueId: string): Promise<{ mergeCommit?: 
     import('../../../lib/lifecycle/dod-pr-read.js'),
     import('../../../lib/overdeck/pull-requests.js'),
   ]);
-  return readPullRequestWithRetry(fetchIssuePullRequest, issueId);
+  const pr = await readPullRequestWithRetry(fetchIssuePullRequest, issueId);
+  if (!pr) return null;
+  // The forge answers the merge commit as a SHA string or as `{ oid }`.
+  const merge = pr.mergeCommit;
+  return { mergeCommit: typeof merge === 'string' ? merge : (merge?.oid ?? null) };
 }
 
 // ---------------------------------------------------------------------------
