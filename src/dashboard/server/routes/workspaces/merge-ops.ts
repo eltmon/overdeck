@@ -24,6 +24,7 @@ import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
 import { enqueueMerge, getCurrentMerge, markMergeProcessing, dequeueMerge, getAllActiveQueues } from '../../../../lib/overdeck/merge.js';
 import { getPrFacts } from '../../../../lib/cloister/pr-facts.js';
 import { evaluateRepoMergeGuards } from '../../../../lib/cloister/repo-merge-guards.js';
+import { acceptanceMergeRefusal } from '../../../../lib/cloister/factory-proof-load.js';
 import { findProjectByTeam } from '../../../../lib/projects.js';
 import { isOverdeckOwnedOnlyStatus } from '../../../../lib/state-plane.js';
 import { isIntegrationPermissionError, verifyAppCanMerge, type GitHubPullRequestState } from '../../../../lib/github-app.js';
@@ -1046,6 +1047,9 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       console.warn(`[merge] Failed to report commit statuses: ${statusErr.message}`);
     }
     if (headMoved) return refuseMerge(headMoved);
+    // PAN-6514: re-check acceptance evidence at the reviewed head (never targetSha), refused so automatic merges re-arm.
+    const acceptanceRefusal = await acceptanceMergeRefusal(issueId, [{ repoKey: null, sha: approvedHead ?? gate.facts?.headSha ?? null }], { strike: request.kind === 'strike' });
+    if (acceptanceRefusal) return { ...refuseMerge(acceptanceRefusal), refused: true };
 
     // Step 4b: Merge the review artifact via the configured forge.
     setStatus(issueId, { step: 'squash-merging' });
