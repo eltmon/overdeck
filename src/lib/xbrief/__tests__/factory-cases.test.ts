@@ -299,4 +299,19 @@ describe('factory-cases', () => {
     expect(repeated.pins.size).toBe(0);
     expect(repeated.doc).toEqual(pinned.doc);
   });
+
+  it('documented example digest', () => {
+    // The literal is printed in features/planning.mdx ("Link criteria to protected scenarios"); keep both in step.
+    const documentedEntry = {
+      id: 'checkout.guest-pays',
+      title: 'Guest checkout pays by card',
+      version: '3',
+      expected: 'The confirmation page shows an order number and the card charge succeeds',
+      owner: '@payments-team',
+      criticality: 'critical',
+      environment: 'staging-fixtures',
+      runner: { path: 'tests/acceptance/checkout-guest.spec.ts' },
+    };
+    expect(scenarioDigest(documentedEntry)).toBe('sha256:1feab423d978c3e2c3990138e34fddccfe1886da2978b67da37b00a48f7eaf91');
+  });
 });

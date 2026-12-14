@@ -159,6 +159,56 @@ An edge is `{ from, to, type }`, with `type` one of `blocks`, `informs`, `invali
 | `requiresInspection` | Whether a standing tier supervisor should watch this item's commits |
 | `inspectionDepth` | `fast` or `deep` |
 
+### Link criteria to protected scenarios
+
+A project can protect important user scenarios so that a candidate branch cannot weaken how its own acceptance criteria are judged. List the scenarios in `.pan/scenarios.json` on the base branch (`workspace.default_branch` in `projects.yaml`, or `main`), then point an acceptance criterion at one with `metadata.scenario`. The feature is opt-in: a plan with no scenario references reads no manifest, runs no git command for scenarios and finalizes exactly as before.
+
+An example manifest:
+
+```json
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "id": "checkout.guest-pays",
+      "title": "Guest checkout pays by card",
+      "version": "3",
+      "expected": "The confirmation page shows an order number and the card charge succeeds",
+      "owner": "@payments-team",
+      "criticality": "critical",
+      "environment": "staging-fixtures",
+      "runner": { "path": "tests/acceptance/checkout-guest.spec.ts" }
+    }
+  ]
+}
+```
+
+Every entry needs an `id` (lowercase letters, digits, `.`, `_` and `-`, at most 128 characters), non-empty `title`, `version`, `expected` and `environment`, a `criticality` of `critical`, `high`, `medium` or `low`, and a repository-relative `runner.path`. A runner path cannot be absolute, contain `..` or `//`, start with `-`, `.git/`, `.overdeck/` or `workspaces/`. The top-level `version` must be `1`. A duplicate ID or any other problem makes the whole manifest invalid.
+
+The criterion carries only the scenario ID:
+
+```json
+{
+  "id": "checkout.ac1",
+  "title": "Given a guest cart, when the guest pays by card, then the confirmation page renders an order number",
+  "status": "pending",
+  "metadata": { "kind": "acceptance_criterion", "scenario": "checkout.guest-pays" }
+}
+```
+
+`pan plan finalize` reads the manifest from git at the commit `origin/<base>` names (or the local `<base>` when there is no remote-tracking ref), never from the working tree. So editing `.pan/scenarios.json` on the feature branch changes nothing. The expected result, owner, criticality, environment and runner path always come from that base-revision manifest; any copy of them on the criterion is ignored. Finalize then stamps a pin on the criterion: `"scenarioDigest": "sha256:1feab423d978c3e2c3990138e34fddccfe1886da2978b67da37b00a48f7eaf91"` for the example above. The digest is `sha256` over the entry's JSON with keys sorted and no whitespace, so any change to the entry, its `version` label included, changes it.
+
+Finalize refuses the plan (exit code `3`, `xBRIEF scenario check failed`) when a reference is not a valid scenario ID, when the base revision has no manifest or an invalid one, when the scenario is not in it, when the scenario has no owner, or when an existing pin no longer matches. A missing or changed scenario is never a pass. `--no-quality-lint` does not skip this check. The complete-planning request answers the same problems with HTTP 422 and promotes the pinned plan.
+
+To recover, fix the manifest on the base branch through a normal pull request, or remove the reference, or delete a stale `scenarioDigest` so finalize pins the current version, and run `pan plan finalize` again.
+
+Limitations:
+
+- Finalize never fetches, so the base is only as fresh as your local `origin/<base>` ref.
+- The check protects against edits on the feature branch, not against someone rewriting the base refs themselves.
+- In a polyrepo project the plan-home repository must also have the base branch.
+- This step validates and pins references only. It does not run any scenario.
+
 ### Where the plan lives
 
 The spec's filename never changes once it is created: a UTC creation date, the issue id, and a slug from the plan title. Status is a JSON field; files never move between directories. The lifecycle is:
@@ -186,13 +236,13 @@ pan plan finalize --no-promote # Mark proposed, but defer promotion
 pan plan done <id>             # Promote a plan already marked proposed
 ```
 
-Finalize runs the PRD-first gate, then the xBRIEF quality lint, then the plan critic for a flagged plan, then it marks the plan `proposed` and promotes it into `.pan/specs/` on the feature branch.
+Finalize runs the PRD-first gate, then the xBRIEF quality lint, then the [protected scenario check](#link-criteria-to-protected-scenarios), then the plan critic for a flagged plan, then it marks the plan `proposed` and promotes it into `.pan/specs/` on the feature branch.
 
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Success |
 | `1` | Other failure: no workspace or plan, or a promotion that did not complete |
-| `3` | The xBRIEF quality lint failed |
+| `3` | The xBRIEF quality lint or the [protected scenario check](#link-criteria-to-protected-scenarios) failed |
 | `4` | The PRD-first gate failed (no draft of at least 20 lines) |
 | `5` | The plan critic refused the plan |
 
