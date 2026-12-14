@@ -482,8 +482,10 @@ async function defaultPendingQuestions(agentId: string): Promise<readonly Pendin
   return (await import('../../../lib/agent-enrichment.js')).getAgentPendingQuestions(agentId);
 }
 
+// PAN-6520: a Linear reply answers as the host operator, so on a project shared with a team it passes the claim
+// door (one answer per decision, owner check, audit) like every other operator answer.
 async function defaultAnswerQuestion(agentId: string, body: { readonly answers: string[]; readonly toolUseId: string }) {
-  return (await import('../routes/agents/permissions.js')).handlePostAgentAnswerQuestion(agentId, { answers: body.answers, toolUseId: body.toolUseId });
+  return (await import('../routes/agents/permissions.js')).answerQuestionForOperator(agentId, { answers: body.answers, toolUseId: body.toolUseId });
 }
 
 async function defaultCreateConversation(body: { readonly message: string; readonly projectKey: string; readonly issueId: string }): Promise<DoorAnswer> {

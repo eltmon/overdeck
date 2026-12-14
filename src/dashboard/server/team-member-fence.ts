@@ -1,5 +1,5 @@
 /**
- * The team member fence (PAN-630 D-5, D-6).
+ * The team member fence (PAN-630 D-5, D-6; PAN-6520 D-14).
  *
  * A teammate's member credential reaches only the member routes below (and the
  * `/ws/terminal` upgrade, which `ws-terminal.ts` judges on its own). Every other
@@ -31,7 +31,7 @@ export interface MemberRoute {
   action: TeamAction | 'principal';
 }
 
-/** Exactly the six HTTP member routes of D-6. */
+/** Exactly the nine HTTP member routes: the six of PAN-630 D-6 and the three shared-queue routes of PAN-6520 D-14. */
 export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'GET', pattern: '/api/team/me', action: 'principal' },
   { method: 'GET', pattern: '/api/team/projects/:projectKey/work', action: 'read' },
@@ -39,6 +39,9 @@ export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'POST', pattern: '/api/team/projects/:projectKey/issues/:issueId/start', action: 'act' },
   { method: 'POST', pattern: '/api/team/projects/:projectKey/agents/:agentId/message', action: 'act' },
   { method: 'POST', pattern: '/api/team/projects/:projectKey/agents/:agentId/stop', action: 'own' },
+  { method: 'GET', pattern: '/api/team/projects/:projectKey/queue', action: 'read' },
+  { method: 'POST', pattern: '/api/team/projects/:projectKey/issues/:issueId/answer', action: 'act' },
+  { method: 'POST', pattern: '/api/team/projects/:projectKey/issues/:issueId/owner', action: 'act' },
 ];
 
 export const TEAM_ROUTE_NOT_SHARED_MESSAGE = "A teammate's access reaches only the shared-project routes";

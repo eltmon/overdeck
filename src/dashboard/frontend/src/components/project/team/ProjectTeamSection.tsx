@@ -6,14 +6,15 @@
  *   team you belong to (its choices load only when that button is clicked). All three need a signed-in machine;
  * - unavailable: one sentence per reason; the project keeps working locally;
  * - denied: the account is no longer a member, with Unlink this project;
- * - shared: members, and for owners and admins the invite form, pending invitations, history, the Dashboard access
- *   panel and the Access log (PAN-630).
+ * - shared: members, the Shared queue panel (PAN-6520; the issue the dialog was opened from first), and for owners
+ *   and admins the invite form, pending invitations, history, the Dashboard access panel and the Access log (PAN-630).
  *
  * Membership is read live from the account service on each load; nothing is cached across loads (FR-4).
  */
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { DashboardAccessPanel } from './DashboardAccessPanel';
+import { SharedQueuePanel } from './SharedQueuePanel';
 import { TeamAuditList } from './TeamAuditList';
 import { TeamHistoryList } from './TeamHistoryList';
 import { TeamInviteForm } from './TeamInviteForm';
@@ -158,7 +159,7 @@ function PendingInvitations({ projectKey, invitations }: { projectKey: string; i
   );
 }
 
-function SharedState({ projectKey, view }: { projectKey: string; view: Extract<ProjectTeamView, { state: 'shared' }> }) {
+function SharedState({ projectKey, issueId, view }: { projectKey: string; issueId: string | null; view: Extract<ProjectTeamView, { state: 'shared' }> }) {
   const access = view.me.access ? `${view.me.access} access` : 'no project access';
   return (
     <div className="flex flex-col gap-3">
@@ -166,6 +167,7 @@ function SharedState({ projectKey, view }: { projectKey: string; view: Extract<P
         Shared with {view.org.name} as {view.project.name}. You are {view.me.orgRole === 'member' ? 'a member' : `an ${view.me.orgRole}`} with {access}.
       </span>
       <TeamMemberTable projectKey={projectKey} projectId={view.project.projectId} members={view.members} me={view.me} canManage={view.canManage} />
+      <SharedQueuePanel projectKey={projectKey} issueId={issueId} />
       {view.canManage && (
         <>
           <TeamInviteForm projectKey={projectKey} myOrgRole={view.me.orgRole} />
@@ -180,7 +182,7 @@ function SharedState({ projectKey, view }: { projectKey: string; view: Extract<P
   );
 }
 
-function Body({ projectKey }: { projectKey: string }) {
+function Body({ projectKey, issueId }: { projectKey: string; issueId: string | null }) {
   const team = useProjectTeam(projectKey);
   if (team.isPending) return <span className={MUTED}>Loading team…</span>;
   if (team.error) {
@@ -207,17 +209,17 @@ function Body({ projectKey }: { projectKey: string }) {
         </div>
       );
     case 'shared':
-      return <SharedState projectKey={projectKey} view={view} />;
+      return <SharedState projectKey={projectKey} issueId={issueId} view={view} />;
   }
 }
 
-export function ProjectTeamSection({ projectKey }: { projectKey: string }) {
+export function ProjectTeamSection({ projectKey, issueId = null }: { projectKey: string; issueId?: string | null }) {
   return (
     <section id="project-team" aria-labelledby="project-team-heading" className="flex flex-col gap-2 border-b border-border pb-3">
       <h3 id="project-team-heading" style={{ fontSize: 11, fontWeight: 650, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--muted-foreground)' }}>
         Team
       </h3>
-      <Body projectKey={projectKey} />
+      <Body projectKey={projectKey} issueId={issueId} />
     </section>
   );
 }

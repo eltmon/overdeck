@@ -16,6 +16,10 @@
  *
  * Providers: Web Push, optional ntfy, and the Overdeck app (`native`, PAN-4843).
  *
+ * PAN-6520 D-7(a): a question on a shared project's task that an active teammate
+ * owns is routed to that teammate (`isQuestionRoutedToTeammate`), so its
+ * question items are not observed here; plan and permission items still push.
+ *
  * PAN-5111: every delivered push and every resolution of a pushed question or
  * approval goes to the push history (`~/.overdeck/logs/push-sent.jsonl`), read
  * back with its derived state by `getPushHistoryView()`. The conversation scan
@@ -55,6 +59,7 @@ import { listPushSubscriptions } from '../../../lib/push/subscription-store.js';
 import type { ProviderSendOutcome, PushProvider } from '../../../lib/push/types.js';
 import { createWebPushProvider } from '../../../lib/push/webpush-provider.js';
 import { cachedIssueTitle } from './cached-issue-title.js';
+import { isDeftToolId, isQuestionRoutedToTeammate } from './factory-queue.js';
 import { getEventStore, type EventStore, type Unsubscribe } from '../event-store.js';
 import { pollEnrichmentNow } from './agent-enrichment-service.js';
 import { invalidateConversationsPendingInputShared } from './needs-you-feed.js';
@@ -185,11 +190,14 @@ export function startNeedsYouPushService(deps: {
   issueTitle?: (issueId: string) => string | null | undefined;
   /** PAN-6264: defaults to isNotificationsPaused. */
   isPaused?: () => boolean;
+  /** PAN-6520 D-7(a): defaults to isQuestionRoutedToTeammate. */
+  routedToTeammate?: (issueId: string) => boolean;
 }): void {
   if (state !== null) return;
   const history = deps.history ?? getPushHistory();
   const now = deps.now ?? Date.now;
   const issueTitle = deps.issueTitle ?? cachedIssueTitle;
+  const routedToTeammate = deps.routedToTeammate ?? ((id: string) => isQuestionRoutedToTeammate(id));
   void history.ready();
   const dispatcher = createNeedsYouDispatcher({
     providers: deps.providers ?? defaultProviders(),
@@ -205,7 +213,12 @@ export function startNeedsYouPushService(deps: {
     try {
       if (event.type === 'agent.enrichment_changed') {
         const { subject, items } = pendingItemsFromEnrichment(event.payload as EnrichmentPayloadLike, { issueTitle });
-        dispatcher.observeSubject(subject, items);
+        // PAN-6520 D-7: a question on a task an active teammate owns is routed to them, not to the host's devices.
+        // Deft escalations and menus are never routed (D-1, D-4), and the routing read runs only when a routable question exists.
+        const routable = (item: (typeof items)[number]) => item.category === 'question' && !isDeftToolId(item.key.replace(/^auq:/, ''));
+        const issueId = (event.payload as EnrichmentPayloadLike).issueId;
+        const routed = items.some(routable) && typeof issueId === 'string' && issueId !== '' && routedToTeammate(issueId);
+        dispatcher.observeSubject(subject, routed ? items.filter((item) => !routable(item)) : items);
       } else if (event.type === 'agent.heartbeat_dead' || event.type === 'pipeline.journal') {
         const isStopRecorded = deps.stopRecordedBefore ?? stopRecordedBefore;
         const edge = edgeNotificationFromEvent(event, {
