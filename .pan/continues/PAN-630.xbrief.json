@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-630",
   "created": "2026-12-14T04:46:02.354Z",
-  "updated": "2026-12-14T07:19:44.129Z",
+  "updated": "2026-12-14T07:48:25.190Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T07:48Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-14T07:48:25.190Z"
+    }
+  ],
   "items": {
     "member-record": {
       "status": "completed",
@@ -333,5 +339,14 @@
       "status": "completed",
       "doneAt": "2026-12-14T07:19:44.128Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T07:48:25Z",
+      "markdownBody": "# CI Failure Feedback for PAN-630\n\nPull request: https://github.com/eltmon/overdeck/pull/6540 (head `0af0ca16`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/151472803630/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49236584098/job/151472803630  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/issue-tree.spec.ts\u001b[2m > \u001b[22mthe issue tree is the issue workspace\u001b[2m > \u001b[22mrenders a Herdr-spawned reviewer as the Review row with its model tag\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/issue-tree.spec.ts\u001b[2m > \u001b[22mthe issue tree is the issue workspace\u001b[2m > \u001b[22mrenders a Herdr-spawned reviewer as the Review row with its model tag\n\u001b[31m\u001b[1mError\u001b[22m: The Stage issue view never rendered its Details tab.\n\nFailed requests (0):\n  none\n\nPage errors (1):\nThe requested module '/src/lib/wsTransport.ts' does not provide an export named 'DashboardSessionUnauthorizedError'\n\nVite log, last 40 lines (2):\ninfo  [optimizer] scanning dependencies...\ninfo  [optimizer] bundling dependencies...\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m waitForDetailsTab tests/e2e/issue-tree.spec.ts:\u001b[2m239:11\u001b[22m\u001b[39m\n    \u001b[90m237|\u001b[39m   } \u001b[35mcatch\u001b[39m (error) {\n    \u001b[90m238|\u001b[39m     const section = (title: string, lines: string[]) => `${title} (${l…\n    \u001b[90m239|\u001b[39m     \u001b[35mthrow\u001b[39m \u001b[35mnew\u001b[39m \u001b[33mError\u001b[39m([\n    \u001b[90m   |\u001b[39m           \u001b[31m^\u001b[39m\n    \u001b[90m240|\u001b[39m       \u001b[32m'The Stage issue view never rendered its Details tab.'\u001b[39m\u001b[33m,\u001b[39m\n    \u001b[90m241|\u001b[39m       \u001b[34msection\u001b[39m(\u001b[32m'Failed requests'\u001b[39m\u001b[33m,\u001b[39m failures)\u001b[33m,\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m tests/e2e/issue-tree.spec.ts:\u001b[2m339:7\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[1mCaused by: AssertionError\u001b[22m: expected +0 to be 1 // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- 1\u001b[39m\n\u001b[31m+ 0\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m waitForDetailsTab tests/e2e/issue-tree.spec.ts:\u001b[2m236:61\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m tests/e2e/issue-tree.spec.ts:\u001b[2m339:13\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[1mCaused by: Error\u001b[22m: Matcher did not succeed in time.\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m waitForDetailsTab tests/e2e/issue-tree.spec.ts:\u001b[2m236:5\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m tests/e2e/iss\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m3 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m947 passed\u001b[39m\u001b[22m\u001b[90m (950)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
