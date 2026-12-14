@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6591",
   "created": "2026-12-14T18:33:58.758Z",
-  "updated": "2026-12-14T18:38:53.517Z",
+  "updated": "2026-12-14T18:38:56.740Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "main-push-provenance-module.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T18:38:53.517Z"
+    },
+    "later-green-provenance-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6591",
+      "claimedAt": "2026-12-14T18:38:56.740Z"
     }
   }
 }
