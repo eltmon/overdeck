@@ -1,7 +1,7 @@
 {
   "id": "2026-12-13-ai-software-factory-verified-delivery-pan-6505",
   "name": "AI software factory · verified delivery (PAN-6505)",
-  "status": "draft",
+  "status": "ready",
   "settings": {
     "laneAConcurrency": 3,
     "posture": "open",
@@ -345,5 +345,5 @@
     }
   ],
   "createdAt": "2026-12-13T21:44:47.150Z",
-  "updatedAt": "2026-12-14T00:00:51.600Z"
+  "updatedAt": "2026-12-14T00:01:24.441Z"
 }
