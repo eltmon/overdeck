@@ -1,6 +1,7 @@
 import { sessionFilePath } from '../runtimes/storage/claude-code.js';
 import { parseRelativeTime } from '../conversations/search.js';
 import { isSupersededConversation } from './conversation-clear-chain.js';
+import { invalidateSharedConversations } from '../anywhere/shared-conversations.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import {
   archiveConversation,
@@ -380,6 +381,8 @@ export async function archiveConversationByName(
     removeFavorite('conversation', name);
     deps.invalidateFavoritesCache();
     await deps.cleanupConversationAttachments(name);
+    // PAN-4918 D-14: the next shared-list request rebuilds, so a viewer stops listing the row.
+    invalidateSharedConversations();
 
     return result({ success: true });
   } catch (error: unknown) {
