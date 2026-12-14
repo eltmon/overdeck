@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6593",
   "created": "2026-12-14T21:34:18.976Z",
-  "updated": "2026-12-14T21:46:14.266Z",
+  "updated": "2026-12-14T21:50:35.414Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,22 @@
       "doneAt": "2026-12-14T21:46:07.893Z"
     },
     "poll-refactor": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6593",
-      "claimedAt": "2026-12-14T21:46:14.266Z"
+      "claimedAt": "2026-12-14T21:46:14.266Z",
+      "doneAt": "2026-12-14T21:50:35.414Z"
+    },
+    "poll-refactor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T21:50:35.414Z"
+    },
+    "poll-refactor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T21:50:35.414Z"
+    },
+    "poll-refactor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T21:50:35.414Z"
     }
   }
 }
