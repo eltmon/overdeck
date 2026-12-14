@@ -1,0 +1,123 @@
+/**
+ * PAN-630 team-audit: the append-only team audit door. Lines get strictly
+ * increasing `seq` in file order, a reopened door continues the sequence, reads
+ * are newest first per project, a failed write rejects without using up a
+ * number, and no line carries a credential or a body.
+ */
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const fsControl = vi.hoisted(() => ({ failNextAppend: false }));
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...actual,
+    appendFile: (async (...args: Parameters<typeof actual.appendFile>) => {
+      if (fsControl.failNextAppend) {
+        fsControl.failNextAppend = false;
+        throw Object.assign(new Error('EIO: disk failed'), { code: 'EIO' });
+      }
+      return actual.appendFile(...args);
+    }) as typeof actual.appendFile,
+  };
+});
+
+import { _resetTeamAuditForTests, appendTeamAudit, readTeamAudit, teamAuditPath, type TeamAuditEntry } from '../../../../src/lib/teams/team-audit.js';
+
+const originalHome = process.env.OVERDECK_HOME;
+let home: string;
+
+function entry(overrides: Partial<TeamAuditEntry> = {}): TeamAuditEntry {
+  return {
+    actor: { kind: 'member', userId: '0f8fad5b-d9cb-469f-a165-70867728950e', login: 'octo' },
+    action: 'team.route',
+    method: 'GET',
+    path: '/api/issues',
+    projectKey: 'alpha',
+    outcome: 'denied',
+    status: 403,
+    reason: 'team-route-not-shared',
+    ...overrides,
+  };
+}
+
+async function fileLines(): Promise<Array<Record<string, unknown>>> {
+  return (await readFile(teamAuditPath(), 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+beforeEach(async () => {
+  home = await mkdtemp(join(tmpdir(), 'pan-630-team-audit-'));
+  process.env.OVERDECK_HOME = home;
+  fsControl.failNextAppend = false;
+  _resetTeamAuditForTests();
+});
+
+afterEach(async () => {
+  _resetTeamAuditForTests();
+  if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+  else process.env.OVERDECK_HOME = originalHome;
+  await rm(home, { recursive: true, force: true });
+});
+
+describe('team audit log (PAN-630)', () => {
+  // AC team-audit.ac1
+  it('numbers three appends 1, 2, 3 in file order, and a reopened door continues at 4', async () => {
+    await Promise.all([appendTeamAudit(entry({ action: 'a1' })), appendTeamAudit(entry({ action: 'a2' })), appendTeamAudit(entry({ action: 'a3' }))]);
+    expect((await fileLines()).map((line) => [line.seq, line.action])).toEqual([[1, 'a1'], [2, 'a2'], [3, 'a3']]);
+
+    _resetTeamAuditForTests();
+    await appendTeamAudit(entry({ action: 'a4' }));
+    const lines = await fileLines();
+    expect(lines.map((line) => line.seq)).toEqual([1, 2, 3, 4]);
+    expect(lines[3]).toMatchObject({ v: 1, action: 'a4', outcome: 'denied', status: 403, projectKey: 'alpha' });
+    expect(typeof lines[3]!.at).toBe('string');
+  });
+
+  // AC team-audit.ac2
+  it('reads only the asked project, newest first, at most limit lines', async () => {
+    await appendTeamAudit(entry({ projectKey: 'alpha', action: 'first' }));
+    await appendTeamAudit(entry({ projectKey: 'beta', action: 'other' }));
+    await appendTeamAudit(entry({ projectKey: 'alpha', action: 'second' }));
+    await appendTeamAudit(entry({ projectKey: 'alpha', action: 'third' }));
+
+    expect((await readTeamAudit({ projectKey: 'alpha', limit: 10 })).map((line) => line.action)).toEqual(['third', 'second', 'first']);
+    expect((await readTeamAudit({ projectKey: 'alpha', limit: 2 })).map((line) => line.seq)).toEqual([4, 3]);
+    expect(await readTeamAudit({ projectKey: 'gamma', limit: 10 })).toEqual([]);
+  });
+
+  it('reads an absent log as empty', async () => {
+    expect(await readTeamAudit({ limit: 10 })).toEqual([]);
+  });
+
+  // AC team-audit.ac3
+  it('rejects when the line cannot be written, and the next append still gets the next seq', async () => {
+    await appendTeamAudit(entry({ action: 'ok-1' }));
+    fsControl.failNextAppend = true;
+    await expect(appendTeamAudit(entry({ action: 'lost' }))).rejects.toThrow(/EIO/);
+    await appendTeamAudit(entry({ action: 'ok-2' }));
+    expect((await fileLines()).map((line) => [line.seq, line.action])).toEqual([[1, 'ok-1'], [2, 'ok-2']]);
+  });
+
+  // AC team-audit.ac3
+  it('never writes a token, a pairing code or a request body', async () => {
+    const token = `odk_${'a'.repeat(64)}`;
+    const code = `odp_${'b'.repeat(64)}`;
+    const leaky = {
+      ...entry({ path: `/api/team/me?token=${token}`, reason: `presented ${code}`, action: `team.start ${token}` }),
+      body: { message: 'secret message text', credential: code },
+      message: 'secret message text',
+      token,
+    } as unknown as TeamAuditEntry;
+    await appendTeamAudit(leaky);
+    const raw = await readFile(teamAuditPath(), 'utf8');
+    expect(raw).not.toContain('odk_');
+    expect(raw).not.toContain('odp_');
+    expect(raw).not.toContain('secret message text');
+    expect(raw).not.toContain('"body"');
+    expect((await fileLines())[0]).toMatchObject({ path: '/api/team/me', reason: 'presented [redacted]' });
+  });
+});

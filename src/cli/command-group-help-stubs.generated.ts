@@ -160,6 +160,9 @@ export const COMMAND_GROUP_HELP_STUBS: CommandHelpStubs = {
   token: [
     { name: "token", aliases: [], args: "", hasOptions: false, description: "Create, list or revoke scoped access tokens (see configuration/remote-access.mdx)" },
   ],
+  team: [
+    { name: "team", aliases: [], args: "", hasOptions: false, description: "Read who can reach this dashboard's shared projects (grant and revoke in the dashboard's Team section)" },
+  ],
   mcp: [
     { name: "mcp", aliases: [], args: "", hasOptions: false, description: "Serve Overdeck to MCP clients (see configuration/mcp.mdx)" },
   ],

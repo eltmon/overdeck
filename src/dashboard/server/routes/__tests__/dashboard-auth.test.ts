@@ -11,11 +11,14 @@ import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAcc
 import { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } from '../../../../lib/internal-token.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { markRelaySocket } from '../../public-ingress.js';
+import type { ChannelMarker } from '../../channel-peer.js';
+import { revocableCredentialId } from '../../device-connections.js';
 import type { NetworkInterfaceInfo } from 'node:os';
 
 import {
   DASHBOARD_SESSION_COOKIE,
   _resetDashboardSessionTokenForTests,
+  credentialScopes,
   dashboardCsrfToken,
   dashboardSessionCookieHeader,
   hasDashboardAuthHeaders,
@@ -318,5 +321,58 @@ describe('per-route scope check (PAN-2351)', () => {
   it('passes root credentials on every route', () => {
     const headers = { [INTERNAL_TOKEN_HEADER]: 'route-scope-internal-token' };
     expect(rejectUnauthorizedDashboardRequest(routeRequest('GET', '/api/settings', headers))).toBeNull();
+  });
+});
+
+describe('member credentials (PAN-630)', () => {
+  const originalHome = process.env.OVERDECK_HOME;
+  const USER_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const ORG_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+  const LINK: ChannelMarker = { mode: 'link', remoteKeyHex: 'c1'.repeat(32), pairingId: null };
+  let home: string;
+  let memberToken: string;
+  let memberId: string;
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'pan-630-member-cred-'));
+    process.env.OVERDECK_HOME = home;
+    process.env.OVERDECK_INTERNAL_TOKEN = 'member-cred-internal-token';
+    _resetInternalTokenCacheForTests();
+    _resetDashboardSessionTokenForTests();
+    _resetAccessTokensForTests();
+    const created = await createAccessToken({ name: 'teammate:octo', kind: 'member', scopes: [], memberUserId: USER_ID, memberLogin: 'octo', orgId: ORG_ID });
+    memberToken = created.token;
+    memberId = created.record.id;
+  });
+
+  afterEach(async () => {
+    await _settleAccessTokenWritesForTests();
+    _resetAccessTokensForTests();
+    delete process.env.OVERDECK_INTERNAL_TOKEN;
+    _resetInternalTokenCacheForTests();
+    _resetDashboardSessionTokenForTests();
+    if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = originalHome;
+    await rm(home, { recursive: true, force: true });
+  });
+
+  // AC member-record.ac2
+  it('resolves a member token from Authorization: Bearer and from the overdeck_device cookie on a plain socket', () => {
+    const expected = { kind: 'member', tokenId: memberId, userId: USER_ID, orgId: ORG_ID, login: 'octo', scopes: [] };
+    expect(resolveDashboardCredential({ authorization: `Bearer ${memberToken}` })).toEqual(expected);
+    expect(resolveDashboardCredential({ cookie: `overdeck_device=${memberToken}` })).toEqual(expected);
+  });
+
+  // AC member-record.ac3
+  it('resolves the same member token inside a link-mode channel to null', () => {
+    expect(resolveDashboardCredential({ authorization: `Bearer ${memberToken}` }, LINK)).toBeNull();
+  });
+
+  // AC member-record.ac4
+  it('gives a member credential no scopes and its record id as the revocable id', () => {
+    const credential = resolveDashboardCredential({ authorization: `Bearer ${memberToken}` });
+    expect(credential).not.toBeNull();
+    expect(credentialScopes(credential!)).toEqual([]);
+    expect(revocableCredentialId(credential)).toBe(memberId);
   });
 });

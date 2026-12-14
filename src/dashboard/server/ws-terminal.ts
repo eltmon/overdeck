@@ -31,6 +31,8 @@ import { capturePane, getWindowDimensions, listSessionNames, resizeWindow, sessi
 import { consumeReauthTerminalToken } from './routes/codex-auth.js';
 import { WS_TERMINAL_SCOPE } from './route-scopes.js';
 import { authorizeDashboardUpgrade, channelOfIncoming, rejectUpgrade, trackDeviceSocket } from './ws-auth.js';
+import { resolveDashboardCredential } from './routes/dashboard-auth.js';
+import { handleMemberTerminalUpgrade } from './ws-terminal-member.js';
 import { isolatedAgentFence, ISOLATED_FENCED_MESSAGE } from './isolated-agent-fence.js';
 import { AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
 import { isRespawnPending, waitForSessionRespawn } from './services/pending-respawn.js';
@@ -261,6 +263,18 @@ export function setupTerminalWebSocket(server: http.Server): void {
     const url = new URL(request.url || '', `http://${request.headers.host}`);
 
     if (url.pathname === '/ws/terminal') {
+      // PAN-630 D-8: a teammate's member credential is judged by its team role on the session's project, not by scopes.
+      const channel = channelOfIncoming(request);
+      if (resolveDashboardCredential(request.headers, channel)?.kind === 'member') {
+        void handleMemberTerminalUpgrade({
+          request, socket, channel, sessionName: url.searchParams.get('session'),
+          open: (credential) => wss.handleUpgrade(request, socket, head, (ws) => {
+            trackDeviceSocket(credential, ws);
+            wss.emit('connection', ws, request);
+          }),
+        });
+        return;
+      }
       const auth = authorizeDashboardUpgrade(request.headers, request.method ?? 'GET', WS_TERMINAL_SCOPE, channelOfIncoming(request));
       if (!auth.ok) {
         rejectUpgrade(socket, auth.status, auth.message);

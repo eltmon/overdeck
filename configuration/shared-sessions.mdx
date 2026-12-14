@@ -245,12 +245,85 @@ host's permissions, so a teammate still needs access to the GitHub repository to
 Someone who already belongs to the team can link another machine's copy of the project with
 **Link to a team you belong to**.
 
+### Teammates on your dashboard
+
+A teammate can also use **your** dashboard for the projects you linked to the team, without
+running Overdeck themselves. You give them dashboard access from the Team section; they get
+their own revocable member credential, and every request they make is checked on your machine
+against their current access to the project.
+
+<Warning>
+Editor and owner access let a teammate start and steer agents and open terminals. Those run as
+your OS user on this machine, so a teammate with editor or owner access can run any command
+here, including reading your secrets. Give viewer access to anyone you would not give a shell.
+</Warning>
+
+What each access level may do on your dashboard:
+
+| Access | May do |
+| --- | --- |
+| Viewer | See the project's issues, agents and live events. |
+| Editor | Also start an issue's work, send an agent a plain-text message, and open its terminal. |
+| Owner | Also stop an agent. |
+
+Only you, the host operator, can merge, deep-wipe, close issues, change settings or manage the
+team on your dashboard, whatever a teammate's access is.
+
+#### Example: give a teammate dashboard access
+
+1. In the Team section of a shared project, `octo-teammate` has **Editor** access. Under
+   **Dashboard access**, click **Give dashboard access** on their row. A link like
+   `https://your-dashboard/team#pair=odp_…` shows once, with **Copy**. It expires after
+   10 minutes and works once. Send it to them privately.
+2. They open the link in their browser. It signs them in with a cookie session and shows the
+   read-only `/team` page: your shared projects, their role, and the open work with who started
+   each agent.
+3. For a script, give dashboard access again and send them the second code. They exchange it
+   once for a token:
+
+   ```bash
+   curl -X POST https://your-dashboard/api/pairing/exchange \
+     -H 'Content-Type: application/json' \
+     -d '{"credential":"odp_…","label":"laptop script","delivery":"bearer"}'
+   ```
+
+   The answer carries an `odk_…` token, shown once.
+4. With it they start work on an issue:
+
+   ```bash
+   curl -X POST -H 'Authorization: Bearer odk_…' -H 'Content-Type: application/json' \
+     https://your-dashboard/api/team/projects/alpha/issues/ALP-1/start
+   ```
+
+   The start succeeds, and the agent's owner is `octo-teammate`. Every teammate `POST` needs
+   `Content-Type: application/json`, even with no body; without it the dashboard answers `400`.
+5. You lower `octo-teammate` to **Viewer** in the Team section. Their next start answers `403`
+   `{ "error": "team-forbidden", "reason": "role-too-low" }`.
+6. Open **Access log** in the Team section. It shows the allowed start and the refused one.
+
+To end their access, click **Revoke** on their credential. Their next request answers `401`,
+and their open event streams and terminals close at once. Removing them from the team, or
+dropping their access, ends it within 30 seconds.
+
+#### Dashboard access limits
+
+- Your machine must be signed in to overdeck.ai and able to reach it. If it cannot check the
+  team for 90 seconds, every teammate request answers `503` until it can again.
+- The `/team` page is read-only. Teammates act through the routes above (for example with
+  `curl`); the shared Work view comes later.
+- A teammate cannot open a read-only terminal; viewers get no terminal.
+- `pan team` is read-only: `pan team whoami`, `members`, `access` and `audit`. Giving and
+  revoking access needs your browser session. See [pan team](/cli/team).
+- There is no `--as` option: who a request acts as comes only from its credential.
+
+With no member credentials, your dashboard behaves exactly as before.
+
 ### Team limits
 
 - An invitee must have signed in to overdeck.ai at least once, so that their GitHub login
   is known. Otherwise **Invite** answers that no account uses that login.
-- Teams store, show and resolve roles today. Enforcing them on dashboard pages, events,
-  terminals and the CLI arrives with [PAN-630](https://github.com/eltmon/overdeck/issues/630).
+- Team roles are enforced on your dashboard only for teammates you gave dashboard access
+  (see "Teammates on your dashboard").
 - Only the operator's own browser session can change a team. Agents and linked machines
   cannot.
 - There is no seat limit and no per-seat billing.
@@ -268,6 +341,10 @@ If you leave or are removed from a team, or the team no longer exists, click **U
 project**. Unlinking removes only the link in `~/.overdeck/team-links.json` (mode 0600); every
 local file and conversation stays. A corrupt `team-links.json` is never overwritten: the Team
 dialog names the file, and you fix or delete it by hand.
+
+Before you install an older Overdeck version, revoke every teammate's dashboard access. An
+older version that finds a member credential in `~/.overdeck/access-tokens.json` treats the file
+as corrupt and accepts no token at all until you remove those records.
 
 ## Networks and privacy
 

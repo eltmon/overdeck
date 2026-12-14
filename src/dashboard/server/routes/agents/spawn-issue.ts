@@ -223,7 +223,7 @@ export async function spawnAfterClearingStartGates<T>(input: {
  * `internalRequest` is whether the caller is Overdeck itself (see
  * `isInternalAgentRequest`); the work door passes false.
  */
-export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest: boolean }) =>
+export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest: boolean; /** PAN-630 D-9: set by the teammate start route; replaces the body's startedBy. */ startedBy?: string }) =>
   Effect.gen(function* () {
     const body = input.body;
     const eventStore = yield* EventStoreService;
@@ -232,7 +232,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     const { issueId, projectId } = body as any;
     const internalRequest = input.internalRequest;
     let startedBy: string;
-    try { startedBy = resolveRequestedStartedBy((body as any).startedBy, internalRequest); }
+    try { startedBy = input.startedBy ?? resolveRequestedStartedBy((body as any).startedBy, internalRequest); }
     catch (error) { return jsonResponse({ error: error instanceof Error ? error.message : String(error) }, { status: 400 }); }
     const autoStart = (body as any).auto === true;
     const autoSpawnConsentRequired = internalRequest && (body as any).autoSpawnConsentRequired === true;

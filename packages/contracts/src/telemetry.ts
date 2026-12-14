@@ -612,6 +612,7 @@ const TELEMETRY_CLIENT_ROUTE_AREAS = [
   "specialists",
   "system",
   "tailscale",
+  "team",
   "telemetry",
   "terminals",
   "tiered",

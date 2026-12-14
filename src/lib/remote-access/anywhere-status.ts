@@ -30,8 +30,10 @@ export interface AnywhereProblem {
  * PAN-4645: `machine` is a linked machine reading the status over its secure
  * channel. PAN-4835: `phone` is the phone app reading it the same way.
  * PAN-4927 D-17: `connector` is an Overdeck connector reading it the same way.
+ * PAN-630: `member` is a teammate's member credential (it carries no scopes, so
+ * the status route refuses it; the kind is listed so the type covers every credential).
  */
-export type AnywhereViewerKind = 'root-session' | 'device' | 'token' | 'internal-token' | 'machine' | 'phone' | 'connector';
+export type AnywhereViewerKind = 'root-session' | 'device' | 'token' | 'internal-token' | 'machine' | 'phone' | 'connector' | 'member';
 
 export interface AnywhereStatus {
   machine: { environmentId: string; label: string } | null;

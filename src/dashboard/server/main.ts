@@ -88,6 +88,7 @@ import { stopServerBrowser } from '../../lib/browser/server-browser.js';
 import { ensureOperatorHash } from '../../lib/telemetry/operator-hash.js';
 import { closeConversationSearchService } from './services/conversation-search-service.js';
 import { startCostReconcileService, stopCostReconcileService } from './services/cost-reconcile-service.js';
+import { startTeamMembershipService, stopTeamMembershipService } from './services/team-membership.js';
 import { startSyncAutoService, stopSyncAutoService } from './services/sync-auto-service.js';
 import { startOperatorMemorySyncService, stopOperatorMemorySyncService } from './services/operator-memory-sync-service.js';
 import { startEventLoopMonitor, stopEventLoopMonitor } from './services/event-loop-monitor.js';
@@ -162,6 +163,8 @@ ensureInternalToken();
 await refreshAccessTokens().catch(() => undefined);
 startAccessTokenRefresh();
 registerRevocationClosers(); // PAN-4645 D-4645-16: revokes (any process) close live sockets and channels.
+// PAN-630 D-3: the team membership snapshot the member gates read; refreshes now, then every 30 s, only for orgs a member credential names.
+if (!isPeerDashboardProcess()) startTeamMembershipService();
 
 // PAN-785 prepared the managed tmux context here, before any code path could spawn
 // tmux. Since PAN-1379 made that boot hook an Effect, the `await` here returned
@@ -792,6 +795,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopEventLoopMonitor();
   stopTranscriptPoller();
   stopCostReconcileService();
+  stopTeamMembershipService();
   stopSyncAutoService();
   stopOperatorMemorySyncService();
   stopRestartAnnouncer();

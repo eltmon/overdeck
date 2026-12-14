@@ -38,7 +38,13 @@
  *      browser cannot attach either cross-site without a preflight the server
  *      does not grant. CLI, hook and agent callers send no `Origin` and pass.
  *   2. `METHOD path` is on REMOTE_GATE_ALLOWLIST: pass.
- *   3. The request carries a dashboard credential: pass when its scopes satisfy
+ *   3. The request carries a dashboard credential. A teammate's member credential
+ *      (PAN-630) carries no scopes: it passes only on the six member routes
+ *      (`team-member-fence.ts` `MEMBER_ROUTES`), whose handlers judge it by team
+ *      role, and gets 403 `{ "code": "team-route-not-shared" }` everywhere else,
+ *      with one `denied` team audit line. A revoked member credential gets 401
+ *      like any unknown token, also with one `denied` line (reason `revoked`).
+ *      Any other credential passes when its scopes satisfy
  *      the route-scope table (`route-scopes.ts`; unlisted routes need `admin`),
  *      else 403 `{ "error": "insufficient_scope", "missingScope": "<scope>" }`.
  *      A registry credential is judged by its scopes, never by the peer
@@ -76,7 +82,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
-import { scopeSatisfies, type AccessTokenScope } from '../../lib/access-tokens.js';
+import { findRevokedMemberRecord, scopeSatisfies, type AccessTokenScope } from '../../lib/access-tokens.js';
 import { isPublicIngressOpen, publicMcpSurface } from '../../lib/mcp/public-mcp.js';
 import { type ChannelMarker, channelOfRequest } from './channel-peer.js';
 import { jsonResponse } from './http-helpers.js';
@@ -84,6 +90,7 @@ import { phoneMayUseBrowserRoute } from './phone-browser-access.js';
 import { publicIngressOf } from './public-ingress.js';
 import { isolatedAgentFence, ISOLATED_FENCED_MESSAGE } from './isolated-agent-fence.js';
 import { AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
+import { auditMemberRouteRefusal, TEAM_ROUTE_NOT_SHARED_MESSAGE, teamMemberFence } from './team-member-fence.js';
 import {
   hostnameOfHostHeader,
   isAllowedLocalHost as isAllowedLocalHostFor,
@@ -92,6 +99,7 @@ import {
 import { gatePathnameCased, requiredScopeFor } from './route-scopes.js';
 import {
   credentialScopes,
+  dashboardDeviceTokenFromHeaders,
   ensurePeerIdentityFresh,
   hasProxyForwardingHeader,
   isLoopbackPeer,
@@ -166,6 +174,7 @@ export type RemoteGateRejection =
   | { status: 403; missingScope: AccessTokenScope }
   | { status: 403; code: 'agent-fenced' }
   | { status: 403; code: 'isolated-fenced' }
+  | { status: 403; code: 'team-route-not-shared' }
   | { status: 403; code: 'cross-site' }
   | { status: 403; code: 'host-not-allowed' }
   | { status: 404 }
@@ -235,6 +244,9 @@ export function remoteGateRejection(
     if (linkActorFence(credential, request.method, casedPath)) return { status: 403, code: 'agent-fenced' };
     // PAN-5754: an isolated agent's token never drives an unisolated session.
     if (isolatedAgentFence(credential, request.method, casedPath)) return { status: 403, code: 'isolated-fenced' };
+    // PAN-630 D-5: a member credential reaches only the member routes, judged by authorizeWorkspace in the route.
+    // It carries no scopes, so it never reaches the scope check below.
+    if (credential.kind === 'member') return teamMemberFence(credential, request.method, casedPath) ? { status: 403, code: 'team-route-not-shared' } : null;
     // PAN-2351 D-7: a registry credential is judged by its scopes, never by the peer.
     const required = requiredScopeFor(request.method, pathname);
     // PAN-6051 D-1: a paired phone also reaches the browser viewer routes, by kind and an explicit list.
@@ -262,7 +274,13 @@ export const remoteRequestGateLayer = HttpRouter.middleware(
         const error = rejection.code === 'cross-site' ? CROSS_SITE_MESSAGE
           : rejection.code === 'host-not-allowed' ? HOST_NOT_ALLOWED_MESSAGE
           : rejection.code === 'isolated-fenced' ? ISOLATED_FENCED_MESSAGE
+          : rejection.code === 'team-route-not-shared' ? TEAM_ROUTE_NOT_SHARED_MESSAGE
           : AGENT_FENCED_MESSAGE;
+        if (rejection.code === 'team-route-not-shared') {
+          // PAN-630 D-26: the one denied audit line for this refusal.
+          const member = resolveDashboardCredential(request.headers as HeaderMap, channelOfRequest(request));
+          if (member?.kind === 'member') auditMemberRouteRefusal(member, request.method, gatePathnameCased(request.url) ?? '');
+        }
         return jsonResponse({ error, code: rejection.code }, { status: 403 });
       }
       if (rejection?.status === 403) {
@@ -270,7 +288,14 @@ export const remoteRequestGateLayer = HttpRouter.middleware(
       }
       if (rejection?.status === 404) return jsonResponse({ error: 'not found' }, { status: 404 });
       if (rejection?.status === 400) return jsonResponse({ error: 'bad request path' }, { status: 400 });
-      if (rejection) return jsonResponse({ error: 'unauthorized' }, { status: 401 });
+      if (rejection) {
+        // PAN-630 D-12: a revoked teammate's request is refused like any unknown token, and audited.
+        const revoked = findRevokedMemberRecord(dashboardDeviceTokenFromHeaders(request.headers as HeaderMap));
+        if (revoked?.memberUserId && revoked.memberLogin) {
+          auditMemberRouteRefusal({ tokenId: revoked.id, userId: revoked.memberUserId, login: revoked.memberLogin }, request.method, gatePathnameCased(request.url) ?? '', { status: 401, reason: 'revoked' });
+        }
+        return jsonResponse({ error: 'unauthorized' }, { status: 401 });
+      }
       return yield* httpEffect;
     }),
   { global: true },

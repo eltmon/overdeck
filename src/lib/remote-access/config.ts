@@ -11,8 +11,9 @@
  *
  * PAN-4645 D-4645-12: the effective value can only be widened. It is on when
  * the YAML says so OR this machine has any remote access at all: a saved
- * non-loopback trusted address, an active paired device, or a machine link
- * (outbound link or inbound machine token). An explicit `false` cannot turn it
+ * non-loopback trusted address, an active paired device, a machine link
+ * (outbound link or inbound machine token), or a live teammate member
+ * credential (PAN-630 D-25). An explicit `false` cannot turn it
  * off while remote access exists, because the lossy whole-document Settings
  * save writes the current value back and would otherwise freeze `false` after
  * a link appears. Settings reports the enforced value (D-1); `configured` is
@@ -20,8 +21,8 @@
  * ride in the Anywhere status so the toggle can explain itself).
  *
  * The YAML value and the saved-origins check are cached until a Settings save
- * or trusted-origin add calls `invalidateRemoteAccessConfig()`; device and
- * machine presence read the in-memory snapshots on every call, so a new link
+ * or trusted-origin add calls `invalidateRemoteAccessConfig()`; device, member
+ * and machine presence read the in-memory snapshots on every call, so a new link
  * or device takes effect at once.
  */
 import { readFileSync } from 'node:fs';
@@ -34,7 +35,7 @@ import { getOverdeckHome } from '../paths.js';
 import { isLoopbackOrigin } from './loopback.js';
 import { readSavedTrustedOriginsSync } from './trusted-origins.js';
 
-export type AutoMintReason = 'trusted-address' | 'paired-device' | 'machine-link';
+export type AutoMintReason = 'trusted-address' | 'paired-device' | 'machine-link' | 'team-member';
 
 export interface RemoteAccessConfig {
   /** The enforced value: `configured || autoReasons.length > 0`. */
@@ -80,6 +81,7 @@ export function readRemoteAccessConfig(): RemoteAccessConfig {
   if (facts.hasRemoteOrigin) autoReasons.push('trusted-address');
   if (listActiveRecordsOfKind('device').length > 0) autoReasons.push('paired-device');
   if (hasActiveLinks() || listActiveRecordsOfKind('machine').length > 0) autoReasons.push('machine-link');
+  if (listActiveRecordsOfKind('member').length > 0) autoReasons.push('team-member');
   return { requireTokenMint: facts.configured || autoReasons.length > 0, configured: facts.configured, autoReasons };
 }
 

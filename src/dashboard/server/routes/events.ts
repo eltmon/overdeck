@@ -17,17 +17,20 @@
  *
  * Stability: only the event types in PUBLIC_CATALOG are part of the public
  * contract. Internal events are not exposed on this route.
+ *
+ * PAN-630: `projectEventStream` builds a teammate's project-filtered stream
+ * from the same byte stream (served by `routes/team-member.ts`).
  */
 
 import { Effect, Layer, Option, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
-import { getEventStore, type StoredEvent } from '../event-store.js';
+import { getEventStore, type EventStore, type StoredEvent } from '../event-store.js';
 import { retainAllAgentOutputInterest } from '../services/agent-output-service.js';
 import { jsonResponse } from '../http-helpers.js';
 import { endStreamOnDeviceRevocation } from '../device-connections.js';
 import { scopeSatisfies } from '../../../lib/access-tokens.js';
-import { credentialScopes, resolveRequestCredential } from './dashboard-auth.js';
+import { credentialScopes, type DashboardCredential, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
 const PUBLIC_CATALOG = [
@@ -122,6 +125,159 @@ function authorized(request: HttpServerRequest.HttpServerRequest): boolean {
   return scheme?.toLowerCase() === 'bearer' && token === expected;
 }
 
+/** The store calls an SSE stream needs. */
+type SseEventSource = Pick<EventStore, 'subscribe' | 'readFrom' | 'getLatestSequence'>;
+
+/**
+ * The SSE byte stream both stream routes share: replay from `since` (capped at
+ * MAX_REPLAY_EVENTS), a `: connected` comment, then every live event `accept`
+ * keeps, with a keepalive comment every 15 s. Cancelling the stream unsubscribes.
+ */
+function sseByteStream(store: SseEventSource, accept: (event: StoredEvent) => boolean, since: number, retainOutput: boolean): Stream.Stream<Uint8Array, unknown> {
+  const encoder = new TextEncoder();
+
+  // Closure-scoped cleanup shared between start() and cancel().
+  let cleanup: (() => void) | null = null;
+
+  const nodeStream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      let closed = false;
+      let cleanedUp = false;
+      const safeEnqueue = (chunk: Uint8Array) => {
+        if (closed) return;
+        try {
+          controller.enqueue(chunk);
+        } catch {
+          closed = true;
+        }
+      };
+
+      // Replay missed events before subscribing live — preserves ordering.
+      // We MUST cap BEFORE calling readFrom(): the store's readFrom() uses
+      // `stmt.all()` which materializes every matching row into memory at
+      // once. `since=0` against 7 days of history OOMs the dashboard.
+      //
+      // We use the latest sequence to compute a safe effective `since` that
+      // bounds the result set to ~MAX_REPLAY_EVENTS rows. Sequences are
+      // monotonic AUTOINCREMENT, so (latest - since) is an upper bound on
+      // the number of rows that would be returned (compaction only makes it
+      // smaller, which is still safe).
+      if (Number.isFinite(since) && since >= 0) {
+        try {
+          const latestSeq = store.getLatestSequence();
+          let effectiveSince = since;
+          const span = latestSeq - since;
+          if (span > MAX_REPLAY_EVENTS) {
+            const skipped = span - MAX_REPLAY_EVENTS;
+            effectiveSince = since + skipped;
+            safeEnqueue(
+              encoder.encode(
+                `: replay truncated, skipped ${skipped} events (cap ${MAX_REPLAY_EVENTS})\n\n`,
+              ),
+            );
+          }
+          const missed = store.readFrom(effectiveSince);
+          for (const event of missed) {
+            if (accept(event)) {
+              safeEnqueue(encoder.encode(formatFrame(event)));
+            }
+          }
+        } catch (err) {
+          console.error('[events/stream] replay failed:', err);
+        }
+      }
+
+      // Initial keepalive so clients see the stream as open even with no events.
+      safeEnqueue(encoder.encode(`: connected\n\n`));
+
+      const unsubscribe = store.subscribe((event) => {
+        if (!accept(event)) return;
+        safeEnqueue(encoder.encode(formatFrame(event)));
+      });
+      const releaseOutputInterest = retainOutput ? retainAllAgentOutputInterest() : () => undefined;
+
+      const keepalive = setInterval(() => {
+        safeEnqueue(encoder.encode(`: keepalive\n\n`));
+      }, KEEPALIVE_INTERVAL_MS);
+
+      cleanup = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        closed = true;
+        clearInterval(keepalive);
+        unsubscribe();
+        releaseOutputInterest();
+        try {
+          controller.close();
+        } catch {
+          /* already closed */
+        }
+      };
+    },
+    cancel() {
+      if (cleanup) {
+        cleanup();
+        cleanup = null;
+      }
+    },
+  });
+
+  return Stream.fromReadableStream<Uint8Array, unknown>({
+    evaluate: () => nodeStream,
+    onError: (err) => err,
+  });
+}
+
+function sseResponse(stream: Stream.Stream<Uint8Array, unknown>): HttpServerResponse.HttpServerResponse {
+  return HttpServerResponse.stream(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+      // Defeat reverse-proxy response buffering (nginx, Cloudflare, etc.)
+      'X-Accel-Buffering': 'no',
+    },
+  });
+}
+
+/**
+ * The event types a teammate's project stream carries (PAN-630): the public
+ * catalog plus `agent.status_changed`, which the shared Work view needs to show
+ * an agent starting and stopping.
+ */
+const MEMBER_STREAM_EXTRA_TYPES: ReadonlySet<string> = new Set(['agent.status_changed']);
+
+/** True when a teammate's stream of `projectKey` carries `event`: a public (or member) type whose `payload.issueId` maps to the project. */
+export function memberStreamAccepts(event: StoredEvent, projectKey: string, issueProject: (issueId: string) => string | null): boolean {
+  if (!isPublicEventType(event.type) && !MEMBER_STREAM_EXTRA_TYPES.has(event.type)) return false;
+  const issueId = ((event.payload ?? {}) as Record<string, unknown>)['issueId'];
+  return typeof issueId === 'string' && issueId !== '' && issueProject(issueId) === projectKey;
+}
+
+/**
+ * A teammate's live event stream of one project (PAN-630 D-5): only events whose
+ * `payload.issueId` maps to `projectKey`; an event without one is dropped. It ends
+ * when the member credential is revoked or its connections are closed
+ * (`endStreamOnDeviceRevocation`). The caller authorizes before building it.
+ */
+export function projectEventStream(opts: {
+  projectKey: string;
+  credential: DashboardCredential | null;
+  issueProject: (issueId: string) => string | null;
+  since?: number;
+  store?: SseEventSource;
+}): Stream.Stream<Uint8Array, unknown> {
+  return endStreamOnDeviceRevocation(
+    sseByteStream(opts.store ?? getEventStore(), (event) => memberStreamAccepts(event, opts.projectKey, opts.issueProject), opts.since ?? NaN, true),
+    opts.credential,
+  );
+}
+
+/** `projectEventStream` as the SSE response. */
+export function projectEventStreamResponse(opts: Parameters<typeof projectEventStream>[0]): HttpServerResponse.HttpServerResponse {
+  return sseResponse(projectEventStream(opts));
+}
+
 // ─── Route: GET /events/stream ────────────────────────────────────────────────
 
 const getEventStreamRoute = HttpRouter.add(
@@ -159,114 +315,10 @@ const getEventStreamRoute = HttpRouter.add(
           ? parseInt(sinceParam, 10)
           : NaN;
 
-      const encoder = new TextEncoder();
-      const store = getEventStore();
-
-      // Closure-scoped cleanup shared between start() and cancel().
-      let cleanup: (() => void) | null = null;
-
-      const nodeStream = new ReadableStream<Uint8Array>({
-        start(controller) {
-          let closed = false;
-          let cleanedUp = false;
-          const safeEnqueue = (chunk: Uint8Array) => {
-            if (closed) return;
-            try {
-              controller.enqueue(chunk);
-            } catch {
-              closed = true;
-            }
-          };
-
-          // Replay missed events before subscribing live — preserves ordering.
-          // We MUST cap BEFORE calling readFrom(): the store's readFrom() uses
-          // `stmt.all()` which materializes every matching row into memory at
-          // once. `since=0` against 7 days of history OOMs the dashboard.
-          //
-          // We use the latest sequence to compute a safe effective `since` that
-          // bounds the result set to ~MAX_REPLAY_EVENTS rows. Sequences are
-          // monotonic AUTOINCREMENT, so (latest - since) is an upper bound on
-          // the number of rows that would be returned (compaction only makes it
-          // smaller, which is still safe).
-          if (Number.isFinite(since) && since >= 0) {
-            try {
-              const latestSeq = store.getLatestSequence();
-              let effectiveSince = since;
-              const span = latestSeq - since;
-              if (span > MAX_REPLAY_EVENTS) {
-                const skipped = span - MAX_REPLAY_EVENTS;
-                effectiveSince = since + skipped;
-                safeEnqueue(
-                  encoder.encode(
-                    `: replay truncated, skipped ${skipped} events (cap ${MAX_REPLAY_EVENTS})\n\n`,
-                  ),
-                );
-              }
-              const missed = store.readFrom(effectiveSince);
-              for (const event of missed) {
-                if (matchesFilter(event, filters)) {
-                  safeEnqueue(encoder.encode(formatFrame(event)));
-                }
-              }
-            } catch (err) {
-              console.error('[events/stream] replay failed:', err);
-            }
-          }
-
-          // Initial keepalive so clients see the stream as open even with no events.
-          safeEnqueue(encoder.encode(`: connected\n\n`));
-
-          const unsubscribe = store.subscribe((event) => {
-            if (!matchesFilter(event, filters)) return;
-            safeEnqueue(encoder.encode(formatFrame(event)));
-          });
-          const releaseOutputInterest = !filters.types || filters.types.has('agent.output_received')
-            ? retainAllAgentOutputInterest()
-            : () => undefined;
-
-          const keepalive = setInterval(() => {
-            safeEnqueue(encoder.encode(`: keepalive\n\n`));
-          }, KEEPALIVE_INTERVAL_MS);
-
-          cleanup = () => {
-            if (cleanedUp) return;
-            cleanedUp = true;
-            closed = true;
-            clearInterval(keepalive);
-            unsubscribe();
-            releaseOutputInterest();
-            try {
-              controller.close();
-            } catch {
-              /* already closed */
-            }
-          };
-        },
-        cancel() {
-          if (cleanup) {
-            cleanup();
-            cleanup = null;
-          }
-        },
-      });
-
-      const effectStream = endStreamOnDeviceRevocation(
-        Stream.fromReadableStream<Uint8Array, unknown>({
-          evaluate: () => nodeStream,
-          onError: (err) => err,
-        }),
+      return sseResponse(endStreamOnDeviceRevocation(
+        sseByteStream(getEventStore(), (event) => matchesFilter(event, filters), since, !filters.types || filters.types.has('agent.output_received')),
         resolveRequestCredential(request),
-      );
-
-      return HttpServerResponse.stream(effectStream, {
-        headers: {
-          'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache',
-          Connection: 'keep-alive',
-          // Defeat reverse-proxy response buffering (nginx, Cloudflare, etc.)
-          'X-Accel-Buffering': 'no',
-        },
-      });
+      ));
     }),
   ),
 );
