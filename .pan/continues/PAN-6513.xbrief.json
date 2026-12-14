@@ -2,12 +2,23 @@
   "version": "1",
   "issueId": "PAN-6513",
   "created": "2026-12-14T03:42:45.235Z",
-  "updated": "2026-12-14T04:23:36.867Z",
+  "updated": "2026-12-14T04:43:43.719Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T04:42Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-14T04:42:52.070Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T04:43Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-14T04:43:43.719Z"
+    }
+  ],
   "items": {
     "receipts": {
       "status": "completed",
@@ -167,5 +178,21 @@
       "status": "completed",
       "doneAt": "2026-12-14T04:23:36.867Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T04:42:52Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6513\n\nPull request: https://github.com/eltmon/overdeck/pull/6533 (head `ea93a8b7`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/151396763556/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49212976161/job/151396763556  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/participant-roster.spec.ts\u001b[2m [ tests/e2e/participant-roster.spec.ts ]\u001b[22m\n\u001b[31m\u001b[1mTimeoutError\u001b[22m: page.goto: Timeout 300000ms exceeded.\nCall log:\n  - navigating to \"http://127.0.0.1:43213/roster-harness?scene=empty\", waiting until \"load\"\n\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/e2e/participant-roster.spec.ts:\u001b[2m174:14\u001b[22m\u001b[39m\n    \u001b[90m172|\u001b[39m   \u001b[35mconst\u001b[39m page \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m warm\u001b[33m.\u001b[39m\u001b[34mnewPage\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m173|\u001b[39m   page.on('pageerror', (error) => console.error(`[harness] ${error.mes…\n    \u001b[90m174|\u001b[39m   await page.goto(`${baseUrl}/roster-harness?scene=empty`, { timeout: …\n    \u001b[90m   |\u001b[39m              \u001b[31m^\u001b[39m\n    \u001b[90m175|\u001b[39m   await page.getByTestId('participant-roster-trigger').waitFor({ timeo…\n    \u001b[90m176|\u001b[39m   \u001b[35mawait\u001b[39m warm\u001b[33m.\u001b[39m\u001b[34mclose\u001b[39m()\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m944 passed\u001b[39m\u001b[22m\u001b[90m (945)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-14T04:43:43Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6513 (PR #6533)\n\nCodeRabbit posted 17 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4908420977 · docs/PIPELINE-GATES.md:1391 [Minor]: Limit the bundle claim to trusted provenance and mode protection.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908420977\n- Thread 4908420980 · src/cli/commands/acceptance-actions.ts:35 [Minor]: Check whether acceptance is disabled before requiring a workspace.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908420980\n- Thread 4908420986 · src/cli/commands/acceptance-actions.ts:61 [Minor]: Print each evaluation result only once.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908420986\n- Thread 4908420989 · src/lib/cloister/__tests__/factory-runner.test.ts:134 [Minor]: Disable commit signing for disposable test commits.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908420989\n- Thread 4908420992 · src/lib/cloister/factory-receipts.ts:112 [Minor]: Acceptance refuses Rally issue IDs that project resolution accepts.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908420992\n- Thread 4908420998 · src/lib/cloister/factory-receipts.ts:219 [Minor]: Remove the unpublished evaluation directory after a failed write.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908420998\n- Thread 4908421006 · src/lib/cloister/factory-receipts.ts:254 [Minor]: Validate the full receipt before returning `AcceptanceReceipt`.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908421006\n- Thread 4908421009 · src/lib/cloister/factory-receipts.ts:393 [Major]: Serialize stale-lock takeover.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908421009\n- Thread 4908421013 · src/lib/cloister/factory-receipts.ts:402 [Major]: Make release conditional on ownership at deletion.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908421013\n- Thread 4908421019 · src/lib/cloister/factory-runner.ts:385 [Minor]: Drop artifact paths that the receipt store cannot accept.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908421019\n- Thread 4908421025 · src/lib/cloister/factory-runner.ts:467 [Major]: Keep the receipt lock live until evaluation finishes.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908421025\n- Thread 4908421032 · src/lib/cloister/factory-runner.ts:640 [Major]: Enforce the remaining acceptance budget while waiting for admission.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908421032\n- Thread 4908421039 · src/lib/cloister/factory-runner.ts:650 [Major]: Separate candidate execution from the trusted result writer.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908421039\n- Thread 4908421043 · src/lib/cloister/factory-runner.ts:651 [Major]: Keep the admission slot valid for the longest supported replay.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908421043\n- Thread 4908421047 · src/lib/cloister/factory-runner.ts:657 [Major]: Bound the `result.json` read before parsing it.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908421047\n- Thread 4908421052 · src/lib/cloister/factory-runner.ts:663 [Major]: Store the same fixture snapshot whose digest is on the receipt.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908421052\n- Thread 4908421055 · src/lib/cloister/factory-verification.ts:140 [Minor]: Log the remote-workspace skip before returning.\n  https://github.com/eltmon/overdeck/pull/6533#discussion_r4908421055\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6533/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6513 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6533 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
 }
