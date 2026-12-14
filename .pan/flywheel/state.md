@@ -1089,3 +1089,9 @@ Order lives in `.pan/drafts/pan-6387-6390-strategy.md`. Start each only after it
 - Hypothesis: `readApprovalStandsAtHead` (merge-gate.ts:297) read GitHub's PR head before GitHub registered the push. Supported: the same request 11 minutes later dispatched verification normally.
 - Recovery: one `pan review request PAN-6512` once GitHub showed the new head. Filed PAN-6527 (review routes, TENET-10: needs a supervised handoff).
 - Watch for it: an issue whose journal shows `feedback.delivered` after `review.verdict APPROVED`, then no `verification.started` for the new head.
+
+## 2026-12-14 — participant-roster e2e spec times out in test-shard 4 (PAN-6532)
+
+- `tests/e2e/participant-roster.spec.ts` (from PAN-4971) starts a fresh Vite dev server per run; the first `page.goto` cold-compiles the harness. 215 s on its PR, then over the 300 s timeout on main 2f5e03feb and on PR #6533.
+- Recurrence (main + a second PR) made it a class: filed PAN-6532 with evidence and launched it with `pan start`, although it is off-book, because it blocks book merges.
+- Until it lands: when it is a shard's only failure, re-run the failed jobs (after the run completes) instead of sending the agent to "fix" a test it did not break.
