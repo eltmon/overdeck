@@ -209,7 +209,7 @@ export function WorkView({
   } else {
     panel = (
       <div className="h-full w-full overflow-auto">
-        <MetricsPage />
+        <MetricsPage project={project} query={query} />
       </div>
     );
   }
