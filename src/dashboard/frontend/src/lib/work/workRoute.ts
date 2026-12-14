@@ -1,0 +1,182 @@
+/**
+ * The shared Work route model (PAN-6510). Board, List, Loop and Analytics are the four views of
+ * one Work destination at `/work/<view>`; they keep their Tab ids (`kanban`, `pipeline`, `loop`,
+ * `metrics`). The URL is the only state: `project` (a registered project key), `q` (search text)
+ * and the issue drawer's `issue`, `tab` and `agent` are the shared Work parameters every view
+ * reads. Moving between work tabs keeps them; entering Work from elsewhere restores only the last
+ * Work view's `project` and `q` (sessionStorage), never a closed drawer's issue.
+ *
+ * Never import `App/routes.ts` here: it imports this module. See
+ * docs/DASHBOARD-ARCHITECTURE.md "Work destination routes (PAN-6510)".
+ */
+import { useSyncExternalStore } from 'react';
+
+import type { Tab } from '../../components/Header';
+import { isExperimentalTab } from '../experimentalFeatures';
+
+export type WorkView = 'board' | 'list' | 'loop' | 'analytics';
+export type WorkTab = Extract<Tab, 'kanban' | 'pipeline' | 'loop' | 'metrics'>;
+export const WORK_VIEWS: readonly WorkView[] = ['board', 'list', 'loop', 'analytics'];
+export const WORK_TAB_BY_VIEW: Record<WorkView, WorkTab> = { board: 'kanban', list: 'pipeline', loop: 'loop', analytics: 'metrics' };
+export const WORK_VIEW_BY_TAB: Record<WorkTab, WorkView> = { kanban: 'board', pipeline: 'list', loop: 'loop', metrics: 'analytics' };
+export const WORK_VIEW_LABELS: Record<WorkView, string> = { board: 'Board', list: 'List', loop: 'Loop', analytics: 'Analytics' };
+export const LEGACY_WORK_PATHS: Record<string, WorkView> = { '/work': 'board', '/board': 'board', '/pipeline': 'list', '/loop': 'loop', '/metrics': 'analytics' };
+export const SHARED_WORK_PARAMS = ['project', 'q', 'issue', 'tab', 'agent'] as const;
+export const WORK_ROUTE_EVENT = 'overdeck:work-route';
+export const LAST_WORK_URL_KEY = 'overdeck:last-work-url';
+
+export interface WorkRoute { project: string | null; query: string }
+
+const WORK_TABS = new Set<Tab>(['kanban', 'pipeline', 'loop', 'metrics']);
+/** The parameters a Work URL keeps when Work is entered from outside (D-5). */
+const RESTORED_WORK_PARAMS = ['project', 'q'] as const;
+
+export function isWorkTab(tab: Tab): tab is WorkTab {
+  return WORK_TABS.has(tab);
+}
+
+export function workPath(view: WorkView): string {
+  return `/work/${view}`;
+}
+
+function isWorkView(value: string): value is WorkView {
+  return (WORK_VIEWS as readonly string[]).includes(value);
+}
+
+/** The Work view a pathname shows: `/work/<view>` or a legacy Work path; null otherwise. */
+function workViewOfPath(pathname: string): WorkView | null {
+  if (Object.prototype.hasOwnProperty.call(LEGACY_WORK_PATHS, pathname)) return LEGACY_WORK_PATHS[pathname];
+  const match = /^\/work\/([^/]+)$/.exec(pathname);
+  return match && isWorkView(match[1]) ? match[1] : null;
+}
+
+function withQuery(path: string, params: URLSearchParams): string {
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
+}
+
+/** Copy only `keys` of `search` into new params, in `keys` order, dropping empty values. */
+function pickParams(search: string, keys: readonly string[]): URLSearchParams {
+  const source = new URLSearchParams(search);
+  const picked = new URLSearchParams();
+  for (const key of keys) {
+    const value = source.get(key);
+    if (value) picked.set(key, value);
+  }
+  return picked;
+}
+
+/** Legacy path → new URL (query and hash kept, ?projects= mapped per D-3); null when not legacy. */
+export function normalizeLegacyWorkUrl(pathname: string, search: string, hash = ''): string | null {
+  if (!Object.prototype.hasOwnProperty.call(LEGACY_WORK_PATHS, pathname)) return null;
+  const params = new URLSearchParams(search);
+  const projects = params.get('projects');
+  if (projects !== null) {
+    params.delete('projects');
+    // One project carries over; several would hide work under a single-project filter, so they drop.
+    const keys = projects.split(',').map((key) => key.trim()).filter(Boolean);
+    if (keys.length === 1 && !params.get('project')) params.set('project', keys[0]);
+  }
+  return `${withQuery(workPath(LEGACY_WORK_PATHS[pathname]), params)}${hash}`;
+}
+
+/** `/work/<view>` + only the shared params of `search` (empty values dropped). */
+export function workUrlFor(view: WorkView, search: string): string {
+  return withQuery(workPath(view), pickParams(search, SHARED_WORK_PARAMS));
+}
+
+/** URL for a work tab: carries the current URL's shared params when already on /work/…; else only `project` and `q` of the last Work URL; else none (D-5). */
+export function workUrlForTab(tab: WorkTab): string {
+  const view = WORK_VIEW_BY_TAB[tab];
+  if (typeof window !== 'undefined' && workViewOfPath(window.location.pathname) !== null) {
+    return workUrlFor(view, window.location.search);
+  }
+  const last = lastWorkUrl();
+  if (!last) return workPath(view);
+  const queryStart = last.indexOf('?');
+  const search = queryStart === -1 ? '' : last.slice(queryStart);
+  return withQuery(workPath(view), pickParams(search, RESTORED_WORK_PARAMS));
+}
+
+/** The work tab of the last Work URL, or 'kanban'. */
+export function lastWorkTab(): WorkTab {
+  const last = lastWorkUrl();
+  const view = last ? workViewOfPath(last.split(/[?#]/)[0]) : null;
+  return view ? WORK_TAB_BY_VIEW[view] : 'kanban';
+}
+
+export function rememberWorkUrl(url: string): void {
+  try {
+    sessionStorage.setItem(LAST_WORK_URL_KEY, url);
+  } catch {
+    // Storage unavailable or full: Work entry falls back to Board with no parameters.
+  }
+}
+
+export function lastWorkUrl(): string | null {
+  try {
+    return sessionStorage.getItem(LAST_WORK_URL_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Experimental tabs bounce to Home when the setting is off, except work tabs (D-7). */
+export function bouncesWhenExperimentalOff(tab: Tab): boolean {
+  return isExperimentalTab(tab) && !isWorkTab(tab);
+}
+
+/** Build a link into Work, e.g. from ProjectHome or a conversation (D-11). */
+export function workLink(view: WorkView, params: { project?: string | null; issue?: string | null }): string {
+  const search = new URLSearchParams();
+  if (params.project) search.set('project', params.project);
+  if (params.issue) search.set('issue', params.issue);
+  return withQuery(workPath(view), search);
+}
+
+/** replaceState the project and/or query, drop empty values, remember the URL, dispatch WORK_ROUTE_EVENT. */
+export function setWorkFilter(patch: { project?: string | null; query?: string }): void {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  if ('project' in patch) {
+    if (patch.project) url.searchParams.set('project', patch.project);
+    else url.searchParams.delete('project');
+  }
+  if ('query' in patch) {
+    if (patch.query) url.searchParams.set('q', patch.query);
+    else url.searchParams.delete('q');
+  }
+  const next = `${url.pathname}${url.search}${url.hash}`;
+  window.history.replaceState(window.history.state, '', next);
+  if (workViewOfPath(url.pathname) !== null) rememberWorkUrl(`${url.pathname}${url.search}`);
+  window.dispatchEvent(new Event(WORK_ROUTE_EVENT));
+}
+
+function subscribeWorkRoute(onChange: () => void): () => void {
+  window.addEventListener('popstate', onChange);
+  window.addEventListener(WORK_ROUTE_EVENT, onChange);
+  return () => {
+    window.removeEventListener('popstate', onChange);
+    window.removeEventListener(WORK_ROUTE_EVENT, onChange);
+  };
+}
+
+/** A string snapshot is stable between renders; the route is parsed from it during render. */
+function readWorkRouteSnapshot(): string {
+  return `${window.location.pathname}${window.location.search}`;
+}
+
+/** Reads project and q from the URL; re-renders on popstate and WORK_ROUTE_EVENT (useSyncExternalStore over `pathname + search`). */
+export function useWorkRoute(): WorkRoute {
+  const snapshot = useSyncExternalStore(subscribeWorkRoute, readWorkRouteSnapshot);
+  const queryStart = snapshot.indexOf('?');
+  const params = new URLSearchParams(queryStart === -1 ? '' : snapshot.slice(queryStart));
+  return { project: params.get('project') || null, query: params.get('q') ?? '' };
+}
+
+/** D-4: the trimmed, lower-cased query is a substring of any field; an empty query matches everything. */
+export function matchesWorkQuery(fields: ReadonlyArray<string | null | undefined>, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+  return fields.some((field) => typeof field === 'string' && field.toLowerCase().includes(needle));
+}
