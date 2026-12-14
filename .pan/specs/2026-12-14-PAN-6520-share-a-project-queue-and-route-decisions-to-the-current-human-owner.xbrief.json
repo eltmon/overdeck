@@ -4,17 +4,17 @@
     "created": "2026-12-14T09:07:17Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6520: Share a project queue and route decisions to the current human owner",
-    "updated": "2026-12-14T09:15:35.246Z"
+    "updated": "2026-12-14T09:16:02.536Z"
   },
   "plan": {
     "id": "pan-6520",
     "title": "Share a project queue and route decisions to the current human owner",
-    "status": "proposed",
+    "status": "running",
     "uid": "7302b6bc-6a3c-4b15-8215-5be4407067c6",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T09:07:17Z",
-    "updated": "2026-12-14T09:15:35.246Z",
+    "updated": "2026-12-14T09:16:02.536Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6520",
@@ -887,5 +887,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
