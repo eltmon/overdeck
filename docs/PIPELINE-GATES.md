@@ -1291,7 +1291,186 @@ it, then run `pan plan finalize` again.
 `origin/<base>` ref. The check protects against candidate-branch edits, not
 against rewriting refs; PAN-6513 and PAN-6514 anchor evidence on the recorded
 base commit SHA. A plan-home repo without its base branch reports
-`no-base-ref`. This check runs no scenario.
+`no-base-ref`. Finalize runs no scenario; the
+[independent acceptance checks](#independent-acceptance-checks-pan-6513) run
+them after verification.
+
+## Independent acceptance checks (PAN-6513)
+
+A project can opt in to running every protected scenario its plan references
+against the candidate revision, with a separate evaluator, and keeping the
+result as an immutable receipt with redacted evidence. PAN-6514 (merge gate)
+and PAN-6515 (Work UI) read the receipts; this section only records them.
+
+**Opt in.** Off by default, per project in `projects.yaml`:
+
+```yaml
+verification:
+  acceptance:
+    enabled: true          # default false
+    timeout_seconds: 300   # per evaluation; default 300, clamped to 10-1800
+```
+
+**Disabled behavior.** With `enabled` unset or `false`, nothing runs: the hook
+returns before it reads the plan, runs git or touches the receipt store, and
+`pan acceptance run` prints the opt-in hint and exits `1`. A plan with
+scenario references in a disabled project gets no receipts. Verification,
+review and merge behave exactly as before.
+
+**When it runs.** In the verification worker
+(`src/lib/cloister/verification-worker.ts`), after it writes a `passed`
+result, merge-verify runs included. It never runs after `failed`,
+`deferred`, `skipped` or `error`. Because the result file already exists, the
+supervisor treats the worker as finished: review dispatch is not delayed, and
+the 65-minute worker deadline cannot turn the pass into an error. Results are
+**observe-only**: a `fail` or `unknown` receipt never changes the verification
+outcome, never blocks review and never throws into the worker. Each result is
+logged as `[<logPrefix>] acceptance <item>/<criterion> <outcome> (<reason>) <evaluationId>`.
+`runAcceptanceEvaluations` (`src/lib/cloister/factory-verification.ts`) reads
+the plan, collects the scenario references in document order, resolves each
+against the trusted manifest at the base commit (a reference without
+`scenarioDigest` becomes `unknown`/`not-pinned`) and evaluates them one at a
+time at the primary repo's `HEAD`.
+
+**The evaluator.** A deterministic child process, never a model or an agent
+session (`evaluateScenario`, `src/lib/cloister/factory-runner.ts`). The
+interpreter comes from the runner file's extension, never from the plan or
+the candidate:
+
+| Extension | Command |
+| --- | --- |
+| `.mjs`, `.js`, `.cjs` | the Node that runs Overdeck, with the runner file |
+| `.sh` | `bash` with the runner file |
+| anything else | no process; `unknown`, reason `unsupported-runner` |
+
+The process runs in its own process group, holds one quality-gate admission
+slot (`gateName: 'acceptance'`), is killed with its group at the timeout, and
+its output is capped at 64 MiB. Its environment is exactly this allowlist;
+nothing else from the parent environment reaches it (no provider keys, no
+tokens, no `OVERDECK_HOME`):
+
+| Variable | Value |
+| --- | --- |
+| `PATH` | the parent's `PATH` |
+| `LANG`, `TZ`, `NODE_ENV`, `CI` | `C.UTF-8`, `UTC`, `test`, `1` |
+| `HOME`, `TMPDIR` | empty directories inside the work directory |
+| `OVERDECK_ACCEPTANCE_EVALUATION_ID` | the evaluation ID |
+| `OVERDECK_ACCEPTANCE_CANDIDATE_DIR` | the disposable candidate (also the working directory) |
+| `OVERDECK_ACCEPTANCE_BUNDLE_DIR` | the read-only trusted bundle |
+| `OVERDECK_ACCEPTANCE_FIXTURES_DIR` | `success.json`, `retry.json`, `offline-reconnect.json`, `wrong-actor.json` |
+| `OVERDECK_ACCEPTANCE_OUTPUT_DIR` | writable; the runner writes `result.json` here |
+| `OVERDECK_ACCEPTANCE_SCENARIO_ID`, `OVERDECK_ACCEPTANCE_EXPECTED`, `OVERDECK_ACCEPTANCE_ENVIRONMENT` | from the trusted scenario |
+| `OVERDECK_PROVIDER_MODE` | `synthetic` |
+
+The runner writes `result.json`:
+`{ "outcome": "pass" | "fail", "observations": [{ "name", "expected", "actual", "passed" }] }`.
+`classifyEvaluation` maps the run to an outcome; the first matching row wins:
+
+| # | Condition | Outcome | Reason |
+| --- | --- | --- | --- |
+| 1 | process could not start, or its output overflowed | `unknown` | `evaluator-unavailable` |
+| 2 | timed out | `unknown` | `timeout` |
+| 3 | no `result.json` | `unknown` | `no-result` |
+| 4 | invalid JSON, `outcome` not `pass`/`fail`, malformed observations, or more than 50 | `unknown` | `invalid-result` |
+| 5 | `outcome: "fail"` or any observation with `passed: false` | `fail` | `assertion-failed` |
+| 6 | said pass but exited non-zero | `unknown` | `inconsistent-result` |
+| 7 | pass with zero observations | `unknown` | `invalid-result` |
+| 8 | otherwise | `pass` | — |
+
+Other `unknown` reasons are recorded without running anything: the scenario
+resolution's own reason (`changed`, `not-found`, `missing-owner`,
+`no-manifest`, ...), `not-pinned`, `runner-missing` (the runner path is not a
+regular file at the base commit), `unsupported-runner`, and
+`budget-exhausted`. `unknown` is never a pass.
+
+**Trusted bundle and disposable candidate.** The runner file must be a regular
+blob (mode `100644` or `100755`) at the manifest's base commit; its blob ID is
+recorded as `evaluator.runnerBlob`. The bundle is the runner's directory
+exported from the base commit with `git archive`, then made read-only (files
+`0o444`, directories `0o555`), so a candidate branch cannot change the runner
+and the runner cannot change itself. The candidate is a bare `git archive`
+export of the exact candidate commit: no `node_modules`, no build output, and
+uncommitted changes are never evaluated. Both live in
+`<OVERDECK_HOME>/acceptance/work/<evaluationId>/`, never under
+`<OVERDECK_HOME>/tmp` (agent-writable under isolation), and are removed on
+every path. A work directory left by a killed process is swept once it is
+older than 2 hours.
+
+**Synthetic fixtures.** Built only from the scenario ID
+(`src/lib/cloister/factory-fixtures.ts`); no real provider is contacted.
+
+| Kind | Deliveries | Expect |
+| --- | --- | --- |
+| `success` | one authorized delivery of one event | 1 run, 0 rejected |
+| `retry` | the same event twice, with different delivery IDs | 1 run, 0 rejected |
+| `offline-reconnect` | event 0, event 0 again after a reconnect, then event 1 | 2 runs, 0 rejected |
+| `wrong-actor` | one event from an unauthorized actor with an invalid signature | 0 runs, 1 rejected |
+
+**Receipt store.** `<OVERDECK_HOME>/acceptance/receipts/<projectKey>/<ISSUE-ID>/<evaluationId>/`
+holds `receipt.json` and `evidence/` (`src/lib/cloister/factory-receipts.ts`).
+It is outside every workspace, so close-out and the closed-issue reaper never
+delete it. A receipt is keyed by project, issue, criterion, commit, scenario
+digest and environment, and is **write-once**: the evaluation directory is
+created without `recursive`, evidence files are made read-only, and
+`receipt.json` is hard-linked into place, which fails if it exists. Receipts
+store only an evidence URI, `overdeck-evidence://<projectKey>/<ISSUE-ID>/<evaluationId>`,
+never an absolute path. Readers use `listReceipts`, `latestReceipts`,
+`readReceipt` and `resolveEvidenceUri`.
+
+**Redaction.** Every stored text goes through `redactSensitiveText`.
+`evaluator.log` keeps the last 64 KiB of stdout and stderr. Observation
+strings are cut to 2,000 characters and details to 500. From the output
+directory only `.json`, `.log`, `.txt` and `.md` files of at most 1 MiB each
+and 5 MiB together are copied, under `evidence/artifacts/`; every other file
+is named in `evidence.dropped` and not stored. Fixtures are stored unchanged.
+
+**Single-flight and retry.** Before any process starts, the evaluation takes a
+lock file for its receipt key. While a lock younger than the timeout plus one
+minute exists, a second evaluation of the same key returns `in-flight` and
+runs nothing; an older lock is stale and taken over. A retry after completion
+writes a new receipt with a new evaluation ID; earlier receipts never change.
+
+**Bounds.** Each evaluation has its timeout. One verification run spends at
+most 20 minutes (`ACCEPTANCE_RUN_BUDGET_MS`) on evaluations; the remaining
+criteria get `unknown`/`budget-exhausted` receipts without running.
+
+**CLI.**
+
+- `pan acceptance run <id>` — evaluate the issue's references at the
+  workspace `HEAD` now.
+- `pan acceptance list <id> [--json]` — receipts, newest first.
+- `pan acceptance replay <id> <evaluationId>` — run a stored evaluation again
+  from its receipt: the same scenario snapshot, base commit, candidate commit
+  and stored fixture files. It gets a new evaluation ID and records
+  `replayOf`. It uses the project's main checkout, so it works after the
+  workspace is reaped, and refuses (`not-replayable`, nothing written) when a
+  commit is gone, the receipt never ran the evaluator, or a stored fixture no
+  longer matches its digest.
+
+**Recovery.** A missing receipt after a passed run: run
+`pan acceptance run <id>`. To check whether a result is stable, run
+`pan acceptance replay <id> <evaluationId>`. `in-flight` clears when the
+running evaluation finishes, or once its lock is stale.
+
+**Limitations.**
+
+- Only a single-repo layout whose plan home is the primary repo is supported;
+  polyrepo projects and a separate plan-home repo are skipped
+  (`unsupported-layout`), and remote workspaces are skipped
+  (`remote-unsupported`).
+- The candidate is a bare export with no dependencies: a runner that needs
+  them installs them itself in `OVERDECK_ACCEPTANCE_CANDIDATE_DIR`, within its
+  timeout.
+- The bundle holds only the runner's directory, so runner helpers must sit
+  beside the runner.
+- Overdeck cannot block the evaluator's outbound network without agent
+  isolation; the no-real-provider rule holds by construction (synthetic
+  fixtures, no credentials in the environment, an empty `HOME`).
+- Receipts are tamper-resistant against a work agent only when agent
+  isolation is on. With isolation off (the default) the agent runs as the
+  same OS user and could write the store.
+- No pruning: receipts accumulate.
+- Replay needs both commits to still exist in the project's main checkout.
 
 ## Semgrep sast gate (PAN-4590)
 
