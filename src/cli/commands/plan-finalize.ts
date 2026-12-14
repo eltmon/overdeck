@@ -10,6 +10,8 @@ import { checkPrdGate, getIssueDraftPath, MIN_PRD_LINES, type PrdGateResult, PAN
 import { PENDING_PROMOTION_FILENAME } from '../../lib/pan-dir/types.js';
 import type { XBriefDocument } from '../../lib/xbrief/types.js';
 import { formatQualityIssues, lintPlanQuality, type QualityIssue } from '../../lib/xbrief/quality-lint.js';
+import { applyScenarioPins } from '../../lib/xbrief/factory-cases.js';
+import { checkPlanScenarios } from '../../lib/xbrief/factory-cases-load.js';
 import { analyzeSwarmReadiness, type SwarmReadinessVerdict } from '../../lib/xbrief/swarm-readiness.js';
 import { findProjectByPath, getProjectSwarmHotspots } from '../../lib/projects.js';
 import { getAgentState as readAgentState, type AgentState } from '../../lib/agents/agent-state-read.js';
@@ -363,6 +365,17 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
     for (const line of readinessReport) console.error(chalk.dim(line));
   }
 
+  // PAN-6512: protected scenario references. A trust check, so --no-quality-lint never skips it.
+  const scenarioCheck = await checkPlanScenarios(workspacePath, planDoc);
+  if (scenarioCheck.issues.length > 0) {
+    if (options.json) console.log(JSON.stringify({ success: false, error: 'xBRIEF scenario check failed', qualityIssues: scenarioCheck.issues }));
+    else {
+      console.error(chalk.red('✗ xBRIEF scenario check failed:'));
+      for (const line of formatQualityIssues(scenarioCheck.issues)) console.error(chalk.red('  ' + line));
+    }
+    return exitCli(3);
+  }
+
   const critique = await runCritiqueStep({ issueId, workspacePath, doc: planDoc, forced: options.critic === true, json: options.json === true });
   if (!critique.proceed) return;
 
@@ -374,7 +387,11 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
     planPath,
     issueId,
     options.promote === false ? 'manual' : 'automatic',
+    scenarioCheck.pins,
   );
+  if (scenarioCheck.pins.size > 0 && scenarioCheck.manifest?.status === 'loaded' && !options.json) {
+    console.log(chalk.dim(`scenario references: ${scenarioCheck.pins.size} pinned at ${scenarioCheck.manifest.baseCommit.slice(0, 12)}`));
+  }
   const finalizedAt = new Date().toISOString();
 
   emitActivityEntry({
@@ -632,7 +649,8 @@ export async function promotePlanning(issueId: string, opts: { noPrd?: boolean; 
 }
 
 /**
- * Set plan.status to 'proposed' and stamp the canonical filename on the plan.
+ * Set plan.status to 'proposed' and stamp the canonical filename on the plan,
+ * plus any scenario digest pins (PAN-6512, keyed by scenarioPinKey).
  * Atomically writes back via temp+rename. Returns the canonical filename.
  *
  * Preserves an existing canonicalFilename on the plan (date stays immutable
@@ -644,8 +662,9 @@ export function stampPlanForFinalization(
   planPath: string,
   issueId: string,
   promotionIntent: 'automatic' | 'manual' = 'automatic',
+  scenarioPins: ReadonlyMap<string, string> = new Map(),
 ): string {
-  const doc: XBriefDocument = readPlanSync(planPath);
+  const doc: XBriefDocument = applyScenarioPins(readPlanSync(planPath), scenarioPins);
   const slugSource = doc.plan.title || doc.plan.id || issueId;
   const slug = slugify(slugSource);
 
