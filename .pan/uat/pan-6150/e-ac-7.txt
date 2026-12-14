@@ -1,0 +1,29 @@
+PAN-6150 E-AC-7: signature refusals and log content (WI-13)
+Result: passed
+
+Tail: npx wrangler tail overdeck-connect --format json, 2026-12-14 15:56:20Z to 15:57:20Z (scratch file, not committed)
+Tail size: 1290 lines, 20 Worker events
+Scan: node scripts/anywhere/linear-live-check.mjs scan <tail.json>
+Scan findings: 0 (exit 0)
+
+Health run inside the tail window (exit 0):
+ok   healthz
+ok   install-unconfigured
+ok   webhook-bad-signature
+ok   webhook-stale
+
+Linear routes in the tail (time, path, HTTP status, Worker log line):
+15:56:26.931Z /healthz 200 (no log line)
+15:56:27.012Z /i/linear/install 400 (no log line)
+15:56:27.128Z /i/linear/webhook 401 {"frame":"linear-webhook","env":null,"outcome":"bad_signature"}
+15:56:27.220Z /i/linear/webhook 401 {"frame":"linear-webhook","env":null,"outcome":"stale"}
+15:56:37.439Z /i/linear/webhook 200 {"frame":"linear-webhook","env":null,"outcome":"forwarded"}  (LLC-5 delegated, session f58f00ae-37f5-403b-bd3d-bc2bf5573340)
+15:56:53.288Z /i/linear/webhook 200 {"frame":"linear-webhook","env":null,"outcome":"forwarded"}  (reply in the session, prompt 45f24d4e-63ca-408c-830e-4b9cd84db063)
+15:57:11.018Z /i/linear/webhook 200 {"frame":"linear-webhook","env":null,"outcome":"forwarded"}  (stop, prompt d21ec23f-e7ad-4a34-95e4-218cc6964aa2)
+
+Session f58f00ae-...: "Starting LLC-5 in Linear live check." (b4bae57e-679c-4d6d-974e-b288b6d3a51f, 15:56:37.967Z),
+"Sent your reply to the agent working on LLC-5." (f3a93ce0-3bed-4843-8b16-92fa7fe9ecfd, 15:56:59.546Z),
+"Stopped LLC-5. The workspace and branch are kept." (48a32ece-a1ee-44af-88b4-9c2c41e56ac2, 15:57:12.682Z).
+
+The Worker logs one JSON line per webhook with frame and outcome only: no token, no body,
+no Linear user or comment text.
