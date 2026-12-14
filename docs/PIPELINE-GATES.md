@@ -1228,6 +1228,71 @@ Then commit, and record completion with `pan task done`. The same command also
 removes an added spec file. If the plan itself is wrong, stop and ask for
 re-planning (`pan plan <ISSUE>`). Never use `git checkout` in a workspace.
 
+## Protected scenario references at finalize (PAN-6512)
+
+An acceptance criterion may name a protected user scenario with
+`metadata.scenario: "<id>"`. The scenarios live in `.pan/scenarios.json` in
+the plan home, and Overdeck reads that file only at the base revision: the
+commit `origin/<base branch>` names, or the local `<base branch>` when that
+ref is missing. The base branch is the plan-home repo's own `default_branch`
+(its `workspace.repos[]` entry in a polyrepo project), then
+`workspace.default_branch` from `projects.yaml`, then `main`. The working tree and the candidate branch's own
+copy are never read, so a candidate cannot change the expected result, owner,
+criticality, environment or runner path its criteria are judged by.
+
+**Where it runs.** `pan plan finalize` runs `checkPlanScenarios`
+(`src/lib/xbrief/factory-cases-load.ts`) after the quality lint and before the
+plan critic, and exits `3` with `xBRIEF scenario check failed`. The
+complete-planning route runs it after its quality lint and answers 422 with
+the same body shape (`qualityIssues`). `completePlanningArtifacts` runs it
+again, throws `PlanQualityLintError` on issues and otherwise writes the pinned
+document to `.pan/specs/` and back to the workspace draft, so a later
+completion compares against the pin instead of pinning again. Finalize also
+refuses (exit `3`) if the plan's scenario references changed between the check
+and the stamp. `--no-quality-lint` does not skip it.
+
+**Disabled behavior.** A plan with no scenario references returns before any
+work: no plan-home lookup, no git command, no file write. Finalize and
+promotion behave exactly as they did before PAN-6512.
+
+**What it reads.** At most four read-only git commands: `rev-parse` (origin,
+then local), `ls-tree` of `.pan/scenarios.json`, `cat-file -s` and `cat-file
+blob`. It never runs `git fetch`. A symlink or submodule entry, a blob over
+1 MiB, invalid JSON, `version` other than `1`, a duplicate or malformed ID, a
+missing required field, a bad criticality or an untrusted runner path makes
+the manifest invalid.
+
+**Rules** (all errors; manifest-level ones are reported once with no item):
+
+| Rule | Cause |
+| --- | --- |
+| `scenario-ref-invalid` | `metadata.scenario` is not a scenario ID (for example a path) |
+| `scenario-ref-duplicate` | two acceptance criteria under one item share the ID of a referencing criterion, so its pin would be ambiguous |
+| `scenario-manifest-missing` | the base revision has no `.pan/scenarios.json` |
+| `scenario-manifest-unavailable` | no base ref, a bad base-branch name, an unresolvable plan home, or a git failure |
+| `scenario-manifest-invalid` | the manifest failed validation; the message lists every error |
+| `scenario-unknown` | the ID is not in the manifest |
+| `scenario-owner-missing` | the scenario's owner is missing or blank |
+| `scenario-changed` | the pinned `scenarioDigest` differs from the current digest |
+
+Resolution has no pass state: a reference resolves `pinned` or `unknown`, and
+`unknown` is never a pass. Finalize stamps `metadata.scenarioDigest`
+(`sha256:` over the entry's canonical JSON) on every resolved reference that
+has no pin, and never overwrites a pin. Pins are written before the spec's
+`Plan-Finalized` commit, so they are part of the reference the plan-integrity
+gate compares against. `planDigest` ignores them, as it ignores the other
+finalize stamps, so a recorded plan critique still matches after pinning.
+
+**Recovery.** Fix the manifest on the base branch through a normal PR, or
+remove the reference, or delete a stale `scenarioDigest` so finalize re-pins
+it, then run `pan plan finalize` again.
+
+**Limitations.** No fetch, so the base is only as fresh as the local
+`origin/<base>` ref. The check protects against candidate-branch edits, not
+against rewriting refs; PAN-6513 and PAN-6514 anchor evidence on the recorded
+base commit SHA. A plan-home repo without its base branch reports
+`no-base-ref`. This check runs no scenario.
+
 ## Semgrep sast gate (PAN-4590)
 
 The built-in `sast` gate scans the lines a branch adds with the managed Semgrep

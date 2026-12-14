@@ -8,7 +8,8 @@
 
 import { Effect } from 'effect';
 import { readWorkspacePlanSync, readWorkspacePlan, type XBriefReadError } from './io.js';
-import { subItemsOf, type XBriefDocument, type XBriefItem, type XBriefItemStatus } from './types.js';
+import { subItemsOf, type XBriefDocument, type XBriefItemStatus } from './types.js';
+import { isDeferredOrCancelledItem, readCriterionScenarioRef, type CriterionScenarioRef } from './factory-cases.js';
 
 /** A single acceptance criterion with its parent task context. */
 export interface AcceptanceCriterion {
@@ -22,6 +23,8 @@ export interface AcceptanceCriterion {
   title: string;
   /** Current status */
   status: XBriefItemStatus;
+  /** PAN-6512: the protected scenario this criterion proves, when the plan names one. Values come from the trusted manifest via resolveScenario, never from here. */
+  scenario?: CriterionScenarioRef;
 }
 
 /** Result of checking whether all AC are completed. */
@@ -72,13 +75,6 @@ export function getXBriefACStatus(workspacePath: string): XBriefACStatus | null 
 /**
  * Extract AC from an already-loaded document (avoids re-reading the file).
  */
-function isDeferredOrCancelledItem(item: XBriefItem): boolean {
-  const status = String(item.status);
-  return status === 'cancelled'
-    || status === 'deferred'
-    || item.metadata?.deferred === true;
-}
-
 export function extractACFromDocument(doc: XBriefDocument): AcceptanceCriterion[] {
   const criteria: AcceptanceCriterion[] = [];
 
@@ -86,12 +82,14 @@ export function extractACFromDocument(doc: XBriefDocument): AcceptanceCriterion[
     if (isDeferredOrCancelledItem(item)) continue;
     for (const sub of subItemsOf(item)) {
       if (sub.metadata?.kind === 'acceptance_criterion') {
+        const scenario = readCriterionScenarioRef(sub);
         criteria.push({
           itemId: item.id,
           itemTitle: item.title,
           subItemId: sub.id,
           title: sub.title,
           status: sub.status,
+          ...(scenario ? { scenario } : {}),
         });
       }
     }
