@@ -224,7 +224,8 @@ export function feedbackQueryKey(projectKey: string): readonly ['feedback', stri
  * `enabled: false` asks nothing (a caller with no project to check).
  */
 export function useFeedbackEnabledProjects(enabled = true): EnabledProjects {
-  const { data } = useQuery({ queryKey: ['feedback', 'enabled'], queryFn: fetchFeedbackEnabledProjects, staleTime: 60_000, enabled });
+  // Pass `enabled` only to switch the query off, so a QueryClient default (`enabled: false` in tests) still applies.
+  const { data } = useQuery({ queryKey: ['feedback', 'enabled'], queryFn: fetchFeedbackEnabledProjects, staleTime: 60_000, ...(enabled ? {} : { enabled: false }) });
   return data ?? NO_PROJECTS;
 }
 
