@@ -12,7 +12,8 @@
  * answers it inline, instead of opening the app-wide modal. While the strip
  * is visible and the issue drawer is closed, it holds those modals itself
  * (`useLoopPopupHold().board`) so the card is the only place to answer —
- * closing the drawer again, or unmounting the strip, releases the hold.
+ * opening the drawer releases the hold; closing it again re-applies it, and
+ * unmounting the strip always clears it.
  *
  * PAN-6511 (WI-6, D-10): Work owns the project and search filters; the
  * strip only reads them (`project`, `query`), the same shared filter

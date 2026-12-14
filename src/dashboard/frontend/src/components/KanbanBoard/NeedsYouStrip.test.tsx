@@ -212,7 +212,7 @@ describe('NeedsYouStrip — board decisions and the board hold (PAN-6511)', () =
     } as Parameters<typeof useDashboardStore.setState>[0]);
     mockUseNeedsYouItems.mockReturnValue([itemFor('agent-a', 'PAN-1')]);
 
-    render(
+    const { unmount: unmountStrip } = render(
       <QueryClientProvider client={qc}>
         <NeedsYouStrip onOpenIssue={vi.fn()} />
       </QueryClientProvider>,
@@ -248,6 +248,13 @@ describe('NeedsYouStrip — board decisions and the board hold (PAN-6511)', () =
 
     act(() => useDashboardStore.getState().openIssue('PAN-1'));
     await waitFor(() => expect(useLoopPopupHold.getState().board).toBe(false));
+
+    // Closing the drawer again re-applies the hold; unmounting the strip
+    // then clears it regardless of the drawer's state.
+    act(() => useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } } as Parameters<typeof useDashboardStore.setState>[0]));
+    await waitFor(() => expect(useLoopPopupHold.getState().board).toBe(true));
+    unmountStrip();
+    expect(useLoopPopupHold.getState().board).toBe(false);
   });
 
   it('strip-routing.ac6: NeedsYouRow\'s free-text Enter sends nothing while a send is pending', () => {

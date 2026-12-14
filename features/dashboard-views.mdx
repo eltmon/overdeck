@@ -249,19 +249,21 @@ kinds Question, Plan ready, Problems found and Stuck.
 
 A card for a question, a plan approval or a single permission request answers in place: pick an
 option or type an answer and click Send, click **Approve** or Read the plan, or click **Allow once**
-or Deny — the same forms the Loop's Queue uses. Everything else (a Deft escalation, a GitLab review
-approval, a plain "needs you" item with no structured payload) falls back to its plain card with an
-Open button, which still takes you to wherever that subject is answered today. While the strip is on
-screen and the issue drawer is closed, its cards are the only place to answer those subjects — the
-app-wide popup for the same question or plan stays closed, so answering twice from two places can't
-happen; closing the drawer, or leaving the Board, opens it again. The strip shows at most 6 cards; a
-"+N more in Loop" button opens Work's Loop view for the rest. Work's project select and search filter
-the strip the same way they filter the columns.
+or Deny — the same forms the Loop's Queue uses. Everything else (a plain "needs you" item with no
+structured payload) falls back to its plain card with an Open button, which still takes you to
+wherever that subject is answered today. While the strip is on screen and the issue drawer is
+closed, its cards are the only place to answer those subjects — the app-wide popup for the same
+question or plan stays closed, so answering twice from two places can't happen; opening the drawer
+releases the hold again, and closing it, or leaving the Board, re-applies it. The strip shows at
+most 6 cards; a "+N more in Loop" button opens Work's Loop view for the rest. Work's project select
+and search filter the strip the same way they filter the columns.
 
 A refused send keeps your typed answer and its error on the card, so a retry doesn't make you retype
 it; Send stays disabled while a send is in flight, so a double click or a repeated Enter never posts
-twice. A draft lives only in memory — reloading the page loses whatever you had typed but not yet
-sent.
+twice. Send it again, or click Open to answer from wherever that subject is answered today. A draft
+lives only in memory — reloading the page loses whatever you had typed but not yet sent. The Board's
+`j`, `k` and `Enter` keyboard shortcuts move focus and open the issue drawer; they never answer a
+question or merge a card.
 
 Worked example: PAN-1's agent asks "Which database?" with options Postgres and SQLite. Click Postgres,
 then Send — the agent gets the answer and the card disappears from the strip. Work › Loop no longer

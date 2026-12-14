@@ -12,7 +12,6 @@ import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
 import { useAnswerDrafts } from '../../../lib/needsYou/answerDrafts';
 import { useLoopPopupHold } from '../../../lib/loop/loopPopupHold';
 import { usePendingInputDialogs } from '../../../App/hooks/usePendingInputDialogs';
-import { LoopQueueColumn } from '../../loop/LoopQueueColumn';
 import { postPlanAction } from '../../../lib/planAction';
 import { respondToChannelPermission } from '../../../App/api';
 import { BoardDecision } from '../factory-answers';
@@ -182,21 +181,10 @@ describe('strip-routing (PAN-6511)', () => {
       };
       expect(isSubjectUnresolved(target.subject!, resolution)).toBe(false);
 
-      // A Loop Queue fed the same (now resolved-away) item list shows no row.
-      const { container: loopContainer } = render(
-        <LoopQueueColumn
-          items={[]}
-          decisions={[]}
-          focused
-          selectedKey={null}
-          onSelect={vi.fn()}
-          pick={null}
-          focusReplyNonce={null}
-          approveNonce={null}
-          sendNonce={null}
-        />,
-      );
-      expect(loopContainer.querySelector('[data-testid="loop-queue-row"]')).toBeNull();
+      // useNeedsYouItems applies exactly this rule (isSubjectUnresolved) when
+      // it builds the Loop Queue's item list — a row for this subject would
+      // not be among them. A Queue rendered with items it was never given
+      // would prove nothing, so this is the real evidence, not a render.
     } finally {
       vi.unstubAllGlobals();
     }

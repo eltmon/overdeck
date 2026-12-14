@@ -4561,13 +4561,14 @@ the Board instead of opening the app-wide modal.
 **The board hold.** While `NeedsYouStrip` is mounted and the issue drawer is closed
 (`useDashboardStore((s) => s.drawer.issueId) == null`), it sets `useLoopPopupHold.getState().board = true`;
 opening the drawer, or unmounting the strip, sets it back to `false`. `usePendingInputDialogs.ts`
-(`App/hooks/`) reads `useLoopPopupHold.getState().board` (and `.active`, the Loop's own hold) inside its
-three `visible*` filters — `visibleChannelPermissionRequests`, `visiblePlanApprovalSubjects`,
-`visibleAskUserQuestionSubjects` — exactly as it already did for the Loop: while the hold is on, a
-channel permission request drops only when its agent has exactly one outstanding request (an agent with
-several still needs the modal queue), and every plan approval and every AskUserQuestion drops. A reopen
-request (a toast or notification click) still routes to the subject first — the issue drawer for an agent,
-the conversation for a conversation — which closes the hold so the dialog can open there instead.
+(`App/hooks/`) reads `useLoopPopupHold.getState().board` inside its three `visible*` filters —
+`visibleChannelPermissionRequests`, `visiblePlanApprovalSubjects`, `visibleAskUserQuestionSubjects`:
+while the hold is on, a channel permission request drops only when its agent has exactly one
+outstanding request (an agent with several still needs the modal queue), and every plan approval and
+every AskUserQuestion drops. The Loop's own hold, `.active`, is not read in these filters — it gates
+`isOpen` at the dialog render site instead (`App/AppLiveStoreHost.tsx`). A reopen request (a toast or
+notification click) still routes to the subject first when either hold is on — the issue drawer for an
+agent, the conversation for a conversation — which closes the hold so the dialog can open there instead.
 
 **Review changes, and why it needs no client head pin.** A ready-to-merge card's `IssueActionMenu` pins a
 `review-changes` button next to the registry's existing `merge` and `viewPr` actions
