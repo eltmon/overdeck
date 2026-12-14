@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6517",
   "created": "2026-12-14T09:52:52.265Z",
-  "updated": "2026-12-14T09:59:09.291Z",
+  "updated": "2026-12-14T09:59:14.837Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "limits-contract.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T09:59:09.291Z"
+    },
+    "budgets-config": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6517",
+      "claimedAt": "2026-12-14T09:59:14.837Z"
     }
   }
 }
