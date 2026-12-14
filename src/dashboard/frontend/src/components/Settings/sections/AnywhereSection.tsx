@@ -15,6 +15,7 @@ import { MachinesPanel } from '../anywhere/MachinesPanel';
 import { McpUrlDialog } from '../anywhere/McpUrlDialog';
 import { PairDeviceDialog } from '../anywhere/PairDeviceDialog';
 import { TriggersPanel } from '../anywhere/TriggersPanel';
+import { IntegrationsPanel } from '../anywhere/IntegrationsPanel';
 import { SetUpPhoneDialog } from '../anywhere/SetUpPhoneDialog';
 import { PublicMcpPanel } from '../anywhere/PublicMcpPanel';
 import { PublicMcpRelayPanel } from '../anywhere/PublicMcpRelayPanel';
@@ -97,6 +98,7 @@ export function AnywhereSection({ pairDialogOpen, onPairDialogChange }: Anywhere
         <FleetVersionsPanel />
         {status?.tailscale?.nextStep === 'ready' && <TailscalePeersPanel />}
         <TriggersPanel />
+        <IntegrationsPanel />
         <AccessTokensPanel />
         <BotsPanel />
         <PublicMcpPanel />

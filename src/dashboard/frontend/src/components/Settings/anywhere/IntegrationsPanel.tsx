@@ -1,0 +1,194 @@
+/**
+ * Settings → Anywhere → Integrations (PAN-6528 WI-7a, FR-1, FR-2, FR-6, D-12, D-17).
+ *
+ * Lists the account's Linear installs (which machine receives each one's events, its status and its
+ * installer), the delegation opt-in of this machine and the requests the intake recorded instead of
+ * running. The first load reads this machine's installs cache; **Refresh** asks overdeck.ai again
+ * (`?fresh=1`, D-3), because the Worker does not broadcast allowlist edits. Linear names are
+ * third-party text and render as React text only.
+ */
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+
+import { formatRelativeTime } from '../../../lib/dashboard-utils';
+import { apiError, isOk } from './anywhereApi';
+import {
+  fetchIntegrations,
+  INTEGRATIONS_QUERY_KEY,
+  IntegrationsLoadError,
+  loadIntegrations,
+  type IntegrationInstallRow,
+  type IntegrationRequestRow,
+  type IntegrationsResponse,
+} from './integrationsApi';
+
+const RECENT_REQUESTS_SHOWN = 20;
+
+const buttonClass = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted/40 transition-colors disabled:opacity-50';
+
+/** 8 % background / 32 % border badge formula; warning tone only for a broken install. */
+const STATUS_TONE: Record<IntegrationInstallRow['status'], string> = {
+  active: 'bg-muted border-border text-muted-foreground',
+  reconnect: 'bg-warning/8 border-warning/32 text-warning-foreground',
+};
+
+const STATUS_LABEL: Record<IntegrationInstallRow['status'], string> = {
+  active: 'Active',
+  reconnect: 'Needs reconnect',
+};
+
+function relativeTime(ms: number): string {
+  return formatRelativeTime(new Date(ms).toISOString());
+}
+
+function targetText(install: IntegrationInstallRow): string {
+  if (install.target.thisMachine) return 'Events go to this machine';
+  return `Events go to ${install.target.label ?? 'another machine'}`;
+}
+
+/** D-17: Linear user ids to the names the installs know (installers and allowlisted people). */
+function knownNames(installs: readonly IntegrationInstallRow[] | null): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const install of installs ?? []) {
+    names.set(install.installer.id, install.installer.name);
+    for (const user of install.allowlist) names.set(user.id, user.name);
+  }
+  return names;
+}
+
+function dispositionText(request: IntegrationRequestRow): string {
+  return request.disposition === 'dashboard' ? 'Recorded; delegation is off, so nothing ran' : 'Recorded; no handler ran it';
+}
+
+function InstallRow({ install }: { install: IntegrationInstallRow }) {
+  return (
+    <li data-install-id={install.workspaceId} className="px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
+      <div className="flex flex-wrap items-center gap-2 min-w-0">
+        <span className="text-sm font-medium text-foreground break-words min-w-0">{install.workspaceName}</span>
+        <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${STATUS_TONE[install.status]}`}>
+          {STATUS_LABEL[install.status]}
+        </span>
+      </div>
+      <p className="text-xs text-muted-foreground mt-0.5 break-words">
+        {targetText(install)}
+        {' · '}Installed {relativeTime(install.installedAt)}
+        {' · '}
+        {install.installer.name} (always allowed)
+      </p>
+    </li>
+  );
+}
+
+function RequestRow({ request, names }: { request: IntegrationRequestRow; names: Map<string, string> }) {
+  const subject = request.subject;
+  return (
+    <li data-request-id={request.deliveryId} className="px-4 py-2 text-xs text-muted-foreground break-words">
+      <span className="text-foreground">{relativeTime(request.at)}</span>
+      {' · '}
+      {request.action}
+      {subject ? (
+        <>
+          {' · '}
+          {subject.url ? (
+            <a href={subject.url} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-2">
+              {subject.ref}
+            </a>
+          ) : (
+            <span className="text-foreground">{subject.ref}</span>
+          )}
+        </>
+      ) : null}
+      {' · '}by {names.get(request.actorId) ?? request.actorId}
+      {' · '}
+      {dispositionText(request)}
+    </li>
+  );
+}
+
+function InstallsBody({ data }: { data: IntegrationsResponse }) {
+  if (!data.directory.signedIn) {
+    return <p className="text-xs text-muted-foreground px-4 py-3">Sign in to overdeck.ai to install the Linear app: run pan account login.</p>;
+  }
+  if (data.installs === null) {
+    return <p className="text-xs text-warning-foreground px-4 py-3">{data.installsError?.message ?? 'The installs could not be read.'}</p>;
+  }
+  if (data.installs.length === 0) {
+    return <p className="text-xs text-muted-foreground px-4 py-3">No Linear workspace has installed Overdeck yet.</p>;
+  }
+  return (
+    <ul className="space-y-1">
+      {data.installs.map((install) => (
+        <InstallRow key={`${install.provider}:${install.workspaceId}`} install={install} />
+      ))}
+    </ul>
+  );
+}
+
+function IntegrationsBody({ data }: { data: IntegrationsResponse }) {
+  const names = knownNames(data.installs);
+  const recent = data.requests.slice(0, RECENT_REQUESTS_SHOWN);
+  return (
+    <>
+      <InstallsBody data={data} />
+      <p data-testid="integrations-delegation" className="text-xs text-muted-foreground px-4 pt-2 break-words">
+        {data.delegation.linear
+          ? 'Delegation is on on this machine.'
+          : 'Delegation is off on this machine. Set integrations.linear.delegation: true in ~/.overdeck/config.yaml to run delegated issues.'}
+      </p>
+      <h4 className="text-xs font-medium text-foreground px-4 pt-3">Recent requests</h4>
+      {recent.length === 0 ? (
+        <p className="text-xs text-muted-foreground px-4 py-2">No recorded requests.</p>
+      ) : (
+        <ul>
+          {recent.map((request) => (
+            <RequestRow key={request.deliveryId} request={request} names={names} />
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** The account's Linear installs, this machine's delegation opt-in and its recorded requests. */
+export function IntegrationsPanel() {
+  const queryClient = useQueryClient();
+  const { data, error, isLoading } = useQuery({ queryKey: INTEGRATIONS_QUERY_KEY, queryFn: loadIntegrations });
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const result = await fetchIntegrations(true);
+      if (isOk(result)) queryClient.setQueryData(INTEGRATIONS_QUERY_KEY, result.body);
+      else toast.error(apiError(result));
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+    setRefreshing(false);
+  };
+
+  return (
+    <div data-component="anywhere-integrations-panel">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <h3 className="text-sm font-medium text-foreground">Integrations</h3>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => void handleRefresh()} disabled={refreshing} className={buttonClass}>
+            Refresh
+          </button>
+        </div>
+      </div>
+      {isLoading ? (
+        <p className="text-xs text-muted-foreground px-4 py-3">Loading integrations…</p>
+      ) : error ? (
+        <p className="text-xs text-destructive px-4 py-3 break-words">
+          {error instanceof IntegrationsLoadError && error.status === 403
+            ? 'This device cannot manage integrations. Open Settings on the machine itself.'
+            : `Could not load integrations: ${(error as Error).message}`}
+        </p>
+      ) : data ? (
+        <IntegrationsBody data={data} />
+      ) : null}
+    </div>
+  );
+}
