@@ -101,12 +101,15 @@ export function ProposalCard({
   tracker,
   defaultExpanded = false,
   highlighted = false,
+  onConverted,
 }: {
   projectKey: string;
   proposal: FeedbackProposal;
   tracker: FeedbackTrackerType | null;
   defaultExpanded?: boolean;
   highlighted?: boolean;
+  /** Called with the issue ID after this card's Create issue succeeds, so the view can keep the card in sight. */
+  onConverted?: (issueId: string) => void;
 }) {
   const queryClient = useQueryClient();
   const bodyId = useId();
@@ -138,7 +141,10 @@ export function ProposalCard({
     mutationFn: (input: { title?: string; confirmRetry?: boolean }) => postFeedbackApprove(projectKey, proposal.id, input),
     onSuccess: async (result) => {
       setMessage(resultMessage(result));
-      if (result.kind === 'ok') setMode('none');
+      if (result.kind === 'ok') {
+        setMode('none');
+        onConverted?.(result.body.issue.issueId);
+      }
       await refresh();
     },
   });
@@ -176,7 +182,7 @@ export function ProposalCard({
       >
         <span className="block break-words text-[13px] font-semibold text-foreground">{proposal.title}</span>
         <span className="block text-[12px] text-muted-foreground">
-          {proposal.items.length} items · {sourceIds(proposal.items) || 'no sources'} · updated {localDate(proposal.updatedAt)}
+          {proposal.items.length} {proposal.items.length === 1 ? 'item' : 'items'} · {sourceIds(proposal.items) || 'no sources'} · updated {localDate(proposal.updatedAt)}
           {proposal.status !== 'open' ? ` · ${proposal.status}` : ''}
         </span>
       </button>

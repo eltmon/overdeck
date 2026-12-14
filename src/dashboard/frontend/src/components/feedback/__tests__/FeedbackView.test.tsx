@@ -210,8 +210,12 @@ describe('FeedbackView proposals', () => {
 
   it('creates an issue with the edited title and sends one POST while it runs', async () => {
     let release: (response: Response) => void = () => undefined;
+    let converted = false;
+    const created = { issueId: 'DEMO-7', ref: '#7', url: 'https://x.test/7', title: 'CSV export fails', tracker: 'github' as const };
     const stub = stubFetch(
-      () => json(view([proposal(P1, { title: 'Export broken' })])),
+      () => json(view([proposal(P1, converted
+        ? { title: 'CSV export fails', status: 'converted', conversion: { state: 'created', attempt: 1, createdAt: '2026-12-03T10:00:00.000Z', by: 'operator', recovered: false, issue: created } }
+        : { title: 'Export broken' })])),
       () => new Promise<Response>((resolve) => { release = resolve; }),
     );
     render(<FeedbackView project="demo" query="" />);
@@ -227,8 +231,13 @@ describe('FeedbackView proposals', () => {
     await userEvent.click(confirm);
     expect(stub.posts()).toHaveLength(1);
     expect(stub.posts()[0]).toMatchObject({ url: `/api/projects/demo/feedback/proposals/${P1}/approve`, body: { title: 'CSV export fails' } });
-    release(json({ status: 'converted', created: true, issue: { issueId: 'DEMO-7', ref: '#7', url: 'https://x.test/7', title: 'CSV export fails', tracker: 'github' } }));
+    converted = true;
+    release(json({ status: 'converted', created: true, issue: created }));
     await waitFor(() => expect(stub.reads().length).toBeGreaterThanOrEqual(2));
+    // The converted proposal stays first and expanded, outside the collapsed Converted list.
+    const card = (await screen.findAllByTestId('feedback-proposal'))[0] as HTMLElement;
+    expect(card.getAttribute('data-highlighted')).toBe('true');
+    expect(within(card).getByTestId('feedback-converted').textContent).toContain('Created DEMO-7');
   });
 
   it('shows the tracker refusal reason after a definitive failure', async () => {

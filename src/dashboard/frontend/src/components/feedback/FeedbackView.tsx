@@ -8,7 +8,8 @@
  * text. Open proposals come first, by item count, then most recently updated;
  * Converted and Dismissed follow, collapsed, newest first. With `issue=<ID>`
  * in the URL, the proposal converted into `<ID>` renders first, expanded and
- * marked `data-highlighted="true"`.
+ * marked `data-highlighted="true"`; so does a proposal converted from this
+ * view, so the person sees "Created <ID>" where they pressed Create issue.
  *
  * **Add feedback** in the header opens the manual and source intake panel
  * (D-22). Data comes from react-query with no polling; every mutation
@@ -87,6 +88,7 @@ function Section({ label, proposals, projectKey, tracker }: {
 function ProjectFeedback({ projectKey, query }: { projectKey: string; query: string }) {
   const { data, refetch } = useFeedbackProject(projectKey);
   const [adding, setAdding] = useState(false);
+  const [justConverted, setJustConverted] = useState<string | null>(null);
 
   if (!data) {
     return <p data-testid="feedback-loading" role="status" className="p-[16px] text-[13px] text-muted-foreground">Loading customer feedback…</p>;
@@ -113,7 +115,7 @@ function ProjectFeedback({ projectKey, query }: { projectKey: string; query: str
       </div>
     );
   }
-  const issue = highlightedIssue()?.toUpperCase() ?? null;
+  const issue = (justConverted ?? highlightedIssue())?.toUpperCase() ?? null;
   const matching = view.proposals.filter((proposal) => matchesWorkQuery([proposal.title, ...proposal.items.map((item) => item.excerpt)], query));
   const highlighted = issue
     ? matching.find((proposal) => proposal.conversion?.state === 'created' && proposal.conversion.issue.issueId.toUpperCase() === issue) ?? null
@@ -153,7 +155,7 @@ function ProjectFeedback({ projectKey, query }: { projectKey: string; query: str
           <ProposalCard key={highlighted.id} projectKey={projectKey} proposal={highlighted} tracker={view.tracker} defaultExpanded highlighted />
         ) : null}
         {open.map((proposal) => (
-          <ProposalCard key={proposal.id} projectKey={projectKey} proposal={proposal} tracker={view.tracker} />
+          <ProposalCard key={proposal.id} projectKey={projectKey} proposal={proposal} tracker={view.tracker} onConverted={setJustConverted} />
         ))}
       </div>
       <Section label="Converted" proposals={converted} projectKey={projectKey} tracker={view.tracker} />
