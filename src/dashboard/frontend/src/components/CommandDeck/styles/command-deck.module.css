@@ -2496,16 +2496,51 @@
   flex-shrink: 0;
 }
 
+/* PAN-6564: a fixed box for the status glyph, so the title column starts at
+   the same x whatever the glyph (design brief decision 9). Larger glyphs
+   (the 16px awaiting-input button) overflow it evenly into the row gaps. */
+.conversationStatusSlot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 12px;
+  overflow: visible;
+}
+
+.conversationStatusSlotNested {
+  width: 10px;
+}
+
+/* Idle: the session is alive and waiting. Neutral, never green (--success
+   means an outcome). */
+.conversationDotIdle {
+  fill: var(--state-waiting);
+  color: var(--state-waiting);
+}
+
+/* Ended, or a linked row whose machine is offline. */
+.conversationDotHollow {
+  fill: transparent;
+  color: var(--muted-foreground);
+}
+
+.conversationStatusError {
+  color: var(--state-stuck);
+  flex-shrink: 0;
+}
+
+/* Live is blue: a machine is working (Broadsheet colour law). */
 .conversationWorkingSpinner {
   flex-shrink: 0;
-  color: var(--success);
+  color: var(--state-live);
   animation: spin 1s linear infinite;
 }
 
 /* Tool-call waiting state in sidebar — pulse instead of spin */
 .conversationWorkingPulse {
   flex-shrink: 0;
-  color: var(--success);
+  color: var(--state-live);
   animation: pulse 1.5s ease-in-out infinite;
 }
 
@@ -5217,7 +5252,7 @@
 }
 
 .conversationStalledIcon {
-  color: var(--muted-foreground);
+  color: var(--state-stuck);
   flex-shrink: 0;
 }
 
@@ -5807,7 +5842,7 @@
 /* ─── Conversation permission-awaiting alert icon ────────────────────────── */
 
 .conversationPermissionAlert {
-  color: var(--warning);
+  color: var(--state-needs-you);
   animation: permissionAlertPulse 1.2s ease-in-out infinite;
 }
 

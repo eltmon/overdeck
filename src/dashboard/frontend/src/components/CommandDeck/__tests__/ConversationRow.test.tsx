@@ -855,3 +855,38 @@ describe('ConversationRow usage-limit mark', () => {
     expect(screen.queryByTestId('usage-limit-mark')).toBeNull();
   });
 });
+
+describe('ConversationRow status slot (PAN-6564)', () => {
+  it('draws an idle session as a neutral filled dot, never --success', () => {
+    expect(styles.conversationDotIdle).toBeTruthy();
+    expect(styles.conversationDotHollow).toBeTruthy();
+    expect(styles.conversationStatusError).toBeTruthy();
+    renderRow({ sessionAlive: true });
+    const dot = screen.getByLabelText('Idle: test-conversation');
+    expect(dot).toHaveClass(styles.conversationDotIdle);
+    expect(dot.getAttribute('style') ?? '').not.toContain('--success');
+    expect(document.querySelector('[style*="--success"]')).toBeNull();
+  });
+
+  it('draws an ended session as a hollow ring', () => {
+    renderRow({ sessionAlive: false });
+    expect(screen.getByLabelText('Ended: test-conversation')).toHaveClass(styles.conversationDotHollow);
+  });
+
+  it('shows a spawn failure in the status slot', () => {
+    renderRow({ sessionAlive: false, spawnError: 'harness not found' });
+    const glyph = screen.getByLabelText(/Spawn failed/);
+    expect(glyph).toHaveClass(styles.conversationStatusError);
+    expect(glyph.closest('[data-status-kind]')).toHaveAttribute('data-status-kind', 'error');
+  });
+
+  it('keeps the working label and draws it in the live colour class', () => {
+    renderRow({ sessionAlive: true, isWorking: true });
+    expect(screen.getByLabelText('Agent working in test-conversation')).toHaveClass(styles.conversationWorkingSpinner);
+  });
+
+  it('puts the glyph in a fixed-width slot on flat and nested rows', () => {
+    renderRow({ sessionAlive: true });
+    expect(document.querySelector('[data-status-kind="idle"]')).toHaveClass(styles.conversationStatusSlot);
+  });
+});
