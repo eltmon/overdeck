@@ -333,6 +333,12 @@ Worked example: PAN-1's agent asks "Which database?" with options Postgres and S
 then Send — the agent gets the answer and the card disappears from the strip. Work › Loop no longer
 lists it either, since both read the same answered state.
 
+On a project shared with a team, a task can belong to a teammate. Answering one of its questions then
+returns "Owned by &lt;login&gt;. Reassign it to yourself in Project team → Shared queue first." and
+nothing reaches the agent. To answer it yourself, open the project's **Team** dialog, press **Take** on
+the task under **Shared queue**, then send the answer again. See [Shared
+queue](/configuration/shared-sessions#shared-queue).
+
 A ready-to-merge card also offers **Review changes**, next to Merge to main and Open pull request: it
 opens the issue drawer on the Changes tab, so you can look at the diff before merging.
 

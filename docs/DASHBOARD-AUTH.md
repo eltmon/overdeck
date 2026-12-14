@@ -1064,6 +1064,9 @@ calls `authorizeWorkspace` (`team-access.ts`):
 | `POST /api/team/projects/:projectKey/issues/:issueId/start` | act | editor |
 | `POST /api/team/projects/:projectKey/agents/:agentId/message` | act | editor |
 | `POST /api/team/projects/:projectKey/agents/:agentId/stop` | own | owner |
+| `GET /api/team/projects/:projectKey/queue` (PAN-6520) | read | viewer |
+| `POST /api/team/projects/:projectKey/issues/:issueId/answer` (PAN-6520) | act | editor |
+| `POST /api/team/projects/:projectKey/issues/:issueId/owner` (PAN-6520) | act | editor |
 | `/ws/terminal?session=<name>` upgrade | act | editor |
 
 A resource that maps to no project answers **403** `team-forbidden` with
@@ -1118,6 +1121,107 @@ boundary. Only `viewer` is read-only (D-24).
 **Downgrade.** An older Overdeck reading a `member` record treats
 `access-tokens.json` as corrupt and refuses every token. Revoke all member
 access before downgrading (D-20).
+
+### Shared queue and decision ownership (PAN-6520)
+
+On a shared project every open issue is a **task**, and each task has an
+**owner** who answers the questions its agents ask: a teammate, the host
+operator, or nobody. A **decision** is one pending AskUserQuestion set or one
+`pan ask` decision of a running agent; its id is the question set's `toolId`.
+Plan approvals, permission prompts, pane choices, conversation questions and
+Deft escalations are not decisions here and stay with the host operator. A
+project that is not shared behaves exactly as before.
+
+**Store.** Ownership lives in `${OVERDECK_HOME}/team-ownership.json`
+(`src/lib/teams/work-ownership.ts`): `{ v: 1, tasks: { "<projectKey>/<ISSUE-ID>":
+{ owner, revision, updatedAt } } }`, mode `0600`, written temp-file-then-rename,
+every read-modify-write on one serialized promise chain. It is a file, not a
+table, because ownership cannot be rebuilt from git, the tracker or the PR,
+and `overdeck.db` is a rebuildable cache. `revision` grows by exactly 1 on
+every write. Only the primary dashboard process loads it
+(`primeWorkOwnership()` at start) and writes it; records are never deleted.
+
+**Effective owner.** The stored record when there is one. Without one, the
+teammate whose `startedBy` on the issue's work agent is
+`operator:member:<userId>` owns it at revision 0; otherwise the task is
+unowned at revision 0.
+
+**Owner status.** The host operator is always `active`. A teammate owner is
+`inactive` when no live member credential exists for that user, or when a
+fresh membership snapshot shows the project unlinked or the teammate below
+`editor`; `unknown` when a live credential exists but the org's snapshot is
+stale; `active` otherwise. Only an `inactive` owner's task is taken over by an
+answer; an `unknown` owner keeps it, so a short account-service outage never
+moves ownership.
+
+**Answering** (`services/factory-queue.ts`, `submitDecisionAnswer`). Every
+answer on a shared project runs these seven steps, and exactly one answer per
+decision is accepted:
+
+1. Authorize: a member needs `act` on the agent, whose issue must match the
+   path; the host operator is always allowed.
+2. A decision answered in the last 15 minutes answers **409**
+   `decision-closed`; one being delivered right now answers **409**
+   `decision-busy` naming who is answering (`answeringBy`). Steps 1–2 run
+   before the first `await`, so two answers started together cannot both pass.
+3. The decision must still be pending (exact id) — else `decision-closed`.
+4. A given `ownerRevision` that differs from the task's answers **409**
+   `stale-revision`; a task owned by someone else whose status is `active`
+   or `unknown` answers **409** `owned-by-other`.
+5. The `queue.answer` intent line (`pending`) is written first; if it cannot
+   be, the answer is **503** `audit-unavailable` and nothing is delivered.
+6. `claimDecision` re-checks step 4 inside the ownership chain
+   (compare-and-set) and, for an unowned or `inactive`-owner task, makes the
+   answerer the owner (`revision + 1`, one `queue.owner` line with reason
+   `claimed` or `took-over-inactive`).
+7. Delivery through the answer door with `exactToolUseId` (no first-question
+   fallback; a failed delivery is **502** `delivery-failed`), then the outcome
+   line. A claim is kept when delivery fails.
+
+A refusal at steps 1–4 appends one `denied` line. Conflict bodies are
+`{ error, code, ownership, answeringBy? }`, with these sentences:
+`owned-by-other` — "Owned by <login>. Reassign it to yourself in Project team
+→ Shared queue first." to the operator and "<login> owns this task now." to a
+member; `stale-revision` — "This task changed hands. The queue was
+refreshed."; `decision-closed` — "This question was already answered or
+withdrawn."; `decision-busy` — "<login> is answering this question now.".
+
+**Operator gate.** `POST /api/agents/:id/answer-question` resolves the
+decision first (`teamDecisionRef`). On a shared project the host operator's
+answer goes through the seven steps as `{ kind: 'operator' }`, so it claims an
+unowned task and is refused with `owned-by-other` on a teammate's active task.
+Every other answer takes the unchanged path.
+
+**Ownership changes.** `POST …/issues/:issueId/owner` with
+`{ expectedRevision, owner: { kind: 'member', userId } | { kind: 'operator' } | null }`.
+The host operator and a project-`owner` member may change anything; an
+`editor` may release or hand off a task it owns, and claim for itself a task
+that is unowned or whose owner is `inactive` — anything else is **403**
+`not-owner`. A teammate target must be `active` (else **409**
+`owner-not-eligible`); a stale `expectedRevision` is **409** `stale-revision`;
+a target equal to the current owner answers `{ changed: false }` and writes
+nothing.
+
+**Push routing.** The Needs-you push service does not push a question whose
+task an `active` teammate owns; `inactive` and `unknown` owners, plan
+approvals and permission prompts still push to the host. Teammates get no
+notifications; `/team` refreshes the queue every 5 s.
+
+**Audit.** `queue.answer` and `queue.owner` lines add `decisionId`,
+`ownerRevision` (integer ≥ 0) and `newOwner` (`member:<userId>`, `operator`
+or `none`). On shared projects the host operator's answers and ownership
+changes are audited too (actor `operator`). No line holds answer or question
+text.
+
+**Fail toward the host operator.**
+
+- A peer dashboard process answers every shared-project answer and the three
+  queue routes with **503** `team-primary-only` and writes nothing.
+- An unreadable `team-ownership.json` makes every shared-project answer and
+  queue route answer **503** `ownership-unavailable` (naming the path), and
+  questions push to the host until the file is fixed or moved aside, which
+  resets every task to its effective owner.
+- A stale membership snapshot answers members **503** `team-unavailable`.
 
 ## Phone credentials (PAN-4835)
 

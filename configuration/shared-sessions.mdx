@@ -262,8 +262,8 @@ What each access level may do on your dashboard:
 
 | Access | May do |
 | --- | --- |
-| Viewer | See the project's issues, agents and live events. |
-| Editor | Also start an issue's work, send an agent a plain-text message, and open its terminal. |
+| Viewer | See the project's issues, agents, live events and shared queue. |
+| Editor | Also start an issue's work, answer agent questions in the shared queue, claim and release tasks, send an agent a plain-text message, and open its terminal. |
 | Owner | Also stop an agent. |
 
 Only you, the host operator, can merge, deep-wipe, close issues, change settings or manage the
@@ -276,8 +276,8 @@ team on your dashboard, whatever a teammate's access is.
    `https://your-dashboard/team#pair=odp_…` shows once, with **Copy**. It expires after
    10 minutes and works once. Send it to them privately.
 2. They open the link in their browser. It signs them in with a cookie session and shows the
-   read-only `/team` page: your shared projects, their role, and the open work with who started
-   each agent.
+   `/team` page: your shared projects, their role, and each project's shared queue (see
+   "Shared queue" below).
 3. For a script, give dashboard access again and send them the second code. They exchange it
    once for a token:
 
@@ -309,14 +309,66 @@ dropping their access, ends it within 30 seconds.
 
 - Your machine must be signed in to overdeck.ai and able to reach it. If it cannot check the
   team for 90 seconds, every teammate request answers `503` until it can again.
-- The `/team` page is read-only. Teammates act through the routes above (for example with
-  `curl`); the shared Work view comes later.
+- On the `/team` page a teammate answers questions and claims or releases tasks. Starting,
+  messaging and stopping agents go through the routes above (for example with `curl`).
 - A teammate cannot open a read-only terminal; viewers get no terminal.
 - `pan team` is read-only: `pan team whoami`, `members`, `access` and `audit`. Giving and
   revoking access needs your browser session. See [pan team](/cli/team).
 - There is no `--as` option: who a request acts as comes only from its credential.
 
 With no member credentials, your dashboard behaves exactly as before.
+
+#### Shared queue
+
+Everyone with access to a shared project sees the same **shared queue**: the project's open
+tasks, who owns each one, and the questions its agents are waiting on. Teammates see it on
+`/team`; you see it in the Team dialog under **Shared queue**. The owner of a task answers its
+questions. If nobody owns a task, the first person who answers one of its questions becomes the
+owner, and the owner's number (the ownership revision, shown as `#1`, `#2`, …) goes up by one on
+every change.
+
+Example:
+
+1. `octo-teammate` and `octo-second` both have **Editor** access and both open `/team`.
+2. The agent on `PAN-12` asks "Apply the migration now?". Nobody owns `PAN-12`.
+3. `octo-teammate` picks **Yes** and presses **Send**. The answer reaches the agent, and
+   `octo-teammate` becomes the owner of `PAN-12` (`#1`).
+4. A moment later `octo-second` answers the same question. The page shows "octo-teammate owns
+   this task now." (code `owned-by-other`). Had both answers arrived at the same moment, the
+   second would show "octo-teammate is answering this question now." (`decision-busy`); an
+   answer to a question that was already answered shows "This question was already answered or
+   withdrawn." (`decision-closed`); and an answer sent from a queue that is out of date shows
+   "This task changed hands. The queue was refreshed." (`stale-revision`).
+5. Your phone gets no notification for `PAN-12`'s questions while `octo-teammate` owns it.
+6. You answer a `PAN-12` question on the Board. It shows "Owned by octo-teammate. Reassign it to
+   yourself in Project team → Shared queue first."
+7. You open **Team** → **Shared queue**, press **Take** on `PAN-12` (it becomes `#2`, owned by
+   you) and answer.
+8. **Access log** shows the claim, the refused answer and the transfer.
+
+An owner can **Release** a task (nobody owns it then) and you can **Assign to** another teammate
+with editor access. A teammate can claim a task nobody owns, or one whose owner lost access.
+
+Limits:
+
+- Only agent questions and `pan ask` decisions are routed. Plan approvals and permission prompts
+  stay with you.
+- Teammates get no notifications. The `/team` page refreshes every 5 seconds.
+- A viewer reads the queue but cannot answer, claim or release.
+- If your dashboard cannot be reached, `/team` keeps showing the last queue, says "The host is
+  unreachable.", and turns answers off until it reconnects.
+
+A project you never shared has no queue: answers and notifications work exactly as before.
+
+Recovery:
+
+- **An owner is away.** They press **Release**, or you press **Take** in the Shared queue.
+- **A corrupt `~/.overdeck/team-ownership.json`.** Answers on shared projects return `503`
+  `ownership-unavailable` naming the file, and questions notify you, until you fix the file or
+  move it aside. Moving it aside resets every task to its default owner (the teammate who
+  started its work, or nobody).
+- **A second dashboard on the same machine** (a peer) answers shared-project questions with
+  `503` `team-primary-only`. Answer them from the primary dashboard.
 
 ### Team limits
 
