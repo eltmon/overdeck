@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { resolveConversationStatus, type ConversationStatusInput } from '../conversationStatus';
+
+const base: ConversationStatusInput = {
+  isAwaitingPermission: false,
+  isCompacting: false,
+  usageLimited: false,
+  offlineLinked: false,
+};
+
+describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
+  // One case per row of the priority table, each condition alone.
+  it.each<[string, Partial<ConversationStatusInput>, string, string, string | null]>([
+    ['1 forking (summarizing)', { forkStatus: 'summarizing' }, 'live', 'Forking', 'Working'],
+    ['1 forking (spawning)', { forkStatus: 'spawning' }, 'live', 'Forking', 'Working'],
+    ['1 forking (injecting)', { forkStatus: 'injecting' }, 'live', 'Forking', 'Working'],
+    ['2 spawn failed', { spawnError: 'boom' }, 'error', 'Spawn failed', null],
+    ['2 fork failed', { forkStatus: 'failed' }, 'error', 'Fork failed', null],
+    ['3 awaiting permission', { isAwaitingPermission: true }, 'needs-you', 'Waiting for your permission', 'Needs you'],
+    ['4 usage limited', { usageLimited: true }, 'limited', 'Blocked on usage limit', 'Limited'],
+    ['5 pending input', { pendingInputCount: 2 }, 'needs-you', 'Needs your input', 'Needs you'],
+    ['6 stalled', { stalledSince: '2026-12-14T10:00:00Z' }, 'stuck', 'Agent stalled', null],
+    ['7 compacting', { isCompacting: true }, 'live', 'Compacting', 'Working'],
+    ['8 working, no tool', { isWorking: true }, 'live', 'Thinking', 'Working'],
+    ['8 working, bash tool', { isWorking: true, currentTool: 'Bash' }, 'live', 'Running command', 'Working'],
+    ['9 offline linked', { offlineLinked: true, sessionAlive: true }, 'offline', 'Offline', null],
+    ['10 idle', { sessionAlive: true }, 'idle', 'Idle', null],
+    ['11 ended', {}, 'ended', 'Ended', null],
+  ])('%s', (_name, fields, kind, label, activityWord) => {
+    const result = resolveConversationStatus({ ...base, ...fields });
+    expect(result.kind).toBe(kind);
+    expect(result.label).toBe(label);
+    expect(result.activityWord).toBe(activityWord);
+  });
+
+  it('pulses the permission alert, the pending-input mark and compacting only', () => {
+    expect(resolveConversationStatus({ ...base, isAwaitingPermission: true }).pulse).toBe(true);
+    expect(resolveConversationStatus({ ...base, pendingInputCount: 1 }).pulse).toBe(true);
+    expect(resolveConversationStatus({ ...base, isCompacting: true }).pulse).toBe(true);
+    expect(resolveConversationStatus({ ...base, isWorking: true }).pulse).toBe(false);
+    expect(resolveConversationStatus({ ...base, sessionAlive: true }).pulse).toBe(false);
+  });
+
+  describe('priority conflicts', () => {
+    it('spawnError beats isWorking', () => {
+      expect(resolveConversationStatus({ ...base, spawnError: 'boom', isWorking: true }).kind).toBe('error');
+    });
+
+    it('isAwaitingPermission beats pendingInputCount', () => {
+      expect(resolveConversationStatus({ ...base, isAwaitingPermission: true, pendingInputCount: 1 }).label)
+        .toBe('Waiting for your permission');
+    });
+
+    it('usageLimited beats pendingInputCount', () => {
+      expect(resolveConversationStatus({ ...base, usageLimited: true, pendingInputCount: 1 }).kind).toBe('limited');
+    });
+  });
+});
