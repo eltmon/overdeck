@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T09:49:42Z · model: claude-opus-5-5 · open: 815_
+_Last sequenced: 2026-12-14T10:07:51Z · model: claude-opus-5-5 · open: 814_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -382,10 +382,9 @@ _Last sequenced: 2026-12-14T09:49:42Z · model: claude-opus-5-5 · open: 815_
 | 292 | PAN-6141 | L | medium | ok |  |  | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so). |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
-| 297 | PAN-6516 | L | medium | ok |  |  | Versioned project workflows per work type; PAN-6512 merged (#6524), now unblocked. Order book sets its turn. |
 | 298 | PAN-6518 | L | medium | ok |  |  | Post-deploy health checks feed regression cases. PRD committed; held while order book drains for npm checkpoint. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
-| 299 | PAN-6517 | M | medium | ok |  | PAN-6516 | Opt-in run/project/order-book budgets; warn default. PRD committed; held while order book drains for npm checkpoint. |
+| 299 | PAN-6517 | M | medium | ok |  |  | Opt-in run/project/order-book budgets; warn default. PRD committed; held while order book drains for npm checkpoint. |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6522 | M | medium | ok |  |  | Customer feedback grouped into issue proposals; PAN-6510 merged (#6526), now unblocked. Order book sets its turn. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
@@ -1150,10 +1149,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T09:49:42Z",
+  "generatedAt": "2026-12-14T10:07:51Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 815,
+  "openCount": 814,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -6023,19 +6022,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
-      "issue": "PAN-6516",
-      "rank": 297,
-      "size": "L",
-      "importance": "medium",
-      "score": 48,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Versioned project workflows per work type; PAN-6512 merged (#6524), now unblocked. Order book sets its turn.",
-      "rationale": "PAN-6512 merged in #6524, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6518",
       "rank": 298,
       "size": "L",
@@ -6067,9 +6053,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "importance": "medium",
       "score": 46,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6516"
-      ],
+      "dependsOn": [],
       "why": "Opt-in run/project/order-book budgets; warn default. PRD committed; held while order book drains for npm checkpoint.",
       "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
       "gate": "auto",
@@ -12787,13 +12771,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6516",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6517",
       "type": "contains",
       "source": "github-ref",
@@ -12865,13 +12842,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     {
       "from": "PAN-6509",
       "to": "PAN-6523",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6516",
-      "to": "PAN-6517",
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
