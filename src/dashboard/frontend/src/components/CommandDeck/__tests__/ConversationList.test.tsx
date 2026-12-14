@@ -175,7 +175,7 @@ describe('ConversationList rename flow', () => {
     expect(screen.getByText('My Test Conversation')).toBeInTheDocument();
   });
 
-  it('renders the harness word and keeps the model in the meta line tooltip (PAN-5293 F-D15)', () => {
+  it('names the harness and model on the provider tag, not the meta line (PAN-6564)', () => {
     const client = makeClient();
     client.setQueryData(['conversations'], [{
       ...mockConversation,
@@ -190,8 +190,10 @@ describe('ConversationList rename flow', () => {
       </DialogProvider>,
     );
 
-    expect(screen.getByTitle('Harness: Codex')).toHaveTextContent('Codex');
-    expect(screen.getByTestId('conversation-meta-line').getAttribute('title')).toContain('Model gpt-5.5-codex');
+    const tag = screen.getByTestId('conversation-provider-tag');
+    expect(tag).toHaveTextContent('GPT-5.5');
+    expect(tag.getAttribute('title')).toBe('Harness Codex · Model GPT-5.5 (gpt-5.5-codex)');
+    expect(screen.getByTestId('conversation-meta-line')).not.toHaveTextContent('Codex');
   });
 
   it('renders a spinner for actively working conversations', () => {

@@ -31,7 +31,7 @@ export interface MemberRoute {
   action: TeamAction | 'principal';
 }
 
-/** Exactly the nine HTTP member routes: the six of PAN-630 D-6 and the three shared-queue routes of PAN-6520 D-14. */
+/** Exactly the sixteen HTTP member routes: the six of PAN-630 D-6, the three shared-queue routes of PAN-6520 D-14 and the seven team-social routes of PAN-6521. */
 export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'GET', pattern: '/api/team/me', action: 'principal' },
   { method: 'GET', pattern: '/api/team/projects/:projectKey/work', action: 'read' },
@@ -42,6 +42,13 @@ export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'GET', pattern: '/api/team/projects/:projectKey/queue', action: 'read' },
   { method: 'POST', pattern: '/api/team/projects/:projectKey/issues/:issueId/answer', action: 'act' },
   { method: 'POST', pattern: '/api/team/projects/:projectKey/issues/:issueId/owner', action: 'act' },
+  { method: 'GET', pattern: '/api/team/inbox', action: 'principal' },
+  { method: 'POST', pattern: '/api/team/inbox/read', action: 'principal' },
+  { method: 'POST', pattern: '/api/team/preferences', action: 'principal' },
+  { method: 'GET', pattern: '/api/team/projects/:projectKey/issues/:issueId/notes', action: 'read' },
+  { method: 'POST', pattern: '/api/team/projects/:projectKey/issues/:issueId/notes', action: 'act' },
+  { method: 'POST', pattern: '/api/team/projects/:projectKey/issues/:issueId/subscription', action: 'read' },
+  { method: 'POST', pattern: '/api/team/projects/:projectKey/presence', action: 'read' },
 ];
 
 export const TEAM_ROUTE_NOT_SHARED_MESSAGE = "A teammate's access reaches only the shared-project routes";

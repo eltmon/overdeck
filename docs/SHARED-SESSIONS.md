@@ -12,6 +12,8 @@ Every host and viewer is identified by a PAN-4293 device token (`odd_…`), veri
 
 Runtime code uses Web APIs only; `src/index.ts` is the only module that imports `cloudflare:workers`. Every room rule lives in the pure reducer `src/room-state.ts`; `src/room.ts` is the Durable Object glue that persists the record and executes the reducer's effects.
 
+Team presence (PAN-6521) is a separate dashboard feature, not part of this service: it shows which teammates have a shared project's Team panel open, lives in the primary dashboard's memory (`src/dashboard/server/services/team-presence.ts`), and never reads or changes room presence (`PresencePayload`), the lobby or controller handoff. See `docs/DASHBOARD-AUTH.md`, "Team notes, notifications and presence (PAN-6521)".
+
 ## Slice map
 
 | Slice | Issue | Delivers |

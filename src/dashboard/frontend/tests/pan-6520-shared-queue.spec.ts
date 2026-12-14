@@ -105,6 +105,9 @@ const SHARED_VIEW = {
   canManage: false,
 };
 
+/** PAN-6521: the Team inbox panel now shares /team and the Team dialog; an empty inbox keeps this spec's assertions as they were. */
+const EMPTY_INBOX = { principal: { kind: 'operator', login: 'octo-host' }, presenceOptIn: false, unread: 0, notifications: [], pinned: [], snoozed: [] };
+
 /** How the queue route answers in each state. `unreachable` answers once, then fails like a host that went away. */
 function queueHandler(state: State, body: unknown): (route: Route) => Promise<void> | void {
   let served = 0;
@@ -130,6 +133,7 @@ async function newPage(browser: Browser, width: Width, theme: Theme): Promise<{ 
     localStorage.setItem('overdeck.ui.theme', scheme);
   }, theme);
   await page.route('**/api/dashboard/session', (route) => route.fulfill({ json: { csrfToken: 'pan-6520-csrf' } }));
+  await page.route(/\/api\/team\/inbox(\?.*)?$/, (route) => route.fulfill({ json: EMPTY_INBOX }));
   return { page, close: () => context.close() };
 }
 

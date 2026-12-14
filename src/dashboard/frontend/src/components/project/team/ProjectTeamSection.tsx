@@ -6,14 +6,16 @@
  *   team you belong to (its choices load only when that button is clicked). All three need a signed-in machine;
  * - unavailable: one sentence per reason; the project keeps working locally;
  * - denied: the account is no longer a member, with Unlink this project;
- * - shared: members, the Shared queue panel (PAN-6520; the issue the dialog was opened from first), and for owners
- *   and admins the invite form, pending invitations, history, the Dashboard access panel and the Access log (PAN-630).
+ * - shared: members, the Shared queue panel (PAN-6520; the issue the dialog was opened from first), the Team inbox
+ *   (PAN-6521: notes that mention the host or concern tasks it follows, pins and presence), and for owners and admins
+ *   the invite form, pending invitations, history, the Dashboard access panel and the Access log (PAN-630).
  *
  * Membership is read live from the account service on each load; nothing is cached across loads (FR-4).
  */
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { DashboardAccessPanel } from './DashboardAccessPanel';
+import { TeamInboxPanel } from '../../team-social/TeamInboxPanel';
 import { SharedQueuePanel } from './SharedQueuePanel';
 import { TeamAuditList } from './TeamAuditList';
 import { TeamHistoryList } from './TeamHistoryList';
@@ -168,6 +170,8 @@ function SharedState({ projectKey, issueId, view }: { projectKey: string; issueI
       </span>
       <TeamMemberTable projectKey={projectKey} projectId={view.project.projectId} members={view.members} me={view.me} canManage={view.canManage} />
       <SharedQueuePanel projectKey={projectKey} issueId={issueId} />
+      {/* PAN-6521: this project's Team inbox (notes that mention or concern the host operator) and presence. */}
+      <TeamInboxPanel projectKey={projectKey} audience="operator" />
       {view.canManage && (
         <>
           <TeamInviteForm projectKey={projectKey} myOrgRole={view.me.orgRole} />

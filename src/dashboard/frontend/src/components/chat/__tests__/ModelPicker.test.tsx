@@ -12,13 +12,17 @@ vi.mock('sonner', () => ({
 
 type HarnessPolicyDecisionsMap = Record<string, Record<string, { allowed: boolean; reason?: string }>>;
 
-function installFetchMock(options: { grokModels?: boolean; antigravityModels?: boolean; antigravityArgonRowOnlyPlain?: boolean; showHarnessModelPermutations?: boolean; missingCatalogMetadata?: boolean; harnessPolicyDecisions?: HarnessPolicyDecisionsMap; defaultConversationModel?: string; availableModelsGate?: Promise<void>; failAvailableModels?: boolean } = {}) {
+function installFetchMock(options: { grokModels?: boolean; antigravityModels?: boolean; antigravityArgonRowOnlyPlain?: boolean; showHarnessModelPermutations?: boolean; missingCatalogMetadata?: boolean; harnessPolicyDecisions?: HarnessPolicyDecisionsMap; defaultConversationModel?: string; availableModelsGate?: Promise<void>; failAvailableModels?: boolean; openCodeFirst?: boolean } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
     const url = input.toString();
     if (url === '/api/settings/available-models') {
       await options.availableModelsGate;
       if (options.failAvailableModels) throw new Error('network error');
       return new Response(JSON.stringify({
+        // PAN-4918: the server lists the OpenCode groups first.
+        ...(options.openCodeFirst ? {
+          opencode: [{ id: 'opencode/claude-sonnet-5', name: 'Claude Sonnet 5', costPer1MTokens: 3, harness: 'opencode' }],
+        } : {}),
         anthropic: [
           { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6', costPer1MTokens: 15 },
         ],
@@ -77,6 +81,7 @@ function installFetchMock(options: { grokModels?: boolean; antigravityModels?: b
             openrouter: 'ohmypi',
             nous: 'ohmypi',
             dashscope: 'ohmypi',
+            ...(options.openCodeFirst ? { opencode: 'opencode' } : {}),
           },
         },
         experimental: { showHarnessModelPermutations: options.showHarnessModelPermutations ?? true },
@@ -492,6 +497,32 @@ describe('chat ModelPicker Grok Build group (PAN-5078)', () => {
 
   it('offers Grok Build as a harness option', () => {
     expect(HARNESS_OPTIONS).toContainEqual({ id: 'grok', label: 'Grok Build', description: 'xAI Grok Build CLI over ACP' });
+  });
+});
+
+describe('chat ModelPicker OpenCode rows (PAN-4918 D-6a, D-9)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    installFetchMock({ openCodeFirst: true, showHarnessModelPermutations: false });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('lists Anthropic before OpenCode Zen, suffixes the Zen row, and picks it on the opencode harness', async () => {
+    const user = userEvent.setup();
+    const onComboChange = vi.fn();
+    render(<ModelPicker value="claude-sonnet-4-6" onChange={vi.fn()} harness="claude-code" onHarnessChange={vi.fn()} onComboChange={onComboChange} />);
+
+    await user.click(screen.getByRole('button', { name: /Claude Sonnet 4\.6/i }));
+
+    const zenRow = await screen.findByRole('button', { name: /Claude Sonnet 5 — OpenCode Zen/ });
+    const headers = Array.from(document.querySelectorAll('div')).filter((el) => el.children.length === 0 && (el.textContent === 'Anthropic' || el.textContent === 'OpenCode Zen'));
+    expect(headers.map((el) => el.textContent)).toEqual(['Anthropic', 'OpenCode Zen']);
+
+    await user.click(zenRow);
+    expect(onComboChange).toHaveBeenCalledWith('opencode/claude-sonnet-5', expect.anything(), 'opencode');
   });
 });
 

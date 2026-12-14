@@ -570,3 +570,67 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(screen.getAllByRole('tab').every((button) => button.getAttribute('aria-selected') === 'false')).toBe(true);
   });
 });
+
+describe('IssueDetail Team tab (PAN-6521)', () => {
+  const NOTES_BODY = {
+    projectKey: 'alpha',
+    issueId: 'PAN-12',
+    title: 'Migrate the schema',
+    principal: { kind: 'operator', login: 'octo-host' },
+    canPost: true,
+    notes: [],
+    subscription: { following: false, pinned: false, snoozedUntil: null },
+    viewers: [],
+    presenceOptIn: false,
+  };
+
+  function teamClient(shared: string[]) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(['registered-projects'], [{ key: 'alpha', name: 'Alpha', linearTeam: 'PAN' }]);
+    qc.setQueryData(['team-social', 'me'], shared);
+    return qc;
+  }
+
+  function TeamDetail({ initialTab }: { initialTab: string }) {
+    const [tab, setTab] = useState(initialTab);
+    return <IssueDetail issueId="PAN-12" density="drawer" agents={[]} tab={tab} onSelectTab={setTab} />;
+  }
+
+  // AC drawer-team-tab.ac1
+  it('shows a Team tab after Discussion for a shared project and renders the notes panel', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (
+      String(input) === '/api/team/projects/alpha/issues/PAN-12/notes' ? Response.json(NOTES_BODY) : Response.json({})
+    )));
+    renderDetail(<TeamDetail initialTab="overview" />, teamClient(['alpha']));
+    const ids = screen.getAllByTestId(/^drawer-tab-[a-z]+$/).map((tab) => tab.getAttribute('data-testid'));
+    expect(ids.indexOf('drawer-tab-team')).toBe(ids.indexOf('drawer-tab-discussion') + 1);
+    expect(screen.getByTestId('drawer-tab-team')).toHaveTextContent('Team');
+    fireEvent.click(screen.getByTestId('drawer-tab-team'));
+    expect(await screen.findByText('No notes yet.')).toBeInTheDocument();
+  });
+
+  // AC drawer-team-tab.ac2
+  it('renders no Team tab for a project that is not shared, leaving the tab list of main', () => {
+    renderDetail(<TeamDetail initialTab="overview" />, teamClient([]));
+    expect(screen.queryByTestId('drawer-tab-team')).not.toBeInTheDocument();
+    // main's list, with Decisions hidden as on main for an issue that is not a Deft issue.
+    expect(screen.getAllByTestId(/^drawer-tab-[a-z]+$/).map((tab) => tab.getAttribute('data-testid'))).toEqual(
+      ['overview', 'session', 'tasks', 'plan', 'changes', 'activity', 'discussion', 'skills'].map((id) => `drawer-tab-${id}`),
+    );
+  });
+
+  // AC drawer-team-tab.ac3
+  it.each(['team', 'notes'])('a direct %s link on a project that is not shared shows the not-shared text', (value) => {
+    renderDetail(<TeamDetail initialTab={value} />, teamClient([]));
+    expect(screen.getByText('This project is not shared with a team.')).toBeInTheDocument();
+  });
+
+  it('a direct team link shows Loading notes… while the shared projects load, never the not-shared text', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(['registered-projects'], [{ key: 'alpha', name: 'Alpha', linearTeam: 'PAN' }]);
+    renderDetail(<TeamDetail initialTab="team" />, qc);
+    expect(screen.getByText('Loading notes…')).toBeInTheDocument();
+    expect(screen.queryByText('This project is not shared with a team.')).not.toBeInTheDocument();
+  });
+});

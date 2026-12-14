@@ -82,7 +82,7 @@ describe('MachinesPanel (PAN-4645 WI-20)', () => {
     expect(badge.className).toContain('text-info-foreground');
     expect(badge.className).not.toMatch(/success|green|emerald|state-done/);
     expect(badge.className).not.toContain('rounded-full');
-    expect(within(row).getByText(/via/)).toHaveTextContent('tcp://192.168.1.5:3011');
+    expect(within(row).getByText(/via/).closest('p')).toHaveTextContent('via lan · tcp://192.168.1.5:3011 · Operator-level');
     expect(within(row).getByText(/Operator-level/)).toBeInTheDocument();
     expect(screen.getByText(/This machine: studio/)).toHaveTextContent('1111-2222-3333-4444-5555');
   });
@@ -97,7 +97,27 @@ describe('MachinesPanel (PAN-4645 WI-20)', () => {
       Promise.resolve(input.toString() === '/api/machines' ? jsonResponse(200, { ...MACHINES, links: [relayed] }) : jsonResponse(404, { error: 'not found' })));
     renderWithProviders(<MachinesPanel />);
     const row = await screen.findByTestId('machine-link-link-1');
-    expect(within(row).getByText(/via/)).toHaveTextContent('via relay · rtc+turn://0b5c9e7a-4c1d-4f2e-9a3b-6d7e8f901234');
+    expect(within(row).getByText(/via/).closest('p')).toHaveTextContent('via relay · rtc+turn://0b5c9e7a-4c1d-4f2e-9a3b-6d7e8f901234');
+  });
+
+  it('PAN-4918 D-16: a long route URL ellipsizes and the access label stays whole', async () => {
+    const longRoute = 'tcp://edwards-macbook-air.tail1234abc.ts.net:3011/anywhere/x';
+    expect(longRoute).toHaveLength(60);
+    const long = { ...DESK, currentRoute: longRoute, routes: [{ url: longRoute, kind: 'tailnet', source: 'pairing', status: 'current' }] };
+    fetchMock.mockImplementation((input: string | URL | Request) =>
+      Promise.resolve(input.toString() === '/api/machines' ? jsonResponse(200, { ...MACHINES, links: [long, LAPTOP] }) : jsonResponse(404, { error: 'not found' })));
+    renderWithProviders(<MachinesPanel />);
+    const row = await screen.findByTestId('machine-link-link-1');
+    const access = within(row).getByText('· Operator-level');
+    expect(access.className).toContain('shrink-0');
+    expect(access.className).not.toContain('truncate');
+    const url = within(row).getByTitle(longRoute);
+    expect(url).toHaveTextContent(longRoute);
+    expect(url.className).toContain('truncate');
+
+    const offline = screen.getByTestId('machine-link-link-2');
+    expect(within(offline).getByText('no route in use')).toBeInTheDocument();
+    expect(within(offline).getByText('· Operator-level').className).toContain('shrink-0');
   });
 
   it('shows Reconnect only for the offline link, posts the reconnect, and lists inbound access', async () => {

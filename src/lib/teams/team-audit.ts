@@ -4,9 +4,9 @@
  * Append-only JSONL. Each line records one teammate request this host allowed
  * or refused, or one member-credential lifecycle step (`access.granted`,
  * `access.exchanged`, `access.revoked`, `access.changed`). The host operator's
- * own requests are not audited (D-1), except answers and ownership changes on a
- * shared project (`queue.answer`, `queue.owner`, PAN-6520 D-10), because task
- * ownership is shared state. It is a file, not a SQLite table, because
+ * own requests are not audited (D-1), except answers, ownership changes and
+ * notes on a shared project (`queue.answer`, `queue.owner`, PAN-6520 D-10;
+ * `team.note`, PAN-6521 D-15), because they are shared state. It is a file, not a SQLite table, because
  * `overdeck.db` is a rebuildable cache and audit history cannot be rebuilt.
  *
  * `seq` is the line's revision: strictly increasing in file order. The door
@@ -19,8 +19,9 @@
  *
  * A line holds identifiers, the method, the path without its query, the outcome
  * and a short reason; a `queue.*` line also holds the decision id, the ownership
- * revision and the new owner (PAN-6520 D-10). It never holds a token, a pairing
- * code, message text, answer or question text, or a request body: only the known fields are written, and any `od?_<hex>` credential
+ * revision and the new owner (PAN-6520 D-10); a `team.note` line also holds the
+ * note id (PAN-6521 D-15). It never holds a token, a pairing code, message text,
+ * note text or mentions, answer or question text, or a request body: only the known fields are written, and any `od?_<hex>` credential
  * that reaches a stored string is replaced with `[redacted]`.
  *
  * Node built-ins and `../paths.js` only; `fs/promises` only.
@@ -33,6 +34,7 @@ import { getOverdeckHome } from '../paths.js';
 export const TEAM_AUDIT_FILE = 'team-audit.jsonl';
 /** `newOwner` of a `queue.owner` line: a teammate, the host operator, or no owner (PAN-6520 D-10). */
 const NEW_OWNER_PATTERN = /^(?:member:[0-9a-f-]{36}|operator|none)$/;
+const NOTE_ID_PATTERN = /^[0-9a-f-]{36}$/;
 /** The longest `reason` a line keeps. */
 const MAX_REASON_LENGTH = 200;
 /** An Overdeck credential (`odk_`, `odp_`, `odd_`, `odi_`, ...) followed by its secret. */
@@ -73,6 +75,8 @@ export interface TeamAuditLine {
   ownerRevision?: number;
   /** PAN-6520 D-10: the owner a `queue.owner` line set: `member:<userId>`, `operator` or `none`. */
   newOwner?: string;
+  /** PAN-6521 D-15: the note a `team.note` line is about. */
+  noteId?: string;
 }
 
 export type TeamAuditEntry = Omit<TeamAuditLine, 'v' | 'seq' | 'at'>;
@@ -130,6 +134,7 @@ function storedLine(entry: TeamAuditEntry, seq: number, at: string): TeamAuditLi
   if (decisionId) line.decisionId = decisionId;
   if (typeof entry.ownerRevision === 'number' && Number.isInteger(entry.ownerRevision) && entry.ownerRevision >= 0) line.ownerRevision = entry.ownerRevision;
   if (typeof entry.newOwner === 'string' && NEW_OWNER_PATTERN.test(entry.newOwner)) line.newOwner = scrub(entry.newOwner);
+  if (typeof entry.noteId === 'string' && NOTE_ID_PATTERN.test(entry.noteId)) line.noteId = entry.noteId;
   return line;
 }
 

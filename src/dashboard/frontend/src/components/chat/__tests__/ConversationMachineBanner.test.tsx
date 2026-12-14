@@ -9,6 +9,7 @@ vi.mock('../../Settings/anywhere/machinesApi', () => ({ reconnectMachine: vi.fn(
 
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import { ConversationMachineBanner, ConversationMachineChip, MachineReadOnlyNotice, RemoteHeaderActions } from '../ConversationMachineBanner';
+import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 function conv(overrides: Partial<Conversation>): Conversation {
   return {
@@ -61,6 +62,16 @@ describe('ConversationMachineBanner (PAN-4650 WI-12)', () => {
       <ConversationMachineChip conversation={conv({ origin: 'local' })} />
     </>));
     expect(screen.getAllByTestId('machine-chip').map((chip) => chip.textContent)).toEqual(['on desk']);
+  });
+
+  it('PAN-4918 finding 3: a long machine label stays on one line with the full label in the title', () => {
+    render(wrap(<ConversationMachineChip conversation={conv({ machineState: 'online', machineLabel: 'Edwards-MacBook-Air.local' })} />));
+    const chip = screen.getByTestId('machine-chip');
+    expect(chip).toHaveTextContent('on Edwards-MacBook-Air');
+    expect(chip.textContent).toBe('on Edwards-MacBook-Air');
+    expect(chip).toHaveAttribute('title', 'Remote control: this conversation runs on Edwards-MacBook-Air.local');
+    expect(chip.className).toContain(styles.headerMachineChip);
+    expect(screen.getByText('on Edwards-MacBook-Air').className).toContain(styles.conversationBranchChipText);
   });
 
   it('ac4: the composer of a non-live state is a read-only notice', () => {

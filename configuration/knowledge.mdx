@@ -95,6 +95,8 @@ npx @overdeck/okf <path>
 
 The command starts a small server, prints its address and opens it in your browser. You get the same view as the dashboard's wiki tab: the home page, the reading-path sidebar, the front matter header, **Previous** and **Next**, backlinks, search and diagrams. A link to another page opens it in place, the browser's Back, Forward and Reload work, and a link to any other file of the wiki opens that file in a new tab. Press Ctrl-C to stop it.
 
+A heading can carry a stable ID, `## Two layers {#two-layers}` (eltmon/okf#14); opening `http://127.0.0.1:4650/?c=capture/kafka-capture-log#two-layers` jumps to the concept and scrolls to that section (`/p/<path>.md#<id>` works too). An ID that no longer matches shows a notice naming it instead of silently doing nothing. In an OKF bundle, every heading with an ID has a **Copy link to section** button that copies the address `capture/kafka-capture-log#two-layers`, the format the okf skill uses to cite a section. The dashboard's wiki tab shows the same notice and copy button.
+
 `path` can be any of these; with no `path` the command uses the current folder:
 
 - a wiki folder: a folder with `index.md` and `log.md`, which every OKF bundle and Karpathy wiki has;

@@ -15,6 +15,7 @@ import {
   harnessHasUsageLimitReader,
   readConversationUsageLimit,
   readDeliveryOutcome,
+  transcriptEndsOnUsageLimit,
   usageLimitDetectionFor,
   type UsageLimitDeps,
 } from '../conversation-usage-limit.js';
@@ -92,6 +93,16 @@ describe('readConversationUsageLimit', () => {
     expect(await readConversationUsageLimit(conv({ harness: 'kimi-code' }), counting)).toBeNull();
     expect(await readConversationUsageLimit(conv({ origin: 'vault' }), counting)).toBeNull();
     expect(reads).toBe(0);
+  });
+
+  it('PAN-4918 D-12: transcriptEndsOnUsageLimit is false for Kimi Code without reading, and true for a limit tail', async () => {
+    let reads = 0;
+    const readTail = async () => { reads += 1; return { text: tail, cutFirstLine: false }; };
+    expect(await transcriptEndsOnUsageLimit('kimi-code', '/fake/session.jsonl', readTail)).toBe(false);
+    expect(reads).toBe(0);
+    expect(await transcriptEndsOnUsageLimit('claude-code', '/fake/session.jsonl', readTail)).toBe(true);
+    const resumed = jsonl([limitRecord('2026-09-02T09:00:05.000Z'), userRecord('2026-09-02T09:10:00.000Z')]);
+    expect(await transcriptEndsOnUsageLimit('claude-code', '/fake/session.jsonl', async () => ({ text: resumed, cutFirstLine: false }))).toBe(false);
   });
 
   // PAN-6057 reader-registry.ac3

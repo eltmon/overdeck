@@ -45,6 +45,9 @@ import { DeftDecisionsTab } from '../deft/DeftDecisionsTab';
 import { IssueBannerSlot } from '../issue-view/IssueBannerSlot';
 import { IssueFlywheelAsks } from '../issue-view/IssueFlywheelAsks';
 import { ISSUE_DETAIL_TABS, entryClickValue, resolveIssueTab, type IssueTabValue } from './issueTabs';
+import { useProjectResolver } from '../../lib/selectors/projectOf';
+import { TaskNotesPanel } from '../team-social/TaskNotesPanel';
+import { useSharedProjects } from '../team-social/teamSocialApi';
 import {
   IssueActivityBody,
   IssueChangesBody,
@@ -197,12 +200,18 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   const { isDeft } = useDeftIssueSummary(issueId);
   // The current review run's sessions, as the server filters them (PAN-5939).
   const reviewSessions = useReviewSessions(issueId);
+  // PAN-6521: the issue's project, and whether it is shared with a team (from GET /api/team/me).
+  const teamProject = useProjectResolver().issue(issueId) ?? null;
+  const sharedProjects = useSharedProjects();
+  const teamShared = sharedProjects.keys.has(teamProject ?? '');
   const hiddenTabIds = useMemo(() => {
     const hidden = new Set<string>();
     if (skillsUnavailable) hidden.add('skills');
     if (!isDeft) hidden.add('decisions');
+    // PAN-6521: the Team tab exists only for a project shared with a team.
+    if (!teamShared) hidden.add('team');
     return hidden;
-  }, [skillsUnavailable, isDeft]);
+  }, [skillsUnavailable, isDeft, teamShared]);
 
   // Drawer and page density: the reviewers row under the conversation
   // header, only while a review agent is selected (D-8). Rail density never
@@ -334,6 +343,17 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           : entry === 'discussion' ? (
             <div data-section="Plan / Activity / Discussion tabs" className="contents">
               <IssueDiscussionBody issueId={issueId} />
+            </div>
+          )
+          : entry === 'team' ? (
+            // A project that is not shared renders the panel's not-shared state (a direct tab=team link).
+            <div data-section="Team tab" className="contents">
+              {/* While GET /api/team/me loads, a direct tab=team link must not claim the project is not shared. */}
+              {sharedProjects.loading && !teamShared ? (
+                <span className="text-[11px] text-muted-foreground">Loading notes…</span>
+              ) : (
+                <TaskNotesPanel projectKey={teamShared ? teamProject : null} issueId={issueId} audience="operator" />
+              )}
             </div>
           )
           : entry === 'decisions' ? <DeftDecisionsTab issueId={issueId} />

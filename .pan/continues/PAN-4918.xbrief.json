@@ -1,0 +1,396 @@
+{
+  "version": "1",
+  "issueId": "PAN-4918",
+  "created": "2026-12-14T15:24:42.664Z",
+  "updated": "2026-12-14T16:55:52.781Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T16:42Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-14T16:42:52.771Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T16:45Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-14T16:45:10.372Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T16:55Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-14T16:55:52.781Z"
+    }
+  ],
+  "items": {
+    "design-shape": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:24:42.664Z",
+      "doneAt": "2026-12-14T15:27:12.378Z"
+    },
+    "design-shape.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:27:12.378Z"
+    },
+    "design-shape.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:27:12.378Z"
+    },
+    "design-shape.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:27:12.378Z"
+    },
+    "capability-served-providers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:28:13.471Z",
+      "doneAt": "2026-12-14T15:31:17.363Z"
+    },
+    "capability-served-providers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:31:17.363Z"
+    },
+    "capability-served-providers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:31:17.363Z"
+    },
+    "capability-served-providers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:31:17.363Z"
+    },
+    "capability-served-providers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:31:17.363Z"
+    },
+    "picker-opencode-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:31:24.058Z",
+      "doneAt": "2026-12-14T15:34:51.158Z"
+    },
+    "picker-opencode-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:34:51.158Z"
+    },
+    "picker-opencode-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:34:51.158Z"
+    },
+    "picker-opencode-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:34:51.158Z"
+    },
+    "picker-opencode-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:34:51.158Z"
+    },
+    "pairing-rules": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:34:55.736Z",
+      "doneAt": "2026-12-14T15:37:28.512Z"
+    },
+    "pairing-rules.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:37:28.512Z"
+    },
+    "pairing-rules.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:37:28.512Z"
+    },
+    "pairing-rules.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:37:28.512Z"
+    },
+    "pairing-rules.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:37:28.512Z"
+    },
+    "pairing-rules.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:37:28.512Z"
+    },
+    "pairing-rules.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:37:28.512Z"
+    },
+    "dialog-pairing": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:37:33.195Z",
+      "doneAt": "2026-12-14T15:41:52.713Z"
+    },
+    "dialog-pairing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:41:52.713Z"
+    },
+    "dialog-pairing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:41:52.713Z"
+    },
+    "dialog-pairing.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:41:52.713Z"
+    },
+    "dialog-pairing.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:41:52.713Z"
+    },
+    "dialog-pairing.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:41:52.713Z"
+    },
+    "machines-row-access": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:41:58.720Z",
+      "doneAt": "2026-12-14T15:48:09.171Z"
+    },
+    "machines-row-access.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:48:09.171Z"
+    },
+    "machines-row-access.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:48:09.171Z"
+    },
+    "machines-row-access.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:48:09.171Z"
+    },
+    "machine-chip-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:48:14.700Z",
+      "doneAt": "2026-12-14T15:51:00.815Z"
+    },
+    "machine-chip-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:51:00.815Z"
+    },
+    "machine-chip-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:51:00.815Z"
+    },
+    "machine-chip-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:51:00.815Z"
+    },
+    "usage-limit-not-working": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:51:07.482Z",
+      "doneAt": "2026-12-14T15:54:47.637Z"
+    },
+    "usage-limit-not-working.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:54:47.637Z"
+    },
+    "usage-limit-not-working.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:54:47.637Z"
+    },
+    "usage-limit-not-working.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:54:47.637Z"
+    },
+    "usage-limit-not-working.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:54:47.637Z"
+    },
+    "usage-limit-not-working.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:54:47.637Z"
+    },
+    "owner-archive-cache": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:54:52.685Z",
+      "doneAt": "2026-12-14T15:57:39.384Z"
+    },
+    "owner-archive-cache.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:57:39.384Z"
+    },
+    "owner-archive-cache.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:57:39.384Z"
+    },
+    "owner-archive-cache.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:57:39.384Z"
+    },
+    "viewer-archive-cache": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:57:44.176Z",
+      "doneAt": "2026-12-14T16:02:18.845Z"
+    },
+    "viewer-archive-cache.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:02:18.845Z"
+    },
+    "viewer-archive-cache.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:02:18.845Z"
+    },
+    "viewer-archive-cache.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:02:18.845Z"
+    },
+    "viewer-archive-cache.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:02:18.845Z"
+    },
+    "linked-archive-menu": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T16:02:24.441Z",
+      "doneAt": "2026-12-14T16:05:26.556Z"
+    },
+    "linked-archive-menu.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:05:26.556Z"
+    },
+    "linked-archive-menu.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:05:26.556Z"
+    },
+    "linked-archive-menu.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:05:26.556Z"
+    },
+    "linked-archive-menu.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:05:26.556Z"
+    },
+    "composer-opencode-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T16:05:31.825Z",
+      "doneAt": "2026-12-14T16:08:15.961Z"
+    },
+    "composer-opencode-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:08:15.961Z"
+    },
+    "composer-opencode-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:08:15.961Z"
+    },
+    "composer-opencode-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:08:15.961Z"
+    },
+    "smoke-linked-archive": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T16:08:20.684Z",
+      "doneAt": "2026-12-14T16:17:57.824Z"
+    },
+    "smoke-linked-archive.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:17:57.824Z"
+    },
+    "smoke-linked-archive.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:17:57.824Z"
+    },
+    "smoke-linked-archive.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:17:57.824Z"
+    },
+    "smoke-linked-archive.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:17:57.824Z"
+    },
+    "design-polish": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T16:18:03.476Z",
+      "doneAt": "2026-12-14T16:31:38.211Z"
+    },
+    "design-polish.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:31:38.211Z"
+    },
+    "design-polish.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:31:38.211Z"
+    },
+    "design-polish.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:31:38.211Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T16:31:46.834Z",
+      "doneAt": "2026-12-14T16:32:10.426Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:32:10.426Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:32:10.426Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:32:10.426Z"
+    },
+    "browser-verify": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T16:32:14.755Z",
+      "doneAt": "2026-12-14T16:38:38.944Z"
+    },
+    "browser-verify.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:38:38.944Z"
+    },
+    "browser-verify.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:38:38.944Z"
+    },
+    "browser-verify.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:38:38.944Z"
+    },
+    "browser-verify.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:38:38.944Z"
+    },
+    "browser-verify.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T16:38:38.944Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T16:42:52Z",
+      "markdownBody": "# CI Failure Feedback for PAN-4918\n\nPull request: https://github.com/eltmon/overdeck/pull/6581 (head `e9ce7e7f`)\n\nSource: check_run:build (22)\n\n## Failing checks (1)\n\n### build (22)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/151823734244/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49337559315/job/151823734244  \n```\ntypecheck:anywhere-channel && npm run typecheck:mobile && npm run typecheck:okf\n\n##[error]src/lib/overdeck/conversation-usage-limit.ts(143,44): error TS2345: Argument of type 'string | null | undefined' is not assignable to parameter of type 'Harness | null | undefined'.\n  Type 'string' is not assignable to type 'Harness | null | undefined'.\n##[error]Process completed with exit code 2.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/44e611a9-8e6d-4265-a81a-c8d3a9704ca3' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T16:45:10Z",
+      "markdownBody": "# CI Failure Feedback for PAN-4918\n\nPull request: https://github.com/eltmon/overdeck/pull/6581 (head `ca030f36`)\n\nSource: check_run:lint-group (core)\n\n## Failing checks (2)\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/151827952582/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49338644007/job/151827952582  \n```\n2026-12-14T16:45:04.9825043Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {5640b7ec-1c7e-41e0-ad7d-868414bcf7bb}\nRegion: eastus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/151827951364/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49338644007/job/151827951364  \n```\n2026-12-14T16:45:05.3503212Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {f197cc7f-31aa-4b2c-a172-2723c5144116}\nRegion: centralus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     cancelled\"\n\u001b[36;1mecho \"test-shard:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: cancelled\"\u001b[0m\n\u001b[36;1mecho \"integrations:   cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     cancelled\ntest-e2e:       cancelled\nmobile-android: cancelled\nintegrations:   cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T16:55:52Z",
+      "markdownBody": "# CI Failure Feedback for PAN-4918\n\nPull request: https://github.com/eltmon/overdeck/pull/6581 (head `d2192f8e`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/151828861572/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49338971493/job/151828861572  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/newConversation/__tests__/MachineField.test.tsx\u001b[2m > \u001b[22mMachine field (PAN-4651 WI-11)\u001b[2m > \u001b[22mac11: offers this machine, Auto, each online visible link, and a Fly entry disabled with no project\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/newConversation/__tests__/MachineField.test.tsx\u001b[2m > \u001b[22mMachine field (PAN-4651 WI-11)\u001b[2m > \u001b[22mac1 (PAN-4743): a chosen project enables Fly (new VM)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/newConversation/__tests__/MachineField.test.tsx\u001b[2m > \u001b[22mMachine field (PAN-4651 WI-11)\u001b[2m > \u001b[22mac3 (PAN-4743): clearing the project while Fly (new VM) is chosen resets the Machine field to this machine\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/newConversation/__tests__/MachineField.test.tsx\u001b[2m > \u001b[22mMachine field (PAN-4651 WI-11)\u001b[2m > \u001b[22mchoosing Auto reveals Needs\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/newConversation/__tests__/MachineField.test.tsx\u001b[2m > \u001b[22mMachine field (PAN-4651 WI-11)\u001b[2m > \u001b[22mac11: a remote choice posts /api/fleet/conversations and navigates to /conv/@<env>/<name>\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/newConversation/__tests__/MachineField.test.tsx\u001b[2m > \u001b[22mWorking directory on another machine (PAN-4872)\u001b[2m > \u001b[22ma linked machine empties the field and names it\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/newConversation/__tests__/MachineField.test.tsx\u001b[2m > \u001b[22mWorking directory on another machine (PAN-4872)\u001b[2m > \u001b[22mswitching back restores the edited path\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/newConversation/__tests__/MachineField.test.tsx\u001b[2m > \u001b[22mWorking directory on another machine (PAN-4872)\u001b[2m > \u001b[22mAuto and Fly name who sets it\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/newConversation/__tests__/MachineField.test.tsx\u001b[2m > \u001b[22mWorking directory on another machine (PAN-4872)\u001b[2m > \u001b[22ma remote create never sends cwd\n\u001b[31m\u001b[1mErro\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m993 passed\u001b[39m\u001b[22m\u001b[90m (994)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

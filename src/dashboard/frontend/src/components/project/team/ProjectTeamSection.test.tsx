@@ -195,3 +195,27 @@ describe('ProjectTeamSection (PAN-2608)', () => {
     expect(await screen.findByText('That invitation expired. Ask for a new one.')).toBeTruthy();
   });
 });
+
+describe('ProjectTeamSection Team inbox (PAN-6521)', () => {
+  const INBOX = { principal: { kind: 'operator', login: 'octo-host' }, presenceOptIn: false, unread: 0, notifications: [], pinned: [], snoozed: [] };
+
+  // AC team-dialog-inbox.ac1
+  it('a shared view renders the Team inbox after the Shared queue', async () => {
+    const calls = mockFetch(() => SHARED, { 'GET /api/team/inbox?project=overdeck': INBOX });
+    renderSection();
+    const inbox = await screen.findByRole('heading', { name: 'Team inbox' });
+    const queue = screen.getByText('Shared queue');
+    expect(queue.compareDocumentPosition(inbox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByText('No notifications.')).toBeTruthy();
+    expect(calls.some((call) => call.method === 'GET' && call.url === '/api/team/inbox?project=overdeck')).toBe(true);
+  });
+
+  // AC team-dialog-inbox.ac2
+  it('a local view renders no Team inbox and asks for none', async () => {
+    const calls = mockFetch(() => ({ state: 'local', signedIn: true }));
+    renderSection();
+    expect(await screen.findByRole('button', { name: 'Share with a team' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Team inbox' })).toBeNull();
+    expect(calls.some((call) => call.url.startsWith('/api/team/'))).toBe(false);
+  });
+});

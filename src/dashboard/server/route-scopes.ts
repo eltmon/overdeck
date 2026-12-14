@@ -262,6 +262,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // …/agents/:agentId/message and …/agents/:agentId/stop have no row (admin); a member credential
   // carries no scopes and reaches them only through the team member fence, judged by authorizeWorkspace in the route.
   // PAN-6520 D-14: GET /api/team/projects/:projectKey/queue and POST …/issues/:issueId/answer and …/issues/:issueId/owner have no row (admin); members reach them through the same fence.
+  // PAN-6521: GET /api/team/inbox, POST /api/team/inbox/read and /api/team/preferences, GET|POST …/issues/:issueId/notes, POST …/issues/:issueId/subscription and POST /api/team/projects/:projectKey/presence have no row (admin); members reach them through the same fence.
   // PAN-4960: GET /api/account has no row (admin); POST /api/account/sign-in has no row (root credentials from this machine only); GET /oauth/account/callback is outside /api/.
   // PAN-4943 W-PR1: PR-link routes (PAN-3822), for the MCP link/watch tools.
   { method: 'GET', path: '/api/conversations/:name/pull-requests', scope: 'read:conversations' },

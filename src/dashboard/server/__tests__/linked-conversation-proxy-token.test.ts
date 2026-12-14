@@ -63,7 +63,7 @@ describe('linked conversation proxy for tokens (D-4651-17)', () => {
     const target = parseLinkedConversationPath('/api/conversations/@desk/conv-a/message')!;
     const response = await forwardLinkedConversationRequest(
       { method: 'POST', target, query: '', contentType: 'application/json', body: Buffer.from('{"message":"hi"}'), credential: { kind: 'token', tokenId: 'k', scopes: ['read:conversations', 'tell'] } },
-      { getLink: async () => DESK, forward },
+      { getLink: async () => DESK, forward, dropLinkedRow: vi.fn() },
     );
     expect(response.status).toBe(200);
     expect(forward.mock.calls[0]![1]).toMatchObject({ actor: 'operator', ceiling: ['read:conversations', 'tell'] });
@@ -73,7 +73,7 @@ describe('linked conversation proxy for tokens (D-4651-17)', () => {
     const forward = vi.fn(async (_env: string, _init: LinkForwardInit) => ({ status: 200, headers: {}, body: Buffer.from('{}') }));
     await forwardLinkedConversationRequest(
       { method: 'GET', target: parseLinkedConversationPath('/api/conversations/@desk/conv-a/messages')!, query: '', credential: { kind: 'root-session' } },
-      { getLink: async () => DESK, forward },
+      { getLink: async () => DESK, forward, dropLinkedRow: vi.fn() },
     );
     expect(forward.mock.calls[0]![1].actor).toBe('operator');
     expect(forward.mock.calls[0]![1]).not.toHaveProperty('ceiling');
