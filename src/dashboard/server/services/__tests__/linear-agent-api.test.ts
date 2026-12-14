@@ -225,3 +225,75 @@ describe('linear agent api (PAN-6147)', () => {
     expect(h.sent[0]?.body.query).toContain('CandidateRepositoryInput');
   });
 });
+
+describe('PAN-6148 session updates', () => {
+  it('posts an ephemeral action as action content with ephemeral: true', async () => {
+    const h = harness();
+    h.answer(200, { data: { agentActivityCreate: { success: true } } });
+    await h.api.postActivity('ws-1', 'sess-1', { type: 'action', action: 'Bash', parameter: 'Run tests', ephemeral: true });
+    expect(h.sent[0]?.body.variables).toEqual({
+      input: { agentSessionId: 'sess-1', content: { type: 'action', action: 'Bash', parameter: 'Run tests' }, ephemeral: true },
+    });
+  });
+
+  it('sends an action result when present, and no ephemeral key on a plain thought', async () => {
+    const h = harness();
+    h.answer(200, { data: { agentActivityCreate: { success: true } } });
+    h.answer(200, { data: { agentActivityCreate: { success: true } } });
+    await h.api.postActivity('ws-1', 'sess-1', { type: 'action', action: 'Bash', parameter: 'Run tests', result: 'passed' });
+    await h.api.postActivity('ws-1', 'sess-1', { type: 'thought', body: 'Working on it.' });
+    expect(h.sent[0]?.body.variables).toEqual({
+      input: { agentSessionId: 'sess-1', content: { type: 'action', action: 'Bash', parameter: 'Run tests', result: 'passed' } },
+    });
+    const thoughtInput = h.sent[1]?.body.variables['input'] as Record<string, unknown>;
+    expect(thoughtInput).toEqual({ agentSessionId: 'sess-1', content: { type: 'thought', body: 'Working on it.' } });
+    expect('ephemeral' in thoughtInput).toBe(false);
+  });
+
+  it('sends agentSessionUpdate with the session id and the whole plan', async () => {
+    const h = harness();
+    h.answer(200, { data: { agentSessionUpdate: { success: true } } });
+    await h.api.updateSession('ws-1', 'sess-1', {
+      plan: [
+        { content: 'Write the client', status: 'completed' },
+        { content: 'Write the mirror', status: 'inProgress' },
+      ],
+    });
+    expect(h.sent[0]?.body.query).toContain('agentSessionUpdate');
+    expect(h.sent[0]?.body.query).toContain('AgentSessionUpdateInput');
+    expect(h.sent[0]?.body.variables).toEqual({
+      id: 'sess-1',
+      input: {
+        plan: [
+          { content: 'Write the client', status: 'completed' },
+          { content: 'Write the mirror', status: 'inProgress' },
+        ],
+      },
+    });
+  });
+
+  it('sends only addedExternalUrls when the update holds only a link', async () => {
+    const h = harness();
+    h.answer(200, { data: { agentSessionUpdate: { success: true } } });
+    await h.api.updateSession('ws-1', 'sess-1', {
+      addedExternalUrls: [{ label: 'Pull request', url: 'https://github.com/acme/web/pull/7' }],
+    });
+    expect(h.sent[0]?.body.variables).toEqual({
+      id: 'sess-1',
+      input: { addedExternalUrls: [{ label: 'Pull request', url: 'https://github.com/acme/web/pull/7' }] },
+    });
+  });
+
+  it('rejects graphql when Linear reports no success, and unavailable on HTTP 503', async () => {
+    const h = harness();
+    h.answer(200, { data: { agentSessionUpdate: { success: false } } });
+    const noSuccess = await rejection(h.api.updateSession('ws-1', 'sess-1', { plan: [] }));
+    expect(noSuccess).toBeInstanceOf(LinearApiError);
+    expect((noSuccess as LinearApiError).code).toBe('graphql');
+
+    h.answer(503, 'Service Unavailable');
+    const down = await rejection(h.api.updateSession('ws-1', 'sess-1', { plan: [] }));
+    expect(down).toBeInstanceOf(LinearApiError);
+    expect((down as LinearApiError).code).toBe('unavailable');
+  });
+});

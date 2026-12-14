@@ -406,3 +406,46 @@ describe('mergeSetHead and mergeSetPrOf (PAN-6070)', () => {
     await expect(mergeSetPrOf(ISSUE, { mergeSet: () => null })).resolves.toBeNull();
   });
 });
+
+describe('acceptance evidence on the merge-set gate (PAN-6514)', () => {
+  const A40 = 'a'.repeat(40);
+  const B40 = 'b'.repeat(40);
+  const reviewedAt = { api: A40, fe: B40 };
+  const sameHeadsDeps = (acceptanceEvidence: MergeSetGateDeps['acceptanceEvidence']) => deps({
+    reviewed: async () => ({ heads: reviewedAt, runId: 'review-x', anchor: ANCHOR }),
+    memberFacts: vi.fn(async (_issueId: string, member: MergeSetRepoState) =>
+      readyFacts(member, { headSha: reviewedAt[member.repoKey as 'api' | 'fe'] })),
+    mergeStart: async (_dir, member) => {
+      const sha = reviewedAt[member.repoKey as 'api' | 'fe'];
+      return { head: sha, reviewedHead: sha, workspace: sha };
+    },
+    acceptanceEvidence,
+  });
+
+  it('an enforce refusal holds the set with the refusal reason and the member verdicts', async () => {
+    const reason = `acceptance evidence is unsatisfied at api@${A40.slice(0, 12)}, fe@${B40.slice(0, 12)}: item-1/item-1.ac1 missing (no-receipt)`;
+    const acceptanceEvidence = vi.fn(async () => ({ mode: 'enforce' as const, ok: false, reason }));
+    const result = await evaluateMergeSetGate(ISSUE, sameHeadsDeps(acceptanceEvidence));
+    expect(result.ready).toBe(false);
+    expect(result.reason).toBe(reason);
+    expect(result.members.map(m => [m.repoKey, m.ready])).toEqual([['fe', true], ['api', true]]);
+    expect(acceptanceEvidence).toHaveBeenCalledWith(ISSUE, [{ repoKey: 'api', sha: A40 }, { repoKey: 'fe', sha: B40 }]);
+  });
+
+  it('an observe decision leaves the set ready', async () => {
+    const acceptanceEvidence = vi.fn(async () => ({ mode: 'observe' as const, ok: true, reason: 'acceptance evidence is unsatisfied at …' }));
+    const result = await evaluateMergeSetGate(ISSUE, sameHeadsDeps(acceptanceEvidence));
+    expect(result.ready).toBe(true);
+    expect(acceptanceEvidence).toHaveBeenCalledTimes(1);
+  });
+
+  it('a member that is not ready never asks for evidence', async () => {
+    const acceptanceEvidence = vi.fn(async () => ({ mode: 'enforce' as const, ok: false, reason: 'x' }));
+    const d = deps({
+      memberFacts: vi.fn(async (_id: string, m: MergeSetRepoState) => readyFacts(m, m.repoKey === 'api' ? { checks: 'red' } : {})),
+      acceptanceEvidence,
+    });
+    expect((await evaluateMergeSetGate(ISSUE, d)).ready).toBe(false);
+    expect(acceptanceEvidence).not.toHaveBeenCalled();
+  });
+});

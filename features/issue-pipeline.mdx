@@ -63,7 +63,7 @@ A test-skip gate runs alongside the others: an added `.skip`, `.only` or `xit` a
 
 ## Independent acceptance checks
 
-A project can opt in to having Overdeck exercise each [protected scenario](/features/planning) that a plan's acceptance criteria name, after a verification run passes. A separate evaluator process runs the scenario's runner file from the base branch against a disposable copy of the candidate commit, feeds it synthetic provider events, and stores the outcome as an immutable receipt with redacted evidence. Results are observe-only for now: a failing check never blocks review or merge.
+A project can opt in to having Overdeck exercise each [protected scenario](/features/planning) that a plan's acceptance criteria name, after a verification run passes. A separate evaluator process runs the scenario's runner file from the base branch against a disposable copy of the candidate commit, feeds it synthetic provider events, and stores the outcome as an immutable receipt with redacted evidence. A failing check never blocks review. A project can also make the merge require fresh passing receipts; see [Acceptance evidence at merge](#acceptance-evidence-at-merge).
 
 Turn it on per project in `projects.yaml`:
 
@@ -123,6 +123,27 @@ Evidence: overdeck-evidence://shop/PAN-123/5b77f0c3-2e19-4b8d-8f6a-0d4c7e1b9a25
 
 The dashboard shows the results in Work, beside the issue and its pull request, and can replay a result from there. See [Acceptance results](/features/dashboard-views#acceptance-results).
 
+### Acceptance evidence at merge
+
+Set `merge: enforce` to make every merge path require a passing receipt for each required scenario at the commit the review approved:
+
+```yaml
+projects:
+  shop:
+    verification:
+      acceptance:
+        enabled: true
+        merge: enforce   # or observe; unset = observe when enabled
+```
+
+Continuing the example above, the agent pushes a fix at `e4b7c19a3f20`, the review approves it, and the merge runs before the new head has a receipt. The receipts at `9d2f41c0` and `51be07aa` are for older commits, so they cannot authorize the new head:
+
+```
+Cannot merge: acceptance evidence is unsatisfied at e4b7c19a3f20: intake/intake.ac1 stale (other-head)
+```
+
+Run `pan acceptance run PAN-123` while the workspace is at the approved head, then merge again; the gate re-reads the receipts every time. A scenario whose manifest entry changed after the plan pinned it reads `unknown (scenario-changed)` until `pan plan finalize` re-pins it and the change is reviewed again. With `merge: observe` the same text is reported but the merge goes ahead, and a project with neither setting behaves exactly as before. Projects that merge from remote workspaces, polyrepo projects and projects with a separate plan-home repo cannot record receipts, so keep them on `observe`. The full reference is in [PIPELINE-GATES.md](https://github.com/eltmon/overdeck/blob/main/docs/PIPELINE-GATES.md#acceptance-evidence-at-merge-pan-6514).
+
 Limitations: only a single-repo project whose plans live in that repo is supported, and remote workspaces are skipped. The candidate is a bare copy with no installed dependencies, so a runner installs what it needs within its timeout, and runner helpers must sit in the runner's directory. Overdeck cannot block the evaluator's network without agent isolation, and receipts are tamper-resistant against a work agent only when isolation is on. If a receipt is missing after a passed run, run `pan acceptance run <id>`. The full reference, including the outcome table and the receipt store layout, is in [PIPELINE-GATES.md](https://github.com/eltmon/overdeck/blob/main/docs/PIPELINE-GATES.md#independent-acceptance-checks-pan-6513).
 
 ## Review
@@ -167,7 +188,7 @@ Two related commands cover other kinds of pending input: `pan answer` shows a pe
 
 ## Merge
 
-Every merge path, whether it is Awaiting Merge, the Merge button, auto-merge, the merge train or a per-project queue, asks the same one merge gate. A PR passes it only when it is open and not a draft, approved at the head commit with no changes requested, every check is green, the CI test job passed on the head in CI mode, there is no failed UAT verdict at the head while the issue is held for UAT, and GitHub itself reports the PR mergeable. Nothing about the answer is stored: it is computed from the PR every time you ask.
+Every merge path, whether it is Awaiting Merge, the Merge button, auto-merge, the merge train or a per-project queue, asks the same one merge gate. A PR passes it only when it is open and not a draft, approved at the head commit with no changes requested, every check is green, the CI test job passed on the head in CI mode, there is no failed UAT verdict at the head while the issue is held for UAT, GitHub itself reports the PR mergeable, and, when the project sets `verification.acceptance.merge: enforce`, every required scenario has a passing acceptance receipt at the approved head. Nothing about the answer is stored: it is computed from the PR every time you ask.
 
 Clicking Merge asks the gate first. A PR that is already clean merges directly; otherwise the server rebases onto main for you, and if that rebase itself fails, it falls back to asking the work agent to rebase and push. Either way the merge itself is a squash merge. [Awaiting Merge](/features/dashboard-views#awaiting-merge) is where ready issues wait for this click.
 

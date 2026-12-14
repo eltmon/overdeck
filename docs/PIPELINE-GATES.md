@@ -1299,8 +1299,12 @@ them after verification.
 
 A project can opt in to running every protected scenario its plan references
 against the candidate revision, with a separate evaluator, and keeping the
-result as an immutable receipt with redacted evidence. PAN-6514 (merge gate)
-and PAN-6515 (Work UI, see [Acceptance results in Work](DASHBOARD-ARCHITECTURE.md#acceptance-results-in-work-pan-6515)) read the receipts; this section only records them.
+result as an immutable receipt with redacted evidence. The merge gate reads
+the receipts as described in
+[Acceptance evidence at merge](#acceptance-evidence-at-merge-pan-6514), and the
+Work UI shows them as described in
+[Acceptance results in Work](DASHBOARD-ARCHITECTURE.md#acceptance-results-in-work-pan-6515)
+(PAN-6515); this section only records them.
 
 **Opt in.** Off by default, per project in `projects.yaml`:
 
@@ -1322,9 +1326,11 @@ review and merge behave exactly as before.
 result, merge-verify runs included. It never runs after `failed`,
 `deferred`, `skipped` or `error`. Because the result file already exists, the
 supervisor treats the worker as finished: review dispatch is not delayed, and
-the 65-minute worker deadline cannot turn the pass into an error. Results are
-**observe-only**: a `fail` or `unknown` receipt never changes the verification
-outcome, never blocks review and never throws into the worker. Each result is
+the 65-minute worker deadline cannot turn the pass into an error. For
+verification and review, results are **observe-only**: a `fail` or `unknown`
+receipt never changes the verification outcome, never blocks review and never
+throws into the worker. Only the merge gate can enforce them, and only when the
+project sets `verification.acceptance.merge: enforce`. Each result is
 logged as `[<logPrefix>] acceptance <item>/<criterion> <outcome> (<reason>) <evaluationId>`.
 `runAcceptanceEvaluations` (`src/lib/cloister/factory-verification.ts`) reads
 the plan, collects the scenario references in document order, resolves each
@@ -1490,6 +1496,118 @@ running evaluation finishes, or once its lock is stale.
   same OS user and could write the store.
 - No pruning: receipts accumulate.
 - Replay needs both commits to still exist in the project's main checkout.
+
+## Acceptance evidence at merge (PAN-6514)
+
+A project can require fresh passing acceptance receipts before an issue's PR
+merges. The decision reads receipts only: it never runs an evaluation, never
+waits for one in flight, and never writes a receipt, journal entry or status.
+The pure judgement is `src/lib/cloister/factory-proof.ts`; the loader and the
+door helper are `src/lib/cloister/factory-proof-load.ts`.
+
+**Opt in.** `verification.acceptance.merge` in `projects.yaml`:
+
+```yaml
+verification:
+  acceptance:
+    enabled: true     # records receipts (PAN-6513)
+    merge: enforce    # or observe; unset = observe when enabled, otherwise disabled
+```
+
+| Mode | When | What the merge gate does |
+| --- | --- | --- |
+| `disabled` | `merge` unset and `enabled` not `true` | Nothing. No file read, no git command, no receipt-store access. The gate answers exactly as before. |
+| `observe` | `merge: observe`, or `merge` unset with `enabled: true` | Assesses and reports (the `acceptance` field and a log line); never refuses. |
+| `enforce` | `merge: enforce`, or any other present value | Refuses unless every required criterion passed at the reviewed head. An invalid value adds `verification.acceptance.merge has the invalid value "<v>"; treated as enforce`; `enforce` with `enabled` not `true` adds `acceptance checks are off (verification.acceptance.enabled is not true), so no receipt is being recorded`. |
+
+**Policy source.** The required criteria are the scenario references of the
+issue's finalized spec at the plan-integrity reference commit
+(`resolvePlanReference(planHome, issueId, 'origin/<targetBranch>')`, then
+`git show <reference>:<specPath>`), never the workspace copy, which the work
+agent can edit. No spec on the branch means nothing is required. Each
+reference is resolved against the trusted manifest at the base branch now
+(`loadTrustedScenarioManifest`); a receipt counts only when its
+`scenarioDigest` and `environment` equal that resolution. The threat model is
+the plan-integrity gate's: a work agent cannot remove a requirement by editing
+its plan.
+
+**Head rule.** Evidence must be at the reviewed head: the automatic merge's
+approved head (`expectedHeadSha`), else the PR head the merge gate approved;
+for a polyrepo merge set, the reviewed head of each repo. It is never the
+server's post-rebase commit, because merge-verify's acceptance hook runs after
+the rebase and is not awaited, so no receipt for that commit can exist yet. The
+server's own rebase of a reviewed head is accepted under the same rule the
+approval uses (#3983). A head the agent pushed after approval has no approval
+and its older receipts are `stale`.
+
+**Per-criterion status** (first rule wins; only receipts of the issue's own
+project and issue count, and the newest matching receipt by `finishedAt`
+decides, so a retry's newer receipt always wins):
+
+| Status | Meaning | Reason |
+| --- | --- | --- |
+| `passed` | The newest receipt at the reviewed head for the trusted scenario version passed. | - |
+| `missing` | No receipt exists for the criterion. | `no-receipt` |
+| `stale` | Receipts exist, but none at the reviewed head for the trusted scenario version. | `other-head` or `other-scenario-version` |
+| `unknown` | The reference did not resolve, or the newest matching receipt is `unknown`. | `scenario-<reason>` (for example `scenario-changed`, `scenario-not-pinned`), else the receipt's reason (for example `evaluator-unavailable`) |
+| `failed` | The newest matching receipt failed. | The receipt's reason, else `assertion-failed` |
+
+The assessment is `satisfied` when nothing is required or every criterion
+`passed`, `unsatisfied` otherwise, and `unavailable` when the policy cannot be
+read or no reviewed head is known:
+
+| Unavailable reason | Cause |
+| --- | --- |
+| `no-workspace` | The merge's workspace (`workspaces/feature-<id>`, or `feature-<id>-strike` for a strike) does not exist here, for example a remote or reaped workspace. |
+| `unsupported-layout` | A polyrepo project or a separate plan-home repo with required scenarios: PAN-6513 records no receipts there. |
+| `plan-unreadable` | A git read, the spec parse or the receipt read failed. |
+| `manifest-unavailable` | The trusted manifest loader threw. |
+| `no-head` | Every reviewed head is unknown. |
+
+`enforce` refuses `unsatisfied` and `unavailable`; `observe` reports both.
+
+**Doors.** The common merge gate `evaluateIssueMergeGate` asks the decision
+last, only for an otherwise-ready PR (so polling callers pay nothing for PRs
+that are not ready). That covers the merge-ready set, the Merge button and the
+auto-merge executor, the per-project merge queue, the merge train, approval
+refresh, stack reclaim and the UAT batch promote, which reads the gate for
+every member right before it promotes. `evaluateMergeSetGate` asks it with
+every reviewed repo head for automatic polyrepo merges. `triggerMerge`
+re-checks right before the forge merge, after verification: on the
+single-repo path after the head-moved check, on the polyrepo path before any
+member is armed. The operator `forge-merge` route, which skips the merge gate,
+checks after its repo guards. The door refusals carry `refused: true`, so a
+refused automatic merge is `blocked` and re-arms once newer receipts satisfy
+the gate.
+
+**Reporting.** The gate result carries `acceptance` (the decision) whenever the
+mode is not `disabled`. The door re-checks log one line when the assessment is
+not satisfied: `[merge] <ISSUE> acceptance evidence (<mode>): <summary>`.
+
+**Refusal text.** `Cannot merge: acceptance evidence is <unsatisfied|unavailable> at <head12>: `
+then up to five `<item>/<criterion> <status> (<reason>)` joined with `; `,
+then `; and N more`, then the mode suffixes. An unavailable assessment prints
+`<reason> (<detail>)` instead of the criteria. For example:
+
+```
+Cannot merge: acceptance evidence is unsatisfied at e4b7c19a3f20: intake/intake.ac1 stale (other-head)
+```
+
+**Recovery.**
+- A `missing` or `stale` criterion: run `pan acceptance run <id>` while the
+  workspace `HEAD` is the reviewed head, then merge again. The gate re-reads
+  receipts on every call.
+- `unknown (scenario-changed)` or `scenario-not-pinned`: re-pin the plan with
+  `pan plan finalize`, which needs a new review.
+- A project that cannot produce receipts (remote workspaces, polyrepo, a
+  separate plan home): set `merge: observe`.
+
+**Limitations.** Polyrepo projects and separate plan-home repos stay
+`unavailable` while they have required scenarios (no multi-repo evaluator
+yet). The PAN-5995 resume of a partially promoted UAT batch and the explorer
+PR editor do not check evidence. Strikes are covered: a planless strike
+requires nothing. Receipts are tamper-resistant against a work agent only with
+agent isolation on (see above).
 
 ## Semgrep sast gate (PAN-4590)
 

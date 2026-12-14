@@ -10,7 +10,8 @@
  * into an error here.
  *
  * Trust rule: results are observe-only. Nothing here changes the verification
- * outcome, throws into the worker or blocks review; enforcement is PAN-6514.
+ * outcome, throws into the worker or blocks review; only the merge gate can
+ * enforce them (`readAcceptanceMergeDecision`, factory-proof-load.ts).
  * A disabled project returns before reading the plan, running git or touching
  * the receipt store. Scenarios come only from the trusted manifest at the base
  * commit (factory-cases-load.ts), never from the candidate.

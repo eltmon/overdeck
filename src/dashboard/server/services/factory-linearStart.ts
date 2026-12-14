@@ -169,7 +169,7 @@ type RunCommand = Extract<DelegationEffect, { kind: 'run' }>['command'];
 type PostResult = 'posted' | 'transient' | 'permanent';
 
 /** D-4: a Linear or directory failure that a later redelivery may not meet. */
-function isTransient(error: unknown): boolean {
+export function isTransient(error: unknown): boolean {
   if (error instanceof LinearApiError) return error.code === 'unavailable';
   if (error instanceof IntegrationRequestError) return error.code === 'offline' || error.code === 'timeout' || error.code === 'upstream_unavailable';
   return false;
