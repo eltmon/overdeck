@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6150",
   "created": "2026-12-14T10:10:50.255Z",
-  "updated": "2026-12-14T16:00:28.888Z",
+  "updated": "2026-12-14T16:02:31.069Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,7 +126,7 @@
       "doneAt": "2026-12-14T15:58:28.687Z"
     },
     "live-token-expiry": {
-      "status": "pending"
+      "status": "blocked"
     },
     "preflight.ac1": {
       "status": "completed",
