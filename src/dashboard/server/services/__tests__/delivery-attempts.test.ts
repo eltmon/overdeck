@@ -1,0 +1,171 @@
+/**
+ * PAN-6519: the delivery attempts builder over injected sources. Every source
+ * is a fake, so these tests read no database, git repository or tracker.
+ */
+import { Effect } from 'effect';
+import { describe, expect, it, vi } from 'vitest';
+import type { DeliveryAttempt, DeliveryMetricsResponse } from '@overdeck/contracts';
+
+import type { DeliveryFact } from '../../../../lib/cloister/delivery-facts.js';
+import type { MergeCommit } from '../../../../lib/cloister/factory-release-git.js';
+import type { ReleaseRecord } from '../../../../lib/cloister/factory-release-store.js';
+import type { ReviewRunRecord } from '../../../../lib/cloister/review-run-records.js';
+import type { ProjectConfig } from '../../../../lib/projects.js';
+import type { XBriefDocument } from '../../../../lib/xbrief/types.js';
+import {
+  DAY_MS,
+  buildDeliveryAttempts,
+  type DeliveryAttemptsDeps,
+  type DeliveryTrackerRow,
+} from '../delivery-attempts.js';
+import type { DeliveryCostRow } from '../delivery-cost-rows-job.js';
+
+const NOW = Date.parse('2026-12-14T00:00:00.000Z');
+const PROJECT: ProjectConfig = { name: 'Overdeck', path: '/repo', issue_prefix: 'PAN' } as ProjectConfig;
+
+function costRow(issueId: string, accountKey: string | null, cost: number, ts = NOW - DAY_MS, unpriced = 0): DeliveryCostRow {
+  return { issueId, accountKey, cost, unpriced, firstTs: ts, lastTs: ts };
+}
+
+function spec(workflow?: unknown): XBriefDocument {
+  return { plan: { metadata: workflow === undefined ? {} : { workflow } } } as unknown as XBriefDocument;
+}
+
+interface Fixture {
+  costRows?: DeliveryCostRow[];
+  reviewActivity?: Array<{ issueId: string; firstAt: number; lastAt: number }>;
+  reviewRecords?: ReviewRunRecord[];
+  facts?: DeliveryFact[];
+  merges?: { origin?: MergeCommit[] | Error; local?: MergeCommit[] | Error };
+  captureStartedAt?: number | null;
+  releaseEnabled?: boolean;
+  releaseRecords?: ReleaseRecord[];
+  tracker?: DeliveryTrackerRow[];
+  specFiles?: string[];
+  specs?: Record<string, XBriefDocument>;
+  project?: ProjectConfig | null;
+}
+
+function deps(fixture: Fixture = {}): DeliveryAttemptsDeps & { listSpecFiles: ReturnType<typeof vi.fn> } {
+  const mergeRead = (value: MergeCommit[] | Error | undefined) =>
+    value instanceof Error ? Promise.reject(value) : Promise.resolve(value ?? []);
+  return {
+    now: () => NOW,
+    getProject: (key) => (key === 'overdeck' ? (fixture.project === undefined ? PROJECT : fixture.project) : null),
+    projectOfIssue: (issueId) => (issueId.startsWith('PAN-') ? 'overdeck' : issueId.startsWith('MIN-') ? 'myn' : null),
+    listMergeCommits: (_root, ref) => mergeRead(ref.startsWith('refs/heads/') ? fixture.merges?.local : fixture.merges?.origin),
+    listCostRows: async () => fixture.costRows ?? [],
+    listReviewActivity: async () => fixture.reviewActivity ?? [],
+    listReviewRecords: async (ids) => (fixture.reviewRecords ?? []).filter((record) => ids.includes(record.issueId)),
+    listFacts: async () => fixture.facts ?? [],
+    captureStartedAt: async () => (fixture.captureStartedAt === undefined ? NOW - 365 * DAY_MS : fixture.captureStartedAt),
+    listReleaseRecords: async () => fixture.releaseRecords ?? [],
+    releaseEnabled: () => fixture.releaseEnabled ?? false,
+    trackerRows: async () => fixture.tracker ?? [],
+    listSpecFiles: vi.fn(async () => fixture.specFiles ?? []),
+    readSpecDocument: async (path) => {
+      const name = path.slice(path.lastIndexOf('/') + 1);
+      const doc = fixture.specs?.[name];
+      if (!doc) throw new Error('missing spec');
+      return doc;
+    },
+  };
+}
+
+async function build(fixture: Fixture = {}, days: 7 | 30 | 90 = 30): Promise<Extract<DeliveryMetricsResponse, { status: 'ready' }>> {
+  const result = await Effect.runPromise(buildDeliveryAttempts('overdeck', days, deps(fixture)));
+  if (!result || result.status !== 'ready') throw new Error(`expected a ready response, got ${JSON.stringify(result)}`);
+  return result;
+}
+
+function attempt(response: { attempts: DeliveryAttempt[] }, issueId: string): DeliveryAttempt {
+  const found = response.attempts.find((entry) => entry.issueId === issueId);
+  if (!found) throw new Error(`no attempt for ${issueId}`);
+  return found;
+}
+
+describe('buildDeliveryAttempts: membership and cost', () => {
+  it('splits stored cost into cash, plan and unknown that add up to the stored total', async () => {
+    const response = await build({
+      costRows: [
+        costRow('PAN-1', 'api', 1.25),
+        costRow('PAN-1', 'claude:native', 2.5, NOW - 2 * DAY_MS, 3),
+        costRow('PAN-1', null, 0.75),
+        costRow('PAN-1', 'unknown', 0.5),
+      ],
+    });
+    const { cost } = attempt(response, 'PAN-1');
+    expect(cost).toEqual({ cashUsd: 1.25, planUsd: 2.5, unknownUsd: 1.25, unpricedEvents: 3 });
+    expect(cost.cashUsd + cost.planUsd + cost.unknownUsd).toBe(1.25 + 2.5 + 0.75 + 0.5);
+    expect(attempt(response, 'PAN-1').firstActivityAt).toBe(NOW - 2 * DAY_MS);
+  });
+
+  it('leaves out an issue that resolves to another project', async () => {
+    const response = await build({ costRows: [costRow('PAN-1', 'api', 1), costRow('MIN-9', 'api', 5)] });
+    expect(response.attempts.map((entry) => entry.issueId)).toEqual(['PAN-1']);
+  });
+
+  it('counts review rows, merges and facts inside the window as activity', async () => {
+    const response = await build({
+      reviewActivity: [{ issueId: 'PAN-2', firstAt: NOW - 3 * DAY_MS, lastAt: NOW - 2 * DAY_MS }],
+      merges: { origin: [{ sha: 'a'.repeat(40), issueId: 'PAN-3', committedAt: NOW - 4 * DAY_MS }] },
+      facts: [
+        { issueId: 'PAN-4', kind: 'reopened', actor: null, at: NOW - 5 * DAY_MS },
+        { issueId: 'PAN-5', kind: 'reopened', actor: null, at: NOW - 40 * DAY_MS },
+      ],
+    });
+    expect(response.attempts.map((entry) => entry.issueId).sort()).toEqual(['PAN-2', 'PAN-3', 'PAN-4']);
+    expect(attempt(response, 'PAN-2').cost).toEqual({ cashUsd: 0, planUsd: 0, unknownUsd: 0, unpricedEvents: 0 });
+  });
+
+  it('answers unavailable for a polyrepo project and null for an unknown one', async () => {
+    const polyrepo = { ...PROJECT, workspace: { type: 'polyrepo' } } as ProjectConfig;
+    await expect(Effect.runPromise(buildDeliveryAttempts('overdeck', 30, deps({ project: polyrepo })))).resolves.toEqual({
+      status: 'unavailable',
+      projectKey: 'overdeck',
+      reason: 'unsupported-layout',
+    });
+    await expect(Effect.runPromise(buildDeliveryAttempts('nope', 30, deps()))).resolves.toBeNull();
+  });
+
+  it('keeps the 500 newest attempts and marks the response truncated', async () => {
+    const costRows = Array.from({ length: 501 }, (_, index) => costRow(`PAN-${index + 1}`, 'api', 1, NOW - DAY_MS + index));
+    const response = await build({ costRows });
+    expect(response.attempts).toHaveLength(500);
+    expect(response.truncated).toBe(true);
+    expect(response.attempts[0].issueId).toBe('PAN-501');
+    expect(response.attempts.some((entry) => entry.issueId === 'PAN-1')).toBe(false);
+  });
+
+  it('reads the workflow pin from one spec directory listing', async () => {
+    const fixture: Fixture = {
+      costRows: [costRow('PAN-1', 'api', 1), costRow('PAN-2', 'api', 1), costRow('PAN-3', 'api', 1)],
+      specFiles: [
+        '2026-12-01-PAN-1-first.xbrief.json',
+        '2026-12-01-PAN-2-second.xbrief.json',
+        'README.md',
+      ],
+      specs: {
+        '2026-12-01-PAN-1-first.xbrief.json': spec({ id: 'standard', version: 1 }),
+        '2026-12-01-PAN-2-second.xbrief.json': spec(),
+      },
+    };
+    const fake = deps(fixture);
+    const result = await Effect.runPromise(buildDeliveryAttempts('overdeck', 30, fake));
+    if (!result || result.status !== 'ready') throw new Error('not ready');
+    expect(attempt(result, 'PAN-1').workflow).toBe('standard');
+    expect(attempt(result, 'PAN-2').workflow).toBe('unpinned');
+    expect(attempt(result, 'PAN-3').workflow).toBe('unknown');
+    expect(fake.listSpecFiles).toHaveBeenCalledTimes(1);
+    expect(fake.listSpecFiles).toHaveBeenCalledWith('/repo/.pan/specs');
+  });
+
+  it('takes the request time from the tracker row, or null without one', async () => {
+    const response = await build({
+      costRows: [costRow('PAN-1', 'api', 1), costRow('PAN-2', 'api', 1)],
+      tracker: [{ issueId: 'PAN-1', createdAt: '2026-12-01T00:00:00.000Z', completedAt: null, canonicalStatus: 'in_progress' }],
+    });
+    expect(attempt(response, 'PAN-1').requestedAt).toBe(Date.parse('2026-12-01T00:00:00.000Z'));
+    expect(attempt(response, 'PAN-2').requestedAt).toBeNull();
+  });
+});

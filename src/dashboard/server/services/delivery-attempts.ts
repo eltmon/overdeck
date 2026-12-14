@@ -1,0 +1,344 @@
+/**
+ * PAN-6519: build the delivery attempts of one project for Work → Analytics.
+ *
+ * An attempt is one issue of the project with delivery activity inside the
+ * reporting window (D-5): a cost event, a review dispatch or verdict row, a
+ * merge commit on the base branch or a delivery fact timestamped in
+ * `[startMs, endMs]`. Each source is a dependency, so tests inject fixtures:
+ *
+ * - cost: `cost_events` grouped by issue and account key, read on the database
+ *   worker (`delivery-cost-rows-job.ts`), split into cash (`api`), plan
+ *   (`isPlanAccountKey`) and unknown (anything else, NULL included) (D-6);
+ * - review rows: `review_run_records` (`review-run-records.ts`);
+ * - merges: `mergeCommitsSince` on `origin/<base>` and the local `<base>`,
+ *   unioned by sha (D-3); a git failure leaves the merge unknown, never a 500;
+ * - delivery facts: `delivery_facts` (`src/lib/cloister/delivery-facts.ts`);
+ * - tracker rows: the shared issue cache (request time and closed state);
+ * - workflow: one read of the project's `.pan/specs` directory, then only the
+ *   matched specs are parsed (D-18).
+ *
+ * Attempts are sorted newest last activity first and capped at 500 before any
+ * per-issue enrichment, so specs and review records are read for at most 500
+ * issues. A polyrepo project, or one without a path, answers `unavailable`
+ * (D-17). Every issue id from a source is post-filtered with
+ * `resolveProjectFromIssueSync`, so one project's rows never come from another.
+ */
+import { Data, Effect, FileSystem } from 'effect';
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
+import type {
+  DeliveryAttempt,
+  DeliveryCost,
+  DeliveryMetricsResponse,
+  DeliveryWindowDays,
+} from '@overdeck/contracts';
+
+import { deliveryCaptureStartedAt, listDeliveryFacts, type DeliveryFact } from '../../../lib/cloister/delivery-facts.js';
+import { resolveReleaseVerificationConfig } from '../../../lib/cloister/factory-release-checks.js';
+import { mergeCommitsSince, type MergeCommit } from '../../../lib/cloister/factory-release-git.js';
+import { listReleaseRecords, type ReleaseRecord } from '../../../lib/cloister/factory-release-store.js';
+import {
+  listReviewRunRecordsForIssues,
+  reviewActivityBetween,
+  type ReviewRunRecord,
+} from '../../../lib/cloister/review-run-records.js';
+import { isPlanAccountKey } from '../../../lib/costs/account-key.js';
+import { getProjectPanPaths, readSpec } from '../../../lib/pan-dir/specs.js';
+import { defaultBranchForRepo } from '../../../lib/project-repos.js';
+import { getIssuePrefix, getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
+import { readWorkflowPin } from '../../../lib/xbrief/factory-recipes.js';
+import { parseXBriefFilename, XBRIEF_FILENAME_SUFFIX } from '../../../lib/xbrief/lifecycle.js';
+import type { XBriefDocument } from '../../../lib/xbrief/types.js';
+import { runDashboardDbJob } from './dashboard-db-task.js';
+import type { DeliveryCostRow, DeliveryCostRowsQuery } from './delivery-cost-rows-job.js';
+import { getSharedIssueService } from './issue-service-singleton.js';
+
+export const DAY_MS = 86_400_000;
+/** At most this many attempts per response (D-18). */
+export const MAX_DELIVERY_ATTEMPTS = 500;
+/** Merges are read from this long before the window start (D-3). */
+export const MERGE_LOOKBACK_MS = 90 * DAY_MS;
+
+export class DeliveryAttemptsError extends Data.TaggedError('DeliveryAttemptsError')<{
+  readonly source: string;
+}> {}
+
+/** The tracker fields the builder reads from one cached issue row. */
+export interface DeliveryTrackerRow {
+  issueId: string;
+  createdAt: string | null;
+  completedAt: string | null;
+  canonicalStatus: string | null;
+}
+
+export interface DeliveryAttemptsDeps {
+  now(): number;
+  getProject(projectKey: string): ProjectConfig | null;
+  /** The project an issue id resolves to, or null. */
+  projectOfIssue(issueId: string): string | null;
+  listMergeCommits(repoRoot: string, ref: string, sinceMs: number): Promise<MergeCommit[]>;
+  listCostRows(query: DeliveryCostRowsQuery): Promise<DeliveryCostRow[]>;
+  /** Per issue, the oldest and newest non-legacy review row recorded in the range. */
+  listReviewActivity(startMs: number, endMs: number): Promise<Array<{ issueId: string; firstAt: number; lastAt: number }>>;
+  listReviewRecords(issueIds: readonly string[]): Promise<ReviewRunRecord[]>;
+  listFacts(sinceMs: number): Promise<DeliveryFact[]>;
+  captureStartedAt(): Promise<number | null>;
+  listReleaseRecords(projectKey: string, sinceIso: string): Promise<ReleaseRecord[]>;
+  releaseEnabled(project: ProjectConfig): boolean;
+  trackerRows(): Promise<DeliveryTrackerRow[]>;
+  /** The file names in a spec directory; read once per call (D-18). */
+  listSpecFiles(specsDir: string): Promise<string[]>;
+  readSpecDocument(path: string): Promise<XBriefDocument>;
+}
+
+function trackerRowsFromCache(): DeliveryTrackerRow[] {
+  const rows = getSharedIssueService().getIssues({ includeCompleted: true }) as Array<Record<string, unknown>>;
+  const text = (value: unknown) => (typeof value === 'string' && value.length > 0 ? value : null);
+  return rows.flatMap((row) => {
+    const issueId = text(row['identifier']);
+    if (!issueId) return [];
+    return [{
+      issueId: issueId.toUpperCase(),
+      createdAt: text(row['createdAt']),
+      completedAt: text(row['completedAt']),
+      canonicalStatus: text(row['canonicalStatus']),
+    }];
+  });
+}
+
+export const defaultDeliveryAttemptsDeps: DeliveryAttemptsDeps = {
+  now: () => Date.now(),
+  getProject: (projectKey) => getProjectSync(projectKey),
+  projectOfIssue: (issueId) => resolveProjectFromIssueSync(issueId)?.projectKey ?? null,
+  listMergeCommits: (repoRoot, ref, sinceMs) => mergeCommitsSince(repoRoot, ref, sinceMs),
+  listCostRows: (query) => runDashboardDbJob<DeliveryCostRow[]>('listDeliveryCostRows', query),
+  listReviewActivity: async (startMs, endMs) => reviewActivityBetween(startMs, endMs),
+  listReviewRecords: async (issueIds) => listReviewRunRecordsForIssues(issueIds),
+  listFacts: async (sinceMs) => listDeliveryFacts({ sinceMs }),
+  captureStartedAt: async () => deliveryCaptureStartedAt(),
+  listReleaseRecords: (projectKey, sinceIso) => listReleaseRecords(projectKey, { since: sinceIso }),
+  releaseEnabled: (project) => resolveReleaseVerificationConfig(project).enabled,
+  trackerRows: async () => trackerRowsFromCache(),
+  listSpecFiles: (specsDir) =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        return yield* fs.readDirectory(specsDir);
+      }).pipe(Effect.provide(NodeFileSystem.layer)),
+    ),
+  readSpecDocument: (path) => Effect.runPromise(readSpec(path)),
+};
+
+/** The project's issue prefixes, upper-case: `issue_prefix` and every `issue_prefixes` entry. */
+export function projectPrefixes(project: ProjectConfig): string[] {
+  const prefixes = [getIssuePrefix(project), ...(project.issue_prefixes ?? [])]
+    .filter((prefix): prefix is string => typeof prefix === 'string' && prefix.length > 0)
+    .map((prefix) => prefix.toUpperCase());
+  return [...new Set(prefixes)];
+}
+
+/**
+ * The workflow of each issue from its canonical spec: the pin id, `unpinned`
+ * when the spec has no pin, `unknown` when there is no spec or the pin is
+ * invalid. The spec directory is listed once; only matched files are parsed.
+ */
+export async function readWorkflows(
+  specsDir: string,
+  issueIds: readonly string[],
+  deps: Pick<DeliveryAttemptsDeps, 'listSpecFiles' | 'readSpecDocument'>,
+): Promise<Map<string, string>> {
+  const workflows = new Map<string, string>();
+  let filenames: string[];
+  try {
+    filenames = await deps.listSpecFiles(specsDir);
+  } catch {
+    filenames = [];
+  }
+  const byIssue = new Map<string, string[]>();
+  for (const filename of filenames) {
+    const issueId = parseXBriefFilename(filename)?.issueId.toUpperCase();
+    if (!issueId) continue;
+    byIssue.set(issueId, [...(byIssue.get(issueId) ?? []), filename]);
+  }
+  for (const issueId of issueIds) {
+    // Same choice as findSpecByIssue: the canonical extension first, then by name.
+    const candidates = (byIssue.get(issueId) ?? []).sort((a, b) => {
+      const extensionOrder = Number(!a.endsWith(XBRIEF_FILENAME_SUFFIX)) - Number(!b.endsWith(XBRIEF_FILENAME_SUFFIX));
+      return extensionOrder || a.localeCompare(b);
+    });
+    let workflow = 'unknown';
+    for (const filename of candidates) {
+      try {
+        const pin = readWorkflowPin(await deps.readSpecDocument(`${specsDir}/${filename}`));
+        workflow = pin.status === 'pinned' ? pin.pin.id : pin.status === 'none' ? 'unpinned' : 'unknown';
+        break;
+      } catch {
+        // An unreadable spec: try the next candidate, else the workflow stays unknown.
+      }
+    }
+    workflows.set(issueId, workflow);
+  }
+  return workflows;
+}
+
+/** Everything the builder collected about one issue before enrichment. */
+interface IssueActivity {
+  issueId: string;
+  inWindow: number[];
+  lastActivityAt: number;
+  cost: DeliveryCost;
+}
+
+function emptyCost(): DeliveryCost {
+  return { cashUsd: 0, planUsd: 0, unknownUsd: 0, unpricedEvents: 0 };
+}
+
+function addCost(cost: DeliveryCost, row: DeliveryCostRow): void {
+  if (row.accountKey === 'api') cost.cashUsd += row.cost;
+  else if (isPlanAccountKey(row.accountKey)) cost.planUsd += row.cost;
+  else cost.unknownUsd += row.cost;
+  cost.unpricedEvents += row.unpriced;
+}
+
+/** Each source read for one request, already filtered to the project. */
+interface DeliverySources {
+  merges: MergeCommit[];
+  costRows: DeliveryCostRow[];
+  reviewActivity: Array<{ issueId: string; firstAt: number; lastAt: number }>;
+  facts: DeliveryFact[];
+}
+
+function collectActivity(sources: DeliverySources, startMs: number, endMs: number): Map<string, IssueActivity> {
+  const activity = new Map<string, IssueActivity>();
+  const touch = (issueId: string, at: number, inWindow: boolean): IssueActivity => {
+    const id = issueId.toUpperCase();
+    let entry = activity.get(id);
+    if (!entry) {
+      entry = { issueId: id, inWindow: [], lastActivityAt: at, cost: emptyCost() };
+      activity.set(id, entry);
+    }
+    entry.lastActivityAt = Math.max(entry.lastActivityAt, at);
+    if (inWindow && at >= startMs && at <= endMs) entry.inWindow.push(at);
+    return entry;
+  };
+  for (const row of sources.costRows) {
+    const entry = touch(row.issueId, row.firstTs, true);
+    touch(row.issueId, row.lastTs, true);
+    addCost(entry.cost, row);
+  }
+  for (const row of sources.reviewActivity) {
+    touch(row.issueId, row.firstAt, true);
+    touch(row.issueId, row.lastAt, true);
+  }
+  for (const merge of sources.merges) touch(merge.issueId, merge.committedAt, true);
+  for (const fact of sources.facts) touch(fact.issueId, fact.at, true);
+  for (const [id, entry] of activity) if (entry.inWindow.length === 0) activity.delete(id);
+  return activity;
+}
+
+/** Merges from `origin/<base>` and the local `<base>`, unioned by sha; one failing read never hides the other (D-3). */
+async function readMerges(deps: DeliveryAttemptsDeps, repoRoot: string, baseBranch: string, sinceMs: number): Promise<MergeCommit[]> {
+  const reads = await Promise.allSettled([
+    deps.listMergeCommits(repoRoot, baseBranch, sinceMs),
+    // `origin/refs/heads/<base>` is never a ref, so this read falls back to the local branch.
+    deps.listMergeCommits(repoRoot, `refs/heads/${baseBranch}`, sinceMs),
+  ]);
+  const bySha = new Map<string, MergeCommit>();
+  for (const read of reads) {
+    if (read.status === 'rejected') continue;
+    for (const merge of read.value) if (!bySha.has(merge.sha)) bySha.set(merge.sha, merge);
+  }
+  if (reads.every((read) => read.status === 'rejected')) console.warn('[delivery-metrics] merge commits unavailable');
+  return [...bySha.values()];
+}
+
+function tryPromise<T>(source: string, run: () => Promise<T>): Effect.Effect<T, DeliveryAttemptsError> {
+  return Effect.tryPromise({ try: run, catch: () => new DeliveryAttemptsError({ source }) });
+}
+
+/** A source whose failure degrades the affected fields instead of failing the read. */
+function optional<T>(run: () => Promise<T>, fallback: T): Effect.Effect<T> {
+  return Effect.promise(() => run().catch(() => fallback));
+}
+
+/**
+ * The delivery attempts of `projectKey` over the last `days` days, or null
+ * when the project is unknown.
+ */
+export function buildDeliveryAttempts(
+  projectKey: string,
+  days: DeliveryWindowDays,
+  overrides: Partial<DeliveryAttemptsDeps> = {},
+): Effect.Effect<DeliveryMetricsResponse | null, DeliveryAttemptsError> {
+  const deps: DeliveryAttemptsDeps = { ...defaultDeliveryAttemptsDeps, ...overrides };
+  return Effect.gen(function* () {
+    const project = deps.getProject(projectKey);
+    if (!project) return null;
+    if (project.workspace?.type === 'polyrepo' || !project.path) {
+      return { status: 'unavailable', projectKey, reason: 'unsupported-layout' } as const;
+    }
+    const nowMs = deps.now();
+    const endMs = nowMs;
+    const startMs = endMs - days * DAY_MS;
+    const lookbackMs = startMs - MERGE_LOOKBACK_MS;
+    const inProject = (issueId: string) => deps.projectOfIssue(issueId.toUpperCase()) === projectKey;
+    const baseBranch = defaultBranchForRepo(project, project.path);
+
+    const costRows = yield* tryPromise('cost', () => deps.listCostRows({ prefixes: projectPrefixes(project), startMs, endMs }));
+    const reviewActivity = yield* tryPromise('review-activity', () => deps.listReviewActivity(startMs, endMs));
+    const facts = yield* tryPromise('facts', () => deps.listFacts(lookbackMs));
+    const captureStartedAt = yield* tryPromise('capture-start', () => deps.captureStartedAt());
+    const merges = yield* Effect.promise(() => readMerges(deps, project.path, baseBranch, lookbackMs));
+    const tracker = yield* optional(() => deps.trackerRows(), [] as DeliveryTrackerRow[]);
+
+    const sources: DeliverySources = {
+      merges: merges.filter((merge) => inProject(merge.issueId)),
+      costRows: costRows.filter((row) => inProject(row.issueId)),
+      reviewActivity: reviewActivity.filter((row) => inProject(row.issueId)),
+      facts: facts.filter((fact) => inProject(fact.issueId)),
+    };
+    const activity = [...collectActivity(sources, startMs, endMs).values()]
+      .sort((a, b) => b.lastActivityAt - a.lastActivityAt || a.issueId.localeCompare(b.issueId));
+    const kept = activity.slice(0, MAX_DELIVERY_ATTEMPTS);
+    const ids = kept.map((entry) => entry.issueId);
+
+    const trackerById = new Map(tracker.map((row) => [row.issueId.toUpperCase(), row]));
+    const workflows = yield* Effect.promise(() => readWorkflows(getProjectPanPaths(project.path).specsDir, ids, deps));
+
+    const attempts: DeliveryAttempt[] = kept.map((entry) => {
+      const requested = trackerById.get(entry.issueId)?.createdAt;
+      const requestedAt = requested ? Date.parse(requested) : Number.NaN;
+      return {
+        issueId: entry.issueId,
+        projectKey,
+        workflow: workflows.get(entry.issueId) ?? 'unknown',
+        environment: null,
+        requestedAt: Number.isFinite(requestedAt) ? requestedAt : null,
+        firstActivityAt: Math.min(...entry.inWindow),
+        lastActivityAt: entry.lastActivityAt,
+        mergedAt: null,
+        outcome: 'in-flight',
+        firstVerdict: null,
+        reviewRuns: 0,
+        interventions: null,
+        reviewMinutes: null,
+        reopensAfterMerge: null,
+        regressions: null,
+        rollbacks: null,
+        cost: entry.cost,
+      };
+    });
+
+    return {
+      status: 'ready',
+      projectKey,
+      days,
+      startMs,
+      endMs,
+      nowMs,
+      captureStartedAt,
+      releaseVerification: deps.releaseEnabled(project),
+      truncated: activity.length > MAX_DELIVERY_ATTEMPTS,
+      attempts,
+    } satisfies DeliveryMetricsResponse;
+  });
+}
