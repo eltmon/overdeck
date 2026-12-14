@@ -43,6 +43,7 @@ const TEXTS: Record<string, string> = {
   'wiki/c.md': '# Gamma body\n\n[Beta](b.md)\n',
   'wiki/toc.md': '# Reading path\n',
   'wiki/attach.md': '# Attachments\n\nRead the [report](../assets/report.pdf).\n',
+  'wiki/d.md': '# Delta body\n\n## Usage {#use}\n\nHow to use it.\n',
 }
 
 const INDEX: WikiIndexResult = {
@@ -97,6 +98,8 @@ function makeSource(index: WikiIndexResult = INDEX) {
 
 interface Overrides {
   path?: string
+  fragment?: string
+  nonce?: number
   kind?: 'karpathy' | 'okf'
   source?: ReturnType<typeof makeSource>
   history?: { canBack: boolean; canForward: boolean; onBack(): void; onForward(): void }
@@ -120,6 +123,8 @@ function renderView(overrides: Overrides = {}) {
         label="knowledge"
         kind={overrides.kind ?? 'okf'}
         path={overrides.path}
+        fragment={overrides.fragment}
+        nonce={overrides.nonce}
         onNavigate={onNavigate}
         history={history}
         onEdit={overrides.onEdit}
@@ -132,6 +137,12 @@ function renderView(overrides: Overrides = {}) {
   )
   render(overrides.deck ? <StageDeckProvider value={overrides.deck}>{view}</StageDeckProvider> : view)
   return { source, onNavigate, onOpenSource, history }
+}
+
+const hadScrollIntoView = typeof Element.prototype.scrollIntoView === 'function'
+if (!hadScrollIntoView) {
+  // happy-dom may not define scrollIntoView.
+  Element.prototype.scrollIntoView = function () {}
 }
 
 beforeEach(() => {
@@ -302,5 +313,33 @@ describe('WikiView', () => {
     renderView({ path: 'wiki/missing.md' })
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't open wiki/missing.md: missing")
     expect(screen.getByTestId('wiki-sidebar')).toBeInTheDocument()
+  })
+
+  it('a fragment matching no heading shows a not-found notice', async () => {
+    renderView({ path: 'wiki/b.md', fragment: 'nope', nonce: 1 })
+    expect(await screen.findByTestId('wiki-section-missing')).toHaveTextContent('#nope')
+  })
+
+  it('a fragment matching a legacy auto slug shows no notice', async () => {
+    renderView({ path: 'wiki/b.md', fragment: 'usage', nonce: 1 })
+    await screen.findByText('How to use it.')
+    expect(screen.queryByTestId('wiki-section-missing')).toBeNull()
+  })
+
+  it('a fragment matching an explicit section id shows no notice and scrolls to it', async () => {
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView')
+    renderView({ path: 'wiki/d.md', fragment: 'use', nonce: 1 })
+    await screen.findByText('How to use it.')
+    expect(screen.queryByTestId('wiki-section-missing')).toBeNull()
+    expect(spy).toHaveBeenCalled()
+    spy.mockRestore()
+  })
+
+  it('no notice while the page fetch is pending', async () => {
+    const source = makeSource()
+    source.readPage.mockImplementation(() => new Promise<string>(() => {}))
+    renderView({ source, path: 'wiki/b.md', fragment: 'nope', nonce: 1 })
+    await screen.findByTestId('wiki-toolbar')
+    expect(screen.queryByTestId('wiki-section-missing')).toBeNull()
   })
 })

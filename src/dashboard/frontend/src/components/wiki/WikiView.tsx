@@ -10,6 +10,8 @@ import { ArrowLeft, ArrowRight } from 'lucide-react'
 
 import { DocLinkNavigatorProvider, type DocLinkNavigator } from '../chat/docLinkNavigation'
 import { MarkdownTab } from '../CommandDeck/ZoneCOverviewTabs/MarkdownTab'
+import { splitFrontMatter } from '../../lib/frontMatter'
+import { hasSection, sectionAnchors } from '../../lib/markdownSectionAnchors'
 import { findHeadingBySlug } from '../../lib/remarkHeadingSlugs'
 import { WikiPageHeader } from './WikiPageHeader'
 import { WikiSidebar } from './WikiSidebar'
@@ -106,7 +108,9 @@ export function WikiView({
       if (scrolledNonce.current === nonce) return
       scrolledNonce.current = nonce
       toppedPath.current = currentPath
-      findHeadingBySlug(body, fragment)?.scrollIntoView({ block: 'start' })
+      const heading = findHeadingBySlug(body, fragment)
+      if (heading) heading.scrollIntoView({ block: 'start' })
+      else body.scrollTop = 0
       return
     }
     if (toppedPath.current === currentPath) return
@@ -124,6 +128,13 @@ export function WikiView({
       </div>
     )
   }
+
+  const displayed = text !== undefined && index.toc ? stripNavFooter(text) : text
+  const missingSection =
+    fragment && displayed !== undefined && !pageQuery.isError && !pageQuery.isPending &&
+    !hasSection(sectionAnchors(splitFrontMatter(displayed).content), fragment)
+      ? fragment
+      : null
 
   // D6: a page of the wiki navigates in place; a raw/ source opens beside;
   // any other file of the wiki goes to onOpenFile when the host gives one.
@@ -204,13 +215,22 @@ export function WikiView({
               title={page ? page.title : titleOf(index, currentPath)}
               frontMatter={page ? page.frontMatter : NO_FRONT_MATTER}
             />
+            {missingSection ? (
+              <p
+                role="status"
+                data-testid="wiki-section-missing"
+                className="mx-4 mb-2 rounded-md border border-border px-3 py-2 text-[13px] text-muted-foreground"
+              >
+                Section <code>#{missingSection}</code> was not found on this page. It may have been renamed or removed.
+              </p>
+            ) : null}
             {pageQuery.isError ? (
               <p role="alert" className="px-4 text-[13px] text-destructive">
                 Couldn't open {currentPath}: {messageOf(pageQuery.error)}
               </p>
             ) : (
               <MarkdownTab
-                body={text !== undefined && index.toc ? stripNavFooter(text) : text}
+                body={displayed}
                 isLoading={pageQuery.isPending}
                 docLocation={source.docLocation(currentPath)}
                 frontMatter="hidden"
