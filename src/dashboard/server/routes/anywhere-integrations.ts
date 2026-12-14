@@ -12,14 +12,16 @@
  * delegation opt-in (D-12). When the installs cannot be read it still answers 200 with
  * `installs: null` and `installsError`. `POST /api/anywhere/integrations/install` answers a
  * single-use install URL (install and reconnect). `GET …/:provider/:workspaceId/members` lists the
- * Linear workspace's members, only on the install's target machine (D-6).
+ * Linear workspace's members, only on the install's target machine (D-6). `POST …/allowlist`
+ * sends one `integration-allowlist` frame after the D-9 checks; its answer refills the installs cache,
+ * so the intake's next decision uses the new list (FR-4).
  *
  * Errors map through one table (D-5, PRD 6.3). Log lines carry the route and an error code only:
  * never a token, an install URL or a member name.
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
-import { DELEGATION_PROVIDERS, type DirectoryMachineView, type IntegrationInstallView, type IntegrationProvider } from '@overdeck/contracts';
+import { DELEGATION_PROVIDERS, type DirectoryMachineView, type IntegrationInstallView, type IntegrationProvider, type IntegrationUser } from '@overdeck/contracts';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
@@ -30,7 +32,7 @@ import { currentIntegrationInstalls } from '../services/integration-installs.js'
 import { currentIntegrationLedger, type RecordedRequest } from '../services/integration-ledger.js';
 import { INTEGRATION_OFFLINE_MESSAGE, IntegrationRequestError, requestIntegration } from '../services/integration-requests.js';
 import { currentIntegrationTokens, ProviderUnauthorizedError } from '../services/integration-tokens.js';
-import { INTEGRATION_USER_ID_RE, LinearApiError, listLinearMembers } from '../services/linear-agent-api.js';
+import { INTEGRATION_NAME_MAX_CHARS, INTEGRATION_USER_ID_RE, LinearApiError, listLinearMembers } from '../services/linear-agent-api.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 
 export interface IntegrationInstallRow extends IntegrationInstallView {
@@ -251,7 +253,7 @@ function installParams(params: Readonly<Record<string, string | undefined>>): { 
   return { provider: provider as IntegrationProvider, workspaceId };
 }
 
-const UNKNOWN_INSTALL = 'Overdeck is not installed in that workspace';
+const UNKNOWN_INSTALL = 'This account has no install in that workspace';
 
 function notTargetAnswer(label: string | null): HttpServerResponse.HttpServerResponse {
   const where = label ?? 'the machine this installation sends events to';
@@ -294,4 +296,75 @@ const membersRoute = HttpRouter.add(
   }),
 );
 
-export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute);
+/** One `integration-allowlist` frame carries at most this many adds and this many removes (`MAX_ALLOWLIST_EDIT`). */
+export const ALLOWLIST_EDIT_MAX = 50;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
+const INSTALLER_REFUSAL = 'The installer is always allowed and cannot be removed';
+
+interface AllowlistEdit {
+  readonly add: readonly IntegrationUser[];
+  readonly remove: readonly string[];
+}
+
+/** D-9: the allowlist body, or the reason it is refused. Only `id` and `name` of an add entry go on. */
+export function parseAllowlistEdit(body: unknown): AllowlistEdit | string {
+  if (!isRecord(body) || !Array.isArray(body['add']) || !Array.isArray(body['remove'])) return 'The body must be { "add": [...], "remove": [...] }';
+  const rawAdd: readonly unknown[] = body['add'];
+  const rawRemove: readonly unknown[] = body['remove'];
+  if (rawAdd.length > ALLOWLIST_EDIT_MAX || rawRemove.length > ALLOWLIST_EDIT_MAX) return `At most ${ALLOWLIST_EDIT_MAX} people can be added or removed at once`;
+  if (rawAdd.length === 0 && rawRemove.length === 0) return 'Name at least one person to add or remove';
+  const add: IntegrationUser[] = [];
+  for (const entry of rawAdd) {
+    if (!isRecord(entry)) return 'Each added person needs an id and a name';
+    const { id, name } = entry;
+    if (typeof id !== 'string' || !INTEGRATION_USER_ID_RE.test(id)) return 'An added person has an id that is not valid';
+    if (typeof name !== 'string' || name.length === 0 || name.length > INTEGRATION_NAME_MAX_CHARS || CONTROL_CHARS.test(name)) {
+      return `A name must be 1 to ${INTEGRATION_NAME_MAX_CHARS} characters with no control characters`;
+    }
+    add.push({ id, name });
+  }
+  const remove: string[] = [];
+  for (const id of rawRemove) {
+    if (typeof id !== 'string' || !INTEGRATION_USER_ID_RE.test(id)) return 'A removed person has an id that is not valid';
+    remove.push(id);
+  }
+  return { add, remove };
+}
+
+async function installRows(views: readonly IntegrationInstallView[]): Promise<IntegrationInstallsResponse> {
+  const { environmentId } = await ensureEnvironmentIdentity();
+  const machines = directoryMachines();
+  return { installs: views.map((view) => installRowOf(view, environmentId, machines)) };
+}
+
+/** FR-4: one `integration-allowlist` frame; its `integration-installs` answer refills the installs cache. */
+async function allowlistAnswer(provider: IntegrationProvider, workspaceId: string, edit: AllowlistEdit): Promise<HttpServerResponse.HttpServerResponse> {
+  const cache = currentIntegrationInstalls();
+  if (!cache) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
+  const install = await cache.get(provider, workspaceId);
+  if (!install) return json({ error: UNKNOWN_INSTALL, code: 'unknown_install' }, 404);
+  if (edit.remove.includes(install.installer.id)) return json({ error: INSTALLER_REFUSAL, code: 'bad_request' }, 400);
+  const answer = await requestIntegration(currentDirectoryClient(), { type: 'integration-allowlist', provider, workspaceId, add: edit.add, remove: edit.remove });
+  return json(await installRows(answer.installs));
+}
+
+const allowlistRoute = HttpRouter.add(
+  'POST',
+  '/api/anywhere/integrations/:provider/:workspaceId/allowlist',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuse(request, true);
+    if (refused) return refused;
+    const params = installParams(yield* HttpRouter.params);
+    if (HttpServerResponse.isHttpServerResponse(params)) return params;
+    const edit = parseAllowlistEdit(parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => ''))));
+    if (typeof edit === 'string') return json({ error: edit, code: 'bad_request' }, 400);
+    return yield* Effect.promise(() =>
+      allowlistAnswer(params.provider, params.workspaceId, edit).catch((error: unknown) =>
+        errorAnswer(error, 'POST /api/anywhere/integrations/:provider/:workspaceId/allowlist'),
+      ),
+    );
+  }),
+);
+
+export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, allowlistRoute);

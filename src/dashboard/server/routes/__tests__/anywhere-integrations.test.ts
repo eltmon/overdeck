@@ -518,3 +518,90 @@ describe('GET /api/anywhere/integrations/:provider/:workspaceId/members (PAN-652
     expectNoSecretsLogged();
   });
 });
+
+describe('POST /api/anywhere/integrations/:provider/:workspaceId/allowlist (PAN-6528 WI-5)', () => {
+  const PATH = '/api/anywhere/integrations/linear/ws-1/allowlist';
+
+  function allowlistFrames() {
+    return directory.framesOf('integration-allowlist') as Array<{
+      requestId: string;
+      provider: string;
+      workspaceId: string;
+      add: Array<{ id: string; name: string }>;
+      remove: string[];
+    }>;
+  }
+
+  it('sends one frame carrying the body, answers the installs, and refills the cache with no integration-list (Epic AC-6)', async () => {
+    fillCache([view('ws-1', THIS_ENV)]);
+    const body = { add: [{ id: 'u-bob', name: 'Bob' }], remove: ['u-ann'] };
+
+    const pending = call('POST', PATH, { body });
+    await until(() => allowlistFrames().length === 1);
+    const frame = allowlistFrames()[0]!;
+    expect(frame).toMatchObject({ provider: 'linear', workspaceId: 'ws-1', add: body.add, remove: body.remove });
+    const updated = view('ws-1', THIS_ENV, { allowlist: [{ id: 'u-bob', name: 'Bob' }] });
+    directory.emit({ type: 'integration-installs', requestId: frame.requestId, installs: [updated] });
+    const response = await pending;
+
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.json.installs).toHaveLength(1);
+    expect(response.json.installs[0].allowlist).toEqual([{ id: 'u-bob', name: 'Bob' }]);
+    expect(response.json.installs[0].target).toEqual({ thisMachine: true, label: 'desk' });
+    await expect(installs.get('linear', 'ws-1')).resolves.toEqual(updated);
+    expect(directory.framesOf('integration-list')).toHaveLength(0);
+    expect(allowlistFrames()).toHaveLength(1);
+  });
+
+  it('rejects removing the installer, 51 adds, a control character, an empty edit and a bad shape with 400 and no frame', async () => {
+    fillCache([view('ws-1', THIS_ENV)]);
+    const fiftyOne = Array.from({ length: 51 }, (_, index) => ({ id: `u-${index}`, name: `User ${index}` }));
+    const installer = await call('POST', PATH, { body: { add: [], remove: ['u-installer'] } });
+    expect(installer.status).toBe(400);
+    expect(installer.json.error).toBe('The installer is always allowed and cannot be removed');
+    for (const body of [
+      { add: fiftyOne, remove: [] },
+      { add: [{ id: 'u-x', name: 'Line\nbreak' }], remove: [] },
+      { add: [{ id: 'u-x', name: '' }], remove: [] },
+      { add: [{ id: 'u-x', name: 'N'.repeat(129) }], remove: [] },
+      { add: [{ id: 'bad id', name: 'Bad' }], remove: [] },
+      { add: [], remove: ['bad id'] },
+      { add: [], remove: [] },
+      { add: 'u-x' },
+      'nope',
+    ]) {
+      const response = await call('POST', PATH, { body });
+      expect(response.status).toBe(400);
+      expect(response.headers['cache-control']).toBe('no-store');
+    }
+    expect(directory.sent).toHaveLength(0);
+  });
+
+  it('answers 409 with the Worker message for allowlist_full', async () => {
+    fillCache([view('ws-1', THIS_ENV)]);
+
+    const pending = call('POST', PATH, { body: { add: [{ id: 'u-bob', name: 'Bob' }], remove: [] } });
+    await until(() => allowlistFrames().length === 1);
+    directory.emit({
+      type: 'error',
+      requestId: allowlistFrames()[0]!.requestId,
+      code: 'allowlist_full',
+      message: 'The allowlist holds at most 200 people besides the installer',
+    });
+    const response = await pending;
+
+    expect(response.status).toBe(409);
+    expect(response.json).toEqual({ error: 'The allowlist holds at most 200 people besides the installer', code: 'allowlist_full' });
+  });
+
+  it('answers 404 for an install the cache does not know, with no frame', async () => {
+    fillCache([view('ws-1', THIS_ENV)]);
+
+    const response = await call('POST', '/api/anywhere/integrations/linear/ws-9/allowlist', { body: { add: [{ id: 'u-bob', name: 'Bob' }], remove: [] } });
+
+    expect(response.status).toBe(404);
+    expect(response.json.code).toBe('unknown_install');
+    expect(directory.sent).toHaveLength(0);
+  });
+});
