@@ -55,7 +55,7 @@ const defaultGit: ScenarioGit = async (repoRoot, args) => {
 };
 
 /** First stderr line of a failed git call (or its message), never more. */
-function firstErrorLine(error: unknown): string {
+export function firstErrorLine(error: unknown): string {
   const stderr = (error as { stderr?: unknown } | null)?.stderr;
   const text = typeof stderr === 'string' && stderr.trim() !== ''
     ? stderr
@@ -138,7 +138,8 @@ export interface ScenarioCheckResult {
   manifest: TrustedManifestResult | null;
 }
 
-const defaultDeps: ScenarioCheckDeps = {
+/** The production deps, shared with the workflow check in `factory-recipes-load.ts` (PAN-6516). */
+export const defaultScenarioCheckDeps: ScenarioCheckDeps = {
   git: defaultGit,
   planHome: resolvePlanHome,
   baseBranch: (repoRoot) => defaultBranchForRepo(findProjectByPath(repoRoot), repoRoot),
@@ -153,7 +154,7 @@ const defaultDeps: ScenarioCheckDeps = {
  */
 export async function checkPlanScenarios(workspacePath: string, doc: XBriefDocument, deps: Partial<ScenarioCheckDeps> = {}): Promise<ScenarioCheckResult> {
   if (collectScenarioRefs(doc).length === 0) return { issues: [], doc, pins: new Map(), manifest: null };
-  const { git, planHome, baseBranch } = { ...defaultDeps, ...deps };
+  const { git, planHome, baseBranch } = { ...defaultScenarioCheckDeps, ...deps };
   let manifest: TrustedManifestResult;
   try {
     const repoRoot = planHome(workspacePath);

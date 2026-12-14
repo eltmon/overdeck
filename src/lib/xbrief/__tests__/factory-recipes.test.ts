@@ -12,6 +12,8 @@ import {
   type EffectiveWorkflow,
   type ProjectWorkflows,
 } from '../factory-recipes.js';
+import { checkPlanFactoryPolicy, checkPlanWorkflow } from '../factory-recipes-load.js';
+import type { ScenarioCheckDeps, ScenarioGit } from '../factory-cases-load.js';
 import type { XBriefDocument, XBriefItem } from '../types.js';
 
 /** Frozen digests of the shipped built-ins: editing a shipped version in place fails here. */
@@ -248,6 +250,94 @@ describe('recipes applies the configured behavior', () => {
     expect(() => { (workflow.stages as EffectiveWorkflow['stages'][number][]).pop(); }).toThrow(TypeError);
     expect(Object.isFrozen(BUILTIN_WORKFLOWS[0].stages)).toBe(true);
   });
+
+  const planStage = (id: string, title: string, after: string[] = [], approval: 'operator' | null = null) =>
+    ({ id, title, kind: 'plan-item', after, approval, mandatory: false });
+  const pipeline = (planStageIds: string[]) => [
+    { id: 'implement', title: 'Implement', kind: 'pipeline', after: planStageIds, approval: null, mandatory: true },
+    { id: 'review', title: 'Review', kind: 'pipeline', after: ['implement'], approval: null, mandatory: true },
+    { id: 'test', title: 'Test', kind: 'pipeline', after: ['review'], approval: null, mandatory: true },
+  ];
+  const snapshot = (id: string, title: string, stages: unknown[], extra: Record<string, unknown> = {}) => ({
+    id,
+    version: 1,
+    title,
+    source: 'builtin',
+    stages,
+    approvals: [],
+    operatorStartRequired: false,
+    requiresOwner: false,
+    budget: {},
+    requiredScenarios: [],
+    ...extra,
+  });
+  const expectedSnapshots: Record<string, unknown> = {
+    fix: snapshot('fix', 'Fix', [planStage('reproduce', 'Reproduce the problem'), ...pipeline(['reproduce'])]),
+    feature: snapshot('feature', 'Feature', [planStage('design', 'Design', [], 'operator'), ...pipeline(['design'])], {
+      approvals: [{ stage: 'design', by: 'operator' }],
+      operatorStartRequired: true,
+    }),
+    upgrade: snapshot('upgrade', 'Upgrade', [planStage('compatibility', 'Check compatibility'), ...pipeline(['compatibility'])]),
+    migration: snapshot('migration', 'Migration', [
+      planStage('recovery-plan', 'Write the recovery plan'),
+      planStage('rehearsal', 'Rehearse the migration', ['recovery-plan']),
+      ...pipeline(['recovery-plan', 'rehearsal']),
+    ]),
+    incident: snapshot('incident', 'Incident', [planStage('triage', 'Triage'), ...pipeline(['triage'])], { requiresOwner: true }),
+  };
+  const stageItems: Record<string, string[]> = {
+    fix: ['reproduce'],
+    feature: ['design'],
+    upgrade: ['compatibility'],
+    migration: ['recovery-plan', 'rehearsal'],
+    incident: ['triage'],
+  };
+
+  it('stamps a minimal plan for each of the five built-ins with the expected snapshot', async () => {
+    for (const id of Object.keys(expectedSnapshots)) {
+      const pin = id === 'incident' ? { id, version: 1, owner: '@oncall-payments' } : { id, version: 1 };
+      const doc = plan(pin, [...stageItems[id].map((stage) => item(stage, { stage })), item('build')]);
+      const fake = fakeGit(null);
+      const result = await checkPlanWorkflow('/ws', doc, fake.deps);
+      expect(result.issues).toEqual([]);
+      expect(result.changed).toBe(true);
+      const stamped = result.doc.plan.metadata?.workflow as Record<string, unknown>;
+      expect(stamped.resolved).toEqual(expectedSnapshots[id]);
+      expect(stamped.digest).toBe(BUILTIN_DIGESTS[id]);
+      expect(stamped.id).toBe(id);
+    }
+  });
+
+  it('resumes an old plan unchanged after a new version is added, and reports an in-place edit or a removed version', async () => {
+    const hotfixV1 = hotfix({ stages: [{ id: 'risk-review', title: 'Risk review', after: ['reproduce'] }] });
+    const manifestWith = (workflows: unknown[], policy: Record<string, unknown> = {}) => JSON.stringify({ version: 1, policy, workflows });
+    const items = [item('repro', { stage: 'reproduce' }), item('risk', { stage: 'risk-review' })];
+    const first = await checkPlanWorkflow('/ws', plan({ id: 'hotfix', version: 1 }, items), fakeGit(manifestWith([hotfixV1])).deps);
+    expect(first.issues).toEqual([]);
+    const finalized = first.doc;
+    const pinBefore = structuredClone(finalized.plan.metadata?.workflow);
+
+    const withV2 = await checkPlanWorkflow('/ws', finalized, fakeGit(manifestWith([hotfixV1, hotfix({ version: 2 })])).deps);
+    expect(withV2.issues).toEqual([]);
+    expect(withV2.changed).toBe(false);
+    expect(withV2.doc).toBe(finalized);
+    expect(withV2.doc.plan.metadata?.workflow).toEqual(pinBefore);
+
+    const edited = await checkPlanWorkflow('/ws', finalized, fakeGit(manifestWith([{ ...hotfixV1, title: 'Hotfix (edited)' }])).deps);
+    expect(edited.issues.map((issue) => issue.rule)).toEqual(['workflow-changed']);
+    expect(edited.doc).toBe(finalized);
+
+    const stricterPolicy = await checkPlanWorkflow('/ws', finalized, fakeGit(manifestWith([hotfixV1], { required_scenarios: ['checkout.refund'] })).deps);
+    expect(stricterPolicy.issues.map((issue) => issue.rule)).toContain('workflow-changed');
+
+    const removed = await checkPlanWorkflow('/ws', finalized, fakeGit(manifestWith([hotfix({ version: 2 })])).deps);
+    expect(removed.issues).toEqual([{
+      itemId: null,
+      rule: 'workflow-unknown-version',
+      message: 'workflow hotfix has no version 1; available versions: 2',
+      severity: 'error',
+    }]);
+  });
 });
 
 function plan(workflow: unknown, items: XBriefItem[] = []): XBriefDocument {
@@ -357,5 +447,98 @@ describe('workflow pin: read, lint and stamp', () => {
     expect(text).not.toMatch(/[0-9a-f]{40}/);
     expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
     expect(Object.isFrozen(pin.resolved)).toBe(false);
+  });
+});
+
+const BASE_COMMIT = 'c'.repeat(40);
+const BLOB_OID = 'd'.repeat(40);
+
+/** A counting fake git serving `manifest` (or no file when null) at the base commit, plus counting deps. */
+function fakeGit(manifest: string | null, options: { noBaseRef?: boolean } = {}) {
+  const calls: string[][] = [];
+  let planHomeCalls = 0;
+  const git: ScenarioGit = async (_repoRoot, args) => {
+    calls.push(args);
+    if (args[0] === 'rev-parse') {
+      if (options.noBaseRef) throw Object.assign(new Error('git failed'), { stderr: 'fatal: Needed a single revision' });
+      return `${BASE_COMMIT}\n`;
+    }
+    if (args[0] === 'ls-tree') return manifest === null ? '' : `100644 blob ${BLOB_OID}\t${args[4]}\0`;
+    if (args[0] === 'cat-file' && args[1] === '-s') return `${Buffer.byteLength(manifest ?? '')}\n`;
+    if (args[0] === 'cat-file' && args[1] === 'blob') return manifest ?? '';
+    throw new Error(`unexpected git call: ${args.join(' ')}`);
+  };
+  const deps: Partial<ScenarioCheckDeps> = {
+    git,
+    planHome: (workspacePath) => {
+      planHomeCalls += 1;
+      return workspacePath;
+    },
+    baseBranch: () => 'main',
+  };
+  return { calls, deps, planHomeCalls: () => planHomeCalls };
+}
+
+describe('recipes preserves state on refusal or retry', () => {
+  it('refuses an unknown version the same way on every run, without mutating the plan', async () => {
+    const doc = plan({ id: 'fix', version: 9 }, [item('repro', { stage: 'reproduce' })]);
+    const before = structuredClone(doc);
+    for (let run = 0; run < 2; run += 1) {
+      const fake = fakeGit(null);
+      const result = await checkPlanWorkflow('/ws', doc, fake.deps);
+      expect(result.issues).toEqual([{
+        itemId: null,
+        rule: 'workflow-unknown-version',
+        message: 'workflow fix has no version 9; available versions: 1',
+        severity: 'error',
+      }]);
+      expect(result.doc).toEqual(before);
+      expect(result.changed).toBe(false);
+      expect(result.stamp).toBeNull();
+      expect(fake.calls.map((args) => args[0])).toEqual(['rev-parse', 'ls-tree']);
+    }
+    expect(doc).toEqual(before);
+  });
+
+  it('returns the input object itself on a second check of a stamped plan', async () => {
+    const first = await checkPlanWorkflow('/ws', plan({ id: 'fix', version: 1 }, [item('repro', { stage: 'reproduce' })]), fakeGit(null).deps);
+    expect(first.changed).toBe(true);
+    const second = await checkPlanWorkflow('/ws', first.doc, fakeGit(null).deps);
+    expect(second.issues).toEqual([]);
+    expect(second.changed).toBe(false);
+    expect(second.doc).toBe(first.doc);
+  });
+
+  it('control: a plan without a workflow pin calls no dependency and returns the input object itself', async () => {
+    const doc = plan(undefined, [item('build')]);
+    const before = structuredClone(doc);
+    const fake = fakeGit(null);
+    const workflow = await checkPlanWorkflow('/ws', doc, fake.deps);
+    expect(workflow).toEqual({ issues: [], doc, changed: false, stamp: null, manifest: null });
+    expect(workflow.doc).toBe(doc);
+    const policy = await checkPlanFactoryPolicy('/ws', doc, fake.deps);
+    expect(policy).toEqual({ issues: [], doc, changed: false, error: null });
+    expect(policy.doc).toBe(doc);
+    expect(fake.calls).toEqual([]);
+    expect(fake.planHomeCalls()).toBe(0);
+    expect(doc).toEqual(before);
+  });
+
+  it('reports an unavailable manifest instead of rejecting', async () => {
+    const doc = plan({ id: 'fix', version: 1 }, [item('repro', { stage: 'reproduce' })]);
+    const noBase = await checkPlanWorkflow('/ws', doc, fakeGit(null, { noBaseRef: true }).deps);
+    expect(noBase.issues.map((issue) => issue.rule)).toEqual(['workflow-manifest-unavailable']);
+    expect(noBase.manifest).toMatchObject({ status: 'unavailable', reason: 'no-base-ref' });
+    expect(noBase.doc).toBe(doc);
+
+    const noHome = await checkPlanWorkflow('/ws', doc, { ...fakeGit(null).deps, planHome: () => { throw new Error('no plan home'); } });
+    expect(noHome.manifest).toMatchObject({ status: 'unavailable', reason: 'plan-home-unresolved', detail: 'no plan home' });
+
+    const invalid = await checkPlanFactoryPolicy('/ws', doc, fakeGit('{"version":1,"workflows":[{"id":"fix","version":2,"title":"Mine"}]}').deps);
+    expect(invalid.error).toBe('xBRIEF workflow check failed');
+    expect(invalid.issues.map((issue) => issue.rule)).toEqual(['workflow-manifest-invalid']);
+
+    const badPin = await checkPlanWorkflow('/ws', plan({ id: 'fix' }), fakeGit(null).deps);
+    expect(badPin.issues.map((issue) => issue.rule)).toEqual(['workflow-pin-invalid']);
   });
 });
