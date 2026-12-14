@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6510",
   "created": "2026-12-14T00:24:44.124Z",
-  "updated": "2026-12-14T00:39:19.603Z",
+  "updated": "2026-12-14T00:40:07.946Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,9 +38,10 @@
       "doneAt": "2026-12-14T00:35:24.853Z"
     },
     "list-shared-filter": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6510",
-      "claimedAt": "2026-12-14T00:34:15.748Z"
+      "claimedAt": "2026-12-14T00:34:15.748Z",
+      "doneAt": "2026-12-14T00:40:07.946Z"
     },
     "work-paths.ac1": {
       "status": "completed",
@@ -62,6 +63,18 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6510",
       "claimedAt": "2026-12-14T00:39:19.603Z"
+    },
+    "list-shared-filter.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:40:07.946Z"
+    },
+    "list-shared-filter.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:40:07.946Z"
+    },
+    "list-shared-filter.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:40:07.946Z"
     }
   }
 }
