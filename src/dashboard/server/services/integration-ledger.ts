@@ -153,7 +153,10 @@ export class IntegrationLedgerStore {
     let text: string;
     try {
       text = await readFile(path, 'utf8');
-    } catch {
+    } catch (error) {
+      // Only a missing file starts empty. Any other read error (EACCES, EIO, ENOTDIR) rejects without
+      // caching, so a later write never replaces a ledger this process could not read.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       this.state = EMPTY_FILE;
       return this.state;
     }
