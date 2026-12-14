@@ -1,0 +1,33 @@
+{
+  "version": "1",
+  "issueId": "PAN-6521",
+  "created": "2026-12-14T12:00:15.362Z",
+  "updated": "2026-12-14T12:00:15.362Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "social-store": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:00:15.362Z"
+    },
+    "social-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:00:15.362Z"
+    },
+    "social-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:00:15.362Z"
+    },
+    "social-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:00:15.362Z"
+    },
+    "social-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:00:15.362Z"
+    }
+  }
+}
