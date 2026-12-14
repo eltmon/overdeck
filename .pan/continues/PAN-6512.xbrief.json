@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6512",
   "created": "2026-12-14T00:20:24.630Z",
-  "updated": "2026-12-14T00:37:51.557Z",
+  "updated": "2026-12-14T00:41:13.019Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,9 +94,22 @@
       "doneAt": "2026-12-14T00:37:50.491Z"
     },
     "promotion-wiring": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6512",
-      "claimedAt": "2026-12-14T00:37:51.557Z"
+      "claimedAt": "2026-12-14T00:37:51.557Z",
+      "doneAt": "2026-12-14T00:41:13.019Z"
+    },
+    "promotion-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:41:13.019Z"
+    },
+    "promotion-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:41:13.019Z"
+    },
+    "promotion-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:41:13.019Z"
     }
   }
 }
