@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6532",
   "created": "2026-12-14T05:28:25.764Z",
-  "updated": "2026-12-14T05:57:17.729Z",
+  "updated": "2026-12-14T06:00:25.616Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,9 +64,18 @@
       "doneAt": "2026-12-14T05:57:12.431Z"
     },
     "docs-harness-tailwind": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6532",
-      "claimedAt": "2026-12-14T05:57:17.729Z"
+      "claimedAt": "2026-12-14T05:57:17.729Z",
+      "doneAt": "2026-12-14T06:00:25.616Z"
+    },
+    "docs-harness-tailwind.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:00:25.616Z"
+    },
+    "docs-harness-tailwind.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:00:25.616Z"
     }
   }
 }
