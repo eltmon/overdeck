@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6517",
   "created": "2026-12-14T09:52:52.265Z",
-  "updated": "2026-12-14T10:24:28.335Z",
+  "updated": "2026-12-14T10:27:52.677Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,9 +150,22 @@
       "doneAt": "2026-12-14T10:24:22.464Z"
     },
     "gate-spawn": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6517",
-      "claimedAt": "2026-12-14T10:24:28.335Z"
+      "claimedAt": "2026-12-14T10:24:28.335Z",
+      "doneAt": "2026-12-14T10:27:52.676Z"
+    },
+    "gate-spawn.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:27:52.676Z"
+    },
+    "gate-spawn.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:27:52.676Z"
+    },
+    "gate-spawn.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:27:52.676Z"
     }
   }
 }
