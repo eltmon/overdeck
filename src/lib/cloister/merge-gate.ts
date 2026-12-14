@@ -15,6 +15,10 @@
  * executor (both through `triggerMerge`), and the per-project merge queue.
  * PAN-4852 (AD-21): it runs the repository merge guards (Deft, SageOx) through
  * one `evaluateRepoMergeGuards` call.
+ * PAN-6514: for an otherwise-ready PR it then asks the acceptance evidence
+ * decision (`readAcceptanceMergeDecision`, factory-proof-load.ts): `enforce`
+ * refuses unless every required scenario passed at the PR head, `observe`
+ * attaches the assessment without changing `ready`, `disabled` adds nothing.
  * Nothing is stored: each input is read from the forge, `projects.yaml`, the
  * tracker's labels, or the global setting at the moment it is asked.
  */
@@ -22,6 +26,8 @@ import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { type DeftGuardVerdict, deftMergeGuardForIssue } from '../deft/merge-guard.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { issueHoldsForUat } from './auto-merge-eligibility.js';
+import type { AcceptanceMergeDecision, EvidenceHead } from './factory-proof.js';
+import { readAcceptanceMergeDecision, type AcceptanceMergeOptions } from './factory-proof-load.js';
 import { DEFT_NO_HEAD_REASON, evaluateRepoMergeGuards, type RepoGuardFacts, type RepoGuardVerdict } from './repo-merge-guards.js';
 import {
   evaluateMergeReadiness,
@@ -52,6 +58,8 @@ export interface MergeGateDeps {
   deftGuard?: (issueId: string, headSha: string | null) => Promise<DeftGuardVerdict & { drifted: string[] }>;
   /** PAN-4852: the repository merge guards; by default Deft (from the two deps above) then SageOx. */
   repoGuards?: (issueId: string, facts: RepoGuardFacts) => Promise<RepoGuardVerdict>;
+  /** PAN-6514: the acceptance evidence decision at the PR head; by default `readAcceptanceMergeDecision`. */
+  acceptanceEvidence?: (issueId: string, heads: readonly EvidenceHead[], options?: AcceptanceMergeOptions) => Promise<AcceptanceMergeDecision>;
 }
 
 /**
@@ -71,6 +79,8 @@ export interface MergeGateResult extends MergeReadiness {
   facts: PrFacts;
   /** PAN-4820: Deft-hidden files edited outside any commit; the caller raises an operator decision. */
   deftDrift?: string[];
+  /** PAN-6514: the acceptance evidence decision, when the project's mode is not `disabled` and it ran. */
+  acceptance?: AcceptanceMergeDecision;
 }
 
 /** The issue's project config, or null when no project claims the issue. */
@@ -184,6 +194,18 @@ export async function evaluateIssueMergeGate(
     });
     if (!verdict.ok) {
       return { ...readiness, ready: false, reason: verdict.reason, facts, ...(verdict.deftDrift ? { deftDrift: verdict.deftDrift } : {}) };
+    }
+  }
+  // PAN-6514: the acceptance evidence decision, only for an otherwise-ready PR (NFR-3).
+  if (readiness.ready) {
+    const acceptance = await (deps.acceptanceEvidence ?? readAcceptanceMergeDecision)(
+      issueId,
+      [{ repoKey: null, sha: facts.headSha }],
+      { strike: readOptions.preferBranch?.startsWith('strike/') === true },
+    );
+    if (acceptance.mode !== 'disabled') {
+      if (!acceptance.ok) return { ...readiness, ready: false, reason: acceptance.reason, facts, acceptance };
+      return { ...readiness, facts, acceptance };
     }
   }
   return { ...readiness, facts };
