@@ -91,6 +91,14 @@ export interface FactoryRunnerDeps {
   workRoot: string;
 }
 
+/**
+ * A `resolveScenario` result, or the caller's own `not-pinned` verdict for a
+ * reference that `pan plan finalize` never pinned (no `scenarioDigest`).
+ */
+export type EvaluationResolution =
+  | ScenarioResolution
+  | { status: 'unknown'; scenarioId: string; reason: 'not-pinned'; detail: string };
+
 export interface EvaluateScenarioInput {
   projectKey: string;
   issueId: string;
@@ -103,7 +111,7 @@ export interface EvaluateScenarioInput {
   scenarioId: string;
   scenarioDigest: string;
   /** From `resolveScenario` against the trusted manifest. */
-  resolution: ScenarioResolution;
+  resolution: EvaluationResolution;
   timeoutMs: number;
   replay?: { of: string; fixtures: SyntheticFixture[] };
   /** Record an `unknown` receipt without running anything. */
@@ -546,7 +554,7 @@ export async function evaluateScenario(
     if (!pinned) {
       const unresolved =
         resolution.status === 'unknown'
-          ? { reason: resolution.reason as AcceptanceReason, detail: resolution.detail }
+          ? { reason: resolution.reason, detail: resolution.detail }
           : { reason: 'not-pinned' as const, detail: 'the criterion has no scenario reference' };
       return await record({ outcome: 'unknown', ...unresolved, ...known, exitCode: null }, []);
     }

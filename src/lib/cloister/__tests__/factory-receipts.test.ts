@@ -171,7 +171,8 @@ describe('listReceipts and latestReceipts', () => {
 describe('receiptKey and resolveEvidenceUri', () => {
   it('builds one key per (project, issue, criterion, commit, digest, environment)', () => {
     const base = receipt();
-    expect(receiptKey(base)).toBe(receiptKey({ ...base, issueId: 'PAN-1', evaluationId: randomUUID() }));
+    const retried = { ...base, issueId: 'PAN-1', evaluationId: randomUUID() };
+    expect(receiptKey(base)).toBe(receiptKey(retried));
     expect(receiptKey({ ...base, commit: COMMIT_B })).not.toBe(receiptKey(base));
     expect(receiptKey({ ...base, environment: null })).not.toBe(receiptKey(base));
   });
