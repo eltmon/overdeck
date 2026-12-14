@@ -15,6 +15,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { resolvePlanHome } from '../pan-dir/paths.js';
+import { defaultBranchForRepo } from '../project-repos.js';
 import { findProjectByPath } from '../projects.js';
 import {
   SCENARIO_MANIFEST_PATH,
@@ -104,7 +105,8 @@ export async function loadTrustedScenarioManifest(repoRoot: string, baseBranch: 
 export interface ScenarioCheckDeps {
   git: ScenarioGit;
   planHome: (workspacePath: string) => string;
-  baseBranch: (workspacePath: string) => string;
+  /** Receives the resolved plan-home repo root, so a polyrepo `pan_records.repo` uses its own `default_branch`. */
+  baseBranch: (repoRoot: string) => string;
 }
 
 export interface ScenarioCheckResult {
@@ -117,7 +119,7 @@ export interface ScenarioCheckResult {
 const defaultDeps: ScenarioCheckDeps = {
   git: defaultGit,
   planHome: resolvePlanHome,
-  baseBranch: (workspacePath) => findProjectByPath(workspacePath)?.workspace?.default_branch ?? 'main',
+  baseBranch: (repoRoot) => defaultBranchForRepo(findProjectByPath(repoRoot), repoRoot),
 };
 
 /**
@@ -133,7 +135,7 @@ export async function checkPlanScenarios(workspacePath: string, doc: XBriefDocum
   let manifest: TrustedManifestResult;
   try {
     const repoRoot = planHome(workspacePath);
-    manifest = await loadTrustedScenarioManifest(repoRoot, baseBranch(workspacePath), git);
+    manifest = await loadTrustedScenarioManifest(repoRoot, baseBranch(repoRoot), git);
   } catch (error) {
     manifest = { status: 'unavailable', reason: 'plan-home-unresolved', detail: firstErrorLine(error) };
   }

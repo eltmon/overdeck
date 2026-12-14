@@ -1234,8 +1234,9 @@ An acceptance criterion may name a protected user scenario with
 `metadata.scenario: "<id>"`. The scenarios live in `.pan/scenarios.json` in
 the plan home, and Overdeck reads that file only at the base revision: the
 commit `origin/<base branch>` names, or the local `<base branch>` when that
-ref is missing. The base branch is `workspace.default_branch` from
-`projects.yaml`, or `main`. The working tree and the candidate branch's own
+ref is missing. The base branch is the plan-home repo's own `default_branch`
+(its `workspace.repos[]` entry in a polyrepo project), then
+`workspace.default_branch` from `projects.yaml`, then `main`. The working tree and the candidate branch's own
 copy are never read, so a candidate cannot change the expected result, owner,
 criticality, environment or runner path its criteria are judged by.
 
@@ -1245,7 +1246,10 @@ plan critic, and exits `3` with `xBRIEF scenario check failed`. The
 complete-planning route runs it after its quality lint and answers 422 with
 the same body shape (`qualityIssues`). `completePlanningArtifacts` runs it
 again, throws `PlanQualityLintError` on issues and otherwise writes the pinned
-document to `.pan/specs/`. `--no-quality-lint` does not skip it.
+document to `.pan/specs/` and back to the workspace draft, so a later
+completion compares against the pin instead of pinning again. Finalize also
+refuses (exit `3`) if the plan's scenario references changed between the check
+and the stamp. `--no-quality-lint` does not skip it.
 
 **Disabled behavior.** A plan with no scenario references returns before any
 work: no plan-home lookup, no git command, no file write. Finalize and
@@ -1263,6 +1267,7 @@ the manifest invalid.
 | Rule | Cause |
 | --- | --- |
 | `scenario-ref-invalid` | `metadata.scenario` is not a scenario ID (for example a path) |
+| `scenario-ref-duplicate` | two acceptance criteria under one item share the ID of a referencing criterion, so its pin would be ambiguous |
 | `scenario-manifest-missing` | the base revision has no `.pan/scenarios.json` |
 | `scenario-manifest-unavailable` | no base ref, a bad base-branch name, an unresolvable plan home, or a git failure |
 | `scenario-manifest-invalid` | the manifest failed validation; the message lists every error |
@@ -1285,7 +1290,7 @@ it, then run `pan plan finalize` again.
 **Limitations.** No fetch, so the base is only as fresh as the local
 `origin/<base>` ref. The check protects against candidate-branch edits, not
 against rewriting refs; PAN-6513 and PAN-6514 anchor evidence on the recorded
-base commit SHA. A polyrepo plan-home repo without the base branch reports
+base commit SHA. A plan-home repo without its base branch reports
 `no-base-ref`. This check runs no scenario.
 
 ## Semgrep sast gate (PAN-4590)

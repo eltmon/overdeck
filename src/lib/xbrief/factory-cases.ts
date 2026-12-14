@@ -217,10 +217,34 @@ export function readCriterionScenarioRef(sub: XBriefSubItem): CriterionScenarioR
   const metadata = sub.metadata;
   if (!metadata || metadata.scenario === undefined) return undefined;
   const value = metadata.scenario;
-  const id = String(value);
+  const id = typeof value === 'string' ? value : describeNonString(value);
   const valid = typeof value === 'string' && SCENARIO_ID_PATTERN.test(value);
   const pin = metadata.scenarioDigest;
-  return { id, ...(pin !== undefined ? { digest: String(pin) } : {}), valid };
+  // A non-string pin can never equal a digest, so it resolves `changed` and the planner deletes it.
+  const digest = pin === undefined ? undefined : typeof pin === 'string' ? pin : `<non-string ${describeNonString(pin)}>`;
+  return { id, ...(digest !== undefined ? { digest } : {}), valid };
+}
+
+/** A safe label for a non-string metadata value; never calls the value's own toString. */
+function describeNonString(value: unknown): string {
+  if (value === null || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return String(value);
+  return Array.isArray(value) ? '[array]' : `[${typeof value}]`;
+}
+
+/** Keys (scenarioPinKey) shared by more than one active AC sub-item. A pin keyed on one of them could land on the wrong criterion. */
+function duplicateCriterionKeys(doc: XBriefDocument): Set<string> {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const item of doc.plan.items ?? []) {
+    if (isDeferredOrCancelledItem(item)) continue;
+    for (const sub of subItemsOf(item)) {
+      if (sub.metadata?.kind !== 'acceptance_criterion') continue;
+      const key = scenarioPinKey(item.id, sub.id);
+      if (seen.has(key)) duplicates.add(key);
+      seen.add(key);
+    }
+  }
+  return duplicates;
 }
 
 /** Scenario references on the active AC sub-items of a plan, in document order. */
@@ -305,12 +329,24 @@ export function lintPlanScenarioRefs(doc: XBriefDocument, manifest: TrustedManif
   if (refs.length === 0) return [];
   const issues: QualityIssue[] = [];
   const label = (subItemId: string, id: string) => `AC ${JSON.stringify(subItemId)} scenario ${JSON.stringify(id)}`;
+  const duplicates = duplicateCriterionKeys(doc);
+  const reportedDuplicates = new Set<string>();
   for (const { itemId, subItemId, ref } of refs) {
     if (!ref.valid) {
       issues.push({
         itemId,
         rule: 'scenario-ref-invalid',
         message: `${label(subItemId, ref.id)}: metadata.scenario must be a scenario ID matching ${SCENARIO_ID_PATTERN.source}, never a path.`,
+        severity: 'error',
+      });
+    }
+    const key = scenarioPinKey(itemId, subItemId);
+    if (duplicates.has(key) && !reportedDuplicates.has(key)) {
+      reportedDuplicates.add(key);
+      issues.push({
+        itemId,
+        rule: 'scenario-ref-duplicate',
+        message: `AC ${JSON.stringify(subItemId)}: more than one acceptance criterion under this item has this ID, so its scenario pin is ambiguous. Give each criterion a unique ID.`,
         severity: 'error',
       });
     }
@@ -349,8 +385,9 @@ export function scenarioPinKey(itemId: string, subItemId: string): string {
 /** Digests to stamp: only references that resolve `pinned` and do not carry a `scenarioDigest` yet. */
 export function planScenarioPins(doc: XBriefDocument, manifest: TrustedManifestResult): Map<string, string> {
   const pins = new Map<string, string>();
+  const duplicates = duplicateCriterionKeys(doc);
   for (const { itemId, subItemId, ref } of collectScenarioRefs(doc)) {
-    if (ref.digest !== undefined) continue;
+    if (ref.digest !== undefined || duplicates.has(scenarioPinKey(itemId, subItemId))) continue;
     const resolution = resolveScenario({ scenario: ref }, manifest);
     if (resolution.status === 'pinned') pins.set(scenarioPinKey(itemId, subItemId), resolution.digest);
   }
@@ -364,8 +401,9 @@ export function applyScenarioPins(doc: XBriefDocument, pins: ReadonlyMap<string,
   for (const item of copy.plan.items ?? []) {
     for (const sub of subItemsOf(item)) {
       const digest = pins.get(scenarioPinKey(item.id, sub.id));
-      if (digest === undefined || !sub.metadata || sub.metadata.scenarioDigest !== undefined) continue;
-      sub.metadata.scenarioDigest = digest;
+      const metadata = sub.metadata;
+      if (digest === undefined || metadata?.kind !== 'acceptance_criterion' || metadata.scenario === undefined || metadata.scenarioDigest !== undefined) continue;
+      metadata.scenarioDigest = digest;
     }
   }
   return copy;

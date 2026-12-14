@@ -10,7 +10,7 @@ import { checkPrdGate, getIssueDraftPath, MIN_PRD_LINES, type PrdGateResult, PAN
 import { PENDING_PROMOTION_FILENAME } from '../../lib/pan-dir/types.js';
 import type { XBriefDocument } from '../../lib/xbrief/types.js';
 import { formatQualityIssues, lintPlanQuality, type QualityIssue } from '../../lib/xbrief/quality-lint.js';
-import { applyScenarioPins } from '../../lib/xbrief/factory-cases.js';
+import { applyScenarioPins, collectScenarioRefs } from '../../lib/xbrief/factory-cases.js';
 import { checkPlanScenarios } from '../../lib/xbrief/factory-cases-load.js';
 import { analyzeSwarmReadiness, type SwarmReadinessVerdict } from '../../lib/xbrief/swarm-readiness.js';
 import { findProjectByPath, getProjectSwarmHotspots } from '../../lib/projects.js';
@@ -380,6 +380,14 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
   if (!critique.proceed) return;
 
   const autoSpawnOnFinalize = await readAutoSpawnOnFinalizeFlagAsync(issueId);
+
+  // PAN-6512: pins are keyed by item and criterion ID, so refuse if the references changed since they were checked.
+  if (scenarioCheck.pins.size > 0 && JSON.stringify(collectScenarioRefs(readPlanSync(planPath))) !== JSON.stringify(collectScenarioRefs(planDoc))) {
+    const msg = 'xBRIEF scenario references changed while finalize was running; run pan plan finalize again';
+    if (options.json) console.log(JSON.stringify({ success: false, error: msg }));
+    else console.error(chalk.red('✗ ' + msg));
+    return exitCli(3);
+  }
 
   // Stamp the proposed status, canonical filename, and automatic/manual
   // promotion intent onto the xBRIEF. Atomic temp+rename.

@@ -129,4 +129,26 @@ describe('checkPlanScenarios', () => {
     expect(result.doc).toBe(doc);
     expect(result.pins.size).toBe(0);
   });
+
+  it('resolves the base branch for the plan-home repo, not the workspace (CodeRabbit 4907288739)', async () => {
+    const repo = initRepo('records', 'trunk');
+    writeFileSync(join(repo, '.pan', 'scenarios.json'), manifest('critical'));
+    const trunkCommit = commitAll(repo, 'manifest on trunk');
+    const doc = {
+      xBRIEFInfo: { version: '0.8' },
+      plan: {
+        id: 'p', title: 'p', status: 'proposed',
+        items: [{ id: 'one', title: 'One', status: 'pending', items: [{ id: 'one.ac1', title: 't', status: 'pending', metadata: { kind: 'acceptance_criterion', scenario: 'checkout.guest-pays' } }] }],
+      },
+    } as XBriefDocument;
+    const asked: string[] = [];
+    const result = await checkPlanScenarios(join(root, 'workspace'), doc, {
+      planHome: () => repo,
+      baseBranch: (repoRoot) => { asked.push(repoRoot); return 'trunk'; },
+    });
+    expect(asked).toEqual([repo]);
+    expect(result.manifest).toMatchObject({ status: 'loaded', baseRef: 'trunk', baseCommit: trunkCommit });
+    expect(result.issues).toEqual([]);
+    expect(result.pins.size).toBe(1);
+  });
 });

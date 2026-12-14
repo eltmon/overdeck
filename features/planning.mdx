@@ -161,7 +161,7 @@ An edge is `{ from, to, type }`, with `type` one of `blocks`, `informs`, `invali
 
 ### Link criteria to protected scenarios
 
-A project can protect important user scenarios so that a candidate branch cannot weaken how its own acceptance criteria are judged. List the scenarios in `.pan/scenarios.json` on the base branch (`workspace.default_branch` in `projects.yaml`, or `main`), then point an acceptance criterion at one with `metadata.scenario`. The feature is opt-in: a plan with no scenario references reads no manifest, runs no git command for scenarios and finalizes exactly as before.
+A project can protect important user scenarios so that a candidate branch cannot weaken how its own acceptance criteria are judged. List the scenarios in `.pan/scenarios.json` on the base branch (the plan-home repo's `default_branch`, else `workspace.default_branch` in `projects.yaml`, else `main`), then point an acceptance criterion at one with `metadata.scenario`. The feature is opt-in: a plan with no scenario references reads no manifest, runs no git command for scenarios and finalizes exactly as before.
 
 An example manifest:
 
@@ -198,7 +198,7 @@ The criterion carries only the scenario ID:
 
 `pan plan finalize` reads the manifest from git at the commit `origin/<base>` names (or the local `<base>` when there is no remote-tracking ref), never from the working tree. So editing `.pan/scenarios.json` on the feature branch changes nothing. The expected result, owner, criticality, environment and runner path always come from that base-revision manifest; any copy of them on the criterion is ignored. Finalize then stamps a pin on the criterion: `"scenarioDigest": "sha256:1feab423d978c3e2c3990138e34fddccfe1886da2978b67da37b00a48f7eaf91"` for the example above. The digest is `sha256` over the entry's JSON with keys sorted and no whitespace, so any change to the entry, its `version` label included, changes it.
 
-Finalize refuses the plan (exit code `3`, `xBRIEF scenario check failed`) when a reference is not a valid scenario ID, when the base revision has no manifest or an invalid one, when the scenario is not in it, when the scenario has no owner, or when an existing pin no longer matches. A missing or changed scenario is never a pass. `--no-quality-lint` does not skip this check. The complete-planning request answers the same problems with HTTP 422 and promotes the pinned plan.
+Finalize refuses the plan (exit code `3`, `xBRIEF scenario check failed`) when a reference is not a valid scenario ID, when the base revision has no manifest or an invalid one, when the scenario is not in it, when the scenario has no owner, when two criteria under one item share the ID of a referencing criterion, or when an existing pin no longer matches. A missing or changed scenario is never a pass. `--no-quality-lint` does not skip this check. The complete-planning request answers the same problems with HTTP 422, and otherwise promotes the pinned plan and keeps the pins in the workspace draft.
 
 To recover, fix the manifest on the base branch through a normal pull request, or remove the reference, or delete a stale `scenarioDigest` so finalize pins the current version, and run `pan plan finalize` again.
 
@@ -206,7 +206,7 @@ Limitations:
 
 - Finalize never fetches, so the base is only as fresh as your local `origin/<base>` ref.
 - The check protects against edits on the feature branch, not against someone rewriting the base refs themselves.
-- In a polyrepo project the plan-home repository must also have the base branch.
+- In a polyrepo project the plan-home repository must have its base branch (its own `default_branch` when set).
 - This step validates and pins references only. It does not run any scenario.
 
 ### Where the plan lives

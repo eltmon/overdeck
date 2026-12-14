@@ -314,4 +314,34 @@ describe('factory-cases', () => {
     };
     expect(scenarioDigest(documentedEntry)).toBe('sha256:1feab423d978c3e2c3990138e34fddccfe1886da2978b67da37b00a48f7eaf91');
   });
+
+  it('reads hostile metadata shapes without throwing (CodeRabbit 4907288740)', () => {
+    const hostile = ac('a', { scenario: { toString: null }, scenarioDigest: { toString: null } });
+    const ref = readCriterionScenarioRef(hostile);
+    expect(ref).toEqual({ id: '[object]', digest: '<non-string [object]>', valid: false });
+    expect(readCriterionScenarioRef(ac('a', { scenario: 'checkout.guest-pays', scenarioDigest: 7 }))?.digest).toBe('<non-string 7>');
+    const doc = plan([{ id: 'one', subs: [hostile] }]);
+    expect(lintPlanScenarioRefs(doc, loaded([entry()])).map((issue) => issue.rule)).toEqual(['scenario-ref-invalid']);
+  });
+
+  it('refuses duplicate criterion IDs under one item instead of pinning them (CodeRabbit 4907288744)', () => {
+    const other = entry({ id: 'search.finds-item', runner: { path: 'tests/acceptance/search.spec.ts' } });
+    const manifest = loaded([entry(), other]);
+    const doc = plan([
+      { id: 'one', subs: [ac('dup.ac1', { scenario: 'checkout.guest-pays' }), ac('dup.ac1', { scenario: 'search.finds-item' })] },
+      { id: 'two', subs: [ac('dup.ac1', { scenario: 'search.finds-item' })] },
+    ]);
+
+    const issues = lintPlanScenarioRefs(doc, manifest);
+    expect(issues).toEqual([expect.objectContaining({ itemId: 'one', rule: 'scenario-ref-duplicate', severity: 'error' })]);
+    expect([...planScenarioPins(doc, manifest).keys()]).toEqual([scenarioPinKey('two', 'dup.ac1')]);
+
+    const sharedWithPlain = plan([{ id: 'one', subs: [ac('dup.ac1', { scenario: 'checkout.guest-pays' }), ac('dup.ac1')] }]);
+    expect(lintPlanScenarioRefs(sharedWithPlain, manifest).map((issue) => issue.rule)).toEqual(['scenario-ref-duplicate']);
+    const stamped = applyScenarioPins(sharedWithPlain, new Map([[scenarioPinKey('one', 'dup.ac1'), scenarioDigest(entry())]]));
+    expect(subMetadata(stamped)).toEqual([
+      { kind: 'acceptance_criterion', scenario: 'checkout.guest-pays', scenarioDigest: scenarioDigest(entry()) },
+      { kind: 'acceptance_criterion' },
+    ]);
+  });
 });

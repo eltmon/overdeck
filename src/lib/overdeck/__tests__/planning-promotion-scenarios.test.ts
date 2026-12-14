@@ -2,7 +2,7 @@
  * PAN-6512: complete-planning validates scenario references and promotes the pinned plan.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -102,6 +102,9 @@ describe('completePlanningArtifacts scenario check (PAN-6512)', () => {
     expect(writeSpecForIssue).toHaveBeenCalledTimes(1);
     const written = vi.mocked(writeSpecForIssue).mock.calls[0]![1] as XBriefDocument;
     expect(written.plan.items[0]!.subItems![0]!.metadata).toEqual({ kind: 'acceptance_criterion', scenario: 'checkout.guest-pays', scenarioDigest: DIGEST });
+    // CodeRabbit 4907288735: the pins also land in the workspace draft, so a later completion compares against them.
+    const draft = JSON.parse(readFileSync(join(workspacePath, '.pan', 'spec.vbrief.json'), 'utf8')) as XBriefDocument;
+    expect(draft.plan.items[0]!.subItems![0]!.metadata?.scenarioDigest).toBe(DIGEST);
   });
 
   it('promotes a plan without references as the unchanged workspace document', async () => {
@@ -116,5 +119,6 @@ describe('completePlanningArtifacts scenario check (PAN-6512)', () => {
     const written = vi.mocked(writeSpecForIssue).mock.calls[0]![1];
     expect(written).toBe(vi.mocked(checkPlanScenarios).mock.calls[0]![1]);
     expect(written).toEqual(doc);
+    expect(readFileSync(join(workspacePath, '.pan', 'spec.vbrief.json'), 'utf8')).toBe(JSON.stringify(doc, null, 2));
   });
 });

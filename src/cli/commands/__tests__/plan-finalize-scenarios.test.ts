@@ -212,4 +212,25 @@ describe('planFinalizeCommand scenario check (PAN-6512)', () => {
     expect(completePlanningCalls()).toBe(1);
     expect(capturedLines().some(line => line.includes('scenario references'))).toBe(false);
   });
+
+  it('refuses when the scenario references change between the check and the stamp (CodeRabbit 4907288729)', async () => {
+    const doc = makeDoc([makeItem('checkout', [
+      ac('checkout.ac1', 'Given a guest cart then checkout returns an order', { scenario: 'checkout.guest-pays' }),
+      ac('checkout.ac2', 'Given an empty cart then checkout rejects the order'),
+    ])]);
+    const { workspace, planPath } = await makeWorkspace(doc);
+    vi.mocked(checkPlanScenarios).mockImplementationOnce(async (_workspace, checked) => {
+      const edited = structuredClone(doc);
+      edited.plan.items[0]!.subItems![0]!.metadata!.scenario = 'search.finds-item';
+      await writeFile(planPath, serializeXBriefDocument(edited), 'utf8');
+      return { issues: [], doc: checked, pins: new Map([[scenarioPinKey('checkout', 'checkout.ac1'), DIGEST_A]]), manifest: null };
+    });
+
+    await planFinalizeCommand({ workspace });
+
+    expect(exits).toEqual([3]);
+    expect(capturedLines().some(line => line.includes('scenario references changed while finalize was running'))).toBe(true);
+    expect(await readFile(planPath, 'utf8')).not.toContain('scenarioDigest');
+    expect(completePlanningCalls()).toBe(0);
+  });
 });

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -42,7 +42,7 @@ import { loadRemoteAgentState } from '../remote/remote-agents.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
 import { agentPaneExists, closeAgentPane } from '../terminal-backends/launch.js';
 import { isAlive, isLiveOnRecordEvidence } from '../agents/liveness.js';
-import { findPlan, findWorkspaceDraftPlan, readPlan } from '../xbrief/io.js';
+import { findPlan, findWorkspaceDraftPlan, readPlan, serializeXBriefDocument } from '../xbrief/io.js';
 import { formatPlanFinalizedTrailer, planFinalizedHash } from '../xbrief/plan-finalized.js';
 import { assertPlanQuality, PlanQualityLintError } from '../xbrief/quality-lint.js';
 import { checkPlanScenarios } from '../xbrief/factory-cases-load.js';
@@ -188,6 +188,10 @@ export async function completePlanningArtifacts(options: {
   assertPlanQuality(workspaceDoc);
   const scenarioCheck = await checkPlanScenarios(workspacePath, workspaceDoc); // PAN-6512: validate and pin scenario references
   if (scenarioCheck.issues.length > 0) throw new PlanQualityLintError(scenarioCheck.issues);
+  if (scenarioCheck.pins.size > 0) { // keep the pins in the draft, so a later completion reports drift instead of re-pinning
+    await writeFile(`${workspacePlanPath}.tmp`, serializeXBriefDocument(scenarioCheck.doc), 'utf-8');
+    await rename(`${workspacePlanPath}.tmp`, workspacePlanPath);
+  }
 
   // PAN-3917: the promoted spec lands in the ISSUE WORKSPACE's own `.pan/specs`,
   // on the feature branch, and is committed there by this function's caller.
