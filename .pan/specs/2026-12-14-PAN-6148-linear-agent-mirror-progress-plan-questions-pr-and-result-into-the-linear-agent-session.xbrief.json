@@ -1,0 +1,709 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T05:51:24Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6148: Linear agent: mirror progress, plan, questions, PR and result into the Linear Agent Session",
+    "updated": "2026-12-14T05:59:30.031Z"
+  },
+  "plan": {
+    "id": "pan-6148",
+    "title": "Linear agent: mirror progress, plan, questions, PR and result into the Linear Agent Session",
+    "status": "proposed",
+    "uid": "4296d111-c677-498b-bee2-1e987f86c0b5",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T05:51:24Z",
+    "updated": "2026-12-14T05:59:30.031Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6148",
+        "label": "PAN-6148",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6148/.pan/drafts/pan-6148.md",
+        "label": "PRD draft (.pan/drafts/pan-6148.md)",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/pan-6147.md",
+        "label": "PAN-6147 PRD (session map, Linear client, handler)",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6140.md",
+        "label": "PAN-6140 wire design, section 3.2 S3",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "linear",
+      "integrations",
+      "delegation",
+      "dashboard-server",
+      "pan-6505"
+    ],
+    "narratives": {
+      "Problem": "A Linear issue delegated to Overdeck (PAN-6147) starts and stops from Linear, but its Linear Agent Session shows nothing after the first thought: no progress, no plan, no agent questions, no pull request link and no final result. Linear also marks a session stale after 30 minutes without an activity.",
+      "Proposal": "Add a primary-dashboard mirror service (linear-mirror-service.ts), booted with the PAN-6147 Linear handler in anywhere-boot.ts. Events (agent.activity_changed, agent.enrichment_changed, pipeline.journal, planning.failed, issue_state.changed) refresh in-memory caches and schedule a reconcile; a 30 s tick reconciles every target session (activeForIssue). A pure function mirrorLinear (factory-linearUpdates.ts) turns the current facts (derived issue state from the issue service, the xBRIEF plan, pending questions, last work/planning activity, pending error edges) plus a persisted per-session ledger (linear-mirror.json) into ordered ops: PR external URL, whole-array plan replace, one elicitation per question, errors, a state thought, an ephemeral progress action (at most once a minute), a 20-minute ephemeral keepalive while work runs, and the terminal response, after which the run is ended with stopRun. The Linear client gains action/ephemeral activities and agentSessionUpdate. Transient failures retry on the next tick up to 20 times; permanent failures are given up. Everything is gated by integrations.linear.delegation.",
+      "NonGoals": "- Answering a mirrored question from Linear, mentions, or passing replies to a running agent (PAN-6149)\n- Mirroring ExitPlanMode plan approvals or permission prompts\n- Turning agent.stopped or agent.heartbeat_dead into Linear activities\n- Writing to every session of a run: only the target session from activeForIssue is written\n- Progress actions from review, test or other specialist agents (they are covered by state thoughts only)\n- Any change to packages/contracts, services/connect or needs-you-push-service.ts\n- Any change to factory-linearStart.ts beyond adding `export` to isTransient\n- A new HTTP route, a Settings toggle or a CLI verb for the mirror\n- Sending toolDescription for tools other than Bash, Agent and Task\n- Live Linear verification (PAN-6150)\n- Building PAN-6506 `progress` delegation commands (their state/text/url shape cannot carry a plan, select options or the ephemeral flag)\n- Reporting an agent that dies without a stop (documented: the session goes stale)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The mirror is a separate service booted in anywhere-boot.ts after the Linear handler, not code inside startNeedsYouPushService.",
+        "rationale": "The push service starts in main.ts before the session map and token client exist; anywhere-boot runs only on the primary dashboard, so a peer never double-posts. The push service's subscription pattern is copied, not edited."
+      },
+      {
+        "summary": "Reconcile on a 30 s tick plus 2 s debounced event triggers, instead of replaying events keyed by sequence.",
+        "rationale": "emitOnly events carry sequence -1 and derived state is re-emitted after every boot; reading current facts (getDerivedState, the xBRIEF) heals missed events and restarts, and stores nothing Overdeck can derive."
+      },
+      {
+        "summary": "Write only to the target session activeForIssue(issueId); a newly joined session gets the current plan, PR link and state on its first reconcile.",
+        "rationale": "PAN-6147 defines activeForIssue as the session PAN-6148 posts to; writing to every session of a run would duplicate every activity."
+      },
+      {
+        "summary": "One-shot ops are deduplicated by content mark keys persisted in integrations/linear-mirror.json (pr:<url>, q:<toolUseId>:<i>, edge:<type>:<at>, terminal), plus planHash and lastState.",
+        "rationale": "Enrichment and derived state re-emit after a restart; without a ledger a restart would post duplicate elicitations, PR links and state thoughts."
+      },
+      {
+        "summary": "Progress is an ephemeral action at most once per 60 s, only for agent-<id> and planning-<id> activity with a tool; toolDescription is sent only for Bash, Agent and Task.",
+        "rationale": "Tool events fire on every call; pan_tool_description can put a URL or grep pattern in toolDescription for other tools, which may carry private text."
+      },
+      {
+        "summary": "Keepalive: ephemeral thought 'Still working on <ID>.' after 20 minutes without a post while work runs and no mirrored question is open.",
+        "rationale": "Linear marks a session stale after 30 minutes; 20 minutes meets the issue's 25-minute floor with margin, and a thought during an open question would take the session out of waiting-for-input."
+      },
+      {
+        "summary": "Plan status map: completed->completed; running or in_progress->inProgress; cancelled->canceled; everything else->pending. Top-level items only, max 50 steps.",
+        "rationale": "claimItem writes 'in_progress', which is not an XBriefItemStatus; Linear has only four statuses and blocked/failed are not finished."
+      },
+      {
+        "summary": "Terminal response on merged (or closed with pr.merged) and on closed without merge; after it the mirror calls sessions.stopRun to end the Linear run.",
+        "rationale": "Ending the run makes activeForIssue return null, so no write follows the terminal response, a later stop answers 'Nothing is running', and a new delegation opens a new run; it reuses PAN-6147's stopped state instead of adding a new one."
+      },
+      {
+        "summary": "error activities (non-terminal) for journal merge.failed, review.stall-escalated, conflict.repair-escalated, verification.deferral-escalated and the planning.failed event.",
+        "rationale": "These are the existing push-service 'needs a person' edges; Linear's error state recovers with the next activity, so they must not end the run."
+      },
+      {
+        "summary": "One elicitation per AskUserQuestion question in order; select options (value = label, max 10) only for single-choice questions; multiSelect lists options in the body; every body ends 'Answer in the Overdeck dashboard on this machine.'",
+        "rationale": "Linear select is single-choice; PAN-6149 will match a pick by label; until then a Linear reply gets PAN-6147's fixed response."
+      },
+      {
+        "summary": "Plan approvals and permission prompts are not mirrored.",
+        "rationale": "The issue names AskUserQuestion and pan ask only, and a Linear reply cannot resolve either kind of prompt."
+      },
+      {
+        "summary": "Transient failures retry on the next tick up to 20 attempts; permanent failures give the op up at once; a permanent plan failure turns plan mirroring off for that session until restart.",
+        "rationale": "Matches PAN-6147's transient rule (isTransient, exported rather than copied); the Plan API is a Linear technology preview."
+      },
+      {
+        "summary": "agent.activity_changed only updates the cache and never schedules a reconcile; only 30 s tick passes read the xBRIEF plan.",
+        "rationale": "Activity fires on every tool call; reading the plan synchronously on each event-triggered pass would be a sync file read every 2 s while an agent works."
+      },
+      {
+        "summary": "Terminal triggers: a live merge.completed journal entry, derived merged (or closed with pr.merged), or closed without merge; the derived triggers apply only when the ledger's lastState is a recorded non-terminal state.",
+        "rationale": "The issue names merge.completed; merged outranks working, so an issue delegated again after its PR merged would otherwise get a false 'done' and its new run would be stopped."
+      },
+      {
+        "summary": "The PR reference is forge-neutral: '/-/merge_requests/' URLs give 'Merge request !N' and [!N](url), others 'Pull request #N' and [#N](url).",
+        "rationale": "Derived state reads PRs by forge, and Linear-delegated issues mostly run in GitLab projects (PAN-6147 D-9 excludes github_repo projects for unmapped teams)."
+      },
+      {
+        "summary": "The PAN-6506 outbound progress command is not built; the mirror uses PAN-6147's session map and Linear client.",
+        "rationale": "progress {state,text,url} cannot carry a session plan, select options or the ephemeral flag, and nothing consumes it yet."
+      },
+      {
+        "summary": "No progress action while a mirrored question is open, same as the keepalive.",
+        "rationale": "A new activity would take the session out of its waiting-for-input state."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "15 files across dashboard services and their docs; one subsystem (the Linear integration on the machine) plus its two doc pages.",
+      "canonicalFilename": "2026-12-14-PAN-6148-linear-agent-mirror-progress-plan-questions-pr-and-result-into-the-linear-agent-session.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "api-session-update",
+        "title": "Linear client: action and ephemeral activities, and agentSessionUpdate for plan and external URLs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T05:51:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6148",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "mirror-mapping",
+            "mirror-service"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/linear-agent-api.ts",
+            "src/dashboard/server/services/__tests__/linear-agent-api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/linear-agent-api.test.ts src/dashboard/server/services/__tests__/factory-linearStart.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "linear-agent-api.test.ts passes including the new 'PAN-6148 session updates' describe block",
+            "factory-linearStart.test.ts still passes (existing LinearActivity callers unchanged)",
+            "typecheck completes with no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/dashboard/server/services/linear-agent-api.ts split the LinearActivity union into thought (with optional ephemeral), response|error, action ({ action, parameter, result?, ephemeral? }) and the unchanged elicitation. Export LinearPlanStep, LinearExternalUrl, LinearSessionUpdate. postActivity builds content per type (action -> { type: 'action', action, parameter, result? }; others -> { type, body }) and sets input.ephemeral = true when ephemeral is true. Add updateSession(installationId, sessionId, update) to LinearAgentApi: inside tokens.withToken('linear', ...) send 'mutation AgentSessionUpdate($id: String!, $input: AgentSessionUpdateInput!) { agentSessionUpdate(id: $id, input: $input) { success } }' with only the present fields (plan, addedExternalUrls); success !== true -> LinearApiError('graphql', 'Linear did not update the session'). Reuse the existing graphql() helper. Update the module header to name PAN-6148 and four calls. Add tests in a new describe('PAN-6148 session updates')."
+        },
+        "items": [
+          {
+            "id": "api-session-update.ac1",
+            "title": "Given an ephemeral action activity, when postActivity runs, then the request variables contain content { type: 'action', action, parameter } and ephemeral: true, and a plain thought request contains no ephemeral key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "api-session-update.ac2",
+            "title": "Given a plan of two steps, when updateSession runs, then it sends agentSessionUpdate with id equal to the session id and input.plan equal to the steps; with only addedExternalUrls, input contains only addedExternalUrls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "api-session-update.ac3",
+            "title": "Given Linear answers agentSessionUpdate with success false, updateSession rejects LinearApiError code 'graphql'; given HTTP 503, it rejects code 'unavailable'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sessions-active",
+        "title": "Session map: activeSessions() lists every target session",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T05:51:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6148",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/linear-sessions.ts",
+            "src/dashboard/server/services/__tests__/linear-sessions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/linear-sessions.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "linear-sessions.test.ts passes including the new activeSessions case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 (D-18). Add LinearSessionStore.activeSessions(): Promise<LinearSessionRecord[]> under the store's enqueue: for every issue whose run is active, the started session of that run with the greatest startedAt (the same session activeForIssue returns). Additive only; add one header line naming PAN-6148. Add a test with two active runs and one stopped run."
+        },
+        "items": [
+          {
+            "id": "sessions-active.ac1",
+            "title": "Given issues A and B with active runs (B with two started sessions) and issue C whose run was stopped with stopRun, activeSessions() returns exactly two records: A's session and B's latest-started session",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sessions-active.ac2",
+            "title": "For each record activeSessions() returns, activeForIssue(record.issueId) returns a record with the same sessionId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mirror-ledger",
+        "title": "Mirror ledger file integrations/linear-mirror.json",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T05:51:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6148",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/linear-mirror-ledger.ts",
+            "src/dashboard/server/services/__tests__/linear-mirror-ledger.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/linear-mirror-ledger.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "linear-mirror-ledger.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 (D-4, D-19). New src/dashboard/server/services/linear-mirror-ledger.ts exporting LINEAR_MIRROR_FILENAME ('integrations/linear-mirror.json'), LINEAR_MIRROR_MAX_SESSIONS (1000), LINEAR_MIRROR_MAX_KEYS (200), LINEAR_MIRROR_RETAIN_MS (30 days), MirrorEntry { sessionId, keys, planHash, lastState, lastPostAt, updatedAt }, class LinearMirrorLedger { get(sessionId); update(sessionId, now, change) }, emptyMirrorEntry(sessionId, now) and withKey(entry, key). File { v: 1, sessions }. Copy linear-sessions.ts persistence exactly: dir 0700, temp file 0600 then rename, one promise queue, memory replaced after rename, only ENOENT starts empty, corrupt or non-v1 file moved to linear-mirror.json.corrupt-<ms>, invalid entries dropped on read. Each write drops entries older than 30 days and keeps the newest 1000 by updatedAt. Module header names PAN-6148."
+        },
+        "items": [
+          {
+            "id": "mirror-ledger.ac1",
+            "title": "Given an entry written by one LinearMirrorLedger instance, a second instance on the same path returns the same keys, planHash, lastState and lastPostAt from get()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-ledger.ac2",
+            "title": "Given 201 distinct keys added with withKey, the entry contains 200 keys and the oldest key is dropped; adding an existing key returns an entry with that key once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-ledger.ac3",
+            "title": "Given an entry whose updatedAt is 31 days old, the next update() of another session removes it from the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-ledger.ac4",
+            "title": "Given a file that is not JSON, the ledger renames it to linear-mirror.json.corrupt-<ms> and starts empty; a written file has mode 0600; an update whose write fails rejects and get() still returns the previous entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mirror-mapping",
+        "title": "Pure mapping mirrorLinear plus the plan reader in factory-linearUpdates.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T05:51:24Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6148",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "mirror-service",
+            "docs-user"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/factory-linearUpdates.ts",
+            "src/dashboard/server/services/__tests__/factory-linearUpdates.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearUpdates.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-linearUpdates.test.ts describe('mirrorLinear') passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-3"
+          ],
+          "acJustification": "AC4 groups the terminal rules (trigger, lastState guard, merge.completed, closed, forge-neutral reference) because they are one decision table in one function.",
+          "parallelSafeReason": "Pure functions in a new file plus a new test file; it shares no file with any item that runs in the same wave."
+        },
+        "narrative": {
+          "Action": "PRD WI-4 (D-5 to D-14). New src/dashboard/server/services/factory-linearUpdates.ts with the constants, types (MirrorQuestion, MirrorError, MirrorActivity, MirrorFacts, ProgressMemo, MirrorOp) and pure functions listed in the PRD: mirrorLinear({ facts, entry, progress, planDisabled, now }) returning ops in D-5 order (terminal already marked -> []; pr (label from prLabel: 'Merge request !N' for URLs containing '/-/merge_requests/', else 'Pull request #N'); plan (none when facts.plan is null); questions; errors; state thought or state-only; progress; keepalive; terminal last, and no state/progress/keepalive when terminal applies), planSteps(doc) and stepStatus (D-8 table, 'in_progress' -> inProgress, top-level items only, max 50, titles cut to 200), planHash (sha256 hex of JSON), questionsFromEnrichment(payload typed as AgentEnrichmentChangedEvent['payload'] from @overdeck/contracts; key q:<toolUseId>:<index>; D-13 body, select options only for single-choice, value = label, max 10, multiSelect lists options in body, every body ends with ANSWER_IN_DASHBOARD, max 2000 chars), workRuns (D-9), readPlanSteps(issueId) (resolveProjectFromIssueSync + readWorkspacePlanSync on <projectPath>/workspaces/feature-<lower>, null when missing, never throws), and the exact text helpers stateThought, terminalResponse, errorBody, KEEPALIVE_THOUGHT. Terminal (D-11): triggers are facts.mergeCompleted, derived merged or closed with pr.merged, and closed without merge; the derived triggers apply only when entry.lastState is a recorded state other than merged/closed, otherwise the state is stored silently (state op with activity null). MirrorFacts gains mergeCompleted: boolean. Text helpers also include prRef and prLabel; terminalResponse(id, null) is 'Merged. <ID> is done.'. Progress (D-7): only activity 'working' with a tool, and never while a mirrored question is open; action = tool name; parameter = toolDescription only for Bash/Agent/Task, else the first inProgress step title, else the issue id; emitted only when the signature differs from progress.signature and 60 s passed since progress.postedAt. Tests in describe('mirrorLinear')."
+        },
+        "items": [
+          {
+            "id": "mirror-mapping.ac1",
+            "title": "stepStatus maps completed->completed, running and in_progress->inProgress, cancelled->canceled, and blocked, failed, pending and an unknown string->pending; planSteps omits acceptance-criterion sub-items and returns at most 50 steps",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-mapping.ac2",
+            "title": "Given an AskUserQuestion with a single-choice question and a multiSelect question, mirrorLinear emits two elicitations in that order: the first with select options whose values equal the labels, the second with no options and its option labels in the body; a pan ask payload (toolUseId operator-decision:od-1) emits one elicitation with its options",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-mapping.ac3",
+            "title": "Given activity working with tool 'Read' and a toolDescription, the progress action has action 'Read' and a parameter that does not contain the description; with tool 'Bash' the parameter equals the description; while a mirrored question is open no progress op is emitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-mapping.ac4",
+            "title": "Given derived state merged with pr #7 and lastState 'in-review', mirrorLinear emits the pr op (when pr:<url> is not marked) and the terminal response 'Merged [#7](<url>). ENG-42 is done.' as the last op with no state, progress or keepalive op; with lastState null it emits no terminal op and a state op with activity null; with mergeCompleted true it emits the terminal op whatever lastState is; closed without pr.merged after lastState 'working' emits 'ENG-42 was closed without a merge. Overdeck will not post more updates here.'; a GitLab URL ('/-/merge_requests/7') yields the label 'Merge request !7' and the link '[!7](<url>)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-mapping.ac5",
+            "title": "Given an entry whose keys contain pr:<url> and q:<toolUseId>:0 and whose planHash equals the current plan's hash, mirrorLinear emits no pr op, no question op for that question and no plan op; given derived state null, it emits no pr, state or terminal op",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mirror-service",
+        "title": "Mirror service: subscribe, reconcile on events and a 30 s tick, post with retries, end the run after the terminal response",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T05:51:24Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6148",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/linear-mirror-service.ts",
+            "src/dashboard/server/services/factory-linearStart.ts",
+            "src/dashboard/server/services/__tests__/factory-linearUpdates.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearUpdates.test.ts src/dashboard/server/services/__tests__/factory-linearStart.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-linearUpdates.test.ts passes, including 'linearUpdates applies the configured behavior' and 'linearUpdates preserves state on refusal or retry'",
+            "factory-linearStart.test.ts still passes",
+            "typecheck completes with no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "New service file; its only shared file (factory-linearUpdates.test.ts) is serialized by the mirror-mapping -> mirror-service edge, and docs-user, which runs in the same wave, touches only docs."
+        },
+        "narrative": {
+          "Action": "PRD WI-5 (D-1 to D-7, D-9, D-11, D-12, D-15, D-16). New src/dashboard/server/services/linear-mirror-service.ts exporting TICK_MS (30_000), EVENT_DEBOUNCE_MS (2_000), MAX_ATTEMPTS (20), PENDING_ERROR_MAX_AGE_MS (24 h), LinearMirrorDeps, LinearMirror { reconcileNow(issueId?); stop() } and startLinearMirror(deps). The store.subscribe callback is synchronous, wrapped in try/catch, and only updates caches (lastActivity for /^(agent|planning)-([a-z]+-\\d+)$/ agent ids, questionsByAgent from agent.enrichment_changed, pendingErrors from the four pipeline.journal types and planning.failed) plus mergeCompleted[ISSUE] from a pipeline.journal merge.completed entry; every event type except agent.activity_changed schedules a per-issue debounced reconcile with tick false; issue_state.changed only schedules. agent.activity_changed never schedules a reconcile. A setInterval(TICK_MS) reconciles every sessions.activeSessions() entry with tick true; only tick passes call readPlan, event passes set facts.plan = null. All reconciles run on one promise queue. reconcile: enabled() false or tokens null -> return; build MirrorFacts (derivedState(issueId), readPlan(issueId), questions, errors, activity); ops = mirrorLinear(...); before each op re-read activeForIssue and stop if the sessionId changed; post via api.postActivity or api.updateSession; on success update the ledger (key, planHash, lastState or terminal; lastPostAt when an activity or the PR link was posted) and the in-memory ProgressMemo. Failures: isTransient -> count attempts, stop this session's pass, give up at MAX_ATTEMPTS; permanent -> give up at once (keyed ops write their key, plan sets planDisabled for the session, state writes lastState, terminal writes terminal); progress and keepalive are never retried. After terminal is marked, call sessions.stopRun(issueId, runId, now); a throw is retried on the next tick. stop() unsubscribes and clears every timer. Logs: '[linear-mirror] <sessionId> <op kind> <outcome>' only. In factory-linearStart.ts add `export` to `function isTransient` and change nothing else. Add the two named tests to factory-linearUpdates.test.ts with vi.useFakeTimers(), a fake store, a recording fake API, temp LinearSessionStore and LinearMirrorLedger, injected derivedState and readPlan (PRD section 8 AC-1 and AC-2)."
+        },
+        "items": [
+          {
+            "id": "mirror-service.ac1",
+            "title": "In test 'linearUpdates applies the configured behavior': an agent.enrichment_changed for agent-eng-42 with a single-choice question posts one elicitation to session S1 within EVENT_DEBOUNCE_MS; derived state in-review with pr #7 sends addedExternalUrls [{ label: 'Pull request #7', url }] once and the thought 'ENG-42 is in review: [#7](<url>).' once; a changed plan sends one whole-array plan and an unchanged plan on the next tick sends none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-service.ac2",
+            "title": "In the same test: ten working activity events within one minute produce at most one ephemeral action; when 20 minutes pass with derived state working and no other post, the service sends exactly one ephemeral 'Still working on ENG-42.'; an event for OPS-1, which has no session, sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-service.ac3",
+            "title": "In the same test: derived state merged posts 'Merged [#7](<url>). ENG-42 is done.' exactly once, after which runOf('ENG-42') returns state stopped and later events and ticks post nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-service.ac4",
+            "title": "In test 'linearUpdates preserves state on refusal or retry': an elicitation rejected with LinearApiError('unavailable') is posted exactly once on a later tick and a second queued question is posted after it; a plan update rejected with LinearApiError('graphql') is not retried while other ops continue; with enabled() false nothing is posted and the ledger file is not created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-service.ac5",
+            "title": "In the same test: a new service and new ledger on the same paths (a restart) receiving the same enrichment and derived state post no second elicitation, PR link, state thought or terminal response; when activeForIssue returns a different session between ops the remaining ops are not posted to the old session; a session that starts on an issue already derived merged posts no terminal response and its run stays active; ten agent.activity_changed events call readPlan zero times before the next tick",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "boot-wiring",
+        "title": "Start the mirror in anywhere-boot.ts and stop it in stopAnywhere()",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T05:51:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6148",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/anywhere-boot.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'startLinearMirror\\|linearMirror?.stop()' src/dashboard/server/services/anywhere-boot.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "grep shows startLinearMirror after createLinearHandler and before integrationIntake.start(), and linearMirror?.stop() inside stopAnywhere",
+            "typecheck completes with no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 (D-1). In src/dashboard/server/services/anywhere-boot.ts import startLinearMirror and the LinearMirror type, add `let linearMirror: LinearMirror | null = null;` next to `let unregisterLinearHandler`, add after the createLinearHandler registration line: `// PAN-6148: mirror progress, plan, questions, PR and result into each delegated issue's Linear session.` and `linearMirror = startLinearMirror({ sessions: linearSessions, tokens: integrationTokens });`. In stopAnywhere(), before `unregisterLinearHandler?.();`, add `linearMirror?.stop();` and `linearMirror = null;`."
+        },
+        "items": [
+          {
+            "id": "boot-wiring.ac1",
+            "title": "Given the primary dashboard boots, anywhere-boot.ts calls startLinearMirror({ sessions: linearSessions, tokens: integrationTokens }) after the createLinearHandler registration and before integrationIntake.start(); a non-primary dashboard returns before that line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-wiring.ac2",
+            "title": "stopAnywhere() calls linearMirror?.stop() and sets linearMirror to null before unregistering the Linear handler, and npm run typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user",
+        "title": "User docs: 'What Linear shows' in configuration/linear-agent.mdx and changelog.d/pan-6148.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T05:51:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6148",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/linear-agent.mdx",
+            "changelog.d/pan-6148.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In configuration/linear-agent.mdx add '## What Linear shows' after '## Stop' (progress action cadence and the Bash/Agent/Task description rule; the exact state thoughts; the plan and its status map; questions with options for single-choice and the 'Answer in the Overdeck dashboard on this machine.' line; the PR link; the exact error texts; the terminal responses and that the run then ends; 'When delegation is off, Overdeck posts nothing to Linear.'; the 20-minute 'Still working on ENG-42.' keepalive). Extend the Worked example with 'Working on ENG-42.', 'ENG-42 is in review: [#7](...).' and 'Merged [#7](...). ENG-42 is done.'. In Limitations delete the PAN-6148 'do not show in Linear yet' bullet and add the four bullets from the PRD. Mention that a GitLab project shows 'Merge request !7'. In Stop change 'A run lasts from the start until a stop from Linear.' to 'A run lasts from the start until a stop from Linear, or until its pull request merges or the issue closes.'. Add the Limitations bullet that an agent dying without a stop shows nothing in Linear and the session goes stale after 30 minutes. In Recovery add 'Nothing appears in Linear.'. Create changelog.d/pan-6148.md with the exact '#### New' bullet from the PRD. Every quoted string must equal the text helpers in factory-linearUpdates.ts."
+        },
+        "items": [
+          {
+            "id": "docs-user.ac1",
+            "title": "configuration/linear-agent.mdx contains the heading '## What Linear shows' and the exact strings 'Still working on ENG-42.', 'Merged [#7]', 'Answer in the Overdeck dashboard on this machine.' and 'until its pull request merges or the issue closes', and no longer contains 'do not show in Linear yet'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac2",
+            "title": "changelog.d/pan-6148.md exists with a '#### New' heading and one bullet ending '([#6148](https://github.com/eltmon/overdeck/issues/6148))', and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-dev",
+        "title": "Developer docs: Linear mirror paragraph in docs/CONNECT-SERVICE.md and the codebase map line",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-14T05:51:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6148",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git diff --check",
+            "grep -c 'Linear mirror (PAN-6148)' docs/CONNECT-SERVICE.md"
+          ],
+          "expected_outputs": [
+            "git diff --check prints nothing",
+            "grep prints 1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In docs/CONNECT-SERVICE.md, after the paragraph starting '**Linear handler (PAN-6147).**', add a paragraph starting '**Linear mirror (PAN-6148).**' covering the service and mapping files, boot placement, the 2 s event debounce and 30 s tick, the facts read, activeForIssue as the only target, the ledger file ${OVERDECK_HOME}/integrations/linear-mirror.json (0600, 1000 sessions, 200 keys, 30 days), the retry rule (30 s, 20 attempts, permanent failures given up), the terminal response followed by stopRun, the integrations.linear.delegation gate, and the '[linear-mirror] <sessionId> <op> <outcome>' log line. In .overdeck/context/codebase/architecture.md extend the line naming services/factory-linearStart.ts with the three mirror files; leave the last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-dev.ac1",
+            "title": "docs/CONNECT-SERVICE.md contains a paragraph starting '**Linear mirror (PAN-6148).**' that names linear-mirror.json, the 30 s tick and stopRun",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev.ac2",
+            "title": ".overdeck/context/codebase/architecture.md contains 'linear-mirror-service.ts' and preserves its <!-- last-verified: --> line unchanged from main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "api-session-update",
+        "to": "mirror-mapping",
+        "type": "blocks"
+      },
+      {
+        "from": "mirror-ledger",
+        "to": "mirror-mapping",
+        "type": "blocks"
+      },
+      {
+        "from": "mirror-mapping",
+        "to": "mirror-service",
+        "type": "blocks"
+      },
+      {
+        "from": "api-session-update",
+        "to": "mirror-service",
+        "type": "blocks"
+      },
+      {
+        "from": "sessions-active",
+        "to": "mirror-service",
+        "type": "blocks"
+      },
+      {
+        "from": "mirror-ledger",
+        "to": "mirror-service",
+        "type": "blocks"
+      },
+      {
+        "from": "mirror-service",
+        "to": "boot-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "mirror-mapping",
+        "to": "docs-user",
+        "type": "blocks"
+      },
+      {
+        "from": "mirror-service",
+        "to": "docs-dev",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
