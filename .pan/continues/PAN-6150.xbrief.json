@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6150",
   "created": "2026-12-14T10:10:50.255Z",
-  "updated": "2026-12-14T10:18:36.653Z",
+  "updated": "2026-12-14T10:18:41.832Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "live-check-tool.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T10:18:36.652Z"
+    },
+    "preflight": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6150",
+      "claimedAt": "2026-12-14T10:18:41.832Z"
     }
   }
 }
