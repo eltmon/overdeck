@@ -40,6 +40,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { isOperatorStartedBy } from '../agents/provenance.js';
 import { canonicalJson, collectScenarioRefs, isDeferredOrCancelledItem, SCENARIO_ID_PATTERN } from './factory-cases.js';
 import type { QualityIssue } from './quality-lint.js';
 import type { XBriefDocument } from './types.js';
@@ -594,4 +595,59 @@ export function applyWorkflowPin(doc: XBriefDocument, stamp: { digest: string; r
   pin.digest = stamp.digest;
   pin.resolved = structuredClone(stamp.resolved);
   return copy;
+}
+
+// ---------------------------------------------------------------------------
+// Work-start approval (D-12): the existing human hold, enforced per plan.
+// ---------------------------------------------------------------------------
+
+/** The HTTP 403 body of a refused work start, and the `WorkflowApprovalRequiredError` payload. */
+export interface WorkflowStartRefusal {
+  success: false;
+  code: 'workflow-approval-required';
+  workflowApprovalRequired: true;
+  workflow: string;
+  approvals: string[];
+  error: string;
+  hint: string;
+}
+
+/** The snapshot's approval stages when `operatorStartRequired` and `approvals` are well formed; otherwise null (fail closed). */
+function snapshotApprovals(resolved: unknown): { required: boolean; stages: string[] } | null {
+  if (!isRecord(resolved) || typeof resolved.operatorStartRequired !== 'boolean' || !Array.isArray(resolved.approvals)) return null;
+  const stages: string[] = [];
+  for (const approval of resolved.approvals) {
+    if (!isRecord(approval) || typeof approval.stage !== 'string' || !WORKFLOW_ID_PATTERN.test(approval.stage)) return null;
+    stages.push(approval.stage);
+  }
+  return { required: resolved.operatorStartRequired, stages };
+}
+
+/**
+ * Decides whether a work start may proceed. Allowed when the plan has no pin,
+ * the stamped snapshot says `operatorStartRequired: false`, `startedBy` is an
+ * operator, or `priorStartedBy` (the existing agent's provenance) is one, so
+ * a resume of an operator-approved start passes. A pin that cannot be read,
+ * or whose snapshot is missing or malformed, needs an operator (fail closed).
+ * Tracker labels are never consulted: the approval is an operator start.
+ */
+export function workflowStartRefusal(doc: XBriefDocument, ctx: { issueId: string; startedBy: string; priorStartedBy?: string }): WorkflowStartRefusal | null {
+  const read = readWorkflowPin(doc);
+  if (read.status === 'none') return null;
+  if (isOperatorStartedBy(ctx.startedBy) || (ctx.priorStartedBy !== undefined && isOperatorStartedBy(ctx.priorStartedBy))) return null;
+  const workflow = read.status === 'pinned' ? `${read.pin.id}@${read.pin.version}` : 'unreadable';
+  const approvals = read.status === 'pinned' ? snapshotApprovals(read.pin.resolved) : null;
+  if (approvals && !approvals.required) return null;
+  const reason = approvals
+    ? `workflow ${workflow} requires operator approval of ${approvals.stages.join(', ')}.`
+    : `the workflow snapshot of ${workflow === 'unreadable' ? 'this plan' : workflow} could not be read, so an operator must start it.`;
+  return {
+    success: false,
+    code: 'workflow-approval-required',
+    workflowApprovalRequired: true,
+    workflow,
+    approvals: approvals?.stages ?? [],
+    error: `${ctx.issueId} needs an operator before work starts: ${reason}`,
+    hint: `Review the plan, then start it yourself: Start in the dashboard, or pan start ${ctx.issueId}.`,
+  };
 }

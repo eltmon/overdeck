@@ -8,6 +8,7 @@ import {
   readWorkflowPin,
   resolveWorkflow,
   workflowStamp,
+  workflowStartRefusal,
   workflowVersions,
   type EffectiveWorkflow,
   type ProjectWorkflows,
@@ -540,5 +541,55 @@ describe('recipes preserves state on refusal or retry', () => {
 
     const badPin = await checkPlanWorkflow('/ws', plan({ id: 'fix' }), fakeGit(null).deps);
     expect(badPin.issues.map((issue) => issue.rule)).toEqual(['workflow-pin-invalid']);
+  });
+});
+
+describe('workflowStartRefusal', () => {
+  const stampedPlan = (id: string) => {
+    const workflow = resolved(EMPTY_PROJECT_WORKFLOWS, id, 1);
+    return applyWorkflowPin(plan({ id, version: 1 }), workflowStamp(workflow));
+  };
+  const automated = ['planning-auto-handoff', 'reactive-lifecycle', 'flywheel:RUN-1'];
+
+  it('refuses an automated start of a plan whose workflow needs an operator approval', () => {
+    const doc = stampedPlan('feature');
+    for (const startedBy of automated) {
+      expect(workflowStartRefusal(doc, { issueId: 'PAN-1', startedBy })).toEqual({
+        success: false,
+        code: 'workflow-approval-required',
+        workflowApprovalRequired: true,
+        workflow: 'feature@1',
+        approvals: ['design'],
+        error: 'PAN-1 needs an operator before work starts: workflow feature@1 requires operator approval of design.',
+        hint: 'Review the plan, then start it yourself: Start in the dashboard, or pan start PAN-1.',
+      });
+    }
+  });
+
+  it('allows an operator start, now or earlier, and every start of a plan without an approval rule', () => {
+    const feature = stampedPlan('feature');
+    expect(workflowStartRefusal(feature, { issueId: 'PAN-1', startedBy: 'operator:dashboard' })).toBeNull();
+    expect(workflowStartRefusal(feature, { issueId: 'PAN-1', startedBy: 'operator:cli:pan-start' })).toBeNull();
+    expect(workflowStartRefusal(feature, { issueId: 'PAN-1', startedBy: 'reactive-lifecycle', priorStartedBy: 'operator:dashboard' })).toBeNull();
+    expect(workflowStartRefusal(feature, { issueId: 'PAN-1', startedBy: 'reactive-lifecycle', priorStartedBy: 'planning-auto-handoff' })).not.toBeNull();
+    for (const startedBy of [...automated, 'operator:dashboard']) {
+      expect(workflowStartRefusal(stampedPlan('fix'), { issueId: 'PAN-1', startedBy })).toBeNull();
+      expect(workflowStartRefusal(plan(undefined, [item('build')]), { issueId: 'PAN-1', startedBy })).toBeNull();
+    }
+  });
+
+  it('fails closed on a pin without a readable snapshot', () => {
+    const unstamped = workflowStartRefusal(plan({ id: 'fix', version: 1 }), { issueId: 'PAN-1', startedBy: 'planning-auto-handoff' });
+    expect(unstamped).toMatchObject({
+      code: 'workflow-approval-required',
+      workflow: 'fix@1',
+      approvals: [],
+      error: 'PAN-1 needs an operator before work starts: the workflow snapshot of fix@1 could not be read, so an operator must start it.',
+    });
+    const malformed = stampedPlan('fix');
+    (malformed.plan.metadata?.workflow as { resolved: Record<string, unknown> }).resolved.operatorStartRequired = 'no';
+    expect(workflowStartRefusal(malformed, { issueId: 'PAN-1', startedBy: 'flywheel:RUN-1' })).toMatchObject({ approvals: [] });
+    expect(workflowStartRefusal(plan('fix@1'), { issueId: 'PAN-1', startedBy: 'flywheel:RUN-1' })).toMatchObject({ workflow: 'unreadable' });
+    expect(workflowStartRefusal(plan({ id: 'fix', version: 1 }), { issueId: 'PAN-1', startedBy: 'operator:dashboard' })).toBeNull();
   });
 });
