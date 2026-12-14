@@ -1,0 +1,757 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T13:59:27Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6558: Conversation view stops live-updating until page reload (always on macOS 0.96.3)",
+    "updated": "2026-12-14T14:06:25.107Z"
+  },
+  "plan": {
+    "id": "pan-6558",
+    "title": "Conversation view stops live-updating until page reload (always on macOS 0.96.3)",
+    "status": "proposed",
+    "uid": "2f7f927d-9781-40b3-a843-5b649df24293",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T13:59:27Z",
+    "updated": "2026-12-14T14:06:25.107Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6558",
+        "label": "PAN-6558",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "conversation",
+      "streaming",
+      "bug"
+    ],
+    "metadata": {
+      "workflow": {
+        "id": "fix",
+        "version": 1,
+        "digest": "sha256:c1e3568985c00c6e67e0007cb93b2ec8359dfcd4cff236fb6837c0ef887db917",
+        "resolved": {
+          "id": "fix",
+          "version": 1,
+          "title": "Fix",
+          "source": "builtin",
+          "stages": [
+            {
+              "id": "reproduce",
+              "title": "Reproduce the problem",
+              "kind": "plan-item",
+              "after": [],
+              "approval": null,
+              "mandatory": false
+            },
+            {
+              "id": "implement",
+              "title": "Implement",
+              "kind": "pipeline",
+              "after": [
+                "reproduce"
+              ],
+              "approval": null,
+              "mandatory": true
+            },
+            {
+              "id": "review",
+              "title": "Review",
+              "kind": "pipeline",
+              "after": [
+                "implement"
+              ],
+              "approval": null,
+              "mandatory": true
+            },
+            {
+              "id": "test",
+              "title": "Test",
+              "kind": "pipeline",
+              "after": [
+                "review"
+              ],
+              "approval": null,
+              "mandatory": true
+            }
+          ],
+          "approvals": [],
+          "operatorStartRequired": false,
+          "requiresOwner": false,
+          "budget": {},
+          "requiredScenarios": []
+        }
+      },
+      "canonicalFilename": "2026-12-14-PAN-6558-conversation-view-stops-live-updating-until-page-reload-always-on-macos-0-96-3.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "An open conversation view sometimes stops showing new turns while the terminal keeps updating, and a reload shows them (every time on the operator's Mac on 0.96.3, increasingly on Linux). Planning did not reproduce a stall: a 150 s browser probe on Linux saw deltas within ~3 s. It did find five defects, each of which leaves a view stale until reload: D1, parse jobs coalesce regardless of file state, so a request after an append can get, and cache, an older result; D2, full-parse streams (Codex, which is 42 of 46 recent subscriptions on Linux, and other non-Claude harnesses) lose every safety net once content arrives; D3, the Claude stream follows a session rotation only through an in-process write-door event; D4, the Claude watcher does not log fs.watch failure or missed events, so the Mac case cannot be diagnosed; D5, the stream resolver uses only the cwd-computed Claude path while the reload resolver falls back to a by-id search, so with a stale cwd the stream tails a file that never grows.",
+      "Proposal": "Fix workflow v1. A bounded read-only reproduce item records live evidence and routes any frontend or transport finding to a sibling issue. Fix D5 by giving the stream resolver the reload resolver's async by-id fallback; D1 by putting the stat signature in the parse payload; D3 with a 5 s re-resolve in followConversationSession; D2 with a 5 s stat reconcile, failed-parse retry, watcher error handling and a 30 s re-resolve in the full-parse stream; D4 and full-parse observability with bounded log lines. An isolated-dashboard Playwright spec proves live updates through a Claude rotation without notice, through a dashboard restart, and for Codex. Docs and changelog record the behavior.",
+      "NonGoals": "- Reproducing on the operator's Mac (offline during planning); the fix is robust per issue ask 4 and the new logs identify the cause there\n- Frontend merge/render changes or wsTransport changes in this PR; WI-0 files those as sibling issues with evidence\n- Fixing the over-10-MiB single-line stall in conversation/parser.ts (MAX_FALLBACK_BYTES < MAX_READ_BYTES)\n- Re-resolve in the Shared Sessions bridge (sharing/conversation-bridge.ts)\n- Changing runDashboardDbJob coalescing for any other operation\n- Any synchronous filesystem call on the dashboard main thread, or any per-tick log line\n- Running pan reload/pan restart or sending messages on the operator's :3011 dashboard\n- Issue-agent panels (streamSyntheticAgentTranscript takes the first candidate with Stream.take(1)); they keep the current behavior"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Both stream implementations (Claude watcher and full-parse) are in scope",
+        "rationale": "The report names no harness; Linux evidence shows Codex dominates the operator's open views while the issue's known facts describe the Claude path."
+      },
+      {
+        "summary": "Ship the four defect fixes regardless of the reproduce outcome",
+        "rationale": "Each defect independently leaves a view stale until reload; issue ask 4 explicitly asks for robustness when the Mac cause cannot be reproduced."
+      },
+      {
+        "summary": "Frontend or transport findings from the reproduce item go to sibling issues, not this PR",
+        "rationale": "No frontend/transport defect was found during planning; unplanned changes there would be unreviewable against this plan."
+      },
+      {
+        "summary": "Full-parse re-resolve runs every 30 s, stat reconcile every 5 s",
+        "rationale": "findLatestRollout walks the Codex tree with readdirSync; 30 s bounds that main-thread cost while the 5 s stat keeps appends within a few seconds."
+      },
+      {
+        "summary": "Use the workflow 'fix' v1 with one 'reproduce' stage item",
+        "rationale": "The issue is a bug whose cause is unconfirmed; the fix workflow's reproduce stage records the evidence."
+      }
+    ],
+    "items": [
+      {
+        "id": "reproduce",
+        "title": "Observe two live conversations for 10 minutes each and record where updates stop",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T13:59:27Z",
+        "metadata": {
+          "issueLabel": "pan-6558",
+          "inspectionDepth": "fast",
+          "stage": "reproduce",
+          "difficulty": "simple",
+          "kind": "spike",
+          "requiresInspection": false,
+          "files_scope": [
+            ".pan/drafts/PAN-6558.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "grep -n '## Reproduction evidence' .pan/drafts/PAN-6558.md"
+          ],
+          "expected_outputs": [
+            "the grep prints the evidence heading line"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-0. Write a probe script in the session scratchpad (never the repo): headless Playwright, a NEW isolated browser context, cookie overdeck_session = base64url(HMAC-SHA256(~/.overdeck/internal-token, 'overdeck-dashboard-session-v1')) on domain localhost. Pick one live Claude Code and one live Codex conversation whose transcripts changed in the last 5 minutes and open http://localhost:3011/conv/<rowid>. Every 10 s for 10 minutes each, record transcript size, count of /ws/rpc frames containing \"kind\":\"messages\", and whether the newest assistant text is visible. Read-only: send no messages, never run pan reload or pan restart. Run list_machines and record the MacBook's state. Append '## Reproduction evidence' to .pan/drafts/PAN-6558.md with the numbers and apply the PRD decision table: a frontend or transport defect goes to a sibling issue with the captured frames; it never widens this PR."
+        },
+        "items": [
+          {
+            "id": "reproduce.ac1",
+            "title": "Given the probe ran, when .pan/drafts/PAN-6558.md is read, then a '## Reproduction evidence' section lists per-10 s transcript size, messages-frame count and visibility for one Claude Code and one Codex conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reproduce.ac2",
+            "title": "The evidence section names exactly one decision-table row per conversation and the action taken; for a stalled stream it records the file the stream tails and the file the reload resolver (resolveSessionFile or resolveCodexRolloutPath) returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reproduce.ac3",
+            "title": "The evidence section records the MacBook's list_machines state at the time of the probe",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reproduce.ac4",
+            "title": "Given no live conversation of a harness changed in the last 5 minutes, then the evidence section records 'no live <harness> conversation available' for it and the probe continues with the other harness",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "parse-signature-coalescing",
+        "title": "Keep a parse request made after an append from joining a parse started before it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T13:59:27Z",
+        "metadata": {
+          "issueLabel": "pan-6558",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/shared-transcript-parser.ts",
+            "src/dashboard/server/services/__tests__/shared-transcript-parser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/shared-transcript-parser.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "shared-transcript-parser.test.ts passes including the PAN-6558 case",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (defect D1). In src/dashboard/server/services/shared-transcript-parser.ts line 63, add the stat signature to the payload: runDashboardDbJob<ParseResult>('parseTranscriptSnapshot', { sessionFile, parser, signature }), with the PAN-6558 comment from the PRD. Leave the ENOENT branch (line 51) unchanged. Do not change dashboard-db-task.ts. Update the existing toHaveBeenCalledWith expectations in shared-transcript-parser.test.ts to include signature, and add the test 'does not hand a request made after an append the result of a parse started before it (PAN-6558)', whose job mock coalesces on JSON.stringify(payload) as the real runDashboardDbJob does."
+        },
+        "items": [
+          {
+            "id": "parse-signature-coalescing.ac1",
+            "title": "Given parse A is in flight at size 100 and the file grows to size 200, when parse B is requested, then B resolves to the result of its own job and the job mock records two calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parse-signature-coalescing.ac2",
+            "title": "Given B's job resolved, when a third request arrives at size 200, then it returns B's result from the cache without dispatching a job",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parse-signature-coalescing.ac3",
+            "title": "When the signature field is removed from the payload, the new test fails (B receives A's result)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stream-resolver-parity",
+        "title": "Make the stream resolver pick the same Claude file a reload reads",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T13:59:27Z",
+        "metadata": {
+          "issueLabel": "pan-6558",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/conversation-session-follow.ts",
+            "src/dashboard/server/services/__tests__/conversation-transcript-file.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-transcript-file.test.ts src/dashboard/server/services/__tests__/conversation-session-follow.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-transcript-file.test.ts passes",
+            "conversation-session-follow.test.ts still passes"
+          ],
+          "traces": [
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2b (defect D5). In resolveConversationTranscriptFile (src/dashboard/server/services/conversation-session-follow.ts lines 44-52), replace sessionFilePath(conv.cwd, sessionId) with an async currentSessionFile(cwd, sessionId). It returns the computed path when fs/promises stat succeeds, otherwise findClaudeSessionFileById(sessionId) (src/lib/overdeck/claude-session-file-search.ts) and, failing that, the computed path. This matches the reload resolver resolveSessionFile in conversation-reads.ts without its existsSync. Keep the subagent and Pi handling unchanged. Add the new test file conversation-transcript-file.test.ts with the four cases from the PRD."
+        },
+        "items": [
+          {
+            "id": "stream-resolver-parity.ac1",
+            "title": "Given the computed sessionFilePath exists, when resolveConversationTranscriptFile runs, then it returns that path and findClaudeSessionFileById is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-resolver-parity.ac2",
+            "title": "Given the computed path is missing and findClaudeSessionFileById returns /other/<id>.jsonl, then resolveConversationTranscriptFile returns /other/<id>.jsonl",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-resolver-parity.ac3",
+            "title": "Given both lookups miss, then it returns the computed path (falls back), and given an agentId it returns the subagent path under the found parent file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude-follow-reresolve",
+        "title": "Re-resolve the Claude transcript every 5 s and switch files without a write-door notice",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T13:59:27Z",
+        "metadata": {
+          "issueLabel": "pan-6558",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "browser-live-feed-spec"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/conversation-session-follow.ts",
+            "src/dashboard/server/ws-rpc.ts",
+            "src/dashboard/server/services/__tests__/conversation-session-follow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-session-follow.test.ts src/dashboard/server/__tests__/ws-rpc-resolved-stream.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-session-follow.test.ts and ws-rpc-resolved-stream.test.ts pass",
+            "typecheck exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 (defect D3). Change followConversationSession in src/dashboard/server/services/conversation-session-follow.ts to (conversationName, resolve: () => Promise<FollowedTranscript|null>, open: (transcript, switched) => Stream, recheckMs = RECONCILE_INTERVAL_MS imported from ./conversation/watch.js). Register the listener first, resolve once and offer {transcript, switched:false}. On a notice, or on each recheckMs tick (skipped while a resolve is in flight), resolve and offer {transcript, switched:true} only when the result is non-null and its sessionFile differs from the current one. A tick-triggered switch logs '[conv-stream] <name>: transcript re-resolved to <file> without a session-change notice'. Clear the interval on release. Update the ws-rpc.ts call site (~lines 778-786) to the before/after shown in the PRD. Adapt the existing tests and add the three new fake-timer cases from the PRD."
+        },
+        "items": [
+          {
+            "id": "claude-follow-reresolve.ac1",
+            "title": "Given resolve returns /a.jsonl and later /b.jsonl with no session-change notice, when fake time advances 5000 ms, then open is called with /b.jsonl and switched=true and the /a.jsonl inner stream ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-follow-reresolve.ac2",
+            "title": "Given resolve keeps returning the same path or returns null, when ticks fire, then open is not called again and the current inner stream keeps running",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-follow-reresolve.ac3",
+            "title": "When the followed stream is interrupted, then vi.getTimerCount() returns to its value from before the stream started",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-follow-reresolve.ac4",
+            "title": "Given a session-change notice whose resolved path differs, then the stream re-opens with switched=true, as in the existing ac1 test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "full-parse-reconcile",
+        "title": "Make the full-parse stream re-read on stat change, retry failed parses and re-resolve its path",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T13:59:27Z",
+        "metadata": {
+          "issueLabel": "pan-6558",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "full-parse-stream-logs",
+            "browser-live-feed-spec"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/full-parse-stream.ts",
+            "src/dashboard/server/services/__tests__/full-parse-stream.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/full-parse-stream.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "full-parse-stream.test.ts passes including the five PAN-6558 cases",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 (defect D2). In src/dashboard/server/services/full-parse-stream.ts, export FULL_PARSE_RECONCILE_MS = 5_000 and FULL_PARSE_RERESOLVE_MS = 30_000. Extract switchTo(resolved) from tryResolve. Track lastEmitFailed. Attach watcher.on?.('error') to close and null the watcher, and log a watcher create or error failure once. When content locks, start a FULL_PARSE_RECONCILE_MS interval running reconcile(): return while stopped/parsing/resolving/debounce is pending; every FULL_PARSE_RERESOLVE_MS re-resolve and switchTo a differing non-null path; otherwise stat (fs/promises) and emit() when lastEmitFailed, previousFile is undefined, or dev/ino/size/mtimeMs differ. Clear the interval in stop(). Add the five fake-timer tests named in the PRD to full-parse-stream.test.ts."
+        },
+        "items": [
+          {
+            "id": "full-parse-reconcile.ac1",
+            "title": "Given content is shown and the watcher never fires, when the stat signature changes and fake time advances 5000 ms, then parse runs again and a delta carrying the new message is emitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "full-parse-reconcile.ac2",
+            "title": "Given a change-triggered parse rejected, when the next 5000 ms tick fires with an unchanged stat, then parse runs again and the delta is emitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "full-parse-reconcile.ac3",
+            "title": "Given the stat signature is unchanged, when fake time advances 15000 ms, then the parse call count does not increase",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "full-parse-reconcile.ac4",
+            "title": "Given resolve returns a different path on its second call, when fake time advances 30000 ms, then the watcher is re-attached to the new directory and a reset snapshot is emitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "full-parse-reconcile.ac5",
+            "title": "Given the directory watcher emitted 'error', when the stat signature later changes, then the reconcile tick still emits the delta",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "full-parse-stream-logs",
+        "title": "Log open, close and reconcile events for full-parse conversation streams",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T13:59:27Z",
+        "metadata": {
+          "issueLabel": "pan-6558",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/full-parse-stream.ts",
+            "src/dashboard/server/services/__tests__/full-parse-stream.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/full-parse-stream.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "full-parse-stream.test.ts passes including the log-line assertions"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In src/dashboard/server/services/full-parse-stream.ts, log once on the first successful emit: '[conv-stream] full-parse open file=<path> first=<resume|snapshot> messages=<n> workLog=<n> initialParseMs=<ms>'. Log once in stop(): '[conv-stream] full-parse close file=<path|-> deltas=<n> reconciles=<n> lifetimeMs=<ms>'. Log once, the first time reconcile() triggers an emit: '[conv-stream] full-parse reconcile re-read <path>: the watcher reported no change'. Use the same prefix for the WI-3 switch log. Test with console spies in full-parse-stream.test.ts."
+        },
+        "items": [
+          {
+            "id": "full-parse-stream-logs.ac1",
+            "title": "Given a stream emits its first snapshot, then console.log receives exactly one line starting '[conv-stream] full-parse open file='",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "full-parse-stream-logs.ac2",
+            "title": "Given one delta then stop(), then exactly one '[conv-stream] full-parse close' line containing 'deltas=1' is logged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "full-parse-stream-logs.ac3",
+            "title": "Given two reconcile-triggered emits, then exactly one 'full-parse reconcile re-read' line is logged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude-watch-logs",
+        "title": "Log when the Claude watcher loses fs.watch or its reconcile finds missed bytes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T13:59:27Z",
+        "metadata": {
+          "issueLabel": "pan-6558",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/conversation/watch.ts",
+            "src/dashboard/server/services/conversation/__tests__/watch-logs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/conversation/__tests__/watch-logs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "watch-logs.test.ts passes"
+          ],
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 (defect D4). In src/dashboard/server/services/conversation/watch.ts, startWatch logs once when fs.watch throws or its iterator ends while not stopped: '[conv-watch] fs.watch failed (<code|message>)|ended for <file>; polling every 500 ms'. The reconcile logs the first time per watcher that it finds size !== byteOffset while fs.watch is still the change source: '[conv-watch] reconcile found <n> unread bytes in <file>; fs.watch missed them'. No log on a stop-triggered abort. New test file src/dashboard/server/services/conversation/__tests__/watch-logs.test.ts with fake timers and mocked node:fs/promises watch/stat."
+        },
+        "items": [
+          {
+            "id": "claude-watch-logs.ac1",
+            "title": "Given the mocked fs.watch iterator throws an error with code EMFILE, then exactly one '[conv-watch] fs.watch failed (EMFILE)' line is logged and polling starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-watch-logs.ac2",
+            "title": "Given a never-yielding iterator and a stat that grows, when fake time advances 10000 ms, then exactly one '[conv-watch] reconcile found' line is logged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-watch-logs.ac3",
+            "title": "Given stop() aborts the watcher, then no '[conv-watch] fs.watch' line is logged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-live-feed-spec",
+        "title": "Add a browser spec for live updates through rotation and dashboard restart",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T13:59:27Z",
+        "metadata": {
+          "issueLabel": "pan-6558",
+          "inspectionDepth": "fast",
+          "difficulty": "complex",
+          "kind": "test",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6558-live-conversation-feed.spec.ts",
+            "src/dashboard/frontend/package.json"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6558-live-conversation-feed.spec.ts"
+          ],
+          "expected_outputs": [
+            "2 passed in pan-6558-live-conversation-feed.spec.ts"
+          ],
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ],
+          "parallelSafeReason": "It creates only a new spec file and one package.json script entry, and its fixture uses its own port and OVERDECK_HOME, so no other item or run shares its state."
+        },
+        "narrative": {
+          "Action": "PRD WI-6. New src/dashboard/frontend/tests/pan-6558-live-conversation-feed.spec.ts, modelled on pan-6467-reload-conversation-feed.spec.ts (isolated dashboard via startIsolatedDashboard, fake HOME, rows seeded with createConversation in-process, last_attached_at an hour ahead). Test 1 (Claude): seed session A and open /conv/<id>. Write session B's file and call setConversationClaudeSessionId from the TEST process, so the server gets no notice. Expect 'rotated answer 6558' within 15 s. Restart the dashboard on the same port and home, append to B, and expect it within 15 s. Test 2 (Codex): seed codex-thread-id and a codex-home rollout using record shapes from codex-conversation-parser.test.ts; append, expect visible within 15 s; restart, wait for a new '[conv-stream] full-parse open' log line, append, expect visible within 15 s. Add the spec to test:playwright in src/dashboard/frontend/package.json. Run npm run build first. Never use the operator's :3011 dashboard. Test 3 (Claude, stale cwd): seed a conversation whose cwd is <root>/renamed-project with its transcript under claudeProjectDir(<root>/project); open, wait for the seeded answer, append, and expect the append visible within 15 s (this fails on the parent commit of stream-resolver-parity)."
+        },
+        "items": [
+          {
+            "id": "browser-live-feed-spec.ac1",
+            "title": "Given an open Claude conversation whose locator is changed to session B by another process, when B holds a new assistant record, then the page renders 'rotated answer 6558' within 15 s without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-live-feed-spec.ac2",
+            "title": "Given the isolated dashboard is stopped and restarted on the same port, when a record is appended to the current Claude transcript, then the page renders it within 15 s without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-live-feed-spec.ac3",
+            "title": "Given an open Codex conversation, when a record is appended before and after an isolated dashboard restart, then the page renders each within 15 s without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-live-feed-spec.ac4",
+            "title": "Given a Claude conversation whose stored cwd differs from the project dir holding its transcript, when a record is appended, then the page renders it within 15 s without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-live-feed-spec.ac5",
+            "title": "On the parent commit of claude-follow-reresolve, test 1's rotation step fails its 15 s visibility expectation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document stream re-resolve, reconcile and log lines, and add the changelog entry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T13:59:27Z",
+        "metadata": {
+          "issueLabel": "pan-6558",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6558.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'FULL_PARSE_RECONCILE_MS' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints the docs line naming FULL_PARSE_RECONCILE_MS"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In docs/DASHBOARD-ARCHITECTURE.md, extend the bullet starting '`subscribeConversationMessages` resolves the conversation row' with the Claude re-resolve every RECONCILE_INTERVAL_MS, the full-parse stat reconcile (FULL_PARSE_RECONCILE_MS) and re-resolve (FULL_PARSE_RERESOLVE_MS), parse-job coalescing per stat signature, the stream resolver's by-id fallback (same file a reload reads), and the new [conv-stream] full-parse / [conv-stream] re-resolved / [conv-watch] log lines. Add changelog.d/pan-6558.md with one '#### Fixed' bullet '**Conversation view keeps updating:**'. In .overdeck/context/codebase/concerns.md, add one sentence to the 'conversation transcript watch is per-viewer' bullet about the timed re-resolve (PAN-6558), and leave its last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "The subscribeConversationMessages bullet in docs/DASHBOARD-ARCHITECTURE.md contains FULL_PARSE_RECONCILE_MS, FULL_PARSE_RERESOLVE_MS, the RECONCILE_INTERVAL_MS re-resolve, the by-id resolver fallback, and states that parse jobs coalesce only for one stat signature",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "The same bullet contains the '[conv-stream] full-parse open', '[conv-stream] ... transcript re-resolved' and '[conv-watch] fs.watch' log line prefixes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-6558.md contains a '#### Fixed' heading with a '**Conversation view keeps updating:**' bullet, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "full-parse-reconcile",
+        "to": "full-parse-stream-logs",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-resolver-parity",
+        "to": "claude-follow-reresolve",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-resolver-parity",
+        "to": "browser-live-feed-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-follow-reresolve",
+        "to": "browser-live-feed-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "full-parse-stream-logs",
+        "to": "browser-live-feed-spec",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
