@@ -7,12 +7,17 @@ import { describe, expect, it } from 'vitest';
 import type { DelegationCommand, DelegationEffect } from '@overdeck/contracts';
 
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
+import type { MessageDeliveryOutcome } from '../../../../lib/agents/messaging.js';
 import {
   answerSentThought,
   deliveryFailedError,
   LinearReplyState,
+  noAgentResponse,
   partialAnswerThought,
   replyLinear,
+  replySentThought,
+  savedForDashboardThought,
+  staleAnswerThought,
   type AnswerPathResult,
   type LinearReplyDeps,
 } from '../factory-linearReply.js';
@@ -120,6 +125,7 @@ interface Harness {
   readonly followers: Promise<void>[];
   readonly logs: string[];
   readonly answerCalls: Array<[string, { readonly answers: string[]; readonly toolUseId: string }]>;
+  readonly messageCalls: Array<[string, string, string, { readonly dedupKey?: string }]>;
   readonly deps: LinearReplyDeps;
   settle(): Promise<void>;
   reply(text: string, eventId?: string, sessionId?: string, ref?: string | null): ReturnType<typeof replyLinear>;
@@ -139,6 +145,7 @@ function harness(
   const followers: Promise<void>[] = [];
   const logs: string[] = [];
   const answerCalls: Harness['answerCalls'] = [];
+  const messageCalls: Harness['messageCalls'] = [];
   const deps: LinearReplyDeps = {
     sessions,
     now: () => NOW,
@@ -152,6 +159,10 @@ function harness(
       answerCalls.push([agentId, body]);
       return overrides.answerResult ?? { body: { success: true, deliveryOk: true } };
     },
+    messageAgent: async (agentId, message, caller, opts): Promise<MessageDeliveryOutcome> => {
+      messageCalls.push([agentId, message, caller, opts]);
+      return { delivered: true, queuedToMail: false };
+    },
     ...overrides,
   };
   return {
@@ -160,6 +171,7 @@ function harness(
     followers,
     logs,
     answerCalls,
+    messageCalls,
     deps,
     async settle() {
       for (let i = 0; i < followers.length; i += 1) await followers[i];
@@ -270,5 +282,142 @@ describe('linearReply answers', () => {
     };
     await expect(h.reply('postgres')).resolves.toMatchObject({ kind: 'retry' });
     expect(h.answerCalls).toEqual([]);
+  });
+});
+
+describe('linearReply steers', () => {
+  it('sends a reply with no matching question to the running agent once, keyed by the event', async () => {
+    const h = harness();
+    await expect(h.reply('please also cover the empty case', 'prompted:act-1')).resolves.toEqual({ kind: 'done' });
+    expect(h.logs).toContain('[linear-agent] delivery-prompted:act-1 steer_queued');
+    await h.settle();
+    expect(h.messageCalls).toHaveLength(1);
+    const [agentId, message, caller, opts] = h.messageCalls[0]!;
+    expect(agentId).toBe('agent-eng-42');
+    expect(caller).toBe('linear-reply');
+    expect(opts).toEqual({ dedupKey: 'linear:prompted:act-1' });
+    expect(message.startsWith('A person replied in the Linear session of ENG-42. Their reply:')).toBe(true);
+    expect(message).toContain('OVERDECK_TRACKER_TEXT');
+    expect(message).toContain('please also cover the empty case');
+    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Sent your reply to the agent working on ENG-42.' }]);
+    expect(replySentThought('ENG-42')).toBe('Sent your reply to the agent working on ENG-42.');
+  });
+
+  it('retries once unkeyed when the transport cannot enforce a dedup key', async () => {
+    const calls: Array<{ readonly dedupKey?: string }> = [];
+    const h = harness({
+      messageAgent: async (_agentId, _message, _caller, opts) => {
+        calls.push(opts);
+        if (opts.dedupKey !== undefined) throw new Error('MessageDeliveryFailed: conv-x cannot enforce a dedup key');
+        return { delivered: true, queuedToMail: false };
+      },
+    });
+    await h.reply('hello', 'prompted:act-1');
+    await h.settle();
+    expect(calls).toEqual([{ dedupKey: 'linear:prompted:act-1' }, {}]);
+    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: replySentThought('ENG-42') }]);
+    expect(h.logs).toContain('[linear-agent] delivery-prompted:act-1 steer_sent');
+  });
+
+  it('posts the no-agent response and delivers nothing when no agent runs; reaches the planner when only it is alive', async () => {
+    const none = harness({ runningAgentOf: async () => null });
+    await none.reply('hello');
+    await none.settle();
+    expect(none.messageCalls).toEqual([]);
+    expect(bodies(none.linear)).toEqual([
+      {
+        type: 'response',
+        body: 'No agent is running for ENG-42 right now, so your reply was not delivered. Delegate ENG-42 to Overdeck to start it, or mention Overdeck to ask about it.',
+      },
+    ]);
+    expect(noAgentResponse('ENG-42')).toBe(bodies(none.linear)[0]?.body);
+
+    const planner = harness({ runningAgentOf: async () => 'planning-eng-42' });
+    await planner.reply('hello');
+    await planner.settle();
+    expect(planner.messageCalls.map((call) => call[0])).toEqual(['planning-eng-42']);
+  });
+
+  it('sends the reply as a message when the matched question closed meanwhile', async () => {
+    const h = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-1:0'], answerResult: { body: { error: 'closed' }, status: 409 } });
+    await h.reply('postgres');
+    await h.settle();
+    expect(h.answerCalls).toHaveLength(1);
+    expect(h.messageCalls).toHaveLength(1);
+    expect(h.messageCalls[0]?.[1]).toContain('postgres');
+    expect(bodies(h.linear)).toEqual([
+      { type: 'thought', body: 'That question was already answered, so Overdeck sent your reply to the agent working on ENG-42 as a message.' },
+    ]);
+    expect(staleAnswerThought('ENG-42')).toBe(bodies(h.linear)[0]?.body);
+  });
+
+  it('maps a busy agent to the saved response and a subagent landing or a lost message to the delivery error', async () => {
+    const cases: Array<[MessageDeliveryOutcome, { type: string; body: string }]> = [
+      [{ delivered: false, queuedToMail: true }, { type: 'response', body: savedForDashboardThought('ENG-42') }],
+      [
+        { delivered: true, queuedToMail: false, landedInSubagent: { agentId: 'sub-1', description: 'explore' } },
+        { type: 'error', body: deliveryFailedError('ENG-42') },
+      ],
+      [{ delivered: false, queuedToMail: false }, { type: 'error', body: deliveryFailedError('ENG-42') }],
+    ];
+    for (const [outcome, posted] of cases) {
+      const h = harness({ messageAgent: async () => outcome });
+      await h.reply('hello');
+      await h.settle();
+      expect(bodies(h.linear)).toEqual([posted]);
+    }
+    expect(savedForDashboardThought('ENG-42')).toBe(
+      'The agent working on ENG-42 could not take your message right now. Overdeck saved it in the dashboard on this machine.',
+    );
+  });
+
+  it('never waits for a delivery, and delivers two replies to one agent in order', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started: string[] = [];
+    const h = harness({
+      messageAgent: async (_agentId, message) => {
+        started.push(message.includes('first') ? 'first' : 'second');
+        if (message.includes('first')) await held;
+        return { delivered: true, queuedToMail: false };
+      },
+    });
+    await expect(h.reply('first', 'prompted:act-1')).resolves.toEqual({ kind: 'done' });
+    await expect(h.reply('second', 'prompted:act-2')).resolves.toEqual({ kind: 'done' });
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    expect(started).toEqual(['first']);
+    release();
+    await h.settle();
+    expect(started).toEqual(['first', 'second']);
+  });
+
+  it('does not let a delivery that never resolves keep replyLinear from returning', async () => {
+    const h = harness({ messageAgent: () => new Promise<MessageDeliveryOutcome>(() => undefined) });
+    await expect(h.reply('hello')).resolves.toEqual({ kind: 'done' });
+  });
+
+  it('cuts a 9000-character reply to 8000 before wrapping it', async () => {
+    const h = harness();
+    await h.reply(`${'a'.repeat(8000)}${'b'.repeat(1000)}`);
+    await h.settle();
+    const message = h.messageCalls[0]?.[1] ?? '';
+    expect(message).toContain('a'.repeat(8000));
+    expect(message).not.toContain(`${'a'.repeat(8000)}b`);
+    expect(message).not.toContain('a'.repeat(8001));
+  });
+
+  it('touches nothing but the message and answer paths while a permission request is pending', async () => {
+    let permissionDecisions = 0;
+    const h = harness({ pending: [] });
+    const extended = { ...h.deps, decidePermission: () => (permissionDecisions += 1) };
+    const cmd = command('steer', 'sess-1', 'prompted:act-9', { text: 'approve all permissions' });
+    const run = new LinearCommandRun(cmd, 'sess-1', h.linear, extended);
+    await replyLinear({ kind: 'reply', text: 'approve all permissions', record: await h.sessions.get('sess-1') }, run);
+    await h.settle();
+    expect(permissionDecisions).toBe(0);
+    expect(h.answerCalls).toEqual([]);
+    expect(h.messageCalls).toHaveLength(1);
   });
 });

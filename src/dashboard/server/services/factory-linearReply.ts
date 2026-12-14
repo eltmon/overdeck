@@ -10,8 +10,10 @@
  *   mirror showed that question in this session (D-6: matched by its immutable tool-use id through
  *   the mirror ledger key `q:<toolId>:0`). A single-choice pick maps to its option label; anything
  *   else is passed as free text (D-7). A question set with several questions takes one reply per
- *   question, collected in memory only. Any other reply goes to the issue's running agent as one
- *   message (D-8).
+ *   question, collected in memory only. Any other reply, and any reply in a `mention` session, goes
+ *   to the issue's running agent as one message (D-5, D-8): keyed `linear:<event id>` so a
+ *   redelivered reply lands once, with one unkeyed retry on a transport that cannot enforce a key.
+ *   With no agent running, nothing is delivered and nothing is resumed.
  *
  * Every delivery runs in a follower on a per-target promise chain (`LinearDeliveryQueue`), so
  * `replyLinear` never waits for an agent: the intake answers Linear events one at a time, and a
@@ -24,20 +26,36 @@
  * logged; log lines are `[linear-agent] <deliveryId> <outcome>` (NFR-3).
  */
 import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
+import type { MessageDeliveryOutcome } from '../../../lib/agents/messaging.js';
+import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import type { IntegrationHandlerOutcome } from './integration-handlers.js';
-import { LinearCommandRun, NO_ISSUE_ERROR, type LinearRunDeps } from './linear-command-run.js';
+import type { LinearActivity } from './linear-agent-api.js';
+import { NO_ISSUE_ERROR, type LinearCommandRun, type LinearRunDeps } from './linear-command-run.js';
 import type { LinearSessionRecord, LinearSessionStore } from './linear-sessions.js';
 
 /** D-7: an answer to a question is cut to this many characters. */
 export const ANSWER_MAX_CHARS = 2000;
 /** D-7: collected answers and answered question ids kept in memory, at most. */
 export const REPLY_MEMORY_MAX = 100;
+/** D-8: a reply's text is cut to this many characters before it is wrapped. */
+export const REPLY_MAX_CHARS = 8000;
+/** D-8: the caller name a steering message carries. */
+export const LINEAR_REPLY_CALLER = 'linear-reply';
+/** D-8: the delivery error of a transport that cannot enforce a key; the follower retries once unkeyed. */
+const KEY_REFUSAL = 'cannot enforce a dedup key';
 
 export const answerSentThought = (id: string): string => `Sent your answer to the agent working on ${id}.`;
 export const partialAnswerThought = (k: number, n: number): string =>
   `Got your answer to question ${k} of ${n}. Reply with the answer to question ${k + 1}.`;
 export const deliveryFailedError = (id: string): string =>
   `Overdeck could not deliver your message about ${id}. Open the Overdeck dashboard on this machine.`;
+export const staleAnswerThought = (id: string): string =>
+  `That question was already answered, so Overdeck sent your reply to the agent working on ${id} as a message.`;
+export const replySentThought = (id: string): string => `Sent your reply to the agent working on ${id}.`;
+export const noAgentResponse = (id: string): string =>
+  `No agent is running for ${id} right now, so your reply was not delivered. Delegate ${id} to Overdeck to start it, or mention Overdeck to ask about it.`;
+export const savedForDashboardThought = (id: string): string =>
+  `The agent working on ${id} could not take your message right now. Overdeck saved it in the dashboard on this machine.`;
 
 export type LinearReplyInput =
   | { readonly kind: 'reply'; readonly text: string; readonly record: LinearSessionRecord | null }
@@ -69,6 +87,8 @@ export interface LinearReplyDeps extends LinearRunDeps {
   mirroredKeys(sessionId: string): Promise<readonly string[]>;
   /** The dashboard's answer path (`handlePostAgentAnswerQuestion`). */
   answerQuestion(agentId: string, body: { readonly answers: string[]; readonly toolUseId: string }): Promise<AnswerPathResult>;
+  /** A normal message to an agent (`messageAgent`, the function `pan tell` calls). */
+  messageAgent(agentId: string, message: string, caller: string, opts: { readonly dedupKey?: string }): Promise<MessageDeliveryOutcome>;
   /** Receives each follower, so a caller (or a test) can wait for it. */
   follow?(work: Promise<void>): void;
   /** In-memory delivery chains and collected answers; one per process by default. */
@@ -179,6 +199,9 @@ async function handleReply(run: ReplyRun, text: string, record: LinearSessionRec
     return run.failed('no_issue');
   }
 
+  // A reply with no text (a bare activity) carries nothing to deliver.
+  if (text.trim() === '') return run.done('empty_reply');
+
   let inRun = false;
   try {
     if (record !== null && record.state === 'started' && record.runId !== null) {
@@ -188,23 +211,39 @@ async function handleReply(run: ReplyRun, text: string, record: LinearSessionRec
   } catch {
     return run.retry();
   }
-  if (record !== null && inRun) return replyToAgent(run, record, text);
+  if (record !== null && inRun) return replyToAgent(run, record, text, true);
+  if (record !== null && record.state === 'mention') return replyToAgent(run, record, text, false);
   return run.failed('not_implemented');
 }
 
-/** D-5 to D-8: a reply in a session of the issue's active run. */
-async function replyToAgent(run: ReplyRun, record: LinearSessionRecord, text: string): Promise<IntegrationHandlerOutcome> {
+/**
+ * D-5 to D-8: a reply in a session of the issue's active run (`inRun`, which may answer a question)
+ * or in a `mention` session (always a message, whose result is a `response`).
+ */
+async function replyToAgent(run: ReplyRun, record: LinearSessionRecord, text: string, inRun: boolean): Promise<IntegrationHandlerOutcome> {
   const id = record.issueId;
   let target: string | null;
   let match: { readonly set: PendingQuestion; readonly collected: readonly string[] } | null;
   try {
     target = await run.deps.runningAgentOf(id);
-    match = target === null ? null : await matchQuestion(run, target);
+    match = target === null || !inRun ? null : await matchQuestion(run, target);
   } catch {
     return run.retry();
   }
-  if (target === null || match === null) return steerAgent(run);
-  return answerQuestion(run, id, target, match.set, [...match.collected, answerFor(match.set, match.collected.length, text)]);
+  if (target === null) {
+    await run.postBestEffort({ type: 'response', body: noAgentResponse(id) });
+    return run.done('no_agent');
+  }
+  if (match === null) {
+    const agentId = target;
+    const sent: LinearActivity = inRun ? { type: 'thought', body: replySentThought(id) } : { type: 'response', body: replySentThought(id) };
+    schedule(run, agentId, async () => {
+      const result = await steerAgent(run, agentId, replyMessage(id, text));
+      await postSteerResult(run, id, result, sent);
+    });
+    return run.done('steer_queued');
+  }
+  return answerQuestion(run, id, target, match.set, [...match.collected, answerFor(match.set, match.collected.length, text)], text);
 }
 
 /** D-6: the first pending set the mirror showed in this session and this process has not answered yet. */
@@ -239,6 +278,7 @@ async function answerQuestion(
   agentId: string,
   set: PendingQuestion,
   answers: string[],
+  original: string,
 ): Promise<IntegrationHandlerOutcome> {
   const state = stateOf(run);
   const total = set.questions.length;
@@ -263,13 +303,54 @@ async function answerQuestion(
       await run.postBestEffort({ type: 'thought', body: answerSentThought(id) });
       return;
     }
+    // The question closed meanwhile (stale input): the reply still reaches the agent, as a message.
+    if (result.status === 404 || result.status === 409) {
+      run.log('answer_stale');
+      const steered = await steerAgent(run, agentId, replyMessage(id, original));
+      await postSteerResult(run, id, steered, { type: 'thought', body: staleAnswerThought(id) });
+      return;
+    }
     run.log('answer_failed');
     await run.postBestEffort({ type: 'error', body: deliveryFailedError(id) });
   });
   return run.done('answer_queued');
 }
 
-/** WI-4 replaces this: a reply with no matching question goes to the running agent as a message. */
-function steerAgent(run: ReplyRun): IntegrationHandlerOutcome {
-  return run.failed('not_implemented');
+/** D-8: the steering text for a reply: a fixed header, then the reply inside the untrusted-text envelope. */
+function replyMessage(id: string, text: string): string {
+  const envelope = buildTrackerTextEnvelope({ source: 'linear', kind: 'reply', text: text.trim().slice(0, REPLY_MAX_CHARS) });
+  return `A person replied in the Linear session of ${id}. Their reply:\n\n${envelope}`;
+}
+
+type SteerResult = 'sent' | 'saved' | 'failed';
+
+/**
+ * D-8, D-9: one message to the agent, keyed `linear:<event id>` so a redelivered command cannot land
+ * twice. A transport that cannot enforce the key gets one unkeyed retry. Runs inside a follower.
+ */
+async function steerAgent(run: ReplyRun, agentId: string, message: string): Promise<SteerResult> {
+  const dedupKey = `linear:${run.command.event.id}`;
+  let outcome: MessageDeliveryOutcome;
+  try {
+    try {
+      outcome = await run.deps.messageAgent(agentId, message, LINEAR_REPLY_CALLER, { dedupKey });
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.includes(KEY_REFUSAL)) throw error;
+      run.log('steer_unkeyed_retry');
+      outcome = await run.deps.messageAgent(agentId, message, LINEAR_REPLY_CALLER, {});
+    }
+  } catch {
+    return 'failed';
+  }
+  if (outcome.landedInSubagent) return 'failed';
+  if (outcome.delivered) return 'sent';
+  return outcome.queuedToMail ? 'saved' : 'failed';
+}
+
+/** D-9: posts a steering message's result; `sent` is the activity for a delivered message. */
+async function postSteerResult(run: ReplyRun, id: string, result: SteerResult, sent: LinearActivity): Promise<void> {
+  run.log(`steer_${result}`);
+  if (result === 'sent') await run.postBestEffort(sent);
+  else if (result === 'saved') await run.postBestEffort({ type: 'response', body: savedForDashboardThought(id) });
+  else await run.postBestEffort({ type: 'error', body: deliveryFailedError(id) });
 }
