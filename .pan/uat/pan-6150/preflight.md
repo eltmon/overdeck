@@ -18,6 +18,10 @@ Run 2026-12-14 10:20 UTC. Branch head at check time: `5be949ce453f98fec938572257
 - Main's last connect commit: `35ec269c289` (PAN-6506, "Make delegation independent of the tracker and messaging channel"), committed `2026-12-14T01:17:08+00:00`.
 - The upload predates main's last connect commit, so the deployed Worker does not contain all of main's connect code. A Worker deploy is operator-only (`docs/CONNECT-SERVICE.md` "Deploy").
 
+### Check 2b reassessed (2026-12-14, after the operator's answer)
+
+The mechanical D-2 rule fails, but the gap does not affect a Linear-only live check, so no Worker deploy is required for this issue. Since the deployed upload, `services/connect` changed in one commit, `35ec269c289` (PAN-6506), in `src/protocol.ts`, `src/integrations/account-store.ts` and `packages/contracts/src/connect.ts`. The change widens the accepted provider from the literal `linear` to `DELEGATION_PROVIDERS`, answers an unserved provider `integration_not_configured`, and names the install Durable Object `<provider>:<workspaceId>`. For `provider: "linear"` that name is `linear:<workspaceId>`, the same as the deployed code, and every Linear frame, route and stored row behaves the same. The later main commit `21f5012c08a` (PAN-2608) touches only `services/account`. Deviation from D-2: the live items wait only on PAN-6528, not on a Worker deploy.
+
 ## Check 4: AC-9 baseline (main dashboard, before the run)
 
 - `tracker_keys.linear` SHA-256: `398f5257cbc1b453dd78dc7e8c2d77cf8b3a7f20eb1f3432752f887061533176` (the digest only; the key is never printed).
@@ -26,4 +30,4 @@ Run 2026-12-14 10:20 UTC. Branch head at check time: `5be949ce453f98fec938572257
 
 ## Outcome
 
-Checks 1a, 1b and 2b fail. Per D-2, the agent raised `pan ask PAN-6150` naming both prerequisites (PAN-6528 merged into this branch, and an operator deploy of the connect Worker) and blocked the live items with `pan task block`. The code items (`ic2-candidate-type`, `live-check-tool`) are complete.
+Checks 1a, 1b and 2b fail. Per D-2, the agent raised `pan ask PAN-6150` naming both prerequisites and blocked the live items with `pan task block --on PAN-6528`. After the reassessment above, only PAN-6528 remains. PAN-6528 had no plan, workspace or agent; its dependency PAN-6146 is merged, so the agent started it with `pan start PAN-6528 --plan auto` (2026-12-14). The code items (`ic2-candidate-type`, `live-check-tool`) are complete.
