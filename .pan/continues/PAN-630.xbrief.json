@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-630",
   "created": "2026-12-14T04:46:02.354Z",
-  "updated": "2026-12-14T06:33:44.597Z",
+  "updated": "2026-12-14T06:44:53.323Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -172,6 +172,22 @@
     "member-read-routes.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T06:33:44.596Z"
+    },
+    "member-events": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:44:53.323Z"
+    },
+    "member-events.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:44:53.323Z"
+    },
+    "member-events.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:44:53.323Z"
+    },
+    "member-events.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:44:53.323Z"
     }
   }
 }
