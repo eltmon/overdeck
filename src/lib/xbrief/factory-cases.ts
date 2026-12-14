@@ -85,7 +85,7 @@ export type ScenarioResolution =
   | { status: 'pinned'; scenario: TrustedScenario; digest: string; baseCommit: string }
   | { status: 'unknown'; scenarioId: string; reason: ScenarioUnknownReason; detail: string };
 
-const SCENARIO_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,127}$/;
+export const SCENARIO_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 const RUNNER_PATH_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/;
 const FORBIDDEN_RUNNER_PREFIXES = ['.git/', '.overdeck/', 'workspaces/'];
 const CRITICALITIES: readonly ScenarioCriticality[] = ['critical', 'high', 'medium', 'low'];

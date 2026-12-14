@@ -1,0 +1,246 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BUILTIN_WORKFLOWS,
+  EMPTY_PROJECT_WORKFLOWS,
+  parseWorkflowManifest,
+  resolveWorkflow,
+  workflowVersions,
+  type EffectiveWorkflow,
+  type ProjectWorkflows,
+} from '../factory-recipes.js';
+
+/** Frozen digests of the shipped built-ins: editing a shipped version in place fails here. */
+const BUILTIN_DIGESTS: Record<string, string> = {
+  fix: 'sha256:c1e3568985c00c6e67e0007cb93b2ec8359dfcd4cff236fb6837c0ef887db917',
+  feature: 'sha256:b69df02addca831032aa6c9de099a9539a8561d32e57d51aa423b69331cc9c24',
+  upgrade: 'sha256:ba2fcc66e3f7f8c32779991dabd12b1fd6f54ec6b5e7a7a719982489f8334fcb',
+  migration: 'sha256:c5dc792fe14346d4c8c0e53c3c837f1c1f2a5da36be7fe913c8c5f77b03eed45',
+  incident: 'sha256:f8d48e0924c8c792a2edadfb27efa16182eebc1ed233fcd5cfa51be82f494c50',
+};
+
+function resolved(project: ProjectWorkflows, id: string, version: number): EffectiveWorkflow {
+  const resolution = resolveWorkflow(project, id, version);
+  if (resolution.status !== 'resolved') throw new Error(`expected ${id}@${version} to resolve: ${resolution.reason} ${resolution.detail}`);
+  return resolution.workflow;
+}
+
+function project(manifest: unknown): ProjectWorkflows {
+  const parsed = parseWorkflowManifest(JSON.stringify(manifest));
+  if (!parsed.ok) throw new Error(`expected a valid manifest: ${parsed.errors.join('; ')}`);
+  return parsed.project;
+}
+
+function manifestErrors(manifest: unknown): string[] {
+  const parsed = parseWorkflowManifest(JSON.stringify(manifest));
+  if (parsed.ok) throw new Error('expected an invalid manifest');
+  return parsed.errors;
+}
+
+const hotfix = (extra: Record<string, unknown> = {}) => ({
+  id: 'hotfix',
+  version: 1,
+  title: 'Hotfix',
+  extends: { id: 'fix', version: 1 },
+  ...extra,
+});
+
+describe('recipes applies the configured behavior', () => {
+  it('resolves the five built-ins to their stages, approvals, owner rule and frozen digests', () => {
+    const stageIds = (workflow: EffectiveWorkflow) => workflow.stages.map((stage) => stage.id);
+    const fix = resolved(EMPTY_PROJECT_WORKFLOWS, 'fix', 1);
+    const feature = resolved(EMPTY_PROJECT_WORKFLOWS, 'feature', 1);
+    const upgrade = resolved(EMPTY_PROJECT_WORKFLOWS, 'upgrade', 1);
+    const migration = resolved(EMPTY_PROJECT_WORKFLOWS, 'migration', 1);
+    const incident = resolved(EMPTY_PROJECT_WORKFLOWS, 'incident', 1);
+
+    expect(stageIds(fix)).toEqual(['reproduce', 'implement', 'review', 'test']);
+    expect(stageIds(feature)).toEqual(['design', 'implement', 'review', 'test']);
+    expect(stageIds(upgrade)).toEqual(['compatibility', 'implement', 'review', 'test']);
+    expect(stageIds(migration)).toEqual(['recovery-plan', 'rehearsal', 'implement', 'review', 'test']);
+    expect(stageIds(incident)).toEqual(['triage', 'implement', 'review', 'test']);
+
+    expect(feature.approvals).toEqual([{ stage: 'design', by: 'operator' }]);
+    expect(feature.operatorStartRequired).toBe(true);
+    for (const workflow of [fix, upgrade, migration, incident]) {
+      expect(workflow.approvals).toEqual([]);
+      expect(workflow.operatorStartRequired).toBe(false);
+    }
+    expect(incident.requiresOwner).toBe(true);
+    for (const workflow of [fix, feature, upgrade, migration]) expect(workflow.requiresOwner).toBe(false);
+
+    for (const workflow of [fix, feature, upgrade, migration, incident]) {
+      expect(workflow.source).toBe('builtin');
+      expect(workflow.budget).toEqual({});
+      expect(workflow.requiredScenarios).toEqual([]);
+      expect(workflow.digest).toBe(BUILTIN_DIGESTS[workflow.id]);
+    }
+    expect(BUILTIN_WORKFLOWS.map((definition) => definition.id)).toEqual(Object.keys(BUILTIN_DIGESTS));
+  });
+
+  it('appends the mandatory pipeline stages after every plan-item stage', () => {
+    const migration = resolved(EMPTY_PROJECT_WORKFLOWS, 'migration', 1);
+    expect(migration.stages).toEqual([
+      { id: 'recovery-plan', title: 'Write the recovery plan', kind: 'plan-item', after: [], approval: null, mandatory: false },
+      { id: 'rehearsal', title: 'Rehearse the migration', kind: 'plan-item', after: ['recovery-plan'], approval: null, mandatory: false },
+      { id: 'implement', title: 'Implement', kind: 'pipeline', after: ['recovery-plan', 'rehearsal'], approval: null, mandatory: true },
+      { id: 'review', title: 'Review', kind: 'pipeline', after: ['implement'], approval: null, mandatory: true },
+      { id: 'test', title: 'Test', kind: 'pipeline', after: ['review'], approval: null, mandatory: true },
+    ]);
+  });
+
+  it('orders plan-item stages topologically, ties broken by declaration order, root definition first', () => {
+    const workflows = project({
+      version: 1,
+      workflows: [hotfix({ stages: [
+        { id: 'sign-off', title: 'Sign off', after: ['risk-review'] },
+        { id: 'risk-review', title: 'Risk review', after: ['reproduce'], approval: 'operator' },
+      ] })],
+    });
+    const workflow = resolved(workflows, 'hotfix', 1);
+    expect(workflow.stages.map((stage) => stage.id)).toEqual(['reproduce', 'risk-review', 'sign-off', 'implement', 'review', 'test']);
+    expect(workflow.approvals).toEqual([{ stage: 'risk-review', by: 'operator' }]);
+    expect(workflow.source).toBe('project');
+    expect(workflow.title).toBe('Hotfix');
+  });
+
+  it('refuses a manifest stage that redeclares a mandatory or reserved stage', () => {
+    for (const reserved of ['review', 'test', 'implement', 'work-start']) {
+      const errors = manifestErrors({ version: 1, workflows: [hotfix({ stages: [{ id: reserved, title: 'Skip it' }] })] });
+      expect(errors.join('\n')).toContain('is reserved');
+    }
+  });
+
+  it('refuses an unknown key on a workflow, stage, budget or policy', () => {
+    expect(manifestErrors({ version: 1, workflows: [hotfix({ skip_review: true })] }).join('\n')).toContain('workflows[0] has an unknown key');
+    expect(manifestErrors({ version: 1, workflows: [hotfix({ stages: [{ id: 'risk', title: 'Risk', optional: true }] })] }).join('\n'))
+      .toContain('workflows[0].stages[0] has an unknown key');
+    expect(manifestErrors({ version: 1, workflows: [hotfix({ budget: { max_usd: 5, unlimited: true } })] }).join('\n'))
+      .toContain('workflows[0].budget has an unknown key');
+    expect(manifestErrors({ version: 1, policy: { waive_review: true } }).join('\n')).toContain('policy has an unknown key');
+  });
+
+  it('refuses a project workflow that uses a built-in ID, and a duplicate (id, version)', () => {
+    for (const id of ['fix', 'feature', 'upgrade', 'migration', 'incident']) {
+      expect(manifestErrors({ version: 1, workflows: [{ id, version: 2, title: 'Mine' }] }).join('\n')).toContain('is a built-in workflow ID');
+    }
+    expect(manifestErrors({ version: 1, workflows: [hotfix(), hotfix()] }).join('\n')).toContain('duplicate workflow "hotfix"@1');
+  });
+
+  it('accepts an absent policy and workflows list, and ignores unknown top-level keys', () => {
+    expect(project({ version: 1 })).toEqual({ policy: {}, workflows: [] });
+    expect(project({ version: 1, comment: 'forward compatible' }).workflows).toEqual([]);
+    expect(manifestErrors({ version: 2 })).toEqual(['manifest version must be the number 1']);
+    expect(manifestErrors('not json' as unknown as object)).toEqual(['manifest must be a JSON object']);
+  });
+
+  it('takes the stricter budget per field: a template cannot override a policy limit', () => {
+    const withPolicy = project({
+      version: 1,
+      policy: { budget: { max_usd: 25 } },
+      workflows: [hotfix({ budget: { max_usd: 100 } })],
+    });
+    expect(resolved(withPolicy, 'hotfix', 1).budget).toEqual({ max_usd: 25 });
+    expect(resolved(withPolicy, 'fix', 1).budget).toEqual({ max_usd: 25 });
+
+    const chain = project({
+      version: 1,
+      workflows: [
+        { id: 'parent', version: 1, title: 'Parent', budget: { max_minutes: 60, max_retries: 2 } },
+        { id: 'child', version: 1, title: 'Child', extends: { id: 'parent', version: 1 }, budget: { max_minutes: 120, max_usd: 10 } },
+      ],
+    });
+    expect(resolved(chain, 'child', 1).budget).toEqual({ max_usd: 10, max_minutes: 60, max_retries: 2 });
+  });
+
+  it('unions required scenarios from the chain and the policy, sorted and de-duplicated', () => {
+    const workflows = project({
+      version: 1,
+      policy: { required_scenarios: ['checkout.guest-pays', 'login.sso'] },
+      workflows: [
+        { id: 'parent', version: 1, title: 'Parent', scenarios: ['checkout.refund', 'login.sso'] },
+        { id: 'child', version: 1, title: 'Child', extends: { id: 'parent', version: 1 }, scenarios: ['account.delete'] },
+      ],
+    });
+    expect(resolved(workflows, 'child', 1).requiredScenarios).toEqual(['account.delete', 'checkout.guest-pays', 'checkout.refund', 'login.sso']);
+  });
+
+  it('adds a work-start approval when the policy requires an operator start, and inherits the owner rule', () => {
+    const workflows = project({
+      version: 1,
+      policy: { operator_start: true },
+      workflows: [{ id: 'sev1', version: 1, title: 'Sev 1', extends: { id: 'incident', version: 1 } }],
+    });
+    const fix = resolved(workflows, 'fix', 1);
+    expect(fix.approvals).toEqual([{ stage: 'work-start', by: 'operator' }]);
+    expect(fix.operatorStartRequired).toBe(true);
+    const sev1 = resolved(workflows, 'sev1', 1);
+    expect(sev1.requiresOwner).toBe(true);
+    expect(sev1.stages.map((stage) => stage.id)).toEqual(['triage', 'implement', 'review', 'test']);
+  });
+
+  it('refuses extends and after cycles, and an after naming a stage outside the chain', () => {
+    const extendsLoop = manifestErrors({
+      version: 1,
+      workflows: [
+        { id: 'a', version: 1, title: 'A', extends: { id: 'b', version: 1 } },
+        { id: 'b', version: 1, title: 'B', extends: { id: 'a', version: 1 } },
+      ],
+    });
+    expect(extendsLoop.join('\n')).toContain('cycle');
+
+    const afterLoop = manifestErrors({
+      version: 1,
+      workflows: [hotfix({ stages: [
+        { id: 'left', title: 'Left', after: ['right'] },
+        { id: 'right', title: 'Right', after: ['left'] },
+      ] })],
+    });
+    expect(afterLoop.join('\n')).toContain('cycle');
+
+    const unknownRef = manifestErrors({ version: 1, workflows: [hotfix({ stages: [{ id: 'risk', title: 'Risk', after: ['implement'] }] })] });
+    expect(unknownRef.join('\n')).toContain('unknown-stage-ref');
+
+    const redeclared = manifestErrors({ version: 1, workflows: [hotfix({ stages: [{ id: 'reproduce', title: 'Again' }] })] });
+    expect(redeclared.join('\n')).toContain('stage-redeclared');
+  });
+
+  it('refuses an unknown version or workflow, and lists the available versions', () => {
+    expect(resolveWorkflow(EMPTY_PROJECT_WORKFLOWS, 'fix', 2)).toEqual({
+      status: 'refused',
+      reason: 'unknown-version',
+      detail: 'workflow "fix" has no version 2 (available versions: 1)',
+    });
+    expect(resolveWorkflow(EMPTY_PROJECT_WORKFLOWS, 'hotfix', 1)).toMatchObject({ status: 'refused', reason: 'unknown-workflow' });
+    expect(manifestErrors({ version: 1, workflows: [hotfix({ extends: { id: 'fix', version: 9 } })] }).join('\n')).toContain('unknown-version');
+
+    const versions = project({ version: 1, workflows: [hotfix({ version: 3 }), hotfix()] });
+    expect(workflowVersions(versions, 'hotfix')).toEqual([1, 3]);
+    expect(workflowVersions(versions, 'fix')).toEqual([1]);
+    expect(workflowVersions(versions, 'none')).toEqual([]);
+  });
+
+  it('keys the digest on the raw chain: a child changes its own digest, never its parent built-in', () => {
+    const workflows = project({ version: 1, workflows: [hotfix()] });
+    const edited = project({ version: 1, workflows: [hotfix({ title: 'Hotfix, edited' })] });
+    expect(resolved(workflows, 'fix', 1).digest).toBe(BUILTIN_DIGESTS.fix);
+    expect(resolved(workflows, 'hotfix', 1).digest).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(resolved(edited, 'hotfix', 1).digest).not.toBe(resolved(workflows, 'hotfix', 1).digest);
+    const withPolicy = project({ version: 1, policy: { budget: { max_usd: 1 } }, workflows: [hotfix()] });
+    expect(resolved(withPolicy, 'hotfix', 1).digest).toBe(resolved(workflows, 'hotfix', 1).digest);
+  });
+
+  it('returns a deep-frozen workflow that rejects assignment in strict mode', () => {
+    const workflow = resolved(EMPTY_PROJECT_WORKFLOWS, 'migration', 1);
+    expect(Object.isFrozen(workflow)).toBe(true);
+    expect(Object.isFrozen(workflow.stages)).toBe(true);
+    for (const stage of workflow.stages) {
+      expect(Object.isFrozen(stage)).toBe(true);
+      expect(Object.isFrozen(stage.after)).toBe(true);
+    }
+    expect(Object.isFrozen(workflow.budget)).toBe(true);
+    expect(Object.isFrozen(workflow.approvals)).toBe(true);
+    expect(() => { (workflow as { title: string }).title = 'Changed'; }).toThrow(TypeError);
+    expect(() => { (workflow.stages as EffectiveWorkflow['stages'][number][]).pop(); }).toThrow(TypeError);
+    expect(Object.isFrozen(BUILTIN_WORKFLOWS[0].stages)).toBe(true);
+  });
+});
