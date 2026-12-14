@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6512",
   "created": "2026-12-14T00:20:24.630Z",
-  "updated": "2026-12-14T00:33:52.147Z",
+  "updated": "2026-12-14T00:33:56.906Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "manifest-loader.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T00:33:52.146Z"
+    },
+    "finalize-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6512",
+      "claimedAt": "2026-12-14T00:33:56.906Z"
     }
   }
 }
