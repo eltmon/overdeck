@@ -1,0 +1,1146 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T13:30:45Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6528: Linear agent: Settings → Anywhere → Integrations panel, pan integrations verb and member listing (install + allowlist)",
+    "updated": "2026-12-14T13:38:54.478Z"
+  },
+  "plan": {
+    "id": "pan-6528",
+    "title": "Linear agent: Settings → Anywhere → Integrations panel, pan integrations verb and member listing (install + allowlist)",
+    "status": "proposed",
+    "uid": "b4a6bccb-1cb8-40cc-90ed-e16fc56dd9db",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T13:30:45Z",
+    "updated": "2026-12-14T13:38:54.478Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6528",
+        "label": "PAN-6528",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6528.md",
+        "label": "PRD draft (.pan/drafts/pan-6528.md)",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/pan-6146.md",
+        "label": "PAN-6146 PRD (section 9: the split)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "linear",
+      "integrations",
+      "anywhere",
+      "settings",
+      "cli",
+      "dashboard-routes"
+    ],
+    "metadata": {
+      "sizeJustification": "One vertical feature over two code areas (src/dashboard for the routes, the Linear member query, the Settings panel and its Playwright spec; src/cli for pan integrations): 27 files. The projected-surface lint counts the first two path segments, so tests/unit (the no-loss matrix and the CLI test), packages/contracts (only the regenerated slash-command manifest), scripts/frontend-test-subset.txt (the CI frontend list) and the four documentation files each count as a subsystem, and the file count includes those generated and list files. Splitting the CLI out again would leave Epic AC-6's 'or with pan integrations allow' undeliverable here; PAN-6147 used the same justification.",
+      "canonicalFilename": "2026-12-14-PAN-6528-linear-agent-settings-anywhere-integrations-panel-pan-integrations-verb-and-member-listing-install-allowlist.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-6146 shipped the machine-side Linear intake, installs cache, token client and ledger, but nothing lets an operator install Overdeck's Linear app, decide who may delegate, reconnect a broken install, uninstall it or see the requests the machine recorded. The management surface moved here when PAN-6146 split at its module boundary.",
+      "Proposal": "Add admin-only, no-store dashboard routes under /api/anywhere/integrations (list with recorded requests, install/reconnect, member listing on the target machine, allowlist edits, uninstall) on top of PAN-6146's requestIntegration, installs cache, token client and a new ledger accessor; a Settings → Anywhere → Integrations panel and allowlist member picker that call them; a pan integrations list|install|allow|disallow|uninstall verb that calls them through the running dashboard; and new sections in configuration/linear-agent.mdx. Full detail: .pan/drafts/pan-6528.md.",
+      "NonGoals": "- Changing services/connect or packages/contracts frames, error codes or limits (only the generated composer-commands manifest is regenerated)\n- A per-install or panel toggle for integrations.linear.delegation\n- A Needs-you source for recorded requests, or listing intake rejections or ledger audit entries\n- New route-scopes.ts rows, telemetry contract changes or docs/TELEMETRY.md changes\n- Live verification of the Linear users query with an app token (PAN-6150)\n- Providers other than Linear in the panel or CLI\n- Links from ProjectHome or ConversationPanel\n- A docs.json change\n- Logging, storing, toasting or returning from a GET the install URL, an access token or a member name"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Routes use the default admin scope with no route-scopes.ts row, and also refuse channel (linked-machine) requests with 403.",
+        "rationale": "The issue specifies admin with no row; directory.ts refuses channel requests for account-wide state, and one machine must not edit installs through another machine's dashboard (PRD D-1)."
+      },
+      {
+        "summary": "Add setIntegrationLedger/currentIntegrationLedger and wire the booted store, instead of a second IntegrationLedgerStore in the route.",
+        "rationale": "The store caches its file after the first read, so a second instance would never see the intake's records (PRD D-2)."
+      },
+      {
+        "summary": "GET reads the installs cache by default; ?fresh=1 refetches; the panel Refresh button and every CLI verb use fresh=1.",
+        "rationale": "The issue says the list goes through the cache, but the Worker does not broadcast allowlist edits, so a fresh path is needed for correctness (PRD D-3)."
+      },
+      {
+        "summary": "Response wire types live in the route module and are mirrored in the frontend client; packages/contracts is not changed.",
+        "rationale": "No consumer outside this feature needs the shapes; TriggerRow in anywhereApi.ts is the precedent (PRD D-4)."
+      },
+      {
+        "summary": "The members route checks the target machine locally (409 not_target_machine with the target label) before asking for a token.",
+        "rationale": "Only the target machine can get a token (D-6140-10); the local check gives a clear message without a directory round trip (PRD D-6)."
+      },
+      {
+        "summary": "The Linear users query is users(first: 100, includeDisabled: false) with at most 10 pages, tested against a recorded fixture; the live check is PAN-6150, with a stated fallback.",
+        "rationale": "The issue's implementation checkpoint says to build against a fixture until PAN-6150 (PRD D-7)."
+      },
+      {
+        "summary": "Install and Reconnect open about:blank synchronously and navigate it after the POST, with a 'Continue to Linear' fallback link.",
+        "rationale": "A tab opened after an awaited request is often blocked as a pop-up (PRD D-11)."
+      },
+      {
+        "summary": "The panel shows the delegation opt-in read-only; no per-install toggle is built.",
+        "rationale": "integrations.linear.delegation is global-only by PAN-6147's design; writing global config from this panel is a separate decision (PRD D-12)."
+      },
+      {
+        "summary": "pan integrations uninstall requires --yes; the panel uses an in-app confirmation.",
+        "rationale": "Uninstall revokes access and deletes the allowlist and held events, which cannot be undone (PRD D-13)."
+      },
+      {
+        "summary": "pan integrations allow accepts --name to add by Linear id without the member list.",
+        "rationale": "The member list works only on the target machine; --name keeps allow usable on every machine of the account (PRD D-15)."
+      },
+      {
+        "summary": "Keep the CLI in this issue and set sizeJustification (27 files, 9 path-prefix subsystems) instead of splitting again.",
+        "rationale": "The code spans two areas; the lint counts each doc page, the generated manifest and the CI test list as subsystems; Epic AC-6 names pan integrations allow (PRD D-16, PAN-6147 precedent)."
+      },
+      {
+        "summary": "configuration/linear-agent.mdx gains sections; docs.json is unchanged.",
+        "rationale": "PAN-6147 already created the page and its nav entry; its planning comment says the second issue adds sections to the existing page."
+      },
+      {
+        "summary": "The panel's browser check is a committed Playwright spec added to test:playwright, not an uncommitted manual check.",
+        "rationale": "A committed spec gives the item a real diff for its Item: trailer, runs on CI and uses the isolated-dashboard fixture, so no second dashboard is started by hand (PRD WI-9)."
+      }
+    ],
+    "items": [
+      {
+        "id": "routes-foundation",
+        "title": "Add the ledger accessor and GET /api/anywhere/integrations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T13:30:45Z",
+        "metadata": {
+          "issueLabel": "pan-6528",
+          "inspectionDepth": "deep",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "complex",
+          "kind": "api",
+          "requiresInspection": true,
+          "foundationFor": [
+            "route-install",
+            "route-members",
+            "route-allowlist",
+            "route-uninstall",
+            "panel-shell",
+            "cli-list-install"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/integration-ledger.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed",
+            "npx vitest run src/dashboard/server/services/__tests__/integration-ledger.test.ts src/dashboard/server/services/__tests__/factory-intake.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "anywhere-integrations.test.ts passes",
+            "no-loss-matrix.test.ts passes",
+            "integration-ledger.test.ts and factory-intake.test.ts still pass",
+            "typecheck exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Its files are touched only by the route chain, which waits on it through blocks edges; the ledger and boot edits touch no file another item edits. panel-shell and cli-list-install mirror its response shapes from the PRD and touch none of its files."
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/dashboard/server/services/integration-ledger.ts add setIntegrationLedger/currentIntegrationLedger (module-level `let current`). In anywhere-boot.ts replace line 164 `ledger: new IntegrationLedgerStore(),` with one `const integrationLedger = new IntegrationLedgerStore(); setIntegrationLedger(integrationLedger);` created just before `integrationIntake = new IntegrationIntake(` and passed as `ledger: integrationLedger`; in stopAnywhere() call setIntegrationLedger(null) after `integrationIntake = null;`. Create src/dashboard/server/routes/anywhere-integrations.ts with the helpers noStore/json/refuse (channel request 403 first, then rejectUnauthorizedDashboardRequest for GET or rejectUnsafeDashboardMutationRequest for mutations; every answer including refusals goes through noStore), statusOfIntegrationError (PRD 6.3 table), errorAnswer (PRD D-5), installRowOf (PRD 6.1 target.thisMachine and label from currentDirectoryClient()?.status().machines), the response types of PRD 6.1, and the GET route: without ?fresh=1 read currentIntegrationInstalls().list(); with fresh=1 send requestIntegration(currentDirectoryClient(), { type: 'integration-list' }); an IntegrationRequestError fills installsError and still answers 200; a missing installs cache answers installs: null with installsError { code: 'offline', message: INTEGRATION_OFFLINE_MESSAGE }; requests = currentIntegrationLedger()?.snapshot().requests reversed (or []); delegation.linear from loadConfigNoMigration() (false on a load error); environmentId from ensureEnvironmentIdentity(). Export anywhereIntegrationsRouteLayer and add it to server.ts after `  directoryRouteLayer,` (line 659) with its import beside line 121. Add the no-loss-matrix row for GET /api/anywhere/integrations after line 549. Never create a second IntegrationLedgerStore in the route. No route-scopes.ts row."
+        },
+        "items": [
+          {
+            "id": "routes-foundation.ac1",
+            "title": "Given a filled installs cache, when GET /api/anywhere/integrations is called with the internal token, then it returns 200 with Cache-Control: no-store, each install carrying target.thisMachine true for this machine's environment id, and recorded requests newest first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-foundation.ac2",
+            "title": "Given ?fresh=1, when GET is called, then exactly one integration-list frame is sent to the fake directory; without fresh and a filled cache, zero frames are sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-foundation.ac3",
+            "title": "Given the directory is offline or no installs cache is set, when GET is called, then it returns 200 with installs: null, installsError.code 'offline' and the recorded requests (or [] when no ledger is set)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-foundation.ac4",
+            "title": "Given a channel request, when any integrations route is called, then it rejects with 403 and Cache-Control: no-store",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-foundation.ac5",
+            "title": "Given setIntegrationLedger(store) and store.record(r), when GET is called, then r appears in requests; grep -c 'new IntegrationLedgerStore' on the route file prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-install",
+        "title": "Add POST /api/anywhere/integrations/install",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T13:30:45Z",
+        "metadata": {
+          "issueLabel": "pan-6528",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "anywhere-integrations.test.ts install cases pass",
+            "no-loss-matrix.test.ts passes"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In anywhere-integrations.ts add POST /api/anywhere/integrations/install. The body must be exactly { provider: 'linear' } else 400 with no frame sent. Send requestIntegration(directory, { type: 'integration-install-start', provider: 'linear' }) and answer { url, expiresAt } with no-store. Errors use errorAnswer (PRD 6.3). Never log the URL. Add the no-loss-matrix row (WRITE, door 'requestIntegration integration-install-start (PAN-6528): single-use 15-minute install URL'). The same route serves Reconnect."
+        },
+        "items": [
+          {
+            "id": "route-install.ac1",
+            "title": "Given an online fake directory answering integration-install-url, when POST /api/anywhere/integrations/install { provider: 'linear' } is sent, then it returns 200 { url, expiresAt } with Cache-Control: no-store",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-install.ac2",
+            "title": "Given { provider: 'slack' }, when the route is called, then it rejects with 400 and the fake directory receives zero frames",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-install.ac3",
+            "title": "Given the directory is offline, when the route is called, then it returns 503 with code 'offline'; given an error frame integration_not_configured, then it returns 503",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-install.ac4",
+            "title": "Given console.log, console.warn and console.error are spied, when an install succeeds or fails, then no captured line contains the substring 'state='",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linear-members-client",
+        "title": "Add listLinearMembers to the Linear agent API module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T13:30:45Z",
+        "metadata": {
+          "issueLabel": "pan-6528",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/linear-agent-api.ts",
+            "src/dashboard/server/services/__tests__/linear-members.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/linear-members.test.ts src/dashboard/server/services/__tests__/linear-agent-api.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "linear-members.test.ts passes",
+            "linear-agent-api.test.ts passes unchanged"
+          ],
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/dashboard/server/services/linear-agent-api.ts move the graphql closure (line 124) to module level as exported `linearGraphql(fetchFn, accessToken, query, variables)`, body unchanged, and call it from createLinearAgentApi with fetchFn. Add LINEAR_MEMBERS_PAGE_SIZE = 100, LINEAR_MEMBERS_MAX_PAGES = 10, interface LinearMember { id, name, displayName } and `listLinearMembers(deps: LinearAgentApiDeps, installationId)` returning { members, truncated }. Query: `query Members($after: String) { users(first: 100, after: $after, includeDisabled: false) { nodes { id name displayName active } pageInfo { hasNextPage endCursor } } }`, one deps.tokens.withToken('linear', installationId, ...) call per page, at most 10 pages, truncated true when page 10 still has hasNextPage. Keep active === true nodes; skip ids failing ^[0-9A-Za-z_-]{1,64}$; name = name else displayName, control characters removed, trimmed, cut to 128; skip nodes with no usable name; sort by name with localeCompare. A missing nodes array rejects LinearApiError('unavailable', 'Linear answered a malformed member list'). Implementation checkpoint: the live users query with an app token is verified in PAN-6150; tests use a recorded fixture."
+        },
+        "items": [
+          {
+            "id": "linear-members-client.ac1",
+            "title": "Given a fixture with two pages, when listLinearMembers runs, then the second request's variables carry after = the first page's endCursor and the members of both pages are returned sorted by name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-members-client.ac2",
+            "title": "Given an inactive node, a node with id 'bad id' and a node with empty name and displayName, when listLinearMembers runs, then all three are skipped; a 129-character name is cut to 128 and a name containing \\u0007 loses that character",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-members-client.ac3",
+            "title": "Given ten pages where page 10 has hasNextPage true, when listLinearMembers runs, then it returns truncated: true after exactly 10 fetch calls, and each request body contains includeDisabled: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-members-client.ac4",
+            "title": "Given the first fetch answers 401 and the second 200, when listLinearMembers runs through a withToken that retries once, then it returns the members; linear-agent-api.test.ts passes without edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-members",
+        "title": "Add GET /api/anywhere/integrations/:provider/:workspaceId/members",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T13:30:45Z",
+        "metadata": {
+          "issueLabel": "pan-6528",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "anywhere-integrations.test.ts members cases pass",
+            "no-loss-matrix.test.ts passes"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and D-6. Validate :provider in DELEGATION_PROVIDERS and :workspaceId against ^[0-9A-Za-z_-]{1,64}$ (400 otherwise). Read the install with currentIntegrationInstalls().get(provider, workspaceId): null -> 404 unknown_install. If install.environmentId differs from (await ensureEnvironmentIdentity()).environmentId -> 409 { code: 'not_target_machine', error, targetLabel } with the label from currentDirectoryClient()?.status().machines, before any token request. No tokens client -> 503 offline. Otherwise listLinearMembers({ tokens: currentIntegrationTokens() }, workspaceId) -> { members, truncated }. LinearApiError -> 502 code 'linear_<code>'; ProviderUnauthorizedError after the retry -> 409 reconnect_required; IntegrationRequestError per PRD 6.3. Add the no-loss-matrix row (READ). Never log member names."
+        },
+        "items": [
+          {
+            "id": "route-members.ac1",
+            "title": "Given the install targets this machine and a fake fetch returns a member fixture, when GET .../linear/<ws>/members is called, then it returns 200 { members, truncated: false } with Cache-Control: no-store",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-members.ac2",
+            "title": "Given the install targets another environment id, when the members route is called, then it returns 409 with code 'not_target_machine' and the target label, and the fake directory receives zero integration-token frames",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-members.ac3",
+            "title": "Given an unknown workspace id, when the members route is called, then it returns 404; given an error frame reconnect_required for the token request, then it returns 409",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-members.ac4",
+            "title": "Given console output is spied, when the members route answers, then no captured line contains a member name or the fixture access token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-allowlist",
+        "title": "Add POST /api/anywhere/integrations/:provider/:workspaceId/allowlist",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T13:30:45Z",
+        "metadata": {
+          "issueLabel": "pan-6528",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "anywhere-integrations.test.ts allowlist cases pass",
+            "no-loss-matrix.test.ts passes"
+          ],
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 and D-9. Validate the body before sending anything: { add: array, remove: array }, each at most 50 entries, not both empty; ids match ^[0-9A-Za-z_-]{1,64}$; names are 1-128 characters with no control characters; read the install from the cache (null -> 404) and reject a remove entry equal to install.installer.id with 400 'The installer is always allowed and cannot be removed'. Then requestIntegration(directory, { type: 'integration-allowlist', provider, workspaceId, add, remove }) and answer { installs: rows } built with installRowOf. Add the no-loss-matrix row (WRITE). Epic AC-6 machine half: the answer frame refills IntegrationInstalls, so the intake's next decision uses the new list without another integration-list."
+        },
+        "items": [
+          {
+            "id": "route-allowlist.ac1",
+            "title": "Given a valid body, when POST .../allowlist is sent, then the fake directory receives one integration-allowlist frame carrying exactly the body's add and remove, and the route returns 200 { installs } with no-store",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-allowlist.ac2",
+            "title": "Given a real IntegrationInstalls on the same fake directory, when the allowlist answer arrives, then installs.get(provider, workspaceId) returns the new allowlist and the fake directory saw zero integration-list frames (Epic AC-6 machine half)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-allowlist.ac3",
+            "title": "Given a remove entry equal to the installer id, 51 add entries, or a name containing a newline, when the route is called, then it rejects with 400 and sends zero frames",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-allowlist.ac4",
+            "title": "Given an error frame allowlist_full, when the route is called, then it returns 409 with the Worker's message 'The allowlist holds at most 200 people besides the installer'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-uninstall",
+        "title": "Add DELETE /api/anywhere/integrations/:provider/:workspaceId",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T13:30:45Z",
+        "metadata": {
+          "issueLabel": "pan-6528",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "anywhere-integrations.test.ts uninstall cases pass",
+            "no-loss-matrix.test.ts passes"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Validate params (D-10), send requestIntegration(directory, { type: 'integration-uninstall', provider, workspaceId }) and answer { installs: rows }. Mutation auth via rejectUnsafeDashboardMutationRequest with no-store on refusals. Add the no-loss-matrix row (WRITE, door 'requestIntegration integration-uninstall (PAN-6528): revokes tokens, deletes install, allowlist and held events')."
+        },
+        "items": [
+          {
+            "id": "route-uninstall.ac1",
+            "title": "Given an install and a fake directory answering integration-installs without it, when DELETE .../linear/<ws> is sent, then it returns 200 { installs } without that install and Cache-Control: no-store",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-uninstall.ac2",
+            "title": "Given an error frame unknown_install, when DELETE is sent, then it returns 404 with the Worker's message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-uninstall.ac3",
+            "title": "Given a DELETE without the mutation credential, when it is sent, then it is rejected with Cache-Control: no-store and zero frames are sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "panel-shell",
+        "title": "Add the frontend client and the read-only Integrations panel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T13:30:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6528",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/integrationsApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/AnywhereSection.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "(cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx)",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "IntegrationsPanel.test.tsx passes",
+            "reactCompilerCoverage --check exits 0",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7a. Create Settings/anywhere/integrationsApi.ts (PRD 6.1 types mirrored, INTEGRATIONS_QUERY_KEY = ['anywhere-integrations'], fetchIntegrations(fresh), loadIntegrations throwing an Error that carries status, startInstall, uninstallIntegration, setAllowlist, fetchMembers; ApiResult fetchers like directoryApi.ts; POST/DELETE with dashboardMutationJsonHeaders(); encodeURIComponent on params). Create Settings/anywhere/IntegrationsPanel.tsx (data-component='anywhere-integrations-panel') following TriggersPanel.tsx with the exact texts of PRD WI-7a: Refresh (fresh=1); loading, 403, error, signed-out, offline (installs null; still list requests) and empty states; the delegation line; one row per install (data-install-id, Active / Needs reconnect, events target, installed time via formatRelativeTime(new Date(installedAt).toISOString()), installer '(always allowed)', an actions slot and an allowlist slot left for later items); recent requests (newest 20, actor shown as the installer or allowlist name when known, the two disposition texts). Mount <IntegrationsPanel /> in sections/AnywhereSection.tsx right after <TriggersPanel /> (line 99). Append the test path to scripts/frontend-test-subset.txt. Follow the pan-style-guide skill."
+        },
+        "items": [
+          {
+            "id": "panel-shell.ac1",
+            "title": "Given mocked GET responses, when the panel renders, then the loading, empty ('No Linear workspace has installed Overdeck yet.'), signed-out, offline (installsError message plus the requests), 403 ('This device cannot manage integrations. Open Settings on the machine itself.'), error and populated states each render their texts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-shell.ac2",
+            "title": "Given a click on Refresh, when it runs, then one fetch to /api/anywhere/integrations?fresh=1 is sent and the returned installs replace the rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-shell.ac3",
+            "title": "Given an install with status 'reconnect' on another machine labelled 'laptop', when the panel renders, then its row shows 'Needs reconnect' and 'Events go to laptop'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-shell.ac4",
+            "title": "Given a recorded request whose actorId is an allowlisted user's id, when the panel renders, then the row shows 'by <that user's name>' in place of the id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-shell.ac5",
+            "title": "Given grep -n '<IntegrationsPanel />' on sections/AnywhereSection.tsx, when it runs, then it prints one line, and scripts/frontend-test-subset.txt contains the IntegrationsPanel.test.tsx path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "panel-install-actions",
+        "title": "Add Install, Reconnect and Uninstall to the Integrations panel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T13:30:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6528",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "(cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx)",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "IntegrationsPanel.test.tsx passes",
+            "reactCompilerCoverage --check exits 0"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7b and D-11, D-13. In IntegrationsPanel.tsx add Install Linear (header) and Reconnect (rows with status 'reconnect', title 'Reconnecting from this machine moves this installation's events to this machine.') sharing one handler: call window.open('about:blank', '_blank') synchronously in the click handler, then startInstall('linear'); on success set tab.opener = null and tab.location.href = url; when window.open returned null render a 'Continue to Linear' link (target _blank, rel noopener noreferrer) until expiresAt; on failure call tab?.close() and toast the error text (never the URL); disable the button while the request runs. Add Uninstall to every row through useConfirm with the PRD's title, message, confirmLabel 'Uninstall' and variant 'destructive'; on confirm send DELETE and setQueryData the returned installs; errors go to a toast."
+        },
+        "items": [
+          {
+            "id": "panel-install-actions.ac1",
+            "title": "Given a click on Install Linear, when the POST resolves, then window.open('about:blank', '_blank') was called before fetch and the returned tab's location.href equals the returned URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-install-actions.ac2",
+            "title": "Given window.open returns null, when the POST resolves, then a 'Continue to Linear' link renders with the returned URL; given the POST fails, then the opened tab is closed and the error text appears in a toast that does not contain the URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-install-actions.ac3",
+            "title": "Given one active and one 'reconnect' install, when the panel renders, then a Reconnect button renders only in the 'reconnect' row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-install-actions.ac4",
+            "title": "Given a click on Uninstall, when the confirm resolves false then no DELETE is sent, and when it resolves true then one DELETE is sent and the returned installs replace the rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "panel-allowlist",
+        "title": "Add the allowlist editor and member picker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T13:30:45Z",
+        "metadata": {
+          "issueLabel": "pan-6528",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationAllowlist.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "(cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx)",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "IntegrationAllowlist.test.tsx and IntegrationsPanel.test.tsx pass",
+            "reactCompilerCoverage --check exits 0"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Create Settings/anywhere/IntegrationAllowlist.tsx with props { install: IntegrationInstallRow; onInstalls(rows) }: installer row first with no Remove button; each allowlisted user with a Remove button (aria-label 'Remove <name>') sending { add: [], remove: [id] }; the count '<n> of 200 people besides the installer'; an 'Add people' button that opens an inline picker only when install.target.thisMachine, otherwise the text 'Only <label or the machine this installation sends events to> can read the Linear member list. Open Settings there to add people.'; the picker loads members with React Query key ['anywhere-integration-members', provider, workspaceId] (staleTime 60_000), a labelled input 'Filter members' matching name or displayName case-insensitively, up to 50 matches as 'Allow <name>' buttons, 'Allowed' disabled buttons for the installer and allowed users, 'Showing the first 1000 members' when truncated, Escape closes and returns focus to Add people. Errors toast the server error text; success calls onInstalls. Render it in each install row's allowlist slot of IntegrationsPanel.tsx with onInstalls calling setQueryData. Append the test path to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "panel-allowlist.ac1",
+            "title": "Given an install with an installer and two allowlisted users, when the editor renders, then the installer row has no Remove button and clicking 'Remove <name>' sends one POST with { add: [], remove: [<id>] }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-allowlist.ac2",
+            "title": "Given an install whose target.thisMachine is false, when Add people is clicked, then the 'Only ... can read the Linear member list' text renders and zero members requests are sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-allowlist.ac3",
+            "title": "Given a members response on the target machine, when text is typed into 'Filter members', then only matching members render, and a member already allowed renders a disabled 'Allowed' button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-allowlist.ac4",
+            "title": "Given the picker is open, when Escape is pressed, then the picker closes and focus returns to the Add people button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-allowlist.ac5",
+            "title": "Given the allowlist POST answers 409 with an error text, when Allow is clicked, then that error text appears in a toast",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "panel-playwright",
+        "title": "Add a committed Playwright spec for the panel at 390 px and 1440 px in light and dark",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T13:30:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6528",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6528-integrations-panel.spec.ts",
+            "src/dashboard/frontend/package.json",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationAllowlist.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run build",
+            "(cd src/dashboard/frontend && npx playwright test tests/pan-6528-integrations-panel.spec.ts)",
+            "(cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx)"
+          ],
+          "expected_outputs": [
+            "pan-6528-integrations-panel.spec.ts passes",
+            "screenshots written to src/dashboard/frontend/test-results/pan-6528/ and inspected",
+            "both panel unit test files pass after any fix"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Create src/dashboard/frontend/tests/pan-6528-integrations-panel.spec.ts following tests/pan-5283-flywheel-board.spec.ts: startIsolatedDashboard() in beforeAll (own temp OVERDECK_HOME, built frontend; npm run build first), one browser.newContext per test with overdeck.ui.theme set by addInitScript, page.routeWebSocket(/\\/ws\\/rpc/, ws => ws.close()), page.route('**/api/anywhere/integrations**') fixtures (empty, signedOut, offline, denied 403, error 500, populated with one active install on this machine with 3 allowlisted users and 5 requests plus one reconnect install on 'laptop', and a 6-user members fixture). Go to `${baseUrl}/settings` (as tests/pan-4445-anywhere-devices.spec.ts) and scroll the panel into view. For each fixture at 390x3200 and 1440x2200 in light and dark: expected text visible, document.documentElement.scrollWidth <= window.innerWidth, panel screenshot to test-results/pan-6528/<state>-<width>-<theme>.png (not committed). Add a loading test (GET delayed 3 s) and a keyboard test (Tab reaches Refresh, Install Linear, each Remove, Add people, Reconnect, Uninstall; Enter/Escape open and close the confirmation and the picker, focus returns to Add people). Append the spec to test:playwright in src/dashboard/frontend/package.json. Run it, inspect the PNGs, and fix defects in IntegrationsPanel.tsx or IntegrationAllowlist.tsx."
+        },
+        "items": [
+          {
+            "id": "panel-playwright.ac1",
+            "title": "Given an isolated dashboard with /api/anywhere/integrations** intercepted, when the spec renders each of the six fixtures at 390 px and 1440 px in light and dark themes, then the fixture's expected text is visible and document.documentElement.scrollWidth <= window.innerWidth in every run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-playwright.ac2",
+            "title": "Given the GET is delayed 3 s, when the panel loads, then 'Loading integrations…' is visible before the rows render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-playwright.ac3",
+            "title": "Given the populated fixture, when only the keyboard is used, then Tab reaches every button and the filter input, the uninstall confirmation opens with Enter and closes with Escape, and the picker closes with Escape returning focus to Add people",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-playwright.ac4",
+            "title": "Given src/dashboard/frontend/package.json, when the test:playwright script is read, then it lists tests/pan-6528-integrations-panel.spec.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-list-install",
+        "title": "Add pan integrations list and install",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T13:30:45Z",
+        "metadata": {
+          "issueLabel": "pan-6528",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/integrations.ts",
+            "tests/unit/cli/integrations.test.ts",
+            "src/cli/command-groups.ts",
+            "src/cli/index.ts",
+            "src/cli/command-group-help-stubs.generated.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/integrations.test.ts tests/unit/cli/command-groups.test.ts",
+            "npx tsx scripts/generate-cli-help-stubs.ts --check",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integrations.test.ts and command-groups.test.ts pass",
+            "help stub check exits 0",
+            "slash-command manifest check exits 0"
+          ],
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Create src/cli/commands/integrations.ts following notifications.ts: injectable IntegrationsDeps { call(method, path, body?) -> { status, json }; stdout; stderr; now }, default deps through callDashboard (unreachable -> 'Dashboard is not running. Start it with pan up.'), run* functions returning exit codes, and registerIntegrationsCommands(program) with the descriptions of PRD WI-10. list calls GET /api/anywhere/integrations?fresh=1 and prints each install (name and id, status, events target, installer, allowlist), the delegation line and up to 10 recent requests; installs null prints installsError.message after the requests and exits 1. install calls POST /api/anywhere/integrations/install { provider: 'linear' } and prints 'Open this link in a browser to install Overdeck in Linear. It works once and expires at <local time>:' then the URL on its own line. --json prints the body. Add the integrations group after the triggers group in command-groups.ts (line 282) and `await groups.register('integrations');` after line 204 of src/cli/index.ts. Regenerate: npx tsx scripts/generate-cli-help-stubs.ts and node scripts/generate-slash-commands.mjs --from-source (reads source; no build); commit both generated files."
+        },
+        "items": [
+          {
+            "id": "cli-list-install.ac1",
+            "title": "Given a fake call returning one install, when runIntegrationsList runs, then it calls GET /api/anywhere/integrations?fresh=1 and stdout contains the workspace name and the allowlisted names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-list-install.ac2",
+            "title": "Given a GET answer with installs: null and two requests, when list runs, then it prints the requests and the installsError message and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-list-install.ac3",
+            "title": "Given a POST answer { url, expiresAt }, when runIntegrationsInstall runs, then stdout contains the URL exactly once on its own line and stderr is empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-list-install.ac4",
+            "title": "Given a 503 answer, when any verb runs, then stderr contains the answer's error text and the exit code is 1; given an unreachable dashboard, then stderr contains 'Dashboard is not running. Start it with pan up.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-list-install.ac5",
+            "title": "Given the branch, when npx tsx scripts/generate-cli-help-stubs.ts --check and bash scripts/lint-slash-commands.sh --from-source run, then both exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-allow-uninstall",
+        "title": "Add pan integrations allow, disallow and uninstall",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T13:30:45Z",
+        "metadata": {
+          "issueLabel": "pan-6528",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/integrations.ts",
+            "tests/unit/cli/integrations.test.ts",
+            "src/cli/command-group-help-stubs.generated.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/integrations.test.ts",
+            "npx tsx scripts/generate-cli-help-stubs.ts --check",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integrations.test.ts passes",
+            "help stub check exits 0",
+            "slash-command manifest check exits 0"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 with D-13, D-14 and D-15. Add allow <user> [--workspace] [--name] [--json], disallow <user> [--workspace] [--json] and uninstall [--workspace] [--yes] [--json] to src/cli/commands/integrations.ts. Install resolution: GET ?fresh=1; --workspace matches workspaceId exactly then workspaceName exactly; no flag and one Linear install -> that one; none -> 'No Linear installation. Run pan integrations install.'; several -> list names and ids, exit 1. allow with --name validates <user> as an id and skips the members route; without --name, GET the members route and match id, then name, then displayName exactly; several matches exit 1 listing ids; a 409 prints its message plus 'Pass the Linear user id with --name <display name> to add without the member list.'. disallow resolves from the install's allowlist and refuses the installer. uninstall without --yes prints the consequence and exits 1 with no request. Print the PRD's success lines. Regenerate both generated CLI files with npx tsx scripts/generate-cli-help-stubs.ts and node scripts/generate-slash-commands.mjs --from-source."
+        },
+        "items": [
+          {
+            "id": "cli-allow-uninstall.ac1",
+            "title": "Given a members answer containing 'Ann Lee', when allow 'Ann Lee' runs, then it sends POST .../allowlist with { add: [{ id: <Ann's id>, name: 'Ann Lee' }], remove: [] } and prints 'Allowed Ann Lee (<id>) in <workspace>.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-allow-uninstall.ac2",
+            "title": "Given two members named 'Sam', when allow Sam runs, then it exits 1, lists both ids and sends no POST; given a 409 from the members route, then stderr contains the --name hint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-allow-uninstall.ac3",
+            "title": "Given allow <id> --name Ann, when it runs, then it sends no members request and posts { id, name: 'Ann' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-allow-uninstall.ac4",
+            "title": "Given disallow of the installer, when it runs, then it exits 1 with no POST; given uninstall without --yes, then it exits 1 and sends no DELETE",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-allow-uninstall.ac5",
+            "title": "Given two installs and no --workspace, or a --workspace matching neither id nor name, when a verb runs, then it exits 1 and lists the installs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document install, allowlist, reconnect and uninstall in the Linear agent page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T13:30:45Z",
+        "metadata": {
+          "issueLabel": "pan-6528",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "configuration/linear-agent.mdx",
+            "configuration/issue-trackers.mdx",
+            "changelog.d/pan-6528.md",
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "verify_commands": [
+            "grep -c '^## Install$\\|^## Who can delegate$\\|^## Recorded requests$\\|^## Reconnect$\\|^## Uninstall$\\|^## Offline behavior$\\|^## What overdeck.ai stores$' configuration/linear-agent.mdx",
+            "! grep -q 'PAN-6528' configuration/issue-trackers.mdx",
+            "grep -c 'Management (PAN-6528)' docs/CONNECT-SERVICE.md",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "the heading grep prints 7",
+            "the negated PAN-6528 grep exits 0",
+            "the CONNECT-SERVICE grep prints 1",
+            "git diff --check exits 0"
+          ],
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. In configuration/linear-agent.mdx replace the intro pointer to issue-trackers with 'installing the app and managing who may delegate are described below' and add, before '## Turn on delegation', the sections ## Install, ## Who can delegate, ## Recorded requests, ## Reconnect, ## Uninstall, ## Offline behavior and ## What overdeck.ai stores with the content listed in PRD WI-12 (UI labels Install Linear, Add people, Remove, Reconnect, Uninstall, Refresh; CLI commands pan integrations list|install|allow|disallow|uninstall --yes; 15-minute single-use link; 200-person limit; member list only on the target machine; reconnecting from another machine moves events; uninstall revokes access and deletes install, allowlist and held events; what overdeck.ai stores per PAN-6140 PRD line 514). Add a Limitations bullet that the member list's live check is PAN-6150. In configuration/issue-trackers.mdx replace the line-200 sentence with the PRD text that links /configuration/linear-agent#recorded-requests and append 'See [Reconnect](/configuration/linear-agent#reconnect).' to the line-207 bullet; no PAN-6528 link remains. Add changelog.d/pan-6528.md in the changelog.d/README.md format. docs.json is unchanged. In docs/CONNECT-SERVICE.md, after the '**Machine side (PAN-6146).**' paragraph (line 104), add a '**Management (PAN-6528).**' paragraph naming the five routes in src/dashboard/server/routes/anywhere-integrations.ts (admin only, refused over a channel, no-store), the cache versus ?fresh=1 rule, allowlist answers refilling the cache, members only on the target machine, currentIntegrationLedger(), and that the panel and src/cli/commands/integrations.ts call the same routes."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the branch, when the heading grep runs on configuration/linear-agent.mdx, then it prints 7 (Install, Who can delegate, Recorded requests, Reconnect, Uninstall, Offline behavior, What overdeck.ai stores)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the Who can delegate section, when it is read, then it names pan integrations allow, pan integrations disallow, the 200-person limit and that the member list loads only on the machine that receives events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given configuration/issue-trackers.mdx, when grep -q 'PAN-6528' runs, then it finds no match, and the file links /configuration/linear-agent#recorded-requests and /configuration/linear-agent#reconnect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given changelog.d/pan-6528.md, when it is read, then it states that Settings → Anywhere → Integrations and pan integrations install, reconnect and uninstall the Linear app and manage who may delegate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac5",
+            "title": "Given docs/CONNECT-SERVICE.md, when it is read, then a '**Management (PAN-6528).**' paragraph names src/dashboard/server/routes/anywhere-integrations.ts, the ?fresh=1 rule and currentIntegrationLedger()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "routes-foundation",
+        "to": "route-install",
+        "type": "blocks"
+      },
+      {
+        "from": "route-install",
+        "to": "route-members",
+        "type": "blocks"
+      },
+      {
+        "from": "linear-members-client",
+        "to": "route-members",
+        "type": "blocks"
+      },
+      {
+        "from": "route-members",
+        "to": "route-allowlist",
+        "type": "blocks"
+      },
+      {
+        "from": "route-allowlist",
+        "to": "route-uninstall",
+        "type": "blocks"
+      },
+      {
+        "from": "panel-shell",
+        "to": "panel-install-actions",
+        "type": "blocks"
+      },
+      {
+        "from": "panel-install-actions",
+        "to": "panel-allowlist",
+        "type": "blocks"
+      },
+      {
+        "from": "panel-allowlist",
+        "to": "panel-playwright",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-list-install",
+        "to": "cli-allow-uninstall",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
