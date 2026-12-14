@@ -4,10 +4,10 @@
   "status": "draft",
   "settings": {
     "laneAConcurrency": 3,
-    "posture": "drain",
-    "postureSetAt": "2026-12-13T21:46:13.347Z",
-    "postureSetBy": "dashboard",
-    "postureReason": "Awaiting committed campaign plans and verified stable npm checkpoint. No implementation before Flywheel verifies publication."
+    "posture": "open",
+    "postureSetAt": "2026-12-14T00:00:51.597Z",
+    "postureSetBy": "cli",
+    "postureReason": "Flywheel published 0.96.3 from 10dd1899a35. Verified all three latest tarballs with SHA-512 and a clean-cache CLI install."
   },
   "items": [
     {
@@ -345,5 +345,5 @@
     }
   ],
   "createdAt": "2026-12-13T21:44:47.150Z",
-  "updatedAt": "2026-12-13T21:50:29.998Z"
+  "updatedAt": "2026-12-14T00:00:51.600Z"
 }
