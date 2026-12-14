@@ -236,7 +236,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-2608 D-10: the eleven /api/projects/:projectKey/team* routes have no row (admin); their mutations also need a root session.
   // PAN-630: GET /api/projects/:projectKey/team/audit and GET|POST /api/projects/:projectKey/team/dashboard-access and
   // DELETE …/team/dashboard-access/:tokenId have no row (admin), like the PAN-2608 team routes; the POST and DELETE also need a root session.
-  // PAN-630 D-6: GET /api/team/me and GET /api/team/projects/:projectKey/work have no row (admin); a member credential
+  // PAN-630 D-6: GET /api/team/me, GET /api/team/projects/:projectKey/work and …/events have no row (admin); a member credential
   // carries no scopes and reaches them only through the team member fence, judged by authorizeWorkspace in the route.
   // PAN-4960: GET /api/account has no row (admin); POST /api/account/sign-in has no row (root credentials from this machine only); GET /oauth/account/callback is outside /api/.
   // PAN-4943 W-PR1: PR-link routes (PAN-3822), for the MCP link/watch tools.

@@ -217,6 +217,16 @@ describe('teammate read routes (PAN-630)', () => {
     expect((await send('/api/team/projects/alpha/work', viewer)).status).toBe(503);
   });
 
+  // AC member-events.ac3
+  it('refuses a viewer of beta on alpha\'s event stream with 403 before any frame', async () => {
+    const betaViewer = await memberBearer(VIEWER, ORG_B, 'vee');
+    await membership.refreshNow();
+    const res = await send('/api/team/projects/alpha/events', betaViewer);
+    expect(res.status).toBe(403);
+    expect(res.headers['content-type']).toContain('application/json');
+    expect(res.json).toEqual({ error: 'team-forbidden', reason: 'not-shared' });
+  });
+
   it('answers 401 without a credential', async () => {
     expect((await send('/api/team/me', {})).status).toBe(401);
   });

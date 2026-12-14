@@ -11,6 +11,8 @@
  *   with role `operator`.
  * - `GET /api/team/projects/:projectKey/work` (`read`): the project's open issues and their agents, each with
  *   its owner: the teammate whose `startedBy` is `operator:member:<userId>`, else the host operator.
+ * - `GET /api/team/projects/:projectKey/events` (`read`, SSE): the project's live events (`projectEventStream`
+ *   in `events.ts`), authorized before any frame; it ends when the member credential is revoked or closed.
  *
  * The host operator reaches these routes through the ordinary admin check; a member passes the gate only on the
  * member routes (`team-member-fence.ts`). Nothing here takes the principal from a header, query or body (FR-2).
@@ -32,6 +34,7 @@ import { teamMembership, type TeamMembership } from '../services/team-membership
 import { authorizeWorkspace, type Principal, type TeamAccessDeps, type TeamAction, type TeamDecision, type TeamResource } from '../team-access.js';
 import { liveTeamAccessDeps } from '../team-access-live.js';
 import { type DashboardCredential, rejectUnauthorizedDashboardRequest, resolveRequestCredential } from './dashboard-auth.js';
+import { projectEventStreamResponse } from './events.js';
 import { httpHandler } from './http-handler.js';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -209,4 +212,27 @@ const workRoute = HttpRouter.add(
   ),
 );
 
-export const teamMemberRouteLayer = Layer.mergeAll(meRoute, workRoute);
+const eventsRoute = HttpRouter.add(
+  'GET',
+  '/api/team/projects/:projectKey/events',
+  httpHandler(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const projectKey = (yield* HttpRouter.params)['projectKey'] ?? '';
+      const authorized = authorizeRequest(request, { kind: 'project', projectKey }, 'read');
+      if ('refused' in authorized) return authorized.refused;
+      const { principal, decision } = authorized;
+      if (!decision.ok) {
+        auditMemberRefusal(principal, request, projectKey, decision);
+        return refusalResponse(decision);
+      }
+      return projectEventStreamResponse({
+        projectKey,
+        credential: deps.credential(request),
+        issueProject: (issueId) => deps.issueProject(issueId),
+      });
+    }),
+  ),
+);
+
+export const teamMemberRouteLayer = Layer.mergeAll(meRoute, workRoute, eventsRoute);
