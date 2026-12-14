@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6506",
+  "created": "2026-12-14T00:24:00.463Z",
+  "updated": "2026-12-14T00:24:00.463Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "contract-types": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6506",
+      "claimedAt": "2026-12-14T00:24:00.463Z"
+    }
+  }
+}
