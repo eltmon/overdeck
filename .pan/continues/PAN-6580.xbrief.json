@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6580",
   "created": "2026-12-14T17:19:59.522Z",
-  "updated": "2026-12-14T17:38:46.575Z",
+  "updated": "2026-12-14T17:46:53.211Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,9 +112,30 @@
       "doneAt": "2026-12-14T17:38:40.871Z"
     },
     "wall-clock-ratchet": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6580",
-      "claimedAt": "2026-12-14T17:38:46.575Z"
+      "claimedAt": "2026-12-14T17:38:46.575Z",
+      "doneAt": "2026-12-14T17:46:53.210Z"
+    },
+    "wall-clock-ratchet.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:46:53.210Z"
+    },
+    "wall-clock-ratchet.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:46:53.210Z"
+    },
+    "wall-clock-ratchet.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:46:53.210Z"
+    },
+    "wall-clock-ratchet.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:46:53.210Z"
+    },
+    "wall-clock-ratchet.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:46:53.210Z"
     }
   }
 }
