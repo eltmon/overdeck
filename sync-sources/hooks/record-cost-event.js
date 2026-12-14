@@ -36482,6 +36482,26 @@ function normalizeComputerUseConfig(raw, current) {
 	};
 }
 //#endregion
+//#region ../../src/lib/config-yaml/integrations.ts
+const DEFAULT_NORMALIZED_INTEGRATIONS = { linear: { delegation: false } };
+/** Fold one layer; a non-mapping block or a non-boolean `delegation` throws at load, like `computer_use`. */
+function normalizeIntegrationsConfig(raw, current) {
+	if (raw === null || raw === void 0) return current;
+	if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("config.yaml: integrations must be a mapping");
+	const linear = raw.linear;
+	if (linear === null || linear === void 0) return current;
+	if (typeof linear !== "object" || Array.isArray(linear)) throw new Error("config.yaml: integrations.linear must be a mapping");
+	if (linear.delegation === void 0) return current;
+	if (typeof linear.delegation !== "boolean") throw new Error(`config.yaml: integrations.linear.delegation must be true or false (got: ${String(linear.delegation)})`);
+	return {
+		...current,
+		linear: {
+			...current.linear,
+			delegation: linear.delegation
+		}
+	};
+}
+//#endregion
 //#region ../../src/lib/config-yaml/push-config.ts
 const PUSH_EVENT_KINDS = [
 	"question",
@@ -36662,6 +36682,7 @@ const DEFAULT_CONFIG = {
 	jev: { ...DEFAULT_NORMALIZED_JEV },
 	security: { semgrep: { ...DEFAULT_NORMALIZED_SECURITY.semgrep } },
 	computerUse: { ...DEFAULT_NORMALIZED_COMPUTER_USE },
+	integrations: { linear: { ...DEFAULT_NORMALIZED_INTEGRATIONS.linear } },
 	enabledProviders: new Set(["anthropic"]),
 	defaultConversationModel: "claude-sonnet-5-5",
 	statusReviewModel: "claude-sonnet-5-5",
@@ -37637,6 +37658,7 @@ function mergeConfigs(...configs) {
 		jev: { ...DEFAULT_CONFIG.jev },
 		security: { semgrep: { ...DEFAULT_CONFIG.security.semgrep } },
 		computerUse: { ...DEFAULT_CONFIG.computerUse },
+		integrations: { linear: { ...DEFAULT_CONFIG.integrations.linear } },
 		harnesses: { ...DEFAULT_CONFIG.harnesses },
 		enabledProviders: new Set(DEFAULT_CONFIG.enabledProviders),
 		providerHarnesses: { ...DEFAULT_CONFIG.providerHarnesses },
@@ -37843,6 +37865,7 @@ function mergeConfigs(...configs) {
 		result.jev = normalizeJevConfig(config.jev, result.jev);
 		result.security = normalizeSecurityConfig(config.security, result.security);
 		result.computerUse = normalizeComputerUseConfig(config.computer_use, result.computerUse);
+		result.integrations = normalizeIntegrationsConfig(config.integrations, result.integrations);
 		if (config.conversations?.compaction_model) result.conversations.compactionModel = resolveModelId(config.conversations.compaction_model);
 		if (config.conversations?.manual_compact_mode) result.conversations.manualCompactMode = config.conversations.manual_compact_mode;
 		if (config.conversations?.rich_compaction !== void 0) result.conversations.richCompaction = config.conversations.rich_compaction;
@@ -44761,13 +44784,14 @@ function stripProjectTtsEndpoint(config) {
 * PAN-4947 D-2: the same holds for `mcp.public` (public MCP through Tailscale Funnel).
 * PAN-5108 D13: and for `harnesses` (harness CLI auto-update is machine-wide).
 * PAN-5452: and for computer_use (desktop control is the operator's call), PAN-6037: and browser.
+* PAN-6147: and for integrations (whether a Linear user can start agents here is the operator's call).
 * PAN-6231: and for the keys that choose the program a launch runs or its permission mode:
 * `kimiCode.binaryPath`, `acp.kimi.binaryPath`, `ui.open_in_editor_command`,
 * `models.providers.<provider>.harness` and `claude`/`codex`/`acp` `permissionMode`.
 */
 function stripProjectSecurity(config) {
 	if (!config) return config;
-	const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, ...stripped } = config;
+	const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, integrations: _integrations, ...stripped } = config;
 	const rest = stripLaunchKeys(stripAgentIsolation(stripped));
 	if (rest.mcp?.public === void 0) return rest;
 	const { public: _public, ...mcp } = rest.mcp;
