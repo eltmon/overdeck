@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6517",
   "created": "2026-12-14T09:52:52.265Z",
-  "updated": "2026-12-14T10:35:23.066Z",
+  "updated": "2026-12-14T10:35:24.100Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -206,6 +206,11 @@
     "route-preflight.ac2": {
       "status": "completed",
       "doneAt": "2026-12-14T10:35:23.065Z"
+    },
+    "handoff-stand-down": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6517",
+      "claimedAt": "2026-12-14T10:35:24.100Z"
     }
   }
 }
