@@ -113,13 +113,9 @@ else
   fi
 fi
 
-# --mode wait is parsed and validated above; WI-4 (PAN-6593) implements it.
-if [ "$run_mode" = wait ]; then
-  usage
-  exit 2
+if [ "$run_mode" != wait ]; then
+  pkg="${pkgs[0]}"
 fi
-
-pkg="${pkgs[0]}"
 
 read_identity() {
   local p="$1"
@@ -150,7 +146,9 @@ read_identity() {
   fi
 }
 
-read_identity "$pkg"
+if [ "$run_mode" != wait ]; then
+  read_identity "$pkg"
+fi
 
 attempts="${NPM_VISIBILITY_POLL_ATTEMPTS:-150}"
 interval="${NPM_VISIBILITY_POLL_INTERVAL_SECONDS:-30}"
@@ -308,70 +306,109 @@ write_record() {
   fi
 }
 
-if [ "$skip_unpublished" -eq 1 ]; then
-  if ! exists_out=$(npm view "$name" name 2>&1); then
-    if printf '%s' "$exists_out" | grep -q 'E404'; then
-      echo "::warning::${name} is not on npm yet. Do the one-time bootstrap in docs/RELEASING.md, then publish ${version} by hand."
-      write_record unpublished
-      exit 0
-    fi
-    printf '%s\n' "$exists_out" >&2
-    exit 1
-  fi
-fi
-
-check_registry
-if [ "$listed" -eq 1 ]; then
-  echo "${name}@${version} is already visible on npm. Skipping the publish (retry-safe)."
-fi
-
-staged=0
-if [ "$listed" -eq 0 ]; then
-  if [ "$mode" = tarball ]; then
-    if output=$(npm publish "$pkg" --ignore-scripts --provenance --access public --tag "$tag" 2>&1); then
-      status=0
-    else
-      status=$?
-    fi
-  else
-    if output=$(cd "$pkg" && npm publish --ignore-scripts --provenance --access public --tag "$tag" 2>&1); then
-      status=0
-    else
-      status=$?
+if [ "$run_mode" != wait ]; then
+  if [ "$skip_unpublished" -eq 1 ]; then
+    if ! exists_out=$(npm view "$name" name 2>&1); then
+      if printf '%s' "$exists_out" | grep -q 'E404'; then
+        echo "::warning::${name} is not on npm yet. Do the one-time bootstrap in docs/RELEASING.md, then publish ${version} by hand."
+        write_record unpublished
+        exit 0
+      fi
+      printf '%s\n' "$exists_out" >&2
+      exit 1
     fi
   fi
-  printf '%s\n' "$output"
 
-  if [ "$status" -ne 0 ]; then
-    if printf '%s' "$output" | grep -qi 'previously staged version'; then
-      staged=1
-      echo "${name}@${version} is already staged on npm. Skipping the publish and waiting for it to become visible."
-    else
-      exit "$status"
-    fi
-  fi
-fi
-
-if [ "$run_mode" = publish ]; then
+  check_registry
   if [ "$listed" -eq 1 ]; then
-    write_record listed "$tarball_url"
-  elif [ "$staged" -eq 1 ]; then
-    write_record staged
-  else
-    write_record published
-    echo "Published ${name}@${version}. The wait step (--mode wait) checks that npm makes it installable."
+    echo "${name}@${version} is already visible on npm. Skipping the publish (retry-safe)."
   fi
-  exit 0
+
+  staged=0
+  if [ "$listed" -eq 0 ]; then
+    if [ "$mode" = tarball ]; then
+      if output=$(npm publish "$pkg" --ignore-scripts --provenance --access public --tag "$tag" 2>&1); then
+        status=0
+      else
+        status=$?
+      fi
+    else
+      if output=$(cd "$pkg" && npm publish --ignore-scripts --provenance --access public --tag "$tag" 2>&1); then
+        status=0
+      else
+        status=$?
+      fi
+    fi
+    printf '%s\n' "$output"
+
+    if [ "$status" -ne 0 ]; then
+      if printf '%s' "$output" | grep -qi 'previously staged version'; then
+        staged=1
+        echo "${name}@${version} is already staged on npm. Skipping the publish and waiting for it to become visible."
+      else
+        exit "$status"
+      fi
+    fi
+  fi
+
+  if [ "$run_mode" = publish ]; then
+    if [ "$listed" -eq 1 ]; then
+      write_record listed "$tarball_url"
+    elif [ "$staged" -eq 1 ]; then
+      write_record staged
+    else
+      write_record published
+      echo "Published ${name}@${version}. The wait step (--mode wait) checks that npm makes it installable."
+    fi
+    exit 0
+  fi
 fi
 
-# Carry over the pre-publish check_registry result (PAN-6425 review): a
-# version already seen listed before the publish step must not be forgotten
-# if a later poll check transiently reports it as not listed.
-w_name=("$name")
-w_version=("$version")
-w_staged=("$staged")
-w_seen=("$listed")
-w_url=("$tarball_url")
-w_done=(0)
+if [ "$run_mode" = wait ]; then
+  # D-3: each package's record (written by the --mode publish step) tells
+  # the wait step what the publish step already knows and this step never
+  # re-checks: an unpublished package is skipped entirely, a staged one
+  # keeps the E409 wording on timeout, and a listed one starts already
+  # seen (PAN-6425's "never forget a pre-publish listing").
+  for p in "${pkgs[@]}"; do
+    read_identity "$p"
+    rec_status=""
+    rec_url=""
+    record_file="$state_dir/${name//\//+}@${version}"
+    if [ -f "$record_file" ]; then
+      read -r rec_status rec_url < "$record_file" || true
+    fi
+    if [ "$rec_status" = unpublished ]; then
+      echo "Skipping the wait for ${name}@${version}: the publish step skipped it because ${name} is not on npm yet."
+      continue
+    fi
+    w_name+=("$name")
+    w_version+=("$version")
+    if [ "$rec_status" = staged ]; then
+      w_staged+=(1)
+    else
+      w_staged+=(0)
+    fi
+    if [ "$rec_status" = listed ]; then
+      w_seen+=(1)
+      w_url+=("$rec_url")
+    else
+      w_seen+=(0)
+      w_url+=("")
+    fi
+    w_done+=(0)
+  done
+else
+  # Carry over the pre-publish check_registry result (PAN-6425 review): a
+  # version already seen listed before the publish step must not be
+  # forgotten if a later poll check transiently reports it as not listed.
+  w_name=("$name")
+  w_version=("$version")
+  w_staged=("$staged")
+  w_seen=("$listed")
+  w_url=("$tarball_url")
+  w_done=(0)
+fi
+
 wait_for_packages
 exit $?

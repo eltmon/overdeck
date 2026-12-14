@@ -189,6 +189,11 @@ function buildNamedPkgDir(root: string, dir: string, name: string): string {
   return pkgDir;
 }
 
+function writeRecord(stateDir: string, name: string, version: string, content: string): void {
+  mkdirSync(stateDir, { recursive: true });
+  writeFileSync(join(stateDir, `${name.replace(/\//g, '+')}@${version}`), content);
+}
+
 function buildTarball(root: string): string {
   const srcDir = join(root, 'tgz-src');
   mkdirSync(join(srcDir, 'package'), { recursive: true });
@@ -732,6 +737,176 @@ describe('npm-publish-retry-safe.sh', () => {
       );
       expect(twoPackages.status).toBe(2);
       expect(twoPackages.output).toContain('usage:');
+    });
+  });
+
+  describe('--mode wait (PAN-6593)', () => {
+    function buildThreePkgs(root: string): { core: string; contracts: string; desktop: string } {
+      return {
+        core: buildNamedPkgDir(root, 'core-pkg', '@overdeck/core'),
+        contracts: buildNamedPkgDir(root, 'contracts-pkg', '@overdeck/contracts'),
+        desktop: buildNamedPkgDir(root, 'desktop-pkg', '@overdeck/desktop'),
+      };
+    }
+
+    it('polls all three packages together and exits 0 once every one is installable', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const { core, contracts, desktop } = buildThreePkgs(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(root, ['--mode', 'wait', '--state-dir', stateDir, core, contracts, desktop], {
+        ...baseEnv(root),
+        NPM_VISIBILITY_POLL_ATTEMPTS: '3',
+        FAKE_NPM_VISIBLE_FROM_VIEW__overdeck_core: '3',
+        FAKE_NPM_VISIBLE_FROM_VIEW__overdeck_contracts: '3',
+        FAKE_NPM_VISIBLE_FROM_VIEW__overdeck_desktop: '3',
+      });
+
+      expect(result.status).toBe(0);
+      const visibleLines = result.output
+        .split('\n')
+        .filter((line) => line.includes('is visible on npm and its tarball downloads.'));
+      expect(visibleLines).toHaveLength(3);
+      const calls = readCallsLog(root);
+      expect(calls.some((line) => line.startsWith('publish'))).toBe(false);
+      for (const name of ['core', 'contracts', 'desktop']) {
+        expect(calls.filter((line) => line.startsWith(`view @overdeck/${name}@0.90.0`))).toHaveLength(3);
+      }
+    });
+
+    it('polls packages in shared rounds and reports only the ones still pending', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const { core, contracts, desktop } = buildThreePkgs(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(root, ['--mode', 'wait', '--state-dir', stateDir, core, contracts, desktop], {
+        ...baseEnv(root),
+        NPM_VISIBILITY_POLL_ATTEMPTS: '3',
+        FAKE_NPM_VISIBLE_FROM_VIEW__overdeck_core: '1',
+      });
+
+      expect(result.status).toBe(3);
+      const calls = readCallsLog(root);
+      const viewCalls = calls.filter((line) => line.startsWith('view'));
+      expect(viewCalls[0].startsWith('view @overdeck/core@0.90.0')).toBe(true);
+      expect(viewCalls[1].startsWith('view @overdeck/contracts@0.90.0')).toBe(true);
+      expect(viewCalls[2].startsWith('view @overdeck/desktop@0.90.0')).toBe(true);
+      expect(calls.filter((line) => line.startsWith('view @overdeck/core@0.90.0'))).toHaveLength(1);
+      expect(calls.filter((line) => line.startsWith('view @overdeck/contracts@0.90.0'))).toHaveLength(3);
+      expect(calls.filter((line) => line.startsWith('view @overdeck/desktop@0.90.0'))).toHaveLength(3);
+      const errorLines = result.output.split('\n').filter((line) => line.startsWith('::error::'));
+      expect(errorLines).toHaveLength(2);
+      expect(errorLines.some((line) => line.startsWith('::error::@overdeck/core@0.90.0'))).toBe(false);
+      expect(errorLines.some((line) => line.startsWith('::error::@overdeck/contracts@0.90.0'))).toBe(true);
+      expect(errorLines.some((line) => line.startsWith('::error::@overdeck/desktop@0.90.0'))).toBe(true);
+    });
+
+    it('skips an unpublished record and still waits for the others', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const { core, contracts, desktop } = buildThreePkgs(root);
+      const stateDir = join(root, 'state');
+      writeRecord(stateDir, '@overdeck/desktop', '0.90.0', 'unpublished\n');
+
+      const result = runScript(root, ['--mode', 'wait', '--state-dir', stateDir, core, contracts, desktop], {
+        ...baseEnv(root),
+        NPM_VISIBILITY_POLL_ATTEMPTS: '3',
+        FAKE_NPM_VISIBLE_FROM_VIEW__overdeck_core: '1',
+        FAKE_NPM_VISIBLE_FROM_VIEW__overdeck_contracts: '1',
+      });
+
+      expect(result.status).toBe(0);
+      const calls = readCallsLog(root);
+      expect(calls.filter((line) => line.startsWith('view @overdeck/desktop@0.90.0'))).toHaveLength(0);
+      expect(result.output).toContain(
+        'Skipping the wait for @overdeck/desktop@0.90.0: the publish step skipped it because @overdeck/desktop is not on npm yet.',
+      );
+    });
+
+    it('exits 0 with no view calls when every record is unpublished', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const { core, contracts, desktop } = buildThreePkgs(root);
+      const stateDir = join(root, 'state');
+      writeRecord(stateDir, '@overdeck/core', '0.90.0', 'unpublished\n');
+      writeRecord(stateDir, '@overdeck/contracts', '0.90.0', 'unpublished\n');
+      writeRecord(stateDir, '@overdeck/desktop', '0.90.0', 'unpublished\n');
+
+      const result = runScript(root, ['--mode', 'wait', '--state-dir', stateDir, core, contracts, desktop], baseEnv(root));
+
+      expect(result.status).toBe(0);
+      const calls = readCallsLog(root);
+      expect(calls.filter((line) => line.startsWith('view'))).toHaveLength(0);
+      for (const name of ['core', 'contracts', 'desktop']) {
+        expect(result.output).toContain(`Skipping the wait for @overdeck/${name}@0.90.0`);
+      }
+    });
+
+    it('uses E409 wording only for a staged record and automated-review wording otherwise', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const { core, contracts } = buildThreePkgs(root);
+      const stateDir = join(root, 'state');
+      writeRecord(stateDir, '@overdeck/contracts', '0.90.0', 'staged\n');
+
+      const result = runScript(root, ['--mode', 'wait', '--state-dir', stateDir, core, contracts], {
+        ...baseEnv(root),
+        NPM_VISIBILITY_POLL_ATTEMPTS: '3',
+      });
+
+      expect(result.status).toBe(3);
+      const errorLines = result.output.split('\n').filter((line) => line.startsWith('::error::'));
+      const contractsError = errorLines.find((line) => line.startsWith('::error::@overdeck/contracts@0.90.0'));
+      const coreError = errorLines.find((line) => line.startsWith('::error::@overdeck/core@0.90.0'));
+      expect(contractsError).toContain('npm refused a second publish (E409 previously staged version)');
+      expect(coreError).toContain('npm most likely still holds it in automated review');
+    });
+
+    it('keeps the tarball timeout message for a listed record whose tarball never downloads', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const { core } = buildThreePkgs(root);
+      const stateDir = join(root, 'state');
+      writeRecord(
+        stateDir,
+        '@overdeck/core',
+        '0.90.0',
+        'listed https://registry.npmjs.org/@overdeck/core/-/core-0.90.0.tgz\n',
+      );
+
+      const result = runScript(root, ['--mode', 'wait', '--state-dir', stateDir, core], {
+        ...baseEnv(root),
+        NPM_VISIBILITY_POLL_ATTEMPTS: '3',
+        FAKE_TARBALL_OK_FROM: '0',
+      });
+
+      expect(result.status).toBe(3);
+      expect(result.output).toContain(
+        '::error::@overdeck/core@0.90.0 is listed on npm, but its tarball did not download after 3 checks: https://registry.npmjs.org/@overdeck/core/-/core-0.90.0.tgz',
+      );
+      expect(result.output).not.toContain('automated review');
+    });
+
+    it('rejects --mode wait with --tag, with --skip-unpublished, or with no package', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const { core } = buildThreePkgs(root);
+      const stateDir = join(root, 'state');
+      const env = baseEnv(root);
+
+      const withTag = runScript(root, ['--mode', 'wait', '--state-dir', stateDir, '--tag', 'latest', core], env);
+      expect(withTag.status).toBe(2);
+      expect(withTag.output).toContain('usage:');
+
+      const withSkip = runScript(root, ['--mode', 'wait', '--state-dir', stateDir, '--skip-unpublished', core], env);
+      expect(withSkip.status).toBe(2);
+      expect(withSkip.output).toContain('usage:');
+
+      const noPackage = runScript(root, ['--mode', 'wait', '--state-dir', stateDir], env);
+      expect(noPackage.status).toBe(2);
+      expect(noPackage.output).toContain('usage:');
     });
   });
 });
