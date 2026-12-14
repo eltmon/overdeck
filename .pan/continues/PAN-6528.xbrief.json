@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6528",
   "created": "2026-12-14T13:40:51.000Z",
-  "updated": "2026-12-14T13:59:33.675Z",
+  "updated": "2026-12-14T13:59:38.420Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "route-uninstall.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T13:59:33.675Z"
+    },
+    "panel-shell": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T13:59:38.420Z"
     }
   }
 }
