@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T21:19:34Z · model: claude-opus-5-5 · open: 829_
+_Last sequenced: 2026-12-14T23:19:21Z · model: claude-opus-5-5 · open: 829_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6593 | S | high | ok |  |  | Release npm job times out per package (npm review ~55 min vs 45 min serial wait); every stable release needs re-runs. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -834,6 +833,7 @@ _Last sequenced: 2026-12-14T21:19:34Z · model: claude-opus-5-5 · open: 829_
 | 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 909 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
+| 910 | PAN-6593 | S | low | ok |  |  | Merged and closed out on main; no work left. Kept only until the next manifest drops it. |
 
 ## Rationale detail
 
@@ -844,10 +844,6 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 ### PAN-6505 (rank 1)
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
-
-### PAN-6593 (rank 1)
-
-New in-pipeline substrate issue: pinned at rank 1 per the in-pipeline rule; release reliability fix with clear AC and file paths.
 
 ### PAN-5566 (rank 7)
 
@@ -1157,6 +1153,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 
 New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
 
+### PAN-5972 (rank 19)
+
+PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1164,7 +1164,7 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T21:19:34Z",
+  "generatedAt": "2026-12-14T23:19:21Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 829,
@@ -1195,19 +1195,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
-    },
-    {
-      "issue": "PAN-6593",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Release npm job times out per package (npm review ~55 min vs 45 min serial wait); every stable release needs re-runs.",
-      "rationale": "New in-pipeline substrate issue: pinned at rank 1 per the in-pipeline rule; release reliability fix with clear AC and file paths.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-5566",
@@ -11675,6 +11662,19 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "dependsOn": [],
       "why": "Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work.",
       "rationale": "Kept at rank 909 and dependency on PAN-6448 cleared: PR #6454 merged to main (b382fbe8f1a) with the fix and a covering test, so this issue only needs closing.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6593",
+      "rank": 910,
+      "size": "S",
+      "importance": "low",
+      "score": 5,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Merged and closed out on main; no work left. Kept only until the next manifest drops it.",
+      "rationale": "Demoted from rank 1: the fix merged, the issue is closed-out, and it is no longer in the pipeline, so nothing remains to pick up.",
       "gate": "auto",
       "planning": "auto"
     }
