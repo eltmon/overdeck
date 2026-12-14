@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6517",
   "created": "2026-12-14T09:52:52.265Z",
-  "updated": "2026-12-14T10:27:52.677Z",
+  "updated": "2026-12-14T10:27:53.737Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,6 +166,11 @@
     "gate-spawn.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T10:27:52.676Z"
+    },
+    "gate-relaunch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6517",
+      "claimedAt": "2026-12-14T10:27:53.737Z"
     }
   }
 }
