@@ -4,6 +4,10 @@ import { INTEGRATION_BODY_MAX_BYTES, INTEGRATION_HOLD_MS } from "../connect"
 import {
   capabilityOf,
   decodeDelegation,
+  delegationKey,
+  encodeDelegationCommand,
+  parseDelegationCommand,
+  type DelegationCommand,
   DELEGATION_BODY_MAX_CHARS,
   DELEGATION_DEDUPE_MS,
   DELEGATION_PROVIDERS,
@@ -278,5 +282,68 @@ describe("decodeDelegation", () => {
       BASE_INSTALL,
     )
     expect(prompted.ok && prompted.command.action).toBe("stop")
+  })
+})
+
+describe("delegation command codec", () => {
+  it("bridge applies the configured behavior", () => {
+    const linear = decodeDelegation(linearEnvelope(linearCreatedBody()), BASE_INSTALL)
+    const slack = decodeDelegation(slackEnvelope(SLACK_GITHUB_MENTION), SLACK_INSTALL)
+    if (!linear.ok || !slack.ok) throw new Error("both envelopes must decode")
+    expect(linear.command.event.deliveryId).toBe(slack.command.event.deliveryId)
+
+    expect(delegationKey(linear.command)).toBe("linear:org-1:created:session-1")
+    expect(delegationKey(slack.command)).toBe("slack:T1:Ev1")
+
+    for (const command of [linear.command, slack.command]) {
+      const restored = parseDelegationCommand(encodeDelegationCommand(command))
+      expect(restored).toEqual({ ok: true, command })
+    }
+
+    const newer = JSON.stringify({ ...linear.command, v: 2 })
+    expect(parseDelegationCommand(newer)).toEqual({ ok: false, code: "unsupported_version" })
+
+    const progress: DelegationCommand = {
+      ...linear.command,
+      action: "progress",
+      state: "pull-request",
+      text: "Opened a pull request",
+      url: "https://github.com/acme/web/pull/43",
+    }
+    expect(parseDelegationCommand(encodeDelegationCommand(progress))).toEqual({ ok: true, command: progress })
+  })
+
+  it("round-trips steer and answer commands with their text", () => {
+    const steer = decodeDelegation(slackEnvelope(slackBody({ thread_ts: "1699999999.000001" })), SLACK_INSTALL)
+    if (!steer.ok) throw new Error("steer must decode")
+    expect(parseDelegationCommand(encodeDelegationCommand(steer.command))).toEqual({ ok: true, command: steer.command })
+    const answer: DelegationCommand = { ...steer.command, action: "answer", text: "yes, ship it" }
+    expect(parseDelegationCommand(encodeDelegationCommand(answer))).toEqual({ ok: true, command: answer })
+  })
+
+  it("rejects invalid persisted commands as malformed", () => {
+    const linear = decodeDelegation(linearEnvelope(linearCreatedBody()), BASE_INSTALL)
+    if (!linear.ok) throw new Error("must decode")
+    const valid = JSON.parse(encodeDelegationCommand(linear.command)) as Record<string, unknown>
+    for (const broken of [
+      "{not json",
+      "[]",
+      JSON.stringify({ ...valid, provider: "not-a-provider" }),
+      JSON.stringify({ ...valid, action: "launch" }),
+      JSON.stringify({ ...valid, action: "steer" }),
+      JSON.stringify({ ...valid, replyTo: { kind: "email" } }),
+      JSON.stringify({ ...valid, subject: { tracker: "trello", ref: "x", url: null } }),
+      JSON.stringify({ ...valid, event: { id: "created:session-1", deliveryId: DELIVERY_ID, receivedAt: -1 } }),
+      JSON.stringify({ ...valid, action: "progress", state: "sleeping", text: "", url: null }),
+    ]) {
+      expect(parseDelegationCommand(broken)).toEqual({ ok: false, code: "malformed" })
+    }
+  })
+
+  it("drops unknown fields when reading a command back", () => {
+    const linear = decodeDelegation(linearEnvelope(linearCreatedBody()), BASE_INSTALL)
+    if (!linear.ok) throw new Error("must decode")
+    const withExtra = JSON.stringify({ ...linear.command, token: "secret" })
+    expect(parseDelegationCommand(withExtra)).toEqual({ ok: true, command: linear.command })
   })
 })

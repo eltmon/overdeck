@@ -334,3 +334,120 @@ export function decodeDelegation(frame: unknown, install: DelegationInstall): De
     facts.action === "steer" ? { ...base, action: "steer", text: facts.text } : { ...base, action: facts.action }
   return { ok: true, command, disposition: capabilityOf(install, facts.action) === "available" ? "run" : "dashboard" }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Command identity and codec: the machine persists commands as JSON text and reads them back after
+// a restart, so parsing re-validates every field and keeps only the known ones.
+
+/** The dedupe key: one provider event of one installation, namespaced by provider (FR-2). */
+export function delegationKey(command: DelegationCommand): string {
+  return `${command.provider}:${command.installationId}:${command.event.id}`
+}
+
+export function encodeDelegationCommand(command: DelegationCommand): string {
+  return JSON.stringify(command)
+}
+
+const SUBJECT_TRACKERS: readonly string[] = ["linear", "github", "gitlab", "rally", "jira"]
+const PROGRESS_STATES: readonly string[] = ["working", "question", "pull-request", "done", "failed"]
+
+function stringOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === "string"
+}
+
+function subjectOf(value: unknown): DelegationSubject | null | undefined {
+  if (value === null) return null
+  if (!isObj(value)) return undefined
+  const { tracker, ref, url } = value
+  if (typeof tracker !== "string" || !SUBJECT_TRACKERS.includes(tracker) || nonEmpty(ref) === null || !stringOrNull(url)) return undefined
+  return { tracker: tracker as DelegationSubjectTracker, ref: ref as string, url }
+}
+
+function replyToOf(value: unknown): DelegationReplyAddress | undefined {
+  if (!isObj(value)) return undefined
+  if (value["kind"] === "linear-agent-session") {
+    const sessionId = nonEmpty(value["sessionId"])
+    return sessionId === null ? undefined : { kind: "linear-agent-session", sessionId }
+  }
+  if (value["kind"] === "slack-thread") {
+    const channel = nonEmpty(value["channel"])
+    const threadTs = nonEmpty(value["threadTs"])
+    return channel === null || threadTs === null ? undefined : { kind: "slack-thread", channel, threadTs }
+  }
+  return undefined
+}
+
+function commandOf(value: Obj): DelegationCommand | null {
+  const provider = value["provider"]
+  const installationId = nonEmpty(value["installationId"])
+  const event = value["event"]
+  const actorId = nonEmpty(value["actorId"])
+  const project = value["project"]
+  const subject = subjectOf(value["subject"])
+  const sessionId = value["sessionId"]
+  const replyTo = replyToOf(value["replyTo"])
+  if (
+    typeof provider !== "string" ||
+    !(DELEGATION_PROVIDERS as readonly string[]).includes(provider) ||
+    installationId === null ||
+    !isObj(event) ||
+    actorId === null ||
+    !stringOrNull(project) ||
+    subject === undefined ||
+    !stringOrNull(sessionId) ||
+    replyTo === undefined
+  ) {
+    return null
+  }
+  const eventId = nonEmpty(event["id"])
+  const deliveryId = nonEmpty(event["deliveryId"])
+  const receivedAt = event["receivedAt"]
+  if (eventId === null || deliveryId === null || typeof receivedAt !== "number" || !Number.isSafeInteger(receivedAt) || receivedAt < 0) {
+    return null
+  }
+  const base = {
+    v: DELEGATION_COMMAND_VERSION,
+    provider: provider as DelegationProvider,
+    installationId,
+    event: { id: eventId, deliveryId, receivedAt },
+    actorId,
+    project,
+    subject,
+    sessionId,
+    replyTo,
+  } as const
+  const action = value["action"]
+  const text = value["text"]
+  switch (action) {
+    case "start":
+    case "stop":
+      return { ...base, action }
+    case "steer":
+    case "answer":
+      return typeof text === "string" ? { ...base, action, text } : null
+    case "progress": {
+      const state = value["state"]
+      const url = value["url"]
+      if (typeof state !== "string" || !PROGRESS_STATES.includes(state) || typeof text !== "string" || !stringOrNull(url)) return null
+      return { ...base, action, state: state as "working" | "question" | "pull-request" | "done" | "failed", text, url }
+    }
+    default:
+      return null
+  }
+}
+
+/** Read a persisted command. A different command version is 'unsupported_version'; anything else invalid is 'malformed'. */
+export function parseDelegationCommand(
+  text: string,
+): { readonly ok: true; readonly command: DelegationCommand } | { readonly ok: false; readonly code: "unsupported_version" | "malformed" } {
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return { ok: false, code: "malformed" }
+  }
+  if (!isObj(value)) return { ok: false, code: "malformed" }
+  if (value["v"] !== DELEGATION_COMMAND_VERSION) return { ok: false, code: "unsupported_version" }
+  const command = commandOf(value)
+  return command === null ? { ok: false, code: "malformed" } : { ok: true, command }
+}
