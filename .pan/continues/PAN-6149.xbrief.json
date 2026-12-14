@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6149",
   "created": "2026-12-14T07:50:05.827Z",
-  "updated": "2026-12-14T08:51:48.056Z",
+  "updated": "2026-12-14T09:01:45.519Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -186,9 +186,30 @@
       "doneAt": "2026-12-14T08:51:46.801Z"
     },
     "handler-wiring": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6149",
-      "claimedAt": "2026-12-14T08:51:48.055Z"
+      "claimedAt": "2026-12-14T08:51:48.055Z",
+      "doneAt": "2026-12-14T09:01:45.519Z"
+    },
+    "handler-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:01:45.519Z"
+    },
+    "handler-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:01:45.519Z"
+    },
+    "handler-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:01:45.519Z"
+    },
+    "handler-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:01:45.519Z"
+    },
+    "handler-wiring.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:01:45.519Z"
     }
   }
 }
