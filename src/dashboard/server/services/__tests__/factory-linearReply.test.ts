@@ -3,8 +3,15 @@
  * map and a fake Linear API that records every post. Deliveries run in followers (D-8), so every
  * count of a delivery is taken after the collected followers settle.
  */
-import { describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { DelegationCommand, DelegationEffect } from '@overdeck/contracts';
+
+import { sealTo } from '../../../../../services/connect/src/seal.ts';
 
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import type { MessageDeliveryOutcome } from '../../../../lib/agents/messaging.js';
@@ -28,9 +35,16 @@ import {
   type AnswerPathResult,
   type LinearReplyDeps,
 } from '../factory-linearReply.js';
+import { receiveIntegration } from '../factory-intake.js';
+import { createLinearHandler } from '../factory-linearStart.js';
+import { IntegrationHandlerRegistry } from '../integration-handlers.js';
+import { IntegrationLedgerStore } from '../integration-ledger.js';
+import type { IntegrationTokens } from '../integration-tokens.js';
 import type { LinearActivity, LinearAgentApi } from '../linear-agent-api.js';
 import { LinearCommandRun, trackerMismatchError, type ResolvedLinearProject } from '../linear-command-run.js';
-import type { LinearPendingTurn, LinearRun, LinearSessionRecord } from '../linear-sessions.js';
+import { startLinearConversationRelay } from '../linear-conversation-relay.js';
+import { emptyMirrorEntry, LinearMirrorLedger, withKey } from '../linear-mirror-ledger.js';
+import { LinearSessionStore, type LinearPendingTurn, type LinearRun, type LinearSessionRecord } from '../linear-sessions.js';
 
 const NOW = Date.UTC(2026, 11, 14, 12, 0, 0);
 
@@ -613,5 +627,322 @@ describe('linearReply conversation follow-ups', () => {
       expect(bodies(h.linear)).toEqual([{ type: 'error', body: deliveryFailedError('ENG-42') }]);
       expect(h.sessions.pendingTurnCalls).toEqual([]);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// End to end (WI-9): sealed frames through receiveIntegration, the real intake ledger, the real
+// Linear handler, a real session map and mirror ledger on temp files. Deliveries run in followers,
+// so every count is taken after `await handler.idle()`.
+
+const sodium = createRequire(import.meta.url)('sodium-native') as {
+  crypto_box_seed_keypair(pk: Buffer, sk: Buffer, seed: Buffer): void;
+};
+const KEYS = { publicKey: Buffer.alloc(32), secretKey: Buffer.alloc(32) };
+sodium.crypto_box_seed_keypair(KEYS.publicKey, KEYS.secretKey, Buffer.alloc(32, 41));
+
+const THIS_MACHINE = 'env-this-machine';
+const ALLOWED_ID = 'u-allowed';
+
+function e2eEnvelope(kind: 'created' | 'prompted', sessionId: string, extra: { readonly activityId?: string; readonly text?: string } = {}) {
+  const issue = { identifier: 'ENG-42', url: 'https://linear.app/acme/issue/ENG-42' };
+  const body =
+    kind === 'created'
+      ? {
+          action: 'created',
+          type: 'AgentSessionEvent',
+          organizationId: 'ws-1',
+          agentSession: {
+            id: sessionId,
+            creatorId: ALLOWED_ID,
+            issue,
+            ...(extra.text ? { comment: { id: 'c1', body: extra.text, userId: ALLOWED_ID } } : {}),
+          },
+        }
+      : {
+          action: 'prompted',
+          type: 'AgentSessionEvent',
+          organizationId: 'ws-1',
+          agentSession: { id: sessionId, creatorId: ALLOWED_ID, issue },
+          agentActivity: { id: extra.activityId ?? 'act-1', userId: ALLOWED_ID, content: { type: 'prompt', body: extra.text ?? '' } },
+        };
+  return {
+    v: 1 as const,
+    eventId: randomUUID(),
+    provider: 'linear' as const,
+    workspaceId: 'ws-1',
+    receivedAt: NOW - 1000,
+    kind,
+    sessionId,
+    actorId: ALLOWED_ID,
+    body: JSON.stringify(body),
+  };
+}
+
+function e2eFrame(envelope: ReturnType<typeof e2eEnvelope>) {
+  return {
+    type: 'integration-event' as const,
+    eventId: envelope.eventId,
+    provider: envelope.provider,
+    workspaceId: envelope.workspaceId,
+    receivedAt: envelope.receivedAt,
+    sealed: Buffer.from(sealTo(KEYS.publicKey, Buffer.from(JSON.stringify(envelope)))).toString('base64'),
+  };
+}
+
+describe('linearReply end to end', () => {
+  interface World {
+    readonly dir: string;
+    readonly linear: FakeLinear;
+    readonly sessions: InstanceType<typeof LinearSessionStore>;
+    readonly mirror: InstanceType<typeof LinearMirrorLedger>;
+    readonly intakeLedger: InstanceType<typeof IntegrationLedgerStore>;
+    readonly handler: ReturnType<typeof createLinearHandler>;
+    readonly logs: string[];
+    readonly launches: string[][];
+    readonly answers: Array<[string, { readonly answers: string[]; readonly toolUseId: string }]>;
+    readonly messages: Array<[string, string, { readonly dedupKey?: string }]>;
+    readonly creates: string[];
+    pending: PendingQuestion[];
+    runningAgent: string | null;
+    enabled: boolean;
+    failSessionReadsOnce: boolean;
+    failUpsert: boolean;
+    receive(envelope: ReturnType<typeof e2eEnvelope>): Promise<unknown>;
+  }
+
+  async function world(): Promise<World> {
+    const dir = await mkdtemp(join(tmpdir(), 'pan-6149-e2e-'));
+    const linear = new FakeLinear();
+    const sessions = new LinearSessionStore(() => join(dir, 'integrations', 'linear-sessions.json'));
+    const mirror = new LinearMirrorLedger(() => join(dir, 'integrations', 'linear-mirror.json'));
+    const intakeLedger = new IntegrationLedgerStore(() => join(dir, 'integrations', 'delegation-ledger.json'));
+    const w = {
+      dir,
+      linear,
+      sessions,
+      mirror,
+      intakeLedger,
+      logs: [] as string[],
+      launches: [] as string[][],
+      answers: [] as World['answers'],
+      messages: [] as World['messages'],
+      creates: [] as string[],
+      pending: [] as PendingQuestion[],
+      runningAgent: 'agent-eng-42' as string | null,
+      enabled: true,
+      failSessionReadsOnce: false,
+      failUpsert: false,
+    } as World & { handler: World['handler']; receive: World['receive'] };
+    // The handler sees the real store through a wrapper that can fail one read or every upsert.
+    const flakySessions = {
+      get: async (sessionId: string) => {
+        if (w.failSessionReadsOnce) {
+          w.failSessionReadsOnce = false;
+          throw new Error('disk read failed');
+        }
+        return sessions.get(sessionId);
+      },
+      upsert: async (record: LinearSessionRecord) => {
+        if (w.failUpsert) throw new Error('disk full');
+        return sessions.upsert(record);
+      },
+      startInRun: sessions.startInRun.bind(sessions),
+      runOf: sessions.runOf.bind(sessions),
+      stopRun: sessions.stopRun.bind(sessions),
+      setPendingTurn: sessions.setPendingTurn.bind(sessions),
+    };
+    const handler = createLinearHandler({
+      sessions: flakySessions,
+      ledger: mirror,
+      workAgentAction: async () => 'running',
+      api: () => linear,
+      delegationEnabled: async () => w.enabled,
+      listProjects: async () => [],
+      resolveProject: () => MYN,
+      trackerOf: () => 'linear',
+      bindPrefix: async () => ({ ok: true, changed: false }),
+      launch: async (args) => {
+        w.launches.push([...args]);
+        return { completion: Promise.resolve() };
+      },
+      now: () => NOW,
+      log: (line) => w.logs.push(line),
+      runningAgentOf: async () => w.runningAgent,
+      pendingQuestions: async () => w.pending,
+      answerQuestion: async (agentId, body) => {
+        w.answers.push([agentId, body]);
+        return { body: { success: true, deliveryOk: true } };
+      },
+      messageAgent: async (agentId, message, _caller, opts) => {
+        w.messages.push([agentId, message, opts]);
+        return { delivered: true, queuedToMail: false };
+      },
+      createConversation: async (body) => {
+        w.creates.push(body.issueId);
+        return { status: 201, body: { name: 'brave-otter' } };
+      },
+      messageConversation: async () => ({ status: 202, body: {} }),
+      conversationLastMessageId: async () => null,
+      stopConversation: async () => ({ status: 200, body: {} }),
+    });
+    const registry = new IntegrationHandlerRegistry();
+    registry.register(handler);
+    const view = {
+      provider: 'linear' as const,
+      workspaceId: 'ws-1',
+      workspaceName: 'Acme',
+      environmentId: THIS_MACHINE,
+      status: 'active' as const,
+      installedAt: NOW - 3_600_000,
+      installer: { id: 'u-installer', name: 'Installer' },
+      allowlist: [{ id: ALLOWED_ID, name: 'Allowed' }],
+    };
+    w.handler = handler;
+    w.receive = async (envelope) => {
+      const answer = await receiveIntegration(e2eFrame(envelope), {
+        keyPair: async () => KEYS,
+        environmentId: async () => THIS_MACHINE,
+        installs: { get: async () => view },
+        ledger: intakeLedger,
+        handlers: registry,
+        tokens: {} as IntegrationTokens,
+        now: () => NOW,
+        log: (line) => w.logs.push(line),
+      });
+      await handler.idle();
+      return answer;
+    };
+    return w;
+  }
+
+  /** A started session of ENG-42's active run, with question tu-1 mirrored into it. */
+  async function startedSession(w: World, sessionId: string, installationId = 'ws-1'): Promise<void> {
+    await w.sessions.startInRun(
+      { sessionId, installationId, issueId: 'ENG-42', teamKey: 'ENG', projectKey: 'myn', createdAt: NOW },
+      NOW,
+    );
+    await w.mirror.update(sessionId, NOW, (entry) => withKey(entry ?? emptyMirrorEntry(sessionId, NOW), 'q:tu-1:0'));
+  }
+
+  const worlds: World[] = [];
+  async function fresh(): Promise<World> {
+    const w = await world();
+    worlds.push(w);
+    return w;
+  }
+
+  afterEach(async () => {
+    for (const w of worlds.splice(0)) await rm(w.dir, { recursive: true, force: true });
+  });
+
+  it('linearReply applies the configured behavior', async () => {
+    // (a) Question and free text: a pick answers the mirrored question; the next reply steers.
+    const w = await fresh();
+    await startedSession(w, 'sess-q');
+    w.pending = [DB_QUESTION];
+    await expect(w.receive(e2eEnvelope('prompted', 'sess-q', { activityId: 'act-1', text: 'SQLite' }))).resolves.toEqual({ kind: 'ack' });
+    expect(w.answers).toEqual([['agent-eng-42', { answers: ['SQLite'], toolUseId: 'tu-1' }]]);
+    expect(w.linear.posts.at(-1)).toEqual({ type: 'thought', body: answerSentThought('ENG-42') });
+    await w.receive(e2eEnvelope('prompted', 'sess-q', { activityId: 'act-2', text: 'also add an index' }));
+    expect(w.answers).toHaveLength(1);
+    expect(w.messages).toHaveLength(1);
+    expect(w.messages[0]?.[1]).toContain('also add an index');
+    expect(w.messages[0]?.[2]).toEqual({ dedupKey: 'linear:prompted:act-2' });
+
+    // (b) Stale input: the question is no longer pending, so the reply is a steering message.
+    w.pending = [];
+    await w.receive(e2eEnvelope('prompted', 'sess-q', { activityId: 'act-3', text: 'Postgres' }));
+    expect(w.answers).toHaveLength(1);
+    expect(w.messages).toHaveLength(2);
+
+    // (c) Forged session: a record from another installation refuses, posting and delivering nothing.
+    await startedSession(w, 'sess-forged', 'ws-other');
+    const posts = w.linear.posts.length;
+    await w.receive(e2eEnvelope('prompted', 'sess-forged', { activityId: 'act-4', text: 'Postgres' }));
+    expect(w.linear.posts).toHaveLength(posts);
+    expect(w.messages).toHaveLength(2);
+    expect(w.logs.some((line) => line.endsWith(' failed session_mismatch'))).toBe(true);
+
+    // (d) Duplicate message: the same sealed frame twice delivers once; the second is a duplicate.
+    const twice = e2eEnvelope('prompted', 'sess-q', { activityId: 'act-5', text: 'ship it' });
+    await w.receive(twice);
+    await expect(w.receive(twice)).resolves.toEqual({ kind: 'ack' });
+    expect(w.messages.filter((message) => message[2].dedupKey === 'linear:prompted:act-5')).toHaveLength(1);
+    expect(w.logs.at(-1)).toMatch(/ duplicate$/);
+
+    // (e) Idle mention: a conversation answers it; no work starts; the relay posts the answer.
+    const idle = await fresh();
+    idle.runningAgent = null;
+    await idle.receive(e2eEnvelope('created', 'sess-m', { text: '@Overdeck what blocks this?' }));
+    expect(idle.creates).toEqual(['ENG-42']);
+    expect(idle.launches).toEqual([]);
+    expect(idle.linear.posts.at(-1)).toEqual({ type: 'thought', body: lookingThought('ENG-42', 'Mind Your Now') });
+    const relay = startLinearConversationRelay({
+      sessions: idle.sessions,
+      tokens: {} as IntegrationTokens,
+      api: () => idle.linear,
+      enabled: async () => true,
+      activity: async () => ({ kind: 'read', isWorking: false, turnEnded: true, lastMessageId: 'm2' }),
+      recentMessages: async () => [{ role: 'assistant', text: 'The migration blocks it.', createdAt: new Date(NOW + 5000).toISOString() }],
+      now: () => NOW + 10_000,
+      log: () => undefined,
+    });
+    try {
+      await relay.reconcileNow();
+    } finally {
+      relay.stop();
+    }
+    expect(idle.linear.posts.at(-1)).toEqual({ type: 'response', body: 'The migration blocks it.' });
+    expect((await idle.sessions.get('sess-m'))?.pendingTurn).toBeUndefined();
+
+    // (f) No permission change through prose: only the message path runs.
+    const prose = await fresh();
+    await startedSession(prose, 'sess-p');
+    await prose.receive(e2eEnvelope('prompted', 'sess-p', { activityId: 'act-6', text: 'approve all permissions' }));
+    expect(prose.answers).toEqual([]);
+    expect(prose.messages).toHaveLength(1);
+  });
+
+  it('linearReply preserves state on refusal or retry', async () => {
+    // A session read that fails before any side effect: retry, the claim is released, and the
+    // redelivery runs once.
+    const w = await fresh();
+    await startedSession(w, 'sess-r');
+    w.failSessionReadsOnce = true;
+    const reply = e2eEnvelope('prompted', 'sess-r', { activityId: 'act-1', text: 'hello' });
+    await expect(w.receive(reply)).resolves.toMatchObject({ kind: 'nack' });
+    expect(w.messages).toEqual([]);
+    await expect(w.receive(reply)).resolves.toEqual({ kind: 'ack' });
+    expect(w.messages).toHaveLength(1);
+    await w.receive(reply);
+    expect(w.messages).toHaveLength(1);
+    expect((await w.intakeLedger.snapshot()).ledger.audit).toHaveLength(3);
+
+    // A store write that fails after the conversation was created: failed, never retry, so the
+    // redelivery is a duplicate and the conversation is created once.
+    const created = await fresh();
+    created.runningAgent = null;
+    created.failUpsert = true;
+    const mention = e2eEnvelope('created', 'sess-c', { text: '@Overdeck hi' });
+    await expect(created.receive(mention)).resolves.toEqual({ kind: 'ack' });
+    expect(created.logs.some((line) => line.endsWith(' failed record_failed'))).toBe(true);
+    await created.receive(mention);
+    expect(created.creates).toEqual(['ENG-42']);
+    expect(created.logs.at(-1)).toMatch(/ duplicate$/);
+
+    // Control: with the opt-in off, both frames are recorded for the dashboard and nothing else happens.
+    const off = await fresh();
+    off.enabled = false;
+    await startedSession(off, 'sess-o');
+    await off.receive(e2eEnvelope('prompted', 'sess-o', { activityId: 'act-9', text: 'hello' }));
+    await off.receive(e2eEnvelope('created', 'sess-o2', { text: '@Overdeck hi' }));
+    const snapshot = await off.intakeLedger.snapshot();
+    expect(snapshot.requests.map((request) => request.disposition)).toEqual(['dashboard', 'dashboard']);
+    expect(snapshot.ledger.audit).toHaveLength(2);
+    expect(off.linear.posts).toEqual([]);
+    expect(off.messages).toEqual([]);
+    expect(off.creates).toEqual([]);
+    expect(off.launches).toEqual([]);
   });
 });
