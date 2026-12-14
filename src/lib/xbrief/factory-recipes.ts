@@ -651,3 +651,30 @@ export function workflowStartRefusal(doc: XBriefDocument, ctx: { issueId: string
     hint: `Review the plan, then start it yourself: Start in the dashboard, or pan start ${ctx.issueId}.`,
   };
 }
+
+/** Plan-item stage IDs of a stamped snapshot, or null when the snapshot is missing or malformed. */
+function snapshotPlanStages(resolved: unknown): string[] | null {
+  if (!isRecord(resolved) || !Array.isArray(resolved.stages)) return null;
+  const ids: string[] = [];
+  for (const stage of resolved.stages) {
+    if (!isRecord(stage) || typeof stage.id !== 'string') return null;
+    if (stage.kind === 'plan-item') ids.push(stage.id);
+  }
+  return ids;
+}
+
+/**
+ * The workflow stage a top-level item carries out, for the `pan task cancel`
+ * guard (D-13): the item's `metadata.stage` when it is a plan-item stage of
+ * the pin's snapshot, or (pin without a readable snapshot) any non-empty
+ * `metadata.stage`. Null for a plan without a pin and for any other item.
+ */
+export function workflowStageOfItem(doc: XBriefDocument, itemId: string): string | null {
+  const read = readWorkflowPin(doc);
+  if (read.status === 'none') return null;
+  const stage = (doc.plan.items ?? []).find((item) => item.id === itemId)?.metadata?.stage;
+  if (typeof stage !== 'string' || stage === '') return null;
+  const planStages = read.status === 'pinned' ? snapshotPlanStages(read.pin.resolved) : null;
+  if (planStages === null) return stage;
+  return planStages.includes(stage) ? stage : null;
+}

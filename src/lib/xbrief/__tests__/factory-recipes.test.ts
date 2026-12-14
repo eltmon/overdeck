@@ -8,6 +8,7 @@ import {
   readWorkflowPin,
   resolveWorkflow,
   workflowStamp,
+  workflowStageOfItem,
   workflowStartRefusal,
   workflowVersions,
   type EffectiveWorkflow,
@@ -591,5 +592,23 @@ describe('workflowStartRefusal', () => {
     expect(workflowStartRefusal(malformed, { issueId: 'PAN-1', startedBy: 'flywheel:RUN-1' })).toMatchObject({ approvals: [] });
     expect(workflowStartRefusal(plan('fix@1'), { issueId: 'PAN-1', startedBy: 'flywheel:RUN-1' })).toMatchObject({ workflow: 'unreadable' });
     expect(workflowStartRefusal(plan({ id: 'fix', version: 1 }), { issueId: 'PAN-1', startedBy: 'operator:dashboard' })).toBeNull();
+  });
+});
+
+describe('workflowStageOfItem', () => {
+  const fix = resolved(EMPTY_PROJECT_WORKFLOWS, 'fix', 1);
+  const items = () => [item('repro', { stage: 'reproduce' }), item('odd', { stage: 'review' }), item('build')];
+
+  it('names the plan-item stage of a stamped pin, and nothing else', () => {
+    const doc = applyWorkflowPin(plan({ id: 'fix', version: 1 }, items()), workflowStamp(fix));
+    expect(workflowStageOfItem(doc, 'repro')).toBe('reproduce');
+    expect(workflowStageOfItem(doc, 'odd')).toBeNull();
+    expect(workflowStageOfItem(doc, 'build')).toBeNull();
+    expect(workflowStageOfItem(doc, 'missing')).toBeNull();
+  });
+
+  it('treats any stage tag as a stage when the pin has no readable snapshot, and none without a pin', () => {
+    expect(workflowStageOfItem(plan({ id: 'fix', version: 1 }, items()), 'odd')).toBe('review');
+    expect(workflowStageOfItem(plan(undefined, items()), 'repro')).toBeNull();
   });
 });
