@@ -169,7 +169,7 @@ For tags like `v0.7.1` the workflow will:
 - run the full test suite and smoke-test the CLI
 - pack `@overdeck/core` into one tarball (job `pack`)
 - install that exact tarball on a bare macOS host and run the bare-host smoke (job `bare-host-macos`)
-- build `@overdeck/desktop` and check it (no `onnxruntime`/`transformers` in `server/node_modules`, tarball at most 300 MB), then publish that tarball to npm `latest`, followed by `@overdeck/contracts` and `@overdeck/desktop` (job `npm`, PAN-5424); each publish waits for its version to become visible on npm before the step succeeds (PAN-5595)
+- build `@overdeck/desktop` and check it (no `onnxruntime`/`transformers` in `server/node_modules`, tarball at most 300 MB), then publish that tarball to npm `latest`, followed by `@overdeck/contracts`, `@overdeck/desktop` and `@overdeck/okf` (job `npm`, PAN-5424); the four publish steps publish without waiting, then one final step waits until npm makes every published version installable, so npm's reviews overlap (PAN-5595, PAN-6593)
 - build the Linux desktop app
 - generate a structured release body from git history
 - create a normal GitHub Release
@@ -225,7 +225,7 @@ The end-user launch command is **`npx @overdeck/core`** (or `npm i -g @overdeck/
 
 ### How CI authenticates (steady state)
 
-`.github/workflows/release.yml` publishes with **npm Trusted Publishing (OIDC)** — `npm publish --provenance --access public`, with **no `NODE_AUTH_TOKEN`**. The workflow's `id-token: write` permission lets npm verify the publisher against each package's trusted-publisher config (this repo + `release.yml`). Each publish step runs `scripts/npm-publish-retry-safe.sh` (PAN-5595, PAN-6425). If npm already lists the version, it skips the publish. After a publish it polls for up to 45 minutes (90 checks, 30 s apart) until npm both lists the version (`npm view <pkg>@<version> version dist.tarball --json`) and serves its tarball (an HTTP HEAD request to the `dist.tarball` URL succeeds). npm's automated review usually holds a new version for about 30 minutes, and the tarball can return 404 for a few minutes after `npm view` lists the version. A `npm publish` failure containing `previously staged version` (E409) means npm already holds the version: the script does not publish again and goes into the same poll.
+`.github/workflows/release.yml` publishes with **npm Trusted Publishing (OIDC)** — `npm publish --provenance --access public`, with **no `NODE_AUTH_TOKEN`**. The workflow's `id-token: write` permission lets npm verify the publisher against each package's trusted-publisher config (this repo + `release.yml`). Each publish step runs `scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state"` (PAN-5595, PAN-6425, PAN-6593): it skips the publish if npm already lists the version, treats a `previously staged version` (E409) publish failure as already held rather than a failure, and records what it did for that package (unpublished, listed, staged or published) in `$RUNNER_TEMP/npm-publish-state`. A final `--mode wait` step then polls every published package together for up to 75 minutes (150 checks, 30 s apart) until each both lists the version (`npm view <pkg>@<version> version dist.tarball --json`) and serves its tarball (an HTTP HEAD request to the `dist.tarball` URL succeeds), skipping any package its publish step recorded as unpublished. npm's automated review held a new version for about 30 minutes in v0.95.0 and v0.96.0, and about 56 minutes for `@overdeck/core@0.96.4` (run 49359371252); the tarball can also return 404 for a few minutes after `npm view` lists the version. The `npm` job's `timeout-minutes: 120` sits above that 75-minute window plus the build and publish time.
 
 So once Trusted Publishing is configured per package, publishing is hands-off: `pan release stable` → push tag → CI publishes. No tokens, no OTP.
 
@@ -252,7 +252,7 @@ Trusted Publishing can only be configured for a package that **already exists** 
    - A new Trusted Publisher shows **Pending validation**, and npm asks for one publish through it within 48 hours. Plan the next release tag inside that window.
 5. First wait until `npm view <pkg>@X.Y.Z version` prints `X.Y.Z` for every package you bootstrapped; a manual publish also goes through npm's automated review (about 10 minutes for `@overdeck/okf@0.96.0`). **Push the tag** to produce the binaries + GitHub Release: `git push origin vX.Y.Z`. CI sees the versions already on npm, skips the publishes, and still builds the desktop binaries + GitHub Release.
 
-`@overdeck/okf` was added after the first bootstrap (PAN-6403). While npm answers E404 for the package (it has never been published), the release workflow's last step (`npm-publish-retry-safe.sh --skip-unpublished`) prints a warning and skips it; the other three packages publish as usual. The skip covers only that case: once the bootstrap publish exists, the step publishes every release, so configure its Trusted Publisher (step 4) before you push the next release tag, or that publish fails.
+`@overdeck/okf` was added after the first bootstrap (PAN-6403). While npm answers E404 for the package (it has never been published), the release workflow's okf publish step (`npm-publish-retry-safe.sh --mode publish --skip-unpublished`) prints a warning and skips it, and the final wait step skips it too; the other three packages publish as usual. The skip covers only that case: once the bootstrap publish exists, the step publishes every release, so configure its Trusted Publisher (step 4) before you push the next release tag, or that publish fails.
 
 After step 4 the bootstrap is never repeated — all future releases use the steady-state flow above.
 
@@ -302,9 +302,9 @@ Inspect the run in GitHub Actions for `.github/workflows/release.yml`. The relea
 
 ### The npm job failed: "<pkg>@<version> is not visible on npm"
 
-npm accepted the publish but has not made the version public. In v0.95.0 (run 48692253723) and v0.96.0 (run 48710315188) the cause was npm's **automated review**: the package's Versions tab, `https://www.npmjs.com/package/<pkg>?activeTab=versions`, showed the version as **Validating** ("Automated review hasn't finished. The version will remain unavailable until review completes."). While it validates, `npm view` finds nothing, the tarball URL returns 404, and `npm stage list` shows no entry. The review ends on its own, with no maintainer action; it took about 30 minutes for `@overdeck/core` and `@overdeck/desktop`. The job waits 45 minutes, so this failure means the review took longer than that.
+npm accepted the publish but has not made the version public. In v0.95.0 (run 48692253723) and v0.96.0 (run 48710315188) the cause was npm's **automated review**: the package's Versions tab, `https://www.npmjs.com/package/<pkg>?activeTab=versions`, showed the version as **Validating** ("Automated review hasn't finished. The version will remain unavailable until review completes."). While it validates, `npm view` finds nothing, the tarball URL returns 404, and `npm stage list` shows no entry. The review ends on its own, with no maintainer action; it took about 30 minutes for `@overdeck/core` and `@overdeck/desktop`, and about 56 minutes for `@overdeck/core@0.96.4` (run 49359371252). The job waits 75 minutes for all packages together, so this failure means a review took longer than that.
 
-1. Open the Versions tab. If the version shows **Validating**, wait until `npm view <pkg>@<version> version` prints the version, then re-run the failed `npm` job (`gh run rerun <run-id> --failed`). The script sees the version, skips its publish, checks the tarball, and publishes the packages after it.
+1. Open the Versions tab. If the version shows **Validating**, wait until `npm view <pkg>@<version> version` prints the version, then re-run the failed `npm` job (`gh run rerun <run-id> --failed`). On the re-run every publish step skips the versions npm already lists, publishes any it does not, and the wait step checks every package again.
 2. If the Versions tab does not show it as Validating, check whether it is **staged** for a maintainer's approval (PAN-5595: `@overdeck/core@0.90.0`, run 44976899182, where a second publish failed with `E409 … Cannot publish over previously staged version`).
 
    CI cannot check or approve staging, because OIDC trust tokens cannot run `npm stage` subcommands.
@@ -325,7 +325,7 @@ Never publish the same version again, and never cut a new tag just to get around
 
 ### The npm job failed: "<pkg>@<version> is listed on npm, but its tarball did not download"
 
-`npm view` can list a version a few minutes before npm serves its tarball (on 2026-12-11 `npm view @overdeck/okf@0.96.0 version` answered at 13:11 UTC and the tarball URL returned 404 until about 13:15 UTC). The script checks the tarball with an HTTP HEAD request and fails only if it never succeeds within the same 45-minute poll. Wait until `curl --head --fail <tarball-url>` succeeds, then re-run the failed job. Do not publish again.
+`npm view` can list a version a few minutes before npm serves its tarball (on 2026-12-11 `npm view @overdeck/okf@0.96.0 version` answered at 13:11 UTC and the tarball URL returned 404 until about 13:15 UTC). The script checks the tarball with an HTTP HEAD request and fails only if it never succeeds within the shared 75-minute wait. Wait until `curl --head --fail <tarball-url>` succeeds, then re-run the failed job. Do not publish again.
 
 ### Manual `npm publish` returns `404 Not Found` on the `PUT`
 
