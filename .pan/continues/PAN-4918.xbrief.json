@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4918",
   "created": "2026-12-14T15:24:42.664Z",
-  "updated": "2026-12-14T15:54:47.638Z",
+  "updated": "2026-12-14T15:54:52.685Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -188,6 +188,11 @@
     "usage-limit-not-working.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T15:54:47.637Z"
+    },
+    "owner-archive-cache": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:54:52.685Z"
     }
   }
 }
