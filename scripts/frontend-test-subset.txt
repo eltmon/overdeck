@@ -994,3 +994,4 @@ src/components/chat/__tests__/useCompactAndSend.test.ts
 src/components/skills/AvailablePacksSection.test.tsx
 src/components/skills/LiveLoadNotice.test.tsx
 src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx
+src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx

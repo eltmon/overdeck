@@ -8,7 +8,7 @@
  * third-party text and render as React text only.
  *
  * WI-7b: **Install Linear** and **Reconnect** share one pop-up-safe handler (D-11); **Uninstall**
- * asks for an in-app confirmation first (D-13).
+ * asks for an in-app confirmation first (D-13). WI-8: each row carries its allowlist editor.
  */
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 import { formatRelativeTime } from '../../../lib/dashboard-utils';
 import { useConfirm } from '../../DialogProvider';
 import { apiError, isOk } from './anywhereApi';
+import { IntegrationAllowlist } from './IntegrationAllowlist';
 import {
   fetchIntegrations,
   INTEGRATIONS_QUERY_KEY,
@@ -74,6 +75,7 @@ interface InstallActions {
   readonly installing: boolean;
   onReconnect(): void;
   onUninstall(install: IntegrationInstallRow): void;
+  onInstalls(installs: readonly IntegrationInstallRow[]): void;
 }
 
 function InstallRow({ install, actions }: { install: IntegrationInstallRow; actions: InstallActions }) {
@@ -105,6 +107,7 @@ function InstallRow({ install, actions }: { install: IntegrationInstallRow; acti
           </button>
         </div>
       </div>
+      <IntegrationAllowlist install={install} onInstalls={actions.onInstalls} />
     </li>
   );
 }
@@ -251,6 +254,7 @@ export function IntegrationsPanel() {
     installing,
     onReconnect: () => void handleInstall(),
     onUninstall: (install) => void handleUninstall(install),
+    onInstalls: replaceInstalls,
   };
 
   const handleRefresh = async () => {
