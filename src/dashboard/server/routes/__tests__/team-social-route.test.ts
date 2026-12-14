@@ -187,6 +187,11 @@ describe('team-social routes (PAN-6521)', () => {
 
     const refused = rejectUnauthorizedDashboardRequest(webRequest('GET', '/api/agents/x/pending-questions', editor));
     expect(refused?.status).toBe(403);
+    // /team always sends the project query: the fence must judge the path without it.
+    expect(rejectUnauthorizedDashboardRequest(webRequest('GET', `${INBOX}?project=alpha`, editor))).toBeNull();
+    const filtered = await request('GET', `${INBOX}?project=alpha`, editor);
+    expect(filtered.status).toBe(200);
+    expect(filtered.json).toMatchObject({ principal: { kind: 'member', userId: EDITOR, login: 'mate' } });
 
     const inbox = await request('GET', `${INBOX}?project=alpha`, OPERATOR);
     expect(inbox.json).toMatchObject({ unread: 1, notifications: [{ hidden: false, projectKey: 'alpha', issueId: 'ALP-1', reason: 'mention', preview: '@octo-host please check the rollback' }] });
