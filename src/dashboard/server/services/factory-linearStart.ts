@@ -19,6 +19,11 @@
  * names an eligible project binds the team key to it and starts the issue there (D-6, D-10, D-13).
  * Any other reply gets a fixed response until PAN-6149 passes replies to the agent (D-14).
  *
+ * `stop`: a session of the issue's active run stops that run like `pan kill <ID>` (workspace and
+ * branch kept), and when the kill exits 0 the run and every session in it become `stopped`. A stop
+ * from any other session stops nothing, so a late stop cannot touch a later run (D-8). A stop while
+ * the project question is open cancels it.
+ *
  * Processes start only through `launchPanCommandDetached` (D-1). `handle` awaits the spawn, never
  * the command's completion (D-3): a follower posts the outcome later. `handle` returns `retry` only
  * while every side effect so far is an idempotent upsert of the same session record (D-4).
@@ -75,6 +80,10 @@ export const trackerMismatchError = (teamKey: string, projectName: string, track
   `Team ${teamKey} belongs to the Overdeck project ${projectName}, which tracks its issues in ${tracker}, so Overdeck did not start ${id}.`;
 export const startFailedError = (id: string): string =>
   `Overdeck could not start ${id}. Open the Overdeck dashboard on this machine for details, then delegate the issue again.`;
+export const stoppedResponse = (id: string): string => `Stopped ${id}. The workspace and branch are kept.`;
+export const NOTHING_TO_STOP_RESPONSE = 'Nothing is running for this session, so nothing was stopped.';
+export const CANCELLED_RESPONSE = 'Cancelled. Nothing was started.';
+export const stopFailedError = (id: string): string => `Overdeck could not stop ${id}. Stop it from the Overdeck dashboard.`;
 export const NOT_RECOGNIZED_BODY = 'That reply did not name a project Overdeck can use. Pick one of the options, or reply with a project key.';
 export const REPLY_UNHANDLED_RESPONSE =
   'Overdeck got your reply, but it cannot pass replies to a running agent yet. Use the Overdeck dashboard to talk to the agent.';
@@ -206,6 +215,8 @@ export async function delegateLinear(
       return handleStart(run);
     case 'steer':
       return handleSteer(run, command.text);
+    case 'stop':
+      return handleStop(run);
     default:
       return run.failed('unsupported_action');
   }
@@ -288,6 +299,46 @@ async function handleSteer(run: LinearCommandRun, text: string): Promise<Integra
   const project = run.deps.resolveProject(record.issueId);
   if (project === null) return askAgain(run, eligible);
   return startMapped(run, record.issueId, record.teamKey, project, 'choice_started');
+}
+
+/** WI-8: stop the session's run, if it is the issue's active run (D-8). */
+async function handleStop(run: LinearCommandRun): Promise<IntegrationHandlerOutcome> {
+  const record = await run.deps.sessions.get(run.sessionId);
+  if (record?.state === 'awaiting-project') {
+    await run.record({ issueId: record.issueId, teamKey: record.teamKey, projectKey: record.projectKey, state: 'stopped' });
+    await run.postBestEffort({ type: 'response', body: CANCELLED_RESPONSE });
+    return run.done('stop_cancelled');
+  }
+  const issueRun = record === null ? null : await run.deps.sessions.runOf(record.issueId);
+  if (record === null || record.state !== 'started' || record.runId === null || issueRun?.state !== 'active' || issueRun.runId !== record.runId) {
+    await run.postBestEffort({ type: 'response', body: NOTHING_TO_STOP_RESPONSE });
+    return run.done('stop_nothing');
+  }
+  const id = record.issueId;
+  // Captured now: the follower stops this run, never one opened while the kill ran.
+  const runId = record.runId;
+  const cwd = run.deps.resolveProject(id)?.projectPath ?? process.cwd();
+  let launched: LaunchedCommand;
+  try {
+    launched = await run.deps.launch(['kill', id], { issueId: id, cwd });
+  } catch {
+    await run.postBestEffort({ type: 'error', body: stopFailedError(id) });
+    return run.failed('launch_failed');
+  }
+  follow(
+    run,
+    launched.completion.then(
+      async () => {
+        await run.deps.sessions.stopRun(id, runId, run.deps.now());
+        await run.postBestEffort({ type: 'response', body: stoppedResponse(id) });
+      },
+      async () => {
+        await run.postBestEffort({ type: 'error', body: stopFailedError(id) });
+        run.log('launch_failed');
+      },
+    ),
+  );
+  return run.done('stop_launched');
 }
 
 /** Re-posts the project question with the not-recognized body; options in key order (no new suggestion query). */

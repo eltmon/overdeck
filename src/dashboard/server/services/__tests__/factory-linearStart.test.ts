@@ -12,14 +12,17 @@ import type { DelegationCommand, DelegationEffect, IntegrationInstallView } from
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import {
   alreadyRunningThought,
+  CANCELLED_RESPONSE,
   createLinearHandler,
   mentionResponse,
   NOT_RECOGNIZED_BODY,
+  NOTHING_TO_STOP_RESPONSE,
   projectQuestion,
   REPLY_UNHANDLED_RESPONSE,
   resumingThought,
   startFailedError,
   startingThought,
+  stoppedResponse,
   trackerMismatchError,
   UNPARSEABLE_ERROR,
   type LinearHandler,
@@ -277,7 +280,7 @@ describe('linearStart', () => {
 
   it('linearStart preserves state on refusal or retry', async () => {
     linear.delegations.push(new LinearApiError('unavailable', 'Linear did not answer in time'));
-    const start = effect('start', 'sess-retry');
+    const start = effect('start', 'sess-retry', 'ENG-41');
     await expect(handler.handle(start, context)).resolves.toEqual({ kind: 'retry', retryAfterSeconds: 60 });
     expect(launches).toHaveLength(0);
     await expect(sessions.get('sess-retry')).resolves.toBeNull();
@@ -286,6 +289,47 @@ describe('linearStart', () => {
 
     linear.delegations.push(new LinearApiError('graphql', 'Linear rejected the request'));
     await expect(handler.handle(effect('start', 'sess-refused', 'ENG-50'), context)).resolves.toEqual({ kind: 'failed', reason: 'linear_refused' });
+    launches[0]?.completion.resolve();
+
+    // Two sessions in ENG-42's active run: the delegating one and one that joined while it ran.
+    await handler.handle(effect('start', 'sess-a'), context);
+    agentAction = 'running';
+    await handler.handle(effect('start', 'sess-b'), context);
+    agentAction = 'start';
+    expect(launches).toHaveLength(2);
+    expect((await sessions.get('sess-b'))?.runId).toBe('sess-a');
+    launches[1]?.completion.resolve();
+
+    // A stop from the joined session stops the run once; the confirmation follows the kill.
+    await expect(handler.handle(effect('stop', 'sess-b'), context)).resolves.toEqual({ kind: 'done' });
+    expect(launches.map((launch) => launch.args).slice(2)).toEqual([['kill', 'ENG-42']]);
+    expect(linear.bodies()).not.toContain(stoppedResponse('ENG-42'));
+    launches[2]?.completion.resolve();
+    await handler.idle();
+    expect(linear.bodies().filter((body) => body === stoppedResponse('ENG-42'))).toHaveLength(1);
+    await expect(sessions.runOf('ENG-42')).resolves.toMatchObject({ runId: 'sess-a', state: 'stopped' });
+    expect((await sessions.get('sess-a'))?.state).toBe('stopped');
+    expect((await sessions.get('sess-b'))?.state).toBe('stopped');
+
+    // A new delegation opens a new run; a late stop from the first run stops nothing.
+    await handler.handle(effect('start', 'sess-c'), context);
+    expect(launches).toHaveLength(4);
+    await expect(sessions.runOf('ENG-42')).resolves.toMatchObject({ runId: 'sess-c', state: 'active' });
+    await expect(handler.handle(effect('stop', 'sess-a'), context)).resolves.toEqual({ kind: 'done' });
+    expect(launches).toHaveLength(4);
+    expect(linear.posts.at(-1)?.activity).toEqual({ type: 'response', body: NOTHING_TO_STOP_RESPONSE });
+    await expect(sessions.runOf('ENG-42')).resolves.toMatchObject({ runId: 'sess-c', state: 'active' });
+
+    // A stop while the project question is open cancels it and starts nothing.
+    await handler.handle(effect('start', 'sess-q', 'OPS-7'), context);
+    await expect(handler.handle(effect('stop', 'sess-q'), context)).resolves.toEqual({ kind: 'done' });
+    expect((await sessions.get('sess-q'))?.state).toBe('stopped');
+    expect(linear.posts.at(-1)?.activity).toEqual({ type: 'response', body: CANCELLED_RESPONSE });
+    expect(launches).toHaveLength(4);
+
+    // With delegation off, install() grants nothing: the intake records the command as 'dashboard'.
+    enabled = false;
+    await expect(handler.install?.(view())).resolves.toEqual({ capabilities: {}, project: null });
   });
   describe('project choice', () => {
     async function ask(target: LinearHandler, sessionId: string, ref = 'OPS-7'): Promise<void> {
