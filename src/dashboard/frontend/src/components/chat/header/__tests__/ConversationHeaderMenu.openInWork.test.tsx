@@ -154,3 +154,26 @@ describe('ConversationHeaderMenu Acceptance results (PAN-6515)', () => {
     expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/acceptance'))).toBe(false)
   })
 })
+
+describe('ConversationHeaderMenu Delivery metrics (PAN-6519)', () => {
+  it('opens Work Analytics with the project and issue and closes the menu', () => {
+    const onPopState = vi.fn()
+    window.addEventListener('popstate', onPopState)
+    try {
+      const { onClose } = renderMenu(conversation({ issueId: 'PAN-7', projectKey: 'overdeck' }))
+      fireEvent.click(screen.getByTestId('conversation-menu-delivery-metrics'))
+      expect(`${window.location.pathname}${window.location.search}`).toBe('/work/analytics?project=overdeck&issue=PAN-7')
+      expect(window.history.state).toEqual({ tab: 'metrics' })
+      expect(onClose).toHaveBeenCalledTimes(1)
+      expect(onPopState).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener('popstate', onPopState)
+    }
+  })
+
+  it('is absent when no project resolves', async () => {
+    renderMenu(conversation({ issueId: 'PAN-7' }))
+    await Promise.resolve()
+    expect(screen.queryByTestId('conversation-menu-delivery-metrics')).toBeNull()
+  })
+})
