@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6522",
   "created": "2026-12-14T10:48:24.790Z",
-  "updated": "2026-12-14T11:28:46.186Z",
+  "updated": "2026-12-14T11:35:15.761Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,9 +150,30 @@
       "doneAt": "2026-12-14T11:28:44.982Z"
     },
     "signals-routes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6522",
-      "claimedAt": "2026-12-14T11:28:46.186Z"
+      "claimedAt": "2026-12-14T11:28:46.186Z",
+      "doneAt": "2026-12-14T11:35:15.761Z"
+    },
+    "signals-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:35:15.761Z"
+    },
+    "signals-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:35:15.761Z"
+    },
+    "signals-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:35:15.761Z"
+    },
+    "signals-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:35:15.761Z"
+    },
+    "signals-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:35:15.761Z"
     }
   }
 }
