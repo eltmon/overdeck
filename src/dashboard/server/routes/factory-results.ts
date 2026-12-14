@@ -20,16 +20,27 @@
  * receipt, so the receipt still appears when it is written. `approve` keeps
  * work and review agents from replaying their own failing result from here.
  *
+ * `GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence?name=<name>`
+ * (scope `read:conversations`, D-8) serves one evidence file of a receipt as
+ * plain text. The name must equal one of the receipt's listed evidence names
+ * exactly (never a free path join); the resolved file must stay inside the
+ * evidence directory after `realpath` (symlink guard) and is capped at 1 MiB.
+ * The content is never logged.
+ *
  * Each handler calls the per-route dashboard guard before any read (D-7),
  * because the remote request gate lets loopback peers through without a
  * credential and the route-scope table alone would not stop them.
  */
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { join, sep } from 'node:path';
+
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import {
   readReceipt,
   receiptKey,
+  resolveEvidenceUri,
   type AcceptanceOutcome,
   type AcceptanceReceipt,
 } from '../../../lib/cloister/factory-receipts.js';
@@ -50,6 +61,8 @@ import { httpHandler } from './http-handler.js';
 const ISSUE_ID_PATTERN = /^[A-Z0-9][A-Z0-9_-]{0,63}$/;
 const EVALUATION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const JOB_DETAIL_MAX = 500;
+/** An evidence file larger than this is refused with `413` (D-8). */
+export const MAX_EVIDENCE_BYTES = 1_048_576;
 
 /** A finished replay job stays visible this long after it finished (FR-4). */
 export const REPLAY_RESULT_TTL_MS = 15 * 60 * 1000;
@@ -77,6 +90,23 @@ export type AcceptanceRouteIssueView =
   | (Extract<AcceptanceIssueView, { status: 'ready' }> & { replays: AcceptanceReplayJob[] })
   | Extract<AcceptanceIssueView, { status: 'unavailable' }>;
 
+export type EvidenceRead = { kind: 'ok'; body: Buffer } | { kind: 'missing' } | { kind: 'too-large' };
+
+/** D-8: realpath both sides, refuse anything outside the evidence directory, stat before reading. */
+export async function readEvidenceFile(dir: string, name: string): Promise<EvidenceRead> {
+  try {
+    const root = await realpath(dir);
+    const file = await realpath(join(dir, name));
+    if (!file.startsWith(root + sep)) return { kind: 'missing' };
+    const info = await stat(file);
+    if (!info.isFile()) return { kind: 'missing' };
+    if (info.size > MAX_EVIDENCE_BYTES) return { kind: 'too-large' };
+    return { kind: 'ok', body: await readFile(file) };
+  } catch {
+    return { kind: 'missing' };
+  }
+}
+
 /** The in-memory replay job registry (D-6). Injectable so tests own their state. */
 export interface ReplayJobRegistry {
   entries: Array<{ projectKey: string; job: AcceptanceReplayJob }>;
@@ -87,6 +117,8 @@ const defaultRegistry: ReplayJobRegistry = { entries: [] };
 export interface FactoryResultsRouteDeps extends AcceptanceViewDeps {
   readReceipt(projectKey: string, issueId: string, evaluationId: string): Promise<AcceptanceReceipt | null>;
   replay: typeof replayEvaluation;
+  /** Read `name` inside `dir`, refusing a path that leaves `dir` after `realpath`. */
+  readEvidence(dir: string, name: string): Promise<EvidenceRead>;
   now(): number;
   registry: ReplayJobRegistry;
   /** The per-route dashboard guard, run before any read; the route passes the real one. */
@@ -101,6 +133,7 @@ const defaultRouteDeps: Omit<FactoryResultsRouteDeps, 'readPlan' | 'git' | 'exis
   projectOfIssue: (issueId) => resolveProjectFromIssueSync(issueId)?.projectKey ?? null,
   readReceipt,
   replay: replayEvaluation,
+  readEvidence: readEvidenceFile,
   now: () => Date.now(),
   registry: defaultRegistry,
   authorize: () => null,
@@ -205,10 +238,38 @@ const acceptanceReadRoute = HttpRouter.add(
   ),
 );
 
+type ResolvedDeps = typeof defaultRouteDeps & Partial<FactoryResultsRouteDeps>;
+
 /**
- * Start a replay of one stored receipt (D-6). Refusals are checked in the order
- * of the PRD's response table, each before anything later is read.
+ * The checks the replay and evidence routes share, in the order of the PRD's
+ * response table, each before anything later is read: guard, project, issue,
+ * disabled, evaluation ID, receipt.
  */
+async function loadRequestedReceipt(
+  d: ResolvedDeps,
+  projectKey: string,
+  issueId: string,
+  evaluationId: string,
+): Promise<{ response: HttpServerResponse.HttpServerResponse } | { id: string; timeoutMs: number; receipt: AcceptanceReceipt }> {
+  const authError = d.authorize();
+  if (authError) return { response: authError };
+  const project = d.project(projectKey);
+  if (!project) return { response: jsonResponse({ error: 'unknown-project' }, { status: 404 }) };
+  const id = issueId.toUpperCase();
+  if (!ISSUE_ID_PATTERN.test(id) || d.projectOfIssue(id) !== projectKey) {
+    return { response: jsonResponse({ error: 'not-in-project' }, { status: 404 }) };
+  }
+  const config = resolveAcceptanceConfig(project.config);
+  if (!config.enabled) return { response: jsonResponse({ status: 'refused', reason: 'disabled' }, { status: 409 }) };
+  if (!EVALUATION_ID_PATTERN.test(evaluationId)) {
+    return { response: jsonResponse({ error: 'invalid-evaluation-id' }, { status: 400 }) };
+  }
+  const receipt = await d.readReceipt(projectKey, id, evaluationId);
+  if (!receipt) return { response: jsonResponse({ status: 'refused', reason: 'not-found' }, { status: 404 }) };
+  return { id, timeoutMs: config.timeoutMs, receipt };
+}
+
+/** Start a replay of one stored receipt (D-6). */
 export async function handleAcceptanceReplay(
   projectKey: string,
   issueId: string,
@@ -216,21 +277,9 @@ export async function handleAcceptanceReplay(
   deps?: Partial<FactoryResultsRouteDeps>,
 ): Promise<HttpServerResponse.HttpServerResponse> {
   const d = { ...defaultRouteDeps, ...deps };
-  const authError = d.authorize();
-  if (authError) return authError;
-
-  const project = d.project(projectKey);
-  if (!project) return jsonResponse({ error: 'unknown-project' }, { status: 404 });
-  const id = issueId.toUpperCase();
-  if (!ISSUE_ID_PATTERN.test(id) || d.projectOfIssue(id) !== projectKey) {
-    return jsonResponse({ error: 'not-in-project' }, { status: 404 });
-  }
-  const config = resolveAcceptanceConfig(project.config);
-  if (!config.enabled) return jsonResponse({ status: 'refused', reason: 'disabled' }, { status: 409 });
-  if (!EVALUATION_ID_PATTERN.test(evaluationId)) return jsonResponse({ error: 'invalid-evaluation-id' }, { status: 400 });
-
-  const receipt = await d.readReceipt(projectKey, id, evaluationId);
-  if (!receipt) return jsonResponse({ status: 'refused', reason: 'not-found' }, { status: 404 });
+  const loaded = await loadRequestedReceipt(d, projectKey, issueId, evaluationId);
+  if ('response' in loaded) return loaded.response;
+  const { id, receipt } = loaded;
   if (receipt.scenario === null || receipt.baseCommit === null || receipt.fixtures === null) {
     return jsonResponse({ status: 'refused', reason: 'not-replayable' }, { status: 409 });
   }
@@ -261,7 +310,7 @@ export async function handleAcceptanceReplay(
 
   // Runs in the background; the job records how it ended. Only the evaluation ID is ever logged (NFR-4).
   void Promise.resolve()
-    .then(() => d.replay({ projectKey, issueId: id, evaluationId, timeoutMs: config.timeoutMs }))
+    .then(() => d.replay({ projectKey, issueId: id, evaluationId, timeoutMs: loaded.timeoutMs }))
     .then(
       (result) => finishJob(job, d.now(), result),
       (error: unknown) => {
@@ -290,4 +339,48 @@ const acceptanceReplayRoute = HttpRouter.add(
   ),
 );
 
-export const factoryResultsRouteLayer = Layer.mergeAll(acceptanceReadRoute, acceptanceReplayRoute);
+/** Serve one listed evidence file of a receipt as plain text (D-8). */
+export async function handleAcceptanceEvidence(
+  projectKey: string,
+  issueId: string,
+  evaluationId: string,
+  name: string | null,
+  deps?: Partial<FactoryResultsRouteDeps>,
+): Promise<HttpServerResponse.HttpServerResponse> {
+  const d = { ...defaultRouteDeps, ...deps };
+  const loaded = await loadRequestedReceipt(d, projectKey, issueId, evaluationId);
+  if ('response' in loaded) return loaded.response;
+  const { receipt } = loaded;
+  if (name === null || !receipt.evidence.files.some((file) => file.name === name)) {
+    return jsonResponse({ reason: 'not-in-receipt' }, { status: 404 });
+  }
+  const dir = resolveEvidenceUri(receipt.evidence.uri);
+  if (dir === null) return jsonResponse({ reason: 'evidence-missing' }, { status: 404 });
+  const result = await d.readEvidence(dir, name);
+  if (result.kind === 'missing') return jsonResponse({ reason: 'evidence-missing' }, { status: 404 });
+  if (result.kind === 'too-large') return jsonResponse({ reason: 'too-large' }, { status: 413 });
+  return HttpServerResponse.uint8Array(new Uint8Array(result.body), {
+    status: 200,
+    contentType: 'text/plain; charset=utf-8',
+    headers: { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'Content-Disposition': 'inline' },
+  });
+}
+
+const acceptanceEvidenceRoute = HttpRouter.add(
+  'GET',
+  '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence',
+  httpHandler(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const params = yield* HttpRouter.params;
+      const name = new URL(request.url, 'http://local').searchParams.get('name');
+      return yield* Effect.promise(() =>
+        handleAcceptanceEvidence(params['projectKey'] ?? '', params['issueId'] ?? '', params['evaluationId'] ?? '', name, {
+          authorize: () => rejectUnauthorizedDashboardRequest(request),
+        }),
+      );
+    }),
+  ),
+);
+
+export const factoryResultsRouteLayer = Layer.mergeAll(acceptanceReadRoute, acceptanceReplayRoute, acceptanceEvidenceRoute);

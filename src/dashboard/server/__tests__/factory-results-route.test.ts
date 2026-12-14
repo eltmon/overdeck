@@ -1,4 +1,8 @@
 /** PAN-6515: the acceptance results routes the Work UI reads (D-1, D-7, D-9 and the response table). */
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { Option } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpServerResponse } from 'effect/unstable/http';
@@ -13,6 +17,7 @@ import { requiredScopeFor } from '../route-scopes.js';
 import { _resetDashboardSessionTokenForTests, rejectUnsafeDashboardMutationRequest } from '../routes/dashboard-auth.js';
 import {
   REPLAY_RESULT_TTL_MS,
+  handleAcceptanceEvidence,
   handleAcceptanceRead,
   handleAcceptanceReplay,
   replayJobsForIssue,
@@ -270,5 +275,88 @@ describe('POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/repla
       _resetInternalTokenCacheForTests();
       _resetDashboardSessionTokenForTests();
     }
+  });
+});
+
+describe('GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence (PAN-6515)', () => {
+  const originalHome = process.env.OVERDECK_HOME;
+  let home: string;
+  let receipt: AcceptanceReceipt;
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'pan-6515-evidence-'));
+    process.env.OVERDECK_HOME = home;
+    const dir = join(home, 'acceptance', 'receipts', 'proj', 'PAN-1', EVAL_ID, 'evidence');
+    await mkdir(join(dir, 'fixtures'), { recursive: true });
+    await writeFile(join(dir, 'evaluator.log'), 'runs: expected 1 run(s), actual 2 run(s)\n');
+    await writeFile(join(dir, 'fixtures', 'retry.json'), '{"retry":1}');
+    await writeFile(join(home, 'secret.txt'), 'outside the evidence directory');
+    await symlink(join(home, 'secret.txt'), join(dir, 'link.log'));
+    receipt = storedReceipt({
+      evidence: {
+        uri: `overdeck-evidence://proj/PAN-1/${EVAL_ID}`,
+        files: ['evaluator.log', 'fixtures/retry.json', 'gone.log', 'link.log'].map((name) => ({ name, bytes: 1, sha256: 'h' })),
+        dropped: [],
+      },
+    });
+  });
+
+  afterEach(async () => {
+    if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = originalHome;
+    await rm(home, { recursive: true, force: true });
+  });
+
+  function evidenceDeps(overrides: Partial<FactoryResultsRouteDeps> = {}): FactoryResultsRouteDeps {
+    return { ...replayDeps({ readReceipt: vi.fn(async () => receipt) }), ...overrides } as FactoryResultsRouteDeps;
+  }
+
+  it('serves a listed file as plain text with safe headers (ac1)', async () => {
+    const response = await handleAcceptanceEvidence('proj', 'PAN-1', EVAL_ID, 'evaluator.log', evidenceDeps());
+    const web = HttpServerResponse.toWeb(response);
+    expect(web.status).toBe(200);
+    expect(await web.text()).toBe('runs: expected 1 run(s), actual 2 run(s)\n');
+    expect(web.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+    expect(web.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(web.headers.get('cache-control')).toBe('no-store');
+
+    const nested = HttpServerResponse.toWeb(await handleAcceptanceEvidence('proj', 'PAN-1', EVAL_ID, 'fixtures/retry.json', evidenceDeps()));
+    expect(await nested.text()).toBe('{"retry":1}');
+  });
+
+  it('refuses a name the receipt does not list and reads no file (ac2)', async () => {
+    const readEvidence = vi.fn();
+    for (const name of ['../receipt.json', 'other.log', null]) {
+      expect(await read(await handleAcceptanceEvidence('proj', 'PAN-1', EVAL_ID, name, evidenceDeps({ readEvidence })))).toEqual({
+        status: 404,
+        json: { reason: 'not-in-receipt' },
+      });
+    }
+    expect(readEvidence).not.toHaveBeenCalled();
+  });
+
+  it('answers evidence-missing for a deleted file and for a symlink out of the directory (ac3)', async () => {
+    for (const name of ['gone.log', 'link.log']) {
+      expect(await read(await handleAcceptanceEvidence('proj', 'PAN-1', EVAL_ID, name, evidenceDeps()))).toEqual({
+        status: 404,
+        json: { reason: 'evidence-missing' },
+      });
+    }
+  });
+
+  it('answers too-large above 1 MiB, and the shared refusals', async () => {
+    const big = evidenceDeps({ readEvidence: vi.fn(async () => ({ kind: 'too-large' as const })) });
+    expect(await read(await handleAcceptanceEvidence('proj', 'PAN-1', EVAL_ID, 'evaluator.log', big))).toEqual({
+      status: 413,
+      json: { reason: 'too-large' },
+    });
+    const disabledConfig = { name: 'proj', path: PROJECT_PATH, verification: { acceptance: { enabled: false } } } as ProjectConfig;
+    const disabled = evidenceDeps({ project: vi.fn(() => ({ path: PROJECT_PATH, config: disabledConfig })) });
+    expect((await handleAcceptanceEvidence('proj', 'PAN-1', EVAL_ID, 'evaluator.log', disabled)).status).toBe(409);
+    expect(disabled.readReceipt).not.toHaveBeenCalled();
+  });
+
+  it('requires read:conversations (ac4)', () => {
+    expect(requiredScopeFor('GET', `/api/projects/p/acceptance/PAN-1/${EVAL_ID}/evidence`)).toBe('read:conversations');
   });
 });
