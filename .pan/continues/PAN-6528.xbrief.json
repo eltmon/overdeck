@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6528",
   "created": "2026-12-14T13:40:51.000Z",
-  "updated": "2026-12-14T13:44:57.176Z",
+  "updated": "2026-12-14T13:45:05.521Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "routes-foundation.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T13:44:57.175Z"
+    },
+    "route-install": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T13:45:05.521Z"
     }
   }
 }
