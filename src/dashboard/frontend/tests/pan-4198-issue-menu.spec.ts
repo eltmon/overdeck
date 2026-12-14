@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-4198 (FR-12 / AC-6) — screenshots of the trimmed issue action menu.
  *

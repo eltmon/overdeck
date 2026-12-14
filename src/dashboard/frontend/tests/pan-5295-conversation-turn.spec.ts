@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-5295 (child D2): the turn card, file chips, composer controls and tab
  * strip on the shared workflow fixture.

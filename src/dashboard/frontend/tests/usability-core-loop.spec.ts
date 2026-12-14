@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-2908 · C-SIMPLE e2e — the junior-dev core loop (§5 success metric).
  *

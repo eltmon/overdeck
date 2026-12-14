@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * End-to-end journeys for project creation (PAN-3836 WI-8).
  *

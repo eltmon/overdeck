@@ -1,0 +1,424 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T15:17:41Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6567: Frontend test:playwright lists every spec on one package.json line, so concurrent PRs always conflict",
+    "updated": "2026-12-14T15:27:47.948Z"
+  },
+  "plan": {
+    "id": "pan-6567",
+    "title": "Frontend test:playwright lists every spec on one package.json line, so concurrent PRs always conflict",
+    "status": "running",
+    "uid": "8b1dae82-10f0-4bcf-bafc-12490475d4d5",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T15:17:41Z",
+    "updated": "2026-12-14T15:27:47.948Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6567",
+        "label": "PAN-6567",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "ci",
+      "playwright",
+      "frontend",
+      "merge-conflicts",
+      "dx"
+    ],
+    "narratives": {
+      "Problem": "src/dashboard/frontend/package.json scripts[\"test:playwright\"] lists all 29 CI Playwright specs on one line. Every PR that adds a CI spec edits that line, so any two such PRs conflict. On 2026-12-14 the PAN-6528 merge made #6565, #6560 and #6555 CONFLICTING on that line alone, each costing a main merge, CI re-run and re-review.",
+      "Proposal": "Make every src/dashboard/frontend/tests/**/*.spec.ts a CI spec by default, and let a spec opt out with its own first line `// playwright-ci: exclude <reason>`. A new runner, src/dashboard/frontend/scripts/run-playwright-ci.mjs, selects the specs, fails on a malformed marker, and starts Playwright with the selected files as positional arguments (same as the old script). test:playwright becomes `node scripts/run-playwright-ci.mjs`; the 72 current non-CI specs get the marker in the same commit so CI runs the identical set. Adding any spec then touches only that spec's file, so concurrent PRs cannot conflict on a shared line, without relying on merge=union (which GitHub's mergeable check may ignore, PAN-4616). Unit tests prove the runner, the clean merge of two spec-adding branches, and a pan done contract-gate row runs the guard. Docs: docs/TESTING.md and .overdeck/context/codebase/conventions.md.",
+      "NonGoals": "- Changing which specs CI runs (the selected set must equal the old script line's set).\n- Editing .github/workflows/ci.yml or src/dashboard/frontend/playwright.config.ts.\n- Changing scripts/frontend-test-subset.txt or scripts/run-frontend-test-subset.mjs (the Vitest list, PAN-4697).\n- Settling whether GitHub honours merge=union (PAN-4616); no new .gitattributes rule.\n- Rewriting non-CI specs' header comments or researching a per-spec exclusion reason.\n- Converting specs to Playwright tags or moving specs between directories.\n- Adding a changelog.d entry (developer tooling, no user-visible change)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use default-in with a per-file opt-out marker instead of the issue's preferred sorted list file (option 1).",
+        "rationale": "New CI specs are named pan-<highest issue>-…, so in a sorted list every new entry lands in the same gap; tests/unit/scripts/frontend-test-subset-merge.test.ts already proves same-gap inserts conflict without union, and GitHub's honouring of merge=union is unverified (PAN-4616 open; docs/MERGE-WORKFLOW.md says it may be ignored). Option 1 would therefore not meet the issue's own acceptance criterion on GitHub. A plain exclude list (option 2 as written) would hold 72 entries and become the next hot file. A per-file marker gives no shared line at all."
+      },
+      {
+        "summary": "Select specs in a runner script, leave playwright.config.ts unchanged, keep the script name test:playwright.",
+        "rationale": "Playwright applies CLI file arguments inside testMatch/testIgnore, so config-level selection would make `npx playwright test tests/<non-CI>.spec.ts` find nothing and break documented manual runs (docs/DASHBOARD-ARCHITECTURE.md line 1277). Keeping the script name leaves ci.yml line 546 and spec header comments correct."
+      },
+      {
+        "summary": "Existing non-CI specs get one uniform marker reason.",
+        "rationale": "Researching 72 reasons adds no safety; each file's header already explains its setup, and the reason text only has to be non-empty."
+      },
+      {
+        "summary": "Guard = runner exits 1 on a malformed marker + root unit tests + a pan done contract-gate row.",
+        "rationale": "With default-in, a spec can only leave CI through a marker in its own diff, so 'neither listed nor excluded' cannot happen; the remaining risk is a typo'd marker, which the runner rejects. CLAUDE.md asks for a contract-gates.json row for repo-wide contract tests."
+      }
+    ],
+    "items": [
+      {
+        "id": "ci-runner",
+        "title": "Add run-playwright-ci.mjs runner with its unit test",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:17:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6567",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "switch-over",
+            "merge-proof",
+            "contract-gate-row"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/scripts/run-playwright-ci.mjs",
+            "tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts",
+            "node src/dashboard/frontend/scripts/run-playwright-ci.mjs --dry-run",
+            "bash scripts/lint-source-introspection.sh",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "run-playwright-ci.test.ts passes all eight WI-1 cases",
+            "--dry-run prints one JSON line with specs, excluded and args keys and exits 0",
+            "lint-source-introspection reports no new offender"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "acJustification": "Six ACs: the runner has six independently observable outcomes (selection, passthrough, malformed marker, misplaced marker, empty/missing dir, real tree) and splitting the runner would separate one ~80-line script from its own test."
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/scripts/run-playwright-ci.mjs per PRD WI-1 (model on scripts/run-frontend-test-subset.mjs). Parse argv: `--tests-dir <path>` (resolved against process.cwd(); default <frontendRoot>/tests where frontendRoot = parent of the script's dir), `--dry-run`, everything else is passed through as extra Playwright args. Walk the tests dir recursively, keep files whose name ends in `.spec.ts`. In each file, a line matching /^\\s*\\/\\/\\s*playwright-ci\\b/ is a marker candidate. It is valid only if it is LINE 1 and matches /^\\/\\/ playwright-ci: exclude (\\S.*)$/ (capture = reason). A line-1 candidate in any other form => stderr `run-playwright-ci: <relpath>:1: malformed playwright-ci marker (expected \"// playwright-ci: exclude <reason>\")`, exit 1. A candidate on any other line => stderr `run-playwright-ci: <relpath>:<line>: playwright-ci marker must be the first line`, exit 1. Files with a valid marker are excluded. specs = sorted relative paths (relative to the tests dir's parent, '/' separators) of the rest. Zero specs => `run-playwright-ci: no CI specs found under <dir>` exit 1; missing dir => `run-playwright-ci: <dir> not found` exit 1. args = ['test', ...specs, ...extra]. --dry-run => console.log(JSON.stringify({specs, excluded:[{path,reason}], args})) exit 0. Real run => resolve '@playwright/test/cli' via createRequire(join(frontendRoot,'package.json')) only now, spawnSync(process.execPath, [cli, ...args], {cwd: parent of tests dir, stdio:'inherit'}), exit with its status (?? 1). Create tests/unit/scripts/run-playwright-ci.test.ts shaped like tests/unit/scripts/run-frontend-test-subset.test.ts: execFileSync('node',[RUNNER,...]) against mkdtempSync fixtures written with writeFileSync/mkdirSync (never readFile — lint:source-introspection), covering the eight cases in PRD WI-1 including the real-tree dry-run (no --tests-dir) returning non-empty specs."
+        },
+        "items": [
+          {
+            "id": "ci-runner.ac1",
+            "title": "Given a fixture tests dir with a.spec.ts, sub/b.spec.ts, a marked c.spec.ts and helper.ts, when the runner runs with --dry-run, then it exits 0 and prints specs [tests/a.spec.ts, tests/sub/b.spec.ts], excluded [{path: tests/c.spec.ts, reason}] and args starting with \"test\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-runner.ac2",
+            "title": "Given extra arguments `--grep foo`, when the runner runs with --dry-run, then args ends with \"--grep\",\"foo\" after the spec paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-runner.ac3",
+            "title": "Given a spec with `// playwright-ci: exlude typo` or `// playwright-ci: exclude` (no reason), when the runner runs, then it exits 1 and stderr contains `malformed playwright-ci marker` and the spec's relative path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-runner.ac6",
+            "title": "Given a spec whose valid-form `// playwright-ci: exclude x` marker sits on line 3, when the runner runs, then it exits 1 and stderr contains `playwright-ci marker must be the first line` and `<path>:3`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-runner.ac4",
+            "title": "Given a tests dir where every spec is marked, or a tests dir that does not exist, when the runner runs, then it exits 1 with `no CI specs found` or `not found` on stderr respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-runner.ac5",
+            "title": "When the runner runs with only --dry-run against the real src/dashboard/frontend/tests, then it exits 0 with a non-empty specs array, and the new test file contains no readFile/readFileSync call (bash scripts/lint-source-introspection.sh exits 0)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "switch-over",
+        "title": "Point test:playwright at the runner and mark every non-CI spec (one commit)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:17:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6567",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/package.json",
+            "src/dashboard/frontend/tests/*.spec.ts",
+            "src/dashboard/frontend/tests/profiling/render-profile.spec.ts",
+            "tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts",
+            "node src/dashboard/frontend/scripts/run-playwright-ci.mjs --dry-run",
+            "cd src/dashboard/frontend && node scripts/run-playwright-ci.mjs --list",
+            "git diff --exit-code origin/main -- src/dashboard/frontend/playwright.config.ts .github/workflows/ci.yml"
+          ],
+          "expected_outputs": [
+            "run-playwright-ci.test.ts passes including the script-line pin case",
+            "dry-run specs, sorted, equal the CI list derived from origin/main's test:playwright line (diff prints nothing)",
+            "playwright --list output via the runner lists the same tests as `npx playwright test --list <old files>`",
+            "playwright.config.ts and ci.yml are unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 exactly, as ONE commit. (1) Merge latest origin/main first, then derive the CI list from ORIGIN/MAIN's package.json, never the branch's (after step 3 the branch value is the runner command and splitting it yields nothing): git show origin/main:src/dashboard/frontend/package.json | node -e \"let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log(JSON.parse(d).scripts['test:playwright'].split(' ').slice(2).join('\\n')))\" | sort > <scratchpad or .tmp>/ci-before.txt (never /tmp). If origin/main's value is already `node scripts/run-playwright-ci.mjs`, stop and report. (2) For every *.spec.ts under src/dashboard/frontend/tests/ (recursive, including tests/profiling/render-profile.spec.ts) whose path relative to src/dashboard/frontend is NOT in ci-before.txt, insert as the new first line exactly: `// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup` — keep the rest of the file byte-identical. Do not touch the CI specs. (3) Replace the test:playwright value in src/dashboard/frontend/package.json with exactly `node scripts/run-playwright-ci.mjs`. (4) Compare: the runner's --dry-run specs (sorted) must equal ci-before.txt line for line. (5) Compare `cd src/dashboard/frontend && npx playwright test --list $(cat ci-before.txt)` with `node scripts/run-playwright-ci.mjs --list`; same test titles. Do not edit playwright.config.ts or .github/workflows/ci.yml. (6) Add one case to tests/unit/scripts/run-playwright-ci.test.ts that pins the script line: load src/dashboard/frontend/package.json with createRequire(import.meta.url) (never readFile) and assert scripts['test:playwright'] === 'node scripts/run-playwright-ci.mjs', so a conflict resolution that restores the old list fails the guard. (7) After EVERY later main merge into this branch, re-derive ci-before.txt exactly as in step 1 (from origin/main) and re-run step 4; a spec the runner selects that is not in the list gets the FR-4 marker as its first line. (8) Before pan done, list open PRs (gh pr list --repo eltmon/overdeck --state open) whose diff adds a src/dashboard/frontend/tests/**/*.spec.ts that is not in that PR's own test:playwright line; name them in the PR description as needing the opt-out marker once this lands."
+        },
+        "items": [
+          {
+            "id": "switch-over.ac1",
+            "title": "Given latest origin/main merged, when the runner runs with --dry-run, then its sorted specs array equals the file list taken from origin/main's test:playwright line (zero-line diff)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switch-over.ac2",
+            "title": "Given the switch-over commit, src/dashboard/frontend/package.json test:playwright returns exactly `node scripts/run-playwright-ci.mjs`, every non-CI spec renders FR-4's marker as its first line, and no CI spec contains a playwright-ci line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switch-over.ac3",
+            "title": "`git diff --exit-code origin/main -- src/dashboard/frontend/playwright.config.ts .github/workflows/ci.yml` exits 0 (both files unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switch-over.ac4",
+            "title": "Given the old CI file list in ci-before.txt, when `npx playwright test --list $(cat ci-before.txt)` and `node scripts/run-playwright-ci.mjs --list` run in src/dashboard/frontend, then both print the same set of spec files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switch-over.ac5",
+            "title": "tests/unit/scripts/run-playwright-ci.test.ts asserts the frontend package.json test:playwright value equals `node scripts/run-playwright-ci.mjs` and fails (rejects) when that line holds an explicit spec list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-proof",
+        "title": "Unit test proving two spec-adding branches merge cleanly",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T15:17:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6567",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/scripts/playwright-ci-merge.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/playwright-ci-merge.test.ts",
+            "bash scripts/lint-source-introspection.sh",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "playwright-ci-merge.test.ts passes both cases",
+            "lint-source-introspection reports no new offender"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create tests/unit/scripts/playwright-ci-merge.test.ts shaped like tests/unit/scripts/frontend-test-subset-merge.test.ts (mkdtempSync temp repo, git init --quiet -b main, git config user.email/user.name, commits via execFileSync, git merge-tree --write-tree). Case 1: base commit has tests/a.spec.ts (no marker) and tests/old.spec.ts (valid marker); branch x adds tests/pan-9001-x.spec.ts (no marker); branch y from base adds tests/pan-9002-y.spec.ts with `// playwright-ci: exclude local only`; merge-tree x y exits 0; materialise the merged tree into a fresh temp dir with `git archive <tree> | tar -x -C <dir>` (or git --work-tree=<dir> checkout <tree> -- .); run the runner (src/dashboard/frontend/scripts/run-playwright-ci.mjs) with --tests-dir <dir>/tests --dry-run and assert specs = [tests/a.spec.ts, tests/pan-9001-x.spec.ts] and excluded paths = [tests/old.spec.ts, tests/pan-9002-y.spec.ts]. Case 2 (contrast, documents the old bug): a package.json whose scripts.test:playwright is one line; two branches each append a different spec path to that line; merge-tree exits 1. Never call readFile/readFileSync in the test."
+        },
+        "items": [
+          {
+            "id": "merge-proof.ac1",
+            "title": "Given two branches from one base that each add a different new spec (one unmarked, one marked), when `git merge-tree --write-tree` merges them, then it exits 0 and the runner on the merged tree selects the unmarked spec and excludes the marked one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-proof.ac2",
+            "title": "Given two branches that each append a different spec path to the same single-line package.json script, when `git merge-tree --write-tree` merges them, then it exits 1 (the old conflict is reproduced)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contract-gate-row",
+        "title": "Add the playwright-ci-specs row to scripts/contract-gates.json",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T15:17:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6567",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/contract-gates.json",
+            "tests/unit/contract-gates-table.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/contract-gates-table.test.ts src/lib/work/__tests__/contract-gates.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "contract-gates-table.test.ts passes with eight rows and the spec-path mapping",
+            "contract-gates.test.ts still passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Append to `gates` in scripts/contract-gates.json, after the cli-help-stubs row, the row given verbatim in PRD WI-4: id playwright-ci-specs; paths src/dashboard/frontend/tests/**, src/dashboard/frontend/scripts/run-playwright-ci.mjs, src/dashboard/frontend/package.json, tests/unit/scripts/run-playwright-ci.test.ts; command `npx vitest run tests/unit/scripts/run-playwright-ci.test.ts`; description and hint as in the PRD. Confirm the field names against parseContractGateTable in src/lib/work/contract-gates.ts. In tests/unit/contract-gates-table.test.ts rename the first test to say eight rows, append 'playwright-ci-specs' to the expected id list, and in the 'maps changed files to the rows WI-2 specifies' test add expect(idsFor(['src/dashboard/frontend/tests/pan-9999-x.spec.ts'])).toEqual(['playwright-ci-specs']). Adjust any other existing expectation in that file only if the new row legitimately adds itself to a path it lists (e.g. src/dashboard/frontend/package.json)."
+        },
+        "items": [
+          {
+            "id": "contract-gate-row.ac1",
+            "title": "parseContractGateTable on scripts/contract-gates.json returns ok: true with ids ending in 'playwright-ci-specs' (eight rows), asserted by tests/unit/contract-gates-table.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-gate-row.ac2",
+            "title": "Given the changed file src/dashboard/frontend/tests/pan-9999-x.spec.ts, matchContractGates returns exactly ['playwright-ci-specs'], and the row's command is `npx vitest run tests/unit/scripts/run-playwright-ci.test.ts`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the default-in rule and opt-out marker in TESTING.md and the codebase map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T15:17:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6567",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md",
+            ".overdeck/context/codebase/conventions.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'Frontend Playwright specs in CI (PAN-6567)' docs/TESTING.md",
+            "grep -n 'playwright-ci: exclude <reason>' docs/TESTING.md .overdeck/context/codebase/conventions.md",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "TESTING.md has the new subsection and the test-suites table row",
+            "conventions.md describes the default-in rule and the marker"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-5. (1) .overdeck/context/codebase/conventions.md lines 106-107: replace 'Playwright specs under `src/dashboard/frontend/tests/` run in CI only when listed in the `test:playwright` script of `src/dashboard/frontend/package.json`.' with 'Every Playwright spec under `src/dashboard/frontend/tests/` runs in CI (`npm run test:playwright` → `scripts/run-playwright-ci.mjs`) unless its first line is `// playwright-ci: exclude <reason>`; adding a spec edits no shared file (PAN-6567).' Keep the remainder of that bullet (pan-snapshot-cache-v1 seeding advice) and leave the `<!-- last-verified -->` line unchanged. (2) docs/TESTING.md: add `### Frontend Playwright specs in CI (PAN-6567)` immediately before `### Smoke Tests (PAN-249)`, stating: CI runs `npm run test:playwright` in src/dashboard/frontend; the runner selects every tests/**/*.spec.ts; a spec needing a local setup (seeded git repos, a dist server, a one-time UAT capture) opts out with `// playwright-ci: exclude <reason>` as its first line; a malformed marker fails the run; run one spec by hand with `npx playwright test tests/<file>.spec.ts` (works for opted-out specs too); `node scripts/run-playwright-ci.mjs --dry-run` prints the selection. (3) docs/TESTING.md Test Suites table: add row `| cd src/dashboard/frontend && npm run test:playwright | Frontend Playwright CI specs | Playwright (scripts/run-playwright-ci.mjs) |`."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/TESTING.md renders a `Frontend Playwright specs in CI (PAN-6567)` subsection before `Smoke Tests (PAN-249)` that shows the marker `// playwright-ci: exclude <reason>` and the manual command `npx playwright test tests/<file>.spec.ts`, plus a Test Suites table row for `npm run test:playwright`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": ".overdeck/context/codebase/conventions.md no longer contains `run in CI only when listed in the` and instead states the default-in rule with the `// playwright-ci: exclude <reason>` marker, keeping its single last-verified line unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ci-runner",
+        "to": "switch-over",
+        "type": "blocks"
+      },
+      {
+        "from": "ci-runner",
+        "to": "merge-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "ci-runner",
+        "to": "contract-gate-row",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-14-PAN-6567-frontend-test-playwright-lists-every-spec-on-one-package-json-line-so-concurrent-prs-always-conflict.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

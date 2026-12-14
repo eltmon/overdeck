@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-6126 (WI-5, AC-1) — browser capture of the Home composer's project
  * picker and the left column's project switcher: both menus must render the

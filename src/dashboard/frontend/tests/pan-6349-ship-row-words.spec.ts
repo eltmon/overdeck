@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-6349 — the project-tree ship-lane row wording distinguishes a mergeable
  * PR, a merged-but-open issue, and a closed one, instead of calling all three
