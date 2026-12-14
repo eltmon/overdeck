@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6566",
   "created": "2026-12-14T15:23:29.283Z",
-  "updated": "2026-12-14T15:35:11.195Z",
+  "updated": "2026-12-14T15:35:16.707Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "missing-section-notice.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T15:35:11.195Z"
+    },
+    "concept-address-url": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6566",
+      "claimedAt": "2026-12-14T15:35:16.707Z"
     }
   }
 }
