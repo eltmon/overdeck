@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6517",
   "created": "2026-12-14T09:52:52.265Z",
-  "updated": "2026-12-14T10:32:59.021Z",
+  "updated": "2026-12-14T10:33:00.143Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -192,6 +192,11 @@
     "gate-relaunch.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T10:32:59.021Z"
+    },
+    "route-preflight": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6517",
+      "claimedAt": "2026-12-14T10:33:00.143Z"
     }
   }
 }
