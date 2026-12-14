@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6519",
   "created": "2026-12-14T12:23:13.002Z",
-  "updated": "2026-12-14T12:32:10.042Z",
+  "updated": "2026-12-14T12:32:11.170Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,6 +68,11 @@
     "fact-intervention.ac2": {
       "status": "completed",
       "doneAt": "2026-12-14T12:32:10.041Z"
+    },
+    "fact-decision": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T12:32:11.170Z"
     }
   }
 }
