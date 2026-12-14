@@ -4,17 +4,17 @@
     "created": "2026-12-14T04:21:08Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-630: Multi-tenant workspace isolation with ACLs",
-    "updated": "2026-12-14T04:43:36.074Z"
+    "updated": "2026-12-14T04:44:06.050Z"
   },
   "plan": {
     "id": "pan-630",
     "title": "Multi-tenant workspace isolation with ACLs",
-    "status": "proposed",
+    "status": "running",
     "uid": "1e101b98-c7ff-49c0-a641-39822fbe8109",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T04:21:08Z",
-    "updated": "2026-12-14T04:43:36.074Z",
+    "updated": "2026-12-14T04:44:06.050Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/630",
@@ -1411,5 +1411,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
