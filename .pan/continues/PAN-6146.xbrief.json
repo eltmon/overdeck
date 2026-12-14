@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6146",
   "created": "2026-12-14T02:26:38.040Z",
-  "updated": "2026-12-14T02:54:58.750Z",
+  "updated": "2026-12-14T02:55:09.618Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,6 +166,11 @@
     "boot-wiring.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T02:54:58.750Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6146",
+      "claimedAt": "2026-12-14T02:55:09.617Z"
     }
   }
 }
