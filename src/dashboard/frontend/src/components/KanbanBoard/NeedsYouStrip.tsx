@@ -13,6 +13,10 @@
  * is visible and the issue drawer is closed, it holds those modals itself
  * (`useLoopPopupHold().board`) so the card is the only place to answer —
  * closing the drawer again, or unmounting the strip, releases the hold.
+ *
+ * PAN-6511 (WI-6, D-10): Work owns the project and search filters; the
+ * strip only reads them (`project`, `query`), the same shared filter
+ * KanbanBoard already applies to its columns.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useDashboardStore } from '../../lib/store';
@@ -20,6 +24,7 @@ import type { BackendPane, Issue } from '../../types';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { bucketSimpleHome, deriveSimpleIssue, type SimpleIssueDerivation, type NeedsYouKind } from '../../lib/simple/derive';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
+import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { simpleNeedsYouCards, simpleSecondarySections, type SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
@@ -27,7 +32,7 @@ import type { Decision } from '../../lib/useDecisions';
 import { useDecisions } from '../../lib/useDecisions';
 import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
 import { queueItemKind } from '../needsYou/DecisionAnswer';
-import { workUrlForTab } from '../../lib/work/workRoute';
+import { matchesWorkQuery, workUrlForTab } from '../../lib/work/workRoute';
 import { BoardDecision } from './factory-answers';
 
 const KIND_META: Record<NeedsYouKind, { label: string; tone: string }> = {
@@ -197,7 +202,7 @@ function NeedsYouItemRow({ item, onOpen }: { item: NeedsYouItem; onOpen: () => v
   );
 }
 
-export function NeedsYouStrip({ onOpenIssue }: { onOpenIssue: (id: string) => void }) {
+export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onOpenIssue: (id: string) => void; project?: string | null; query?: string }) {
   const issuesRaw = useDashboardStore((s) => s.issuesRaw);
   const agentsById = useDashboardStore((s) => s.agentsById);
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
@@ -241,9 +246,24 @@ export function NeedsYouStrip({ onOpenIssue }: { onOpenIssue: (id: string) => vo
   }, [issuesRaw, agentsById, derivedByIssueId, panesById]);
 
   const needsItems = useNeedsYouItems();
-  const cards = useMemo(() => simpleNeedsYouCards(needsItems, byIdentifier), [needsItems, byIdentifier]);
+  const resolver = useProjectResolver();
+  // PAN-6511 (WI-6, D-10): filter the shared list by Work's project/search
+  // before building cards, so the count matches what is actually shown.
+  const filteredNeedsItems = useMemo(() => needsItems.filter((it) =>
+    (!project || it.projectKey === project) && matchesWorkQuery([it.title, it.issueId], query),
+  ), [needsItems, project, query]);
+  const cards = useMemo(() => simpleNeedsYouCards(filteredNeedsItems, byIdentifier), [filteredNeedsItems, byIdentifier]);
+  // Secondary sections (Ready to start / Having trouble) compute "already
+  // covered" against the full, unfiltered list — an issue the filter hides
+  // from the main count must not look uncovered — then filter the result.
   const secondary = useMemo(() => simpleSecondarySections(bucketNeeds, needsItems), [bucketNeeds, needsItems]);
-  const needsCount = needsItems.length;
+  const filteredReadyToStart = useMemo(() => secondary.readyToStart.filter((d) =>
+    (!project || resolver.issue(d.issue.identifier) === project) && matchesWorkQuery([d.issue.identifier, d.issue.title], query),
+  ), [secondary.readyToStart, project, query, resolver]);
+  const filteredTrouble = useMemo(() => secondary.trouble.filter((t) =>
+    (!project || resolver.issue(t.derivation.issue.identifier) === project) && matchesWorkQuery([t.derivation.issue.identifier, t.derivation.issue.title], query),
+  ), [secondary.trouble, project, query, resolver]);
+  const needsCount = filteredNeedsItems.length;
 
   const decisions = useDecisions();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -267,7 +287,7 @@ export function NeedsYouStrip({ onOpenIssue }: { onOpenIssue: (id: string) => vo
   }, [drawerIssueId]);
   useEffect(() => () => useLoopPopupHold.getState().setBoard(false), []);
 
-  if (needsCount === 0 && secondary.readyToStart.length === 0 && secondary.trouble.length === 0) return null;
+  if (needsCount === 0 && filteredReadyToStart.length === 0 && filteredTrouble.length === 0) return null;
 
   return (
     <div className="mb-3 flex items-stretch gap-2.5 overflow-x-auto border-b border-border bg-warning/5 px-4 py-3" data-component="needs-you-strip">
@@ -296,31 +316,31 @@ export function NeedsYouStrip({ onOpenIssue }: { onOpenIssue: (id: string) => vo
           {`+${needsCount - 6} more in Loop`}
         </button>
       )}
-      {secondary.readyToStart.length > 0 && (
+      {filteredReadyToStart.length > 0 && (
         <div className="flex flex-none items-stretch gap-2.5 border-l border-border pl-2.5" data-testid="needs-you-strip-ready-to-start">
           <div className="flex flex-none flex-col justify-center pr-1">
             <span className="text-[11px] font-medium uppercase tracking-[0.1em] text-muted-foreground">{SIMPLE_STRINGS.home.readyToStartTitle}</span>
-            <span className="text-xl font-medium text-muted-foreground">{secondary.readyToStart.length}</span>
+            <span className="text-xl font-medium text-muted-foreground">{filteredReadyToStart.length}</span>
           </div>
-          {secondary.readyToStart.slice(0, 6).map((d) => (
+          {filteredReadyToStart.slice(0, 6).map((d) => (
             <NeedsYouRow key={d.issue.identifier} item={d} kind="start-work" onOpen={onOpenIssue} />
           ))}
-          {secondary.readyToStart.length > 6 && (
-            <div className="flex flex-none items-center px-2 text-xs text-muted-foreground">+{secondary.readyToStart.length - 6} more</div>
+          {filteredReadyToStart.length > 6 && (
+            <div className="flex flex-none items-center px-2 text-xs text-muted-foreground">+{filteredReadyToStart.length - 6} more</div>
           )}
         </div>
       )}
-      {secondary.trouble.length > 0 && (
+      {filteredTrouble.length > 0 && (
         <div className="flex flex-none items-stretch gap-2.5 border-l border-border pl-2.5" data-testid="needs-you-strip-having-trouble">
           <div className="flex flex-none flex-col justify-center pr-1">
             <span className="text-[11px] font-medium uppercase tracking-[0.1em] text-muted-foreground">{SIMPLE_STRINGS.home.troubleTitle}</span>
-            <span className="text-xl font-medium text-muted-foreground">{secondary.trouble.length}</span>
+            <span className="text-xl font-medium text-muted-foreground">{filteredTrouble.length}</span>
           </div>
-          {secondary.trouble.slice(0, 6).map((t) => (
+          {filteredTrouble.slice(0, 6).map((t) => (
             <NeedsYouRow key={t.derivation.issue.identifier} item={t.derivation} kind={t.kind} onOpen={onOpenIssue} />
           ))}
-          {secondary.trouble.length > 6 && (
-            <div className="flex flex-none items-center px-2 text-xs text-muted-foreground">+{secondary.trouble.length - 6} more</div>
+          {filteredTrouble.length > 6 && (
+            <div className="flex flex-none items-center px-2 text-xs text-muted-foreground">+{filteredTrouble.length - 6} more</div>
           )}
         </div>
       )}

@@ -17,6 +17,12 @@ vi.mock('../DialogProvider', () => ({
 // status, …) that are out of scope for these cases.
 vi.mock('../../lib/useDecisions', () => ({ useDecisions: () => [] }));
 
+// PAN-6511 (strip-work-filter): the Ready-to-start/Having-trouble filter
+// resolves a derivation's project via useProjectResolver, whose real
+// implementation polls registered projects and conversations — out of scope
+// for these cases, which only exercise the main items list filter.
+vi.mock('../../lib/selectors/projectOf', () => ({ useProjectResolver: () => ({ issue: () => undefined, conversation: () => undefined }) }));
+
 const mockUseNeedsYouItems = vi.fn();
 vi.mock('../../lib/selectors/needsYou', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/selectors/needsYou')>()),
@@ -283,5 +289,57 @@ describe('NeedsYouStrip — board decisions and the board hold (PAN-6511)', () =
 
     fireEvent.click(moreButton);
     expect(window.location.pathname).toBe('/work/loop');
+  });
+});
+
+/** PAN-6511 (WI-6, D-10, strip-work-filter): Work owns project/search; the strip only reads them. */
+describe('NeedsYouStrip — filtered by Work project and search (PAN-6511)', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function twoProjectItems(): NeedsYouItem[] {
+    return [
+      { key: 'agent:overdeck-1', kind: 'pending-input', title: 'Fix the Board header', ask: 'Waiting', open: vi.fn(), projectKey: 'overdeck' },
+      { key: 'agent:ops-1', kind: 'pending-input', title: 'Rotate keys', ask: 'Waiting', open: vi.fn(), projectKey: 'ops' },
+    ];
+  }
+
+  it('strip-work-filter.ac1: a project filter keeps only that project\'s item', () => {
+    mockUseNeedsYouItems.mockReturnValue(twoProjectItems());
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <NeedsYouStrip onOpenIssue={vi.fn()} project="ops" />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getAllByTestId('needs-you-strip-row')).toHaveLength(1);
+    expect(screen.getByTestId('needs-you-strip-count')).toHaveTextContent('1');
+    expect(screen.getByText('Rotate keys')).toBeInTheDocument();
+    expect(screen.queryByText('Fix the Board header')).toBeNull();
+  });
+
+  it('strip-work-filter.ac2: a search filter keeps only the matching item; no filter shows both', () => {
+    mockUseNeedsYouItems.mockReturnValue(twoProjectItems());
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const { rerender } = render(
+      <QueryClientProvider client={qc}>
+        <NeedsYouStrip onOpenIssue={vi.fn()} query="rotate" />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getAllByTestId('needs-you-strip-row')).toHaveLength(1);
+    expect(screen.getByText('Rotate keys')).toBeInTheDocument();
+    expect(screen.queryByText('Fix the Board header')).toBeNull();
+
+    rerender(
+      <QueryClientProvider client={qc}>
+        <NeedsYouStrip onOpenIssue={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getAllByTestId('needs-you-strip-row')).toHaveLength(2);
+    expect(screen.getByTestId('needs-you-strip-count')).toHaveTextContent('2');
   });
 });

@@ -700,6 +700,32 @@ describe('KanbanBoard shared Work filters', () => {
     expect(screen.getByTestId('issue-card-PAN-1')).toBeInTheDocument();
     expect(screen.queryByText('Projects:')).toBeNull();
   });
+
+  // PAN-6511 (strip-work-filter.ac3): the Needs-you strip inside KanbanBoard
+  // reads the same project/search filters as the columns.
+  it('filters the Needs-you strip inside it by the shared project', async () => {
+    useDashboardStore.setState({
+      agentsById: {
+        'agent-pan-1': {
+          id: 'agent-pan-1', issueId: 'PAN-1', status: 'running', role: 'work',
+          pendingInputKinds: ['askUserQuestion'],
+          pendingAskUserQuestion: { toolUseId: 'tool-pan-1', askedAt: '2026-12-05T10:00:00.000Z', questions: [{ question: 'Which way?', options: [{ label: 'Left' }, { label: 'Right' }] }] },
+        },
+        'agent-ops-3': {
+          id: 'agent-ops-3', issueId: 'OPS-3', status: 'running', role: 'work',
+          pendingInputKinds: ['askUserQuestion'],
+          pendingAskUserQuestion: { toolUseId: 'tool-ops-3', askedAt: '2026-12-05T10:00:00.000Z', questions: [{ question: 'Rotate now?', options: [{ label: 'Yes' }, { label: 'No' }] }] },
+        },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+
+    renderBoard({ project: 'ops' });
+
+    expect(await screen.findByTestId('board-decision')).toBeInTheDocument();
+    expect(screen.getAllByTestId('board-decision')).toHaveLength(1);
+    expect(screen.getByText('Rotate now?')).toBeInTheDocument();
+    expect(screen.queryByText('Which way?')).toBeNull();
+  });
 });
 
 describe('KanbanBoard j/k card navigation', () => {
