@@ -1,0 +1,487 @@
+/**
+ * Delegation commands (PAN-6506): the provider-neutral boundary between a signed provider event and
+ * what a machine runs. The connect Worker verifies, authorizes and seals the provider body
+ * (PAN-6140); the machine opens it and calls decodeDelegation (PAN-6146), which reads the body
+ * through a per-provider adapter. Identity (provider, installation, actor) and capabilities stay
+ * separate from the project tracker: a command's subject names a tracker issue, which can live in a
+ * different tool than the one that sent the request.
+ *
+ * Consumers: the machine-side intake (PAN-6146) decodes and executes commands; Slack's connect
+ * Worker route (PAN-6141) emits envelope v2 for Slack events.
+ *
+ * Runtime-dependency-free: the connect Worker imports contract files by relative path, so this file
+ * imports nothing but ./tracker-issue-ref, and never the effect package, Node APIs or the connect
+ * frames module (which imports DelegationProvider from here instead).
+ */
+
+import { parseTrackerIssueUrl } from "./tracker-issue-ref"
+
+/** Version of the DelegationCommand shape (`v` field). */
+export const DELEGATION_COMMAND_VERSION = 1
+export const DELEGATION_PROVIDERS = ["linear", "slack"] as const
+export type DelegationProvider = (typeof DELEGATION_PROVIDERS)[number]
+export const DELEGATION_ACTIONS = ["start", "stop", "steer", "answer", "progress"] as const
+export type DelegationAction = (typeof DELEGATION_ACTIONS)[number]
+/** `progress` is outbound only: the machine builds it; no provider event decodes to it. */
+export type InboundDelegationAction = Exclude<DelegationAction, "progress">
+/** Same value as INTEGRATION_BODY_MAX_BYTES in the connect contract (tested). */
+export const DELEGATION_BODY_MAX_CHARS = 262_144
+/** 2 × INTEGRATION_HOLD_MS: a held event is re-sent for 24 h, so a key is kept for 48 h (tested). */
+export const DELEGATION_DEDUPE_MS = 172_800_000
+
+/** Mirrors TrackerType in src/lib/tracker/interface.ts (contracts cannot import src/lib). */
+export type DelegationSubjectTracker = "linear" | "github" | "gitlab" | "rally" | "jira"
+/** The tracker issue a command is about; independent of the provider that sent it. */
+export interface DelegationSubject {
+  readonly tracker: DelegationSubjectTracker
+  readonly ref: string
+  readonly url: string | null
+}
+/** Where the machine posts replies and progress for a command. */
+export type DelegationReplyAddress =
+  | { readonly kind: "linear-agent-session"; readonly sessionId: string }
+  | { readonly kind: "slack-thread"; readonly channel: string; readonly threadTs: string }
+/** Per-action opt-in. Absent or false means unavailable (FR-1). */
+export type DelegationCapabilities = { readonly [A in InboundDelegationAction]?: boolean }
+
+/** What the machine knows about the installation it opened the envelope for. */
+export interface DelegationInstall {
+  readonly provider: DelegationProvider
+  readonly installationId: string
+  /** Absent or false means unavailable (FR-1). */
+  readonly capabilities?: DelegationCapabilities
+  /** The Overdeck project this installation maps to, when one is configured; else null. */
+  readonly project?: string | null
+  /** When present, only these provider user ids may act (D-8). */
+  readonly allowedActorIds?: readonly string[]
+}
+
+interface DelegationCommandBase {
+  readonly v: 1
+  readonly provider: DelegationProvider
+  readonly installationId: string
+  /** id = provider event id; deliveryId = the envelope eventId (Worker UUID). */
+  readonly event: { readonly id: string; readonly deliveryId: string; readonly receivedAt: number }
+  readonly actorId: string
+  readonly project: string | null
+  readonly subject: DelegationSubject | null
+  readonly sessionId: string | null
+  readonly replyTo: DelegationReplyAddress
+}
+export type DelegationCommand =
+  | (DelegationCommandBase & { readonly action: "start" })
+  | (DelegationCommandBase & { readonly action: "stop" })
+  | (DelegationCommandBase & { readonly action: "steer"; readonly text: string })
+  | (DelegationCommandBase & { readonly action: "answer"; readonly text: string })
+  | (DelegationCommandBase & {
+      readonly action: "progress"
+      readonly state: "working" | "question" | "pull-request" | "done" | "failed"
+      readonly text: string
+      readonly url: string | null
+    })
+
+/** Version 2 of the sealed integration-event plaintext, for every provider (Linear keeps v1). */
+export interface DelegationEnvelopeV2 {
+  readonly v: 2
+  readonly eventId: string
+  readonly provider: DelegationProvider
+  readonly installationId: string
+  /** Unix milliseconds. */
+  readonly receivedAt: number
+  readonly actorId: string
+  /** The verified webhook body, unchanged (UTF-8 JSON text). */
+  readonly body: string
+}
+
+export type DelegationRejectionCode =
+  | "unsupported_version"
+  | "malformed"
+  | "unknown_provider"
+  | "cross_install"
+  | "spoofed_actor"
+  | "actor_not_allowed"
+  | "unrecognized_event"
+export type DelegationDecodeResult =
+  | { readonly ok: true; readonly command: DelegationCommand; readonly disposition: "run" | "dashboard" }
+  | { readonly ok: false; readonly code: DelegationRejectionCode; readonly deliveryId: string | null }
+
+/** One ledger audit record: ids and outcomes only, never a body, text or token. */
+export interface DelegationAuditEntry {
+  readonly at: number
+  readonly key: string | null
+  readonly deliveryId: string | null
+  readonly outcome: "run" | "dashboard" | "duplicate" | "rejected"
+  readonly code: DelegationRejectionCode | null
+}
+/** Dedupe-and-audit record: `seen` maps a delegation key to the time it first ran. */
+export interface DelegationLedger {
+  readonly seen: Readonly<Record<string, number>>
+  readonly audit: readonly DelegationAuditEntry[]
+}
+export type DelegationEffect =
+  | { readonly kind: "run"; readonly command: DelegationCommand }
+  | { readonly kind: "dashboard"; readonly command: DelegationCommand }
+
+export const EMPTY_DELEGATION_LEDGER: DelegationLedger = { seen: {}, audit: [] }
+
+/** Capabilities default to unavailable: only an explicit `true` makes an action available. */
+export function capabilityOf(install: DelegationInstall, action: InboundDelegationAction): "available" | "unavailable" {
+  return install.capabilities?.[action] === true ? "available" : "unavailable"
+}
+
+// ---------------------------------------------------------------------------------------------
+// decodeDelegation (PRD steps 1-10). Provider bodies are third-party text: they are bounded before
+// JSON.parse and never logged.
+
+type Obj = Readonly<Record<string, unknown>>
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
+function isObj(value: unknown): value is Obj {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+/** A 1-64 character id string (envelope ids). */
+function isShortId(value: unknown): value is string {
+  return typeof value === "string" && value.length >= 1 && value.length <= 64
+}
+function nonEmpty(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null
+}
+
+/** What a provider adapter reads from a verified body. */
+type DelegationFacts = {
+  readonly installationId: string
+  readonly actorId: string
+  readonly eventId: string
+  readonly subject: DelegationSubject | null
+  readonly sessionId: string | null
+  readonly replyTo: DelegationReplyAddress
+} & ({ readonly action: "start" | "stop" } | { readonly action: "steer"; readonly text: string })
+
+/** Linear AgentSessionEvent adapter: `created` starts, `prompted` steers or stops (D-7). */
+function linearFacts(body: Obj, kind: "created" | "prompted"): DelegationFacts | null {
+  const installationId = nonEmpty(body["organizationId"])
+  const session = body["agentSession"]
+  if (installationId === null || !isObj(session)) return null
+  const sessionId = nonEmpty(session["id"])
+  if (sessionId === null) return null
+  const issue = session["issue"]
+  const identifier = isObj(issue) ? nonEmpty(issue["identifier"]) : null
+  const subject: DelegationSubject | null =
+    isObj(issue) && identifier !== null
+      ? { tracker: "linear", ref: identifier, url: typeof issue["url"] === "string" ? issue["url"] : null }
+      : null
+  const common = { installationId, subject, sessionId, replyTo: { kind: "linear-agent-session", sessionId } } as const
+  if (kind === "created") {
+    const actorId = nonEmpty(session["creatorId"])
+    if (actorId === null) return null
+    return { ...common, actorId, eventId: `created:${sessionId}`, action: "start" }
+  }
+  const activity = body["agentActivity"]
+  if (!isObj(activity)) return null
+  const activityId = nonEmpty(activity["id"])
+  const actorId = nonEmpty(activity["userId"])
+  if (activityId === null || actorId === null) return null
+  const eventId = `prompted:${activityId}`
+  if (activity["signal"] === "stop") return { ...common, actorId, eventId, action: "stop" }
+  const content = activity["content"]
+  const text = isObj(content) && typeof content["body"] === "string" ? content["body"] : ""
+  return { ...common, actorId, eventId, action: "steer", text }
+}
+
+/** Slack's `<url>` and `<url|label>` link syntax. */
+const SLACK_LINK = /<([^<>|]+)(?:\|[^<>]*)?>/g
+
+/** The first GitHub or Linear issue link in Slack message text, as a tracker subject. */
+function slackSubject(text: string): DelegationSubject | null {
+  for (const match of text.matchAll(SLACK_LINK)) {
+    const url = match[1]!
+    const ref = parseTrackerIssueUrl(url)
+    if (ref === null) continue
+    return ref.tracker === "github"
+      ? { tracker: "github", ref: `${ref.repository}#${ref.number}`, url }
+      : { tracker: "linear", ref: ref.identifier, url }
+  }
+  return null
+}
+
+/**
+ * Slack Events API adapter (fixture-grade, D-13): an app mention, or a direct message, starts work
+ * outside a thread and steers inside one. Bot messages and message subtypes (edits, joins) are
+ * never delegations.
+ */
+function slackFacts(body: Obj): DelegationFacts | null {
+  const installationId = nonEmpty(body["team_id"])
+  const eventId = nonEmpty(body["event_id"])
+  const event = body["event"]
+  if (body["type"] !== "event_callback" || installationId === null || eventId === null || !isObj(event)) return null
+  const mention = event["type"] === "app_mention"
+  const directMessage = event["type"] === "message" && event["channel_type"] === "im"
+  if (!(mention || directMessage) || event["subtype"] !== undefined || event["bot_id"] !== undefined) return null
+  const actorId = nonEmpty(event["user"])
+  const channel = nonEmpty(event["channel"])
+  const ts = nonEmpty(event["ts"])
+  const text = event["text"]
+  const threadTs = event["thread_ts"] === undefined ? null : nonEmpty(event["thread_ts"])
+  if (actorId === null || channel === null || ts === null || typeof text !== "string") return null
+  if (event["thread_ts"] !== undefined && threadTs === null) return null
+  const sessionId = threadTs ?? ts
+  const common = {
+    installationId,
+    actorId,
+    eventId,
+    subject: slackSubject(text),
+    sessionId,
+    replyTo: { kind: "slack-thread", channel, threadTs: sessionId },
+  } as const
+  return threadTs === null ? { ...common, action: "start" } : { ...common, action: "steer", text }
+}
+
+function reject(code: DelegationRejectionCode, deliveryId: string | null): DelegationDecodeResult {
+  return { ok: false, code, deliveryId }
+}
+
+/**
+ * Decode one opened integration-event envelope into a delegation command for `install`. Every
+ * failure is an explicit rejection; an accepted command whose action the install lacks gets
+ * disposition 'dashboard' (D-10), so nothing runs without an opt-in.
+ */
+export function decodeDelegation(frame: unknown, install: DelegationInstall): DelegationDecodeResult {
+  // 1. A plain object.
+  if (!isObj(frame)) return reject("malformed", null)
+  const deliveryId = typeof frame["eventId"] === "string" ? frame["eventId"] : null
+  // 2. A known envelope version.
+  const version = frame["v"]
+  if (version !== 1 && version !== 2) return reject("unsupported_version", deliveryId)
+  // 3. Envelope fields.
+  const eventId = frame["eventId"]
+  const receivedAt = frame["receivedAt"]
+  const actorId = frame["actorId"]
+  const body = frame["body"]
+  if (
+    typeof eventId !== "string" ||
+    !UUID_V4.test(eventId) ||
+    typeof receivedAt !== "number" ||
+    !Number.isSafeInteger(receivedAt) ||
+    receivedAt < 0 ||
+    !isShortId(actorId) ||
+    typeof body !== "string" ||
+    body.length > DELEGATION_BODY_MAX_CHARS
+  ) {
+    return reject("malformed", deliveryId)
+  }
+  let provider: DelegationProvider
+  let installationId: string
+  // v1 only: the Linear event kind and the session the Worker read from the body.
+  let v1: { readonly kind: "created" | "prompted"; readonly sessionId: string } | null = null
+  if (version === 1) {
+    const kind = frame["kind"]
+    const sessionId = frame["sessionId"]
+    const workspaceId = frame["workspaceId"]
+    if (frame["provider"] !== "linear" || !isShortId(workspaceId) || (kind !== "created" && kind !== "prompted") || !isShortId(sessionId)) {
+      return reject("malformed", deliveryId)
+    }
+    provider = "linear"
+    installationId = workspaceId
+    v1 = { kind, sessionId }
+  } else {
+    const named = frame["provider"]
+    if (typeof named !== "string" || !(DELEGATION_PROVIDERS as readonly string[]).includes(named)) {
+      return reject("unknown_provider", deliveryId)
+    }
+    const envelopeInstallation = frame["installationId"]
+    if (!isShortId(envelopeInstallation)) return reject("malformed", deliveryId)
+    provider = named as DelegationProvider
+    installationId = envelopeInstallation
+  }
+  // 4. The envelope names this installation.
+  if (provider !== install.provider || installationId !== install.installationId) return reject("cross_install", deliveryId)
+  // 5. The body is a JSON object.
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(body)
+  } catch {
+    return reject("malformed", deliveryId)
+  }
+  if (!isObj(parsed)) return reject("malformed", deliveryId)
+  // 6. The provider adapter. In v2 a Linear body with agentActivity is a prompt.
+  const facts =
+    provider === "slack"
+      ? slackFacts(parsed)
+      : linearFacts(parsed, v1?.kind ?? (isObj(parsed["agentActivity"]) ? "prompted" : "created"))
+  if (facts === null) return reject("unrecognized_event", deliveryId)
+  // 7. The body names this installation (and, for v1, the envelope's session).
+  if (facts.installationId !== install.installationId) return reject("cross_install", deliveryId)
+  if (v1 !== null && facts.sessionId !== v1.sessionId) return reject("malformed", deliveryId)
+  // 8. The authorized actor is the body's actor.
+  if (facts.actorId !== actorId) return reject("spoofed_actor", deliveryId)
+  // 9. The machine's optional allowlist.
+  if (install.allowedActorIds !== undefined && !install.allowedActorIds.includes(actorId)) {
+    return reject("actor_not_allowed", deliveryId)
+  }
+  // 10. The command.
+  const base = {
+    v: DELEGATION_COMMAND_VERSION,
+    provider,
+    installationId,
+    event: { id: facts.eventId, deliveryId: eventId, receivedAt },
+    actorId,
+    project: install.project ?? null,
+    subject: facts.subject,
+    sessionId: facts.sessionId,
+    replyTo: facts.replyTo,
+  } as const
+  const command: DelegationCommand =
+    facts.action === "steer" ? { ...base, action: "steer", text: facts.text } : { ...base, action: facts.action }
+  return { ok: true, command, disposition: capabilityOf(install, facts.action) === "available" ? "run" : "dashboard" }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Command identity and codec: the machine persists commands as JSON text and reads them back after
+// a restart, so parsing re-validates every field and keeps only the known ones.
+
+/** The dedupe key: one provider event of one installation, namespaced by provider (FR-2). */
+export function delegationKey(command: DelegationCommand): string {
+  return `${command.provider}:${command.installationId}:${command.event.id}`
+}
+
+export function encodeDelegationCommand(command: DelegationCommand): string {
+  return JSON.stringify(command)
+}
+
+const SUBJECT_TRACKERS: readonly string[] = ["linear", "github", "gitlab", "rally", "jira"]
+const PROGRESS_STATES: readonly string[] = ["working", "question", "pull-request", "done", "failed"]
+
+function stringOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === "string"
+}
+
+function subjectOf(value: unknown): DelegationSubject | null | undefined {
+  if (value === null) return null
+  if (!isObj(value)) return undefined
+  const { tracker, ref, url } = value
+  if (typeof tracker !== "string" || !SUBJECT_TRACKERS.includes(tracker) || nonEmpty(ref) === null || !stringOrNull(url)) return undefined
+  return { tracker: tracker as DelegationSubjectTracker, ref: ref as string, url }
+}
+
+function replyToOf(value: unknown): DelegationReplyAddress | undefined {
+  if (!isObj(value)) return undefined
+  if (value["kind"] === "linear-agent-session") {
+    const sessionId = nonEmpty(value["sessionId"])
+    return sessionId === null ? undefined : { kind: "linear-agent-session", sessionId }
+  }
+  if (value["kind"] === "slack-thread") {
+    const channel = nonEmpty(value["channel"])
+    const threadTs = nonEmpty(value["threadTs"])
+    return channel === null || threadTs === null ? undefined : { kind: "slack-thread", channel, threadTs }
+  }
+  return undefined
+}
+
+function commandOf(value: Obj): DelegationCommand | null {
+  const provider = value["provider"]
+  const installationId = nonEmpty(value["installationId"])
+  const event = value["event"]
+  const actorId = nonEmpty(value["actorId"])
+  const project = value["project"]
+  const subject = subjectOf(value["subject"])
+  const sessionId = value["sessionId"]
+  const replyTo = replyToOf(value["replyTo"])
+  if (
+    typeof provider !== "string" ||
+    !(DELEGATION_PROVIDERS as readonly string[]).includes(provider) ||
+    installationId === null ||
+    !isObj(event) ||
+    actorId === null ||
+    !stringOrNull(project) ||
+    subject === undefined ||
+    !stringOrNull(sessionId) ||
+    replyTo === undefined
+  ) {
+    return null
+  }
+  const eventId = nonEmpty(event["id"])
+  const deliveryId = nonEmpty(event["deliveryId"])
+  const receivedAt = event["receivedAt"]
+  if (eventId === null || deliveryId === null || typeof receivedAt !== "number" || !Number.isSafeInteger(receivedAt) || receivedAt < 0) {
+    return null
+  }
+  const base = {
+    v: DELEGATION_COMMAND_VERSION,
+    provider: provider as DelegationProvider,
+    installationId,
+    event: { id: eventId, deliveryId, receivedAt },
+    actorId,
+    project,
+    subject,
+    sessionId,
+    replyTo,
+  } as const
+  const action = value["action"]
+  const text = value["text"]
+  switch (action) {
+    case "start":
+    case "stop":
+      return { ...base, action }
+    case "steer":
+    case "answer":
+      return typeof text === "string" ? { ...base, action, text } : null
+    case "progress": {
+      const state = value["state"]
+      const url = value["url"]
+      if (typeof state !== "string" || !PROGRESS_STATES.includes(state) || typeof text !== "string" || !stringOrNull(url)) return null
+      return { ...base, action, state: state as "working" | "question" | "pull-request" | "done" | "failed", text, url }
+    }
+    default:
+      return null
+  }
+}
+
+/** Read a persisted command. A different command version is 'unsupported_version'; anything else invalid is 'malformed'. */
+export function parseDelegationCommand(
+  text: string,
+): { readonly ok: true; readonly command: DelegationCommand } | { readonly ok: false; readonly code: "unsupported_version" | "malformed" } {
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return { ok: false, code: "malformed" }
+  }
+  if (!isObj(value)) return { ok: false, code: "malformed" }
+  if (value["v"] !== DELEGATION_COMMAND_VERSION) return { ok: false, code: "unsupported_version" }
+  const command = commandOf(value)
+  return command === null ? { ok: false, code: "malformed" } : { ok: true, command }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The ledger: a command runs at most once per provider event, and every decision is audited with
+// ids and outcomes only. Pure: it never mutates its input and returns new objects.
+
+/**
+ * Apply one decode result at `now`: prune entries older than DELEGATION_DEDUPE_MS, then record a
+ * rejection, a duplicate or a new command. Only a new accepted command yields an effect, of the
+ * kind its disposition names ('run', or 'dashboard' when the install lacks the capability).
+ */
+export function applyDelegation(
+  ledger: DelegationLedger,
+  result: DelegationDecodeResult,
+  now: number,
+): { readonly ledger: DelegationLedger; readonly effects: readonly DelegationEffect[] } {
+  const cutoff = now - DELEGATION_DEDUPE_MS
+  const seen: Record<string, number> = {}
+  for (const [key, at] of Object.entries(ledger.seen)) if (at > cutoff) seen[key] = at
+  const audit = ledger.audit.filter((entry) => entry.at > cutoff)
+
+  if (!result.ok) {
+    audit.push({ at: now, key: null, deliveryId: result.deliveryId, outcome: "rejected", code: result.code })
+    return { ledger: { seen, audit }, effects: [] }
+  }
+  const key = delegationKey(result.command)
+  const deliveryId = result.command.event.deliveryId
+  if (Object.hasOwn(seen, key)) {
+    audit.push({ at: now, key, deliveryId, outcome: "duplicate", code: null })
+    return { ledger: { seen, audit }, effects: [] }
+  }
+  seen[key] = now
+  audit.push({ at: now, key, deliveryId, outcome: result.disposition, code: null })
+  return { ledger: { seen, audit }, effects: [{ kind: result.disposition, command: result.command }] }
+}

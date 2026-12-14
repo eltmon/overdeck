@@ -163,6 +163,48 @@ Overdeck tracks and updates Linear issue states:
 
 Reopening an issue moves it to the team's first unstarted state (usually **Todo**).
 
+## Delegation from other tools
+
+A request to Overdeck can come from a different tool than the one that holds the issue. The **provider** is the tool that sends the request, such as Linear or Slack. The **tracker** is where the issue lives, such as GitHub Issues or Linear. Overdeck keeps the two apart: who asked (the provider, its installation and the person) never decides which tracker the work belongs to.
+
+The connect service checks each provider event and seals it to your machine. The delegation contract turns it into one versioned command: `start`, `stop`, `steer`, `answer` or `progress`. The command names the tracker issue as its subject and keeps a reply address in the provider, so progress goes back where the request came from.
+
+### Worked example
+
+Someone in the Slack team `T1` mentions the Overdeck app in channel `C1` with a link to a GitHub issue:
+
+```text
+@Overdeck please fix https://github.com/acme/web/issues/42
+```
+
+The delegation contract decodes it as this command:
+
+```json
+{
+  "action": "start",
+  "provider": "slack",
+  "installationId": "T1",
+  "subject": { "tracker": "github", "ref": "acme/web#42", "url": "https://github.com/acme/web/issues/42" },
+  "replyTo": { "kind": "slack-thread", "channel": "C1", "threadTs": "1700000000.000100" }
+}
+```
+
+The request came from Slack, the issue lives in GitHub, and replies go to the Slack thread. The same message inside an existing thread is a `steer` command, which carries the message text to the running work.
+
+### Limitations
+
+Only Linear events reach machines today, and the machine-side intake that runs these commands is [PAN-6146](https://github.com/eltmon/overdeck/issues/6146). The command format and the Slack reader exist so that the next providers share one path: Slack ([PAN-6141](https://github.com/eltmon/overdeck/issues/6141)), GitHub Issues ([PAN-6507](https://github.com/eltmon/overdeck/issues/6507)), Jira ([PAN-6508](https://github.com/eltmon/overdeck/issues/6508)) and Rally ([PAN-6509](https://github.com/eltmon/overdeck/issues/6509)) follow.
+
+### When it is off
+
+Every capability is unavailable until you turn it on for an installation. When a delegated action is unavailable, the request appears in the dashboard for a person to decide, and nothing runs. Projects that never turn delegation on keep their existing dashboard and `pan` command paths unchanged.
+
+### Recovery
+
+- **Your machine was offline.** The connect service holds an event for 24 hours and sends it when the machine reconnects.
+- **The request was refused or expired.** Nothing ran. Delegate the issue again from the provider once the machine is online, or once the person is on the installation's allowlist.
+- **The installation needs to reconnect.** Install Overdeck again from **Settings → Anywhere → Integrations**. The allowlist is kept.
+
 ## GitLab Issues
 
 GitLab issue tracking is not supported yet. GitLab works as a code host: set `gitlab_repo` and Overdeck opens and merges MRs. Sign in with `glab auth login` (or set `GITLAB_TOKEN`).

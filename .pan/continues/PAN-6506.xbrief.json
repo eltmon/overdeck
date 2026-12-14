@@ -1,0 +1,209 @@
+{
+  "version": "1",
+  "issueId": "PAN-6506",
+  "created": "2026-12-14T00:24:00.463Z",
+  "updated": "2026-12-14T00:51:00.996Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "contract-types": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6506",
+      "claimedAt": "2026-12-14T00:24:00.463Z",
+      "doneAt": "2026-12-14T00:28:21.555Z"
+    },
+    "contract-types.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:28:21.555Z"
+    },
+    "contract-types.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:28:21.555Z"
+    },
+    "contract-types.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:28:21.555Z"
+    },
+    "contract-types.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:28:21.555Z"
+    },
+    "contract-types.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:28:21.555Z"
+    },
+    "decode-linear": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:31:55.135Z"
+    },
+    "decode-linear.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:31:55.135Z"
+    },
+    "decode-linear.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:31:55.135Z"
+    },
+    "decode-linear.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:31:55.135Z"
+    },
+    "decode-linear.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:31:55.135Z"
+    },
+    "decode-slack-v2": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6506",
+      "claimedAt": "2026-12-14T00:32:00.487Z",
+      "doneAt": "2026-12-14T00:35:22.685Z"
+    },
+    "decode-slack-v2.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:35:22.685Z"
+    },
+    "decode-slack-v2.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:35:22.685Z"
+    },
+    "decode-slack-v2.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:35:22.685Z"
+    },
+    "decode-slack-v2.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:35:22.685Z"
+    },
+    "command-codec": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6506",
+      "claimedAt": "2026-12-14T00:35:23.699Z",
+      "doneAt": "2026-12-14T00:38:34.994Z"
+    },
+    "command-codec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:38:34.994Z"
+    },
+    "command-codec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:38:34.994Z"
+    },
+    "command-codec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:38:34.994Z"
+    },
+    "command-codec.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:38:34.994Z"
+    },
+    "delegation-ledger": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6506",
+      "claimedAt": "2026-12-14T00:38:36.158Z",
+      "doneAt": "2026-12-14T00:41:56.720Z"
+    },
+    "delegation-ledger.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:41:56.720Z"
+    },
+    "delegation-ledger.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:41:56.720Z"
+    },
+    "delegation-ledger.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:41:56.720Z"
+    },
+    "delegation-ledger.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:41:56.720Z"
+    },
+    "delegation-ledger.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:41:56.720Z"
+    },
+    "worker-stored-provider": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6506",
+      "claimedAt": "2026-12-14T00:41:57.733Z",
+      "doneAt": "2026-12-14T00:45:32.124Z"
+    },
+    "worker-stored-provider.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:45:32.124Z"
+    },
+    "worker-stored-provider.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:45:32.124Z"
+    },
+    "worker-stored-provider.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:45:32.124Z"
+    },
+    "worker-stored-provider.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:45:32.124Z"
+    },
+    "worker-served-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6506",
+      "claimedAt": "2026-12-14T00:45:33.321Z",
+      "doneAt": "2026-12-14T00:48:35.896Z"
+    },
+    "worker-served-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:48:35.896Z"
+    },
+    "worker-served-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:48:35.896Z"
+    },
+    "worker-served-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:48:35.896Z"
+    },
+    "docs-connect-service": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6506",
+      "claimedAt": "2026-12-14T00:48:37.460Z",
+      "doneAt": "2026-12-14T00:49:48.109Z"
+    },
+    "docs-connect-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:49:48.109Z"
+    },
+    "docs-connect-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:49:48.109Z"
+    },
+    "docs-connect-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:49:48.109Z"
+    },
+    "docs-connect-service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:49:48.109Z"
+    },
+    "docs-issue-trackers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6506",
+      "claimedAt": "2026-12-14T00:49:49.739Z",
+      "doneAt": "2026-12-14T00:51:00.995Z"
+    },
+    "docs-issue-trackers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:51:00.995Z"
+    },
+    "docs-issue-trackers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:51:00.995Z"
+    },
+    "docs-issue-trackers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:51:00.995Z"
+    }
+  }
+}
