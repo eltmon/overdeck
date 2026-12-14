@@ -333,12 +333,13 @@ Example:
 2. The agent on `PAN-12` asks "Apply the migration now?". Nobody owns `PAN-12`.
 3. `octo-teammate` picks **Yes** and presses **Send**. The answer reaches the agent, and
    `octo-teammate` becomes the owner of `PAN-12` (`#1`).
-4. A moment later `octo-second` answers the same question. The page shows "octo-teammate owns
-   this task now." (code `owned-by-other`). Had both answers arrived at the same moment, the
-   second would show "octo-teammate is answering this question now." (`decision-busy`); an
-   answer to a question that was already answered shows "This question was already answered or
-   withdrawn." (`decision-closed`); and an answer sent from a queue that is out of date shows
-   "This task changed hands. The queue was refreshed." (`stale-revision`).
+4. A moment later `octo-second` answers the same question from a page that has not refreshed
+   yet. It shows "This question was already answered or withdrawn." (code `decision-closed`).
+   Had both answers arrived at the same moment, the second would show "octo-teammate is
+   answering this question now." (`decision-busy`). When the agent asks its next question on
+   `PAN-12`, an answer from `octo-second` shows "octo-teammate owns this task now."
+   (`owned-by-other`), and an answer sent from a queue that is out of date shows "This task
+   changed hands. The queue was refreshed." (`stale-revision`).
 5. Your phone gets no notification for `PAN-12`'s questions while `octo-teammate` owns it.
 6. You answer a `PAN-12` question on the Board. It shows "Owned by octo-teammate. Reassign it to
    yourself in Project team → Shared queue first."
