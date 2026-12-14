@@ -4,13 +4,13 @@ import type { ConversationEvent } from '@overdeck/contracts';
 import type { ParseResult } from '../conversation/types.js';
 
 const mocks = vi.hoisted(() => ({
-  watch: vi.fn(), close: vi.fn(), stat: vi.fn(), stopPoller: vi.fn(), refresh: vi.fn(), startPoller: vi.fn(),
+  watch: vi.fn(), close: vi.fn(), on: vi.fn(), stat: vi.fn(), stopPoller: vi.fn(), refresh: vi.fn(), startPoller: vi.fn(),
 }));
 vi.mock('node:fs', async (original) => ({ ...await original<typeof import('node:fs')>(), watch: mocks.watch }));
 vi.mock('node:fs/promises', async (original) => ({ ...await original<typeof import('node:fs/promises')>(), stat: mocks.stat }));
 vi.mock('../conversation/subagents.js', () => ({ startSubagentListPolling: mocks.startPoller }));
 vi.mock('../conversation/codex-subagents.js', () => ({ listCodexSubagents: vi.fn() }));
-import { streamResolvedFullParseSnapshots } from '../full-parse-stream.js';
+import { FULL_PARSE_RECONCILE_MS, FULL_PARSE_RERESOLVE_MS, streamResolvedFullParseSnapshots } from '../full-parse-stream.js';
 
 const parsed = (text = 'Hello'): ParseResult => ({
   messages: [{ id: 'user', role: 'user', text, createdAt: '2026-09-09' }], workLog: [],
@@ -19,6 +19,7 @@ const parsed = (text = 'Hello'): ParseResult => ({
   pendingToolUse: new Map(), unresolvedResults: new Map(), lastSequence: 1,
 });
 let change: (event: string, filename: string) => void;
+let watcherError: ((error: Error) => void) | undefined;
 let controller: AbortController;
 let running: Promise<unknown>;
 let events: ConversationEvent[];
@@ -38,7 +39,9 @@ const start = (
 };
 beforeEach(() => {
   vi.useFakeTimers(); vi.clearAllMocks();
-  mocks.watch.mockImplementation((_path, cb) => { change = cb; return { close: mocks.close }; });
+  watcherError = undefined;
+  mocks.on.mockImplementation((event: string, handler: (error: Error) => void) => { if (event === 'error') watcherError = handler; });
+  mocks.watch.mockImplementation((_path, cb) => { change = cb; return { close: mocks.close, on: mocks.on }; });
   mocks.stat.mockResolvedValue({ dev: 1, ino: 2, size: 100, mtimeMs: 1 });
   mocks.startPoller.mockResolvedValue({ stop: mocks.stopPoller, refresh: mocks.refresh });
 });
@@ -127,5 +130,85 @@ describe('full parser stream lifecycle', () => {
     start(async () => sequenced(), undefined, false, { afterSequence: 1, openIds: [], transcript: '1:2' });
     await flush();
     expect(events[0]).toMatchObject({ snapshot: false, metadataSnapshot: true, messages: [{ id: 'b' }], workLog: [] });
+  });
+});
+
+describe('full parser stream reconcile (PAN-6558)', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('uses a 5 s reconcile and a 30 s re-resolve', () => {
+    expect(FULL_PARSE_RECONCILE_MS).toBe(5_000);
+    expect(FULL_PARSE_RERESOLVE_MS).toBe(30_000);
+  });
+
+  it('re-reads a grown transcript within 5 s when the watcher never fires (PAN-6558)', async () => {
+    const parse = vi.fn(async () => parsed());
+    start(parse); await flush();
+    expect(parse).toHaveBeenCalledTimes(1);
+
+    mocks.stat.mockResolvedValue({ dev: 1, ino: 2, size: 200, mtimeMs: 2 });
+    parse.mockResolvedValue({ ...parsed(), messages: [...parsed().messages, { id: 'reply', role: 'assistant', text: 'Grown', createdAt: '2026-09-10' }] });
+    await vi.advanceTimersByTimeAsync(5_000); await flush();
+
+    expect(parse).toHaveBeenCalledTimes(2);
+    expect(events.at(-1)).toMatchObject({ snapshot: false, messages: [{ id: 'reply', text: 'Grown' }] });
+  });
+
+  it('retries a failed parse on the next reconcile tick', async () => {
+    const parse = vi.fn(async () => parsed());
+    start(parse); await flush();
+
+    mocks.stat.mockResolvedValue({ dev: 1, ino: 2, size: 200, mtimeMs: 2 });
+    parse.mockRejectedValueOnce(new Error('read during a write'));
+    change('change', 'rollout.jsonl'); await vi.advanceTimersByTimeAsync(300); await flush();
+    expect(parse).toHaveBeenCalledTimes(2);
+    expect(events).toHaveLength(1);
+
+    parse.mockResolvedValue(parsed('Retried'));
+    await vi.advanceTimersByTimeAsync(5_000); await flush();
+    expect(parse).toHaveBeenCalledTimes(3);
+    expect(events.at(-1)).toMatchObject({ snapshot: false, messages: [{ text: 'Retried' }] });
+  });
+
+  it('does not parse on a tick when the stat signature is unchanged', async () => {
+    const parse = vi.fn(async () => parsed());
+    start(parse); await flush();
+    await vi.advanceTimersByTimeAsync(15_000); await flush();
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches to a re-resolved transcript after 30 s', async () => {
+    const resolve = vi.fn<() => Promise<string>>()
+      .mockResolvedValueOnce('/tmp/a/rollout.jsonl')
+      .mockResolvedValue('/tmp/b/rollout.jsonl');
+    const parse = vi.fn(async (_file: string) => parsed());
+    start(parse, resolve); await flush();
+    expect(mocks.watch).toHaveBeenCalledWith('/tmp/a', expect.any(Function));
+
+    mocks.stat.mockResolvedValue({ dev: 1, ino: 9, size: 50, mtimeMs: 5 });
+    parse.mockResolvedValue(parsed('From b'));
+    await vi.advanceTimersByTimeAsync(30_000); await flush();
+
+    expect(mocks.watch).toHaveBeenLastCalledWith('/tmp/b', expect.any(Function));
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+    expect(parse).toHaveBeenLastCalledWith('/tmp/b/rollout.jsonl');
+    expect(events.at(-1)).toMatchObject({ snapshot: true, reset: true, messages: [{ text: 'From b' }] });
+  });
+
+  it('keeps updating after the directory watcher emits error', async () => {
+    const parse = vi.fn(async () => parsed());
+    start(parse); await flush();
+    expect(watcherError).toBeTypeOf('function');
+    watcherError?.(new Error('EMFILE'));
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+
+    mocks.stat.mockResolvedValue({ dev: 1, ino: 2, size: 200, mtimeMs: 2 });
+    parse.mockResolvedValue(parsed('After error'));
+    await vi.advanceTimersByTimeAsync(5_000); await flush();
+    expect(events.at(-1)).toMatchObject({ snapshot: false, messages: [{ text: 'After error' }] });
   });
 });

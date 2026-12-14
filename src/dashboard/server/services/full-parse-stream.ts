@@ -9,11 +9,22 @@ import { transcriptIdOf } from './conversation/window.js';
 import { listCodexSubagents } from './conversation/codex-subagents.js';
 import { startSubagentListPolling, type SubagentListPoller } from './conversation/subagents.js';
 
+/** PAN-6558: how often an open full-parse stream checks its transcript's stat signature. */
+export const FULL_PARSE_RECONCILE_MS = 5_000;
+/** PAN-6558: how often it re-resolves the transcript path (findLatestRollout walks the tree). */
+export const FULL_PARSE_RERESOLVE_MS = 30_000;
+
 /**
  * Watch full-parser transcripts and emit an initial snapshot followed by changed rows for harnesses without incremental parsing.
  * Path resolution, file watching, debounce state, and event emission stay on the main
  * thread. Callers supply a parser callback that sends CPU-bound parsing through the
  * dashboard DB worker's parse lane via the job door.
+ *
+ * Once the transcript has content, the 2 s discovery poll stops and two safety nets
+ * remain beside the directory watcher (PAN-6558): every FULL_PARSE_RECONCILE_MS the
+ * stream stats the file and re-reads it when the signature changed or the last parse
+ * failed, and every FULL_PARSE_RERESOLVE_MS it re-resolves the path and switches when
+ * the transcript moved (for example a Codex thread on a new rollout file).
  */
 export function streamResolvedFullParseSnapshots(
   resolve: () => Promise<string | null>,
@@ -41,6 +52,12 @@ export function streamResolvedFullParseSnapshots(
         let discoveryTimer: ReturnType<typeof setInterval> | null = null;
         let debounce: ReturnType<typeof setTimeout> | null = null;
         let watcher: ReturnType<typeof fsWatch> | null = null;
+        let watcherFailureLogged = false;
+        let reconcileTimer: ReturnType<typeof setInterval> | null = null;
+        let reconciling = false;
+        let lastResolvedAt = 0;
+        // The last emit threw; the next reconcile tick retries even with an unchanged signature.
+        let lastEmitFailed = false;
         let parsing = false;
         let pendingReparse = false;
         let sessionFile: string | null = null;
@@ -100,8 +117,11 @@ export function streamResolvedFullParseSnapshots(
               // Real content arrived — lock onto this file and stop polling.
               hasContent = true;
               stopDiscovery();
+              lastResolvedAt = Date.now();
+              reconcileTimer ??= setInterval(() => { void reconcile(); }, FULL_PARSE_RECONCILE_MS);
             }
             const event = delta(result, reset, transcriptIdOf(before));
+            lastEmitFailed = false;
             if (event) offer(event);
             if (discoverSubagents) {
               if (subagentPoller) await subagentPoller.refresh();
@@ -113,24 +133,75 @@ export function streamResolvedFullParseSnapshots(
               }
             }
           } catch {
-            // Transient parse failure (read during a write) — the next change
-            // event re-parses cleanly.
+            // Transient parse failure (read during a write): the next change event,
+            // or the next reconcile tick, re-parses.
+            lastEmitFailed = true;
           } finally {
             parsing = false;
             if (pendingReparse) { pendingReparse = false; void emit(); }
           }
         };
 
+        const logWatcherFailure = (file: string, error: unknown) => {
+          if (watcherFailureLogged) return;
+          watcherFailureLogged = true;
+          const reason = error instanceof Error ? error.message : String(error);
+          console.warn(`[conv-stream] full-parse watcher failed for ${file}: ${reason}; the ${FULL_PARSE_RECONCILE_MS} ms reconcile keeps the stream updated`);
+        };
+
         const watchFile = (file: string) => {
           try {
             // Watch the directory so atomic file replacement does not strand us
             // on the old inode. Ignore writes to unrelated transcripts.
-            watcher = fsWatch(dirname(file), (_event, filename) => {
+            const attached = fsWatch(dirname(file), (_event, filename) => {
               if (stopped || (filename && filename.toString() !== basename(file)) || debounce) return;
               debounce = setTimeout(() => { debounce = null; void emit(); }, 300);
             });
-          } catch {
-            // If the watcher can't attach, the discovery poll still re-parses.
+            watcher = attached;
+            // An unhandled 'error' would throw; the discovery poll or the reconcile re-parses instead.
+            attached.on('error', (error) => {
+              logWatcherFailure(file, error);
+              try { attached.close(); } catch { /* ignore */ }
+              if (watcher === attached) watcher = null;
+            });
+          } catch (error) {
+            // The discovery poll (before content) or the reconcile (after) still re-parses.
+            logWatcherFailure(file, error);
+          }
+        };
+
+        const switchTo = async (resolved: string): Promise<void> => {
+          if (watcher) { try { watcher.close(); } catch { /* ignore */ } watcher = null; }
+          subagentPoller?.stop();
+          subagentPoller = null;
+          sessionFile = resolved;
+          // Attach first: appends during the initial parse must queue another read.
+          if (!stopped) watchFile(resolved);
+          await emit();
+        };
+
+        const reconcile = async (): Promise<void> => {
+          if (stopped || !sessionFile || parsing || resolving || reconciling || debounce) return;
+          reconciling = true;
+          try {
+            if (Date.now() - lastResolvedAt >= FULL_PARSE_RERESOLVE_MS) {
+              lastResolvedAt = Date.now();
+              const resolved = await resolve().catch(() => null);
+              if (stopped) return;
+              if (resolved && resolved !== sessionFile) {
+                console.log(`[conv-stream] full-parse switch ${sessionFile} -> ${resolved}`);
+                await switchTo(resolved);
+                return;
+              }
+            }
+            const file = sessionFile;
+            const info = await stat(file).catch(() => null);
+            if (!info || stopped || file !== sessionFile) return;
+            const changed = !previousFile || previousFile.dev !== info.dev || previousFile.ino !== info.ino ||
+              previousFile.size !== info.size || previousFile.mtimeMs !== info.mtimeMs;
+            if (changed || lastEmitFailed) await emit();
+          } finally {
+            reconciling = false;
           }
         };
 
@@ -161,13 +232,7 @@ export function streamResolvedFullParseSnapshots(
             if (resolved !== sessionFile) {
               // First resolution, or a newer transcript appeared — point the
               // watcher at it and re-parse.
-              if (watcher) { try { watcher.close(); } catch { /* ignore */ } watcher = null; }
-              subagentPoller?.stop();
-              subagentPoller = null;
-              sessionFile = resolved;
-              // Attach first: appends during the initial parse must queue another read.
-              if (!stopped) watchFile(resolved);
-              await emit();
+              await switchTo(resolved);
             } else {
               // Same (still-empty) file resolved — re-parse in case it grew
               // without firing a watch event (some FS/watch combos miss appends).
@@ -194,6 +259,7 @@ export function streamResolvedFullParseSnapshots(
             stopped = true;
             subagentPoller?.stop();
             if (discoveryTimer) { clearInterval(discoveryTimer); discoveryTimer = null; }
+            if (reconcileTimer) { clearInterval(reconcileTimer); reconcileTimer = null; }
             if (debounce) { clearTimeout(debounce); debounce = null; }
             if (watcher) { try { watcher.close(); } catch { /* ignore */ } }
           },
