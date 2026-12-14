@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6506",
   "created": "2026-12-14T00:24:00.463Z",
-  "updated": "2026-12-14T00:28:21.556Z",
+  "updated": "2026-12-14T00:31:55.135Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,26 @@
     "contract-types.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T00:28:21.555Z"
+    },
+    "decode-linear": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:31:55.135Z"
+    },
+    "decode-linear.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:31:55.135Z"
+    },
+    "decode-linear.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:31:55.135Z"
+    },
+    "decode-linear.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:31:55.135Z"
+    },
+    "decode-linear.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:31:55.135Z"
     }
   }
 }
