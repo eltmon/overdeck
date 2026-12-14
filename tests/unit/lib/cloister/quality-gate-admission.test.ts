@@ -69,18 +69,13 @@ function deps(rootDir: string, samples: QualityGatePressureSample[] = [low]): Qu
   }
 }
 
-// Captured before vi.useFakeTimers() so they always schedule and read real wall-clock time.
+// Captured before vi.useFakeTimers() so it always schedules real wall-clock time.
 const nativeSetTimeout = globalThis.setTimeout
-const nativeNow = Date.now
 
-/**
- * PAN-5459: real time one condition wait may take. A turn count is not safe: on a
- * loaded runner each fs op in the admission loop eats more turns. Fake time does
- * not count against it, and a wait that passes returns on its first true turn.
- */
-const DRIVE_BUDGET_MS = 4_000
-
-// Several condition waits per test can each use most of DRIVE_BUDGET_MS on a loaded runner.
+// PAN-6580: condition waits have no wall-clock budget. On a loaded CI shard the
+// admission loop's fs work can take seconds (a 4 s budget failed test-shard 2/4),
+// so a wait loops until its condition holds and this file's timeout is the only
+// bound: a slow runner makes a test slower, never red.
 vi.setConfig({ testTimeout: 30_000 })
 
 /** One turn of the admission loop. */
@@ -89,20 +84,18 @@ async function turn(): Promise<void> {
   // threadpool; on a loaded host a bare setImmediate spin exhausts every
   // attempt before a single fs op completes. A 1ms real yield per turn
   // gives the threadpool wall-clock time without unfaking tested delays.
-  await new Promise((resolve) => nativeSetTimeout(resolve, 1))
+  await new Promise((resolve) => nativeSetTimeout(resolve, 1)) // wall-clock-ok: real yield in a drive loop with no time budget (PAN-5459)
   await realSetImmediate()
   await vi.runOnlyPendingTimersAsync()
 }
 
-/** Drive the admission loop until done() holds or DRIVE_BUDGET_MS of real time passes. Never asserts. */
+/** Drive the admission loop until done() holds. turn()'s 1 ms real yield lets fs work finish; it never decides a verdict. */
 async function drive(done: () => boolean): Promise<void> {
-  const deadline = nativeNow() + DRIVE_BUDGET_MS
-  while (!done() && nativeNow() < deadline) await turn()
+  while (!done()) await turn()
 }
 
 async function driveUntil(done: () => boolean): Promise<void> {
   await drive(done)
-  expect(done(), `condition not met within ${DRIVE_BUDGET_MS} ms of real time`).toBe(true)
 }
 
 /** A slot owner file body for `pid`, acquired at `acquiredAt`. */
