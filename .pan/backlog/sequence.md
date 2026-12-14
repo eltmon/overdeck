@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T15:42:45Z · model: claude-opus-5-5 · open: 826_
+_Last sequenced: 2026-12-14T16:07:13Z · model: claude-opus-5-5 · open: 826_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -385,10 +385,9 @@ _Last sequenced: 2026-12-14T15:42:45Z · model: claude-opus-5-5 · open: 826_
 | 286 | PAN-6570 | XS | medium | ok |  |  | Linear start-failure text says "delegate again", which opens no new session; point users at an @Overdeck mention instead. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
 | 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
-| 287 | PAN-6528 | M | medium | ok |  |  | Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
 | 288 | PAN-6574 | XS | medium | ok |  |  | Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker. |
-| 290 | PAN-6150 | S | medium | ok |  | PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
+| 290 | PAN-6150 | S | medium | ok |  |  | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
 | 291 | PAN-6507 | M | medium | ok |  |  | GitHub Issues delegation; PAN-6146 intake is done. PRD committed; held while the order book drains for the npm checkpoint. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 292 | PAN-6141 | L | medium | ok |  |  | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Its PAN-6146 shared intake is done. |
@@ -401,6 +400,7 @@ _Last sequenced: 2026-12-14T15:42:45Z · model: claude-opus-5-5 · open: 826_
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 301 | PAN-6519 | M | medium | ok |  |  | Delivery time, effort, cost and regression report. PAN-6518 merged (#6548); waits on PAN-6517 in pipeline. |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
+| 302 | PAN-6576 | M | medium | ok |  | PAN-6519 | Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs. |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 310 | PAN-6138 | L | low | ok |  |  | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
 | 311 | PAN-1311 | M | high | needs-refinement |  |  | Swarm: fast-track tier |
@@ -1161,7 +1161,7 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T15:42:45Z",
+  "generatedAt": "2026-12-14T16:07:13Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 826,
@@ -6072,19 +6072,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
-      "issue": "PAN-6528",
-      "rank": 287,
-      "size": "M",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now.",
-      "rationale": "Moved from 289 to 287 because its only dependency, PAN-6146, merged (#6530); it can now run beside in-pipeline PAN-6147, ahead of the still-blocked PAN-6148 and PAN-6149.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2210",
       "rank": 288,
       "size": "M",
@@ -6117,9 +6104,7 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "importance": "medium",
       "score": 50,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6528"
-      ],
+      "dependsOn": [],
       "why": "Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain.",
       "rationale": "Dependency PAN-6148 closed (merged in #6538), so it is removed from dependsOn; the rank is unchanged because PAN-6149 and PAN-6528 still gate it.",
       "gate": "auto",
@@ -6275,6 +6260,21 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "why": "GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex)",
       "gate": "auto",
       "planning": "interactive"
+    },
+    {
+      "issue": "PAN-6576",
+      "rank": 302,
+      "size": "M",
+      "importance": "medium",
+      "score": 40,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6519"
+      ],
+      "why": "Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs.",
+      "rationale": "New follow-up of eight accepted CodeRabbit findings held out of #6560; ranked directly after PAN-6519, which it builds on.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-466",
@@ -12758,13 +12758,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 1
     },
     {
-      "from": "PAN-6139",
-      "to": "PAN-6528",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6141",
       "to": "PAN-6523",
       "type": "unblocks",
@@ -12954,13 +12947,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 1
     },
     {
-      "from": "PAN-6505",
-      "to": "PAN-6528",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6507",
       "to": "PAN-6523",
       "type": "unblocks",
@@ -12989,6 +12975,13 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 0.9
     },
     {
+      "from": "PAN-6519",
+      "to": "PAN-6576",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6521",
       "to": "PAN-6523",
       "type": "unblocks",
@@ -12998,20 +12991,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
     {
       "from": "PAN-6527",
       "to": "PAN-6464",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-6528",
-      "to": "PAN-6150",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6528",
-      "to": "PAN-6574",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.7
