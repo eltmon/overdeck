@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6528",
   "created": "2026-12-14T13:40:51.000Z",
-  "updated": "2026-12-14T14:16:48.685Z",
+  "updated": "2026-12-14T14:17:22.512Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -262,6 +262,11 @@
     "cli-list-install.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T14:16:48.685Z"
+    },
+    "cli-allow-uninstall": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T14:17:22.512Z"
     }
   }
 }
