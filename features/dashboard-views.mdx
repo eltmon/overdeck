@@ -1,5 +1,5 @@
 ---
-title: "Dashboard views: Home, Board, Pipeline and the Experimental switch"
+title: "Dashboard views: Home, Work and the Experimental switch"
 sidebarTitle: "Dashboard views"
 description: "Every Overdeck dashboard view, how to reach it from the left nav, and which views the Experimental features setting reveals."
 ---
@@ -11,13 +11,14 @@ install). This page lists every view, where it lives in the navigation, and what
 
 ## Find a view
 
-The left column holds five always-visible entries: **Project home** (shown only when a project is
-selected), **Flywheel** (shows "running" while a run is active), **Order books**, **Usage**, and **More**, a
-dropdown labeled "More views" with every other view in four groups:
+The left column holds these always-visible entries: **Project home** (shown only when a project is
+selected), **Work** (Board, List, Loop and Analytics, with the Needs-you count), **Flywheel** (shows
+"running" while a run is active), **Order books**, **Usage**, and **More**, a dropdown labeled "More
+views" with every other view in four groups:
 
-- **Operations**: Backlog, Board, Pipeline, Awaiting Merge, Agents, AutoPreso
+- **Operations**: Backlog, Awaiting Merge, Agents, AutoPreso
 - **Infrastructure**: Resources
-- **Observability**: Activity, Sessions, Metrics, Health, Deacon
+- **Observability**: Activity, Sessions, Health, Deacon
 - **System**: Knowledge, Skills, Context, Settings, God View
 
 The Overdeck brand in the top bar always opens Home. A few views also have a `G` keyboard shortcut
@@ -30,20 +31,17 @@ once [Experimental features](#experimental-features) is turned on.
 | View | Path | Purpose |
 | --- | --- | --- |
 | Home | `/` | The landing page: one sheet ordered by what needs you, and the composer. |
-| Loop | `/loop` | Issues, the Needs-you queue and pull requests across every project, on one screen. |
+| Work | `/work/board` | Board, List, Loop and Analytics (experimental) for every project, with one project filter and search. |
 | Project home | `/command-deck/<project>` | A selected project's conversations, issues and workspaces. |
 | Flywheel | `/flywheel` | The [Flywheel](/features/flywheel) loop: its lane board, Needs-you items, switches and conversation. |
 | Order books | `/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
 | Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): the ranked open backlog, its dependency graph and pickup forecast. |
-| Board | `/board` | The kanban view: Backlog, Plan, Work, Review, Done. |
-| Pipeline | `/pipeline` | Every issue by lifecycle phase, across projects. |
 | Awaiting Merge | `/awaiting-merge` | Issues that are approved, green and ready to merge. |
 | Agents | `/agents` | Experimental. Running agents, what needs you, and the pipeline queue. |
 | AutoPreso | `/autopreso` | Experimental. A voice-driven drawing canvas with a live transcript. |
 | Resources | `/resources` | Experimental. Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
 | Activity | `/activity` | A live feed of agent and system activity. |
 | Sessions | `/sessions` | Experimental. A searchable index of past harness sessions. |
-| Metrics | `/metrics` | Experimental. The metrics dashboard. |
 | [Usage](/features/usage) | `/usage` | Plan limits, cost and tokens. `/costs` redirects here. |
 | Health | `/health` | Experimental. Host health and agent health. |
 | Deacon | `/deacon` | The patrol process that watches and resumes agents. |
@@ -148,14 +146,56 @@ Code"; each has a
 **Set up** button that brings the full card back. There is no Hide button. On every
 other view, a top banner offers the same checklist whenever a required tool is missing.
 
+## Work
+
+**Work** is one page for the issues you are working on. Open it from the **Work** item in the left
+column (it shows the Needs-you count), with `G` then `W`, from **Open in Work** on a project's Home
+pane, or from **Open in Work** in a conversation's `⋯` menu. Work opens the view you used last in
+this browser tab, or **Board** the first time. It has four tabs:
+
+- **Board** (`/work/board`) is the kanban view.
+- **List** (`/work/list`) shows every issue by lifecycle phase.
+- **Loop** (`/work/loop`) shows issues, the Needs-you queue and pull requests side by side.
+- **Analytics** (`/work/analytics`) is the metrics dashboard. It is experimental.
+
+The header holds a **Project** select and a **Find work** box. The select starts at **All
+projects** and lists every registered project; choosing one shows only that project's issues in
+every tab. **Find work** keeps the issues whose ID or title contains the text you type, in any
+case. Whenever a project or search is active, a line under the header says so, for example
+`Filtered by Overdeck matching “board”`. When the filter hides items that are waiting for you, the
+line adds how many. **Clear filters** on that line removes both.
+
+The filters live in the URL, `/work/<view>?project=<key>&q=<text>&issue=<ID>`, so a filtered view
+can be bookmarked or shared. Switching tabs keeps the project, the search and the open issue; other
+settings, such as List's phase chips, belong to one tab. Entering Work from elsewhere brings back
+the last project and search, but never reopens an issue you closed. Back and Forward move between
+tabs with their filters. The old paths `/board`, `/pipeline`, `/loop`, `/metrics` and `/work` still
+work and redirect to their tab.
+
+For example, open **Work**, choose the project `overdeck` and type `board` in **Find work**. The URL
+becomes `/work/board?project=overdeck&q=board`. Press `G` then `P`: List opens at
+`/work/list?project=overdeck&q=board` with the same filter line.
+
+The tab list works from the keyboard: `←` and `→` move to the previous or next tab and open it,
+and `Home` and `End` go to the first and last tab. When you close an issue, Work puts the keyboard
+focus back on that issue's row or card.
+
+With [Experimental features](#experimental-features) off, the Analytics tab is hidden, and a link to
+`/work/analytics` shows "Analytics is an experimental view" with an **Open Settings** button instead
+of the dashboard. Board, List and Loop do not depend on the setting.
+
+Limits: Work filters one project at a time. An issue whose ID prefix matches no registered project
+appears only under **All projects**, and an unregistered `project=` in a link shows "Project <key>
+is not registered." with **Clear filters**. The phone app at `/m` is unchanged.
+
 ## Loop
 
-The **Loop** page at `/loop` shows Overdeck's basic loop for every connected project on one screen:
-issues go in, agents ask you things, and pull requests come out. Open it from the **Loop** item in
-the left column (it shows the Needs-you count), from **Open the loop** under the Home heading, from
-the command palette's **Open Loop**, or with `G` then `L`. A project select in the page header
-narrows all three columns to one project; it starts at **All projects** and is not saved. Below
-1180 px wide the columns become three tabs, **Issues**, **Queue** and **PRs**, each with its count.
+The **Loop** tab of Work (`/work/loop`) shows Overdeck's basic loop for every connected project on
+one screen: issues go in, agents ask you things, and pull requests come out. Open it from the Work
+tabs, from **Open the loop** under the Home heading, from the command palette's **Open Work: Loop**,
+or with `G` then `L`. Work's project select and **Find work** narrow all three columns and their
+counts. Below 1180 px wide the columns become three tabs, **Issues**, **Queue** and **PRs**, each
+with its count.
 
 **Issues** lists every open issue in four groups. An issue that something in the Queue is about is
 in **Needs you**, and its row shows what it is asking. An issue with an agent on it, or anywhere
@@ -202,7 +242,7 @@ The keys work when you are not typing and no dialog is open:
 
 ## Board
 
-The Board (`/board`) shows five columns, in order: **Backlog**, **Plan**, **Work**, **Review**,
+The **Board** tab of Work (`/work/board`) shows five columns, in order: **Backlog**, **Plan**, **Work**, **Review**,
 **Done**. Plan holds backlog issues that are being planned or already have a plan; Done shows the 12
 most recent issues with a "show all" toggle. A **Needs you** strip sits above the columns, with item
 kinds Question, Plan ready, Problems found and Stuck.
@@ -210,16 +250,15 @@ kinds Question, Plan ready, Problems found and Stuck.
 Each card shows the issue ID, a status badge, the title, labels, task progress, the agent and model,
 runtime and cost, and the same action menu used everywhere else (click, or right-click). Clicking a
 card opens the issue drawer; `j`/`k` move between cards and `Enter` opens one. The filter bar offers a
-`Cycle:` selector (Current, All, Backlog, Canceled), an `Include closed-out` toggle, a force-refresh
-button, and project chips when more than one project is active.
+`Cycle:` selector (Current, All, Backlog, Canceled), an `Include closed-out` toggle and a
+force-refresh button. Work's project select and **Find work** choose which cards show.
 
 You can drag a card to reorder it inside its column. The order is not saved, and dropping a card on
 another column does nothing. To move an issue forward, use its action menu instead.
 
 ## Pipeline
 
-The Pipeline (`/pipeline`) has a `List` / `Board` / `Analytics` switch (Board opens the Board view,
-Analytics opens Metrics, which is experimental, so with [Experimental features](#experimental-features) off it lands on Home) and five metric tiles: Active issues, Work running, Review running, Ship,
+The **List** tab of Work (`/work/list`), formerly the Pipeline, has five metric tiles: Active issues, Work running, Review running, Ship,
 and Spend (24h). Spend is the total recorded model spend of the last 24 hours (a rolling window,
 every project and conversation), refreshed a few seconds after new spend is recorded, at least once
 a minute while the page is visible, and when you return to the tab. It shows a dash when the total
@@ -227,8 +266,8 @@ cannot be read. Rows are grouped into five lanes, in order: **Ship**, **Review**
 **Ready**. Raw backlog issues are not shown; a backlog issue appears under Ready once it carries the
 `ready` label or the tracker marks it unstarted.
 
-Filters include phase chips (All, Ship, Review, Work, Plan, Ready), project chips, `Blocked` (red
-checks, or a PR that cannot merge), and `No PR`. Filters live in the URL, so a filtered Pipeline view
+Filters include phase chips (All, Ship, Review, Work, Plan, Ready), `Blocked` (red checks, or a PR
+that cannot merge), and `No PR`; Work's project select and **Find work** apply too. Filters live in the URL, so a filtered Pipeline view
 can be bookmarked. A row shows priority, issue ID, title, status badge, an auto-merge badge (`auto`,
 `hold` or `default`), project, labels, agent and model, runtime and cost; click or `Enter` opens the
 drawer, right-click opens the action menu, and clicking the auto-merge badge switches it between auto
@@ -450,7 +489,7 @@ The **Experimental features** switch lives in Settings, in the last section, **E
 other toggles (RTK Bash compression, Claude Code Channels, and the Streamdown renderer), which this
 page does not document.
 
-Turning it on reveals seven views in the More menu:
+Turning it on reveals six views in the More menu and the Analytics tab of [Work](#work):
 
 | View | Path | Shows |
 | --- | --- | --- |
@@ -458,15 +497,16 @@ Turning it on reveals seven views in the More menu:
 | AutoPreso | `/autopreso` | A voice-driven drawing canvas with a live transcript. |
 | Resources | `/resources` | Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
 | Sessions | `/sessions` | "Session History": a searchable index of past harness sessions. |
-| Metrics | `/metrics` | "Metrics Dashboard". |
+| Analytics (Work tab) | `/work/analytics` | "Metrics Dashboard". `/metrics` redirects here. |
 | Health | `/health` | Host health and agent health. |
 | God View | `/god-view` | A live activity river across agents; see [God View](/reference/god-view). |
 
 With the switch off, Activity keeps its Feed but loses the Activity Log, Detailed and TTS streams.
-With the switch off, a direct URL to one of the seven views above, a matching command palette entry,
-or its `G` shortcut lands on Home instead of the view.
+With the switch off, a direct URL to one of the six More views above, a matching command palette
+entry, or its `G` shortcut lands on Home instead of the view. A direct URL to Analytics stays on Work
+and shows an unavailable panel with **Open Settings**.
 
-Flywheel, Order books, Usage, Backlog, Board, Pipeline, Awaiting Merge, Activity (Feed), Deacon, Knowledge,
+Flywheel, Order books, Usage, Backlog, Work (Board, List and Loop), Awaiting Merge, Activity (Feed), Deacon, Knowledge,
 Skills, Context and Settings stay available regardless of the switch. In particular, **Activity and
 Skills are not experimental and stay available with the switch off**, even though the toggle's own
 description in Settings currently names them.
