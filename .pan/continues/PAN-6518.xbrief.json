@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6518",
   "created": "2026-12-14T08:53:59.042Z",
-  "updated": "2026-12-14T09:13:52.783Z",
+  "updated": "2026-12-14T09:13:53.855Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "store.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T09:13:52.783Z"
+    },
+    "release": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6518",
+      "claimedAt": "2026-12-14T09:13:53.855Z"
     }
   }
 }
