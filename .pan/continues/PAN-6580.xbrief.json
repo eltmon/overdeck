@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6580",
   "created": "2026-12-14T17:19:59.522Z",
-  "updated": "2026-12-14T17:27:52.552Z",
+  "updated": "2026-12-14T17:32:28.878Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,22 @@
       "doneAt": "2026-12-14T17:27:46.211Z"
     },
     "qga-fifo": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6580",
-      "claimedAt": "2026-12-14T17:27:52.552Z"
+      "claimedAt": "2026-12-14T17:27:52.552Z",
+      "doneAt": "2026-12-14T17:32:28.878Z"
+    },
+    "qga-fifo.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:32:28.878Z"
+    },
+    "qga-fifo.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:32:28.878Z"
+    },
+    "qga-fifo.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:32:28.878Z"
     }
   }
 }
