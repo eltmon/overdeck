@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6150",
   "created": "2026-12-14T10:10:50.255Z",
-  "updated": "2026-12-14T15:43:08.939Z",
+  "updated": "2026-12-14T15:43:44.727Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,9 +78,10 @@
       "doneAt": "2026-12-14T15:14:05.750Z"
     },
     "install-live": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6150",
-      "claimedAt": "2026-12-14T15:43:08.939Z"
+      "claimedAt": "2026-12-14T15:43:08.939Z",
+      "doneAt": "2026-12-14T15:43:44.727Z"
     },
     "live-delegate": {
       "status": "completed",
@@ -191,6 +192,22 @@
     "live-mention.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T15:42:29.546Z"
+    },
+    "install-live.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:43:44.727Z"
+    },
+    "install-live.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:43:44.727Z"
+    },
+    "install-live.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:43:44.727Z"
+    },
+    "install-live.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:43:44.727Z"
     }
   }
 }
