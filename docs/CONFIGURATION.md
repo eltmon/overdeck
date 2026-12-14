@@ -113,7 +113,7 @@ permission mode: `kimiCode.binaryPath`, `acp.kimi.binaryPath`,
 `claude.permissionMode`, `codex.permissionMode` and `acp.permissionMode`. Overdeck
 ignores them there and uses the value from `~/.overdeck/config.yaml`, then the
 default. The same holds for the `security`, `harnesses`, `computer_use`, `browser`,
-`agents.isolation` and `mcp.public` blocks.
+`integrations`, `agents.isolation` and `mcp.public` blocks.
 
 ### API Keys: `~/.overdeck.env`
 
@@ -795,6 +795,25 @@ verification:
 
 See [Dagger Cloud checks](PIPELINE-GATES.md#dagger-cloud-checks-pan-4589) for
 the check-path matching rule and the feedback it produces.
+
+### Acceptance checks (`verification.acceptance`)
+
+Off by default (PAN-6513). When on, every passed verification run (merge-verify
+included) evaluates each protected scenario the issue's plan references against
+the candidate commit with a separate evaluator process, and stores an immutable
+receipt under `~/.overdeck/acceptance/receipts/`. The results are observe-only:
+they never change the verification outcome or block review.
+
+```yaml
+verification:
+  acceptance:
+    enabled: true          # default false
+    timeout_seconds: 300   # per evaluation; default 300, clamped to 10-1800
+```
+
+`pan acceptance run|list|replay <id>` runs, lists and replays them by hand. See
+[Independent acceptance checks](PIPELINE-GATES.md#independent-acceptance-checks-pan-6513)
+for the evaluator contract, outcomes, bounds and limitations.
 
 ### Cloudflare Tunnels
 

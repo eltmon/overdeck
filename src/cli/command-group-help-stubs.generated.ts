@@ -6,6 +6,9 @@ export const COMMAND_GROUP_HELP_STUBS: CommandHelpStubs = {
   review: [
     { name: "review", aliases: [], args: "", hasOptions: false, description: "Review-loop management: request re-review, abort reviewers, restart a round" },
   ],
+  acceptance: [
+    { name: "acceptance", aliases: [], args: "", hasOptions: false, description: "Independent acceptance checks: run them, list their receipts, replay one" },
+  ],
   monitor: [
     { name: "monitor", aliases: [], args: "[id]", hasOptions: false, description: "Long-running background inbox: drain agent mail to stdout (run inside the agent session; PAN-3015)" },
     { name: "inbox", aliases: [], args: "[id]", hasOptions: true, description: "Print full bodies of recent agent mail (unread + read archive); moves nothing" },

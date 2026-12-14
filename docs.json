@@ -160,6 +160,7 @@
               "configuration/currency",
               "configuration/voice",
               "configuration/issue-trackers",
+              "configuration/linear-agent",
               "configuration/polyrepo",
               "configuration/progressive-polyrepo",
               "configuration/auto-merge",

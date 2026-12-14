@@ -26,10 +26,15 @@ export interface IntegrationHandlerContext {
   readonly now: number;
 }
 
+export type IntegrationInstallOptions = {
+  readonly capabilities?: DelegationCapabilities;
+  readonly project?: string | null;
+};
+
 export interface IntegrationHandler {
   readonly provider: DelegationProvider;
-  /** Per-installation opt-ins and project (D-8). Absent → { capabilities: {}, project: null }. */
-  install?(view: IntegrationInstallView): { readonly capabilities?: DelegationCapabilities; readonly project?: string | null };
+  /** Per-installation opt-ins and project (D-8). May be async (PAN-6147 D-16). Absent → { capabilities: {}, project: null }. */
+  install?(view: IntegrationInstallView): IntegrationInstallOptions | Promise<IntegrationInstallOptions>;
   /** Called only for `run` effects (D-9). The intake records `dashboard` effects itself. */
   handle(effect: Extract<DelegationEffect, { kind: 'run' }>, context: IntegrationHandlerContext): Promise<IntegrationHandlerOutcome>;
 }

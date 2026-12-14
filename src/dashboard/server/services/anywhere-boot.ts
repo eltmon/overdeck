@@ -36,10 +36,12 @@ import { InboxDedupe } from '../../../lib/triggers/inbox.js';
 import { triggerDeliveryDependencies } from '../routes/trigger-hooks.js';
 import { InboxClient } from './inbox-client.js';
 import { IntegrationIntake } from './factory-intake.js';
+import { createLinearHandler } from './factory-linearStart.js';
 import { integrationHandlers } from './integration-handlers.js';
 import { IntegrationInstalls, setIntegrationInstalls } from './integration-installs.js';
 import { IntegrationLedgerStore } from './integration-ledger.js';
 import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js';
+import { LinearSessionStore, setLinearSessions } from './linear-sessions.js';
 import { startMcpRelayTunnel, stopMcpRelayTunnel } from './mcp-relay-service.js';
 import { RelayClient, setRelayClient } from './relay-client.js';
 import { setHeartbeatConversationsHashSource, setHeartbeatEndpointsHashSource, setHeartbeatMachineFactsSource } from './link-heartbeat.js';
@@ -69,6 +71,8 @@ let inbox: InboxClient | null = null;
 let integrationInstalls: IntegrationInstalls | null = null;
 let integrationTokens: IntegrationTokens | null = null;
 let integrationIntake: IntegrationIntake | null = null;
+let linearSessions: LinearSessionStore | null = null;
+let unregisterLinearHandler: (() => void) | null = null;
 let reconcileTimer: NodeJS.Timeout | null = null;
 let stopTransferSweep: (() => void) | null = null;
 let workerFollower: RemoteWorkerFollower | null = null;
@@ -138,6 +142,10 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   integrationTokens = new IntegrationTokens({ directory, keyPair: ensureMachineKey, now: Date.now });
   integrationTokens.start();
   setIntegrationTokens(integrationTokens);
+  // PAN-6147: the Linear delegation handler and its session map, registered before the intake starts.
+  linearSessions = new LinearSessionStore();
+  setLinearSessions(linearSessions);
+  unregisterLinearHandler = integrationHandlers.register(createLinearHandler({ sessions: linearSessions }));
   integrationIntake = new IntegrationIntake(directory, {
     keyPair: ensureMachineKey,
     environmentId: async () => (await ensureEnvironmentIdentity()).environmentId,
@@ -270,6 +278,10 @@ export function stopAnywhere(): void {
   inbox = null;
   integrationIntake?.stop();
   integrationIntake = null;
+  unregisterLinearHandler?.();
+  unregisterLinearHandler = null;
+  linearSessions = null;
+  setLinearSessions(null);
   integrationTokens?.stop();
   integrationTokens = null;
   setIntegrationTokens(null);
