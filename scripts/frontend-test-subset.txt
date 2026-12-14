@@ -79,7 +79,9 @@ src/components/CommandDeck/__tests__/UnscopedConversationChip.test.tsx
 src/components/CommandDeck/__tests__/conversation-tree.test.ts
 src/components/CommandDeck/__tests__/conversation-triage.test.ts
 src/components/CommandDeck/__tests__/conversationMeta.test.ts
+src/components/CommandDeck/__tests__/conversationStatus.test.ts
 src/components/CommandDeck/__tests__/handoffComposerArgs.test.ts
+src/components/CommandDeck/__tests__/modelLabels.test.ts
 src/components/CommandDeck/__tests__/pipeline-helpers.test.ts
 src/components/CommandDeck/__tests__/projectsData.isRealProjectKey.test.ts
 src/components/CommandDeck/__tests__/projectsData.origin.test.ts

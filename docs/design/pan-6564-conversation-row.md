@@ -59,18 +59,18 @@ Each value below has a one-line reason. WI-5 and WI-6 must use these values. Not
 ### Resulting geometry at 264px (no project mark, at rest)
 
 - Line 1: provider tag ≤ 11 + 3 + 72 = 86px, gap 6px, title ≥ **98px** (I5 needs 96).
-- Line 2: 50 + 44 + 44 + 3 × 4 = 150px of fixed tracks, so the tail is **40px**.
+- Line 2 (after the polish pass widened DIFF to 50px): 50 + 50 + 44 + 3 × 4 = 156px of fixed tracks, so the tail is **34px** at the 190px budget. It measures 40px in headless Chromium, which draws no scrollbar (the list's `offsetWidth` equals its `clientWidth`).
 
 ### Open decision: the PR badge does not fit the tail at 264px
 
-The fixed tracks the values need (150px) leave a 40px tail at the default width. The PR badge needs 49px (`#719`), 59px (`#6564`) or 61px (`#719 +1`). It is clipped at 264px, and a clipped badge can read as a wrong number (`#71`). No track widths fix this without truncating a value:
+The fixed tracks the values need (156px after polish) leave a 34px tail at the default width (40px without a scrollbar). The problem is not only the PR badge: every tail chip shares that space (schedule, owner, offline text, the stall text, `Spawn failed`, snooze), where on `main` they had whatever the line had left. The PR badge needs 49px (`#719`), 59px (`#6564`) or 61px (`#719 +1`). It is clipped at 264px, and a clipped badge can read as a wrong number (`#71`). The browser check shows `#6564 +1` rendered as `#65` under the fade (![tail at 264px](pan-6564-tail-light.png)), and a `Spawn failed` chip cut to its first word. No track widths fix this without truncating a value:
 
 - To show `#719` whole, the three tracks plus their gaps must total at most 141px. The values need at least 50 (activity) + 36 (`+51 −5`) + 36 (`$12.34`) + 12 = 134px, and then `$674.19` (the cost in the operator's own screenshot) and any 7-character diff become ellipsized.
 - `#6564` (this repository's PR numbers) needs the tracks to total at most 131px. That is below the minimum above.
 
-The PR badge shows whole from a left-column width of **273px** for a 3-digit PR, **283px** for a 4-digit PR, and **285px** for one with a `+1` count.
+With the 156px tracks, the PR badge shows whole from a left-column width of **279px** for a 3-digit PR, **289px** for a 4-digit PR, **291px** for `#719 +1` and **304px** for `#6564 +2` (a 6px scrollbar assumed).
 
-**Decision taken for implementation:** keep the value tracks at 50/44/44/4. Values never ellipsize at common sizes, and the four columns line up, which is the issue's main request. Give the tail a fade over its last 8px (`mask-image: linear-gradient(to right, #000 calc(100% - 8px), transparent)`). CSS cannot detect overflow, so the mask is always on. It is invisible when the chips end before the edge, and when a chip is cut, it reads as cut, not as a shorter number. The PR badge stays clickable, and its tooltip and the conversation view carry the full number.
+**Decision taken for implementation:** keep the value tracks at 50/44/44/4 (50/50/44/4 after polish). Values never ellipsize at common sizes, and the four columns line up, which is the issue's main request. Give the tail a fade over its last 8px (`mask-image: linear-gradient(to right, #000 calc(100% - 8px), transparent)`). CSS cannot detect overflow, so the mask is always on. It is invisible when the chips end before the edge, and when a chip is cut, it reads as cut, not as a shorter number. The PR badge stays clickable, and its tooltip and the conversation view carry the full number.
 
 **Raised to the operator** in the PR's `## Impeccable` section. The alternatives are (a) a wider default column (a PRD non-goal today), (b) moving the PR badge to line 1, which would conflict with I1's right-end provider tag and with I5, or (c) accepting a truncated cost or diff.
 
@@ -139,7 +139,7 @@ No critique snapshot was written to `.impeccable/`, because the PRD rules out im
 - COST is right-aligned with tabular numerals. Times with digits use `font-mono-ui`, and words use the body face.
 - A date in another year shortens to `Mar 2025` in the ACTIVITY slot.
 - An 8px fade on the tail, so a cut chip reads as cut.
-- **Open decision:** at 264px the tail is 34–40px, and the PR badge needs 49px (`#719`) to 74px. The badge shows whole from a 273px (3-digit) or 283px (4-digit) column.
+- **Open decision:** at 264px the tail is 34–40px, and every tail chip shares it. The PR badge needs 49px (`#719`) to 74px, so `#6564` renders as `#65` under the fade, and `Spawn failed` is cut. The badge shows whole from a 279px (3-digit) or 289px (4-digit) column.
 
 **Critique and polish (WI-8):**
 
