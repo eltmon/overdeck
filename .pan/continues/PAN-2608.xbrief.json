@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-2608",
+  "created": "2026-12-14T01:37:42.503Z",
+  "updated": "2026-12-14T01:37:42.504Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "org-schema": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-2608",
+      "claimedAt": "2026-12-14T01:37:42.503Z"
+    }
+  }
+}
