@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T11:54:51Z · model: claude-opus-5-5 · open: 813_
+_Last sequenced: 2026-12-14T12:00:03Z · model: claude-opus-5-5 · open: 812_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6550 | XS | high | ok |  |  | CI flake: reactCompilerCoverage baseline test hits the 5 s default timeout under load and turned main red. In pipeline. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -829,10 +828,6 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
-### PAN-6550 (rank 1)
-
-New in-pipeline substrate fix: a load-dependent timeout in a repo-wide contract test made main red on 2026-12-14, which empties the merge gate for every PR, so it is pinned at rank 1.
-
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1141,6 +1136,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 
 PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
 
+### PAN-6084 (rank 19)
+
+Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1148,10 +1147,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T11:54:51Z",
+  "generatedAt": "2026-12-14T12:00:03Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 813,
+  "openCount": 812,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1179,19 +1178,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
-    },
-    {
-      "issue": "PAN-6550",
-      "rank": 1,
-      "size": "XS",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "CI flake: reactCompilerCoverage baseline test hits the 5 s default timeout under load and turned main red. In pipeline.",
-      "rationale": "New in-pipeline substrate fix: a load-dependent timeout in a repo-wide contract test made main red on 2026-12-14, which empties the merge gate for every PR, so it is pinned at rank 1.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-5566",
