@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6593",
+  "created": "2026-12-14T21:34:18.976Z",
+  "updated": "2026-12-14T21:34:18.976Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "window-150": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6593",
+      "claimedAt": "2026-12-14T21:34:18.976Z"
+    }
+  }
+}
