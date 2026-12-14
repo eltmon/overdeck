@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6567",
   "created": "2026-12-14T15:27:58.739Z",
-  "updated": "2026-12-14T15:39:02.884Z",
+  "updated": "2026-12-14T15:39:06.646Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
     "contract-gate-row.ac2": {
       "status": "completed",
       "doneAt": "2026-12-14T15:39:02.884Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6567",
+      "claimedAt": "2026-12-14T15:39:06.646Z"
     }
   }
 }
