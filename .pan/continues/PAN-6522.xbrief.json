@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6522",
   "created": "2026-12-14T10:48:24.790Z",
-  "updated": "2026-12-14T11:08:13.353Z",
+  "updated": "2026-12-14T11:14:33.957Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,9 +80,30 @@
       "doneAt": "2026-12-14T11:08:12.019Z"
     },
     "signals-tracker": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6522",
-      "claimedAt": "2026-12-14T11:08:13.353Z"
+      "claimedAt": "2026-12-14T11:08:13.353Z",
+      "doneAt": "2026-12-14T11:14:33.957Z"
+    },
+    "signals-tracker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:14:33.957Z"
+    },
+    "signals-tracker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:14:33.957Z"
+    },
+    "signals-tracker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:14:33.957Z"
+    },
+    "signals-tracker.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:14:33.957Z"
+    },
+    "signals-tracker.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T11:14:33.957Z"
     }
   }
 }
