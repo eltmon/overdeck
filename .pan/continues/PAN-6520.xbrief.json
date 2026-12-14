@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6520",
   "created": "2026-12-14T09:16:20.330Z",
-  "updated": "2026-12-14T09:35:35.920Z",
+  "updated": "2026-12-14T09:35:41.539Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "claim-door.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T09:35:35.920Z"
+    },
+    "operator-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6520",
+      "claimedAt": "2026-12-14T09:35:41.539Z"
     }
   }
 }
