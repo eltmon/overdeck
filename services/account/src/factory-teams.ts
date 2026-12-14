@@ -737,3 +737,59 @@ function parseDetail(raw: string): Record<string, unknown> {
     return {};
   }
 }
+
+/**
+ * D-8: takes a deleted account out of every org. Idempotent, so a retried deletion is safe. One batch:
+ * (1) revoke pending invitations addressed to its github_id, each with an `invitation.revoked` event;
+ * (2) one `member.left` event per org it belonged to, then delete its access and member rows;
+ * (3) in each of those orgs left with members but no owner, promote the earliest-joined admin, else the
+ *     earliest-joined member, with an `owner.promoted` event;
+ * (4) dissolve each of those orgs left with no members.
+ * Steps (3) and (4) find "those orgs" through the `member.left` events step (2) wrote, so no pre-read can race.
+ * Events keep the deleted account's id; its login reads as null once the users row is gone.
+ */
+export async function removeAccountFromOrgs(rc: OrgsContext, userId: string, githubId: number): Promise<void> {
+  const now = rc.deps.now();
+  const db = rc.env.DB;
+  const pendingFor = 'invitee_github_id = ? AND accepted_at IS NULL AND revoked_at IS NULL';
+  const leftOrgs = "SELECT org_id FROM org_events WHERE action = 'member.left' AND subject_id = ? AND at = ?";
+  const candidate =
+    "SELECT m.user_id FROM org_members m WHERE m.org_id = o.org_id ORDER BY CASE m.org_role WHEN 'admin' THEN 0 ELSE 1 END, m.joined_at ASC, m.user_id ASC LIMIT 1";
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO org_events (org_id, at, actor_id, action, subject_id, detail)
+         SELECT org_id, ?, ?, 'invitation.revoked', NULL, json_object('invitationId', invitation_id, 'reason', 'account_deleted') FROM org_invitations WHERE ${pendingFor}`,
+      )
+      .bind(now, userId, githubId),
+    db.prepare(`UPDATE org_invitations SET revoked_at = ? WHERE ${pendingFor}`).bind(now, githubId),
+    db
+      .prepare(
+        `INSERT INTO org_events (org_id, at, actor_id, action, subject_id, detail)
+         SELECT org_id, ?, ?, 'member.left', user_id, json_object('orgRole', org_role, 'reason', 'account_deleted') FROM org_members WHERE user_id = ?`,
+      )
+      .bind(now, userId, userId),
+    db.prepare('DELETE FROM org_access WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM org_members WHERE user_id = ?').bind(userId),
+    db
+      .prepare(
+        `INSERT INTO org_events (org_id, at, actor_id, action, subject_id, detail)
+         SELECT o.org_id, ?, ?, 'owner.promoted', (${candidate}), json_object('reason', 'account_deleted')
+         FROM orgs o
+         WHERE o.dissolved_at IS NULL AND o.org_id IN (${leftOrgs})
+           AND NOT EXISTS (SELECT 1 FROM org_members m WHERE m.org_id = o.org_id AND m.org_role = 'owner')
+           AND EXISTS (SELECT 1 FROM org_members m WHERE m.org_id = o.org_id)`,
+      )
+      .bind(now, userId, userId, now),
+    db
+      .prepare(
+        `UPDATE org_members SET org_role = 'owner'
+         WHERE EXISTS (SELECT 1 FROM org_events e WHERE e.org_id = org_members.org_id AND e.subject_id = org_members.user_id
+                       AND e.action = 'owner.promoted' AND e.actor_id = ? AND e.at = ?)`,
+      )
+      .bind(userId, now),
+    db
+      .prepare(`UPDATE orgs SET dissolved_at = ? WHERE dissolved_at IS NULL AND org_id IN (${leftOrgs}) AND NOT EXISTS (SELECT 1 FROM org_members m WHERE m.org_id = orgs.org_id)`)
+      .bind(now, userId, now),
+  ]);
+}
