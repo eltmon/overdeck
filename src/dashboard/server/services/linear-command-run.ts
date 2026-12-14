@@ -35,6 +35,13 @@ export function isTransient(error: unknown): boolean {
   return false;
 }
 
+/** A project an issue identifier resolves to (its prefix is claimed in projects.yaml). */
+export interface ResolvedLinearProject {
+  readonly projectKey: string;
+  readonly projectName: string;
+  readonly projectPath: string;
+}
+
 /** What a `LinearCommandRun` itself needs; the handler's and the reply module's deps extend it. */
 export interface LinearRunDeps {
   readonly sessions: Pick<LinearSessionStore, 'get' | 'upsert'>;

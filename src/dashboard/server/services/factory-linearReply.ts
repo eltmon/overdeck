@@ -13,7 +13,16 @@
  *   question, collected in memory only. Any other reply, and any reply in a `mention` session, goes
  *   to the issue's running agent as one message (D-5, D-8): keyed `linear:<event id>` so a
  *   redelivered reply lands once, with one unkeyed retry on a transport that cannot enforce a key.
- *   With no agent running, nothing is delivered and nothing is resumed.
+ *   With no agent running, nothing is delivered and nothing is resumed. A reply in a session with no
+ *   live run of its own (a refused mention, a stopped run, an unknown session) is handled as a
+ *   mention (D-4).
+ * - A **mention** (a `created` session on an issue not delegated to Overdeck, D-10). When the issue's
+ *   agent runs, the comment reaches it as one message and the session becomes `mention`. Otherwise,
+ *   in a team mapped to a Linear-tracked project, Overdeck starts a project conversation seeded with
+ *   the issue and the comment (D-11, configured defaults: no model is chosen here); the session
+ *   becomes `conversation` with a pending turn, and `linear-conversation-relay.ts` posts the answer.
+ *   A mention never calls `pan start`, `pan resume` or `pan kill`. The conversation's no-edit rule is
+ *   in its prompt only: Overdeck has no read-only conversation (documented limitation).
  *
  * Every delivery runs in a follower on a per-target promise chain (`LinearDeliveryQueue`), so
  * `replyLinear` never waits for an agent: the intake answers Linear events one at a time, and a
@@ -27,10 +36,18 @@
  */
 import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
 import type { MessageDeliveryOutcome } from '../../../lib/agents/messaging.js';
+import { parseIssueId } from '../../../lib/issue-id.js';
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import type { IntegrationHandlerOutcome } from './integration-handlers.js';
 import type { LinearActivity } from './linear-agent-api.js';
-import { NO_ISSUE_ERROR, type LinearCommandRun, type LinearRunDeps } from './linear-command-run.js';
+import {
+  NO_ISSUE_ERROR,
+  trackerMismatchError,
+  UNPARSEABLE_ERROR,
+  type LinearCommandRun,
+  type LinearRunDeps,
+  type ResolvedLinearProject,
+} from './linear-command-run.js';
 import type { LinearSessionRecord, LinearSessionStore } from './linear-sessions.js';
 
 /** D-7: an answer to a question is cut to this many characters. */
@@ -41,6 +58,9 @@ export const REPLY_MEMORY_MAX = 100;
 export const REPLY_MAX_CHARS = 8000;
 /** D-8: the caller name a steering message carries. */
 export const LINEAR_REPLY_CALLER = 'linear-reply';
+/** D-11: the mention comment and the issue context are cut to these lengths before they are wrapped. */
+export const MENTION_COMMENT_MAX_CHARS = 4000;
+export const MENTION_CONTEXT_MAX_CHARS = 20_000;
 /** D-8: the delivery error of a transport that cannot enforce a key; the follower retries once unkeyed. */
 const KEY_REFUSAL = 'cannot enforce a dedup key';
 
@@ -56,6 +76,14 @@ export const noAgentResponse = (id: string): string =>
   `No agent is running for ${id} right now, so your reply was not delivered. Delegate ${id} to Overdeck to start it, or mention Overdeck to ask about it.`;
 export const savedForDashboardThought = (id: string): string =>
   `The agent working on ${id} could not take your message right now. Overdeck saved it in the dashboard on this machine.`;
+export const mentionSentResponse = (id: string): string =>
+  `Sent your comment to the agent working on ${id}. Its progress shows in the Overdeck dashboard on this machine.`;
+export const lookingThought = (id: string, projectName: string): string => `Looking into your comment on ${id} in ${projectName}.`;
+export const mentionUnmappedResponse = (teamKey: string, id: string): string =>
+  `Team ${teamKey} has no Overdeck project yet, so Overdeck cannot answer about ${id} here. Delegate an issue from team ${teamKey} to Overdeck once to pick its project, then mention Overdeck again.`;
+export const EMPTY_MENTION_RESPONSE = 'Overdeck got the mention but no text. Mention Overdeck again with a question or a request in the same comment.';
+export const conversationFailedError = (id: string): string =>
+  `Overdeck could not start a conversation about ${id}. Open the Overdeck dashboard on this machine for details.`;
 
 export type LinearReplyInput =
   | { readonly kind: 'reply'; readonly text: string; readonly record: LinearSessionRecord | null }
@@ -70,6 +98,12 @@ export type LinearReplyOutcome =
   | 'mention_queued'
   | 'conversation'
   | 'followup_queued';
+
+/** A conversation door's status and decoded JSON body. */
+export interface DoorAnswer {
+  readonly status: number;
+  readonly body: unknown;
+}
 
 /** The answer path's result (`handlePostAgentAnswerQuestion`). */
 export interface AnswerPathResult {
@@ -89,6 +123,10 @@ export interface LinearReplyDeps extends LinearRunDeps {
   answerQuestion(agentId: string, body: { readonly answers: string[]; readonly toolUseId: string }): Promise<AnswerPathResult>;
   /** A normal message to an agent (`messageAgent`, the function `pan tell` calls). */
   messageAgent(agentId: string, message: string, caller: string, opts: { readonly dedupKey?: string }): Promise<MessageDeliveryOutcome>;
+  resolveProject(identifier: string): ResolvedLinearProject | null;
+  trackerOf(identifier: string): string;
+  /** Starts a project conversation (`handleConversationCreate`), decoded to its status and JSON body. */
+  createConversation(body: { readonly message: string; readonly projectKey: string; readonly issueId: string }): Promise<DoorAnswer>;
   /** Receives each follower, so a caller (or a test) can wait for it. */
   follow?(work: Promise<void>): void;
   /** In-memory delivery chains and collected answers; one per process by default. */
@@ -184,7 +222,7 @@ function schedule(run: ReplyRun, target: string, work: () => Promise<void>): voi
 
 /** One reply or mention in, one handler outcome out. Never waits for a delivery; never throws after its first side effect. */
 export async function replyLinear(input: LinearReplyInput, run: ReplyRun): Promise<IntegrationHandlerOutcome> {
-  if (input.kind === 'mention') return run.failed('not_implemented');
+  if (input.kind === 'mention') return handleMention(run, input.id, input.teamKey, input.text, input.context, null);
   return handleReply(run, input.text, input.record);
 }
 
@@ -213,7 +251,16 @@ async function handleReply(run: ReplyRun, text: string, record: LinearSessionRec
   }
   if (record !== null && inRun) return replyToAgent(run, record, text, true);
   if (record !== null && record.state === 'mention') return replyToAgent(run, record, text, false);
-  return run.failed('not_implemented');
+  if (record !== null && record.state === 'conversation') return run.failed('not_implemented');
+  // D-4: a reply in a session that has no live run of its own (a refused mention, a stopped or
+  // failed run, an unknown session) is talking to Overdeck: it is handled as a mention.
+  const ref = subject?.ref ?? record?.issueId ?? '';
+  const parsed = parseIssueId(ref);
+  if (parsed === null || parsed.format !== 'standard') {
+    await run.postBestEffort({ type: 'error', body: UNPARSEABLE_ERROR });
+    return run.failed('unparseable_identifier');
+  }
+  return handleMention(run, parsed.raw.toUpperCase(), parsed.prefix, text, null, record);
 }
 
 /**
@@ -353,4 +400,133 @@ async function postSteerResult(run: ReplyRun, id: string, result: SteerResult, s
   if (result === 'sent') await run.postBestEffort(sent);
   else if (result === 'saved') await run.postBestEffort({ type: 'response', body: savedForDashboardThought(id) });
   else await run.postBestEffort({ type: 'error', body: deliveryFailedError(id) });
+}
+
+/** D-8: the steering text for a mention: a fixed header, then the comment inside the untrusted-text envelope. */
+function mentionMessage(id: string, text: string): string {
+  const envelope = buildTrackerTextEnvelope({ source: 'linear', kind: 'comment', text: text.trim().slice(0, REPLY_MAX_CHARS) });
+  return `A person mentioned Overdeck on ${id} in Linear. Their comment:\n\n${envelope}`;
+}
+
+/** D-11: the first message of a mention conversation. */
+export function mentionConversationPrompt(id: string, url: string | null, text: string, context: string | null): string {
+  const comment = buildTrackerTextEnvelope({ source: 'linear', kind: 'comment', text: text.slice(0, MENTION_COMMENT_MAX_CHARS) });
+  const issueContext = context
+    ? `\n${buildTrackerTextEnvelope({ source: 'linear', kind: 'issue-context', text: context.slice(0, MENTION_CONTEXT_MAX_CHARS) })}`
+    : '';
+  return [
+    `A person on the Linear issue ${id} mentioned Overdeck. Answer their comment in this conversation. The last message of your turn is posted back to the Linear issue as Overdeck's reply, so write it for them, in plain text or Markdown, in no more than about 400 words.`,
+    '',
+    `This is a conversation, not a work request. Do not run pan start, pan plan or any command that starts or changes the issue's pipeline, do not edit files, and do not open pull requests. If they ask for implementation work, tell them they can delegate ${id} to Overdeck in Linear to run it.`,
+    '',
+    `Issue: ${id}${url ? ` (${url})` : ''}`,
+    '',
+    `${comment}${issueContext}`,
+  ].join('\n');
+}
+
+/** A session record for a run-less state; it keeps what the stored record already knew. */
+function runlessRecord(
+  run: ReplyRun,
+  existing: LinearSessionRecord | null,
+  fields: { readonly issueId: string; readonly teamKey: string; readonly projectKey: string | null; readonly state: 'mention' | 'conversation' },
+  now: number,
+): LinearSessionRecord {
+  return {
+    sessionId: run.sessionId,
+    installationId: run.command.installationId,
+    issueId: fields.issueId,
+    teamKey: fields.teamKey,
+    projectKey: fields.projectKey,
+    runId: null,
+    state: fields.state,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    startedAt: null,
+  };
+}
+
+/**
+ * D-10: a mention (or a reply in a session without a live run). It reaches the issue's running agent
+ * as a message, or else opens a project conversation that answers it. It never starts, resumes or
+ * stops the issue's pipeline.
+ */
+async function handleMention(
+  run: ReplyRun,
+  id: string,
+  teamKey: string,
+  text: string,
+  context: string | null,
+  known: LinearSessionRecord | null,
+): Promise<IntegrationHandlerOutcome> {
+  if (text.trim() === '') {
+    await run.record({ issueId: id, teamKey, projectKey: null, state: 'refused' });
+    await run.postBestEffort({ type: 'response', body: EMPTY_MENTION_RESPONSE });
+    return run.failed('empty_mention');
+  }
+  let target: string | null;
+  let existing: LinearSessionRecord | null;
+  try {
+    target = await run.deps.runningAgentOf(id);
+    existing = known ?? (await run.deps.sessions.get(run.sessionId));
+  } catch {
+    return run.retry();
+  }
+  const project = run.deps.resolveProject(id);
+
+  if (target !== null) {
+    const agentId = target;
+    // An idempotent upsert: a throw here is a retry, and nothing was scheduled yet.
+    await run.deps.sessions.upsert(
+      runlessRecord(run, existing, { issueId: id, teamKey, projectKey: project?.projectKey ?? null, state: 'mention' }, run.deps.now()),
+    );
+    schedule(run, agentId, async () => {
+      const result = await steerAgent(run, agentId, mentionMessage(id, text));
+      await postSteerResult(run, id, result, { type: 'response', body: mentionSentResponse(id) });
+    });
+    return run.done('mention_queued');
+  }
+
+  if (project === null) {
+    await run.record({ issueId: id, teamKey, projectKey: null, state: 'refused' });
+    await run.postBestEffort({ type: 'response', body: mentionUnmappedResponse(teamKey, id) });
+    return run.failed('mention_unmapped');
+  }
+  const tracker = run.deps.trackerOf(id);
+  if (tracker !== 'linear') {
+    await run.record({ issueId: id, teamKey, projectKey: project.projectKey, state: 'refused' });
+    await run.postBestEffort({ type: 'error', body: trackerMismatchError(teamKey, project.projectName, tracker, id) });
+    return run.failed('tracker_mismatch');
+  }
+
+  const sentAt = run.deps.now();
+  let name: string | null = null;
+  try {
+    const answer = await run.deps.createConversation({
+      message: mentionConversationPrompt(id, run.command.subject?.url ?? null, text.trim(), context),
+      projectKey: project.projectKey,
+      issueId: id,
+    });
+    const body = answer.body as { readonly name?: unknown } | null;
+    if (answer.status === 201 && typeof body?.name === 'string' && body.name !== '') name = body.name;
+  } catch {
+    name = null;
+  }
+  // From here a conversation may exist: never retry (D-8).
+  try {
+    if (name === null) {
+      await run.record({ issueId: id, teamKey, projectKey: project.projectKey, state: 'failed' });
+      await run.postBestEffort({ type: 'error', body: conversationFailedError(id) });
+      return run.failed('conversation_failed');
+    }
+    await run.deps.sessions.upsert({
+      ...runlessRecord(run, existing, { issueId: id, teamKey, projectKey: project.projectKey, state: 'conversation' }, sentAt),
+      conversationName: name,
+      pendingTurn: { sentAt, baselineMessageId: null, attempts: 0 },
+    });
+  } catch {
+    return run.failed('record_failed');
+  }
+  await run.postBestEffort({ type: 'thought', body: lookingThought(id, project.projectName) });
+  return run.done('conversation');
 }

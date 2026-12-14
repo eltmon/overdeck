@@ -57,6 +57,7 @@ import {
   NO_ISSUE_ERROR,
   trackerMismatchError,
   UNPARSEABLE_ERROR,
+  type ResolvedLinearProject,
 } from './linear-command-run.js';
 import {
   bindIssuePrefix,
@@ -72,6 +73,7 @@ import type { LinearSessionStore } from './linear-sessions.js';
 
 /** D-19: these moved to the leaf module; re-exported so existing imports keep working. */
 export { isTransient, LINEAR_RETRY_AFTER_SECONDS, LinearCommandRun, NO_ISSUE_ERROR, trackerMismatchError, UNPARSEABLE_ERROR };
+export type { ResolvedLinearProject };
 
 type Run = LinearCommandRun<LinearStartDeps>;
 
@@ -97,12 +99,6 @@ export const REPLY_UNHANDLED_RESPONSE =
 
 export interface LaunchedCommand {
   readonly completion: Promise<void>;
-}
-
-export interface ResolvedLinearProject {
-  readonly projectKey: string;
-  readonly projectName: string;
-  readonly projectPath: string;
 }
 
 export type WorkAgentAction = 'start' | 'resume' | 'running' | 'blocked';

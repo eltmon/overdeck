@@ -10,7 +10,12 @@ import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import type { MessageDeliveryOutcome } from '../../../../lib/agents/messaging.js';
 import {
   answerSentThought,
+  conversationFailedError,
   deliveryFailedError,
+  EMPTY_MENTION_RESPONSE,
+  lookingThought,
+  mentionSentResponse,
+  mentionUnmappedResponse,
   LinearReplyState,
   noAgentResponse,
   partialAnswerThought,
@@ -22,7 +27,7 @@ import {
   type LinearReplyDeps,
 } from '../factory-linearReply.js';
 import type { LinearActivity, LinearAgentApi } from '../linear-agent-api.js';
-import { LinearCommandRun } from '../linear-command-run.js';
+import { LinearCommandRun, trackerMismatchError, type ResolvedLinearProject } from '../linear-command-run.js';
 import type { LinearPendingTurn, LinearRun, LinearSessionRecord } from '../linear-sessions.js';
 
 const NOW = Date.UTC(2026, 11, 14, 12, 0, 0);
@@ -104,6 +109,8 @@ function command(
   return result;
 }
 
+const MYN: ResolvedLinearProject = { projectKey: 'myn', projectName: 'Mind Your Now', projectPath: '/projects/myn' };
+
 const DB_QUESTION: PendingQuestion = {
   toolId: 'tu-1',
   timestamp: '2026-12-14T12:00:00.000Z',
@@ -126,6 +133,8 @@ interface Harness {
   readonly logs: string[];
   readonly answerCalls: Array<[string, { readonly answers: string[]; readonly toolUseId: string }]>;
   readonly messageCalls: Array<[string, string, string, { readonly dedupKey?: string }]>;
+  readonly createCalls: Array<{ readonly message: string; readonly projectKey: string; readonly issueId: string }>;
+  mention(text: string, sessionId?: string, context?: string | null): ReturnType<typeof replyLinear>;
   readonly deps: LinearReplyDeps;
   settle(): Promise<void>;
   reply(text: string, eventId?: string, sessionId?: string, ref?: string | null): ReturnType<typeof replyLinear>;
@@ -146,6 +155,7 @@ function harness(
   const logs: string[] = [];
   const answerCalls: Harness['answerCalls'] = [];
   const messageCalls: Harness['messageCalls'] = [];
+  const createCalls: Harness['createCalls'] = [];
   const deps: LinearReplyDeps = {
     sessions,
     now: () => NOW,
@@ -163,6 +173,12 @@ function harness(
       messageCalls.push([agentId, message, caller, opts]);
       return { delivered: true, queuedToMail: false };
     },
+    resolveProject: (identifier) => (identifier.startsWith('ENG-') ? MYN : null),
+    trackerOf: () => 'linear',
+    createConversation: async (body) => {
+      createCalls.push(body);
+      return { status: 201, body: { name: 'brave-otter' } };
+    },
     ...overrides,
   };
   return {
@@ -172,9 +188,15 @@ function harness(
     logs,
     answerCalls,
     messageCalls,
+    createCalls,
     deps,
     async settle() {
       for (let i = 0; i < followers.length; i += 1) await followers[i];
+    },
+    async mention(text, sessionId = 'sess-9', context = null) {
+      const cmd = command('start', sessionId, `created:${sessionId}`, { text });
+      const run = new LinearCommandRun(cmd, sessionId, linear, deps);
+      return replyLinear({ kind: 'mention', id: 'ENG-42', teamKey: 'ENG', text, context }, run);
     },
     async reply(text, eventId = `prompted:act-${text.length}`, sessionId = 'sess-1', ref = 'ENG-42') {
       const cmd = command('steer', sessionId, eventId, { ref, text });
@@ -419,5 +441,107 @@ describe('linearReply steers', () => {
     expect(permissionDecisions).toBe(0);
     expect(h.answerCalls).toEqual([]);
     expect(h.messageCalls).toHaveLength(1);
+  });
+});
+
+describe('linearReply mentions', () => {
+  it('opens a project conversation for a mention on an idle issue and starts no work', async () => {
+    const h = harness({ runningAgentOf: async () => null });
+    await expect(h.mention('@Overdeck what blocks this?')).resolves.toEqual({ kind: 'done' });
+    expect(h.createCalls).toHaveLength(1);
+    const call = h.createCalls[0]!;
+    expect(call.projectKey).toBe('myn');
+    expect(call.issueId).toBe('ENG-42');
+    expect(call.message).toContain('mentioned Overdeck');
+    expect(call.message).toContain('Do not run pan start');
+    expect(call.message).toContain('@Overdeck what blocks this?');
+    expect(call.message.match(/<<<OVERDECK_TRACKER_TEXT/g)).toHaveLength(1);
+    const record = await h.sessions.get('sess-9');
+    expect(record).toMatchObject({
+      state: 'conversation',
+      conversationName: 'brave-otter',
+      runId: null,
+      pendingTurn: { sentAt: NOW, baselineMessageId: null, attempts: 0 },
+    });
+    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Looking into your comment on ENG-42 in Mind Your Now.' }]);
+    expect(lookingThought('ENG-42', 'Mind Your Now')).toBe(bodies(h.linear)[0]?.body);
+    await h.settle();
+    expect(h.messageCalls).toEqual([]);
+
+    const withContext = harness({ runningAgentOf: async () => null });
+    await withContext.mention('@Overdeck summarize', 'sess-10', '<issue>ENG-42 context</issue>');
+    expect(withContext.createCalls[0]?.message.match(/<<<OVERDECK_TRACKER_TEXT/g)).toHaveLength(2);
+  });
+
+  it('sends a mention to the running agent as a message and opens no conversation', async () => {
+    const h = harness();
+    await expect(h.mention('@Overdeck please also cover the empty case', 'sess-9')).resolves.toEqual({ kind: 'done' });
+    expect(h.logs).toContain('[linear-agent] delivery-created:sess-9 mention_queued');
+    expect(await h.sessions.get('sess-9')).toMatchObject({ state: 'mention', runId: null });
+    await h.settle();
+    expect(h.messageCalls).toHaveLength(1);
+    const [agentId, message, , opts] = h.messageCalls[0]!;
+    expect(agentId).toBe('agent-eng-42');
+    expect(opts).toEqual({ dedupKey: 'linear:created:sess-9' });
+    expect(message.startsWith('A person mentioned Overdeck on ENG-42 in Linear. Their comment:')).toBe(true);
+    expect(bodies(h.linear)).toEqual([
+      { type: 'response', body: 'Sent your comment to the agent working on ENG-42. Its progress shows in the Overdeck dashboard on this machine.' },
+    ]);
+    expect(mentionSentResponse('ENG-42')).toBe(bodies(h.linear)[0]?.body);
+    expect(h.createCalls).toEqual([]);
+  });
+
+  it('refuses an unmapped team, a GitHub-tracked team and an empty mention with their fixed texts', async () => {
+    const unmapped = harness({ runningAgentOf: async () => null, resolveProject: () => null });
+    await expect(unmapped.mention('@Overdeck hi')).resolves.toEqual({ kind: 'failed', reason: 'mention_unmapped' });
+    expect(bodies(unmapped.linear)).toEqual([
+      {
+        type: 'response',
+        body: 'Team ENG has no Overdeck project yet, so Overdeck cannot answer about ENG-42 here. Delegate an issue from team ENG to Overdeck once to pick its project, then mention Overdeck again.',
+      },
+    ]);
+    expect(mentionUnmappedResponse('ENG', 'ENG-42')).toBe(bodies(unmapped.linear)[0]?.body);
+    expect(unmapped.createCalls).toEqual([]);
+    expect(await unmapped.sessions.get('sess-9')).toMatchObject({ state: 'refused' });
+
+    const github = harness({ runningAgentOf: async () => null, trackerOf: () => 'github' });
+    await expect(github.mention('@Overdeck hi')).resolves.toEqual({ kind: 'failed', reason: 'tracker_mismatch' });
+    expect(bodies(github.linear)).toEqual([{ type: 'error', body: trackerMismatchError('ENG', 'Mind Your Now', 'github', 'ENG-42') }]);
+    expect(github.createCalls).toEqual([]);
+
+    const empty = harness();
+    await expect(empty.mention('   ')).resolves.toEqual({ kind: 'failed', reason: 'empty_mention' });
+    expect(bodies(empty.linear)).toEqual([
+      { type: 'response', body: 'Overdeck got the mention but no text. Mention Overdeck again with a question or a request in the same comment.' },
+    ]);
+    expect(EMPTY_MENTION_RESPONSE).toBe(bodies(empty.linear)[0]?.body);
+    await empty.settle();
+    expect(empty.messageCalls).toEqual([]);
+  });
+
+  it('reports a failed create, and never retries once a conversation may exist', async () => {
+    const failed = harness({ runningAgentOf: async () => null, createConversation: async () => ({ status: 500, body: { error: 'boom' } }) });
+    await expect(failed.mention('@Overdeck hi')).resolves.toEqual({ kind: 'failed', reason: 'conversation_failed' });
+    expect(bodies(failed.linear)).toEqual([{ type: 'error', body: conversationFailedError('ENG-42') }]);
+    expect(conversationFailedError('ENG-42')).toBe(
+      'Overdeck could not start a conversation about ENG-42. Open the Overdeck dashboard on this machine for details.',
+    );
+    expect(await failed.sessions.get('sess-9')).toMatchObject({ state: 'failed' });
+
+    const unrecorded = harness({ runningAgentOf: async () => null });
+    unrecorded.sessions.upsert = async () => {
+      throw new Error('disk full');
+    };
+    await expect(unrecorded.mention('@Overdeck hi')).resolves.toEqual({ kind: 'failed', reason: 'record_failed' });
+    expect(unrecorded.createCalls).toHaveLength(1);
+  });
+
+  it('handles a reply in a stopped session with no agent running as a mention', async () => {
+    const h = harness({ runningAgentOf: async () => null });
+    h.sessions.records.set('sess-1', startedRecord('sess-1', { state: 'stopped' }));
+    await expect(h.reply('what is left to do here?')).resolves.toEqual({ kind: 'done' });
+    expect(h.createCalls).toHaveLength(1);
+    expect(h.createCalls[0]?.message).toContain('what is left to do here?');
+    expect(await h.sessions.get('sess-1')).toMatchObject({ state: 'conversation', conversationName: 'brave-otter' });
   });
 });
