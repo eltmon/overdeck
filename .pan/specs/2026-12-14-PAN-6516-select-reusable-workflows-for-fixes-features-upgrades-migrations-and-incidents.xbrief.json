@@ -4,17 +4,17 @@
     "created": "2026-12-14T07:43:29Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6516: Select reusable workflows for fixes, features, upgrades, migrations and incidents",
-    "updated": "2026-12-14T07:43:50.788Z"
+    "updated": "2026-12-14T07:44:17.227Z"
   },
   "plan": {
     "id": "pan-6516",
     "title": "Select reusable workflows for fixes, features, upgrades, migrations and incidents",
-    "status": "proposed",
+    "status": "running",
     "uid": "e54e9488-c7b1-4fd0-b487-a28dd9c98f47",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T07:43:29Z",
-    "updated": "2026-12-14T07:43:50.788Z",
+    "updated": "2026-12-14T07:44:17.227Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6516",
@@ -946,5 +946,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
