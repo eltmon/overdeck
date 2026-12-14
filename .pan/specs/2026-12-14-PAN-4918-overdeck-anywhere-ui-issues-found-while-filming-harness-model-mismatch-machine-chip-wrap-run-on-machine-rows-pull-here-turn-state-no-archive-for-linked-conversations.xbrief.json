@@ -1,0 +1,1347 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T15:12:40Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-4918: Overdeck Anywhere UI issues found while filming",
+    "updated": "2026-12-14T15:24:00.961Z"
+  },
+  "plan": {
+    "id": "pan-4918",
+    "title": "Overdeck Anywhere UI issues found while filming: harness/model mismatch, machine chip wrap, run-on machine rows, Pull here turn state, no archive for linked conversations",
+    "status": "proposed",
+    "uid": "71ba66d8-f2df-49c6-9100-a68a79fa20df",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T15:12:40Z",
+    "updated": "2026-12-14T15:24:00.961Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4918",
+        "label": "PAN-4918",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "anywhere",
+      "dashboard",
+      "frontend",
+      "model-picker",
+      "linked-machines",
+      "impeccable"
+    ],
+    "metadata": {
+      "sizeJustification": "The operator asked (issue comment 2026-12-14) for all five finding groups to be fixed in this one issue, reviewed, merged and shipped together in the next npm release alongside PAN-6564. Each fix is small (one to four files). The plan lists 36 files because every vertical slice carries its own tests (17 of the 36 are test files, and four of those are existing proxy tests that only gain a mock key), plus four doc files, the design notes file and the smoke script; the subsystem count is inflated the same way. Splitting into sibling issues would add several review and merge cycles for small diffs and break the operator's single-issue instruction.",
+      "canonicalFilename": "2026-12-14-PAN-4918-overdeck-anywhere-ui-issues-found-while-filming-harness-model-mismatch-machine-chip-wrap-run-on-machine-rows-pull-here-turn-state-no-archive-for-linked-conversations.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Six defects seen while filming the Overdeck Anywhere video: (1) the New conversation dialog keeps a Claude model when the harness is set to Codex and lets Create run; (2) the model list opens on OpenCode Zen rows named exactly like Anthropic models, and picking one leaves the harness on Claude Code so Create fails; (3) the linked header machine chip wrapped (already fixed by PAN-4920, unpinned by tests); (4) Settings -> Anywhere -> Machines rows truncate the access label ('Operator-lev...'); (5) Pull here says a conversation is running a turn after it stopped on a usage limit, because the list keeps the stale 'working' activity; (6) a linked machine's conversation cannot be archived from the viewer.",
+      "Proposal": "Frontend pairing rules for the dialog (pure module, a new servedModelProviders harness capability so Codex declares openai only, model reset on harness change, harness switch on model pick, Create blocked on a mismatch, harness-aware group order); shared and composer model lists label OpenCode rows and moves OpenCode groups last and keeps each row's harness; Machines row keeps the access label whole; the enriched conversation list reports isWorking false when the transcript ends on a usage-limit error; linked rows get Archive with a machine-named confirm, the owner drops its shared-list cache on archive and the viewer proxy drops the cached row on a 2xx archive. impeccable shapes the UI before and critiques/polishes it after, recorded in the PR; every finding is checked in a real isolated browser.",
+      "NonGoals": "- No change to canUseHarness, src/lib/harness-policy.ts or its tests, the server create path, or src/lib/settings-model-catalog.ts\n- No change to src/dashboard/server/routes/conversations.ts\n- Policy-blocked harness options stay inert (PAN-2528); they do not become selectable\n- The pairing rules apply only to the New conversation dialog; the composer and Settings pickers get only the OpenCode labels and order\n- A stored mismatched pair is not auto-corrected when the dialog opens; Create is blocked instead\n- No StopFailure hook and no Claude Code hook changes\n- No queued archive for an offline owner; no archive bypass for agent-fenced links\n- No rename, move or share for linked rows\n- No PRODUCT.md or DESIGN.md is created for impeccable\n- No code change for finding 3 (already fixed by PAN-4920)\n- No allowlist cap raise in scripts/file-size-allowlist.txt"
+    },
+    "autoDecisions": [
+      {
+        "summary": "'Fix all five findings' means the five groups in the title; all six body items are fixed, with finding 3 pinned by a regression test only.",
+        "rationale": "PAN-4920 (43d6b36b058) already fixed the chip wrap and split the Machines row; the code still truncates the access label, so finding 4 needs work. The title lists five groups and the body splits the first into items 1 and 2."
+      },
+      {
+        "summary": "Keep the harness policy unchanged and fix finding 1 in the dialog with a new servedModelProviders capability (Codex: openai).",
+        "rationale": "Policy is the ToS gate and its tests assert Codex + any provider is allowed; a capability is the repo's sanctioned place for per-harness behavior (PAN-4562, lint:harness-branches)."
+      },
+      {
+        "summary": "On a harness pick the model changes to the harness default model; on a model pick the harness follows the row's harness or the provider harness; Create is blocked while the pair does not fit.",
+        "rationale": "The issue offers both 'reset to the harness default' and 'block Create'; doing both handles the stored-mismatch and no-compatible-model cases without a silent bad launch."
+      },
+      {
+        "summary": "Label OpenCode rows and reorder groups in the shared frontend loader, not in the server catalog.",
+        "rationale": "A server rename with baseName would change the composer's harness-row logic (chat/ModelPicker.tsx routeHarness); the frontend change fixes every shared-picker surface with no server risk."
+      },
+      {
+        "summary": "Fix finding 5 by deriving isWorking=false from a usage-limit error at the end of the transcript, not by wiring a StopFailure hook.",
+        "rationale": "The message is Claude Code's, which holds the turn at its usage-limit menu, so no stop hook is a dependable signal; the transcript check already exists for Claude, Codex and ACP and fixes the row, the Pull here dialog and the pull service in one place."
+      },
+      {
+        "summary": "Linked Archive is disabled while the owner is offline and its confirm names the machine; the viewer proxy drops the cached row on a 2xx archive and the owner drops its shared-list cache.",
+        "rationale": "Archiving ends a session on another machine, so the operator must see which; dropping both caches makes the row leave at once instead of after a 15-20 s heartbeat."
+      },
+      {
+        "summary": "Use plan.metadata.sizeJustification instead of sibling issues.",
+        "rationale": "The operator asked for all findings in this issue, shipped together in the next release."
+      },
+      {
+        "summary": "Browser verification uses the two-machine smoke stack held open (--hold) and an isolated Playwright profile; finding 5 is proven by unit tests.",
+        "rationale": "A real usage limit cannot be triggered on demand; the smoke stack gives a real linked machine without touching the operator's own dashboards."
+      },
+      {
+        "summary": "Also apply the OpenCode labels and order to the composer picker (Home composer and quick-create caret), which has its own loader.",
+        "rationale": "It lists OpenCode Zen first with Claude names too; the same two exported helpers fix it without touching its harness-row logic."
+      }
+    ],
+    "items": [
+      {
+        "id": "design-shape",
+        "title": "Shape the four UI surfaces with impeccable before any UI edit",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "design",
+          "issueLabel": "pan-4918",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/drafts/PAN-4918-design.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -f .pan/drafts/PAN-4918-design.md",
+            "grep -c '^### ' .pan/drafts/PAN-4918-design.md"
+          ],
+          "expected_outputs": [
+            "the design file exists",
+            "grep counts at least 4 surface headings"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-5",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W1 and D-17. Load the impeccable skill (the per-issue override .pan/skill-overrides/PAN-4918.yaml turns the pack on; if it is missing from the session, call the overdeck MCP tool add_skills with packs [\"impeccable\"]) and the pan-style-guide skill. Run <skill-base-dir>/scripts/impeccable context from the workspace root (if the launcher fails, say so in one message and read the skill references directly, as the skill instructs). Run impeccable shape, mode Operate, on four surfaces: (1) New conversation dialog Agent section (pairing note D-7, blocked-Create message D-8, group order D-6b), (2) Settings -> Anywhere -> Machines row first meta line (D-16), (3) the linked conversation row menu (D-13), (4) the linked Archive confirmation (D-13). The OpenCode label format (D-9) is fixed and not reshaped. Write .pan/drafts/PAN-4918-design.md with '## Shape', one '### <surface>' per surface (layout, copy, tokens), and '## Conflicts' listing each impeccable suggestion rejected because a PRD decision or the Broadsheet style guide wins. Do not create PRODUCT.md or DESIGN.md. Commit with an Item: design-shape trailer."
+        },
+        "items": [
+          {
+            "id": "design-shape.ac1",
+            "title": "Given the workspace after this item, when .pan/drafts/PAN-4918-design.md is read, then it contains a '## Shape' heading, exactly four '### ' surface headings naming the dialog Agent section, the Machines row, the linked row menu and the Archive confirmation, and a '## Conflicts' heading",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-shape.ac2",
+            "title": "Given the design file, when its copy for the pairing note and blocked-Create message is read, then each still names the harness and the model (the D-7/D-8 content is preserved even if wording changed)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-shape.ac3",
+            "title": "Given the repository root, when listed, then no PRODUCT.md or DESIGN.md file was created by this item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "capability-served-providers",
+        "title": "Add the servedModelProviders harness capability (Codex serves openai only)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-4918",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/harness-capabilities.ts",
+            "configuration/harnesses.mdx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/harness-behavior.test.ts tests/unit/lib/harness-capability-contract.test.ts",
+            "node scripts/check-hook-bundles.mjs",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "harness-behavior.test.ts and harness-capability-contract.test.ts pass",
+            "check-hook-bundles reports no drift",
+            "lint:changed reports no errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W14 and D-11. In packages/contracts/src/harness-capabilities.ts add 'readonly servedModelProviders: readonly string[] | null' to HarnessCapabilities with a doc comment ('The model providers this harness can run, or null when the harness policy alone decides (PAN-4918). Codex sends the model id to OpenAI with -m.'); add \"servedModelProviders\" to HARNESS_CAPABILITY_KEYS right after \"planAccountRoute\"; set servedModelProviders: [\"openai\"] on CODEX_CAPABILITIES and servedModelProviders: null on every other *_CAPABILITIES object. Add the table row from PRD W14 to configuration/harnesses.mdx '## Harness capabilities' after the planAccountRoute row. Fix any fake HarnessCapabilities literal in the two named tests that now misses the key. Do not touch src/lib/harness-policy.ts. The hook-bundles contract gate watches packages/contracts/src/**: run node scripts/check-hook-bundles.mjs; on drift run npm run build:scripts and commit the regenerated sync-sources/hooks/* bundles in this item."
+        },
+        "items": [
+          {
+            "id": "capability-served-providers.ac1",
+            "title": "Given @overdeck/contracts, when getHarnessBehavior('codex').capabilities.servedModelProviders is read, then it returns ['openai'], and for 'claude-code', 'pi' and 'opencode' it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capability-served-providers.ac2",
+            "title": "Given HARNESS_CAPABILITY_KEYS, when listed, then it includes 'servedModelProviders' directly after 'planAccountRoute'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capability-served-providers.ac3",
+            "title": "Given configuration/harnesses.mdx, when the '## Harness capabilities' table is read, then it has a 'servedModelProviders' row that says Codex declares openai and null means the harness policy alone decides",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capability-served-providers.ac4",
+            "title": "Given the branch diff, when src/lib/harness-policy.ts and src/lib/__tests__/harness-policy.test.ts are compared with origin/main, then git diff prints no change for either file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "picker-opencode-rows",
+        "title": "Shared model list: suffix OpenCode rows, move OpenCode groups last, keep the row harness",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-4918",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.render.test.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/index.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.render.test.tsx src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ModelPicker.render.test.tsx and ModelPicker.test.ts pass",
+            "lint:changed reports no errors",
+            "typecheck completes without errors (ModelSelect onChange signature change compiles at every caller)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W2, D-6a, D-9, D-10. In components/shared/ModelPicker/ModelPicker.tsx: add 'harness?: Harness' to PickerModel; in loadAvailableModelsState widen the fetched row type with 'harness?: string', label rows of providers in a new HARNESS_ONLY_PROVIDERS = new Set(['opencode','opencode-go']) as `${m.name} — ${providerLabel(prov)}`, copy m.harness onto the row when isPickerHarness(m.harness) (a new guard checking HARNESS_OPTIONS ids), and after the provider loop (before the OpenRouter favorites push) move the HARNESS_ONLY_PROVIDERS groups to the end of newGroups preserving their order. ModelSelect: onChange becomes (id: string, row?: PickerModel) => void and the option click passes the row; add optional selectedHarness?: Harness and choose the displayed row per D-10. Do not change src/lib/settings-model-catalog.ts or components/chat/ModelPicker.tsx. Add the four render tests listed in PRD W2. Export the two helpers harnessOnlyRowLabel(name, provider, groupLabel) and orderHarnessOnlyGroupsLast(groups) (PRD W16) from this module and its index.ts, and use them in the shared loader."
+        },
+        "items": [
+          {
+            "id": "picker-opencode-rows.ac1",
+            "title": "Given an available-models answer with keys opencode, anthropic, openai in that order, when the shared ModelSelect opens, then the group headers render in the order Anthropic, OpenAI, OpenCode Zen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picker-opencode-rows.ac2",
+            "title": "Given an opencode/claude-sonnet-5 row named 'Claude Sonnet 5', when the list renders, then the row label is 'Claude Sonnet 5 — OpenCode Zen', and an opencode-go row ends with ' — OpenCode Go'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picker-opencode-rows.ac3",
+            "title": "Given that row, when it is clicked, then onChange is called with 'opencode/claude-sonnet-5' and a row object whose harness is 'opencode'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picker-opencode-rows.ac4",
+            "title": "Given two rows with id gemini-4-neon, one carrying harness 'antigravity', when ModelSelect renders with value gemini-4-neon and selectedHarness 'antigravity', then the button shows the antigravity row's label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pairing-rules",
+        "title": "Pure harness/model pairing rules for the New conversation dialog",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-4918",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/newConversation/harnessModelPairing.ts",
+            "src/dashboard/frontend/src/components/newConversation/__tests__/harnessModelPairing.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/newConversation/__tests__/harnessModelPairing.test.ts",
+            "npm run lint:changed",
+            "npm run lint:harness-branches"
+          ],
+          "expected_outputs": [
+            "harnessModelPairing.test.ts passes cases (a)-(i)",
+            "lint:changed reports no errors",
+            "lint:harness-branches passes with no new baseline row"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "NFR-2",
+            "FR-3"
+          ],
+          "foundationFor": [
+            "dialog-pairing"
+          ],
+          "acJustification": "Six criteria: the fit rule has three independent clauses (policy, capability, operator routing) plus the unknown-provider case, and the default-model, pick and ordering functions each need one."
+        },
+        "narrative": {
+          "Action": "PRD W3 and D-2, D-3, D-5, D-6b. Create components/newConversation/harnessModelPairing.ts exporting PairingContext, modelFitsHarness, defaultModelForHarness, harnessForModelPick and orderGroupsForHarness exactly as PRD W3 specifies. modelFitsHarness: canUsePickerHarness(...).allowed AND (getHarnessBehavior(harness).capabilities.servedModelProviders is null OR getProviderForPickerModel(model, groups) is undefined (provider not known yet; the server decides) OR it includes that provider OR providerHarnessForModel(model, groups, settings) equals harness). defaultModelForHarness: preferred if non-empty and fits; else first model in groups order whose provider harness equals harness and fits; else first model that fits; else null. harnessForModelPick: row.harness if set; else current if it fits; else providerHarnessForModel if non-null and fits; else current. orderGroupsForHarness: stable sort, groups whose provider harness (settings.models.provider_harnesses[p] || provider_default_harnesses[p]) equals harness first. No string-literal harness comparisons. Write the test file with cases (a)-(i) from PRD W3."
+        },
+        "items": [
+          {
+            "id": "pairing-rules.ac1",
+            "title": "Given a context where policy allows both, when modelFitsHarness('codex','claude-fable-5') and modelFitsHarness('codex','gpt-6.3-astra') are called, then they return false and true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pairing-rules.ac2",
+            "title": "Given provider_harnesses.minimax set to 'codex', when modelFitsHarness('codex', a minimax model) is called, then it returns true; and given a policy row that denies a pair, then it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pairing-rules.ac3",
+            "title": "Given groups whose first OpenAI row is denied by policy, when defaultModelForHarness('codex', ctx, 'claude-fable-5') is called, then it returns the next OpenAI row; and given no group that fits, it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pairing-rules.ac4",
+            "title": "Given an OpenCode row carrying harness 'opencode', when harnessForModelPick is called with current 'claude-code', then it returns 'opencode'; and for 'claude-opus-5-5' with current 'codex' and no row harness, it returns 'claude-code'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pairing-rules.ac5",
+            "title": "Given groups [opencode, anthropic, openai], when orderGroupsForHarness is called for 'codex', then openai comes first and the others keep their input order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pairing-rules.ac6",
+            "title": "Given groups holding only the Anthropic fallback group, when modelFitsHarness('codex','gpt-5.5') is called, then it returns true (unknown provider is allowed), while modelFitsHarness('codex','claude-opus-5-5') returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dialog-pairing",
+        "title": "New conversation dialog applies the pairing rules and blocks Create on a mismatch",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-4918",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/newConversation/NewConversationDialog.tsx",
+            "src/dashboard/frontend/src/components/newConversation/__tests__/NewConversationDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/newConversation/__tests__/NewConversationDialog.test.tsx src/dashboard/frontend/src/components/newConversation/__tests__/harnessModelPairing.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "NewConversationDialog.test.tsx passes including new cases (a)-(e)",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-3",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W4, D-4, D-5, D-7, D-8. In NewConversationDialog.tsx: read settings with useSettingsQuery() (import from ../CommandDeck/ZoneCOverviewTabs/queries, as FallbackModelNotice does); build the PairingContext; chooseModel(next, row?) applies D-5 and sets the pairing note when the harness changes; new chooseHarness(next) returns at once when next === harness (HarnessSelect's effect calls onChange('claude-code') when policy denies the stored pair; that must not swap the model), otherwise applies D-4 using defaultModelForHarness(next, ctx, getDefaultConversationModel() || null) and sets the note; pass chooseHarness to HarnessSelect and to FallbackModelNotice onHarnessChange; pass orderGroupsForHarness(groups, harness, settings) and selectedHarness={harness} to ModelSelect; compute pairFits = modelFitsHarness(harness, model, ctx), disable Create when !pairFits, show the D-8 message in the pinned slot when !pairFits and no error, and return early from submit when !pairFits; render the note as <p role=\"status\" data-component=\"pairing-note\"> in the Agent section, cleared on the next manual pick and on close. Use the copy and placement from .pan/drafts/PAN-4918-design.md when W1 changed them. Rewrite the existing tests that create a Claude model on Codex so every created pair fits; add cases (a)-(e) from PRD W4 and extend the two module mocks exactly as PRD W4's last paragraph lists (real canUsePickerHarness and getProviderForPickerModel via vi.importActual; groups with Anthropic, OpenAI and an OpenCode Zen row carrying harness 'opencode'; ModelSelect calls onChange(id, row); useSettingsQuery mocked with provider_default_harnesses). The file stays under 1000 lines."
+        },
+        "items": [
+          {
+            "id": "dialog-pairing.ac1",
+            "title": "Given the dialog with model claude-opus-5-5 and harness Claude Code, when the operator picks harness Codex, then the model changes to the first OpenAI model, a pairing-note element names Codex and the new model, and Create posts a payload with that OpenAI model and harness 'codex'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-pairing.ac2",
+            "title": "Given harness Codex, when the operator picks a Claude model, then the harness changes to claude-code and the pairing note appears; and when the operator picks an OpenCode row, then the harness changes to opencode",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-pairing.ac3",
+            "title": "Given a stored pair of harness codex and model claude-fable-5, when the dialog opens, then Create is disabled, the pinned message names Codex and claude-fable-5, and clicking Create sends no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-pairing.ac4",
+            "title": "Given a stored pair of harness claude-code and model opencode/claude-sonnet-5 that policy denies, when the dialog opens and settles, then the model stays opencode/claude-sonnet-5 and Create is disabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-pairing.ac5",
+            "title": "Given harness Codex, when the model list opens, then the OpenAI group renders first, and given the updated test file, when searched, then no test sends a create request with a Claude model on the codex harness",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "machines-row-access",
+        "title": "Machines row: only the route URL ellipsizes, the access label stays whole",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-4918",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/MachinesPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/MachinesPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/anywhere/__tests__/MachinesPanel.test.tsx src/dashboard/frontend/src/components/Settings/anywhere/__tests__/MachinesPanel.load.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "MachinesPanel.test.tsx and MachinesPanel.load.test.tsx pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W5 and D-16. In MachinesPanel.tsx MachineLinkRow, replace the first <p className=\"truncate\"> of the meta block with the flex row from PRD W5: a shrink-0 'via {kind} ·' span, the route URL span with 'min-w-0 truncate font-mono text-xs text-body-foreground' and title={link.currentRoute}, and a 'shrink-0 whitespace-nowrap' span '· {ACCESS_LABEL[link.access]}'; 'no route in use' sits in a shrink-0 span. Apply the W1 design file's adjustments if any. Add the test from PRD W5."
+        },
+        "items": [
+          {
+            "id": "machines-row-access.ac1",
+            "title": "Given a link with a 60-character route URL and access operator, when MachinesPanel renders, then an element with text exactly '· Operator-level' is present and its class contains shrink-0 and not truncate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machines-row-access.ac2",
+            "title": "Given the same link, when the route URL element is read, then its title equals the full URL and its class contains truncate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machines-row-access.ac3",
+            "title": "Given a link with no current route, when it renders, then 'no route in use' and the access label are both present in full",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "machine-chip-test",
+        "title": "Regression test: the linked header machine chip stays on one line with a full-label tooltip",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-4918",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationMachineBanner.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/__tests__/ConversationMachineBanner.test.tsx"
+          ],
+          "expected_outputs": [
+            "ConversationMachineBanner.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W6. Finding 3 was fixed by PAN-4920 (43d6b36b058). Add a case to components/chat/__tests__/ConversationMachineBanner.test.tsx that renders ConversationMachineChip for a linked, online conversation with machineLabel 'Edwards-MacBook-Air.local' and asserts the text, classes and title listed in PRD W6. Do not change ConversationMachineBanner.tsx."
+        },
+        "items": [
+          {
+            "id": "machine-chip-test.ac1",
+            "title": "Given a linked online conversation with machineLabel 'Edwards-MacBook-Air.local', when ConversationMachineChip renders, then its text is 'on Edwards-MacBook-Air' and its title is 'Remote control: this conversation runs on Edwards-MacBook-Air.local'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-chip-test.ac2",
+            "title": "Given the same render, when classes are read, then the chip carries headerMachineChip and the text span carries conversationBranchChipText (nowrap with ellipsis)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-chip-test.ac3",
+            "title": "Given the branch diff, when ConversationMachineBanner.tsx is compared with origin/main, then git diff prints no change for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "usage-limit-not-working",
+        "title": "A conversation stopped on a usage limit is not listed as running a turn",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-4918",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-usage-limit.ts",
+            "src/lib/overdeck/conversation-list.ts",
+            "src/lib/overdeck/__tests__/conversation-list-usage-limit-working.test.ts",
+            "src/lib/overdeck/__tests__/conversation-usage-limit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-list-usage-limit-working.test.ts src/lib/overdeck/__tests__/conversation-usage-limit.test.ts src/lib/overdeck/__tests__/conversation-list-codex-provider-error.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "lint:changed reports no errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W7 and D-12. Add transcriptEndsOnUsageLimit(harness, sessionFile, readTail?) to src/lib/overdeck/conversation-usage-limit.ts exactly as PRD W7 shows (false for a null or 'kimi-pane' detection; else readUsageLimitFromTranscript(...) !== null). In src/lib/overdeck/conversation-list.ts, directly after the if (sessionAlive) { ... } block that sets isWorking and before 'const inputTarget = await readConversationInputTarget(', add the PRD W7 block that sets isWorking=false and currentTool=null when isWorking is true, convSf exists, and transcriptEndsOnUsageLimit(row.harness, convSf) is true. The tail is read only when isWorking is true. Write conversation-list-usage-limit-working.test.ts with cases (a)-(d) from PRD W7, modelled on conversation-list-codex-provider-error.test.ts, and add the Kimi Code helper case to conversation-usage-limit.test.ts. No hook changes."
+        },
+        "items": [
+          {
+            "id": "usage-limit-not-working.ac1",
+            "title": "Given a live Claude Code row whose runtime state is active and whose transcript ends with a usage-limit error record, when getEnrichedConversationList runs, then the row lists isWorking false and currentTool null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-limit-not-working.ac2",
+            "title": "Given the same row with a user record written after the limit record, when the list runs, then the row lists isWorking true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-limit-not-working.ac3",
+            "title": "Given a live Codex row whose activity summary says working and whose rollout ends on a usage-limit error, when the list runs, then the row lists isWorking false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-limit-not-working.ac4",
+            "title": "Given a row whose isWorking is already false, when the list runs, then the transcript tail reader is not called for the usage-limit check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-limit-not-working.ac5",
+            "title": "Given a Kimi Code harness, when transcriptEndsOnUsageLimit is called, then it returns false without reading the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "owner-archive-cache",
+        "title": "Owner drops its shared conversation list cache after an archive",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-4918",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-archive.ts",
+            "src/lib/overdeck/__tests__/conversation-archive-shared-list.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-archive-shared-list.test.ts src/lib/overdeck/__tests__/conversation-archive-clear-chain.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "both archive test files pass",
+            "lint:changed reports no errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W8 and D-14.1. In src/lib/overdeck/conversation-archive.ts archiveConversationByName, after 'await deps.cleanupConversationAttachments(name);' call invalidateSharedConversations() imported from ../anywhere/shared-conversations.js. If npm run lint:circular reports a new cycle, call it through a lazy await import('../anywhere/shared-conversations.js') instead. Do not edit src/dashboard/server/routes/conversations.ts (it is over the file-size ceiling). Write conversation-archive-shared-list.test.ts with the two cases from PRD W8."
+        },
+        "items": [
+          {
+            "id": "owner-archive-cache.ac1",
+            "title": "Given an unarchived conversation, when archiveConversationByName succeeds, then invalidateSharedConversations is called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-archive-cache.ac2",
+            "title": "Given an unknown conversation name, when archiveConversationByName answers 404, then invalidateSharedConversations is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-archive-cache.ac3",
+            "title": "Given the branch diff, when src/dashboard/server/routes/conversations.ts is compared with origin/main, then git diff prints no change for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-archive-cache",
+        "title": "Viewer proxy drops a linked row from its cache after the owner archives it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-4918",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/linked-conversations.ts",
+            "src/dashboard/server/linked-conversation-proxy.ts",
+            "tests/unit/lib/overdeck/linked-conversations.test.ts",
+            "src/dashboard/server/__tests__/linked-conversation-proxy.test.ts",
+            "src/dashboard/server/__tests__/linked-conversation-proxy-token.test.ts",
+            "src/dashboard/server/__tests__/linked-conversation-proxy-agent-token.test.ts",
+            "src/dashboard/server/__tests__/linked-conversation-proxy-csrf.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/linked-conversations.test.ts src/dashboard/server/__tests__/linked-conversation-proxy.test.ts src/dashboard/server/__tests__/linked-conversation-proxy-token.test.ts src/dashboard/server/__tests__/linked-conversation-proxy-agent-token.test.ts src/dashboard/server/__tests__/linked-conversation-proxy-csrf.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W9, D-14.2 and D-15. In src/lib/overdeck/linked-conversations.ts add deleteLinkedConversation(environmentId, name): read cachedListHash(environmentId), delete that one row, and when no row remains for the environment and the hash was non-null, set emptyAnswerHashes to that hash. In src/dashboard/server/linked-conversation-proxy.ts add dropLinkedRow(environmentId, ownerName) to LinkedProxyDeps (default deleteLinkedConversation); after a forwarded response, when the method is POST, input.target.rest is '/archive' and the status is 2xx, call deps.dropLinkedRow(link.environmentId, input.target.ownerName) inside try/catch that logs and never changes the response; add one sentence to the module header. Existing tests that build LinkedProxyDeps literals add dropLinkedRow: vi.fn() (only touch the proxy test files that need it). Add the door and proxy tests from PRD W9."
+        },
+        "items": [
+          {
+            "id": "viewer-archive-cache.ac1",
+            "title": "Given two cached rows for env-b, when deleteLinkedConversation('env-b', one) runs, then the other row remains and cachedListHash('env-b') is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-archive-cache.ac2",
+            "title": "Given one cached row for env-b, when it is deleted, then listLinkedConversations has no env-b row and cachedListHash('env-b') still returns the previous hash",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-archive-cache.ac3",
+            "title": "Given the owner answers 200 to POST /api/conversations/%40env-b%2Fdesk/archive, when the proxy forwards it, then dropLinkedRow is called with ('env-b','desk') and the 200 answer is returned unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-archive-cache.ac4",
+            "title": "Given a 409 answer to the archive, a POST to /stop, or a GET to /archive, when the proxy forwards it, then dropLinkedRow is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linked-archive-menu",
+        "title": "Archive in a linked conversation's row menu, with a machine-named confirmation",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-4918",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/LinkedConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConversationRow.linked.test.tsx passes with the updated ac2 case and the new cases",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-3",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W10 and D-13. LinkedRowMenuItems gains onArchive and archivePending props and renders a destructive Archive MenuItemButton after Copy link and its separator and before Hide this machine, disabled when archivePending or isOfflineLinked(conv), with title '{machine} is offline' when offline ({machine} = chipMachineLabel(conv.machineLabel ?? 'another machine')); update the module header comment. In ConversationRow.tsx pass onArchive={() => { setMenuOpen(false); void handleArchiveClick(); }} and archivePending, and in handleArchiveClick use the D-13 title 'Archive conversation on {machine}' and message when isLinkedConversation(conv). Apply W1 design file copy if it changed. Keep ConversationRow.tsx under 1000 lines and the diff small (PAN-6564 also edits it). Update the 'ac2: the menu offers Hide this machine and no Archive, Rename or Move' case and add the cases from PRD W10."
+        },
+        "items": [
+          {
+            "id": "linked-archive-menu.ac1",
+            "title": "Given an online linked row, when its menu opens, then it offers Copy link, Archive and Hide this machine, and no Rename or Move",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-archive-menu.ac2",
+            "title": "Given that menu, when Archive is chosen and the confirmation is accepted, then a POST is sent to /api/conversations/<encoded linked name>/archive and the confirmation text named the machine label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-archive-menu.ac3",
+            "title": "Given an offline linked row, when its menu opens, then Archive is disabled and its title reads '<machine> is offline'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-archive-menu.ac4",
+            "title": "Given the branch, when ConversationRow.tsx lines are counted, then the count is at most 1000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "smoke-linked-archive",
+        "title": "Two-machine smoke: archive a linked conversation through the viewer, and a fake opencode CLI",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-4918",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/anywhere/two-machine-smoke.mjs"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "node --check scripts/anywhere/two-machine-smoke.mjs",
+            "npm run build",
+            "node scripts/anywhere/two-machine-smoke.mjs"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "build succeeds",
+            "the smoke prints the archive-linked step as passed and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W11. In scripts/anywhere/two-machine-smoke.mjs add a step named archive-linked immediately before step 8 (kill B) and document it in the header list under the PAN-4650 steps. The step seeds a second conversation smoke-archive on B the same way the seed step seeds its row, waits until A's GET /api/conversations lists @<B>/smoke-archive, posts its archive through A's proxy (internal-token header, as other write steps do), then asserts A's GET /api/conversations no longer lists it on the next request and B's archived list has it. Use the script's existing request, wait and failure helpers. Implementation checkpoint: if the smoke fails at a step this item did not touch, record the failing step in the PR body and still require archive-linked to pass (run with the earlier failing step's cause fixed only if it is in scope; otherwise report it via pan ask). Also add a fake opencode CLI next to the fake claude and codex in each fake npm bin (step fake-clis) that, for 'opencode models --verbose', prints exactly the four lines in PRD W11 (opencode/claude-sonnet-5 with its JSON, opencode-go/kimi-k3 with its JSON) and exits 0 with no output for anything else; document it in the fake-clis header step. Checkpoint: if versions/update-all then list opencode, scope it out the way those steps already are, so they still list exactly claude and codex."
+        },
+        "items": [
+          {
+            "id": "smoke-linked-archive.ac1",
+            "title": "Given npm run build, when node scripts/anywhere/two-machine-smoke.mjs runs, then it prints the archive-linked step as passed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-linked-archive.ac2",
+            "title": "Given the archive-linked step, when A posts the archive through its proxy, then A's next GET /api/conversations no longer lists @<B>/smoke-archive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-linked-archive.ac3",
+            "title": "Given the script header, when read, then it documents the archive-linked step in the PAN-4650 step list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-linked-archive.ac4",
+            "title": "Given the smoke stack, when A's GET /api/settings/available-models is read, then it returns an opencode group holding opencode/claude-sonnet-5 and an opencode-go group holding opencode-go/kimi-k3, and the versions step still lists exactly claude and codex",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "composer-opencode-rows",
+        "title": "Composer model picker: OpenCode row labels and OpenCode groups last",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-4918",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ModelPicker.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/__tests__/ModelPicker.test.tsx src/dashboard/frontend/src/components/chat/__tests__/ComposerFooter.model-picker.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ModelPicker.test.tsx and ComposerFooter.model-picker.test.tsx pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W16. Uses harnessOnlyRowLabel and orderHarnessOnlyGroupsLast exported by picker-opencode-rows from components/shared/ModelPicker (add them to its index.ts if it re-exports). In components/chat/ModelPicker.tsx loader (search 'const mapped = models.map((m) => {'), wrap the row label as harnessOnlyRowLabel(<current label expression>, prov, PROVIDER_LABELS[prov] ?? prov) and apply orderHarnessOnlyGroupsLast to newGroups before the OpenRouter favorites push. Do not touch routeHarness, baseName or harness. Add the composer test from PRD W16."
+        },
+        "items": [
+          {
+            "id": "composer-opencode-rows.ac1",
+            "title": "Given an available-models answer whose first key is opencode, when the composer picker list opens, then the Anthropic group renders before the OpenCode Zen group",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-opencode-rows.ac2",
+            "title": "Given an opencode/claude-sonnet-5 row named 'Claude Sonnet 5', when the composer list renders, then the row reads 'Claude Sonnet 5 — OpenCode Zen'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-opencode-rows.ac3",
+            "title": "Given that row, when it is picked in the composer, then the selected harness becomes opencode as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "design-polish",
+        "title": "impeccable critique and polish of the changed surfaces, recorded in the design notes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-4918",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/drafts/PAN-4918-design.md",
+            "src/dashboard/frontend/src/components/newConversation/NewConversationDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/MachinesPanel.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/LinkedConversationRow.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "grep -c '^## Polish' .pan/drafts/PAN-4918-design.md",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "grep prints 1",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-5",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W12, D-17, D-18. With the build running per D-19, run impeccable critique then polish (mode Operate) on the four surfaces from design-shape, plus a pan-style-guide check. Apply accepted fixes only in files already in this plan; re-run the touched component tests. Append '## Polish' to .pan/drafts/PAN-4918-design.md with one bullet per applied change ('- <surface>: <what changed> (<file>)') and one per rejected suggestion with its reason. Do not open the PR here; browser-verify does it after every item has landed."
+        },
+        "items": [
+          {
+            "id": "design-polish.ac1",
+            "title": "Given the design file after this item, when read, then it contains a '## Polish' section with one bullet per applied change naming the surface and the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-polish.ac2",
+            "title": "Given the same section, when read, then each impeccable suggestion that was not applied is listed with the PRD decision or style-guide rule that wins over it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-polish.ac3",
+            "title": "Given the polish commit, when its changed files are listed, then every file is already in this plan's files_scope and the component tests of each changed file still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-verify",
+        "title": "Real-browser verification of all six findings, then open the PR with the design and verification sections",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-4918",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/drafts/PAN-4918-design.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "ls .tmp/pan-4918-verify/",
+            "grep -c '^## Browser verification' .pan/drafts/PAN-4918-design.md",
+            "gh pr view feature/pan-4918 --json body -q .body"
+          ],
+          "expected_outputs": [
+            "finding-1 to finding-6 screenshots and finding-4-narrow.png are listed",
+            "grep prints 1",
+            "the PR body contains '## Impeccable design pass' and '## Browser verification'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-4",
+            "NFR-5",
+            "FR-1",
+            "FR-4",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W13, D-18, D-19. Run last, after every other item is committed and pushed. npm run build, then node scripts/anywhere/two-machine-smoke.mjs --hold; use an isolated Playwright browser profile (never another agent's session) at 1600x900, dark theme, signed in to A (port 3041) with the overdeck_session cookie derived from A's internal token. Capture .tmp/pan-4918-verify/finding-<n>-<slug>.png for findings 1-6 as PRD W13 lists, plus finding-4-narrow.png at 1000x900 (the loopback route is short, so 1600 px never truncates). The smoke's fake opencode CLI (smoke-linked-archive) gives A its OpenCode groups for finding 2. Follow the D-19 checkpoint for finding 3's long label. Finding 5 cannot be reproduced without a real usage limit: screenshot the plain Pull here dialog on a non-working linked conversation and state that usage-limit-not-working's tests prove the usage-limit case. Append '## Browser verification' to .pan/drafts/PAN-4918-design.md (one row per finding: screenshot path, what it shows, pass/fail) and commit it. Then open the PR: gh pr create --base main --head feature/pan-4918 --title \"PAN-4918: Overdeck Anywhere UI fixes (harness/model pairing, OpenCode labels, machines row, Pull here turn state, linked archive)\" --body-file <file> whose body has a '## Impeccable design pass' section (from the design file's Shape and Polish sections) and the '## Browser verification' section; if a PR already exists use gh pr edit --body-file. Call the overdeck MCP tool link_pull_request. pan done later reuses this PR (ensure-pr.ts). Stop the held smoke servers when done. Any failed finding goes back to its owning item before this item is done."
+        },
+        "items": [
+          {
+            "id": "browser-verify.ac1",
+            "title": "Given the smoke stack held and an isolated browser at 1600x900 dark, when each finding's flow is run, then screenshots finding-1 to finding-6 and finding-4-narrow.png exist under .tmp/pan-4918-verify/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-verify.ac2",
+            "title": "Given the finding-1 and finding-2 screenshots, when viewed, then after picking Codex on a Claude model the Model field shows an OpenAI model with the pairing note and a footer starting with that OpenAI id followed by Codex, and the model list with Claude Code renders Anthropic first and OpenCode rows ending in '— OpenCode Zen'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-verify.ac3",
+            "title": "Given finding-4-narrow.png at 1000x900, when viewed, then the route URL ends in an ellipsis and 'Operator-level' renders whole",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-verify.ac4",
+            "title": "Given the finding-6 flow, when Archive is confirmed on a linked row, then the confirmation names the machine and the next list render no longer shows the row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-verify.ac5",
+            "title": "Given the open PR for feature/pan-4918, when its body is read with gh pr view, then it contains '## Impeccable design pass' and '## Browser verification' with six rows marked pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the dialog pairing, OpenCode labels, linked Archive and Pull here change, and add the changelog entry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:12:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-4918",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "configuration/linked-machines.mdx",
+            "changelog.d/pan-4918.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'OpenCode Zen' features/conversations.mdx",
+            "grep -n 'Archive' configuration/linked-machines.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "grep finds the new dialog text",
+            "grep finds the new Archive paragraph"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W15. features/conversations.mdx '### New conversation with options': replace the '- **Model** and **Harness.**' bullet with the PRD W15 description. configuration/linked-machines.mdx: add the Archive paragraph to '## Sharing conversations' after the Hide this machine paragraph, and the usage-limit sentence to '## Pull here' step 1. Create changelog.d/pan-4918.md per changelog.d/README.md with '#### Fixed' and the five bullets from PRD W15, each linking #4918. In .overdeck/context/codebase/architecture.md, in the Anywhere viewer-side paragraph, note that the linked proxy drops the cached row after a successful archive (PAN-4918); keep its last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "Given features/conversations.mdx, when the New conversation with options section is read, then it says that picking a harness that cannot run the model switches the model, that picking an OpenCode row switches the harness, that Create stays off while the pair cannot run, and that OpenCode rows end with '— OpenCode Zen' or '— OpenCode Go'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "Given configuration/linked-machines.mdx, when '## Sharing conversations' is read, then it explains Archive in a linked row's menu, that it ends the session on the other machine, and that it is off while that machine is offline; and '## Pull here' says a usage-limited conversation is not running a turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "Given changelog.d/pan-4918.md, when npm run lint:docs runs, then it passes and the file has one '#### Fixed' heading with five bullets linking #4918",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "capability-served-providers",
+        "to": "pairing-rules",
+        "type": "blocks"
+      },
+      {
+        "from": "picker-opencode-rows",
+        "to": "pairing-rules",
+        "type": "blocks"
+      },
+      {
+        "from": "picker-opencode-rows",
+        "to": "dialog-pairing",
+        "type": "blocks"
+      },
+      {
+        "from": "pairing-rules",
+        "to": "dialog-pairing",
+        "type": "blocks"
+      },
+      {
+        "from": "design-shape",
+        "to": "dialog-pairing",
+        "type": "blocks"
+      },
+      {
+        "from": "design-shape",
+        "to": "machines-row-access",
+        "type": "blocks"
+      },
+      {
+        "from": "design-shape",
+        "to": "linked-archive-menu",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-archive-cache",
+        "to": "smoke-linked-archive",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-pairing",
+        "to": "design-polish",
+        "type": "blocks"
+      },
+      {
+        "from": "machines-row-access",
+        "to": "design-polish",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-archive-menu",
+        "to": "design-polish",
+        "type": "blocks"
+      },
+      {
+        "from": "picker-opencode-rows",
+        "to": "design-polish",
+        "type": "blocks"
+      },
+      {
+        "from": "design-shape",
+        "to": "design-polish",
+        "type": "blocks"
+      },
+      {
+        "from": "design-polish",
+        "to": "browser-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-limit-not-working",
+        "to": "browser-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "owner-archive-cache",
+        "to": "browser-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-archive-cache",
+        "to": "browser-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "machine-chip-test",
+        "to": "browser-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "picker-opencode-rows",
+        "to": "composer-opencode-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-opencode-rows",
+        "to": "browser-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "smoke-linked-archive",
+        "to": "browser-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-changelog",
+        "to": "browser-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-archive-menu",
+        "to": "browser-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-pairing",
+        "to": "browser-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "machines-row-access",
+        "to": "browser-verify",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
