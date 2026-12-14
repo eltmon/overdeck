@@ -414,6 +414,7 @@ src/components/__tests__/McpSignInCard.test.tsx
 src/components/__tests__/NewBuildBanner.test.tsx
 src/components/__tests__/PanOpenInPicker.remote.test.tsx
 src/components/__tests__/UsageLimitHoldCard.test.tsx
+src/components/__tests__/factory-metrics.test.tsx
 src/components/__tests__/factory-results.test.tsx
 src/components/__tests__/palette-anywhere-actions.test.ts
 src/components/__tests__/palette-fleet-hits.test.tsx
