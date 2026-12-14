@@ -22,7 +22,9 @@
  * `stop`: a session of the issue's active run stops that run like `pan kill <ID>` (workspace and
  * branch kept), and when the kill exits 0 the run and every session in it become `stopped`. A stop
  * from any other session stops nothing, so a late stop cannot touch a later run (D-8). A stop while
- * the project question is open cancels it.
+ * the project question is open cancels it. A stop that arrives while a `pan start` or `pan resume`
+ * this handler launched is still running waits for it to exit before it kills, because a kill that
+ * runs first finds no agent, exits 0, and the start then brings the agent up (`LinearInflightStarts`).
  *
  * Processes start only through `launchPanCommandDetached` (D-1). `handle` awaits the spawn, never
  * the command's completion (D-3): a follower posts the outcome later. `handle` returns `retry` only
@@ -33,6 +35,7 @@
  */
 import type { DelegationCommand, DelegationEffect, IntegrationInstallView } from '@overdeck/contracts';
 
+import { isAlive } from '../../../lib/agents/liveness.js';
 import { launchPanCommandDetached } from '../../../lib/composer-commands/detached.js';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
@@ -115,6 +118,51 @@ export interface LinearStartDeps {
   log?(line: string): void;
   /** Receives each completion follower, so a caller (or a test) can wait for it. */
   follow?(work: Promise<void>): void;
+  /** The starts and resumes this handler launched that have not exited yet (a stop waits for them). */
+  readonly inflight?: LinearInflightStarts;
+}
+
+interface InflightStart {
+  /** Settles, never rejects, when the start or resume command exits. */
+  readonly settled: Promise<void>;
+  /** Set when a stop from Linear waits for this command; the stop then sends the one result. */
+  stopping: boolean;
+}
+
+/**
+ * The `pan start` / `pan resume` commands this handler launched, per issue, until they exit.
+ *
+ * `pan kill` run while `pan start` is still setting up finds no agent, prints "nothing to do" and
+ * exits 0, and the start then brings the agent up. So a stop waits for the issue's in-flight start
+ * to exit before it launches `pan kill` (amended WI-8 step 3 and D-3). The map is in memory only:
+ * after a dashboard restart a start that is still running is not known here, and a stop runs the
+ * kill at once.
+ */
+export class LinearInflightStarts {
+  private readonly byIssue = new Map<string, InflightStart>();
+
+  track(issueId: string, completion: Promise<void>): InflightStart {
+    const entry: InflightStart = {
+      settled: completion.then(
+        () => undefined,
+        () => undefined,
+      ),
+      stopping: false,
+    };
+    this.byIssue.set(issueId, entry);
+    void entry.settled.then(() => {
+      if (this.byIssue.get(issueId) === entry) this.byIssue.delete(issueId);
+    });
+    return entry;
+  }
+
+  /** Marks the issue's in-flight start as stopping and returns its settlement; null when none is running. */
+  claimForStop(issueId: string): Promise<void> | null {
+    const entry = this.byIssue.get(issueId);
+    if (entry === undefined) return null;
+    entry.stopping = true;
+    return entry.settled;
+  }
 }
 
 type RunCommand = Extract<DelegationEffect, { kind: 'run' }>['command'];
@@ -318,6 +366,26 @@ async function handleStop(run: LinearCommandRun): Promise<IntegrationHandlerOutc
   // Captured now: the follower stops this run, never one opened while the kill ran.
   const runId = record.runId;
   const cwd = run.deps.resolveProject(id)?.projectPath ?? process.cwd();
+  const startExited = run.deps.inflight?.claimForStop(id) ?? null;
+  if (startExited !== null) {
+    // D-3 (amended): `handle` still never waits. The follower waits for the in-flight start to
+    // exit, then kills, so the agent it brings up is the one the kill stops.
+    follow(
+      run,
+      startExited.then(async () => {
+        let launched: LaunchedCommand;
+        try {
+          launched = await run.deps.launch(['kill', id], { issueId: id, cwd });
+        } catch {
+          await run.postBestEffort({ type: 'error', body: stopFailedError(id) });
+          run.log('launch_failed');
+          return;
+        }
+        await followKill(run, id, runId, launched);
+      }),
+    );
+    return run.done('stop_waiting');
+  }
   let launched: LaunchedCommand;
   try {
     launched = await run.deps.launch(['kill', id], { issueId: id, cwd });
@@ -325,20 +393,22 @@ async function handleStop(run: LinearCommandRun): Promise<IntegrationHandlerOutc
     await run.postBestEffort({ type: 'error', body: stopFailedError(id) });
     return run.failed('launch_failed');
   }
-  follow(
-    run,
-    launched.completion.then(
-      async () => {
-        await run.deps.sessions.stopRun(id, runId, run.deps.now());
-        await run.postBestEffort({ type: 'response', body: stoppedResponse(id) });
-      },
-      async () => {
-        await run.postBestEffort({ type: 'error', body: stopFailedError(id) });
-        run.log('launch_failed');
-      },
-    ),
-  );
+  follow(run, followKill(run, id, runId, launched));
   return run.done('stop_launched');
+}
+
+/** D-3: a kill that exits 0 stops the run and confirms; a non-zero exit leaves the run active. */
+function followKill(run: LinearCommandRun, id: string, runId: string, launched: LaunchedCommand): Promise<void> {
+  return launched.completion.then(
+    async () => {
+      await run.deps.sessions.stopRun(id, runId, run.deps.now());
+      await run.postBestEffort({ type: 'response', body: stoppedResponse(id) });
+    },
+    async () => {
+      await run.postBestEffort({ type: 'error', body: stopFailedError(id) });
+      run.log('launch_failed');
+    },
+  );
 }
 
 /** Re-posts the project question with the not-recognized body; options in key order (no new suggestion query). */
@@ -396,13 +466,16 @@ async function startMapped(
     await run.postBestEffort({ type: 'error', body: startFailedError(id) });
     return run.failed('launch_failed');
   }
+  const inflight = run.deps.inflight?.track(id, launched.completion);
   follow(
     run,
     launched.completion.then(
       () => undefined,
       async () => {
-        // A stop from Linear can end the start command; the stop already sent the session's one
-        // final result (FR-2), so a failed start reports only while this run is still active.
+        // A stop from Linear that waits for this start sends the session's one final result (FR-2).
+        if (inflight?.stopping) return;
+        // A stop can also end the start command; it already sent the result, so a failed start
+        // reports only while this run is still active.
         const current = await run.deps.sessions.get(run.sessionId);
         const issueRun = await run.deps.sessions.runOf(id);
         if (current?.state !== 'started' || current.runId === null || issueRun?.state !== 'active' || issueRun.runId !== current.runId) return;
@@ -424,6 +497,9 @@ function follow(run: LinearCommandRun, work: Promise<void>): void {
 async function defaultWorkAgentAction(issueId: string): Promise<WorkAgentAction> {
   const state = await getWorkAgentLifecycleState(issueId);
   if (state.isRunning) return 'running';
+  // A live planner (auto-planning after a delegation) counts as running: a second `pan start` would
+  // close its pane and start planning over (amended D-19).
+  if ((await isAlive(`planning-${issueId.toLowerCase()}`)).alive) return 'running';
   if (state.recommendedAction === 'resume') return 'resume';
   if (state.recommendedAction === 'none') return 'blocked';
   return 'start';
@@ -464,6 +540,7 @@ export function createLinearHandler(overrides: Partial<LinearStartDeps> & Pick<L
   const pending = new Set<Promise<void>>();
   const deps: LinearStartDeps = {
     ...defaultDeps(overrides.sessions),
+    inflight: new LinearInflightStarts(),
     ...overrides,
     follow: (work) => {
       pending.add(work);

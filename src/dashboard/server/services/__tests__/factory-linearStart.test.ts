@@ -327,22 +327,46 @@ describe('linearStart', () => {
     expect(linear.posts.at(-1)?.activity).toEqual({ type: 'response', body: CANCELLED_RESPONSE });
     expect(launches).toHaveLength(4);
 
-    // A stop that ends a still-running start: the start's non-zero exit posts no second result.
+    // A stop while the start is still running waits for it: the kill runs only after the start
+    // exits, so "Stopped" never confirms a stop that a later start would undo.
     launches[3]?.completion.resolve();
     await handler.handle(effect('start', 'sess-x', 'ENG-70'), context);
     const startLaunch = launches.at(-1);
     expect(startLaunch?.args).toEqual(['start', 'ENG-70', '--plan', 'auto']);
-    await handler.handle(effect('stop', 'sess-x'), context);
-    expect(launches.at(-1)?.args).toEqual(['kill', 'ENG-70']);
+    const before = launches.length;
+    await expect(handler.handle(effect('stop', 'sess-x'), context)).resolves.toEqual({ kind: 'done' });
+    expect(logs.at(-1)).toMatch(/ stop_waiting$/);
+    expect(launches).toHaveLength(before);
+    expect(linear.bodies()).not.toContain(stoppedResponse('ENG-70'));
+    startLaunch?.completion.resolve();
+    await vi.waitFor(() => expect(launches.at(-1)?.args).toEqual(['kill', 'ENG-70']));
+    expect(linear.bodies()).not.toContain(stoppedResponse('ENG-70'));
     launches.at(-1)?.completion.resolve();
-    // The start is still pending, so idle() would wait for it: wait for the stop's own effect instead.
-    await vi.waitFor(async () => expect((await sessions.get('sess-x'))?.state).toBe('stopped'));
-    await vi.waitFor(() => expect(linear.bodies()).toContain(stoppedResponse('ENG-70')));
-    startLaunch?.completion.reject(new Error('pan start exited 1 after pan kill'));
     await handler.idle();
-    expect(linear.bodies()).not.toContain(startFailedError('ENG-70'));
     expect(linear.bodies().filter((body) => body === stoppedResponse('ENG-70'))).toHaveLength(1);
     expect((await sessions.get('sess-x'))?.state).toBe('stopped');
+
+    // The same when the start fails: the stop still kills after it, and sends the one result.
+    await handler.handle(effect('start', 'sess-y', 'ENG-71'), context);
+    const failingStart = launches.at(-1);
+    await handler.handle(effect('stop', 'sess-y'), context);
+    failingStart?.completion.reject(new Error('pan start exited 1'));
+    await vi.waitFor(() => expect(launches.at(-1)?.args).toEqual(['kill', 'ENG-71']));
+    launches.at(-1)?.completion.resolve();
+    await handler.idle();
+    expect(linear.bodies()).not.toContain(startFailedError('ENG-71'));
+    expect(linear.bodies().filter((body) => body === stoppedResponse('ENG-71'))).toHaveLength(1);
+    expect((await sessions.get('sess-y'))?.state).toBe('stopped');
+
+    // A stop after the start has exited kills at once, as before.
+    await handler.handle(effect('start', 'sess-z', 'ENG-72'), context);
+    launches.at(-1)?.completion.resolve();
+    await handler.idle();
+    await handler.handle(effect('stop', 'sess-z'), context);
+    expect(launches.at(-1)?.args).toEqual(['kill', 'ENG-72']);
+    expect(logs.at(-1)).toMatch(/ stop_launched$/);
+    launches.at(-1)?.completion.resolve();
+    await handler.idle();
 
     // With delegation off, install() grants nothing: the intake records the command as 'dashboard'.
     enabled = false;
