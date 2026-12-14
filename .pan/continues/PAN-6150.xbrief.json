@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6150",
   "created": "2026-12-14T10:10:50.255Z",
-  "updated": "2026-12-14T15:09:53.161Z",
+  "updated": "2026-12-14T15:14:05.751Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -69,9 +69,10 @@
       "status": "pending"
     },
     "test-machine": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6150",
-      "claimedAt": "2026-12-14T15:03:07.464Z"
+      "claimedAt": "2026-12-14T15:03:07.464Z",
+      "doneAt": "2026-12-14T15:14:05.750Z"
     },
     "install-live": {
       "status": "pending"
@@ -119,6 +120,22 @@
     "register-app.ac2": {
       "status": "completed",
       "doneAt": "2026-12-14T15:09:53.161Z"
+    },
+    "test-machine.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:14:05.750Z"
+    },
+    "test-machine.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:14:05.750Z"
+    },
+    "test-machine.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:14:05.750Z"
+    },
+    "test-machine.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T15:14:05.750Z"
     }
   }
 }
