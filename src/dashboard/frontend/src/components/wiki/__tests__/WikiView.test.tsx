@@ -2,7 +2,7 @@ import type { WikiIndexResult, WikiPage } from '@overdeck/contracts'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WikiSource } from '../wikiSource'
 import { StageDeckProvider, type StageDeckContextValue } from '../../Stage/StageDeckContext'
 
@@ -147,6 +147,10 @@ if (!hadScrollIntoView) {
 
 beforeEach(() => {
   changeCallback = null
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('WikiView', () => {
@@ -341,5 +345,27 @@ describe('WikiView', () => {
     renderView({ source, path: 'wiki/b.md', fragment: 'nope', nonce: 1 })
     await screen.findByTestId('wiki-toolbar')
     expect(screen.queryByTestId('wiki-section-missing')).toBeNull()
+  })
+
+  it('an okf page with an explicit section id shows a copy button that copies its address', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    renderView({ path: 'wiki/d.md', kind: 'okf' })
+    const heading = await screen.findByRole('heading', { name: 'Usage' })
+    expect(heading).toBeInTheDocument()
+    fireEvent.click(within(heading).getByRole('button', { name: 'Copy link to section use' }))
+    expect(writeText).toHaveBeenCalledWith('wiki/d#use')
+  })
+
+  it('a karpathy page with an explicit section id shows no copy button', async () => {
+    renderView({ path: 'wiki/d.md', kind: 'karpathy' })
+    await screen.findByRole('heading', { name: 'Usage' })
+    expect(screen.queryByRole('button', { name: /Copy link to section/ })).toBeNull()
+  })
+
+  it('a heading with no explicit section id shows no copy button', async () => {
+    renderView({ path: 'wiki/b.md', kind: 'okf' })
+    await screen.findByRole('heading', { name: 'Usage' })
+    expect(screen.queryByRole('button', { name: /Copy link to section/ })).toBeNull()
   })
 })

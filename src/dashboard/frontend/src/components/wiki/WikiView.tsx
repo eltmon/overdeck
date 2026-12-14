@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 
 import { DocLinkNavigatorProvider, type DocLinkNavigator } from '../chat/docLinkNavigation'
+import { SectionLinkProvider } from '../chat/MarkdownDocHeading'
 import { MarkdownTab } from '../CommandDeck/ZoneCOverviewTabs/MarkdownTab'
 import { splitFrontMatter } from '../../lib/frontMatter'
 import { hasSection, sectionAnchors } from '../../lib/markdownSectionAnchors'
@@ -19,6 +20,7 @@ import type { WikiSource } from './wikiSource'
 import {
   backlinksOf,
   breadcrumbOf,
+  conceptIdOf,
   isRawSource,
   previousNext,
   stripNavFooter,
@@ -229,12 +231,16 @@ export function WikiView({
                 Couldn't open {currentPath}: {messageOf(pageQuery.error)}
               </p>
             ) : (
-              <MarkdownTab
-                body={displayed}
-                isLoading={pageQuery.isPending}
-                docLocation={source.docLocation(currentPath)}
-                frontMatter="hidden"
-              />
+              <SectionLinkProvider
+                value={kind === 'okf' ? { addressFor: (id) => `${conceptIdOf(currentPath)}#${id}` } : null}
+              >
+                <MarkdownTab
+                  body={displayed}
+                  isLoading={pageQuery.isPending}
+                  docLocation={source.docLocation(currentPath)}
+                  frontMatter="hidden"
+                />
+              </SectionLinkProvider>
             )}
             {previous || next ? (
               <div data-testid="wiki-prev-next" className="mx-4 mt-2 flex justify-between gap-4 border-t border-border py-3">

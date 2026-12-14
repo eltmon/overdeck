@@ -37,6 +37,7 @@ import { resolveMarkdownFileLinkMeta, shouldPreserveMarkdownFileLinkHref, splitM
 import { classifyDocHref, docDirOf } from '../../lib/markdownDocLinks';
 import { DOC_PREVIEW_SANITIZE_SCHEMA } from '../../lib/markdownDocSanitize';
 import { MarkdownDocImage, MarkdownDocSource } from './MarkdownDocAssets';
+import { headingRenderer } from './MarkdownDocHeading';
 import { findHeadingBySlug, remarkHeadingSlugs } from '../../lib/remarkHeadingSlugs';
 import { MarkdownFileLink } from './MarkdownFileLink';
 import { MarkdownDocLink } from './MarkdownDocLink';
@@ -398,6 +399,16 @@ function scrollToHeading(slug: string) {
   };
 }
 
+// Created once at module scope (PAN-6566) so component identity is stable across renders.
+const DOC_HEADINGS = {
+  h1: headingRenderer(1),
+  h2: headingRenderer(2),
+  h3: headingRenderer(3),
+  h4: headingRenderer(4),
+  h5: headingRenderer(5),
+  h6: headingRenderer(6),
+};
+
 function makeComponents(
   isStreaming: boolean,
   cwd: string | undefined,
@@ -512,6 +523,7 @@ function makeComponents(
       ? {
           img: (props: React.JSX.IntrinsicElements['img'] & ExtraProps) => <MarkdownDocImage {...props} docLocation={docLocation} />,
           source: (props: React.JSX.IntrinsicElements['source'] & ExtraProps) => <MarkdownDocSource {...props} docLocation={docLocation} />,
+          ...DOC_HEADINGS,
         }
       : {}),
   };
