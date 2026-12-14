@@ -1,0 +1,1428 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T12:15:33Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6519: Measure delivery time, reviewer effort, cost and regressions in Work",
+    "updated": "2026-12-14T12:22:27.882Z"
+  },
+  "plan": {
+    "id": "pan-6519",
+    "title": "Measure delivery time, reviewer effort, cost and regressions in Work",
+    "status": "proposed",
+    "uid": "cd270fbf-2a43-4ee1-8990-f63920144b83",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T12:15:33Z",
+    "updated": "2026-12-14T12:22:27.882Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6519",
+        "label": "PAN-6519",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6519/.pan/drafts/pan-6519.md",
+        "label": "PRD draft (.pan/drafts/pan-6519.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "factory",
+      "work",
+      "analytics",
+      "metrics",
+      "costs",
+      "pan-6505"
+    ],
+    "narratives": {
+      "Problem": "Work → Analytics shows only today's cost and agent counts. Nobody can see, per project and workflow, how long requested work takes to reach a verified merge, how much human review it needed, how often it passed review first time or needed operator intervention, what all attempts (including failed ones) cost per verified outcome with cash and plan estimates apart, or how often shipped work regressed, was reopened or rolled back within seven days. Most of the data the campaign PRD assumed is gone: the events table keeps 7 days, the pipeline journal dies with the workspace, and pipeline-run-metrics.ts reads event types nothing emits.",
+      "Proposal": "Derive attempts from stores that are already durable (cost_events with account_key, review_run_records, base-branch merge commits from git, the PAN-6518 release store, spec workflow pins, tracker createdAt), and add one append-only delivery_facts table in overdeck.db for the facts nothing else keeps: reopens (reopenWorkspaceState), operator interventions (appendOperatorInterventionEvent), answered operator decisions (answerOperatorDecision) and active human review minutes (posted by the issue drawer Changes tab while a person is active, only with Experimental features on). A server builder returns per-issue DeliveryAttempt rows from GET /api/projects/:projectKey/delivery-metrics (read:costs); a pure frontend fold deriveDeliveryMetrics groups them by project, workflow, environment and cohort with explicit unknown, observing and zero-denominator values; a DeliveryMetricsPanel in Analytics uses Work's shared project and query, links contributing issues, exports anonymized aggregates, and is linked from ProjectHome and the conversation menu.",
+      "NonGoals": "- No change to costsRouteLayer, /api/metrics/*, the Usage page or any existing cost total.\n- No revival or deletion of pipeline-run-metrics.ts; no new event-store event types; no change to event-store retention.\n- No change to the merge gate, review, test or release verification behavior; no rollback automation.\n- No new setting, CLI verb or config key; Analytics stays gated by Experimental features.\n- No polyrepo merge detection (polyrepo projects answer unavailable: unsupported-layout); no forge (gh) calls.\n- No review-time capture outside the issue drawer Changes tab, no capture of which file or line was viewed, no capture for team members or phone clients.\n- No controlled-trial arms (PAN-6523); cohort is the request ISO week only.\n- No backfill of delivery facts before capture start; missing facts show as unknown, never zero.\n- No update or delete path for delivery_facts rows.\n- No edit to ConversationPanel.tsx, AppRoutes.tsx, KanbanBoard.tsx or LoopPage.tsx; no copy of docs/design/factory/work.html into the branch; no raise of any scripts/file-size-allowlist.txt row."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Add one append-only delivery_facts table in overdeck.db for reopens, interventions, answered decisions and review minutes; derive everything else from existing durable stores.",
+        "rationale": "The events table keeps 7 days and the journal dies with the workspace, so these four facts exist nowhere durable; review_run_records is the accepted precedent for append-only facts recorded at the moment of action."
+      },
+      {
+        "summary": "An attempt is one issue with delivery activity in the window (cost, review record, merge commit or delivery fact); failed attempts are cancelled or abandoned (no activity for 14 days).",
+        "rationale": "PAN-6517 budget_attempts rows exist only with budgets enforced and limits set, so per-launch attempts are unknown for most issues; issue-level attempts are derivable everywhere."
+      },
+      {
+        "summary": "A verified outcome is a base-branch merge commit for the issue preceded by an APPROVED review_run_records verdict.",
+        "rationale": "Acceptance receipts are opt-in and would leave most projects with a zero denominator; every normal merge path requires review approval, and review_run_records is server-written and never pruned."
+      },
+      {
+        "summary": "Merge time comes from git first-parent commits on origin/<base> whose subject starts with the issue id; no fetch and no forge call.",
+        "rationale": "The journal merge.completed entry dies with the workspace; the PAN-6518 release correlation already parses issue ids from commit subjects the same way."
+      },
+      {
+        "summary": "Cash spend = account_key api; plan spend = plan account keys; unknown = unknown or NULL, never folded into either; stored cost basis.",
+        "rationale": "account_key is the only billed-vs-plan marker recorded; stored cost matches pan cost issue totals."
+      },
+      {
+        "summary": "Cohort = ISO week (UTC) of the tracker request time.",
+        "rationale": "No cohort concept exists in the repo or in the PAN-6523 draft; request-week cohorts are derivable and leave trial arms to PAN-6523."
+      },
+      {
+        "summary": "Environment = the environment of the oldest release deployment listing the issue; Not deployed otherwise. Regressions and rollbacks are null without release verification; a rollback is a later redeploy of the failed deployment's previousSha.",
+        "rationale": "One environment per attempt avoids double counting; Overdeck records no rollback, so a redeploy of the previous revision is the only observable rollback."
+      },
+      {
+        "summary": "Active human review minutes are counted only while the issue drawer Changes tab is visible, focused and recently used, one POST per minute, server-deduplicated, and only with Experimental features on.",
+        "rationale": "No existing store records human review time; the Changes tab is the dashboard review surface; minute dedupe makes retries side-effect free; the experimental gate preserves existing behavior when disabled (NFR-1)."
+      },
+      {
+        "summary": "Routes live under /api/projects/:projectKey/delivery-metrics; GET uses read:costs and POST review-activity uses approve; All projects fans out one GET per registered project.",
+        "rationale": "Matches the PAN-6515 project-scoped route pattern; cost data needs read:costs; agent tokens never hold approve, so agents cannot add human review minutes; per-project requests keep project isolation on the server."
+      },
+      {
+        "summary": "Entry links: a Delivery metrics button in ProjectOverview and a Delivery metrics item in ConversationHeaderMenu, both to /work/analytics with project (and issue from conversations); shown even with Experimental features off.",
+        "rationale": "Same surfaces PAN-6510 and PAN-6515 used for ProjectHome and ConversationPanel; with the setting off Analytics shows Open Settings, which is the FR-3 settings link."
+      },
+      {
+        "summary": "Request-to-verification ends at the verified merge time; release verification feeds only the seven-day counts.",
+        "rationale": "Keeps the measure comparable between projects with and without release verification (PAN-6518 is opt-in)."
+      },
+      {
+        "summary": "A closed tracker issue with no merge commit found is closed-merge-not-found, excluded from failed and verified; cancelled is reserved for a canceled tracker status; merges are read from origin/<base> and <base> with a 90-day lookback.",
+        "rationale": "A merge can go unfound because of subject conventions, a stale ref or a merge before the window; calling those failures would inflate failed attempts and empty the verified denominator."
+      },
+      {
+        "summary": "Windows are 7, 30 or 90 days; at most 500 attempts per project response.",
+        "rationale": "The cost archive keeps 90 days; the cap bounds per-attempt review-record and spec reads."
+      },
+      {
+        "summary": "Keep deriveDeliveryMetrics, its test file path and both campaign test names; changelog is changelog.d/pan-6519.md; the panel is a separate DeliveryMetricsPanel.tsx.",
+        "rationale": "The epic AC-23 verifies that exact test evidence; changelog.d/README.md requires the lower-case id; a separate panel file keeps factory-metrics.tsx small and lets panel work run beside tracker work."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One vertical feature: the delivery facts, the attempt builder, its route, the fold and the Analytics panel only make sense together, because an API with no consumer or a panel with no data ships nothing. The plan touches about 40 files. Of those, 12 are new modules and their tests, and 6 are mandatory route registrations (server.ts, route-scopes, no-loss matrix, telemetry contract and doc, frontend test subset). Another 5 are docs and the changelog, and 4 are one-line fact writers at existing doors with their tests. The rest are small mounts and links with their tests. The subsystem count exceeds 6 because the lint counts packages/contracts, tests/unit, scripts, docs, features and changelog.d separately.",
+      "canonicalFilename": "2026-12-14-PAN-6519-measure-delivery-time-reviewer-effort-cost-and-regressions-in-work.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "contract",
+        "title": "Add the delivery metrics contract in packages/contracts/src/delivery-metrics.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "deep",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "api",
+          "requiresInspection": true,
+          "foundationFor": [
+            "attempts-membership",
+            "read-route",
+            "activity-route",
+            "fold",
+            "review-tracker",
+            "panel"
+          ],
+          "files_scope": [
+            "packages/contracts/src/delivery-metrics.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/delivery-metrics.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/delivery-metrics.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "delivery-metrics.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create packages/contracts/src/delivery-metrics.ts exactly as the PRD section \"Contract\" shows (DeliveryOutcome, DELIVERY_WINDOW_DAYS, DeliveryCost, DeliveryAttempt, DeliveryMetricsResponse, deliveryMetricsPath, reviewActivityPath) and export it from packages/contracts/src/index.ts. Add packages/contracts/src/__tests__/delivery-metrics.test.ts."
+        },
+        "items": [
+          {
+            "id": "contract.ac1",
+            "title": "Given projectKey \"a b\", deliveryMetricsPath returns \"/api/projects/a%20b/delivery-metrics\" and reviewActivityPath(\"x\") returns \"/api/projects/x/delivery-metrics/review-activity\" (delivery-metrics.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract.ac2",
+            "title": "DeliveryAttempt declares every field the PRD Contract lists, with interventions, reviewMinutes, reopensAfterMerge, regressions and rollbacks typed number | null, and @overdeck/contracts exports it (typecheck passes with an import from the package index).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "facts-store",
+        "title": "Create the append-only delivery_facts store and its schema top-up",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "deep",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "fact-reopen",
+            "fact-intervention",
+            "fact-decision",
+            "attempts-seven-day",
+            "activity-route"
+          ],
+          "files_scope": [
+            "src/lib/cloister/delivery-facts.ts",
+            "src/lib/overdeck/infra.ts",
+            "src/lib/cloister/__tests__/delivery-facts.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/delivery-facts.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "delivery-facts.test.ts passes"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD D-1 and D-2 and work item 2: add the delivery_facts DDL (table, delivery_facts_issue_idx index, one capture-started row inserted with INSERT OR IGNORE) to src/lib/overdeck/infra.ts directly after the review_run_records lines (search \"PAN-5786: review dispatches\"). Create src/lib/cloister/delivery-facts.ts exporting DeliveryFactKind, recordDeliveryFact(input, db = getOverdeckDatabase()): boolean (INSERT OR IGNORE, upper-cases issueId, builds the D-2 dedupe key, catches every error and logs only \"[delivery-facts] write failed for <ISSUE> <kind>\"), listDeliveryFacts({ issueIds?, sinceMs }, db?) and deliveryCaptureStartedAt(db?). Module header explains why these facts are stored (review_run_records precedent) and that nothing updates or deletes them."
+        },
+        "items": [
+          {
+            "id": "facts-store.ac1",
+            "title": "Given two recordDeliveryFact calls with the same issue, kind and minute for review-minute, the first returns true, the second returns false and the table holds exactly one row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-store.ac2",
+            "title": "Given a closed database handle, recordDeliveryFact returns false and does not throw.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-store.ac3",
+            "title": "Running the schema top-up twice leaves exactly one capture-started row, and deliveryCaptureStartedAt returns its at value.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fact-reopen",
+        "title": "Record a reopened fact in reopenWorkspaceState",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/reopen.ts",
+            "src/lib/__tests__/reopen.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/reopen.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "reopen.test.ts passes"
+          ],
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/reopen.ts, call recordDeliveryFact({ issueId, kind: \"reopened\", actor: null, at: Date.now() }) directly after clearIssueClosedCache(issueId), exactly as the PRD before/after shows. This one door covers pan reopen and POST /api/issues/:id/reopen."
+        },
+        "items": [
+          {
+            "id": "fact-reopen.ac1",
+            "title": "Given reopenWorkspaceState(\"PAN-1\", path), exactly one reopened fact for PAN-1 is recorded (reopen.test.ts, fact store mocked or in-memory).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fact-reopen.ac2",
+            "title": "Given a fact store that throws, reopenWorkspaceState still returns the same continueFileUpdated value as before the change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fact-intervention",
+        "title": "Record an intervention fact in appendOperatorInterventionEvent",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/operator-interventions.ts",
+            "src/lib/__tests__/operator-interventions.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/operator-interventions.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "operator-interventions.test.ts passes"
+          ],
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/operator-interventions.ts appendOperatorInterventionEvent, after the event append, call recordDeliveryFact with kind \"intervention\", actor = input.kind and at = Date.parse(event timestamp). A fact failure never changes the function result."
+        },
+        "items": [
+          {
+            "id": "fact-intervention.ac1",
+            "title": "Given appendOperatorInterventionEvent({ issueId: \"PAN-2\", kind: \"pause\", source: \"dashboard\" }), one intervention fact with actor \"pause\" is recorded and the operator.intervention event is still appended.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fact-intervention.ac2",
+            "title": "Given a fact store that throws, appendOperatorInterventionEvent resolves without error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fact-decision",
+        "title": "Record a decision-answered fact in answerOperatorDecision",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/cloister/operator-decision.ts",
+            "src/lib/cloister/__tests__/operator-decision.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/operator-decision.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "operator-decision.test.ts passes"
+          ],
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/cloister/operator-decision.ts answerOperatorDecision, after appendPipelineEntry, call recordDeliveryFact with kind \"decision-answered\", dedupe key decision-answered:<ISSUE>:<questionId>."
+        },
+        "items": [
+          {
+            "id": "fact-decision.ac1",
+            "title": "Given the same decision answered twice, exactly one decision-answered fact exists for that questionId.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fact-decision.ac2",
+            "title": "Given a decision answer, answerOperatorDecision still records the operator.decision-answered journal entry with the same data as before, and the existing operator-decision.test.ts assertions still pass.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-commits",
+        "title": "Add mergeCommitsSince to factory-release-git.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/cloister/factory-release-git.ts",
+            "src/lib/cloister/__tests__/factory-release-git.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-release-git.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-release-git.test.ts passes"
+          ],
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD D-3: add export async function mergeCommitsSince(repoRoot, baseBranch, sinceMs, git = defaultGit): Promise<Array<{ sha: string; issueId: string; committedAt: number }>> below changesBetween. It runs git log --first-parent --since=@<floor(sinceMs/1000)> --format=%H%x1f%ct%x1f%s origin/<base> --, retries once with <base> when the exit code is 128, throws on any other non-zero exit, rejects unsafe values with the existing unsafe() helper, reuses parseChangeSubject, and never fetches."
+        },
+        "items": [
+          {
+            "id": "merge-commits.ac1",
+            "title": "Given fake git output with three lines, one without an issue id, mergeCommitsSince returns two entries with committedAt in milliseconds.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-commits.ac2",
+            "title": "Given exit code 128 for origin/main and 0 for main, it returns the second call's commits; given exit code 1 it throws.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-commits.ac3",
+            "title": "Given baseBranch \"-x\", it throws before running git.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "attempts-membership",
+        "title": "Build delivery attempts: window membership, cost split, workflow and caps",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "deep",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "attempts-outcome",
+            "attempts-seven-day",
+            "read-route"
+          ],
+          "parallelSafeReason": "Creates a new file; the two later builder parts are ordered after it by edges.",
+          "files_scope": [
+            "src/dashboard/server/services/delivery-attempts.ts",
+            "src/dashboard/server/services/__tests__/delivery-attempts.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-attempts.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "delivery-attempts.test.ts passes"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD work item 7: create src/dashboard/server/services/delivery-attempts.ts exporting buildDeliveryAttempts(projectKey, days, deps?) as an Effect that returns DeliveryMetricsResponse, or null for an unknown project, with every source injectable. Implement window membership (D-5), the cash/plan/unknown split on stored cost with the prefix-bounded SQL in the PRD (D-6, D-18), workflow from one async spec-directory read indexed with parseXBriefFilename (D-18), requestedAt from tracker rows, polyrepo unavailable (D-17) and the 500-attempt cap. Outcome fields stay in-flight/null until attempts-outcome. Failures become a tagged DeliveryAttemptsError, never a raw throw."
+        },
+        "items": [
+          {
+            "id": "attempts-membership.ac1",
+            "title": "Given cost rows for api, claude:native and NULL account keys, the attempt returns cashUsd, planUsd and unknownUsd equal to their stored sums, and their total equals the stored SUM(cost) for that issue in the window.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attempts-membership.ac2",
+            "title": "Given a cost row for an issue that resolves to another project, buildDeliveryAttempts returns no attempt for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attempts-membership.ac3",
+            "title": "Given a polyrepo project, it returns { status: \"unavailable\", reason: \"unsupported-layout\" }; given 501 attempts, it returns 500 attempts and truncated true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attempts-membership.ac4",
+            "title": "Given an issue with no spec, the attempt workflow is \"unknown\"; given a spec without a workflow pin, it is \"unpinned\"; the spec directory is read once per call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "attempts-outcome",
+        "title": "Classify delivery attempt outcomes from merges and review records",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/delivery-attempts.ts",
+            "src/dashboard/server/services/__tests__/delivery-attempts.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-attempts.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "delivery-attempts.test.ts passes"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD work item 8 in delivery-attempts.ts: merges from origin/<base> and <base> through mergeCommitsSince, unioned by sha, with a lookback starting 90 days before the window start (D-3); the D-4 outcome order including closed-merge-not-found and the legacy-import rule; firstVerdict excluding legacy-import rows (D-7); reviewRuns from dispatched rows; review records read in one batched query per 200 issue ids."
+        },
+        "items": [
+          {
+            "id": "attempts-outcome.ac1",
+            "title": "Given a merge with an APPROVED verdict-route row recorded before it, the outcome is verified; with that row recorded after the merge it is merged-unverified; with a legacy-import APPROVED row recorded after the merge it is verified.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attempts-outcome.ac2",
+            "title": "Given a canceled tracker row the outcome is cancelled; given a closed tracker row with no merge found it is closed-merge-not-found; given no activity in the 14 days before now it is abandoned.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attempts-outcome.ac3",
+            "title": "Given a merge present only on the local <base>, mergedAt is set; given a merge 40 days before a 30-day window and a reopen fact inside the window, mergedAt is set.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attempts-outcome.ac4",
+            "title": "Given verdict rows legacy-import APPROVED then verdict-route CHANGES_REQUESTED, firstVerdict returns CHANGES_REQUESTED.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "attempts-seven-day",
+        "title": "Count seven-day regressions, rollbacks, reopens, interventions and review minutes per attempt",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/delivery-attempts.ts",
+            "src/dashboard/server/services/__tests__/delivery-attempts.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-attempts.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "delivery-attempts.test.ts passes"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD work item 9 in delivery-attempts.ts: environment from the oldest release deployment listing the issue; regressions and rollbacks per D-10 (null without release verification); reopensAfterMerge, interventions (intervention plus decision-answered facts) and reviewMinutes (distinct review-minute facts) per D-8 and D-9, with null before capture start or when no review-minute fact exists."
+        },
+        "items": [
+          {
+            "id": "attempts-seven-day.ac1",
+            "title": "Given a failed release record listing the issue 2 days after its merge, regressions returns 1; given a later deployment in the same environment whose sha equals the failed record previousSha, rollbacks returns 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attempts-seven-day.ac2",
+            "title": "Given release verification off for the project, regressions and rollbacks are null and environment is null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attempts-seven-day.ac3",
+            "title": "Given an attempt whose first activity precedes capture start, interventions and reopensAfterMerge are null; given two review-minute facts reviewMinutes returns 2, and given none it returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "read-route",
+        "title": "Serve GET /api/projects/:projectKey/delivery-metrics and register it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/delivery-metrics.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/delivery-metrics-route.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/delivery-metrics-route.test.ts tests/unit/telemetry-docs.test.ts src/dashboard/server/__tests__/route-scopes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "delivery-metrics-route.test.ts passes",
+            "telemetry-docs.test.ts and route-scopes.test.ts pass"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD D-12 and work item 8: create src/dashboard/server/routes/delivery-metrics.ts with the GET route (rejectUnauthorizedDashboardRequest first, days in {7,30,90}, error bodies exactly as the PRD lists, 500 logs only \"[delivery-metrics] read failed for <projectKey>\"), export deliveryMetricsRouteLayer, add it to server.ts beside factoryResultsRouteLayer, add the read:costs row to route-scopes.ts, a READ row to no-loss-matrix.ts, and the path to TELEMETRY_PROPERTY_DOMAINS.client_route and docs/TELEMETRY.md. If route-scopes.test.ts lives elsewhere, use the path git ls-files shows."
+        },
+        "items": [
+          {
+            "id": "read-route.ac1",
+            "title": "GET with days=30 for a known project returns 200 with status \"ready\" and the builder's attempts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-route.ac2",
+            "title": "days=14 returns 400 { error: \"invalid-days\" }; an unknown project returns 404 { error: \"unknown-project\" }; an unauthorized request returns 401 or 403 before the builder runs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-route.ac3",
+            "title": "A builder failure returns 500 { error: \"delivery-metrics-unavailable\" } and the logged line contains no error message body.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "activity-route",
+        "title": "Accept POST .../delivery-metrics/review-activity and record one review minute",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/delivery-metrics.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/delivery-metrics-route.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/delivery-metrics-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "delivery-metrics-route.test.ts passes",
+            "telemetry-docs.test.ts passes"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD D-9, D-12 and work item 9: add the POST route to the same file (rejectUnauthorizedDashboardRequest and rejectUnsafeDashboardMutationRequest before any write; body { issueId }; issue must resolve to the path project), recording a review-minute fact with actor \"operator\". Register it with scope approve (agent tokens never hold it), a WRITE no-loss row and the telemetry client_route entry."
+        },
+        "items": [
+          {
+            "id": "activity-route.ac1",
+            "title": "The first POST in a minute returns { recorded: true }; a second POST in the same minute (fake timers) returns { recorded: false } and exactly one review-minute row exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-route.ac2",
+            "title": "An issue of another project returns 404 { error: \"not-in-project\" }; a body without a valid issueId returns 400 { error: \"invalid-issue\" }; neither writes a row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-route.ac3",
+            "title": "Given a request refused by rejectUnsafeDashboardMutationRequest or lacking the approve scope, the route refuses it and writes no row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fold",
+        "title": "Implement deriveDeliveryMetrics in components/factory-metrics.tsx",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "complex",
+          "kind": "frontend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "panel",
+            "export",
+            "docs"
+          ],
+          "parallelSafeReason": "New pure module and test file; only review-tracker shares the file and is ordered after it by an edge.",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/factory-metrics.tsx",
+            "src/dashboard/frontend/src/components/__tests__/factory-metrics.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/__tests__/factory-metrics.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-metrics.test.tsx passes, including \"metrics applies the configured behavior\""
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement the types and deriveDeliveryMetrics(attempts, window) exactly as the PRD section \"Target fold\" defines (dedupe key, failed = cancelled + abandoned and never closed-merge-not-found, nearest-rank median and p90, null rates for zero denominators, perVerified null when verified is 0, ISO-week cohort or \"unknown\", environment null grouped as \"Not deployed\"). Add components/__tests__/factory-metrics.test.tsx with the test named \"metrics applies the configured behavior\" and list the file in scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "fold.ac1",
+            "title": "Given fixtures with a cancelled, an abandoned and a closed-merge-not-found attempt, a reopened issue, a missing requestedAt and a verified attempt merged 3 days before nowMs, the test \"metrics applies the configured behavior\" asserts failed = 2, closedMergeNotFound = 1, missingTimestamp = 1 and observing = 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fold.ac2",
+            "title": "Given a duplicated attempt row, totals.attempts counts it once; given attempts of two projects, groups.project returns two groups whose issueIds do not overlap.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fold.ac3",
+            "title": "Given a group with zero verified attempts, its cost.perVerified is null and firstPassRate is null when no attempt has a verdict; no value in the result is NaN or Infinity.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "review-tracker",
+        "title": "Post active review minutes from the issue drawer Changes tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/factory-metrics.tsx",
+            "src/dashboard/frontend/src/components/__tests__/factory-metrics.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailTabBodies.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailTabBodies.test.tsx"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/__tests__/factory-metrics.test.tsx src/components/issue-detail/IssueDetailTabBodies.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-metrics.test.tsx passes, including \"metrics preserves state on refusal or retry\"",
+            "IssueDetailTabBodies.test.tsx passes"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD D-9 and work item 11: add ReviewActivityTracker({ issueId }) to factory-metrics.tsx (renders null; 60 000 ms setInterval; posts to reviewActivityPath(project) with dashboardMutationJsonHeaders() only when Experimental features is on, the document is visible and focused, and an input event happened in the last 60 s; stops after 401/403; no replay after other failures). Mount it inside IssueChangesBody. Add the test \"metrics preserves state on refusal or retry\" with fake timers."
+        },
+        "items": [
+          {
+            "id": "review-tracker.ac1",
+            "title": "Given a 403 answer, the tracker sends no request on three further ticks: exactly 1 fetch in total.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-tracker.ac2",
+            "title": "After a network error, the next active tick sends again: exactly 2 fetches in total and no burst of queued minutes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-tracker.ac3",
+            "title": "With Experimental features off, five ticks send 0 requests; with the document hidden or no recent input, a tick sends 0 requests.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-tracker.ac4",
+            "title": "IssueChangesBody renders ReviewActivityTracker for its issueId (IssueDetailTabBodies.test.tsx).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "panel",
+        "title": "Render the delivery metrics panel in Work Analytics with the shared project and query",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "complex",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "parallelSafeReason": "Creates DeliveryMetricsPanel.tsx; MetricsPage.tsx and factory-work.tsx are touched by no other item; export is ordered after it by an edge.",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx",
+            "src/dashboard/frontend/src/components/__tests__/DeliveryMetricsPanel.test.tsx",
+            "src/dashboard/frontend/src/components/MetricsPage.tsx",
+            "src/dashboard/frontend/src/App/factory-work.tsx",
+            "src/dashboard/frontend/src/App/__tests__/factory-work.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/__tests__/DeliveryMetricsPanel.test.tsx src/App/__tests__/factory-work.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "DeliveryMetricsPanel.test.tsx passes",
+            "factory-work.test.tsx passes"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD work item 12: DeliveryMetricsPanel (window select, Group by select, totals, cost block with Cash (API key), Plan (estimate) and Unknown account kept apart, per-verified line or \"No verified outcomes yet\", group table with Show issues links built by workLink(\"analytics\", { project, issue }), coverage line, and the six data-testid states). One useQueries entry per project, key [\"delivery-metrics\", projectKey, days]; the Work query filters attempts by issue id before the fold. MetricsPage takes { project = null, query = \"\" } and renders the panel after its cost grid; factory-work.tsx passes project and query. Money only through <Money>. No new useMemo/useCallback/memo."
+        },
+        "items": [
+          {
+            "id": "panel.ac1",
+            "title": "Given a ready response, the panel renders Cash (API key), Plan (estimate) and Unknown account as three separate values and never their sum as a single \"cost\" figure.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel.ac2",
+            "title": "Given a pending query the panel shows delivery-metrics-loading; zero attempts shows delivery-metrics-empty; a 403 shows delivery-metrics-denied; a 500 shows delivery-metrics-error; status unavailable shows delivery-metrics-unavailable.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel.ac3",
+            "title": "Given a group row, its Show issues links have href /work/analytics?project=<key>&issue=<ID>.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel.ac4",
+            "title": "factory-work.test.tsx asserts the Analytics view passes the URL project and q to MetricsPage, and the existing Analytics cards still render.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "export",
+        "title": "Export anonymized delivery aggregates as JSON",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx",
+            "src/dashboard/frontend/src/components/__tests__/DeliveryMetricsPanel.test.tsx"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/__tests__/DeliveryMetricsPanel.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "DeliveryMetricsPanel.test.tsx passes"
+          ],
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD D-13 and work item 13: add anonymizeDeliveryAggregates(metrics, dimension) and an \"Export aggregates\" button that downloads delivery-metrics-<days>d.json through a Blob URL."
+        },
+        "items": [
+          {
+            "id": "export.ac1",
+            "title": "Given fixtures with project key \"store\", custom workflow \"hotfix-lane\" and issue \"STO-12\", the exported JSON contains none of those strings and contains \"project-1\" and \"custom-1\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "export.ac2",
+            "title": "The exported group counts and USD totals equal the values the panel renders for the same fixture.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-project-home",
+        "title": "Link Delivery metrics from ProjectHome",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.test.tsx"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/CommandDeck/__tests__/ProjectOverview.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ProjectOverview.test.tsx passes"
+          ],
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD D-15: add openDeliveryMetrics(projectKey) beside openInWork and a \"Delivery metrics\" button with data-testid project-overview-delivery-metrics beside \"Open in Work\"."
+        },
+        "items": [
+          {
+            "id": "link-project-home.ac1",
+            "title": "Clicking the button pushes /work/analytics?project=<key> and dispatches popstate.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-project-home.ac2",
+            "title": "The button renders whether or not the project opted into acceptance results.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-conversation",
+        "title": "Link Delivery metrics from the conversation menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConversationHeaderMenu.openInWork.test.tsx passes"
+          ],
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD D-15: add DeliveryMetricsMenuItem (data-testid conversation-menu-delivery-metrics) beside OpenInWorkMenuItem, using the same project resolution; it pushes workLink(\"analytics\", { project, issue: conversation.issueId })."
+        },
+        "items": [
+          {
+            "id": "link-conversation.ac1",
+            "title": "For a conversation with project \"overdeck\" and issue PAN-7, the item pushes /work/analytics?project=overdeck&issue=PAN-7.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-conversation.ac2",
+            "title": "Given a conversation with no resolvable project, the menu renders no Delivery metrics item.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-check",
+        "title": "Playwright check of Analytics delivery metrics: widths, themes, keyboard and states",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "test",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6519-delivery-metrics.spec.ts",
+            "src/dashboard/frontend/package.json"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6519-delivery-metrics.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-6519-delivery-metrics.spec.ts passes in an isolated browser context"
+          ],
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD work item 16: create the spec on the isolated Vite harness pattern of tests/pan-6515-acceptance.spec.ts (own cacheDir, routed API fixtures, fresh context, never another agent's browser), one it per route load with at most 3 page loads each, and add it to test:playwright in the frontend package.json."
+        },
+        "items": [
+          {
+            "id": "browser-check.ac1",
+            "title": "At 1440 px in light and dark themes, /work/analytics?project=<key> renders totals with Cash (API key) and Plan (estimate) as separate values.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac2",
+            "title": "Given a 390 px viewport, the Analytics view renders with document.documentElement.scrollWidth at most 390.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac3",
+            "title": "Keyboard Tab reaches the window select, Group by select, a Show issues control and Export aggregates, and Enter on an issue link opens the issue drawer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac4",
+            "title": "Delayed, empty and 403 fixtures render delivery-metrics-loading, delivery-metrics-empty and delivery-metrics-denied; with Experimental features off the page shows the Analytics unavailable panel with Open Settings.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document delivery metrics for users and developers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T12:15:33Z",
+        "metadata": {
+          "issueLabel": "pan-6519",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "features/costs.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6519.md",
+            ".overdeck/context/codebase/architecture.md",
+            "CLAUDE.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no errors",
+            "git diff --check prints nothing"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD work item 17: add \"### Delivery metrics\" under \"## Work\" in features/dashboard-views.mdx (measures, cash/plan/unknown split, seven-day observation window, unknown vs zero, worked example using the exact numbers asserted by the fold test, disabled behavior, limitations); update the \"API prices, not your plan bill\" section of features/costs.mdx so it no longer says there is no separate plan-cost view and links to Delivery metrics; add \"## Delivery metrics in Work (PAN-6519)\" after \"## Acceptance results in Work (PAN-6515)\" in docs/DASHBOARD-ARCHITECTURE.md (data-source table, delivery_facts schema and its four writers, routes and scopes, fold location); add changelog.d/pan-6519.md per changelog.d/README.md; add one architecture.md line naming delivery-facts.ts and delivery-attempts.ts; add the PRD D-22 line to CLAUDE.md Key Invariants after the pipeline-journal line. Limitations in the user page include: native AskUserQuestion answers and plan approvals are not counted as interventions, and closed issues whose merge subject lacks the issue id show as merge not found."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/dashboard-views.mdx contains a \"### Delivery metrics\" section whose worked example states the same attempts, verified, failed and per-verified figures that factory-metrics.test.tsx asserts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/costs.mdx no longer contains the sentence \"there is no separate plan-cost view\" and links to the Delivery metrics section; CLAUDE.md contains the delivery_facts line stating no pipeline, merge or review code reads it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains \"## Delivery metrics in Work (PAN-6519)\" naming GET /api/projects/:projectKey/delivery-metrics (read:costs), POST .../review-activity (approve) and the delivery_facts columns; npm run lint:docs and git diff --check exit 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contract",
+        "to": "attempts-membership",
+        "type": "blocks"
+      },
+      {
+        "from": "contract",
+        "to": "read-route",
+        "type": "blocks"
+      },
+      {
+        "from": "contract",
+        "to": "fold",
+        "type": "blocks"
+      },
+      {
+        "from": "contract",
+        "to": "review-tracker",
+        "type": "blocks"
+      },
+      {
+        "from": "contract",
+        "to": "panel",
+        "type": "blocks"
+      },
+      {
+        "from": "facts-store",
+        "to": "fact-reopen",
+        "type": "blocks"
+      },
+      {
+        "from": "facts-store",
+        "to": "fact-intervention",
+        "type": "blocks"
+      },
+      {
+        "from": "facts-store",
+        "to": "fact-decision",
+        "type": "blocks"
+      },
+      {
+        "from": "facts-store",
+        "to": "attempts-seven-day",
+        "type": "blocks"
+      },
+      {
+        "from": "facts-store",
+        "to": "activity-route",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-commits",
+        "to": "attempts-outcome",
+        "type": "blocks"
+      },
+      {
+        "from": "attempts-membership",
+        "to": "attempts-outcome",
+        "type": "blocks"
+      },
+      {
+        "from": "attempts-outcome",
+        "to": "attempts-seven-day",
+        "type": "blocks"
+      },
+      {
+        "from": "attempts-membership",
+        "to": "attempts-seven-day",
+        "type": "blocks"
+      },
+      {
+        "from": "attempts-seven-day",
+        "to": "read-route",
+        "type": "blocks"
+      },
+      {
+        "from": "read-route",
+        "to": "activity-route",
+        "type": "blocks"
+      },
+      {
+        "from": "fold",
+        "to": "review-tracker",
+        "type": "blocks"
+      },
+      {
+        "from": "fold",
+        "to": "panel",
+        "type": "blocks"
+      },
+      {
+        "from": "panel",
+        "to": "export",
+        "type": "blocks"
+      },
+      {
+        "from": "panel",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "export",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "link-project-home",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "link-conversation",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "review-tracker",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "fold",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "read-route",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-route",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
