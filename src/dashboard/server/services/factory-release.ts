@@ -59,11 +59,12 @@ import {
   type DeploymentStatusState,
   type ForgeDeploymentStatus,
   type ReleaseCorrelation,
+  type ReleaseStatus,
 } from '../../../lib/cloister/factory-release-store.js';
 import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
 import { defaultBranchForRepo } from '../../../lib/project-repos.js';
-import { getProjectSync, type ProjectConfig } from '../../../lib/projects.js';
+import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
 import type { TrustedScenario } from '../../../lib/xbrief/factory-cases.js';
 
@@ -89,6 +90,8 @@ export interface VerifyReleaseDeps {
   readPullRequest?: (issueId: string) => Promise<{ mergeCommit?: string | null } | null>;
   /** `owner/repo` → project key; default `resolveProjectForRepo`. */
   resolveRepo?: (fullName: string) => string | null;
+  /** Issue ID → project key; default `resolveProjectFromIssueSync`. */
+  issueProject?: (issueId: string) => string | null;
 }
 
 export type VerifyReleaseResult =
@@ -210,6 +213,7 @@ function resolveDeps(deps: VerifyReleaseDeps): Resolved {
     uuid: deps.uuid ?? randomUUID,
     readPullRequest: deps.readPullRequest ?? defaultReadPullRequest,
     resolveRepo: deps.resolveRepo ?? ((fullName) => resolveProjectForRepo(fullName)?.projectKey ?? null),
+    issueProject: deps.issueProject ?? ((issueId) => resolveProjectFromIssueSync(issueId)?.projectKey ?? null),
     git: deps.git,
     checks: deps.checks,
   };
@@ -603,4 +607,125 @@ export async function handleDeploymentStatus(payload: unknown, deps: VerifyRelea
     });
   }
   return result;
+}
+
+// ---------------------------------------------------------------------------
+// Recheck, sync and issue status (W5)
+// ---------------------------------------------------------------------------
+
+/** A new check run for a stored deployment, started by the operator; earlier check runs stay. */
+export async function recheckRelease(projectKey: string, deploymentId: number, deps: VerifyReleaseDeps = {}): Promise<VerifyReleaseResult> {
+  const project = resolveDeps(deps).project(projectKey);
+  return verifyRelease({ projectKey, repo: project?.github_repo ?? '', deploymentId, trigger: 'recheck' }, deps);
+}
+
+export interface SyncEntry {
+  deploymentId: number;
+  environment: string;
+  result: VerifyReleaseResult;
+}
+
+/**
+ * D-11a: record the newest 10 deployments of every configured environment
+ * (oldest first, record-only), then verify only the newest terminal one of
+ * each environment. An old failure followed by a newer success therefore gets
+ * no hold, no draft and no notification. A failed list is one `unavailable`
+ * entry with deployment ID 0.
+ */
+export async function syncReleases(projectKey: string, deps: VerifyReleaseDeps = {}): Promise<SyncEntry[]> {
+  const resolved = resolveDeps(deps);
+  const project = resolved.project(projectKey);
+  const config = resolveReleaseVerificationConfig(project);
+  if (!config.enabled || !project?.github_repo) return [];
+  const repo = project.github_repo;
+  const entries: SyncEntry[] = [];
+  for (const environment of config.environments) {
+    let ids: number[];
+    try {
+      ids = [...new Set(await resolved.listDeploymentIds(repo, environment.name))].sort((a, b) => a - b);
+    } catch (error) {
+      entries.push({ deploymentId: 0, environment: environment.name, result: { status: 'unavailable', reason: readFailure(error) } });
+      continue;
+    }
+    const byId = new Map<number, SyncEntry>();
+    for (const deploymentId of ids) {
+      const result = await verifyRelease({ projectKey, repo, deploymentId, mode: 'record-only' }, deps);
+      byId.set(deploymentId, { deploymentId, environment: environment.name, result });
+    }
+    const terminal = newestTerminalDeployment(await listSnapshots(projectKey), environment.name);
+    if (terminal) {
+      const result = await verifyRelease({ projectKey, repo, deploymentId: terminal.deploymentId, mode: 'full' }, deps);
+      byId.set(terminal.deploymentId, { deploymentId: terminal.deploymentId, environment: environment.name, result });
+    }
+    entries.push(...[...byId.values()].sort((a, b) => a.deploymentId - b.deploymentId));
+  }
+  return entries;
+}
+
+export interface IssueReleaseStatus {
+  environment: string;
+  status: ReleaseStatus;
+  reason?: string;
+  deploymentId?: number;
+}
+
+/**
+ * D-10: the release status of an issue's merged change in each configured
+ * environment. A project without the capability gives one entry with
+ * environment `*` and reason `disabled`.
+ */
+export async function releaseStatusForIssue(issueId: string, deps: VerifyReleaseDeps = {}): Promise<IssueReleaseStatus[]> {
+  const resolved = resolveDeps(deps);
+  const projectKey = resolved.issueProject(issueId);
+  const project = projectKey ? resolved.project(projectKey) : null;
+  const config = resolveReleaseVerificationConfig(project);
+  if (!projectKey || !project || !config.enabled) return [{ environment: '*', status: 'unknown', reason: 'disabled' }];
+
+  let mergeCommit: string | null = null;
+  try {
+    const pr = await resolved.readPullRequest(issueId);
+    const value = pr?.mergeCommit?.toLowerCase();
+    mergeCommit = value && SHA_PATTERN.test(value) ? value : null;
+  } catch {
+    mergeCommit = null;
+  }
+  if (!mergeCommit) {
+    return config.environments.map((environment) => ({ environment: environment.name, status: 'unknown', reason: 'no-merge-commit' }));
+  }
+
+  await fetchBaseBranch(project.path, defaultBranchForRepo(project, project.path), deps.git);
+  const snapshots = await listSnapshots(projectKey);
+  const statuses: IssueReleaseStatus[] = [];
+  for (const environment of config.environments) {
+    const name = environment.name;
+    const terminal = newestTerminalDeployment(snapshots, name);
+    const terminalState = terminal ? newestStatus(terminal)?.state : undefined;
+    if (terminal && (terminalState === 'failure' || terminalState === 'error')) {
+      const contains = await isAncestor(project.path, mergeCommit, terminal.sha, deps.git);
+      if (contains === null) {
+        statuses.push({ environment: name, status: 'unknown', reason: 'revision-unresolved', deploymentId: terminal.deploymentId });
+        continue;
+      }
+      if (contains) {
+        statuses.push({ environment: name, status: 'failed', reason: 'deployment-failed', deploymentId: terminal.deploymentId });
+        continue;
+      }
+    }
+    const current = currentDeployment(snapshots, name);
+    if (current) {
+      const contains = await isAncestor(project.path, mergeCommit, current.sha, deps.git);
+      if (contains === null) {
+        statuses.push({ environment: name, status: 'unknown', reason: 'revision-unresolved', deploymentId: current.deploymentId });
+        continue;
+      }
+      if (contains) {
+        const derived = deriveDeploymentState(current, await listCheckRuns(projectKey, current.deploymentId), environment.checks.length);
+        const status: ReleaseStatus = derived.state === 'pending' ? 'deployed' : derived.state;
+        statuses.push({ environment: name, status, reason: derived.reason, deploymentId: current.deploymentId });
+        continue;
+      }
+    }
+    statuses.push({ environment: name, status: 'merged' });
+  }
+  return statuses;
 }
