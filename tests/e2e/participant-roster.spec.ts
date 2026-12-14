@@ -14,12 +14,11 @@ import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright';
 
-import { createViteCacheDir, pdfjsAssetsAlias, removeViteCacheDir } from './fixtures/vite-harness.js';
+import { createViteCacheDir, harnessTailwindConfig, pdfjsAssetsAlias, removeViteCacheDir } from './fixtures/vite-harness.js';
 
 // Kept in sync with fixtures/participant-roster.ts's LONG_LOGIN: never import that fixture module
 // here, since the browser loads it through Vite and it is not meant to run under plain Node.
@@ -132,15 +131,8 @@ beforeAll(async () => {
   viteCacheDir = await createViteCacheDir(projectRoot, 'participant-roster');
   const { createServer } = await import(require.resolve('vite', { paths })) as { createServer: (options: Record<string, unknown>) => Promise<ViteDevServer> };
   const { default: react } = await import(require.resolve('@vitejs/plugin-react', { paths })) as { default: () => unknown };
-  const { default: tailwindcss } = await import(require.resolve('tailwindcss', { paths })) as { default: (options: Record<string, unknown>) => unknown };
-  // Tailwind resolves `content` globs from the process cwd, the repo root, so the frontend's
-  // `./src/**` matched all of src/ including the frontend's node_modules and every CSS build
-  // rescanned it (the warm-up neared its 300 s limit on CI). Anchor the globs at the frontend.
-  const { default: frontendTailwindConfig } = await import(pathToFileURL(join(frontendRoot, 'tailwind.config.js')).href) as { default: Record<string, unknown> };
-  const tailwindConfig = {
-    ...frontendTailwindConfig,
-    content: [join(frontendRoot, 'index.html'), join(frontendRoot, 'src/**/*.{js,ts,jsx,tsx}')],
-  };
+  // The harness config's content globs are absolute: the frontend's are cwd-relative (PAN-6532).
+  const { default: tailwindcss } = await import(require.resolve('tailwindcss', { paths })) as { default: (options: { config: string }) => unknown };
   const { default: autoprefixer } = await import(require.resolve('autoprefixer', { paths })) as { default: () => unknown };
   vite = await createServer({
     root: frontendRoot,
@@ -159,7 +151,7 @@ beforeAll(async () => {
         });
       },
     }],
-    css: { postcss: { plugins: [tailwindcss(tailwindConfig), autoprefixer()] } },
+    css: { postcss: { plugins: [tailwindcss({ config: harnessTailwindConfig }), autoprefixer()] } },
     cacheDir: viteCacheDir,
     // The fixture lives outside the frontend; keep one copy of each shared package.
     resolve: {
@@ -173,16 +165,27 @@ beforeAll(async () => {
   baseUrl = `http://127.0.0.1:${(vite.httpServer?.address() as AddressInfo).port}`;
   browser = await chromium.launch();
   await mkdir(shotsDir, { recursive: true });
-  // Warm up: the first load waits for Vite's dependency optimization. This graph is bigger than
-  // the other e2e harnesses' (the real SharedConversationView pulls in ChatMarkdown, @xterm/xterm
-  // and @tanstack/react-virtual), so it gets a longer timeout.
+}, 60_000);
+
+// Warm up in its own hook, so the setup above cannot use up this hook's budget.
+beforeAll(async () => {
+  // The first load waits for Vite's dependency optimization and Tailwind's first build, about 7 s
+  // locally. A load past 60 s means something is scanning far more than the frontend (PAN-6532),
+  // so fail with that instead of eating the shard's time.
   const warm = await browser.newContext();
   const page = await warm.newPage();
   page.on('pageerror', (error) => console.error(`[harness] ${error.message}`));
-  await page.goto(`${baseUrl}/roster-harness?scene=empty`, { timeout: 300_000 });
-  await page.getByTestId('participant-roster-trigger').waitFor({ timeout: 300_000 });
+  const warmUrl = `${baseUrl}/roster-harness?scene=empty`;
+  // One 60 s budget for both waits; the hook allows 90 s, so the error below always fires first.
+  const deadline = Date.now() + 60_000;
+  try {
+    await page.goto(warmUrl, { timeout: 60_000 });
+    await page.getByTestId('participant-roster-trigger').waitFor({ timeout: Math.max(1, deadline - Date.now()) });
+  } catch (error) {
+    throw new Error(`The roster harness did not render ${warmUrl} within 60 s. Check that Tailwind loads tests/e2e/fixtures/tailwind.config.js (PAN-6532). ${String(error)}`);
+  }
   await warm.close();
-}, 360_000);
+}, 90_000);
 
 afterAll(async () => {
   await browser?.close();

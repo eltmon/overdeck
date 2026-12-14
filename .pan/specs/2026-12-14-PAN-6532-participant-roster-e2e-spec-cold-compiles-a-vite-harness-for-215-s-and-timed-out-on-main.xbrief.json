@@ -1,0 +1,330 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T05:08:45Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6532: participant-roster e2e spec cold-compiles a Vite harness for ~215 s and timed out on main",
+    "updated": "2026-12-14T05:28:05.684Z"
+  },
+  "plan": {
+    "id": "pan-6532",
+    "title": "participant-roster e2e spec cold-compiles a Vite harness for ~215 s and timed out on main",
+    "status": "running",
+    "uid": "705a3a26-52b5-4cb7-8cf4-9246ab9365f1",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T05:08:45Z",
+    "updated": "2026-12-14T05:28:05.684Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6532",
+        "label": "PAN-6532",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4733",
+        "label": "PAN-4733 (serial browser lane, title-bar un-quarantine)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6532.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "ci",
+      "e2e",
+      "tests",
+      "tailwind",
+      "vite"
+    ],
+    "narratives": {
+      "Problem": "tests/e2e/participant-roster.spec.ts timed out at 300 s on main (2f5e03feb, CI run 49205619270) and took 215-300 s on passing runs. Root cause, verified by a planning probe: the spec passes the frontend's tailwind.config.js to tailwindcss(), whose content globs ('./index.html', './src/**/*.{js,ts,jsx,tsx}') resolve against process.cwd(). Vitest runs from the repo root, so Tailwind scans all of <repo>/src plus src/dashboard/frontend/node_modules through Bun symlinks; the CI log shows Tailwind's 'accidentally matching all of node_modules' warning. Locally the cold first load is 110 s with the current setup and 7 s with absolute globs. The quarantined linked-conversation-title-bar spec has the identical setup (95 s -> 7 s).",
+      "Proposal": "Add tests/e2e/fixtures/tailwind.config.js, a wrapper that spreads the frontend Tailwind config and replaces content with absolute frontend globs (the apps/mobile and packages/okf/web pattern), export its path as harnessTailwindConfig from tests/e2e/fixtures/vite-harness.ts, and pass it to tailwindcss() in the roster spec and the title-bar spec. Cut the roster warm-up wait from 300 s to 60 s (beforeAll 360 s -> 90 s) with an error naming the harness URL and PAN-6532. Document the rule in docs/TESTING.md and the codebase conventions map. The roster spec stays in the unit shards. Verification after pan done (review and test roles): the PR's CI test-shard log reports tests/e2e/participant-roster.spec.ts under 60000 ms; the passing main run spent 299 s on the file, of which the two tests took only 7 s.",
+      "NonGoals": "- No move of any harness spec out of the unit test shards and no new CI lane (PAN-4733 owns that)\n- No un-quarantine of tests/e2e/linked-conversation-title-bar.spec.ts and no ten-run CI proof (PAN-4733)\n- No change to src/dashboard/frontend/tailwind.config.js, apps/mobile/tailwind.config.js or packages/okf/web/tailwind.config.js\n- No change to vitest.config.ts, .github/workflows/ci.yml or scripts/flaky-quarantine.txt\n- No optimizeDeps change unless the CI-timing checkpoint in roster-warmup-fail-fast requires it\n- No change to the roster spec's assertions, scenes, viewports or screenshot set\n- No change to issue-tree, merge-train or styleguide-conformance specs (they do not run Tailwind)\n- No change to the title-bar spec's timeouts or assertions\n- No new test that reads source text and no skipIf or .only\n- No changelog.d entry (nothing user-facing)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix the harness side with a wrapper Tailwind config under tests/e2e/fixtures, not the frontend's tailwind.config.js",
+        "rationale": "Follows the existing apps/mobile and packages/okf/web wrapper pattern; leaves the production build and the two configs that spread the frontend config untouched. content.relative:true in the frontend config would also work but changes a production file for a test problem."
+      },
+      {
+        "summary": "Keep the roster spec in the unit test shards (fix direction 1-style), not moved to test-e2e (direction 2)",
+        "rationale": "With a ~7 s cold load the file meets the issue's acceptance (<60 s, not multi-minute). Lane moves are PAN-4733's scope and test-e2e is already the 12.4 min critical path (#6112)."
+      },
+      {
+        "summary": "Also apply fail-fast (direction 3): 60 s warm-up, 90 s beforeAll, clear error",
+        "rationale": "The issue asks for an honest timeout; it doubles as the regression guard because source-reading tests are rejected by lint:source-introspection."
+      },
+      {
+        "summary": "Apply the same config to the quarantined title-bar spec but leave its quarantine and timeouts",
+        "rationale": "Same root cause (probe: 95 s -> 7 s); a one-line change. Un-quarantine needs the ten-run proof PAN-4733 owns."
+      },
+      {
+        "summary": "No optimizeDeps change by default; optimizeDeps.entries is the documented fallback",
+        "rationale": "The probe shows the Tailwind scan, not dependency optimization, is the cost."
+      }
+    ],
+    "items": [
+      {
+        "id": "harness-tailwind-config",
+        "title": "Roster spec loads Tailwind through a harness config with absolute content globs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T05:08:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6532",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/e2e/fixtures/tailwind.config.js",
+            "tests/e2e/fixtures/vite-harness.ts",
+            "tests/e2e/participant-roster.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --configLoader runner tests/e2e/participant-roster.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "participant-roster.spec.ts: 2 tests passed",
+            "test output has no line containing 'accidentally matching all of `node_modules`'",
+            "test-results/participant-roster/ holds the 6 PNGs",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. (1) Create tests/e2e/fixtures/tailwind.config.js: ESM, imports path and fileURLToPath, imports frontendConfig from '../../../src/dashboard/frontend/tailwind.config.js', computes frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../src/dashboard/frontend'), and exports { ...frontendConfig, content: [path.join(frontendRoot, 'index.html'), path.join(frontendRoot, 'src/**/*.{js,ts,jsx,tsx}')] } with the header comment from the PRD. Tailwind loads it through jiti (as with apps/mobile/tailwind.config.js), so the frontend config's require() calls work; do not import this file from Node test code. (2) In tests/e2e/fixtures/vite-harness.ts add `import { fileURLToPath } from 'node:url';` and export `harnessTailwindConfig = join(dirname(fileURLToPath(import.meta.url)), 'tailwind.config.js')` with the PRD's doc comment. (3) In tests/e2e/participant-roster.spec.ts add harnessTailwindConfig to the vite-harness import (line 21), change line 154 to `tailwindcss({ config: harnessTailwindConfig })`, and replace the line-134 comment with `// The harness config's content globs are absolute: the frontend's are cwd-relative (PAN-6532).` If `join(frontendRoot, ...)` or another import becomes unused, keep it only if still used elsewhere."
+        },
+        "items": [
+          {
+            "id": "harness-tailwind-config.ac1",
+            "title": "Given tests/e2e/fixtures/tailwind.config.js, when Tailwind loads it, then it spreads the frontend config and its content is exactly the two absolute globs <frontend>/index.html and <frontend>/src/**/*.{js,ts,jsx,tsx}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "harness-tailwind-config.ac2",
+            "title": "tests/e2e/fixtures/vite-harness.ts exports harnessTailwindConfig, and participant-roster.spec.ts passes it to tailwindcss({ config }) instead of join(frontendRoot, 'tailwind.config.js')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "harness-tailwind-config.ac3",
+            "title": "When `npx vitest run --configLoader runner tests/e2e/participant-roster.spec.ts` runs, then both tests pass, it writes 6 PNGs under test-results/participant-roster/, and its output contains no 'accidentally matching all of `node_modules`' line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "roster-warmup-fail-fast",
+        "title": "Roster warm-up fails within 60 s with an error naming the harness URL",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T05:08:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6532",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/e2e/participant-roster.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --configLoader runner tests/e2e/participant-roster.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "participant-roster.spec.ts: 2 tests passed; Vitest prints a file time under 30000 ms",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In tests/e2e/participant-roster.spec.ts split the single beforeAll in two (PRD WI-2 'After'): the first hook ends right after `await mkdir(shotsDir, { recursive: true });` with `}, 60_000);`; a second `beforeAll(async () => { ... }, 90_000);` declared right after it holds the warm-up, which replaces the old lines 168-176 with: the new comment; `const warmUrl = `${baseUrl}/roster-harness?scene=empty`;`; `const deadline = Date.now() + 60_000;`; a try/catch around page.goto(warmUrl, { timeout: 60_000 }) and getByTestId('participant-roster-trigger').waitFor({ timeout: Math.max(1, deadline - Date.now()) }) that rethrows new Error(`The roster harness did not render ${warmUrl} within 60 s. Check that Tailwind loads tests/e2e/fixtures/tailwind.config.js (PAN-6532). ${String(error)}`); then warm.close(). Because the warm-up has its own 90 s hook, setup time cannot pre-empt the custom error (plan critique round 1). Leave the per-test 120_000 timeouts and the 15_000 openScene wait unchanged. Close the item on the local file time (under 30000 ms, as printed by Vitest; queue wait is not counted). CI timing is checked after pan done (PR opens then): if verification feedback reports the warm-up timing out or the file over 60000 ms in a test shard, add `optimizeDeps: { entries: [fixtureEntry] }` to the roster spec's createServer options and push; if still over, run `pan ask PAN-6532` with the log line. Never raise the timeouts."
+        },
+        "items": [
+          {
+            "id": "roster-warmup-fail-fast.ac1",
+            "title": "The setup beforeAll (Vite, Chromium, mkdir) has a 60000 ms timeout, and a separate warm-up beforeAll has a 90000 ms timeout whose goto and participant-roster-trigger wait share one 60000 ms deadline; the spec contains no 300_000 or 360_000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "roster-warmup-fail-fast.ac2",
+            "title": "Given the harness does not render within 60 s, when the warm-up times out, then the warm-up beforeAll throws an Error whose message contains the warm-up URL and 'PAN-6532' before its 90 s hook timeout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "roster-warmup-fail-fast.ac3",
+            "title": "When the roster spec runs locally, then Vitest prints a file time under 30000 ms for tests/e2e/participant-roster.spec.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "title-bar-tailwind-config",
+        "title": "Title-bar spec loads Tailwind through the harness config",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T05:08:45Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6532",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/e2e/linked-conversation-title-bar.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --configLoader runner tests/e2e/linked-conversation-title-bar.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "linked-conversation-title-bar.spec.ts: all tests passed locally",
+            "test output has no line containing 'accidentally matching all of `node_modules`'",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In tests/e2e/linked-conversation-title-bar.spec.ts add harnessTailwindConfig to the vite-harness import on line 20, change line 106 to `tailwindcss({ config: harnessTailwindConfig })`, and replace the line-86 comment with `// The harness config's content globs are absolute: the frontend's are cwd-relative (PAN-6532).` Change nothing else: not its timeouts, assertions or its scripts/flaky-quarantine.txt entry. Locally vitest does not exclude quarantined files (only CI/verification runs do), so the verify command runs it."
+        },
+        "items": [
+          {
+            "id": "title-bar-tailwind-config.ac1",
+            "title": "linked-conversation-title-bar.spec.ts passes harnessTailwindConfig to tailwindcss({ config }) and no longer references join(frontendRoot, 'tailwind.config.js')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "title-bar-tailwind-config.ac2",
+            "title": "When the title-bar spec runs locally, then every test in it passes and its output contains no 'accidentally matching all of `node_modules`' line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "title-bar-tailwind-config.ac3",
+            "title": "scripts/flaky-quarantine.txt still lists tests/e2e/linked-conversation-title-bar.spec.ts under PAN-4733 (git diff shows no change to that file)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-harness-tailwind",
+        "title": "Testing docs and conventions map name the harness Tailwind config",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T05:08:45Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6532",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md",
+            ".overdeck/context/codebase/conventions.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:last-verified exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. (1) docs/TESTING.md: in the bullet that starts 'Every browser spec that starts its own Vite dev server takes three things from `tests/e2e/fixtures/vite-harness.ts`' (line 373), change 'three things' to 'three things (four with Tailwind)' and add after the pdfjsAssetsAlias sentence the PRD's sentence about harnessTailwindConfig, tests/e2e/fixtures/tailwind.config.js, cwd-relative globs scanning all of src/ and the frontend node_modules, and PAN-6532. (2) .overdeck/context/codebase/conventions.md: append the PRD's sentence to the browser-specs bullet (lines 98-103). Do not change the '<!-- last-verified: -->' line. No changelog.d entry."
+        },
+        "items": [
+          {
+            "id": "docs-harness-tailwind.ac1",
+            "title": "docs/TESTING.md's browser-spec harness bullet contains harnessTailwindConfig and tests/e2e/fixtures/tailwind.config.js and states that the frontend config's cwd-relative globs scan all of src/ and the frontend node_modules from the repo root (PAN-6532)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-harness-tailwind.ac2",
+            "title": ".overdeck/context/codebase/conventions.md's browser-specs bullet contains harnessTailwindConfig and PAN-6532, and the diff preserves its last-verified line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "harness-tailwind-config",
+        "to": "roster-warmup-fail-fast",
+        "type": "blocks"
+      },
+      {
+        "from": "harness-tailwind-config",
+        "to": "title-bar-tailwind-config",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-14-PAN-6532-participant-roster-e2e-spec-cold-compiles-a-vite-harness-for-215-s-and-timed-out-on-main.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

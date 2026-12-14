@@ -13,12 +13,11 @@ import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright';
 
-import { createViteCacheDir, pdfjsAssetsAlias, removeViteCacheDir } from './fixtures/vite-harness.js';
+import { createViteCacheDir, harnessTailwindConfig, pdfjsAssetsAlias, removeViteCacheDir } from './fixtures/vite-harness.js';
 
 type ViteDevServer = {
   listen: () => Promise<void> | void;
@@ -84,15 +83,8 @@ beforeAll(async () => {
   viteCacheDir = await createViteCacheDir(projectRoot, 'linked-title-bar');
   const { createServer } = await import(require.resolve('vite', { paths })) as { createServer: (options: Record<string, unknown>) => Promise<ViteDevServer> };
   const { default: react } = await import(require.resolve('@vitejs/plugin-react', { paths })) as { default: () => unknown };
-  const { default: tailwindcss } = await import(require.resolve('tailwindcss', { paths })) as { default: (options: Record<string, unknown>) => unknown };
-  // Tailwind resolves `content` globs from the process cwd, the repo root, so the frontend's
-  // `./src/**` matched all of src/ including the frontend's node_modules and every CSS build
-  // rescanned it (the warm-up neared its 300 s limit on CI). Anchor the globs at the frontend.
-  const { default: frontendTailwindConfig } = await import(pathToFileURL(join(frontendRoot, 'tailwind.config.js')).href) as { default: Record<string, unknown> };
-  const tailwindConfig = {
-    ...frontendTailwindConfig,
-    content: [join(frontendRoot, 'index.html'), join(frontendRoot, 'src/**/*.{js,ts,jsx,tsx}')],
-  };
+  // The harness config's content globs are absolute: the frontend's are cwd-relative (PAN-6532).
+  const { default: tailwindcss } = await import(require.resolve('tailwindcss', { paths })) as { default: (options: { config: string }) => unknown };
   const { default: autoprefixer } = await import(require.resolve('autoprefixer', { paths })) as { default: () => unknown };
   vite = await createServer({
     root: frontendRoot,
@@ -111,7 +103,7 @@ beforeAll(async () => {
         });
       },
     }],
-    css: { postcss: { plugins: [tailwindcss(tailwindConfig), autoprefixer()] } },
+    css: { postcss: { plugins: [tailwindcss({ config: harnessTailwindConfig }), autoprefixer()] } },
     cacheDir: viteCacheDir,
     // The fixture lives outside the frontend; keep one copy of each shared package.
     resolve: {

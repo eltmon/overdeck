@@ -9,6 +9,7 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 /** A fresh, private Vite cacheDir under <projectRoot>/.cache/vite-e2e/ (gitignored). */
 export async function createViteCacheDir(projectRoot: string, label: string): Promise<string> {
@@ -21,6 +22,13 @@ export async function createViteCacheDir(projectRoot: string, label: string): Pr
 export async function removeViteCacheDir(cacheDir: string | undefined): Promise<void> {
   if (cacheDir) await rm(cacheDir, { recursive: true, force: true });
 }
+
+/**
+ * Pass to tailwindcss({ config }) in a harness. Its content globs are absolute; the frontend
+ * config's are relative to the cwd and, from the repo root, scan all of src/ and the frontend's
+ * node_modules (PAN-6532).
+ */
+export const harnessTailwindConfig = join(dirname(fileURLToPath(import.meta.url)), 'tailwind.config.js');
 
 /**
  * vite.config.ts's pdfjs-dist-assets alias. pdfDocument.ts's import.meta.glob
