@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6512",
   "created": "2026-12-14T00:20:24.630Z",
-  "updated": "2026-12-14T00:43:08.904Z",
+  "updated": "2026-12-14T01:05:34.530Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T01:05Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-14T01:05:34.530Z"
+    }
+  ],
   "items": {
     "scenario-contract": {
       "status": "completed",
@@ -133,5 +139,14 @@
       "status": "completed",
       "doneAt": "2026-12-14T00:43:08.903Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-14T01:05:34Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6512 (PR #6524)\n\nCodeRabbit posted 6 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4907288729 · src/cli/commands/plan-finalize.ts:667 [Minor]: Check that the disk plan still matches the checked plan.\n  https://github.com/eltmon/overdeck/pull/6524#discussion_r4907288729\n- Thread 4907288732 · src/lib/cloister/prompts/planning.md:326 [Minor]: Include the supported local-base fallback.\n  https://github.com/eltmon/overdeck/pull/6524#discussion_r4907288732\n- Thread 4907288735 · src/lib/overdeck/planning-promotion.ts:205 [Major]: Persist scenario pins in the workspace draft before completing promotion.\n  https://github.com/eltmon/overdeck/pull/6524#discussion_r4907288735\n- Thread 4907288739 · src/lib/xbrief/factory-cases-load.ts:120 [Major]: Select the base branch for the resolved plan-home repository.\n  https://github.com/eltmon/overdeck/pull/6524#discussion_r4907288739\n- Thread 4907288740 · src/lib/xbrief/factory-cases.ts:220 [Minor]: Validate metadata before converting it to a string.\n  https://github.com/eltmon/overdeck/pull/6524#discussion_r4907288740\n- Thread 4907288744 · src/lib/xbrief/factory-cases.ts:355 [Minor]: Reject duplicate criterion keys before creating pins.\n  https://github.com/eltmon/overdeck/pull/6524#discussion_r4907288744\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6524/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6512 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6524 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
 }
