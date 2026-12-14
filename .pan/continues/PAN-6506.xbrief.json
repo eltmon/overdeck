@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6506",
   "created": "2026-12-14T00:24:00.463Z",
-  "updated": "2026-12-14T00:48:37.460Z",
+  "updated": "2026-12-14T00:49:48.110Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,9 +166,26 @@
       "doneAt": "2026-12-14T00:48:35.896Z"
     },
     "docs-connect-service": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6506",
-      "claimedAt": "2026-12-14T00:48:37.460Z"
+      "claimedAt": "2026-12-14T00:48:37.460Z",
+      "doneAt": "2026-12-14T00:49:48.109Z"
+    },
+    "docs-connect-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:49:48.109Z"
+    },
+    "docs-connect-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:49:48.109Z"
+    },
+    "docs-connect-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:49:48.109Z"
+    },
+    "docs-connect-service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T00:49:48.109Z"
     }
   }
 }
