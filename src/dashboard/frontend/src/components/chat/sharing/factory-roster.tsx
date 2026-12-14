@@ -7,10 +7,12 @@
  * Entries are derived from `presence` on every render — never copied into state — so the roster
  * always reflects the latest `controllerGithubId` and participant list. The dialog follows the
  * trigger in DOM order (Tab reaches the list; nothing moves focus on open) and closes on Escape
- * (restoring focus to the trigger) or a pointerdown outside both trigger and panel.
+ * (restoring focus to the trigger) or a pointerdown outside both trigger and panel. The list scrolls
+ * on Home/End/PageUp/PageDown/arrow keys by hand (PAN-4971 WI-3): a focused, overflowing element does
+ * not scroll on its own in Chromium.
  */
 import type { PresencePayload } from '@overdeck/contracts';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 export interface RosterEntry {
   readonly githubId: number;
@@ -44,6 +46,21 @@ export function loginInitials(login: string): string {
 export const ROSTER_STACK_MAX = 4;
 
 const MARKER = 'rounded-md border border-border px-1.5 text-[11px] leading-4 text-muted-foreground';
+
+/** Chromium does not scroll a focused, overflowing element on its own; Home/End/PageUp/PageDown/arrows do it by hand. */
+function scrollParticipants(event: KeyboardEvent<HTMLUListElement>): void {
+  const el = event.currentTarget;
+  switch (event.key) {
+    case 'Home': el.scrollTop = 0; break;
+    case 'End': el.scrollTop = el.scrollHeight; break;
+    case 'PageUp': el.scrollTop -= el.clientHeight; break;
+    case 'PageDown': el.scrollTop += el.clientHeight; break;
+    case 'ArrowUp': el.scrollTop -= 32; break;
+    case 'ArrowDown': el.scrollTop += 32; break;
+    default: return;
+  }
+  event.preventDefault();
+}
 
 /** One participant's avatar, or their initials once the image fails to load. */
 export function ParticipantAvatar({ login, avatarUrl, className }: { login: string; avatarUrl: string; className?: string }) {
@@ -130,7 +147,7 @@ export function ParticipantRoster({ presence }: { presence: PresencePayload }) {
           data-testid="participant-roster"
           className="absolute right-4 top-full z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-md border border-border bg-popover p-2 shadow-floating"
         >
-          <ul tabIndex={0} aria-label="Participants" className="max-h-72 overflow-y-auto">
+          <ul tabIndex={0} aria-label="Participants" className="max-h-72 overflow-y-auto" onKeyDown={scrollParticipants}>
             {entries.map((entry) => (
               <li key={entry.githubId} className="flex items-center gap-2 py-1">
                 <ParticipantAvatar login={entry.login} avatarUrl={entry.avatarUrl} />
