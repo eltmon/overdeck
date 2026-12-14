@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6516",
   "created": "2026-12-14T07:44:27.134Z",
-  "updated": "2026-12-14T07:49:56.612Z",
+  "updated": "2026-12-14T07:50:05.265Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "base-blob-reader.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T07:49:56.612Z"
+    },
+    "recipes-resolve": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6516",
+      "claimedAt": "2026-12-14T07:50:05.265Z"
     }
   }
 }
