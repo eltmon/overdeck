@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T08:42:52Z · model: claude-opus-5-5 · open: 817_
+_Last sequenced: 2026-12-14T09:11:28Z · model: claude-opus-5-5 · open: 817_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -387,7 +387,7 @@ _Last sequenced: 2026-12-14T08:42:52Z · model: claude-opus-5-5 · open: 817_
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 299 | PAN-6517 | M | medium | ok |  | PAN-6516 | Opt-in run/project/order-book budgets; warn default. PRD committed; held while order book drains for npm checkpoint. |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
-| 300 | PAN-6515 | M | medium | ok |  |  | Acceptance results and replay actions in Work. PRD committed; held while order book drains for npm checkpoint. |
+| 300 | PAN-6515 | M | medium | ok |  |  | Acceptance results and replay actions in Work. PRD committed; now in pipeline under the PAN-6505 order book. |
 | 300 | PAN-6522 | M | medium | ok |  |  | Customer feedback grouped into issue proposals; PAN-6510 merged (#6526), now unblocked. Order book sets its turn. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 301 | PAN-6519 | M | medium | ok |  | PAN-6515, PAN-6517, PAN-6518 | Delivery time, effort, cost and regression report. PRD committed; held while order book drains for npm checkpoint. |
@@ -1152,7 +1152,7 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T08:42:52Z",
+  "generatedAt": "2026-12-14T09:11:28Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 817,
@@ -6098,8 +6098,8 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "score": 46,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Acceptance results and replay actions in Work. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Dependency PAN-6513 closed, so it is removed from dependsOn; the rank is unchanged because PAN-6511 is still in review.",
+      "why": "Acceptance results and replay actions in Work. PRD committed; now in pipeline under the PAN-6505 order book.",
+      "rationale": "Issue entered the pipeline (no longer held for the npm checkpoint), so its rank is pinned at 300 and only the why text was refreshed.",
       "gate": "auto",
       "planning": "auto"
     },
