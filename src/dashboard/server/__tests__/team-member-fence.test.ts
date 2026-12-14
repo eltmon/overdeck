@@ -19,6 +19,7 @@ import {
   rejectUnsafeDashboardMutationRequest,
 } from '../routes/dashboard-auth.js';
 import { MEMBER_ROUTES, matchMemberRoute, teamMemberFence } from '../team-member-fence.js';
+import { authorizeBrowserViewerUpgrade, authorizeDashboardUpgrade } from '../ws-auth.js';
 
 const MEMBER = { kind: 'member' } as const;
 const originalHome = process.env.OVERDECK_HOME;
@@ -114,5 +115,14 @@ describe('member requests in the dashboard auth helpers (PAN-630 D-22)', () => {
     expect(JSON.parse(new TextDecoder().decode((cookie as unknown as { body: { body: Uint8Array } }).body.body))).toEqual({ error: 'Invalid CSRF token' });
     expect(rejectUnsafeDashboardMutationRequest(fakeRequest('POST', start, { ...json, cookie: `overdeck_device=${token}`, 'x-overdeck-csrf-token': dashboardCsrfToken() }))).toBeNull();
     expect(rejectUnsafeDashboardMutationRequest(fakeRequest('POST', start, { ...json, authorization: `Bearer ${token}` }))).toBeNull();
+  });
+
+  // Every /ws/* upgrade other than /ws/terminal is scope-checked, so a scope-less member never opens one.
+  it('refuses a member credential on every scope-checked socket upgrade', () => {
+    const bearer = { authorization: `Bearer ${token}` };
+    for (const scope of ['admin', 'operate', 'forward', 'read:events', 'tell'] as const) {
+      expect(authorizeDashboardUpgrade(bearer, 'GET', scope), scope).toMatchObject({ ok: false, status: 403 });
+    }
+    expect(authorizeBrowserViewerUpgrade(bearer, 'GET')).toMatchObject({ ok: false, status: 403 });
   });
 });

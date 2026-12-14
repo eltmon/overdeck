@@ -551,6 +551,23 @@ export function findActiveChannelTokenByKey(keyHex: string): PublicAccessTokenRe
   return match ? toPublic(match) : null;
 }
 
+/**
+ * The revoked `member` record whose token is `presented`, from the snapshot; null for any other token
+ * (PAN-630 D-12: the gate audits a revoked teammate's refused request). Constant-time per record.
+ */
+export function findRevokedMemberRecord(presented: string | null | undefined): PublicAccessTokenRecord | null {
+  if (!presented || !presented.startsWith(ACCESS_TOKEN_PREFIX) || snapshot.error) return null;
+  const presentedHash = Buffer.from(hashToken(presented), 'hex');
+  let match: AccessTokenRecord | null = null;
+  for (const record of snapshot.records) {
+    const stored = Buffer.from(record.tokenHash, 'hex');
+    if (stored.length === presentedHash.length && timingSafeEqual(stored, presentedHash) && record.kind === 'member' && record.revokedAt) {
+      match = record;
+    }
+  }
+  return match ? toPublic(match) : null;
+}
+
 /** All records, revoked included, freshly read from the file. */
 export async function listAccessTokens(): Promise<PublicAccessTokenRecord[]> {
   return (await readRegistry(accessTokensPath())).map(toPublic);

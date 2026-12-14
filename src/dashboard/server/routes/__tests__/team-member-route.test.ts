@@ -335,4 +335,16 @@ describe('teammate read routes (PAN-630)', () => {
     expect(res.json).toEqual({ error: 'Invalid CSRF token' });
     expect(doors.spawn).not.toHaveBeenCalled();
   });
+
+  it('answers 400 to a Bearer start without a JSON content type and starts nothing', async () => {
+    const editor = await memberBearer(TEAMMATE, ORG_A, 'mate');
+    await membership.refreshNow();
+    const req = HttpServerRequest.fromWeb(new Request('http://localhost/api/team/projects/alpha/issues/ALP-1/start', { method: 'POST', headers: editor }));
+    const response = await Effect.runPromise(
+      Effect.scoped(Effect.flatMap(HttpRouter.toHttpEffect(teamMemberRouteLayer), (app) => Effect.provideService(app, HttpServerRequest.HttpServerRequest, req))) as Effect.Effect<HttpServerResponse.HttpServerResponse>,
+    );
+    expect(response.status).toBe(400);
+    expect(await HttpServerResponse.toWeb(response).json()).toEqual({ error: 'Content-Type must be application/json' });
+    expect(doors.spawn).not.toHaveBeenCalled();
+  });
 });

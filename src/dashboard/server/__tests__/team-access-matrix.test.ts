@@ -310,11 +310,14 @@ describe('access preserves state on refusal or retry', () => {
     expect(JSON.stringify(lines)).not.toContain('one');
   });
 
-  it('creates nothing for a revoked credential\'s request, which answers 401', async () => {
+  it('appends one denied line and creates nothing for a revoked credential\'s request', async () => {
     await withMembers();
     await revokeAccessToken(creds.editor.tokenId);
     expect(await status('POST', '/api/team/projects/alpha/issues/ALP-1/start', creds.editor.headers, {})).toBe(401);
     expect(doors.spawn).not.toHaveBeenCalled();
+    const lines = await readTeamAudit({ limit: 10 });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ outcome: 'denied', status: 401, reason: 'revoked', tokenId: creds.editor.tokenId, path: '/api/team/projects/alpha/issues/ALP-1/start' });
   });
 });
 

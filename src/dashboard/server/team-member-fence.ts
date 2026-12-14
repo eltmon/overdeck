@@ -63,8 +63,16 @@ export function teamMemberFence(credential: { kind: string }, method: string, pa
   return credential.kind === 'member' && matchMemberRoute(method, pathname) === null;
 }
 
-/** Append the one `denied` line for a member request the fence refused (D-26). Never throws. */
-export function auditMemberRouteRefusal(member: { tokenId: string; userId: string; login: string }, method: string, path: string): void {
+/**
+ * Append the one `denied` line for a member request the gate refused (D-26): by default the fence's 403; a revoked
+ * member credential's 401 passes `{ status: 401, reason: 'revoked' }`. Never throws.
+ */
+export function auditMemberRouteRefusal(
+  member: { tokenId: string; userId: string; login: string },
+  method: string,
+  path: string,
+  refusal: { status: number; reason: string } = { status: 403, reason: 'team-route-not-shared' },
+): void {
   void appendTeamAudit({
     actor: { kind: 'member', userId: member.userId, login: member.login },
     action: 'team.route',
@@ -73,8 +81,8 @@ export function auditMemberRouteRefusal(member: { tokenId: string; userId: strin
     projectKey: null,
     tokenId: member.tokenId,
     outcome: 'denied',
-    status: 403,
-    reason: 'team-route-not-shared',
+    status: refusal.status,
+    reason: refusal.reason,
   }).catch((error: unknown) => {
     console.error(`[team-member-fence] team audit write failed: ${error instanceof Error ? error.message : String(error)}`);
   });

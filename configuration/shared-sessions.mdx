@@ -291,11 +291,12 @@ team on your dashboard, whatever a teammate's access is.
 4. With it they start work on an issue:
 
    ```bash
-   curl -X POST -H 'Authorization: Bearer odk_…' \
+   curl -X POST -H 'Authorization: Bearer odk_…' -H 'Content-Type: application/json' \
      https://your-dashboard/api/team/projects/alpha/issues/ALP-1/start
    ```
 
-   The start succeeds, and the agent's owner is `octo-teammate`.
+   The start succeeds, and the agent's owner is `octo-teammate`. Every teammate `POST` needs
+   `Content-Type: application/json`, even with no body; without it the dashboard answers `400`.
 5. You lower `octo-teammate` to **Viewer** in the Team section. Their next start answers `403`
    `{ "error": "team-forbidden", "reason": "role-too-low" }`.
 6. Open **Access log** in the Team section. It shows the allowed start and the refused one.

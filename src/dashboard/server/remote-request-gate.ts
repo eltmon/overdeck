@@ -42,7 +42,9 @@
  *      (PAN-630) carries no scopes: it passes only on the six member routes
  *      (`team-member-fence.ts` `MEMBER_ROUTES`), whose handlers judge it by team
  *      role, and gets 403 `{ "code": "team-route-not-shared" }` everywhere else,
- *      with one `denied` team audit line. Any other credential passes when its scopes satisfy
+ *      with one `denied` team audit line. A revoked member credential gets 401
+ *      like any unknown token, also with one `denied` line (reason `revoked`).
+ *      Any other credential passes when its scopes satisfy
  *      the route-scope table (`route-scopes.ts`; unlisted routes need `admin`),
  *      else 403 `{ "error": "insufficient_scope", "missingScope": "<scope>" }`.
  *      A registry credential is judged by its scopes, never by the peer
@@ -80,7 +82,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
-import { scopeSatisfies, type AccessTokenScope } from '../../lib/access-tokens.js';
+import { findRevokedMemberRecord, scopeSatisfies, type AccessTokenScope } from '../../lib/access-tokens.js';
 import { isPublicIngressOpen, publicMcpSurface } from '../../lib/mcp/public-mcp.js';
 import { type ChannelMarker, channelOfRequest } from './channel-peer.js';
 import { jsonResponse } from './http-helpers.js';
@@ -97,6 +99,7 @@ import {
 import { gatePathnameCased, requiredScopeFor } from './route-scopes.js';
 import {
   credentialScopes,
+  dashboardDeviceTokenFromHeaders,
   ensurePeerIdentityFresh,
   hasProxyForwardingHeader,
   isLoopbackPeer,
@@ -285,7 +288,14 @@ export const remoteRequestGateLayer = HttpRouter.middleware(
       }
       if (rejection?.status === 404) return jsonResponse({ error: 'not found' }, { status: 404 });
       if (rejection?.status === 400) return jsonResponse({ error: 'bad request path' }, { status: 400 });
-      if (rejection) return jsonResponse({ error: 'unauthorized' }, { status: 401 });
+      if (rejection) {
+        // PAN-630 D-12: a revoked teammate's request is refused like any unknown token, and audited.
+        const revoked = findRevokedMemberRecord(dashboardDeviceTokenFromHeaders(request.headers as HeaderMap));
+        if (revoked?.memberUserId && revoked.memberLogin) {
+          auditMemberRouteRefusal({ tokenId: revoked.id, userId: revoked.memberUserId, login: revoked.memberLogin }, request.method, gatePathnameCased(request.url) ?? '', { status: 401, reason: 'revoked' });
+        }
+        return jsonResponse({ error: 'unauthorized' }, { status: 401 });
+      }
       return yield* httpEffect;
     }),
   { global: true },
