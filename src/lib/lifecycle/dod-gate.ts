@@ -20,6 +20,7 @@ import {
   requiredChecksOutcome,
 } from './dod-later-green.js';
 import { MAIN_VERIFY_SETTING_HINT, resolveMainVerifyChecks } from './dod-main-verify-checks.js';
+import { confirmMainPushProvenance } from './dod-main-provenance.js';
 import { hasEpicLabel } from '../backlog/pickup.js';
 import { isTrackerIssueClosed } from '../cloister/issue-closed.js';
 import { readVerificationArtifact, type VerificationArtifact } from '../cloister/verification-artifact.js';
@@ -159,6 +160,8 @@ interface MainVerifyRowDeps {
    * (`--ancestry-path`, newest first): later-green candidates, second parents included.
    */
   readContainingDefaultBranchCommits?: (ctx: LifecycleContext, mergeCommit: string) => Promise<string[]>;
+  /** PAN-6591: provenance for off-first-parent later-green candidates. */
+  confirmMainProvenance?: (ctx: LifecycleContext, mergeCommit: string, sha: string) => Promise<boolean>;
 }
 
 function configuredMainVerifyChecks(ctx: LifecycleContext): string[] {
@@ -196,6 +199,7 @@ const defaultMainVerifyRowDeps: MainVerifyRowDeps = {
     return fetchRequiredStatusChecks(ctx.github.owner, ctx.github.repo, 'main', configuredMainVerifyChecks(ctx));
   },
   readContainingDefaultBranchCommits,
+  confirmMainProvenance: confirmMainPushProvenance,
 };
 
 /**
@@ -704,6 +708,7 @@ export async function checkMainVerifyRow(
       readCheckRuns: deps.readCheckRuns,
       readContainingDefaultBranchCommits:
         deps.readContainingDefaultBranchCommits ?? defaultMainVerifyRowDeps.readContainingDefaultBranchCommits!,
+      confirmMainProvenance: deps.confirmMainProvenance,
     };
     if (requiredChecks.length === 0) {
       const all = await evaluateAllChecksMainVerify(ctx, mergeCommit, checks, laterDeps);
