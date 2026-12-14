@@ -154,6 +154,10 @@ function deps(): FactoryQueueDeps {
       if (w.failOwnership) throw new Error('Cannot read team-ownership.json: unexpected shape');
       return w.store.get(key(projectKey, issueId)) ?? null;
     },
+    readProjectOwnership: async (projectKey) => {
+      if (w.failOwnership) throw new Error('Cannot read team-ownership.json: unexpected shape');
+      return Object.fromEntries([...w.store].filter(([k]) => k.startsWith(`${projectKey}/`)).map(([k, v]) => [k.slice(projectKey.length + 1), v]));
+    },
     peekOwnership: (projectKey, issueId) => (w.primed ? w.store.get(key(projectKey, issueId)) ?? null : undefined),
     updateOwnership,
     appendTeamAudit: async (entry) => {
@@ -323,12 +327,56 @@ describe('queue applies the configured behavior', () => {
     expect(world.deliverCalls).toBe(0);
   });
 
-  it('an answered decision is closed for ANSWERED_DECISION_TTL_MS, then forgotten', async () => {
+  it('an answered decision stays closed past ANSWERED_DECISION_TTL_MS while the agent still lists it', async () => {
     expect((await submit(A)).status).toBe(200);
     expect((await submit(A, REF, 1)).body).toMatchObject({ code: 'decision-closed' });
     await vi.advanceTimersByTimeAsync(ANSWERED_DECISION_TTL_MS + 1);
-    expect((await submit(A, REF, 1)).status).toBe(200);
-    expect(world.deliverCalls).toBe(2);
+    expect((await submit(A, REF, 1)).body).toMatchObject({ code: 'decision-closed' });
+    await buildQueue(A, 'alpha', deps());
+    expect((await submit(A, REF, 1)).body).toMatchObject({ code: 'decision-closed' });
+    expect(world.deliverCalls).toBe(1);
+  });
+
+  it('refuses an operator answer whose agent works on another task, and a member answer with the wrong count', async () => {
+    world.agents.push(agent('agent-pan-9', 'PAN-9'));
+    world.pending.set('agent-pan-9', [question('toolu_9')]);
+    const wrongTask = await submit(OPERATOR, { ...REF, agentId: 'agent-pan-9', decisionId: 'toolu_9' }, null);
+    expect(wrongTask).toMatchObject({ status: 403, body: { reason: 'no-project-context' } });
+
+    const short = await submitDecisionAnswer(A, REF, {
+      ownerRevision: 0,
+      requestPath: '/x',
+      answerCount: 2,
+      deliver: async () => {
+        world.deliverCalls += 1;
+        return { body: {} };
+      },
+    }, deps());
+    expect(short).toMatchObject({ status: 400, body: { code: 'answer-count' } });
+    expect(world.deliverCalls).toBe(0);
+    expect(world.store.size).toBe(0);
+  });
+
+  it('a transfer refuses when the owner it judged changed, or the target lost eligibility, before the write', async () => {
+    // A concurrent start derives octo-a as owner at revision 0 while B's self-claim waits on its intent line.
+    const transferDeps = deps();
+    transferDeps.appendTeamAudit = async (entry) => {
+      world.audit.push({ ...entry, seq: world.audit.length + 1 });
+      if (entry.outcome === 'pending') world.agents = [agent('agent-pan-1', 'PAN-1', 'running', `operator:member:${USER_A}`)];
+    };
+    const raced = await transferOwnership(B, { projectKey: 'alpha', issueId: 'PAN-1' }, { expectedRevision: 0, owner: { kind: 'member', userId: USER_B }, requestPath: '/x' }, transferDeps);
+    expect(raced).toMatchObject({ status: 409, body: { code: 'stale-revision' } });
+    expect(world.store.size).toBe(0);
+
+    world.agents = [agent('agent-pan-1', 'PAN-1')];
+    const lossDeps = deps();
+    lossDeps.appendTeamAudit = async (entry) => {
+      world.audit.push({ ...entry, seq: world.audit.length + 1 });
+      if (entry.outcome === 'pending') world.records = world.records.filter((record) => record.memberUserId !== USER_B);
+    };
+    const lost = await transferOwnership(OPERATOR, { projectKey: 'alpha', issueId: 'PAN-1' }, { expectedRevision: 0, owner: { kind: 'member', userId: USER_B }, requestPath: '/x' }, lossDeps);
+    expect(lost).toMatchObject({ status: 409, body: { code: 'owner-not-eligible' } });
+    expect(world.store.size).toBe(0);
   });
 
   it('a peer process, an unreadable ownership file or an unwritable intent line delivers nothing', async () => {

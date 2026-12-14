@@ -54,9 +54,12 @@ export interface QueueBody {
   tasks: QueueTask[];
 }
 
-/** A failed queue read; `status` is the HTTP status, 0 for a network failure. */
+/**
+ * A failed queue read; `status` is the HTTP status, 0 for a network failure. `detail` is the host's own sentence when
+ * it answered with one (for example how to repair an unreadable ownership file); null when it did not answer.
+ */
 class QueueRequestError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly detail: string | null = null) {
     super(message);
   }
 }
@@ -72,7 +75,11 @@ async function fetchQueue(projectKey: string): Promise<QueueBody> {
   } catch (error) {
     throw new QueueRequestError(0, error instanceof Error ? error.message : String(error));
   }
-  if (!response.ok) throw new QueueRequestError(response.status, `HTTP ${response.status}`);
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+    const detail = typeof body?.error === 'string' && body.error.includes(' ') ? body.error : null;
+    throw new QueueRequestError(response.status, `HTTP ${response.status}`, detail);
+  }
   return (await response.json()) as QueueBody;
 }
 
@@ -226,7 +233,10 @@ export function MemberQueue({ projectKey }: { projectKey: string }) {
 
   if (isDenied(queue.error)) return <span role="alert" className={TEXT}>{DENIED_TEXT}</span>;
   if (queue.isPending) return <span className={MUTED}>Loading the queue…</span>;
-  if (!queue.data) return <span role="alert" className={TEXT}>The host is unreachable. Answers are off until it reconnects.</span>;
+  const detail = queue.error instanceof QueueRequestError ? queue.error.detail : null;
+  if (!queue.data) {
+    return <span role="alert" className={TEXT}>{detail ? `${detail} Answers are off until it is fixed.` : 'The host is unreachable. Answers are off until it reconnects.'}</span>;
+  }
 
   const data = queue.data;
   const offline = queue.error !== null;
@@ -234,7 +244,9 @@ export function MemberQueue({ projectKey }: { projectKey: string }) {
     <div className="flex flex-col gap-2">
       {offline ? (
         <span role="status" className={TEXT}>
-          The host is unreachable. Showing the queue from {new Date(queue.dataUpdatedAt).toLocaleTimeString()}. Answers are off until it reconnects.
+          {detail
+            ? `${detail} Showing the queue from ${new Date(queue.dataUpdatedAt).toLocaleTimeString()}. Answers are off until it is fixed.`
+            : `The host is unreachable. Showing the queue from ${new Date(queue.dataUpdatedAt).toLocaleTimeString()}. Answers are off until it reconnects.`}
         </span>
       ) : null}
       {data.canAnswer ? null : <span className={MUTED}>Viewers can read the queue but not answer.</span>}

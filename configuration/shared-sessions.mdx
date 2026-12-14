@@ -365,9 +365,10 @@ Recovery:
 
 - **An owner is away.** They press **Release**, or you press **Take** in the Shared queue.
 - **A corrupt `~/.overdeck/team-ownership.json`.** Answers on shared projects return `503`
-  `ownership-unavailable` naming the file, and questions notify you, until you fix the file or
-  move it aside. Moving it aside resets every task to its default owner (the teammate who
-  started its work, or nobody).
+  `ownership-unavailable` naming the file. Once Overdeck has read the broken file (any queue
+  view or answer), questions notify you again until you fix the file or move it aside; the next
+  queue view or answer picks up the change, with no restart. Moving it aside resets every task to
+  its default owner (the teammate who started its work, or nobody).
 - **A second dashboard on the same machine** (a peer) answers shared-project questions with
   `503` `team-primary-only`. Answer them from the primary dashboard.
 

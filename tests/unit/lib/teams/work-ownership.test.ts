@@ -7,6 +7,7 @@ import {
   _resetWorkOwnershipForTests,
   peekWorkOwnership,
   primeWorkOwnership,
+  readProjectWorkOwnership,
   readWorkOwnership,
   updateWorkOwnership,
   workOwnershipPath,
@@ -100,6 +101,25 @@ describe('work ownership (PAN-6520 D-3 ownership store)', () => {
     expect(readdirSync(testHome).filter((name) => name.endsWith('.tmp'))).toEqual([]);
     await updateWorkOwnership('alpha', 'PAN-1', () => ({ next: { owner: null }, result: 'released' }));
     expect(await readWorkOwnership('alpha', 'PAN-1')).toEqual({ owner: null, revision: 2, updatedAt: expect.stringMatching(ISO) });
+  });
+
+  it('after prime, a corrupt read drops the cache and a later good read (file moved aside) restores it', async () => {
+    await setOperator();
+    await primeWorkOwnership();
+    expect(peekWorkOwnership('alpha', 'PAN-1')?.owner).toEqual(OPERATOR);
+    writeFileSync(workOwnershipPath(), '{ not json');
+    await expect(readWorkOwnership('alpha', 'PAN-1')).rejects.toThrow(workOwnershipPath());
+    expect(peekWorkOwnership('alpha', 'PAN-1')).toBeUndefined();
+    rmSync(workOwnershipPath());
+    expect(await readWorkOwnership('alpha', 'PAN-1')).toBeNull();
+    expect(peekWorkOwnership('alpha', 'PAN-1')).toBeNull();
+  });
+
+  it('readProjectWorkOwnership returns one project\'s records by issue id from one read', async () => {
+    await setOperator();
+    await updateWorkOwnership('beta', 'BET-1', () => ({ next: { owner: null }, result: undefined }));
+    expect(Object.keys(await readProjectWorkOwnership('alpha'))).toEqual(['PAN-1']);
+    expect(await readProjectWorkOwnership('gamma')).toEqual({});
   });
 
   it('a corrupt file rejects reads, updates and prime with an Error naming the path and is left unchanged', async () => {

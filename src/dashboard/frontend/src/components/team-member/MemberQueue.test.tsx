@@ -179,6 +179,14 @@ describe('MemberQueue (PAN-6520)', () => {
     expect(screen.getByRole('status').textContent).toContain('The host is unreachable.');
   });
 
+  it("shows the host's own sentence when it answers with one, instead of calling it unreachable", async () => {
+    const sentence = 'Team ownership cannot be read (/home/x/.overdeck/team-ownership.json). Move the file aside to reset ownership.';
+    queueAnswer = () => ({ status: 503, body: { error: sentence, code: 'ownership-unavailable' } });
+    renderQueue();
+    expect((await screen.findByRole('alert')).textContent).toBe(`${sentence} Answers are off until it is fixed.`);
+    expect(screen.queryAllByRole('button')).toEqual([]);
+  });
+
   // AC member-queue-ui.ac4
   it('shows the revoked text on a 401', async () => {
     queueAnswer = () => ({ status: 401, body: { error: 'unauthorized' } });

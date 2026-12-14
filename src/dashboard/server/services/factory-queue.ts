@@ -28,7 +28,8 @@
  * nothing (D-19, NFR-4); an unreadable ownership file answers `503 ownership-unavailable` and an unwritable intent
  * audit line `503 audit-unavailable`, and neither delivers (D-20). The audit never holds answer or question text.
  *
- * `answered` and `inFlight` are process-local; answered ids are kept for `ANSWERED_DECISION_TTL_MS`. Every door is
+ * `answered` and `inFlight` are process-local. An answered id stays closed while its agent still lists it; it is
+ * forgotten only after `ANSWERED_DECISION_TTL_MS` once the agent no longer lists it or stops running. Every door is
  * injectable through `FactoryQueueDeps` (`liveFactoryQueueDeps()` binds the live ones). This module imports no route
  * module (D-15): the answer door is passed in as `deliver`.
  */
@@ -47,6 +48,7 @@ import { appendTeamAudit, type TeamAuditEntry } from '../../../lib/teams/team-au
 import { readTeamLinks, type TeamLink } from '../../../lib/teams/team-links.js';
 import {
   peekWorkOwnership,
+  readProjectWorkOwnership,
   readWorkOwnership,
   updateWorkOwnership,
   workOwnershipPath,
@@ -74,7 +76,7 @@ export type ClaimResult =
 /** D-19: the 503 body every shared-project path answers in a peer dashboard process. */
 export const TEAM_PRIMARY_ONLY_BODY = { error: 'This project is shared with a team. Answer it from the primary dashboard.', code: 'team-primary-only' } as const;
 
-/** How long an answered decision id keeps refusing a second answer (`decision-closed`). */
+/** How long an answered decision id is kept before it may be forgotten (only once its agent no longer lists it). */
 export const ANSWERED_DECISION_TTL_MS = 15 * 60_000;
 
 export interface FactoryQueueDeps {
@@ -89,6 +91,8 @@ export interface FactoryQueueDeps {
   agentState(agentId: string): AgentState | null;
   pendingQuestions(agentId: string): Promise<PendingQuestion[]>;
   readOwnership: typeof readWorkOwnership;
+  /** One read of every record of a project (the queue projection). */
+  readProjectOwnership: typeof readProjectWorkOwnership;
   peekOwnership: typeof peekWorkOwnership;
   updateOwnership: typeof updateWorkOwnership;
   appendTeamAudit(entry: TeamAuditEntry): Promise<void>;
@@ -157,6 +161,7 @@ export function liveFactoryQueueDeps(): FactoryQueueDeps {
     },
     pendingQuestions: getAgentPendingQuestions,
     readOwnership: readWorkOwnership,
+    readProjectOwnership: readProjectWorkOwnership,
     peekOwnership: peekWorkOwnership,
     updateOwnership: updateWorkOwnership,
     appendTeamAudit,
@@ -167,16 +172,27 @@ export function liveFactoryQueueDeps(): FactoryQueueDeps {
 
 /** Decisions currently being delivered, with who is answering each. */
 const inFlight = new Map<string, QueueOwner>();
-/** Decisions answered successfully, with when (from `deps.now()`). */
-const answered = new Map<string, number>();
+/** Decisions answered successfully, with when (from `deps.now()`) and the agent that asked. */
+const answered = new Map<string, { at: number; agentId: string }>();
 
 export function _resetFactoryQueueForTests(): void {
   inFlight.clear();
   answered.clear();
 }
 
-function pruneAnswered(now: number): void {
-  for (const [decisionId, at] of answered) if (now - at > ANSWERED_DECISION_TTL_MS) answered.delete(decisionId);
+/**
+ * Forgets answered ids older than the TTL whose agent is no longer running, or (when `pendingOf` knows the agent's
+ * current list) no longer lists them. An id the agent still lists is never forgotten, so it is never answered twice.
+ */
+function pruneAnswered(now: number, deps: FactoryQueueDeps, pendingOf?: { agentId: string; toolIds: ReadonlySet<string> }): void {
+  for (const [decisionId, entry] of answered) {
+    if (now - entry.at <= ANSWERED_DECISION_TTL_MS) continue;
+    if (pendingOf && pendingOf.agentId === entry.agentId) {
+      if (!pendingOf.toolIds.has(decisionId)) answered.delete(decisionId);
+      continue;
+    }
+    if (deps.agentState(entry.agentId)?.status !== 'running') answered.delete(decisionId);
+  }
 }
 
 /** D-4: Deft escalation and menu ids are never queue decisions. */
@@ -410,12 +426,18 @@ export async function claimDecision(actor: QueueActor, ref: DecisionRef, ownerRe
 export async function submitDecisionAnswer(
   actor: QueueActor,
   ref: DecisionRef,
-  input: { ownerRevision: number | null; requestPath: string; deliver: () => Promise<{ status?: number; body: Record<string, unknown> }> },
+  input: {
+    ownerRevision: number | null;
+    requestPath: string;
+    deliver: () => Promise<{ status?: number; body: Record<string, unknown> }>;
+    /** When given, the answer must carry one entry per question of the set (the member route). */
+    answerCount?: number;
+  },
   deps: FactoryQueueDeps,
 ): Promise<Reply> {
   // Everything up to the in-flight mark is synchronous: two answers started together cannot both pass step 2.
   if (deps.isPeer()) return forbiddenReply(503, 'team-primary-only');
-  pruneAnswered(deps.now());
+  pruneAnswered(deps.now(), deps);
   const line = (extra: Partial<TeamAuditEntry> & Pick<TeamAuditEntry, 'outcome'>) =>
     auditEntry(actor, 'queue.answer', ref, { method: 'POST', path: input.requestPath, ...(input.ownerRevision !== null ? { ownerRevision: input.ownerRevision } : {}), ...extra });
   const refuse = async (reply: Reply, reason: string): Promise<Reply> => {
@@ -449,7 +471,15 @@ export async function submitDecisionAnswer(
       logError('cannot read pending questions', error);
       return [] as PendingQuestion[];
     });
-    if (!pending.some((question) => question.toolId === ref.decisionId)) return await refuse(conflictReply('decision-closed', actor, null), 'decision-closed');
+    const matched = pending.find((question) => question.toolId === ref.decisionId);
+    if (!matched) return await refuse(conflictReply('decision-closed', actor, null), 'decision-closed');
+    // The operator too: the agent must work on the path's task, so a claim and its audit line name the right task.
+    if (actor.kind === 'operator' && (deps.agentState(ref.agentId)?.issueId ?? '').toUpperCase() !== ref.issueId.toUpperCase()) {
+      return await refuse(forbiddenReply(403, 'no-project-context'), 'no-project-context');
+    }
+    if (input.answerCount !== undefined && input.answerCount !== matched.questions.length) {
+      return await refuse({ status: 400, body: { error: `This question set needs ${matched.questions.length} answers, one per question.`, code: 'answer-count' } }, 'answer-count');
+    }
 
     // Step 4: ownership pre-check.
     let ctx: Context;
@@ -502,7 +532,7 @@ export async function submitDecisionAnswer(
       delivered = { status: 500, body: { error: 'internal error' } };
     }
     const status = delivered.status ?? 200;
-    if (status < 400) answered.set(ref.decisionId, deps.now());
+    if (status < 400) answered.set(ref.decisionId, { at: deps.now(), agentId: ref.agentId });
     await appendLogged({ ...intent, outcome: status < 400 ? 'allowed' : 'failed', status }, deps);
     return { status, body: { ...delivered.body, ownership: claim.ownership } };
   } finally {
@@ -579,11 +609,13 @@ export async function transferOwnership(
   });
   if (!written) return forbiddenReply(503, 'audit-unavailable');
 
-  let next: Effective | null;
+  let next: Effective | 'stale' | 'not-eligible';
   try {
-    next = await deps.updateOwnership<Effective | null>(task.projectKey, task.issueId, (current) => {
+    next = await deps.updateOwnership<Effective | 'stale' | 'not-eligible'>(task.projectKey, task.issueId, (current) => {
       const now = effectiveOf(current, task.issueId, deps);
-      if (now.revision !== input.expectedRevision) return { next: null, result: null };
+      // Compare-and-set on the revision and on the owner the checks above judged (a start can derive an owner at 0).
+      if (now.revision !== input.expectedRevision || !sameOwner(now.owner, effective.owner)) return { next: null, result: 'stale' };
+      if (input.owner?.kind === 'member' && memberStatus(input.owner.userId, task.projectKey, deps) !== 'active') return { next: null, result: 'not-eligible' };
       return { next: { owner: input.owner }, result: { owner: input.owner, revision: now.revision + 1 } };
     });
   } catch (error) {
@@ -592,9 +624,10 @@ export async function transferOwnership(
     await appendLogged({ ...intent, outcome: 'failed', status: reply.status, reason: 'ownership-unavailable' }, deps);
     return reply;
   }
-  if (next === null) {
-    const reply = conflictReply('stale-revision', actor, ownership);
-    await appendLogged({ ...intent, outcome: 'denied', status: 409, reason: 'stale-revision' }, deps);
+  if (next === 'stale' || next === 'not-eligible') {
+    const reason = next === 'stale' ? 'stale-revision' : 'owner-not-eligible';
+    const reply = conflictReply(reason, actor, ownership);
+    await appendLogged({ ...intent, outcome: 'denied', status: 409, reason }, deps);
     return reply;
   }
   await appendLogged({ ...intent, outcome: 'allowed', status: 200, ownerRevision: next.revision }, deps);
@@ -653,13 +686,21 @@ export async function buildQueue(actor: QueueActor, projectKey: string, deps: Fa
     agentsByIssue.set(key, [...(agentsByIssue.get(key) ?? []), agent]);
   }
   const issues = deps.openIssues().filter((issue) => issue.identifier && deps.issueProject(issue.identifier, issue.labels) === projectKey);
+  let records: Record<string, WorkOwnershipRecord>;
+  try {
+    records = await deps.readProjectOwnership(projectKey);
+  } catch (error) {
+    logError('cannot read task ownership', error);
+    return forbiddenReply(503, 'ownership-unavailable');
+  }
+  const now = deps.now();
 
   let tasks: Array<QueueTask | null>;
   try {
     tasks = await Promise.all(issues.map(async (issue): Promise<QueueTask | null> => {
       const issueId = (issue.identifier ?? '').toUpperCase();
       const agents = agentsByIssue.get(issueId) ?? [];
-      const record = await deps.readOwnership(projectKey, issueId);
+      const record = records[issueId] ?? null;
       const live = agents.some((agent) => agent.status === 'starting' || agent.status === 'running');
       if (!live && !(record && record.owner !== null)) return null;
       const ownership = queueOwnership(effectiveOf(record, issueId, deps), projectKey, ctx, deps, actor);
@@ -670,6 +711,7 @@ export async function buildQueue(actor: QueueActor, projectKey: string, deps: Fa
           logError('cannot read pending questions', error);
           return [] as PendingQuestion[];
         });
+        pruneAnswered(now, deps, { agentId: agent.id, toolIds: new Set(pending.map((question) => question.toolId)) });
         for (const question of pending) {
           if (isDeftToolId(question.toolId) || answered.has(question.toolId)) continue;
           decisions.push(queueDecision(agent.id, question));

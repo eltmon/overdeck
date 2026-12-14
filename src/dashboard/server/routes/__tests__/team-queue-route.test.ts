@@ -69,6 +69,7 @@ function queueDeps(): FactoryQueueDeps {
     agentState: (agentId) => AGENTS.find((a) => a.id === agentId) ?? null,
     pendingQuestions: async () => PENDING,
     readOwnership: async (_p, issueId) => store.get(issueId.toUpperCase()) ?? null,
+    readProjectOwnership: async () => Object.fromEntries(store),
     peekOwnership: (_p, issueId) => store.get(issueId.toUpperCase()) ?? null,
     updateOwnership: <T>(_p: string, issueId: string, decide: (current: WorkOwnershipRecord | null) => { next: { owner: WorkOwner | null } | null; result: T }) => {
       const run = chain.then(async () => {

@@ -177,6 +177,7 @@ const answerRoute = HttpRouter.add(
         {
           ownerRevision: body.ownerRevision,
           requestPath,
+          answerCount: body.answers.length,
           deliver: () => deps.answerDoor(body.agentId, { answers: body.answers, toolUseId: body.decisionId }, { exactToolUseId: true }),
         },
         queueDeps,

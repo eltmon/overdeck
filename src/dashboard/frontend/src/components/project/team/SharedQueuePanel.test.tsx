@@ -125,6 +125,20 @@ describe('SharedQueuePanel (PAN-6520)', () => {
     await waitFor(() => expect(queueReads()).toBe(before + 1));
   });
 
+  it('refreshes the Access log after every ownership attempt, allowed or refused', async () => {
+    ownerAnswer = () => ({ status: 409, body: { error: 'This task changed hands. The queue was refreshed.', code: 'stale-revision' } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    render(
+      <QueryClientProvider client={client}>
+        <SharedQueuePanel projectKey="alpha" issueId={null} />
+      </QueryClientProvider>,
+    );
+    await screen.findAllByRole('listitem');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Take' })[0]!);
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['project-team-audit', 'alpha'] }));
+  });
+
   it('shows the error with Try again when the queue cannot be read', async () => {
     queueAnswer = () => ({ status: 503, body: { error: 'Team ownership cannot be read (/x/team-ownership.json). Move the file aside to reset ownership.', code: 'ownership-unavailable' } });
     renderPanel();

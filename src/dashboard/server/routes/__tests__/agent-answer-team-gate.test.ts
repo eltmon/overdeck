@@ -73,6 +73,7 @@ function deps(): FactoryQueueDeps {
       if (w.corrupt) throw new Error('Cannot read team-ownership.json: unexpected shape');
       return w.store.get(issueId) ?? null;
     },
+    readProjectOwnership: async () => Object.fromEntries(w.store),
     peekOwnership: (_projectKey, issueId) => w.store.get(issueId) ?? null,
     updateOwnership: <T>(_projectKey: string, issueId: string, decide: (current: WorkOwnershipRecord | null) => { next: { owner: WorkOwner | null } | null; result: T }) => {
       const run = chain.then(async () => {

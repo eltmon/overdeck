@@ -1218,9 +1218,12 @@ text.
 - A peer dashboard process answers every shared-project answer and the three
   queue routes with **503** `team-primary-only` and writes nothing.
 - An unreadable `team-ownership.json` makes every shared-project answer and
-  queue route answer **503** `ownership-unavailable` (naming the path), and
-  questions push to the host until the file is fixed or moved aside, which
-  resets every task to its effective owner.
+  queue route answer **503** `ownership-unavailable` (naming the path). The
+  first read that finds it unreadable also drops the in-memory copy push
+  routing uses, so from then on questions push to the host. The next good read
+  (after the file is fixed or moved aside, which resets every task to its
+  effective owner) reloads the copy; no restart is needed. Until some read
+  runs (a queue view, an answer), push routing keeps the last good copy.
 - A stale membership snapshot answers members **503** `team-unavailable`.
 
 ## Phone credentials (PAN-4835)

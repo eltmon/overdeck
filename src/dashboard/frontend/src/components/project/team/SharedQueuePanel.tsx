@@ -7,10 +7,11 @@
  * `POST …/issues/:issueId/owner` with the revision it saw, so a task that changed hands meanwhile is refused and the
  * panel refetches. The task the dialog was opened from renders first, marked `aria-current`.
  */
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
-import type { QueueBody, QueueTask } from '../../team-member/MemberQueue';
+import { QUEUE_REFETCH_MS, type QueueBody, type QueueTask } from '../../team-member/MemberQueue';
+import { teamAuditQueryKey } from './useDashboardAccess';
 
 const MUTED = 'text-[11px] text-muted-foreground';
 const TEXT = 'text-[13px] text-foreground';
@@ -104,7 +105,9 @@ function TaskRow(props: { task: QueueTask; current: boolean; assignees: QueueBod
 }
 
 export function SharedQueuePanel({ projectKey, issueId }: { projectKey: string; issueId?: string | null }) {
-  const queue = useQuery({ queryKey: ['team-shared-queue', projectKey], queryFn: () => fetchQueue(projectKey), retry: false });
+  // Refreshes while the dialog stays open, like the teammates' page, so new work and ownership changes show up.
+  const queue = useQuery({ queryKey: ['team-shared-queue', projectKey], queryFn: () => fetchQueue(projectKey), retry: false, refetchInterval: QUEUE_REFETCH_MS });
+  const queryClient = useQueryClient();
   const [alert, setAlert] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -115,6 +118,8 @@ export function SharedQueuePanel({ projectKey, issueId }: { projectKey: string; 
     setBusy(false);
     if (refusal !== null) setAlert(refusal);
     void queue.refetch();
+    // Every attempt (allowed or refused) adds Access log lines.
+    void queryClient.invalidateQueries({ queryKey: teamAuditQueryKey(projectKey) });
   }
 
   let body;
