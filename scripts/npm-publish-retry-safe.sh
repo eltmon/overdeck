@@ -211,6 +211,69 @@ Do not publish ${name}@${version} again: npm already has it.
 EOF
 }
 
+w_name=()
+w_version=()
+w_staged=()
+w_seen=()
+w_url=()
+w_done=()
+
+# Polls every pending package in w_name/w_version once per round (one shared
+# window, PAN-6593), sleeping only the remainder of $interval between
+# rounds, until every package is installable or $attempts rounds have run.
+wait_for_packages() {
+  local n=${#w_name[@]} i p pending
+  for ((i = 1; i <= attempts; i++)); do
+    check_started="$(date +%s)"
+    pending=0
+    for ((p = 0; p < n; p++)); do
+      if [ "${w_done[p]}" -eq 1 ]; then
+        continue
+      fi
+      name="${w_name[p]}"
+      version="${w_version[p]}"
+      check_registry
+      if [ "$listed" -eq 1 ]; then
+        w_seen[p]=1
+        w_url[p]="$tarball_url"
+        if tarball_downloads; then
+          echo "${name}@${version} is visible on npm and its tarball downloads."
+          w_done[p]=1
+          continue
+        fi
+      fi
+      pending=$((pending + 1))
+    done
+    if [ "$pending" -eq 0 ]; then
+      return 0
+    fi
+    if [ "$i" -lt "$attempts" ]; then
+      # Bound each round to about $interval seconds total (PAN-6425 review):
+      # without this, a tarball HEAD that takes close to --max-time 30 on
+      # every check plus a full sleep after it can nearly double the
+      # documented poll budget.
+      elapsed=$(( $(date +%s) - check_started ))
+      remaining=$(( interval - elapsed ))
+      if [ "$remaining" -gt 0 ]; then
+        sleep "$remaining"
+      fi
+    fi
+  done
+  for ((p = 0; p < n; p++)); do
+    if [ "${w_done[p]}" -eq 1 ]; then
+      continue
+    fi
+    name="${w_name[p]}"
+    version="${w_version[p]}"
+    if [ "${w_seen[p]}" -eq 1 ]; then
+      print_tarball_timeout_message "${w_url[p]}"
+    else
+      print_timeout_message "${w_staged[p]}"
+    fi
+  done
+  return 3
+}
+
 write_record() {
   local word="$1"
   local url="${2:-}"
@@ -280,38 +343,14 @@ if [ "$run_mode" = publish ]; then
   exit 0
 fi
 
-# Carry over the pre-publish check_registry result (PAN-6425 review): a version
-# already seen listed before the publish step must not be forgotten if a later
-# poll check transiently reports it as not listed.
-seen_listed="$listed"
-last_tarball_url="$tarball_url"
-for ((i = 1; i <= attempts; i++)); do
-  check_started="$(date +%s)"
-  check_registry
-  if [ "$listed" -eq 1 ]; then
-    seen_listed=1
-    last_tarball_url="$tarball_url"
-    if tarball_downloads; then
-      echo "${name}@${version} is visible on npm and its tarball downloads."
-      exit 0
-    fi
-  fi
-  if [ "$i" -lt "$attempts" ]; then
-    # Bound each iteration to about $interval seconds total (PAN-6425 review):
-    # without this, a tarball HEAD that takes close to --max-time 30 on every
-    # check plus a full sleep after it can nearly double the documented poll
-    # budget.
-    elapsed=$(( $(date +%s) - check_started ))
-    remaining=$(( interval - elapsed ))
-    if [ "$remaining" -gt 0 ]; then
-      sleep "$remaining"
-    fi
-  fi
-done
-
-if [ "$seen_listed" -eq 1 ]; then
-  print_tarball_timeout_message "$last_tarball_url"
-else
-  print_timeout_message "$staged"
-fi
-exit 3
+# Carry over the pre-publish check_registry result (PAN-6425 review): a
+# version already seen listed before the publish step must not be forgotten
+# if a later poll check transiently reports it as not listed.
+w_name=("$name")
+w_version=("$version")
+w_staged=("$staged")
+w_seen=("$listed")
+w_url=("$tarball_url")
+w_done=(0)
+wait_for_packages
+exit $?

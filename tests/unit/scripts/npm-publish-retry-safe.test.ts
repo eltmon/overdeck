@@ -39,17 +39,29 @@ case "$1" in
           ;;
       esac
     fi
-    counter_file="$root/view-count"
+    pkg_at_version="$2"
+    pkg_name="\${pkg_at_version%@*}"
+    pkg_version="\${pkg_at_version##*@}"
+    file_suffix="\${pkg_at_version//\\//_}"
+    file_suffix="\${file_suffix//@/_}"
+    counter_file="$root/view-count-\${file_suffix}"
     count=0
     if [ -f "$counter_file" ]; then
       count=$(cat "$counter_file")
     fi
     count=$((count + 1))
     echo "$count" > "$counter_file"
-    threshold="\${FAKE_NPM_VISIBLE_FROM_VIEW:-0}"
-    until_count="\${FAKE_NPM_VISIBLE_UNTIL_VIEW:-0}"
+    # PAN-6593: a per-package override (FAKE_NPM_VISIBLE_FROM_VIEW_<suffix>,
+    # suffix = the package name with every non-alphanumeric char replaced by
+    # "_") falls back to the global FAKE_NPM_VISIBLE_FROM_VIEW.
+    env_suffix="\${pkg_name//[^a-zA-Z0-9]/_}"
+    from_var="FAKE_NPM_VISIBLE_FROM_VIEW_\${env_suffix}"
+    until_var="FAKE_NPM_VISIBLE_UNTIL_VIEW_\${env_suffix}"
+    threshold="\${!from_var:-\${FAKE_NPM_VISIBLE_FROM_VIEW:-0}}"
+    until_count="\${!until_var:-\${FAKE_NPM_VISIBLE_UNTIL_VIEW:-0}}"
     if [ "$threshold" -gt 0 ] && [ "$count" -ge "$threshold" ] && { [ "$until_count" -le 0 ] || [ "$count" -le "$until_count" ]; }; then
-      echo '{"version":"'"\${FAKE_NPM_VERSION}"'","dist.tarball":"https://registry.npmjs.org/@overdeck/core/-/core-'"\${FAKE_NPM_VERSION}"'.tgz"}'
+      tarball_name="\${pkg_name##*/}"
+      echo '{"version":"'"\${pkg_version}"'","dist.tarball":"https://registry.npmjs.org/'"\${pkg_name}"'/-/'"\${tarball_name}"'-'"\${pkg_version}"'.tgz"}'
     fi
     exit 0
     ;;
@@ -141,6 +153,13 @@ function buildPkgDir(root: string): string {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@overdeck/core', version: '0.90.0' }));
   return dir;
+}
+
+function buildNamedPkgDir(root: string, dir: string, name: string): string {
+  const pkgDir = join(root, dir);
+  mkdirSync(pkgDir, { recursive: true });
+  writeFileSync(join(pkgDir, 'package.json'), JSON.stringify({ name, version: '0.90.0' }));
+  return pkgDir;
 }
 
 function buildTarball(root: string): string {
