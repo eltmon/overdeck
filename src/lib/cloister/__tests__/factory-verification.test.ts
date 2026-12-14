@@ -147,6 +147,7 @@ describe('runAcceptanceEvaluations', () => {
     const remote = harness();
     expect(await runAcceptanceEvaluations({ ...ARGS, isRemote: true }, remote)).toEqual({ status: 'remote-unsupported' });
     expect(remote.readPlan).not.toHaveBeenCalled();
+    expect(remote.log).toHaveBeenCalledWith('[verify] acceptance skipped: remote workspaces are not supported');
 
     const noPlan = harness({ readPlan: vi.fn(async () => null) });
     expect(await runAcceptanceEvaluations(ARGS, noPlan)).toEqual({ status: 'no-plan' });
@@ -175,7 +176,15 @@ describe('runAcceptanceEvaluations', () => {
     const calls = deps.evaluate.mock.calls.map(([input]) => input);
     expect(calls.map((c) => c.criterion.subItemId)).toEqual(['intake.ac1', 'intake.ac3', 'ui.ac1']);
     for (const call of calls) {
-      expect(call).toMatchObject({ projectKey: 'proj', issueId: 'PAN-1', repoKey: 'proj', repoRoot: WORKSPACE, commit: HEAD, timeoutMs: 10_000 });
+      expect(call).toMatchObject({
+        projectKey: 'proj',
+        issueId: 'PAN-1',
+        repoKey: 'proj',
+        repoRoot: WORKSPACE,
+        commit: HEAD,
+        timeoutMs: 10_000,
+        deadline: ACCEPTANCE_RUN_BUDGET_MS,
+      });
       expect(call.forceUnknown).toBeUndefined();
     }
     expect(calls[0].resolution).toMatchObject({ status: 'pinned', digest: 'sha256:alpha', baseCommit: BASE });

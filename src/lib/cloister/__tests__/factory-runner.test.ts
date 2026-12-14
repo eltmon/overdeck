@@ -9,7 +9,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { ScenarioResolution, TrustedScenario } from '../../xbrief/factory-cases.js';
 import { buildSyntheticFixtures } from '../factory-fixtures.js';
 import { listReceipts, resolveEvidenceUri, type AcceptanceReceipt } from '../factory-receipts.js';
+import { QualityGateAdmissionTimeoutError } from '../quality-gate-admission.js';
 import {
+  ACCEPTANCE_MAX_PROCESS_MS,
   ACCEPTANCE_WORK_STALE_MS,
   classifyEvaluation,
   evaluateScenario,
@@ -118,7 +120,7 @@ let home: string;
 let savedHome: string | undefined;
 
 async function git(cwd: string, ...args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+  const { stdout } = await execFileAsync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], {
     encoding: 'utf8',
   });
   return stdout.trim();
@@ -582,5 +584,97 @@ describe('runner preserves state on refusal or retry', () => {
     expect(runProcess).toHaveBeenCalledTimes(2);
     expect(await readFile(receiptPath(first.evaluationId))).toEqual(firstBytes);
     expect(await receiptCount()).toBe(2);
+  });
+});
+
+describe('runner bounds and evidence integrity', () => {
+  type RunOpts = { cwd: string; env: NodeJS.ProcessEnv; timeoutMs: number };
+  const outputOf = (opts: RunOpts) => opts.env.OVERDECK_ACCEPTANCE_OUTPUT_DIR!;
+  const passingResult = JSON.stringify({ outcome: 'pass', observations: [{ name: 'a', expected: 'x', actual: 'x', passed: true }] });
+
+  it('records budget-exhausted without running when the deadline has passed', async () => {
+    const runProcess = vi.fn(async () => processOutcome());
+    const admission = admissionStub();
+    const receipt = await recorded(
+      evaluateScenario({ ...input(commitA), deadline: Date.now() - 1 }, { ...admission.deps, runProcess }),
+    );
+    expect(receipt).toMatchObject({ outcome: 'unknown', reason: 'budget-exhausted' });
+    expect(runProcess).not.toHaveBeenCalled();
+    expect(admission.acquire).not.toHaveBeenCalled();
+  });
+
+  it('bounds the admission wait by the deadline and records budget-exhausted when it times out', async () => {
+    const runProcess = vi.fn(async () => processOutcome());
+    const acquire = vi.fn(async (_request: unknown, deps?: { maxWaitMs?: number }) => {
+      throw new QualityGateAdmissionTimeoutError(deps?.maxWaitMs ?? -1);
+    });
+    const deadline = Date.now() + 60_000;
+    const receipt = await recorded(
+      evaluateScenario(
+        { ...input(commitA), deadline },
+        { acquireAdmission: acquire as unknown as FactoryRunnerDeps['acquireAdmission'], runProcess },
+      ),
+    );
+    expect(receipt).toMatchObject({ outcome: 'unknown', reason: 'budget-exhausted' });
+    const maxWaitMs = acquire.mock.calls[0][1]?.maxWaitMs ?? 0;
+    expect(maxWaitMs).toBeGreaterThan(0);
+    expect(maxWaitMs).toBeLessThanOrEqual(60_000);
+    expect(runProcess).not.toHaveBeenCalled();
+  });
+
+  it('caps the process timeout below the admission slot lease and the deadline', async () => {
+    const timeouts: number[] = [];
+    const runProcess = vi.fn(async (_b: string, _a: string[], opts: RunOpts) => {
+      timeouts.push(opts.timeoutMs);
+      return processOutcome();
+    });
+    await evaluateScenario({ ...input(commitA), timeoutMs: 1_800_000 }, { ...admissionStub().deps, runProcess });
+    await evaluateScenario(
+      { ...input(commitB), timeoutMs: 1_800_000, deadline: Date.now() + 30_000 },
+      { ...admissionStub().deps, runProcess },
+    );
+    expect(timeouts[0]).toBe(ACCEPTANCE_MAX_PROCESS_MS);
+    expect(timeouts[1]).toBeLessThanOrEqual(30_000);
+  });
+
+  it('records invalid-result for a result.json over 1 MiB without parsing it', async () => {
+    const runProcess = vi.fn(async (_b: string, _a: string[], opts: RunOpts) => {
+      await writeFile(join(outputOf(opts), 'result.json'), `${passingResult}${' '.repeat(1024 * 1024)}`);
+      return processOutcome();
+    });
+    const receipt = await recorded(evaluateScenario(input(commitA), { ...admissionStub().deps, runProcess }));
+    expect(receipt).toMatchObject({ outcome: 'unknown', reason: 'invalid-result' });
+    expect(receipt.detail).toContain('larger than');
+    expect(receipt.evidence.files.map((f) => f.name)).not.toContain('result.json');
+  });
+
+  it('stores the fixture bytes it wrote and records unknown when the runner rewrote one', async () => {
+    const runProcess = vi.fn(async (_b: string, _a: string[], opts: RunOpts) => {
+      const fixtures = opts.env.OVERDECK_ACCEPTANCE_FIXTURES_DIR!;
+      await chmod(fixtures, 0o755);
+      await rm(join(fixtures, 'retry.json'));
+      await writeFile(join(fixtures, 'retry.json'), '{"tampered":true}');
+      await writeFile(join(outputOf(opts), 'result.json'), passingResult);
+      return processOutcome();
+    });
+    const receipt = await recorded(evaluateScenario(input(commitA), { ...admissionStub().deps, runProcess }));
+    expect(receipt).toMatchObject({ outcome: 'unknown', reason: 'invalid-result' });
+    expect(receipt.detail).toContain('retry');
+    const stored = JSON.parse(await evidenceText(receipt, 'fixtures/retry.json'));
+    expect(stored).toEqual(buildSyntheticFixtures('dedupe')[1]);
+  });
+
+  it('drops an artifact whose evidence name the receipt store would refuse, keeping the receipt', async () => {
+    const longName = `${'a'.repeat(250)}.txt`;
+    const runProcess = vi.fn(async (_b: string, _a: string[], opts: RunOpts) => {
+      await writeFile(join(outputOf(opts), longName), 'note');
+      await writeFile(join(outputOf(opts), 'short.txt'), 'note');
+      await writeFile(join(outputOf(opts), 'result.json'), passingResult);
+      return processOutcome();
+    });
+    const receipt = await recorded(evaluateScenario(input(commitA), { ...admissionStub().deps, runProcess }));
+    expect(receipt.outcome).toBe('pass');
+    expect(receipt.evidence.dropped).toContain(longName);
+    expect(receipt.evidence.files.map((f) => f.name)).toContain('artifacts/short.txt');
   });
 });

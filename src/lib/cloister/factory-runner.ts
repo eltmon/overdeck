@@ -17,9 +17,12 @@
  * credentials; its fixtures are synthetic (factory-fixtures.ts), so no real
  * provider is contacted. Every stored text is redacted (D-9).
  *
- * Bounds: one evaluation per receipt key at a time (D-10 lock), one quality
- * gate admission slot per evaluator process (`gateName: 'acceptance'`), a
- * per-evaluation timeout that kills the child's process group (NFR-3).
+ * Bounds: one evaluation per receipt key at a time (D-10 lock, kept fresh by
+ * a heartbeat for the whole evaluation), one quality gate admission slot per
+ * evaluator process (`gateName: 'acceptance'`), a per-evaluation timeout that
+ * kills the child's process group, capped at {@link ACCEPTANCE_MAX_PROCESS_MS}
+ * so the process never outlives its slot, and an optional run deadline that
+ * bounds the admission wait and the timeout (NFR-3).
  * `evaluateScenario` never rejects.
  *
  * Replay (`replayEvaluation`, D-17) re-runs a stored evaluation from the
@@ -39,8 +42,8 @@ import { getProjectSync } from '../projects.js';
 import { redactSensitiveText } from '../secret-redaction.js';
 import type { ScenarioResolution, TrustedScenario } from '../xbrief/factory-cases.js';
 import {
-  FIXTURE_KINDS,
   buildSyntheticFixtures,
+  fixtureFileContent,
   fixturesDigest,
   readStoredFixtures,
   writeFixtures,
@@ -48,6 +51,7 @@ import {
 } from './factory-fixtures.js';
 import {
   acquireEvaluationLock,
+  isStorableEvidenceName,
   readReceipt,
   receiptKey,
   resolveEvidenceUri,
@@ -58,7 +62,7 @@ import {
   type AcceptanceReceipt,
   type EvidenceInput,
 } from './factory-receipts.js';
-import { acquireQualityGateAdmission } from './quality-gate-admission.js';
+import { QualityGateAdmissionTimeoutError, acquireQualityGateAdmission } from './quality-gate-admission.js';
 import { runScannerProcess, type RunScanner, type ScannerOutcome } from './sast-run.js';
 
 const execFileAsync = promisify(execFile);
@@ -78,6 +82,13 @@ const ARTIFACT_MAX_BYTES = 1024 * 1024;
 const ARTIFACTS_TOTAL_MAX_BYTES = 5 * 1024 * 1024;
 const ARTIFACT_SEGMENT_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 const RESULT_FILE = 'result.json';
+const RESULT_MAX_BYTES = 1024 * 1024;
+/**
+ * The admission queue reclaims a slot whose owner has held it for 25 minutes
+ * (`QUALITY_GATE_ADMISSION_STALE_MS`), even while the owner lives. The
+ * evaluator process never runs longer than this, so it cannot outlive its slot.
+ */
+export const ACCEPTANCE_MAX_PROCESS_MS = 24 * 60 * 1000;
 
 export type GitRunner = (cwd: string, args: string[]) => Promise<string>;
 
@@ -116,6 +127,12 @@ export interface EvaluateScenarioInput {
   replay?: { of: string; fixtures: SyntheticFixture[] };
   /** Record an `unknown` receipt without running anything. */
   forceUnknown?: { reason: 'budget-exhausted'; detail: string };
+  /**
+   * Absolute epoch ms by which the evaluation must finish (the caller's run
+   * budget). It bounds the admission wait and the process timeout; once it
+   * has passed, the evaluation records `unknown`/`budget-exhausted`.
+   */
+  deadline?: number;
 }
 
 export type EvaluateScenarioResult =
@@ -254,6 +271,8 @@ export interface ClassifyEvaluationInput {
   process: ScannerOutcome;
   /** Raw `result.json` text, or null when the runner wrote none. */
   resultText: string | null;
+  /** `result.json` exists but is larger than 1 MiB or not a regular file; it was not read. */
+  resultUnreadable?: string;
 }
 
 export interface EvaluationClassification {
@@ -299,6 +318,9 @@ export function classifyEvaluation(input: ClassifyEvaluationInput): EvaluationCl
     };
   }
   if (run.timedOut) return { outcome: 'unknown', reason: 'timeout', observations: [] };
+  if (input.resultUnreadable !== undefined) {
+    return { outcome: 'unknown', reason: 'invalid-result', detail: input.resultUnreadable, observations: [] };
+  }
   if (resultText === null) return { outcome: 'unknown', reason: 'no-result', observations: [] };
 
   let parsed: unknown;
@@ -374,6 +396,7 @@ async function collectArtifacts(outputDir: string): Promise<{ files: EvidenceInp
       const allowed =
         info.isFile() &&
         relPath.every((segment) => ARTIFACT_SEGMENT_PATTERN.test(segment)) &&
+        isStorableEvidenceName(`artifacts/${display}`) &&
         ARTIFACT_EXTENSIONS.has(extname(name).toLowerCase()) &&
         info.size <= ARTIFACT_MAX_BYTES &&
         total + info.size <= ARTIFACTS_TOTAL_MAX_BYTES;
@@ -395,6 +418,19 @@ async function readOptional(path: string): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/** Read `result.json` only when it is a regular file of at most 1 MiB. */
+async function readResultFile(path: string): Promise<{ text: string | null; unreadable?: string }> {
+  let info;
+  try {
+    info = await lstat(path);
+  } catch {
+    return { text: null };
+  }
+  if (!info.isFile()) return { text: null, unreadable: 'result.json is not a regular file' };
+  if (info.size > RESULT_MAX_BYTES) return { text: null, unreadable: `result.json is larger than ${RESULT_MAX_BYTES} bytes` };
+  return { text: await readOptional(path) };
 }
 
 /** Parse `git ls-tree -z` output; the runner must be a regular blob (D-5). */
@@ -551,6 +587,11 @@ export async function evaluateScenario(
         [],
       );
     }
+    const budgetExhausted = (detail: string) =>
+      record({ outcome: 'unknown', reason: 'budget-exhausted', detail, ...known, exitCode: null }, []);
+    if (input.deadline !== undefined && d.now() >= input.deadline) {
+      return await budgetExhausted('the acceptance run budget ran out before this evaluation started');
+    }
     if (!pinned) {
       const unresolved =
         resolution.status === 'unknown'
@@ -615,7 +656,11 @@ export async function evaluateScenario(
     await exportTree(d.git, input.repoRoot, input.commit, null, join(workDir, 'candidate.tar'), dirs.candidate);
 
     const fixtures = input.replay ? input.replay.fixtures : buildSyntheticFixtures(input.scenarioId);
+    // Serialize once: the bytes written for the runner are the bytes stored as
+    // evidence, so the receipt's digest always matches its stored fixtures.
+    const fixtureFiles = fixtures.map((fixture) => ({ kind: fixture.kind, content: fixtureFileContent(fixture) }));
     await writeFixtures(dirs.fixtures, fixtures);
+    await makeReadOnly(dirs.fixtures);
     known.fixtures = { digest: fixturesDigest(fixtures), kinds: fixtures.map((f) => f.kind) };
 
     const env: NodeJS.ProcessEnv = {
@@ -637,39 +682,65 @@ export async function evaluateScenario(
       OVERDECK_PROVIDER_MODE: 'synthetic',
     };
 
-    const admission = await d.acquireAdmission({
-      issueId: input.issueId,
-      workspacePath: input.repoRoot,
-      gateName: ACCEPTANCE_GATE_NAME,
-      attempt: 1,
-    });
+    let admission: Awaited<ReturnType<FactoryRunnerDeps['acquireAdmission']>>;
+    try {
+      admission = await d.acquireAdmission(
+        { issueId: input.issueId, workspacePath: input.repoRoot, gateName: ACCEPTANCE_GATE_NAME, attempt: 1 },
+        input.deadline !== undefined ? { maxWaitMs: Math.max(0, input.deadline - d.now()) } : {},
+      );
+    } catch (error) {
+      if (error instanceof QualityGateAdmissionTimeoutError) {
+        return await budgetExhausted('the acceptance run budget ran out while waiting for a quality-gate slot');
+      }
+      throw error;
+    }
     let run: ScannerOutcome;
     try {
+      const remainingMs = input.deadline !== undefined ? input.deadline - d.now() : Number.POSITIVE_INFINITY;
+      if (remainingMs <= 0) {
+        return await budgetExhausted('the acceptance run budget ran out while waiting for a quality-gate slot');
+      }
       run = await d.runProcess(chosen.binary, [join(dirs.bundle, ...runnerPath.split('/'))], {
         cwd: dirs.candidate,
         env,
-        timeoutMs: input.timeoutMs,
+        timeoutMs: Math.min(input.timeoutMs, ACCEPTANCE_MAX_PROCESS_MS, remainingMs),
       });
     } finally {
       await admission.release();
     }
 
-    const resultText = await readOptional(join(dirs.output, RESULT_FILE));
-    const classified = classifyEvaluation({ process: run, resultText });
+    const result = await readResultFile(join(dirs.output, RESULT_FILE));
+    const classified = classifyEvaluation({
+      process: run,
+      resultText: result.text,
+      ...(result.unreadable !== undefined ? { resultUnreadable: result.unreadable } : {}),
+    });
+    const changedFixtures: string[] = [];
+    for (const file of fixtureFiles) {
+      if ((await readOptional(join(dirs.fixtures, `${file.kind}.json`))) !== file.content) changedFixtures.push(file.kind);
+    }
     const artifacts = await collectArtifacts(dirs.output);
     const evidence: EvidenceInput[] = [{ name: 'evaluator.log', content: evaluatorLog(run) }];
-    if (resultText !== null) evidence.push({ name: RESULT_FILE, content: redactText(resultText) });
-    for (const kind of FIXTURE_KINDS) {
-      const content = await readOptional(join(dirs.fixtures, `${kind}.json`));
-      if (content !== null) evidence.push({ name: `fixtures/${kind}.json`, content });
-    }
+    if (result.text !== null) evidence.push({ name: RESULT_FILE, content: redactText(result.text) });
+    for (const file of fixtureFiles) evidence.push({ name: `fixtures/${file.kind}.json`, content: file.content });
     evidence.push(...artifacts.files);
 
+    // A runner that rewrote its fixtures did not run against the recorded input.
+    const verdict =
+      changedFixtures.length > 0
+        ? {
+            outcome: 'unknown' as const,
+            reason: 'invalid-result' as const,
+            detail: `the runner changed fixture file(s) ${changedFixtures.join(', ')} during the run`,
+          }
+        : {
+            outcome: classified.outcome,
+            ...(classified.reason ? { reason: classified.reason } : {}),
+            ...(classified.detail ? { detail: classified.detail } : {}),
+          };
     return await record(
       {
-        outcome: classified.outcome,
-        ...(classified.reason ? { reason: classified.reason } : {}),
-        ...(classified.detail ? { detail: classified.detail } : {}),
+        ...verdict,
         observations: classified.observations,
         ...known,
         exitCode: run.exitCode,

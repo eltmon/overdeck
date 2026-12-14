@@ -137,7 +137,10 @@ export async function runAcceptanceEvaluations(
     const resolved = d.resolveProject(args.issueId);
     const config = resolveAcceptanceConfig(resolved?.project ?? null);
     if (!resolved || !config.enabled) return { status: 'disabled' };
-    if (args.isRemote) return { status: 'remote-unsupported' };
+    if (args.isRemote) {
+      d.log(`[${args.logPrefix}] acceptance skipped: remote workspaces are not supported`);
+      return { status: 'remote-unsupported' };
+    }
 
     const doc = await d.readPlan(args.workspacePath);
     if (!doc) return { status: 'no-plan' };
@@ -189,6 +192,7 @@ export async function runAcceptanceEvaluations(
         scenarioDigest: ref.digest ?? '',
         resolution,
         timeoutMs: config.timeoutMs,
+        deadline: started + ACCEPTANCE_RUN_BUDGET_MS,
         ...(spent >= ACCEPTANCE_RUN_BUDGET_MS
           ? {
               forceUnknown: {

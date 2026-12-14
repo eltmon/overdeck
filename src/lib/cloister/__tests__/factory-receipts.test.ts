@@ -219,3 +219,68 @@ describe('acquireEvaluationLock', () => {
     expect(await readdir(locksDir)).toEqual([]);
   });
 });
+
+describe('receipt store hardening', () => {
+  it('accepts tracker IDs without a hyphen, such as Rally IDs', async () => {
+    const stored = await writeReceipt(receipt({ issueId: 'f29698' }), []);
+    expect(stored.issueId).toBe('F29698');
+    expect(await listReceipts('proj', 'F29698')).toHaveLength(1);
+    expect(resolveEvidenceUri(stored.evidence.uri)).toBe(
+      join(home, 'acceptance', 'receipts', 'proj', 'F29698', stored.evaluationId, 'evidence'),
+    );
+  });
+
+  it('rejects an evidence name that is also a directory of another name, creating nothing', async () => {
+    const input = receipt();
+    await expect(
+      writeReceipt(input, [
+        { name: 'notes', content: 'a' },
+        { name: 'notes/retry.json', content: 'b' },
+      ]),
+    ).rejects.toThrow(/both a file and a directory/);
+    expect(existsSync(join(acceptanceStoreRoot(), 'proj', 'PAN-1', input.evaluationId))).toBe(false);
+  });
+
+  it('removes the evaluation directory after a failed write, so the same ID can be written again', async () => {
+    const input = receipt();
+    await expect(
+      writeReceipt(input, [{ name: 'evaluator.log', content: 42 as unknown as string }]),
+    ).rejects.toThrow();
+    expect(existsSync(join(acceptanceStoreRoot(), 'proj', 'PAN-1', input.evaluationId))).toBe(false);
+
+    const stored = await writeReceipt(input, [{ name: 'evaluator.log', content: 'ok' }]);
+    expect(await readReceipt('proj', 'PAN-1', input.evaluationId)).toEqual(stored);
+  });
+
+  it('skips a stored receipt whose required fields are missing or malformed', async () => {
+    const good = await writeReceipt(receipt(), []);
+    const issueDir = join(acceptanceStoreRoot(), 'proj', 'PAN-1');
+    const { evaluator: _evaluator, ...withoutEvaluator } = good;
+    const broken = [
+      { ...withoutEvaluator, evaluationId: randomUUID() },
+      { ...good, evaluationId: randomUUID(), observations: [{ name: 'a' }] },
+      { ...good, evaluationId: randomUUID(), evidence: { uri: good.evidence.uri, files: [] } },
+    ];
+    for (const record of broken) {
+      await mkdir(join(issueDir, record.evaluationId));
+      await writeFile(join(issueDir, record.evaluationId, 'receipt.json'), JSON.stringify(record));
+      expect(await readReceipt('proj', 'PAN-1', record.evaluationId)).toBeNull();
+    }
+    expect((await listReceipts('proj', 'PAN-1')).map((r) => r.evaluationId)).toEqual([good.evaluationId]);
+  });
+
+  it('keeps a held lock fresh with its heartbeat, so it is not taken over', async () => {
+    const held = await acquireEvaluationLock('key-1', 'proj', 'PAN-1', 60_000);
+    expect(held).not.toBeNull();
+    const locksDir = join(acceptanceStoreRoot(), 'proj', 'PAN-1', '.locks');
+    const [lockFile] = await readdir(locksDir);
+    const twoMinutesAgo = new Date(Date.now() - 120_000);
+    await utimes(join(locksDir, lockFile), twoMinutesAgo, twoMinutesAgo);
+
+    await held!.refresh();
+    expect(Date.now() - (await stat(join(locksDir, lockFile))).mtimeMs).toBeLessThan(60_000);
+    expect(await acquireEvaluationLock('key-1', 'proj', 'PAN-1', 60_000)).toBeNull();
+    await held!.release();
+    expect(await readdir(locksDir)).toEqual([]);
+  });
+});

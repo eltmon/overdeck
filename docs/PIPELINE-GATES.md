@@ -1345,7 +1345,9 @@ the candidate:
 
 The process runs in its own process group, holds one quality-gate admission
 slot (`gateName: 'acceptance'`), is killed with its group at the timeout, and
-its output is capped at 64 MiB. Its environment is exactly this allowlist;
+its output is capped at 64 MiB. The process never runs longer than 24 minutes
+(`ACCEPTANCE_MAX_PROCESS_MS`), whatever `timeout_seconds` says, because the
+admission queue reclaims a slot after 25 minutes even from a live owner. Its environment is exactly this allowlist;
 nothing else from the parent environment reaches it (no provider keys, no
 tokens, no `OVERDECK_HOME`):
 
@@ -1371,7 +1373,7 @@ The runner writes `result.json`:
 | 1 | process could not start, or its output overflowed | `unknown` | `evaluator-unavailable` |
 | 2 | timed out | `unknown` | `timeout` |
 | 3 | no `result.json` | `unknown` | `no-result` |
-| 4 | invalid JSON, `outcome` not `pass`/`fail`, malformed observations, or more than 50 | `unknown` | `invalid-result` |
+| 4 | `result.json` over 1 MiB or not a regular file (not read), invalid JSON, `outcome` not `pass`/`fail`, malformed observations, or more than 50 | `unknown` | `invalid-result` |
 | 5 | `outcome: "fail"` or any observation with `passed: false` | `fail` | `assertion-failed` |
 | 6 | said pass but exited non-zero | `unknown` | `inconsistent-result` |
 | 7 | pass with zero observations | `unknown` | `invalid-result` |
@@ -1386,9 +1388,12 @@ regular file at the base commit), `unsupported-runner`, and
 **Trusted bundle and disposable candidate.** The runner file must be a regular
 blob (mode `100644` or `100755`) at the manifest's base commit; its blob ID is
 recorded as `evaluator.runnerBlob`. The bundle is the runner's directory
-exported from the base commit with `git archive`, then made read-only (files
-`0o444`, directories `0o555`), so a candidate branch cannot change the runner
-and the runner cannot change itself. The candidate is a bare `git archive`
+exported from the base commit with `git archive`, so a candidate branch
+cannot change the runner. The bundle is then made read-only (files `0o444`,
+directories `0o555`). The modes stop accidental writes only: the evaluator
+runs as the same OS user without a filesystem sandbox, so a runner, or
+candidate code it imports, could `chmod` the files and write them. The trust
+comes from where the runner was exported from, not from the modes. The candidate is a bare `git archive`
 export of the exact candidate commit: no `node_modules`, no build output, and
 uncommitted changes are never evaluated. Both live in
 `<OVERDECK_HOME>/acceptance/work/<evaluationId>/`, never under
@@ -1397,7 +1402,11 @@ every path. A work directory left by a killed process is swept once it is
 older than 2 hours.
 
 **Synthetic fixtures.** Built only from the scenario ID
-(`src/lib/cloister/factory-fixtures.ts`); no real provider is contacted.
+(`src/lib/cloister/factory-fixtures.ts`); no real provider is contacted. They
+are serialized once: those bytes are written read-only for the runner and the
+same bytes are stored as evidence, so the receipt's fixture digest always
+matches its stored fixtures. If a fixture file differs after the run, the
+receipt is `unknown`/`invalid-result`.
 
 | Kind | Deliveries | Expect |
 | --- | --- | --- |
@@ -1408,6 +1417,9 @@ older than 2 hours.
 
 **Receipt store.** `<OVERDECK_HOME>/acceptance/receipts/<projectKey>/<ISSUE-ID>/<evaluationId>/`
 holds `receipt.json` and `evidence/` (`src/lib/cloister/factory-receipts.ts`).
+The issue directory is the upper-cased tracker ID, any form project
+resolution accepts (`PAN-12`, Rally's `F29698`, a custom `issue_pattern`) as
+long as it is one safe path segment.
 It is outside every workspace, so close-out and the closed-issue reaper never
 delete it. A receipt is keyed by project, issue, criterion, commit, scenario
 digest and environment, and is **write-once**: the evaluation directory is
@@ -1427,12 +1439,19 @@ is named in `evidence.dropped` and not stored. Fixtures are stored unchanged.
 **Single-flight and retry.** Before any process starts, the evaluation takes a
 lock file for its receipt key. While a lock younger than the timeout plus one
 minute exists, a second evaluation of the same key returns `in-flight` and
-runs nothing; an older lock is stale and taken over. A retry after completion
+runs nothing. The holder refreshes the lock's mtime every third of that
+window for the whole evaluation (preparation, admission wait, run and
+publication), so only a lock whose holder died goes stale and is taken over.
+Takeover and release both run under a `<lock>.takeover` guard file, so two
+contenders cannot take one stale lock and a holder never deletes its
+successor's lock. A retry after completion
 writes a new receipt with a new evaluation ID; earlier receipts never change.
 
 **Bounds.** Each evaluation has its timeout. One verification run spends at
-most 20 minutes (`ACCEPTANCE_RUN_BUDGET_MS`) on evaluations; the remaining
-criteria get `unknown`/`budget-exhausted` receipts without running.
+most 20 minutes (`ACCEPTANCE_RUN_BUDGET_MS`) on evaluations: the run's
+deadline bounds each evaluation's admission wait and process timeout, and a
+criterion reached after it, or whose admission wait outlasts it, gets an
+`unknown`/`budget-exhausted` receipt.
 
 **CLI.**
 

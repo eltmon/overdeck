@@ -96,16 +96,27 @@ describe('pan acceptance run', () => {
     mocks.runAcceptanceEvaluations.mockResolvedValue({ status: 'disabled' });
     await acceptanceRunCommand('pan-1');
 
-    expect(mocks.runAcceptanceEvaluations).toHaveBeenCalledWith({
-      issueId: 'PAN-1',
-      workspacePath: workspace,
-      isRemote: false,
-      logPrefix: 'acceptance-cli',
-    });
+    expect(mocks.runAcceptanceEvaluations).toHaveBeenCalledWith(
+      { issueId: 'PAN-1', workspacePath: workspace, isRemote: false, logPrefix: 'acceptance-cli' },
+      { log: expect.any(Function) },
+    );
     expect(printed(error)).toEqual([
       'Acceptance checks are off for this project. Set verification.acceptance.enabled: true in projects.yaml.',
     ]);
     expect(process.exitCode).toBe(1);
+  });
+
+  it('prints the opt-in hint before looking for a workspace when acceptance is off', async () => {
+    mocks.resolveAcceptanceConfig.mockReturnValueOnce({ enabled: false, timeoutMs: 300_000 });
+    mocks.workspacePathForIssue.mockReturnValue(null);
+    await acceptanceRunCommand('PAN-1');
+
+    expect(printed(error)).toEqual([
+      'Acceptance checks are off for this project. Set verification.acceptance.enabled: true in projects.yaml.',
+    ]);
+    expect(process.exitCode).toBe(1);
+    expect(mocks.workspacePathForIssue).not.toHaveBeenCalled();
+    expect(mocks.runAcceptanceEvaluations).not.toHaveBeenCalled();
   });
 
   it('prints one line per result and exits 0', async () => {
@@ -120,6 +131,8 @@ describe('pan acceptance run', () => {
     });
     await acceptanceRunCommand('PAN-1');
 
+    const [, deps] = mocks.runAcceptanceEvaluations.mock.calls[0] as [unknown, { log: (line: string) => void }];
+    deps.log('[acceptance-cli] acceptance intake/intake.ac1 pass (-) x');
     expect(printed(log)).toEqual([
       `intake/intake.ac1  pass  -  ${EVAL_OLD}`,
       `intake/intake.ac2  fail  assertion-failed  ${EVAL_NEW}`,

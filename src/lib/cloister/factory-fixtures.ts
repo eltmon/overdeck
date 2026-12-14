@@ -123,11 +123,16 @@ export function fixturesDigest(fixtures: readonly SyntheticFixture[]): string {
   return `sha256:${sha256Hex(canonicalJson(fixtures))}`;
 }
 
+/** The exact bytes `writeFixtures` writes for one fixture (`<kind>.json`). */
+export function fixtureFileContent(fixture: SyntheticFixture): string {
+  return `${JSON.stringify(fixture, null, 2)}\n`;
+}
+
 /** Write each fixture to `<dir>/<kind>.json`. */
 export async function writeFixtures(dir: string, fixtures: readonly SyntheticFixture[]): Promise<void> {
   await mkdir(dir, { recursive: true });
   for (const fixture of fixtures) {
-    await writeFile(join(dir, `${fixture.kind}.json`), `${JSON.stringify(fixture, null, 2)}\n`, 'utf8');
+    await writeFile(join(dir, `${fixture.kind}.json`), fixtureFileContent(fixture), 'utf8');
   }
 }
 

@@ -28,19 +28,32 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
+const DISABLED_HINT = 'Acceptance checks are off for this project. Set verification.acceptance.enabled: true in projects.yaml.';
+
 export async function acceptanceRunCommand(id: string): Promise<void> {
   const issueId = id.toUpperCase();
+  // The opt-in comes first, so a disabled project gets the hint whether or not it has a workspace.
+  const projectKey = await resolveProjectKey(issueId);
+  const { getProjectSync } = await import('../../lib/projects.js');
+  const { resolveAcceptanceConfig, runAcceptanceEvaluations } = await import('../../lib/cloister/factory-verification.js');
+  if (!projectKey || !resolveAcceptanceConfig(getProjectSync(projectKey)).enabled) {
+    fail(DISABLED_HINT);
+    return;
+  }
   const { workspacePathForIssue } = await import('../../lib/workspace/stack-idle-config.js');
   const workspacePath = workspacePathForIssue(issueId);
   if (!workspacePath || !(await exists(workspacePath))) {
     fail(`No workspace for ${issueId}`);
     return;
   }
-  const { runAcceptanceEvaluations } = await import('../../lib/cloister/factory-verification.js');
-  const summary = await runAcceptanceEvaluations({ issueId, workspacePath, isRemote: false, logPrefix: 'acceptance-cli' });
+  // The per-result lines below are the CLI's output; silence the library's progress log.
+  const summary = await runAcceptanceEvaluations(
+    { issueId, workspacePath, isRemote: false, logPrefix: 'acceptance-cli' },
+    { log: () => undefined },
+  );
   switch (summary.status) {
     case 'disabled':
-      fail('Acceptance checks are off for this project. Set verification.acceptance.enabled: true in projects.yaml.');
+      fail(DISABLED_HINT);
       return;
     case 'no-plan':
       console.log(`${issueId} has no plan, so there is nothing to evaluate.`);
