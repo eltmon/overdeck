@@ -26,20 +26,28 @@ import { ImageLightboxHost } from './components/chat/ImageLightbox';
 import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
 import { normalizeCurrentRoute } from './App/routes';
+import { isMemberPage, MemberApp } from './components/team-member/MemberApp';
 import './index.css';
 
 installRequestFailureObserver({ client: 'desktop' });
 void initTelemetry();
 
-// Reconcile the locally-mirrored Overdeck Theme (Ledger/Broadsheet) against
-// config.yaml's resolved ui.theme once at boot — the mirror can be stale
-// relative to a change made on another device or directly in config.yaml.
-void useDesignLanguage.getState().reconcileFromServer();
+// PAN-630 D-11: /team is a teammate's read-only page. It renders MemberApp, and none
+// of the operator boot work below runs there (a member credential reaches only the
+// member routes, so the operator's requests would all be refused).
+const memberPage = isMemberPage(window.location.pathname);
 
-// Reconcile the locally-mirrored color theme selection against config.yaml
-// (PAN-4644) once at boot, for the same reason as the design-language
-// reconcile above.
-void useColorTheme.getState().reconcileFromServer();
+if (!memberPage) {
+  // Reconcile the locally-mirrored Overdeck Theme (Ledger/Broadsheet) against
+  // config.yaml's resolved ui.theme once at boot — the mirror can be stale
+  // relative to a change made on another device or directly in config.yaml.
+  void useDesignLanguage.getState().reconcileFromServer();
+
+  // Reconcile the locally-mirrored color theme selection against config.yaml
+  // (PAN-4644) once at boot, for the same reason as the design-language
+  // reconcile above.
+  void useColorTheme.getState().reconcileFromServer();
+}
 
 // Recover from asset/module load failures during a server restart (the blank
 // page + 404 symptom). Install before render so a failure mid-boot is caught.
@@ -53,21 +61,24 @@ if (import.meta.env.MODE === 'profile') {
   (window as unknown as { __overdeckQueryClient?: QueryClient }).__overdeckQueryClient = queryClient;
 }
 
-// PAN-3527: the deck's project and conversation lists retry with backoff and
-// refetch when the RPC websocket reconnects, instead of latching empty.
-installQueryRecovery(queryClient);
+if (!memberPage) {
+  // PAN-3527: the deck's project and conversation lists retry with backoff and
+  // refetch when the RPC websocket reconnects, instead of latching empty.
+  installQueryRecovery(queryClient);
 
-// PAN-5178: the session mint (and a deep-linked issue read) go out before any
-// component's request, so they never wait behind the tab-open burst.
-startBootRequests(queryClient);
+  // PAN-5178: the session mint (and a deep-linked issue read) go out before any
+  // component's request, so they never wait behind the tab-open burst.
+  startBootRequests(queryClient);
 
-// PAN-6056: rewrite a retired path (/costs) before App computes its first tab.
-normalizeCurrentRoute();
+  // PAN-6056: rewrite a retired path (/costs) before App computes its first tab.
+  normalizeCurrentRoute();
+}
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <RootErrorBoundary>
       <QueryClientProvider client={queryClient}>
+        {memberPage ? <MemberApp /> : (
         <DialogProvider>
           <App />
           <DisplayCurrencyBootstrap />
@@ -85,6 +96,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <ExtensionDialogHost />
           <ImageLightboxHost />
         </DialogProvider>
+        )}
       </QueryClientProvider>
     </RootErrorBoundary>
   </React.StrictMode>
