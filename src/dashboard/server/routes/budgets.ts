@@ -160,13 +160,11 @@ const resumeHoldRoute = HttpRouter.add('POST', '/api/budgets/holds/:id/resume', 
   const missing = missingFor(hold.reason, body);
   if (missing) return json({ error: `A ${hold.reason} hold needs ${missing} to resume`, code: 'add-required' }, 400);
 
-  const audited = yield* Effect.tryPromise({
-    try: () => appendBudgetAudit({
-      holdId: hold.id, scopeKey: hold.scopeKey, issueId: hold.issueId, reasons: [hold.reason],
-      add: body.add, allowUnpriced: body.allowUnpriced, reason: body.reason, by,
-    }),
-    catch: (err) => err,
-  }).pipe(Effect.match({ onFailure: () => false, onSuccess: () => true }));
+  // A failed append resolves to false: the route answers 500 and changes nothing.
+  const audited = yield* Effect.promise(() => appendBudgetAudit({
+    holdId: hold.id, scopeKey: hold.scopeKey, issueId: hold.issueId, reasons: [hold.reason],
+    add: body.add, allowUnpriced: body.allowUnpriced, reason: body.reason, by,
+  }).then(() => true, () => false));
   if (!audited) return json({ error: 'The budget audit log could not be written; nothing was changed' }, 500);
 
   const result = yield* Effect.sync(() => resolveHold(hold.id, grantsFor(body), by, body.reason, Date.now()));
