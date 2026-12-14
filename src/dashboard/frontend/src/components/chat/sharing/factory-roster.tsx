@@ -100,7 +100,12 @@ export function ParticipantRoster({ presence }: { presence: PresencePayload }) {
       close(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close(true);
+      if (event.key !== 'Escape') return;
+      // Only steal focus back to the trigger when Escape originates inside the roster; elsewhere
+      // on the page (e.g. the composer), close it without moving focus (CodeRabbit PAN-4971).
+      const active = document.activeElement;
+      const withinRoster = Boolean(triggerRef.current?.contains(active) || panelRef.current?.contains(active));
+      close(withinRoster);
     };
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);

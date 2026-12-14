@@ -129,7 +129,9 @@ describe('ParticipantRoster (PAN-4971 WI-1)', () => {
     expect(screen.getByText('@owner')).toBeTruthy();
     expect(trigger).toHaveAttribute('aria-label', 'Show everyone in the room (1)');
 
-    // AC-3: Escape closes the dialog and restores focus to the trigger.
+    // AC-3: Escape closes the dialog and restores focus to the trigger (a real click focuses the
+    // button; fireEvent.click does not, so focus it explicitly to match that).
+    trigger.focus();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'People in the room' })).toBeNull();
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
@@ -140,6 +142,25 @@ describe('ParticipantRoster (PAN-4971 WI-1)', () => {
     expect(screen.getByRole('dialog', { name: 'People in the room' })).toBeTruthy();
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('dialog', { name: 'People in the room' })).toBeNull();
+  });
+
+  it('closes without stealing focus when Escape fires outside the roster', () => {
+    render(
+      <>
+        <ParticipantRoster presence={presence([owner, alice])} />
+        <button type="button">Leave</button>
+      </>,
+    );
+    const trigger = screen.getByTestId('participant-roster-trigger');
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'People in the room' })).toBeTruthy();
+
+    const leave = screen.getByRole('button', { name: 'Leave' });
+    leave.focus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog', { name: 'People in the room' })).toBeNull();
+    expect(document.activeElement).toBe(leave);
   });
 
   it('stacks at most ROSTER_STACK_MAX avatars and shows a +N chip for the rest', () => {
