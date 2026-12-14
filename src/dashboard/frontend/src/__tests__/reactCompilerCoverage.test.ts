@@ -66,7 +66,12 @@ describe('React Compiler skip coverage', () => {
     expect(skipCountForSource('C.tsx', 'export function C() {\n  "use no memo";\n  return null;\n}').count).toBe(1);
   });
 
-  it('the frontend tree matches scripts/react-compiler-skip-baseline.txt', () => {
+  // PAN-6550: synchronous React Compiler scan of ~1,700 frontend source files takes 2.9-4.0 s locally,
+  // 3.0-5.3 s CI whole-file (CI whole-file timing from main run 49263823549 measured 5,253 ms, failing the
+  // 5000 ms Vitest default timeout). Synchronous scan adds no wall-time beyond compilation; 60 s allows
+  // substantial CI load without false timeouts. Revisit this timeout near 30 s if the scan consistently
+  // approaches it—that would indicate growing frontend source or compiler regression.
+  it('the frontend tree matches scripts/react-compiler-skip-baseline.txt', { timeout: 60_000 }, () => {
     const current = scanFrontend(frontendSrc);
     const baseline = readBaseline(baselineFile);
     const result = compareToBaseline(current, baseline);

@@ -1,0 +1,206 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T10:40:56Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6550: reactCompilerCoverage baseline test times out at the 5 s default under CI load",
+    "updated": "2026-12-14T10:44:20.423Z"
+  },
+  "plan": {
+    "id": "pan-6550",
+    "title": "reactCompilerCoverage baseline test times out at the 5 s default under CI load",
+    "status": "running",
+    "uid": "3ec32f7c-6361-4635-803a-52c967328e60",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T10:40:56Z",
+    "updated": "2026-12-14T10:44:20.423Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6550",
+        "label": "PAN-6550",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6550.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "ci",
+      "flaky-test",
+      "frontend",
+      "react-compiler",
+      "vitest"
+    ],
+    "narratives": {
+      "Problem": "The React Compiler coverage baseline test (src/dashboard/frontend/src/__tests__/reactCompilerCoverage.test.ts line 69) compiles all ~1,689 frontend source files synchronously and inherits Vitest's 5000 ms default timeout. CI whole-file times measured 3,025-5,253 ms on test-e2e; main run 49263823549 attempt 1 took 5,253 ms and failed with 'Test timed out in 5000ms'. Pass or fail depends on runner load, not on the code.",
+      "Proposal": "Give only the baseline test an explicit { timeout: 60_000 } (options-object form) with a comment citing the measured local (2.9-4.0 s) and CI (3.0-5.3 s) times, and add one paragraph to docs/DASHBOARD-ARCHITECTURE.md 'React Compiler (PAN-4561)' explaining the explicit timeout. Vitest 4.1.11 runs a synchronous test to completion and only then compares elapsed time, so the larger timeout adds no wall time.",
+      "NonGoals": "- Making the scan cheaper (file prefiltering or per-file content-hash caching); a prefilter could drop real compiler-diagnostic skips and weaken the gate\n- Changing testTimeout in src/dashboard/frontend/vitest.config.ts or the root vitest.config.ts\n- Changing scripts/react-compiler-skip-baseline.txt or src/dashboard/frontend/scripts/reactCompilerCoverage.ts\n- Raising the timeout of the two fixture tests in the same file\n- Fixing the unrelated failures seen in PR runs 49221391849 (issue-actions-surface-parity.test.tsx) and 49238943873 (SkillPacksSection.test.tsx)\n- A changelog.d entry (no user-visible change)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use fix direction 1 (explicit timeout) and not direction 2 (cheaper scan).",
+        "rationale": "The issue says to pick the smallest fix that holds; the worst measured run is 5,253 ms, far below 60 s, and a file prefilter is unsafe because most skips are compiler diagnostics, not directives."
+      },
+      {
+        "summary": "Timeout value is 60,000 ms.",
+        "rationale": "About 11x the worst measured whole-file time (5,253 ms), matches the issue's example, and is far under test-e2e's 30-minute job limit."
+      },
+      {
+        "summary": "Use the options-object form it(name, { timeout: 60_000 }, fn).",
+        "rationale": "The root vitest.config.ts comment prescribes this form for tests that need more time, and existing tests use it."
+      },
+      {
+        "summary": "Satisfy the docs gate with a one-paragraph addition to docs/DASHBOARD-ARCHITECTURE.md rather than docsJustification.",
+        "rationale": "That section documents the coverage test as a ratchet; the explicit timeout and when to revisit it belong next to it."
+      },
+      {
+        "summary": "No changelog.d entry.",
+        "rationale": "changelog.d/README.md requires an entry only for changes users notice; this is a CI test budget."
+      },
+      {
+        "summary": "Treat only main run 49263823549 as a confirmed sighting.",
+        "rationale": "The two PR runs named in the issue passed this test (3,584 ms and 4,497 ms) and failed on other tests; the fix is still warranted because 4,497 ms is within 0.5 s of the limit."
+      }
+    ],
+    "items": [
+      {
+        "id": "explicit-timeout",
+        "title": "Give the React Compiler baseline test an explicit 60 s timeout with a measured-time comment",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T10:40:56Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6550",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/__tests__/reactCompilerCoverage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run test -- src/__tests__/reactCompilerCoverage.test.ts",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "reactCompilerCoverage.test.ts: 3 tests pass",
+            "lint:changed exits 0",
+            "reactCompilerCoverage.ts --check prints 'React Compiler coverage OK' and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. In src/dashboard/frontend/src/__tests__/reactCompilerCoverage.test.ts, change line 69 from it('the frontend tree matches scripts/react-compiler-skip-baseline.txt', () => { to it('the frontend tree matches scripts/react-compiler-skip-baseline.txt', { timeout: 60_000 }, () => { and insert directly above it the 5-line comment from the PRD (cites PAN-6550, ~1,700 files, 2.9-4.0 s local, 3.0-5.3 s CI whole-file, main run 49263823549 at 5,253 ms, synchronous scan adds no wall time, revisit near 30 s). Change nothing else. Run the frontend test through npm --prefix src/dashboard/frontend (never the root vitest config). Put the PRD's 'Measured numbers' timing table in the PR description."
+        },
+        "items": [
+          {
+            "id": "explicit-timeout.ac1",
+            "title": "Given the edited test file, when grep -n '{ timeout: 60_000 }' runs on it, then it returns exactly one line and that line is the it('the frontend tree matches scripts/react-compiler-skip-baseline.txt' declaration",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explicit-timeout.ac2",
+            "title": "Given the edited test file, the comment directly above the baseline it( contains the strings PAN-6550, 49263823549, 5,253 ms, 2.9-4.0 s and 3.0-5.3 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explicit-timeout.ac3",
+            "title": "When npm --prefix src/dashboard/frontend run test -- src/__tests__/reactCompilerCoverage.test.ts runs, then it exits 0 and reports 3 passed tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explicit-timeout.ac4",
+            "title": "Given the branch diff, git diff origin/main --stat produces no entry for scripts/react-compiler-skip-baseline.txt, src/dashboard/frontend/scripts/reactCompilerCoverage.ts, src/dashboard/frontend/vitest.config.ts or vitest.config.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explicit-timeout.ac5",
+            "title": "Given the opened PR, its description contains the CI whole-file timing range 3,025 ms to 5,253 ms and the local scan times 2,892-3,973 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-timeout-note",
+        "title": "Document the coverage test's explicit timeout in DASHBOARD-ARCHITECTURE.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T10:40:56Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6550",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 exactly. In docs/DASHBOARD-ARCHITECTURE.md, section '## React Compiler (PAN-4561)', insert the paragraph from the PRD (starting '**The coverage test has an explicit timeout.**') directly after the paragraph that begins 'The ESLint rules use the plugin's Babel build of the compiler' (line 1309 at 4d65b257f), separated by blank lines. Change nothing else."
+        },
+        "items": [
+          {
+            "id": "docs-timeout-note.ac1",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, the 'React Compiler (PAN-4561)' section renders a paragraph starting '**The coverage test has an explicit timeout.**' that names { timeout: 60_000 }, states the 3 to 5.3 s CI time, and links https://github.com/eltmon/overdeck/issues/6550",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-timeout-note.ac2",
+            "title": "Given the docs diff, the new paragraph is placed directly after the paragraph beginning 'The ESLint rules use the plugin's Babel build of the compiler' and no other line in the file changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-14-PAN-6550-reactcompilercoverage-baseline-test-times-out-at-the-5-s-default-under-ci-load.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
