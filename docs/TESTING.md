@@ -188,6 +188,53 @@ the error code, record it in the listener and settle only after `child.stdin` em
 because the child's own `'close'` event does not wait for stdin. See `runShim` in
 `src/lib/semgrep/__tests__/edit-hook.test.ts`.
 
+### Real-time waits
+
+A **real-time wait** is a place in a root-suite test where the verdict depends on how much
+wall-clock time passed, not on the condition it is testing. Two shapes:
+
+- **Wall-clock budget verdict:** the test fails when a real deadline passes that is shorter
+  than the test's own effective timeout (`while (!done && Date.now() < deadline)` followed by
+  an assertion; a `waitFor`-style helper with a millisecond budget run on real timers).
+- **Sleep-then-assert:** the test sleeps a fixed real duration so the code under test can make
+  progress, then asserts (`await new Promise((r) => setTimeout(r, 100)); expect(...)`), passing
+  only if the sleep happened to be long enough.
+
+A **real yield** — a real sleep or `setImmediate` inside a loop with no deadline, that exits
+only once its condition holds — is not a real-time wait: its length can change how long the
+test takes, never its verdict.
+
+`vi.waitFor`, `vi.waitUntil` and `expect.poll` are wall-clock budget verdicts **even under
+fake timers**: Vitest times them against its own saved real timers (1,000 ms default), shorter
+than this repo's 5,000 ms default test timeout. A CI runner slow enough to miss that 1 s
+window turns a healthy test red while the test itself still has most of its own timeout left.
+
+PAN-6580 found two of these on 2026-12-14: a FIFO race in `acquireQualityGateAdmission` that a
+4,000 ms wall-clock budget turned into a timeout instead of a deterministic failure (fixed in
+the production code, not the test), and an oauth eviction test whose 51 real file writes took
+over 5 s on a loaded shard (fixed by seeding the fixture in one write instead of performing it
+live).
+
+Replace a real-time wait, in order of preference:
+
+1. **Await the real promise or event** the code under test already exposes.
+2. **Fake timers**, advanced with `vi.advanceTimersByTimeAsync()` — see "Fake timers over real
+   I/O" below for the real-I/O-behind-a-fake-timer case.
+3. **`eventually()`** from `tests/helpers/eventually.ts` — polls an assertion until it stops
+   throwing, with no deadline of its own; the test's own timeout is the only bound. It advances
+   fake timers per attempt when they are installed, and stops once its own test ends (a wait
+   left running past test end rethrows the last assertion error, for the next test or an
+   unhandled-rejection listener to observe).
+4. **A `*.slow.test.ts` file**, when the result genuinely depends on wall-clock time (see
+   "Wall-clock tests" below).
+
+`npm run lint:test-wall-clock` (`scripts/lint-test-wall-clock.mjs`, baseline
+`scripts/test-wall-clock-baseline.txt`) counts these patterns per root-suite test file and
+fails on a new or grown offender. Run it with `--update` after removing waits from a file,
+which only ever lowers or drops its row, never raises or adds one. For a sleep that genuinely
+cannot change a verdict (a real yield, or a Playwright-native wait with its own explicit
+timeout), mark the line `// wall-clock-ok: <reason>` so the ratchet skips it.
+
 ### Wall-clock tests (*.slow.test.ts)
 
 A case whose result depends on real wall-clock time (a real child-process
@@ -225,7 +272,9 @@ A case that runs many real subprocesses (git, a bare remote, several clones) can
 in 2 s and still exceed the 5 s default on a loaded CI runner. Keep it in a normal `*.test.ts`
 file so the CI shards still run it, and give it an explicit per-test timeout
 (`it(name, { timeout: 30_000 }, fn)`). Use a slow file only when the result depends on
-wall-clock time.
+wall-clock time. Prefer cutting the real I/O itself first — seed a fixture in one write
+instead of performing it live, as PAN-6580 did for the oauth eviction test (51 serialized
+writes down to one) — before reaching for a longer timeout.
 
 Vitest does not stop a test body at its timeout: it fails the test and the body keeps running.
 In CI and verification runs (`retry: 1`) the retry then re-runs `beforeEach`. So a timed-out
@@ -320,6 +369,35 @@ attempt: a timed-out first attempt's abandoned hook or body can keep running and
 retry's environment or module-level state (see "Real-I/O tests over the 5 s default" above).
 Both shims are scratch-only: keep them in the session scratchpad, never commit them to the
 repo or leave them in `/tmp`.
+
+### Test timing headroom on CI
+
+Every `test-shard (N/4)` job's GitHub step summary and job log carry a Markdown block between
+the lines `[timeout-headroom:begin]` and `[timeout-headroom:end]` (`tests/reporters/timeout-headroom.ts`,
+PAN-6580): the shard's 20 slowest tests with their duration, effective timeout and headroom
+ratio (duration ÷ effective timeout); every test at a ratio of 0.40 or more ("at-risk"); the
+10 slowest files; and PSI (`/proc/pressure/{cpu,io,memory}`) peaks sampled every 5 s while the
+shard ran. The ratio includes the test's `beforeEach`/`afterEach` hook time, so a passing test
+can still show a ratio above 1.0 — read it as a warning signal, not an exact verdict. A test
+at 0.80 or more also gets a `::warning` GitHub annotation (at most 5 per shard, highest ratio
+first).
+
+Fetch a shard's block from its job log:
+
+```sh
+gh api repos/eltmon/overdeck/actions/jobs/<job-id>/logs \
+  | sed -n '/\[timeout-headroom:begin\]/,/\[timeout-headroom:end\]/p'
+```
+
+Run the reporter locally against any files, sharded or not:
+
+```sh
+OVERDECK_TEST_HEADROOM=1 npx vitest run <files>
+```
+
+2026-12-14 finding: the slowest of the four shards rotates between runs — all four shards'
+phase times scale together run to run — so it is runner speed, not which files land on which
+shard, that drives shard time.
 
 ### Signals and fixture PIDs
 

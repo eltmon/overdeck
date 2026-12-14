@@ -28,6 +28,7 @@ HARNESS_BRANCHES_BASELINE="scripts/harness-branches-baseline.txt"
 REACT_COMPILER_SKIP_BASELINE="scripts/react-compiler-skip-baseline.txt"
 MANUAL_MEMO_BASELINE="scripts/manual-memo-baseline.txt"
 TMUX_PROBE_BASELINE="scripts/tmux-session-exists-baseline.txt"
+TEST_WALL_CLOCK_BASELINE="scripts/test-wall-clock-baseline.txt"
 ESLINT_ALLOWLIST="eslint-any-allowlist.json"
 ESLINT_COMPILER_ALLOWLIST="eslint-react-compiler-allowlist.json"
 ISSUE_REF_RE='([A-Z]+-[0-9]+|#[0-9]+)'
@@ -307,6 +308,7 @@ audit_commit() {
     count_path_baseline_increases_for_commit "$REACT_COMPILER_SKIP_BASELINE" "react-compiler skip baseline" "$commit" "${parents[@]}"
     count_path_baseline_increases_for_commit "$MANUAL_MEMO_BASELINE" "manual-memo baseline" "$commit" "${parents[@]}"
     count_path_baseline_increases_for_commit "$TMUX_PROBE_BASELINE" "tmux sessionExists baseline" "$commit" "${parents[@]}"
+    count_path_baseline_increases_for_commit "$TEST_WALL_CLOCK_BASELINE" "test wall-clock baseline" "$commit" "${parents[@]}"
   )
 
   if [[ -z "$increases" ]]; then
@@ -334,11 +336,11 @@ commits_for_file() {
   fi
 }
 
-for file in "$ESLINT_ALLOWLIST" "$ESLINT_COMPILER_ALLOWLIST" "$CIRCULAR_BASELINE" "$EFFECT_DIAG_BASELINE" "$EFFECT_FACADES_BASELINE" "$HARNESS_BRANCHES_BASELINE" "$REACT_COMPILER_SKIP_BASELINE" "$MANUAL_MEMO_BASELINE" "$TMUX_PROBE_BASELINE"; do
+for file in "$ESLINT_ALLOWLIST" "$ESLINT_COMPILER_ALLOWLIST" "$CIRCULAR_BASELINE" "$EFFECT_DIAG_BASELINE" "$EFFECT_FACADES_BASELINE" "$HARNESS_BRANCHES_BASELINE" "$REACT_COMPILER_SKIP_BASELINE" "$MANUAL_MEMO_BASELINE" "$TMUX_PROBE_BASELINE" "$TEST_WALL_CLOCK_BASELINE"; do
   while IFS= read -r commit; do
     [[ -z "$commit" ]] && continue
     audit_commit "$commit"
   done < <(commits_for_file "$file")
 done
 
-echo "✓ ratchet audit passed (no unaudited ESLint/compiler/memo/circular/Effect/harness-branch/tmux-probe ratchet increases)"
+echo "✓ ratchet audit passed (no unaudited ESLint/compiler/memo/circular/Effect/harness-branch/tmux-probe/test-wall-clock ratchet increases)"

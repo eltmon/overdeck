@@ -561,6 +561,11 @@ export async function acquireQualityGateAdmission(
   const now = deps.now ?? Date.now
   const sleep = deps.sleep ?? delay
   const pid = deps.pid ?? process.pid
+  // PAN-6580: take the queue position before the first await. Taken after
+  // `await mkdir`, two acquisitions started in order in one millisecond could
+  // queue reversed, because concurrent mkdir calls complete in either order.
+  const createdAt = now()
+  const ticketId = `${String(createdAt).padStart(16, '0')}-${String(pid).padStart(10, '0')}-${String(ticketSequence++).padStart(6, '0')}`
   const samplePressure = deps.samplePressure ?? ((psi: number) => sampleQualityGatePressure(sleep, readCpuPsi, psi))
   const pollMs = deps.pollMs ?? QUALITY_GATE_ADMISSION_POLL_MS
   const settleMs = deps.settleMs ?? QUALITY_GATE_ADMISSION_SETTLE_MS
@@ -577,8 +582,6 @@ export async function acquireQualityGateAdmission(
   const readFootprintEstimate = deps.readFootprintEstimate ?? ((key: string) => readGateFootprintEstimate(key, root))
 
   await mkdir(root, { recursive: true })
-  const createdAt = now()
-  const ticketId = `${String(createdAt).padStart(16, '0')}-${String(pid).padStart(10, '0')}-${String(ticketSequence++).padStart(6, '0')}`
   const ticket: AdmissionTicket = {
     ...request,
     ticketId,
