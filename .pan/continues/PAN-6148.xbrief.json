@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6148",
   "created": "2026-12-14T06:00:18.696Z",
-  "updated": "2026-12-14T06:50:59.072Z",
+  "updated": "2026-12-14T06:58:12.893Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -116,9 +116,18 @@
       "doneAt": "2026-12-14T06:50:53.917Z"
     },
     "boot-wiring": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6148",
-      "claimedAt": "2026-12-14T06:50:59.071Z"
+      "claimedAt": "2026-12-14T06:50:59.071Z",
+      "doneAt": "2026-12-14T06:58:12.893Z"
+    },
+    "boot-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:58:12.893Z"
+    },
+    "boot-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:58:12.893Z"
     }
   }
 }
