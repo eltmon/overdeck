@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-4445 — pair, list and revoke a device from Settings → Anywhere, and add
  * a trusted address, with no terminal step.

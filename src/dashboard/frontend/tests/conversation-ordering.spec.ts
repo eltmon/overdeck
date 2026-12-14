@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
 import ts from 'typescript';

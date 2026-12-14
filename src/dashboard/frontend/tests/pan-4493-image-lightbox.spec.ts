@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 import { expect, test, type Page } from '@playwright/test';
 
 // PAN-4493 WI-6: paste an image, open it full size from the composer thumbnail,

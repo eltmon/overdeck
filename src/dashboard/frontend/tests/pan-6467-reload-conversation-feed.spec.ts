@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-6467 — an open conversation tab keeps updating across a dashboard
  * restart, live, against an isolated dashboard (never the operator's :3011).

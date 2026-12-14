@@ -1,11 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const RUNNER = fileURLToPath(new URL('../../../src/dashboard/frontend/scripts/run-playwright-ci.mjs', import.meta.url));
+const FRONTEND_PACKAGE_JSON = fileURLToPath(new URL('../../../src/dashboard/frontend/package.json', import.meta.url));
 
 function makeFixtureDir(): string {
   const root = mkdtempSync(join(tmpdir(), 'playwright-ci-'));
@@ -128,5 +130,11 @@ describe('run-playwright-ci.mjs', () => {
     expect(status).toBe(1);
     expect(stderr).toContain('playwright-ci marker must be the first line');
     expect(stderr).toContain('tests/late.spec.ts:3');
+  });
+
+  it('pins the frontend package.json test:playwright script to the runner', () => {
+    const pkg = createRequire(import.meta.url)(FRONTEND_PACKAGE_JSON);
+
+    expect(pkg.scripts['test:playwright']).toBe('node scripts/run-playwright-ci.mjs');
   });
 });

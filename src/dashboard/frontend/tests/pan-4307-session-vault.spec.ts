@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * Settings -> Session Vault, isolated dashboard (PAN-4307 WI-8, AC-14).
  *

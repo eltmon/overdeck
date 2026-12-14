@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-4477 — the Shared Sessions read-only terminal, end to end: a host dashboard on the tmux
  * backend shares a seeded conversation whose tmux session runs `cat`, a second dashboard joins it

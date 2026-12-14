@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-4754 — the operator decision dialog, proved on an isolated dashboard
  * (its own temp `OVERDECK_HOME` and port, no Deacon), never the operator's live
