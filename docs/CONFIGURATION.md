@@ -801,15 +801,21 @@ the check-path matching rule and the feedback it produces.
 Off by default (PAN-6513). When on, every passed verification run (merge-verify
 included) evaluates each protected scenario the issue's plan references against
 the candidate commit with a separate evaluator process, and stores an immutable
-receipt under `~/.overdeck/acceptance/receipts/`. The results are observe-only:
-they never change the verification outcome or block review.
+receipt under `~/.overdeck/acceptance/receipts/`. The results never change the
+verification outcome or block review.
 
 ```yaml
 verification:
   acceptance:
     enabled: true          # default false
     timeout_seconds: 300   # per evaluation; default 300, clamped to 10-1800
+    merge: observe         # or enforce; unset = observe when enabled, otherwise disabled
 ```
+
+`verification.acceptance.merge` (PAN-6514) decides what the merge gate does
+with the receipts: `observe` reports, `enforce` refuses a merge unless every
+required scenario passed at the reviewed head. See
+[Acceptance evidence at merge](PIPELINE-GATES.md#acceptance-evidence-at-merge-pan-6514).
 
 `pan acceptance run|list|replay <id>` runs, lists and replays them by hand. See
 [Independent acceptance checks](PIPELINE-GATES.md#independent-acceptance-checks-pan-6513)

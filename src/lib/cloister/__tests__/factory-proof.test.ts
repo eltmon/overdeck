@@ -448,3 +448,21 @@ describe('proof preserves state on refusal or retry', () => {
     }
   });
 });
+
+describe('documented worked example (PAN-6514 docs)', () => {
+  it('a fix pushed after the last receipts is refused with the documented text', () => {
+    const fixHead = `e4b7c19a3f20${'0'.repeat(28)}`;
+    const intake = (overrides: Partial<AcceptanceReceipt>) =>
+      receipt({ criterion: { itemId: 'intake', subItemId: 'intake.ac1' }, ...overrides });
+    const receipts = [
+      intake({ commit: `9d2f41c0${'1'.repeat(32)}`, outcome: 'fail', reason: 'assertion-failed', finishedAt: '2026-12-14T10:02:11.004Z' }),
+      intake({ commit: `51be07aa${'2'.repeat(32)}`, outcome: 'pass', finishedAt: '2026-12-14T09:40:57.311Z' }),
+    ];
+    const heads = head(fixHead);
+    const decision = decideAcceptanceMerge(enforce, assessRequiredEvidence(policy([criterion('intake.ac1', 'intake')]), heads, receipts), heads);
+    // Byte-identical to features/issue-pipeline.mdx and docs/PIPELINE-GATES.md.
+    expect(`Cannot merge: ${decision.reason}`).toBe(
+      'Cannot merge: acceptance evidence is unsatisfied at e4b7c19a3f20: intake/intake.ac1 stale (other-head)',
+    );
+  });
+});
