@@ -407,6 +407,7 @@ src/components/__tests__/BudgetHoldCard.test.tsx
 src/components/__tests__/ConnectorRequestCard.test.tsx
 src/components/__tests__/DecisionsPanel.test.tsx
 src/components/__tests__/DegradedModeBanner.test.tsx
+src/components/__tests__/DeliveryMetricsPanel.test.tsx
 src/components/__tests__/DiffPanel.preview.test.tsx
 src/components/__tests__/DiskAlertCard.test.tsx
 src/components/__tests__/GitHubQuotaPill.test.tsx
@@ -416,6 +417,7 @@ src/components/__tests__/McpSignInCard.test.tsx
 src/components/__tests__/NewBuildBanner.test.tsx
 src/components/__tests__/PanOpenInPicker.remote.test.tsx
 src/components/__tests__/UsageLimitHoldCard.test.tsx
+src/components/__tests__/factory-metrics.test.tsx
 src/components/__tests__/factory-results.test.tsx
 src/components/__tests__/palette-anywhere-actions.test.ts
 src/components/__tests__/palette-fleet-hits.test.tsx

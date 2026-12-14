@@ -44,6 +44,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay', scope: 'approve' },
   // PAN-6515 D-7: raw evaluator output reads like a transcript.
   { method: 'GET', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence', scope: 'read:conversations' },
+  // PAN-6519 D-12: delivery metrics carry cost totals.
+  { method: 'GET', path: '/api/projects/:projectKey/delivery-metrics', scope: 'read:costs' },
+  // PAN-6519 D-12: only a person adds human review minutes; agent tokens never carry `approve`.
+  { method: 'POST', path: '/api/projects/:projectKey/delivery-metrics/review-activity', scope: 'approve' },
   // PAN-6522 D-18: which projects have customer feedback on (keys and names only, from projects.yaml).
   { method: 'GET', path: '/api/projects/feedback-enabled', scope: 'read:state' },
   // PAN-6522 D-18: excerpts are private customer text and every pipeline agent token holds read:conversations, so reads need approve.

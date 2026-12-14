@@ -6,6 +6,7 @@
  * review-door and merge actions invalidate the membership open-PR snapshot and enqueue a
  * resource refresh here too — never just the repo PR listing.
  */
+import { recordReviewVerdictFact } from '../../../lib/cloister/delivery-facts.js';
 import { invalidateRepoPullRequests } from '../../../lib/overdeck/derived-issue-state.js';
 import { invalidateOpenPullRequestsSnapshot } from '../../../lib/pipeline-membership-gather.js';
 import { listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
@@ -112,9 +113,12 @@ export function refreshDerivedStateOnJournalEntry(entry: { type: string; issueId
 /**
  * Every refresh a journaled pipeline entry triggers, for the dashboard's
  * `pipeline.entry` handler (main.ts). One call there, so a test here pins
- * both (PAN-5766). Never throws.
+ * both (PAN-5766). It also records a review verdict as a delivery fact
+ * (PAN-6519), the one server-side point every repository layout's verdict
+ * reaches. Never throws.
  */
-export function refreshOnPipelineJournalEntry(entry: { type: string; issueId: string; data?: Record<string, unknown> }): void {
+export function refreshOnPipelineJournalEntry(entry: { type: string; issueId: string; at?: string; data?: Record<string, unknown> }): void {
   invalidatePullRequestListingOnApproval(entry);
   refreshDerivedStateOnJournalEntry(entry);
+  recordReviewVerdictFact(entry);
 }

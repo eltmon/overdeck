@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { changesBetween, fetchBaseBranch, isAncestor, parseChangeSubject, type GitRunner } from '../factory-release-git.js';
+import { changesBetween, fetchBaseBranch, isAncestor, mergeCommitsSince, parseChangeSubject, type GitRunner } from '../factory-release-git.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -120,5 +120,48 @@ describe('parseChangeSubject', () => {
     expect(change.subject).not.toContain(token);
     expect(change.subject.length).toBeLessThanOrEqual(200);
     expect(parseChangeSubject('b'.repeat(40), 'fix things')).toMatchObject({ issueId: null, pr: null });
+  });
+});
+
+describe('mergeCommitsSince (PAN-6519)', () => {
+  const lines = [
+    `${'a'.repeat(40)}\x1f1800000100\x1fPAN-2: second (#12)`,
+    `${'b'.repeat(40)}\x1f1800000050\x1fchore: no issue id`,
+    `${'c'.repeat(40)}\x1f1800000000\x1fPAN-1 first`,
+  ].join('\n');
+
+  it('parses issue merges with committer time in milliseconds and skips subjects without an issue id', async () => {
+    const run = vi.fn<GitRunner>(async () => ({ stdout: `${lines}\n`, code: 0 }));
+    await expect(mergeCommitsSince('/repo', 'main', 1_799_000_000_000, run)).resolves.toEqual([
+      { sha: 'a'.repeat(40), issueId: 'PAN-2', committedAt: 1_800_000_100_000 },
+      { sha: 'c'.repeat(40), issueId: 'PAN-1', committedAt: 1_800_000_000_000 },
+    ]);
+    expect(run).toHaveBeenCalledWith(
+      ['log', '--first-parent', '--since=@1799000000', '--format=%H%x1f%ct%x1f%s', 'origin/main', '--'],
+      '/repo',
+      expect.any(Number),
+    );
+  });
+
+  it('reads the branch itself when origin/<base> is unknown', async () => {
+    const run = vi.fn<GitRunner>()
+      .mockResolvedValueOnce({ stdout: '', code: 128 })
+      .mockResolvedValueOnce({ stdout: lines, code: 0 });
+    const commits = await mergeCommitsSince('/repo', 'main', 0, run);
+    expect(commits.map((commit) => commit.issueId)).toEqual(['PAN-2', 'PAN-1']);
+    expect(run.mock.calls[1][0]).toContain('main');
+    expect(run.mock.calls[1][0]).not.toContain('origin/main');
+  });
+
+  it('throws on any other git failure', async () => {
+    const run = vi.fn<GitRunner>(async () => ({ stdout: '', code: 1 }));
+    await expect(mergeCommitsSince('/repo', 'main', 0, run)).rejects.toThrow('git log failed (exit 1)');
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a base that starts with a dash before running git', async () => {
+    const run = vi.fn<GitRunner>();
+    await expect(mergeCommitsSince('/repo', '-x', 0, run)).rejects.toThrow('unsafe base branch');
+    expect(run).not.toHaveBeenCalled();
   });
 });
