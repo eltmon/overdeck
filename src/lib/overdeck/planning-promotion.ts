@@ -45,7 +45,7 @@ import { isAlive, isLiveOnRecordEvidence } from '../agents/liveness.js';
 import { findPlan, findWorkspaceDraftPlan, readPlan, serializeXBriefDocument } from '../xbrief/io.js';
 import { formatPlanFinalizedTrailer, planFinalizedHash } from '../xbrief/plan-finalized.js';
 import { assertPlanQuality, PlanQualityLintError } from '../xbrief/quality-lint.js';
-import { checkPlanScenarios } from '../xbrief/factory-cases-load.js';
+import { checkPlanFactoryPolicy } from '../xbrief/factory-recipes-load.js';
 import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.js';
 import { resolveIssueProjectPath } from './issue-reads.js';
 
@@ -186,9 +186,9 @@ export async function completePlanningArtifacts(options: {
     throw new Error(`Workspace xBRIEF is for ${workspaceIssueId.toUpperCase()}, not ${upperIssueId}`);
   }
   assertPlanQuality(workspaceDoc);
-  const scenarioCheck = await checkPlanScenarios(workspacePath, workspaceDoc); // PAN-6512: validate and pin scenario references
+  const scenarioCheck = await checkPlanFactoryPolicy(workspacePath, workspaceDoc); // PAN-6512/PAN-6516: validate and pin scenario references and the workflow
   if (scenarioCheck.issues.length > 0) throw new PlanQualityLintError(scenarioCheck.issues);
-  if (scenarioCheck.pins.size > 0) { // keep the pins in the draft, so a later completion reports drift instead of re-pinning
+  if (scenarioCheck.changed) { // keep the pins in the draft, so a later completion reports drift instead of re-pinning
     await writeFile(`${workspacePlanPath}.tmp`, serializeXBriefDocument(scenarioCheck.doc), 'utf-8');
     await rename(`${workspacePlanPath}.tmp`, workspacePlanPath);
   }
@@ -699,8 +699,8 @@ export async function completePlanningForIssue(options: {
           }
           throw error;
         }
-        const scenarioIssues = (await checkPlanScenarios(workspacePath, workspaceDoc)).issues;
-        if (scenarioIssues.length > 0) return jsonResponse({ error: 'xBRIEF scenario check failed', qualityIssues: scenarioIssues }, { status: 422 });
+        const factoryCheck = await checkPlanFactoryPolicy(workspacePath, workspaceDoc);
+        if (factoryCheck.issues.length > 0) return jsonResponse({ error: factoryCheck.error, qualityIssues: factoryCheck.issues }, { status: 422 });
         const critique = await applyCritiqueGateForPromotion({ issueId: id, workspacePath, doc: workspaceDoc, forced: (body as any)?.critic === true, warn: console.warn });
         if (!critique.ok) {
           emitCompletePlanningPhase(id, 'critiqueGate', 'failure', critique.message);
