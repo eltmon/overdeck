@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6567",
   "created": "2026-12-14T15:27:58.739Z",
-  "updated": "2026-12-14T15:35:46.086Z",
+  "updated": "2026-12-14T15:35:49.842Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,6 +64,11 @@
     "switch-over.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T15:35:46.086Z"
+    },
+    "merge-proof": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6567",
+      "claimedAt": "2026-12-14T15:35:49.842Z"
     }
   }
 }
