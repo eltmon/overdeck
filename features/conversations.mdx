@@ -20,6 +20,36 @@ matters.
 
 ## The conversation surface
 
+### The conversation list
+
+The left column lists your conversations. Every row has two lines, and the same
+things always sit in the same place, so you can scan a column of rows at a
+glance.
+
+- **Line 1** is the conversation's title and, at the right end, the harness icon
+  and the model name (for example the OpenAI mark and `GPT-5.6 Sol`). Every row
+  shows them, Claude Code rows included. Hover the model name to see the full
+  harness name and the model id. A long model name is cut with an ellipsis; the
+  tooltip has all of it.
+- **Line 2** has four columns, in this order: **activity** (what the agent is
+  doing, such as *Working* or *Needs you*, or how long ago it was last active,
+  such as `44m`), **changes** (`+added −removed` lines), **cost**, then the
+  **pull request** badge and the other chips. A column with nothing to show
+  stays blank instead of closing up, so the columns line up from row to row.
+  Hover the changes to see how many files changed and how many are not
+  committed yet.
+
+The glyph before the title shows the conversation's state:
+
+| Glyph | Meaning |
+|:------|:--------|
+| Blue spinner or pulse | Working: the agent is thinking, running a tool, compacting its history, or forking (including writing a handoff) |
+| Amber alert | Needs you: the agent asked a question or is waiting for your permission. When it asked a question, click the alert to answer it |
+| Red alert | Spawn failed, fork failed, or the agent stalled |
+| Gauge | Paused at a usage limit |
+| Filled neutral dot | Idle: the session is alive and waiting for you |
+| Hollow ring | Ended, or a linked conversation whose machine is offline |
+
 Each conversation has a live **Conversation** view and a **Terminal** view of the
 same session. The conversation pane streams the agent's turns (reasoning, tool
 calls, file reads and edits, command output) as they happen. Below it sits the

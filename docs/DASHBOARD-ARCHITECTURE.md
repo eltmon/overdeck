@@ -3693,10 +3693,18 @@ still sees it.
 | `DeckDataHost.tsx` | Renders `null`. Calls `useSessionTreeSubscription(useDeckProjects().projects)` and nothing else. |
 | `DeckDialogsHost.tsx` | The deck's fork modal (its own `useConversationMutations` instance), the `overdeck:open-fork-modal` listener for `/handoff`, and the Plan dialog. |
 
-Two row helpers sit beside the deck: `shortModel`, moved out of
-`ConversationRow`, is in `components/CommandDeck/modelLabels.ts`, and
-`conversationMetaParts`, which builds a conversation row's meta line in words,
-is in `components/CommandDeck/conversationMeta.ts`.
+The conversation row's parts sit beside the deck in `components/CommandDeck/`
+(PAN-6564). `modelLabels.ts` holds `shortModel` and `conversationModelLabel`,
+which turns a model id into a display name such as `Opus 5.5`.
+`conversationStatus.ts` holds `resolveConversationStatus`, the one pure,
+priority-ordered resolver for a row's status. `ConversationStatusSlot.tsx` draws
+that status as the leading glyph in a fixed-width box, in the `--state-*`
+colours. `ConversationProviderTag.tsx` puts the harness glyph and model name at
+the right end of the title line on every row. `conversationMeta.ts` holds
+`conversationMetaSlots`, which fills the ACTIVITY, DIFF and COST slots, and
+`ConversationMetaLine.tsx` renders them with the tail as a four-track grid. The
+design brief with the measured slot widths is
+`docs/design/pan-6564-conversation-row.md`.
 
 ### openInDeck
 
