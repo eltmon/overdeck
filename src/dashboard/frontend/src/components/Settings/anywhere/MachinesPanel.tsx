@@ -219,11 +219,16 @@ function MachineLinkRow({ link, onChanged, thisLabel }: { link: MachineLinkView;
         </div>
       </div>
       <div className="mt-1.5 space-y-0.5 text-[13px] leading-relaxed text-muted-foreground min-w-0">
-        <p className="truncate">
+        {/* PAN-4918 D-16: only the route URL ellipsizes; the access label always shows whole.
+            The {' '} runs keep the copied text spaced; a flex row does not render them. */}
+        <p className="flex min-w-0 items-baseline gap-1">
           {link.currentRoute ? (
-            <>via {link.routes.find((route) => route.url === link.currentRoute)?.kind ?? 'route'} · <span className="font-mono text-xs text-body-foreground" title={link.currentRoute}>{link.currentRoute}</span></>
-          ) : 'no route in use'}
-          {' · '}{ACCESS_LABEL[link.access]}
+            <>
+              <span className="shrink-0">via {link.routes.find((route) => route.url === link.currentRoute)?.kind ?? 'route'} ·</span>{' '}
+              <span className="min-w-0 truncate font-mono text-xs text-body-foreground" title={link.currentRoute}>{link.currentRoute}</span>
+            </>
+          ) : <span className="shrink-0">no route in use</span>}
+          {' '}<span className="shrink-0 whitespace-nowrap">· {ACCESS_LABEL[link.access]}</span>
         </p>
         {(health || machineLoadText(link)) && (
           <p>
