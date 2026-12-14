@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6149",
   "created": "2026-12-14T07:50:05.827Z",
-  "updated": "2026-12-14T08:21:13.214Z",
+  "updated": "2026-12-14T08:21:14.349Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "contract-start-text.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T08:21:13.214Z"
+    },
+    "session-states": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6149",
+      "claimedAt": "2026-12-14T08:21:14.349Z"
     }
   }
 }
