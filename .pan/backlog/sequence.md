@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T14:08:42Z · model: claude-opus-5-5 · open: 814_
+_Last sequenced: 2026-12-14T14:38:34Z · model: claude-opus-5-5 · open: 815_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -114,6 +114,7 @@ _Last sequenced: 2026-12-14T14:08:42Z · model: claude-opus-5-5 · open: 814_
 | 24 | PAN-6205 | S | high | ok |  |  | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
+| 25 | PAN-6561 | XS | high | ok |  |  | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 26 | PAN-6340 | S | medium | ok |  |  | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
@@ -1149,10 +1150,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T14:08:42Z",
+  "generatedAt": "2026-12-14T14:38:34Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 814,
+  "openCount": 815,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -2569,6 +2570,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "dependsOn": [],
       "why": "Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened.",
       "rationale": "New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6561",
+      "rank": 25,
+      "size": "XS",
+      "importance": "high",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix.",
+      "rationale": "New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which stalls the merge pipeline, so it ranks with the other quality-gate-admission test hardening (PAN-4705) near the top; the fix is a small change to the drive budget or to fake-time-only admission in one test file.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12079,6 +12093,13 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
     {
       "from": "PAN-4675",
       "to": "PAN-4547",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-4705",
+      "to": "PAN-6561",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
