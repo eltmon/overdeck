@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4918",
   "created": "2026-12-14T15:24:42.664Z",
-  "updated": "2026-12-14T15:41:52.713Z",
+  "updated": "2026-12-14T15:41:58.721Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "dialog-pairing.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T15:41:52.713Z"
+    },
+    "machines-row-access": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4918",
+      "claimedAt": "2026-12-14T15:41:58.720Z"
     }
   }
 }
