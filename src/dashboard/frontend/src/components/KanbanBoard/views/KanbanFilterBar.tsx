@@ -1,5 +1,4 @@
 import { ChevronDown, ChevronRight, Filter, RotateCcw } from 'lucide-react';
-import type { LinearProject } from '../../../types';
 import type { CycleFilter } from '../types';
 
 interface KanbanFilterBarProps {
@@ -13,10 +12,6 @@ interface KanbanFilterBarProps {
   allExpanded: boolean;
   onExpandAllFeatures: () => void;
   onCollapseAllFeatures: () => void;
-  projects: LinearProject[];
-  selectedProjects: Set<string>;
-  onToggleProject: (projectId: string) => void;
-  onClearProjects: () => void;
 }
 
 export function KanbanFilterBar({
@@ -30,10 +25,6 @@ export function KanbanFilterBar({
   allExpanded,
   onExpandAllFeatures,
   onCollapseAllFeatures,
-  projects,
-  selectedProjects,
-  onToggleProject,
-  onClearProjects,
 }: KanbanFilterBarProps) {
   return (
     <div className="flex flex-col gap-2">
@@ -99,44 +90,6 @@ export function KanbanFilterBar({
           </div>
         )}
       </div>
-
-      {/* Row 2: Project filter */}
-      {projects.length > 1 && (
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-sm font-medium text-muted-foreground">Projects:</span>
-          {projects.map((project) => {
-            const isExplicitlySelected = selectedProjects.has(project.id);
-            return (
-              <button
-                key={project.id}
-                onClick={() => onToggleProject(project.id)}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
-                  isExplicitlySelected
-                    ? 'bg-accent text-foreground border-foreground/20'
-                    : selectedProjects.size === 0
-                      ? 'bg-card text-foreground/70 border-foreground/15 hover:bg-accent hover:text-foreground hover:border-foreground/25'
-                      : 'bg-card text-muted-foreground border-foreground/10 hover:border-foreground/20 hover:text-foreground opacity-50'
-                }`}
-                title={isExplicitlySelected ? `Remove ${project.name} filter` : `Filter to ${project.name}`}
-              >
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: project.color || '#6b7280' }}
-                />
-                {project.name}
-              </button>
-            );
-          })}
-          {selectedProjects.size > 0 && (
-            <button
-              onClick={onClearProjects}
-              className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-      )}
     </div>
   );
 }
