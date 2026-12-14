@@ -4,17 +4,17 @@
     "created": "2026-12-14T13:59:27Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6558: Conversation view stops live-updating until page reload (always on macOS 0.96.3)",
-    "updated": "2026-12-14T14:06:25.107Z"
+    "updated": "2026-12-14T14:06:49.371Z"
   },
   "plan": {
     "id": "pan-6558",
     "title": "Conversation view stops live-updating until page reload (always on macOS 0.96.3)",
-    "status": "proposed",
+    "status": "running",
     "uid": "2f7f927d-9781-40b3-a843-5b649df24293",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T13:59:27Z",
-    "updated": "2026-12-14T14:06:25.107Z",
+    "updated": "2026-12-14T14:06:49.371Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6558",
@@ -753,5 +753,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
