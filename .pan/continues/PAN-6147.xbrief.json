@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6147",
   "created": "2026-12-14T03:51:30.023Z",
-  "updated": "2026-12-14T04:15:30.295Z",
+  "updated": "2026-12-14T04:15:31.388Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,6 +110,11 @@
     "project-choice.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T04:15:30.294Z"
+    },
+    "handler-start": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6147",
+      "claimedAt": "2026-12-14T04:15:31.388Z"
     }
   }
 }
