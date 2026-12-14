@@ -119,6 +119,7 @@ describe('linear live check: Linear queries', () => {
               nodes: [
                 { id: 'act-2', createdAt: '2026-12-14T10:00:09.000Z', content: { __typename: 'AgentActivityResponseContent', body: 'private' } },
                 { id: 'act-1', createdAt: '2026-12-14T10:00:03.500Z', content: { __typename: 'AgentActivityThoughtContent', body: 'private' } },
+                { id: 'act-0', createdAt: '2026-12-14T10:00:00.000Z', content: { __typename: 'AgentActivityPromptContent', body: 'private' } },
               ],
             },
           },
@@ -130,6 +131,7 @@ describe('linear live check: Linear queries', () => {
       sessionId: 'sess-1',
       createdAt: '2026-12-14T10:00:00.000Z',
       activities: [
+        { id: 'act-0', type: 'AgentActivityPromptContent', createdAt: '2026-12-14T10:00:00.000Z' },
         { id: 'act-1', type: 'AgentActivityThoughtContent', createdAt: '2026-12-14T10:00:03.500Z' },
         { id: 'act-2', type: 'AgentActivityResponseContent', createdAt: '2026-12-14T10:00:09.000Z' },
       ],

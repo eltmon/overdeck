@@ -174,7 +174,10 @@ export async function sessionTimeline({ sessionId, apiKey, fetch }) {
       createdAt: n.createdAt,
     }))
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-  const firstActivityMs = activities.length === 0 ? null : Date.parse(activities[0].createdAt) - Date.parse(session.createdAt);
+  // A prompt activity is the user's own message, created with the session; the delay that E-AC-1
+  // bounds is to the first activity the agent posts.
+  const firstAgent = activities.find((a) => a.type !== 'AgentActivityPromptContent');
+  const firstActivityMs = firstAgent === undefined ? null : Date.parse(firstAgent.createdAt) - Date.parse(session.createdAt);
   return { sessionId: typeof session.id === 'string' ? session.id : sessionId, createdAt: session.createdAt, activities, firstActivityMs };
 }
 
