@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6150",
   "created": "2026-12-14T10:10:50.255Z",
-  "updated": "2026-12-14T15:03:07.464Z",
+  "updated": "2026-12-14T15:09:12.361Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,7 +60,9 @@
       "doneAt": "2026-12-14T10:22:34.822Z"
     },
     "register-app": {
-      "status": "pending"
+      "status": "pending",
+      "claimedBy": "agent-pan-6150",
+      "claimedAt": "2026-12-14T15:09:12.360Z"
     },
     "worker-secrets": {
       "status": "pending"
