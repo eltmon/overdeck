@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6566",
   "created": "2026-12-14T15:23:29.283Z",
-  "updated": "2026-12-14T15:39:07.982Z",
+  "updated": "2026-12-14T15:39:14.183Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "concept-address-url.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T15:39:07.982Z"
+    },
+    "copy-section-link": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6566",
+      "claimedAt": "2026-12-14T15:39:14.183Z"
     }
   }
 }
