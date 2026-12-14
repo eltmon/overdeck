@@ -1609,6 +1609,103 @@ PR editor do not check evidence. Strikes are covered: a planless strike
 requires nothing. Receipts are tamper-resistant against a work agent only with
 agent isolation on (see above).
 
+## Deployed revision verification (PAN-6518)
+
+Opt-in per project with `verification.release` in `projects.yaml` (see
+[CONFIGURATION.md](CONFIGURATION.md#release-verification-verificationrelease)).
+Off, nothing runs and nothing is stored. It is separate from the
+`release.components` engine (`runRelease`, `pan rollout status|retry`):
+neither reads the other, a `runRelease` result never counts as `verified`, and
+this capability never runs a rollback.
+
+**Event source (D-1, D-2).** A `deployment_status` delivery on the signed
+`POST /api/webhooks/github` route is only a wake-up: `handleDeploymentStatus`
+([`factory-release.ts`](../src/dashboard/server/services/factory-release.ts))
+takes `repository.full_name` and `deployment.id`, then `verifyRelease` reads
+the deployment and all its statuses from GitHub with `runGh`. No webhook value
+is stored. The freshness window reads `deployment_status.updated_at` and
+`created_at`. `check_suite`, `check_run`, `status` and merges never create or
+change a release record. `pan rollout sync <project>` reads the newest 10
+deployments of each configured environment when no webhook arrives: it records
+them oldest first without side effects, then verifies only the newest finished
+one, so an old failure followed by a newer success places no hold.
+
+**Correlation (D-5).** In the project's main checkout:
+`git fetch origin <base>`, then `git merge-base --is-ancestor <sha> origin/<base>`
+decides whether the deployed commit is on the base branch. A failed fetch
+leaves it unresolved (never "no"), so the next call recomputes it. The changes
+are the first-parent commits since the previous current deployment, at most 50.
+Git runs through async `execFile` with the repo-exec guard, so repository hooks
+never run.
+
+**Deployment state (D-9), first match wins:**
+
+| State | Reason | When |
+|---|---|---|
+| `unknown` | `revision-unresolved` | Ancestry could not be decided. |
+| `unknown` | `not-on-base-branch` | The deployed commit is not on `origin/<base>`. |
+| `failed` | `deployment-failed` | The newest status is `failure` or `error`. |
+| `pending` | `not-deployed` | No `success` status yet. |
+| newest check run | its reason | `verified`, `failed` or `unknown` from the last check run. |
+| `deployed` | `no-checks` / `checks-pending` | No check run (yet). |
+
+**Release status of an issue (D-10):** `failed` when the newest finished
+deployment failed and contains the PR's merge commit; else the current
+deployment's state when it contains it; else `merged`. `unknown` with
+`disabled`, `no-merge-commit` or `revision-unresolved` otherwise.
+
+**Checks (D-6, D-7)** ([`factory-release-checks.ts`](../src/lib/cloister/factory-release-checks.ts)).
+Checks run one at a time for the current deployment only, after
+`settle_seconds`. Each is a `GET` or `HEAD` to the configured URL with
+`redirect: 'manual'`, no credentials and a 64 KiB body cap; the deadline is an
+`AbortController` plus the injected timer, raced against the request. One check
+run spends at most 5 minutes; the rest are `unknown`/`budget-exhausted`.
+Classification, first match wins: deadline → `unknown`/`timeout`; other error
+→ `unknown`/`unreachable`; `revision_header` missing → `unknown`/`revision-missing`;
+a header naming another commit → `unknown`/`revision-mismatch`; another status
+(a 3xx included) → `fail`/`status-mismatch`; missing `expect_body` →
+`fail`/`body-mismatch`; otherwise `pass`. A response from another revision is
+never green and never a regression of this one. Body excerpts and URLs are
+redacted.
+
+**Side effects (D-11 to D-14).** Only for the newest finished deployment of the
+environment, and only when the derived state differs from the snapshot's
+`effects.state`, so a duplicate event or a recheck that fails again notifies
+nobody twice. `failed`: place the project hold (when `hold` is true), write the
+regression draft once, and emit one `release-failed:<project>:<id>` activity
+(error, desktop). `unknown` and `verified`: one `release-unknown` /
+`release-verified` entry each. A deployment lock (`wx`, stale after 20 minutes
+or a dead pid) makes verification single-flight; a status that arrives while
+the lock is held is applied by one re-read before the lock is released.
+
+**Store (D-8)** ([`factory-release-store.ts`](../src/lib/cloister/factory-release-store.ts)),
+under `<OVERDECK_HOME>/release/`: `deployments/<project>/<id>/deployment.json`
+(statuses merged by ID, rewritten by temp file and rename),
+`checks/<checkRunId>.json` and `regression-draft.json` (written once),
+`holds/<project>.json`, the append-only `hold-log/<project>.jsonl`, and
+`locks/`. It is outside every workspace and outside the paths an isolated agent
+can write. PAN-6519 reads it through `listReleaseRecords`, `readReleaseRecord`,
+`listReleaseHolds` and `readReleaseHold`.
+
+**Hold doors (D-15, D-16).** The auto-merge executor checks the hold after the
+Deft hold; a held row stays `pending` and merges on the first tick after the
+hold is cleared. Batch auto-promote reports `action: 'held'`,
+`detail: 'release-hold'`. Manual merges and the merge gate are unchanged, so a
+fix can land. Only `pan rollout clear-hold <project> --reason "…"` clears a
+hold; it logs the reason and the OS user. Overdeck never clears a hold by
+itself, and never rolls back.
+
+**Deploy chip (D-18).** `withReleaseHolds` in
+[`deploy-progress.ts`](../src/dashboard/server/services/deploy-progress.ts)
+shows each held project as a `failed` deploy with trigger
+`release verification · <environment>` and the hold summary as its error; a
+reload of the same project wins.
+
+**Limitations.** GitHub deployments only; single-repository projects with
+`github_repo` only. No authenticated probes, no polling loop (run
+`pan rollout sync` from a schedule), and no resume of a check run a dashboard
+restart interrupted (`pan rollout sync` runs it).
+
 ## Semgrep sast gate (PAN-4590)
 
 The built-in `sast` gate scans the lines a branch adds with the managed Semgrep
