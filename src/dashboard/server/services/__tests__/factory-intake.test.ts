@@ -179,7 +179,7 @@ class CountingHandler implements IntegrationHandler {
 
   constructor(private readonly capabilities: DelegationCapabilities | null = { start: true }) {}
 
-  install(): { capabilities?: DelegationCapabilities } {
+  install(): { capabilities?: DelegationCapabilities } | Promise<{ capabilities?: DelegationCapabilities }> {
     return this.capabilities === null ? {} : { capabilities: this.capabilities };
   }
 
@@ -353,6 +353,28 @@ describe('factory intake', () => {
     expect(handler.actions).toEqual(['steer', 'steer']);
     expect(directory.answers().map((answer) => answer.type)).toEqual(['integration-ack', 'integration-ack', 'integration-ack']);
     expectNoPrivateText(logs);
+  });
+
+  it('an async install() supplies the capabilities', async () => {
+    // PAN-6147 D-16: install() may answer through a Promise; the intake awaits it before deciding.
+    class AsyncInstallHandler extends CountingHandler {
+      override install(): Promise<{ capabilities?: DelegationCapabilities }> {
+        return Promise.resolve({ capabilities: { start: true } });
+      }
+    }
+    const handler = new AsyncInstallHandler(null);
+    registry.register(handler);
+    const created = createdEnvelope({ sessionId: 'sess-async-install' });
+    await deliver(created);
+    await deliver(created);
+    expect(handler.calls).toBe(1);
+    expect(handler.actions).toEqual(['start']);
+    expect(directory.answers()).toEqual([
+      { type: 'integration-ack', eventId: created.eventId },
+      { type: 'integration-ack', eventId: created.eventId },
+    ]);
+    const runs = (await ledger.snapshot()).ledger.audit.filter((entry) => entry.deliveryId === created.eventId && entry.outcome === 'run');
+    expect(runs).toHaveLength(1);
   });
 
   it('nacks 300 and leaves the key unclaimed when the ledger write fails', async () => {
