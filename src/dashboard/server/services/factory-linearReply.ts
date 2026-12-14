@@ -126,7 +126,7 @@ export interface LinearReplyDeps extends LinearRunDeps {
   /** The dashboard's answer path (`handlePostAgentAnswerQuestion`). */
   answerQuestion(agentId: string, body: { readonly answers: string[]; readonly toolUseId: string }): Promise<AnswerPathResult>;
   /** A normal message to an agent (`messageAgent`, the function `pan tell` calls). */
-  messageAgent(agentId: string, message: string, caller: string, opts: { readonly dedupKey?: string }): Promise<MessageDeliveryOutcome>;
+  readonly messageAgent: (agentId: string, message: string, caller: string, opts: { readonly dedupKey?: string }) => Promise<MessageDeliveryOutcome>;
   resolveProject(identifier: string): ResolvedLinearProject | null;
   trackerOf(identifier: string): string;
   /** Starts a project conversation (`handleConversationCreate`), decoded to its status and JSON body. */
