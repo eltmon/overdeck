@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6517",
   "created": "2026-12-14T09:52:52.265Z",
-  "updated": "2026-12-14T10:35:24.100Z",
+  "updated": "2026-12-14T10:38:51.591Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -208,9 +208,22 @@
       "doneAt": "2026-12-14T10:35:23.065Z"
     },
     "handoff-stand-down": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6517",
-      "claimedAt": "2026-12-14T10:35:24.100Z"
+      "claimedAt": "2026-12-14T10:35:24.100Z",
+      "doneAt": "2026-12-14T10:38:51.591Z"
+    },
+    "handoff-stand-down.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:38:51.591Z"
+    },
+    "handoff-stand-down.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:38:51.591Z"
+    },
+    "handoff-stand-down.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:38:51.591Z"
     }
   }
 }
