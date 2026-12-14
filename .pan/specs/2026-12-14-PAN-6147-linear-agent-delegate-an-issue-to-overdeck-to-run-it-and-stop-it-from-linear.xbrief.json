@@ -4,17 +4,17 @@
     "created": "2026-12-14T03:37:59Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6147: Linear agent: delegate an issue to Overdeck to run it, and stop it from Linear",
-    "updated": "2026-12-14T03:50:45.350Z"
+    "updated": "2026-12-14T03:51:11.528Z"
   },
   "plan": {
     "id": "pan-6147",
     "title": "Linear agent: delegate an issue to Overdeck to run it, and stop it from Linear",
-    "status": "proposed",
+    "status": "running",
     "uid": "9bae95a5-f9e5-4da4-abfb-fde1c4947f70",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T03:37:59Z",
-    "updated": "2026-12-14T03:50:45.350Z",
+    "updated": "2026-12-14T03:51:11.528Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6147",
@@ -838,5 +838,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
