@@ -16,12 +16,26 @@
  * PAN-630: `GET …/team/audit` reads this host's team audit log (`src/lib/teams/team-audit.ts`) for the project,
  * newest first, `limit` 1..500 (default 100). It is a read, so any admin credential may use it; a member
  * credential carries no scopes and is refused.
+ *
+ * PAN-630 D-14, D-15: dashboard access for teammates.
+ * - `GET …/team/dashboard-access` (read) lists the live member credentials of the project's org.
+ * - `POST …/team/dashboard-access` `{ userId }` (mutate, root session only) reads A3 live, answers 404
+ *   `member_not_found` or 409 `no-access`, awaits an `access.granted` audit line (503 `audit-unavailable` mints
+ *   nothing), then mints a 10-minute single-use member pairing code and answers exactly `{ code, expiresAt }`.
+ * - `DELETE …/team/dashboard-access/:tokenId` (mutate) revokes one member credential of the org, closes its
+ *   connections and appends `access.revoked` (actor operator); 404 for any other record.
+ * After a successful member change, member removal or unlink, the org's membership snapshot is invalidated before
+ * the route replies (D-27), so every member request of that org answers 503 until A3 is read again.
  */
 import { Data, Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
+import { listAccessTokens, revokeAccessToken } from '../../../lib/access-tokens.js';
 import { getProjectSync } from '../../../lib/projects.js';
-import { readTeamAudit } from '../../../lib/teams/team-audit.js';
+import { appendTeamAudit, readTeamAudit, type TeamAuditEntry } from '../../../lib/teams/team-audit.js';
+import { closeDeviceConnections } from '../device-connections.js';
+import { issuePairingCredential } from '../pairing-credentials.js';
+import { teamMembership } from '../services/team-membership.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { projectTeamService, type InviteInput, type LinkTarget, type MemberUpdate, type TeamActionResult } from '../services/project-team.js';
@@ -164,7 +178,28 @@ const linkRoute = HttpRouter.add(
   ),
 );
 
-const unlinkRoute = HttpRouter.add('DELETE', '/api/projects/:projectKey/team/link', serviceRoute('mutate', (ctx) => projectTeamService().unlink(ctx.projectKey), fromResult));
+/**
+ * PAN-630 D-27: run a Team mutation of a linked project, and when it succeeds mark the org's membership snapshot
+ * stale and close its member connections before the route replies, then start a refresh without awaiting it.
+ */
+function invalidatingRoute<T>(run: (ctx: TeamContext) => Promise<TeamActionResult<T>>) {
+  return teamRoute('mutate', (ctx) =>
+    Effect.gen(function* () {
+      const result = yield* call(async () => {
+        const orgId = await projectTeamService().linkedOrgId(ctx.projectKey);
+        const outcome = await run(ctx);
+        if (outcome.ok && orgId !== null) {
+          teamMembership().invalidate(orgId);
+          void teamMembership().refreshNow(orgId);
+        }
+        return outcome;
+      });
+      return result.ok ? fromResult(result.value) : result.response;
+    }),
+  );
+}
+
+const unlinkRoute = HttpRouter.add('DELETE', '/api/projects/:projectKey/team/link', invalidatingRoute((ctx) => projectTeamService().unlink(ctx.projectKey)));
 
 function parseAccess(value: unknown): { scope: (typeof ACCESS_SCOPES)[number]; role: (typeof ACCESS_ROLES)[number] | null } | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -221,7 +256,16 @@ const updateMemberRoute = HttpRouter.add(
         update.access = access;
       }
       if (!update.orgRole && !update.access) return invalid('body');
-      const result = yield* call(() => projectTeamService().updateMember(ctx.projectKey, ctx.params['userId'] ?? '', update));
+      const result = yield* call(async () => {
+        const orgId = await projectTeamService().linkedOrgId(ctx.projectKey);
+        const outcome = await projectTeamService().updateMember(ctx.projectKey, ctx.params['userId'] ?? '', update);
+        // PAN-630 D-27: a role change takes effect for member requests at once.
+        if (outcome.ok && orgId !== null) {
+          teamMembership().invalidate(orgId);
+          void teamMembership().refreshNow(orgId);
+        }
+        return outcome;
+      });
       return result.ok ? fromResult(result.value) : result.response;
     }),
   ),
@@ -230,7 +274,7 @@ const updateMemberRoute = HttpRouter.add(
 const removeMemberRoute = HttpRouter.add(
   'DELETE',
   '/api/projects/:projectKey/team/members/:userId',
-  serviceRoute('mutate', (ctx) => projectTeamService().removeMember(ctx.projectKey, ctx.params['userId'] ?? ''), fromResult),
+  invalidatingRoute((ctx) => projectTeamService().removeMember(ctx.projectKey, ctx.params['userId'] ?? '')),
 );
 
 const historyRoute = HttpRouter.add(
@@ -243,6 +287,103 @@ const historyRoute = HttpRouter.add(
       if (limit !== null && (limit < 1 || limit > 200)) return invalid('limit');
       const result = yield* call(() => projectTeamService().history(ctx.projectKey, limit));
       return result.ok ? fromResult(result.value) : result.response;
+    }),
+  ),
+);
+
+/** The live member credentials of one org, as the dashboard-access list shows them (never the token hash). */
+async function memberCredentialsOf(orgId: string) {
+  return (await listAccessTokens()).filter((record) => record.kind === 'member' && !record.revokedAt && record.orgId === orgId);
+}
+
+/** Await one operator lifecycle audit line; false when it cannot be written (PAN-630 D-29). */
+async function auditedOrFalse(entry: TeamAuditEntry): Promise<boolean> {
+  try {
+    await appendTeamAudit(entry);
+    return true;
+  } catch (error) {
+    console.error(`[project-team] team audit write failed: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  }
+}
+
+const listDashboardAccessRoute = HttpRouter.add(
+  'GET',
+  '/api/projects/:projectKey/team/dashboard-access',
+  teamRoute('read', (ctx) =>
+    Effect.gen(function* () {
+      const result = yield* call(async () => {
+        const orgId = await projectTeamService().linkedOrgId(ctx.projectKey);
+        if (orgId === null) return [];
+        return (await memberCredentialsOf(orgId)).map((record) => ({
+          tokenId: record.id,
+          userId: record.memberUserId ?? '',
+          login: record.memberLogin ?? '',
+          createdAt: record.createdAt,
+          lastUsedAt: record.lastUsedAt,
+          activeWork: [] as Array<{ issueId: string; agentId: string }>,
+        }));
+      });
+      return result.ok ? answer({ credentials: result.value }) : result.response;
+    }),
+  ),
+);
+
+const grantDashboardAccessRoute = HttpRouter.add(
+  'POST',
+  '/api/projects/:projectKey/team/dashboard-access',
+  teamRoute('mutate', (ctx) =>
+    Effect.gen(function* () {
+      const body = yield* readJsonObject;
+      const userId = body ? stringField(body, 'userId') : null;
+      if (userId === null) return invalid('userId');
+      const result = yield* call(async () => {
+        const access = await projectTeamService().memberAccess(ctx.projectKey, userId);
+        if (!access.ok) return answer({ error: access.error, ...(access.field ? { field: access.field } : {}) }, access.status);
+        if (access.value.role === null) return answer({ error: 'no-access' }, 409);
+        const login = access.value.login ?? access.value.userId;
+        const audited = await auditedOrFalse({
+          actor: { kind: 'operator' },
+          action: 'access.granted',
+          projectKey: ctx.projectKey,
+          outcome: 'allowed',
+          status: 200,
+          reason: `dashboard access for ${login} (${access.value.role})`,
+        });
+        if (!audited) return answer({ error: 'audit-unavailable' }, 503);
+        const issued = issuePairingCredential({ member: { userId, login, orgId: access.value.orgId, projectKey: ctx.projectKey } });
+        return answer({ code: issued.credential, expiresAt: issued.expiresAt });
+      });
+      return result.ok ? result.value : result.response;
+    }),
+  ),
+);
+
+const revokeDashboardAccessRoute = HttpRouter.add(
+  'DELETE',
+  '/api/projects/:projectKey/team/dashboard-access/:tokenId',
+  teamRoute('mutate', (ctx) =>
+    Effect.gen(function* () {
+      const tokenId = ctx.params['tokenId'] ?? '';
+      const result = yield* call(async () => {
+        const orgId = await projectTeamService().linkedOrgId(ctx.projectKey);
+        const target = orgId === null ? undefined : (await memberCredentialsOf(orgId)).find((record) => record.id === tokenId);
+        if (!target) return answer({ error: 'Dashboard access not found' }, 404);
+        await revokeAccessToken(target.id);
+        closeDeviceConnections(target.id);
+        // D-29: a revoke never waits on the audit log.
+        void appendTeamAudit({
+          actor: { kind: 'operator' },
+          action: 'access.revoked',
+          projectKey: ctx.projectKey,
+          tokenId: target.id,
+          outcome: 'allowed',
+          status: 200,
+          reason: `dashboard access for ${target.memberLogin ?? 'a teammate'} revoked`,
+        }).catch((error: unknown) => console.error(`[project-team] team audit write failed: ${error instanceof Error ? error.message : String(error)}`));
+        return answer({ ok: true });
+      });
+      return result.ok ? result.value : result.response;
     }),
   ),
 );
@@ -278,4 +419,7 @@ export const projectTeamRouteLayer = Layer.mergeAll(
   removeMemberRoute,
   historyRoute,
   auditRoute,
+  listDashboardAccessRoute,
+  grantDashboardAccessRoute,
+  revokeDashboardAccessRoute,
 );

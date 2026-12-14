@@ -18,6 +18,7 @@ import { readAccount, type AccountRecord } from '../../../lib/account/store.js';
 import * as teamsClient from '../../../lib/account/teams-client.js';
 import type { AccessRole, AccessScope, OrgMember, OrgRole, PendingInvitation, TeamsFailure, TeamsResult } from '../../../lib/account/teams-client.js';
 import { readTeamLinks, removeTeamLink, setTeamLink, type TeamLink } from '../../../lib/teams/team-links.js';
+import { effectiveAccessRole } from './team-membership.js';
 
 export type { AccessRole, AccessScope, OrgMember, OrgRole, PendingInvitation };
 
@@ -269,6 +270,25 @@ export class ProjectTeamService {
   /** A11; removing yourself is leaving. */
   removeMember(projectKey: string, userId: string) {
     return this.withLinked(projectKey, ({ link, baseUrl, token }) => this.deps.client.removeMember(baseUrl, token, link.orgId, userId));
+  }
+
+  /** The org the project is linked to, or null when it is local (PAN-630: Team mutations invalidate that org's snapshot). */
+  async linkedOrgId(projectKey: string): Promise<string | null> {
+    return (await this.linkOf(projectKey))?.orgId ?? null;
+  }
+
+  /**
+   * A3, read live: one org member's effective access to the linked project (PAN-630 D-15). Answers 404
+   * `member_not_found` when the account is not a member of the org; `role` is null when it has no access.
+   */
+  async memberAccess(projectKey: string, userId: string): Promise<TeamActionResult<{ orgId: string; userId: string; login: string | null; role: AccessRole | null }>> {
+    const ctx = await this.linked(projectKey);
+    if (!ctx.ok) return ctx;
+    const detail = await this.deps.client.getOrg(ctx.account.baseUrl, ctx.account.accessToken, ctx.link.orgId);
+    if (!detail.ok) return actionFailure(detail);
+    const member = detail.value.members.find((m) => m.userId === userId);
+    if (!member) return { ok: false, status: 404, error: 'member_not_found' };
+    return { ok: true, value: { orgId: ctx.link.orgId, userId, login: member.githubLogin, role: effectiveAccessRole(member.access, ctx.link.projectId) } };
   }
 
   /** A12, newest first. */

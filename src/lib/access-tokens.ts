@@ -10,7 +10,8 @@
  * Every record carries scopes from `ACCESS_TOKEN_SCOPES`. `admin` satisfies
  * every scope, `operate` satisfies `tell`, and the `read:*` scopes and
  * `approve` (answering blocking prompts, PAN-4649) are independent grants
- * (`scopeSatisfies`). Pairing always grants `['admin']`.
+ * (`scopeSatisfies`). Pairing grants `['admin']`, except that a member pairing
+ * code (PAN-630) creates a scope-less `member` record.
  * `createAccessToken` accepts only known scopes, but a record read from the
  * file may hold any string: an unknown scope parses and satisfies nothing.
  *

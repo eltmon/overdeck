@@ -15,6 +15,13 @@
  * `takePairingById` hands the PSK to the secure-channel listener and consumes
  * the credential, so whichever side (browser device or machine) uses a code
  * first wins and a second use is `unknown`.
+ *
+ * PAN-630 D-14, D-28: a member pairing code also carries a teammate binding
+ * (`member`). It is consumable only by `POST /api/pairing/exchange`, which turns
+ * it into a `member` access token. It is never registered by pairing id, so
+ * `takePairingById` answers `unknown` and `pairingCredentialState` answers
+ * `gone` for it, and no Noise pairing channel (the only way to the machine,
+ * phone and connector exchanges) can open with it.
  */
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -28,6 +35,14 @@ const MAX_FAILURES = 10;
 
 export type PairingConsumeResult = 'ok' | 'expired' | 'unknown';
 
+/** The teammate a member pairing code is for (PAN-630 D-14). */
+export interface MemberPairingBinding {
+  userId: string;
+  login: string;
+  orgId: string;
+  projectKey: string;
+}
+
 interface PendingCredential {
   /** Epoch ms. Expired entries are kept one extra TTL so they answer `expired`. */
   expiresAt: number;
@@ -35,6 +50,8 @@ interface PendingCredential {
   psk: Uint8Array;
   /** 32 hex characters; the initiator sends it in the channel preamble. */
   pairingId: string;
+  /** PAN-630: set on a member pairing code, which is never indexed by pairing id (D-28). */
+  member?: MemberPairingBinding;
 }
 
 /** Credential hash → entry. */
@@ -52,7 +69,8 @@ function remove(hash: string): PendingCredential | undefined {
   const entry = pending.get(hash);
   if (entry) {
     pending.delete(hash);
-    byPairingId.delete(entry.pairingId);
+    // A member code never entered the pairing-id index (D-28); never delete another code's entry for it.
+    if (entry.member === undefined) byPairingId.delete(entry.pairingId);
   }
   return entry;
 }
@@ -63,15 +81,20 @@ function prune(now: number): void {
   }
 }
 
-export function issuePairingCredential(opts: { ttlMs?: number } = {}): { credential: string; expiresAt: string } {
+export function issuePairingCredential(opts: { ttlMs?: number; member?: MemberPairingBinding } = {}): { credential: string; expiresAt: string } {
   const now = Date.now();
   prune(now);
   const credential = `${PAIRING_CREDENTIAL_PREFIX}${randomBytes(32).toString('hex')}`;
   const expiresAt = now + (opts.ttlMs ?? PAIRING_CREDENTIAL_TTL_MS);
   const { psk, pairingId } = pairingSecrets(nodeCrypto, credential);
   const hash = hashCredential(credential);
-  pending.set(hash, { expiresAt, psk, pairingId });
-  byPairingId.set(pairingId, hash);
+  if (opts.member) {
+    // PAN-630 D-28: a member code opens no secure channel, so it is not indexed by pairing id.
+    pending.set(hash, { expiresAt, psk, pairingId, member: { ...opts.member } });
+  } else {
+    pending.set(hash, { expiresAt, psk, pairingId });
+    byPairingId.set(pairingId, hash);
+  }
   return { credential, expiresAt: new Date(expiresAt).toISOString() };
 }
 
@@ -91,11 +114,16 @@ export function revokePairingById(pairingId: string): boolean {
 
 /** Consume a credential. Any outcome removes it, so a second attempt is `unknown`. */
 export function consumePairingCredential(credential: string): PairingConsumeResult {
+  return consumePairingCredentialWithBinding(credential).outcome;
+}
+
+/** `consumePairingCredential`, also returning a member code's teammate binding (PAN-630); `member` is null for every other code. */
+export function consumePairingCredentialWithBinding(credential: string): { outcome: PairingConsumeResult; member: MemberPairingBinding | null } {
   const now = Date.now();
   const entry = remove(hashCredential(credential));
   prune(now);
-  if (entry === undefined) return 'unknown';
-  return now > entry.expiresAt ? 'expired' : 'ok';
+  if (entry === undefined) return { outcome: 'unknown', member: null };
+  return { outcome: now > entry.expiresAt ? 'expired' : 'ok', member: entry.member ?? null };
 }
 
 /**

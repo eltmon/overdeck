@@ -84,8 +84,8 @@ interface OrgSnapshot {
 const ROLE_RANK: Record<AccessRole, number> = { viewer: 1, editor: 2, owner: 3 };
 const ORG_GONE_ERRORS = new Set(['org_not_found', 'not_a_member']);
 
-/** The higher of the member's instance row and its project row for `projectId`. */
-function roleFor(access: readonly MemberAccess[], projectId: string): AccessRole | null {
+/** The higher of the member's instance row and its project row for `projectId` (PAN-2608 "effective access"). */
+export function effectiveAccessRole(access: readonly MemberAccess[], projectId: string): AccessRole | null {
   let best: AccessRole | null = null;
   for (const row of access) {
     const applies = row.scope === 'instance' || (row.scope === 'project' && row.projectId === projectId);
@@ -109,7 +109,7 @@ function sameLinks(a: Map<string, string>, b: Map<string, string>): boolean {
 function memberRole(snapshot: OrgSnapshot, userId: string, projectKey: string): AccessRole | null {
   const projectId = snapshot.links.get(projectKey);
   const member = snapshot.members.get(userId);
-  return projectId === undefined || member === undefined ? null : roleFor(member.access, projectId);
+  return projectId === undefined || member === undefined ? null : effectiveAccessRole(member.access, projectId);
 }
 
 /** True when the member's role differs on any project linked in either snapshot. */
