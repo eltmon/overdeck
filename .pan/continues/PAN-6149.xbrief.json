@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6149",
   "created": "2026-12-14T07:50:05.827Z",
-  "updated": "2026-12-14T08:42:50.875Z",
+  "updated": "2026-12-14T08:42:52.238Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "reply-steer.ac6": {
       "status": "completed",
       "doneAt": "2026-12-14T08:42:50.874Z"
+    },
+    "mention-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6149",
+      "claimedAt": "2026-12-14T08:42:52.238Z"
     }
   }
 }
