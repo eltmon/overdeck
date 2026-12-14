@@ -19,6 +19,7 @@ import {
   INTEGRATION_MAX_PENDING,
   INTEGRATION_MAX_SEALED_BYTES,
 } from '../../../../packages/contracts/src/connect.ts';
+import { DELEGATION_PROVIDERS } from '../../../../packages/contracts/src/factory-bridge.ts';
 import type {
   ConnectErrorCode,
   DirectoryToMachineFrame,
@@ -277,7 +278,7 @@ export class IntegrationAccountStore {
     const created = this.sql
       .exec<EventSqlRow>(`SELECT ${EVENT_COLUMNS} FROM integration_events WHERE received_at <= ? AND kind = 'created' ORDER BY received_at, event_id`, cutoff)
       .toArray()
-      .map((r) => ({ provider: 'linear' as const, workspaceId: r.workspace_id, environmentId: r.environment_id, sessionId: r.session_id }));
+      .map((r) => ({ provider: storedProviderOf(r.provider), workspaceId: r.workspace_id, environmentId: r.environment_id, sessionId: r.session_id }));
     this.sql.exec('DELETE FROM integration_events WHERE received_at <= ?', cutoff);
     return created;
   }
@@ -324,10 +325,18 @@ export class IntegrationAccountStore {
   }
 }
 
+/**
+ * PAN-6506 D-2: stored rows read as their own provider. Only Linear wrote rows before the provider
+ * column was read, so an unknown value is a legacy Linear row (no table rewrite).
+ */
+function storedProviderOf(value: string): IntegrationProvider {
+  return (DELEGATION_PROVIDERS as readonly string[]).includes(value) ? (value as IntegrationProvider) : 'linear';
+}
+
 function pendingOf(r: EventSqlRow): PendingIntegrationEvent {
   return {
     eventId: r.event_id,
-    provider: 'linear',
+    provider: storedProviderOf(r.provider),
     workspaceId: r.workspace_id,
     environmentId: r.environment_id,
     sessionId: r.session_id,
@@ -351,7 +360,7 @@ export function integrationEventFrame(event: PendingIntegrationEvent): Directory
 
 function indexRowOf(row: InstallSqlRow): IntegrationIndexRow {
   return {
-    provider: 'linear',
+    provider: storedProviderOf(row.provider),
     workspaceId: row.workspace_id,
     workspaceName: row.workspace_name,
     environmentId: row.environment_id,
@@ -428,14 +437,14 @@ async function answer(frame: IntegrationRequestFrame, ctx: IntegrationRequestCon
       return { type: 'integration-installs', requestId: frame.requestId, installs: await listInstalls(ctx) };
     case 'integration-allowlist': {
       indexed(ctx, frame.provider, frame.workspaceId);
-      await callInstallAs(ctx, frame.workspaceId, INSTALL_PATHS.allowlist, { add: frame.add, remove: frame.remove });
+      await callInstallAs(ctx, frame.provider, frame.workspaceId, INSTALL_PATHS.allowlist, { add: frame.add, remove: frame.remove });
       return { type: 'integration-installs', requestId: frame.requestId, installs: await listInstalls(ctx) };
     }
     case 'integration-token': {
       const row = indexed(ctx, frame.provider, frame.workspaceId);
       if (row.environmentId !== ctx.environmentId) throw new IntegrationRequestError('not_target_machine');
       if (ctx.publicKeyHex === null) throw new IntegrationRequestError('unknown_machine');
-      const token = await callInstallAs(ctx, frame.workspaceId, INSTALL_PATHS.token, { environmentId: ctx.environmentId, forceRefresh: frame.forceRefresh });
+      const token = await callInstallAs(ctx, frame.provider, frame.workspaceId, INSTALL_PATHS.token, { environmentId: ctx.environmentId, forceRefresh: frame.forceRefresh });
       const payload: IntegrationTokenPayload = {
         accessToken: String(token['accessToken']),
         expiresAt: Number(token['expiresAt']),
@@ -447,7 +456,7 @@ async function answer(frame: IntegrationRequestFrame, ctx: IntegrationRequestCon
     }
     case 'integration-uninstall': {
       indexed(ctx, frame.provider, frame.workspaceId);
-      await callInstallAs(ctx, frame.workspaceId, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true });
+      await callInstallAs(ctx, frame.provider, frame.workspaceId, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true });
       ctx.store.removeInstall(frame.provider, frame.workspaceId);
       ctx.broadcastChanged();
       return { type: 'integration-installs', requestId: frame.requestId, installs: await listInstalls(ctx) };
@@ -467,7 +476,7 @@ async function listInstalls(ctx: IntegrationHost): Promise<IntegrationInstallVie
   const views: IntegrationInstallView[] = [];
   for (const row of ctx.store.installs()) {
     try {
-      views.push((await callInstallAs(ctx, row.workspaceId, INSTALL_PATHS.status, {})) as unknown as IntegrationInstallView);
+      views.push((await callInstallAs(ctx, row.provider, row.workspaceId, INSTALL_PATHS.status, {})) as unknown as IntegrationInstallView);
     } catch (err) {
       if (!(err instanceof IntegrationRequestError) || err.code !== 'unknown_install') throw err;
       ctx.store.removeInstall(row.provider, row.workspaceId);
@@ -476,9 +485,18 @@ async function listInstalls(ctx: IntegrationHost): Promise<IntegrationInstallVie
   return views;
 }
 
-/** POSTs to a workspace's install DO as this account; a non-200 answer becomes its error code. */
-async function callInstallAs(ctx: IntegrationHost, workspaceId: string, path: string, body: unknown): Promise<Record<string, unknown>> {
-  const stub = ctx.env.INSTALLS.get(ctx.env.INSTALLS.idFromName(`linear:${workspaceId}`));
+/**
+ * POSTs to a workspace's install DO as this account; a non-200 answer becomes its error code. The
+ * install DO is named `<provider>:<workspaceId>` (PAN-6506).
+ */
+async function callInstallAs(
+  ctx: IntegrationHost,
+  provider: IntegrationProvider,
+  workspaceId: string,
+  path: string,
+  body: unknown,
+): Promise<Record<string, unknown>> {
+  const stub = ctx.env.INSTALLS.get(ctx.env.INSTALLS.idFromName(`${provider}:${workspaceId}`));
   const res = await stub.fetch('https://install' + path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', [HDR_ACCOUNT_DO]: ctx.accountDoId },
@@ -611,7 +629,7 @@ export async function integrationAlarm(ctx: IntegrationHost, now: number): Promi
     const machine = ctx.machine(expired.environmentId);
     if (machine === null) continue;
     try {
-      await callInstallAs(ctx, expired.workspaceId, INSTALL_PATHS.expired, { sessionId: expired.sessionId, label: machine.label });
+      await callInstallAs(ctx, expired.provider, expired.workspaceId, INSTALL_PATHS.expired, { sessionId: expired.sessionId, label: machine.label });
       logFrame('integration-expired', expired.environmentId, 'reported');
     } catch {
       logFrame('integration-expired', expired.environmentId, 'report_failed');
@@ -628,7 +646,7 @@ export async function forgetIntegrationMachine(ctx: IntegrationHost, environment
   const installs = ctx.store.installsFor(environmentId);
   for (const row of installs) {
     try {
-      await callInstallAs(ctx, row.workspaceId, INSTALL_PATHS.uninstall, { environmentId, revoke: true });
+      await callInstallAs(ctx, row.provider, row.workspaceId, INSTALL_PATHS.uninstall, { environmentId, revoke: true });
     } catch {
       logFrame('integration-forget', environmentId, 'uninstall_failed');
     }
@@ -641,7 +659,7 @@ export async function forgetIntegrationMachine(ctx: IntegrationHost, environment
 export async function uninstallAllIntegrations(ctx: IntegrationHost): Promise<void> {
   for (const row of ctx.store.installs()) {
     try {
-      await callInstallAs(ctx, row.workspaceId, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true });
+      await callInstallAs(ctx, row.provider, row.workspaceId, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true });
     } catch {
       logFrame('integration-delete-account', row.environmentId, 'uninstall_failed');
     }
