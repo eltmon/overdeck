@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6593",
   "created": "2026-12-14T21:34:18.976Z",
-  "updated": "2026-12-14T22:08:58.106Z",
+  "updated": "2026-12-14T22:09:01.168Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,6 +150,11 @@
     "docs-releasing.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T22:08:58.105Z"
+    },
+    "docs-skill": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6593",
+      "claimedAt": "2026-12-14T22:09:01.168Z"
     }
   }
 }
