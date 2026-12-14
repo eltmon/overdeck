@@ -49,7 +49,7 @@ vi.mock('../../remote/remote-agents.js', () => ({ loadRemoteAgentState: () => nu
 vi.mock('../../planning/spawn-planning-session.js', () => ({ resolveAutoSpawnOnFinalize: async () => false }));
 vi.mock('../issue-reads.js', () => ({ resolveIssueProjectPath: () => testState.projectPath }));
 
-import { completePlanningArtifacts, completePlanningForIssue } from '../planning-promotion.js';
+import { completePlanningArtifacts, completePlanningAutoSpawn, completePlanningForIssue } from '../planning-promotion.js';
 import { checkPlanScenarios } from '../../xbrief/factory-cases-load.js';
 import { writeSpecForIssue } from '../../pan-dir/index.js';
 import { EMPTY_PROJECT_WORKFLOWS, resolveWorkflow } from '../../xbrief/factory-recipes.js';
@@ -183,5 +183,29 @@ describe('complete-planning route workflow check (PAN-6516)', () => {
 
     expect(response.status).toBe(422);
     expect(responseJson(response)).toEqual({ error: 'xBRIEF scenario check failed', qualityIssues: issues });
+  });
+});
+
+describe('post-planning auto-start under a workflow approval hold (PAN-6516)', () => {
+  const answer = (status: number, body: Record<string, unknown>) =>
+    vi.fn(async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+  const autoSpawn = (fetchImpl: typeof fetch) => completePlanningAutoSpawn({
+    issueId: 'PAN-1',
+    autoSpawn: true,
+    fetchImpl,
+    dashboardOrigin: 'http://127.0.0.1:3011',
+    readAgentState: () => null,
+  });
+
+  it('classifies the approval refusal as approval-required, not a failure', async () => {
+    const error = 'PAN-1 needs an operator before work starts: workflow feature@1 requires operator approval of design.';
+    const result = await autoSpawn(answer(403, { success: false, code: 'workflow-approval-required', workflowApprovalRequired: true, error }));
+    expect(result).toMatchObject({ workAgentSpawned: false, workAgentSkipReason: 'approval-required', workAgentError: error, workAgentHttpStatus: 403 });
+    expect(result?.workAgentDeferred).toBeUndefined();
+  });
+
+  it('still classifies any other 403 as unauthorized', async () => {
+    const result = await autoSpawn(answer(403, { error: 'Forbidden' }));
+    expect(result).toMatchObject({ workAgentSpawned: false, workAgentSkipReason: 'unauthorized' });
   });
 });
