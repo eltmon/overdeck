@@ -1,0 +1,770 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T15:06:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6564: Conversation list rows: always show model and harness, richer meta, t3code-style status",
+    "updated": "2026-12-14T15:11:46.438Z"
+  },
+  "plan": {
+    "id": "pan-6564",
+    "title": "Conversation list rows: always show model and harness, richer meta, t3code-style status (mockup first)",
+    "status": "proposed",
+    "uid": "a6c3264b-b46c-4d05-a111-a1eea16f5191",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T15:06:25Z",
+    "updated": "2026-12-14T15:11:46.438Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6564",
+        "label": "PAN-6564",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6564.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "dashboard",
+      "conversation-list",
+      "style-guide",
+      "impeccable"
+    ],
+    "narratives": {
+      "Problem": "Sidebar conversation rows show the harness only for non-Claude-Code rows and never show the model, although every row has both. The meta line is a variable list of parts (state, 'no file changes' or a diff, harness, cost, chips), so fields never line up. Live and idle states are drawn with --success green, which breaks the Broadsheet law that live is blue and success means outcome.",
+      "Proposal": "Shape the row with the impeccable skill first (committed design brief), then: a pure priority-ordered status resolver (t3code resolveThreadStatusPill pattern) mapped to --state-* tokens and rendered by an extracted ConversationStatusSlot; a ConversationProviderTag (monochrome harness glyph + conversationModelLabel display name) at the right end of the title line on every flat and nested row; a four-track meta grid (activity, diff, cost, tail) where empty slots keep their width and every existing chip lands in the tail in a fixed order. Finish with impeccable critique and polish (recorded in the PR's ## Impeccable section), docs, and a Playwright alignment check across Claude Code, Codex and Pi rows in light and dark.",
+      "NonGoals": "- No change to the mobile conversation list, command palette, God View, Home timeline, issue-tree rows or the issue view\n- No server, API, contract or database change (model and harness are already on every row)\n- No change to AwaitingInputIndicator, UsageLimitMark, PullRequestBadge's tone law, the turn card or diff views\n- No change to the left column's default/minimum width or to row height (virtual-list estimates stay 56/78/32)\n- No PRODUCT.md, DESIGN.md, impeccable hooks or other impeccable project artifacts (init/document/extract/hooks are not run)\n- No clickable HTML mockup or operator review step (removed by the operator)\n- No edits to the OKF knowledge bundle (../overdeck-knowledge)\n- No npm release from the work agent; pan release stable is the operator's or Flywheel's step after merge\n- No brand-coloured harness logos in rows and no green/red diff colours in rows"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Skip the mockup step and allow verbatim t3code copying with port headers",
+        "rationale": "The operator's 2026-12-14 issue comment overrides the issue body on both points."
+      },
+      {
+        "summary": "Run impeccable shape before implementation (WI-1) and critique+polish after (WI-8); enable the pack per issue",
+        "rationale": "Operator mid-planning request. add_skills only works inside conversations, so planning ran `pan skills set --issue PAN-6564 --pack impeccable on` (commit cd1eb5d on main) and the work agent launches with it mounted."
+      },
+      {
+        "summary": "Place the provider tag at the right end of line 1 rather than as a meta slot",
+        "rationale": "At the 264px default column width line 2 has about 186px; a fifth fixed slot does not fit, and the title line has room for a 56–80px tag."
+      },
+      {
+        "summary": "Drop 'no file changes' in favour of an empty DIFF slot, and render the row's diff stat muted",
+        "rationale": "The issue asks for empty slots that do not shift; the style guide allows at most one coloured signal per row."
+      },
+      {
+        "summary": "Model labels come from getFriendlyModelName plus a small family table, not the async picker catalog",
+        "rationale": "Rows must render synchronously from their own fields; live data shows kimi/glm/minimax/k3 ids the friendly-name function does not map."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-14-PAN-6564-conversation-list-rows-always-show-model-and-harness-richer-meta-t3code-style-status-mockup-first.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "impeccable-shape",
+        "title": "Shape the conversation row with impeccable and commit the design brief",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:06:25Z",
+        "metadata": {
+          "issueLabel": "pan-6564",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "inspectionDepth": "fast",
+          "requiresInspection": true,
+          "difficulty": "medium",
+          "kind": "design",
+          "foundationFor": [
+            "status-slot",
+            "provider-tag",
+            "meta-slots"
+          ],
+          "files_scope": [
+            "docs/design/pan-6564-conversation-row.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "docs/design/pan-6564-conversation-row.md committed with the four sections"
+          ],
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Confirm `pan skills list --issue PAN-6564 | grep impeccable` prints on (if the impeccable skill is not in your skill list, run `pan ask PAN-6564` and stop). Run `<skill-base-dir>/scripts/impeccable context --target src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx` once, then impeccable `shape` on the conversation list row in Operate mode with PRD §4 (anatomy, slot table, status table, invariants I1–I6, 264px default width) as the brief. Do NOT run impeccable init/document/extract/hooks. Write docs/design/pan-6564-conversation-row.md with sections ## Inputs, ## Decisions (numeric --conv-meta-activity/-diff/-cost/-gap, provider tag max-width 56–80px, glyph size, each with a reason), ## Invariants kept (I1–I6), ## Rejected (suggestions that break an invariant, naming it). No code changes in this item."
+        },
+        "items": [
+          {
+            "id": "impeccable-shape.ac1",
+            "title": "Given the workspace, when docs/design/pan-6564-conversation-row.md is read, then it contains the headings ## Decisions, ## Invariants kept and ## Rejected, and ## Decisions gives a numeric px value for --conv-meta-activity, --conv-meta-diff, --conv-meta-cost, --conv-meta-gap and the provider tag max-width",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "impeccable-shape.ac2",
+            "title": "Given git log on the branch, then the commit that creates docs/design/pan-6564-conversation-row.md precedes every commit that changes ConversationRow.tsx, and that commit contains no .ts, .tsx or .css file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "impeccable-shape.ac3",
+            "title": "Given the item's commit, then the repository root contains no PRODUCT.md or DESIGN.md and no impeccable hook config (impeccable init, document and hooks were not run)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "model-label",
+        "title": "Add conversationModelLabel and the Gemini 3.5 display names",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:06:25Z",
+        "metadata": {
+          "issueLabel": "pan-6564",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "inspectionDepth": "fast",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/modelLabels.ts",
+            "src/dashboard/frontend/src/lib/dashboard-utils.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/modelLabels.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/modelLabels.test.ts src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationMeta.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "modelLabels.test.ts passes",
+            "conversationMeta.test.ts shortModel case still passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 / §4.5. In src/dashboard/frontend/src/components/CommandDeck/modelLabels.ts add `conversationModelLabel(model)`: null/empty → null; try getFriendlyModelName on the original id, then on a normalised id (one leading `provider/` segment dropped, trailing `[...]` suffix dropped); if neither maps, apply the family table (^k(\\d+)$ → Kimi K{n}; ^kimi-k([\\d.]+) → Kimi K{v}; ^glm-([\\d.]+) → GLM {v}; ^minimax-m([\\d.]+) → MiniMax M{v}, case-insensitive); else return shortModel(normalised). In src/dashboard/frontend/src/lib/dashboard-utils.ts getFriendlyModelName add 'gpt-6-astra' → 'GPT-6 Astra' right after the gpt-6-astra-law line, and insert gemini-3.5-flash-lite / gemini-3.5-flash / gemini-3.5-pro / gemini-3.5 lines before the `gemini-3-flash` line. Keep modelLabels.ts free of React and store imports. Add __tests__/modelLabels.test.ts with the full PRD WI-2 table (it covers every distinct live model id). Long labels are not shortened; the row truncates them with an ellipsis (PRD §4.5)."
+        },
+        "items": [
+          {
+            "id": "model-label.ac1",
+            "title": "conversationModelLabel returns 'Opus 5.5' for 'claude-opus-5-5', 'GPT-5.6 Sol' for 'gpt-5.6-sol', 'Kimi K2.7' for 'kimi-k2.7-code', 'Kimi K3' for 'k3', 'k3[1m]' and 'kimi-code/k3', 'GLM 5.2' for 'glm-5.2', 'MiniMax M3' for 'MiniMax-M3' and 'Opus 5.5' for 'opencode/claude-opus-5-5'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model-label.ac2",
+            "title": "conversationModelLabel returns null for null and '' returns 'GPT-6 Astra' for 'gpt-6-astra' and 'GLM 5.3' for 'glm-5.3', and returns 'pending-work-spawn' unchanged for 'pending-work-spawn'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model-label.ac3",
+            "title": "getFriendlyModelName returns 'Gemini 3.5 Flash Lite' for 'gemini-3.5-flash-lite' and still returns 'Gemini 3 Flash' for 'gemini-3-flash'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "status-resolver",
+        "title": "Add the pure resolveConversationStatus resolver",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:06:25Z",
+        "metadata": {
+          "issueLabel": "pan-6564",
+          "readiness": "ready",
+          "files_scope_confidence": "medium",
+          "inspectionDepth": "fast",
+          "requiresInspection": true,
+          "difficulty": "simple",
+          "kind": "frontend",
+          "foundationFor": [
+            "status-slot",
+            "meta-slots"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/conversationStatus.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationStatus.test.ts",
+            "scripts/upstream-ports.json"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationStatus.test.ts",
+            "npm run lint:changed",
+            "npm run lint:upstream-ports"
+          ],
+          "expected_outputs": [
+            "conversationStatus.test.ts passes with one case per §4.3 row plus three priority conflicts",
+            "lint:changed and lint:upstream-ports exit 0"
+          ],
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 / §4.3. Create src/dashboard/frontend/src/components/CommandDeck/conversationStatus.ts exporting ConversationStatusKind ('live'|'error'|'needs-you'|'limited'|'stuck'|'offline'|'idle'|'ended'), ConversationStatusInput (forkStatus, spawnError, stalledSince, isWorking, currentTool, sessionAlive, pendingInputCount optional/nullable; isAwaitingPermission, isCompacting, usageLimited, offlineLinked booleans) and resolveConversationStatus(input) → { kind, label, pulse, activityWord }, following the 11-row priority table in PRD §4.3 exactly. activityWord: 'Limited' for limited, 'Needs you' for needs-you, 'Working' for live, else null. Live working label = getPhaseLabel(toolNameToPhase(currentTool)) or 'Thinking' when currentTool is null. No React, no store imports. Header comment names t3code apps/web/src/components/Sidebar.logic.ts resolveThreadStatusPill @ 61524cc81b as the design reference; if any block is copied verbatim apply PRD R-7 (port header + scripts/upstream-ports.json row). Add __tests__/conversationStatus.test.ts."
+        },
+        "items": [
+          {
+            "id": "status-resolver.ac1",
+            "title": "Given each of the 11 conditions in PRD §4.3 alone, resolveConversationStatus returns the kind and label of that table row (one test case per row)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-resolver.ac2",
+            "title": "Given spawnError and isWorking together it returns kind 'error'; given isAwaitingPermission and pendingInputCount 1 it returns label 'Waiting for your permission'; given usageLimited and pendingInputCount 1 it returns kind 'limited'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-resolver.ac3",
+            "title": "resolveConversationStatus returns activityWord 'Working' for every live row, 'Needs you' for needs-you rows, 'Limited' for limited and null for idle, ended, offline, stuck and error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-resolver.ac4",
+            "title": "Given conversationStatus.ts, when its import lines are grepped for react, lib/store or ConversationList, then the grep returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "status-slot",
+        "title": "Extract ConversationStatusSlot and apply the live-is-blue colour law",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:06:25Z",
+        "metadata": {
+          "issueLabel": "pan-6564",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "inspectionDepth": "fast",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationStatusSlot.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationStatus.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConversationRow tests pass",
+            "lint:changed exits 0 (file-size guard included)"
+          ],
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 / §4.3. Create src/dashboard/frontend/src/components/CommandDeck/ConversationStatusSlot.tsx rendering the glyph for resolveConversationStatus's kind; move the AwaitingInputIndicator click logic from ConversationRow.tsx (lines 578–589, grep `const hasDialog`) unchanged. In ConversationRow.tsx compute the status once and replace the inline ternary chain under `{/* Status indicator */}` (lines 543–612). Keep WorkingSpinner exported from ConversationRow.tsx. CSS (styles/command-deck.module.css): .conversationWorkingSpinner and .conversationWorkingPulse color var(--success) → var(--state-live); .conversationPermissionAlert var(--warning) → var(--state-needs-you); .conversationStalledIcon → var(--state-stuck); add .conversationStatusError (var(--state-stuck)), .conversationDotIdle (fill+stroke var(--state-waiting)) and .conversationDotHollow (fill transparent, stroke var(--muted-foreground)). Remove the inline var(--success) (compacting) and var(--warning) (forking) styles. Use the glyph sizes WI-1's brief decided. Update __tests__/ConversationRow.test.tsx."
+        },
+        "items": [
+          {
+            "id": "status-slot.ac1",
+            "title": "Given a row with sessionAlive true and no other state, the row renders a status dot with class conversationDotIdle; given sessionAlive false, it renders conversationDotHollow",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-slot.ac2",
+            "title": "Given a row with spawnError set, the row renders a status glyph whose aria-label contains 'Spawn failed'; given isWorking true, it still renders aria-label 'Agent working in <name>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-slot.ac3",
+            "title": "grep -n 'var(--success)' on ConversationRow.tsx and ConversationStatusSlot.tsx returns no match, and the CSS rules .conversationWorkingSpinner and .conversationWorkingPulse declare color: var(--state-live)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-slot.ac4",
+            "title": "Given the item's commit, when wc -l runs on ConversationRow.tsx, then it prints a count of at most 938",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "provider-tag",
+        "title": "Render ConversationProviderTag (harness glyph + model label) on every flat and nested row",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:06:25Z",
+        "metadata": {
+          "issueLabel": "pan-6564",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "inspectionDepth": "fast",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationProviderTag.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/conversationMeta.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationMeta.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationMeta.test.ts src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx",
+            "npx vitest run src/dashboard/frontend/src/components/frame/__tests__/newConversationSummary.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "listed Vitest files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 / §4.1, §4.6. Create src/dashboard/frontend/src/components/CommandDeck/ConversationProviderTag.tsx: <span data-testid=\"conversation-provider-tag\" class=conversationProviderTag title/aria-label='Harness <shortHarness> · Model <label> (<raw id>)' or '· Model not recorded'> with HARNESS_BRANDS[harness].Icon rendered with NO inline colour (fallback lucide Cpu for unknown ids; null harness = claude-code) and <span class=conversationProviderModel>{conversationModelLabel(model) ?? '—'}</span>. Flat rows: wrap line 1 in .conversationTitleLine (flex, baseline, gap 6px, min-width 0) holding the title then the tag. Nested rows: tag is the last content child before paneSlot, margin-left auto. CSS per PRD WI-5 step 3 with WI-1 brief values. conversationMeta.ts: delete the 'harness' part (lines 96–102) and 'harness' from the key union, drop Model/Harness from the meta tooltip; keep shortHarness and nonDefaultHarnessLabel exported. Rewrite the old-rule assertions in conversationMeta.test.ts, ConversationRow.test.tsx (blocks at ~lines 87–106 and 144–175) and ConversationList.test.tsx (~line 178)."
+        },
+        "items": [
+          {
+            "id": "provider-tag.ac1",
+            "title": "Given rows with harness claude-code, codex, pi, 'future-harness' and model null, each renders exactly one [data-testid=\"conversation-provider-tag\"], and a nested row renders one too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provider-tag.ac2",
+            "title": "Given harness codex and model gpt-5.5, the provider tag's title is 'Harness Codex · Model GPT-5.5 (gpt-5.5)'; given model null it shows '—' and its title contains 'Model not recorded'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provider-tag.ac3",
+            "title": "The harness glyph element inside the provider tag has no inline style color attribute, and a 'future-harness' row renders the fallback glyph with 'Harness future-harness' in the tag title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provider-tag.ac4",
+            "title": "conversationMetaParts/conversationMetaSlots output for a codex row contains no 'Codex' text, and nonDefaultHarnessLabel is still exported from conversationMeta.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "meta-slots",
+        "title": "Replace the variable meta parts with four fixed grid slots",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:06:25Z",
+        "metadata": {
+          "issueLabel": "pan-6564",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "inspectionDepth": "fast",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/conversationMeta.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationMetaLine.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationMeta.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationMeta.test.ts src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/TriageMenuItems.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "listed Vitest files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 / §4.2. Rewrite conversationMeta.ts: replace conversationMetaParts with conversationMetaSlots(conv, status, now, display) → { activity:{text,title}, diff:{text,title}|null, cost:{text,title}|null, title } exactly as PRD WI-6 step 1 (activity text = status.activityWord ?? relative time without ' ago'; diff null when files 0/absent, title adds '· N not committed'; cost via formatCost(totalCost, { mode: 'compact' }, display) when > 0; line title 'Branch x · N tokens'). Update its header comment. Create ConversationMetaLine.tsx rendering <span data-testid=\"conversation-meta-line\" class=conversationMetaGrid> with exactly four children [data-meta-slot=activity|diff|cost|tail]; empty slots render as empty spans. In ConversationRow.tsx pass the tail in PRD §4.2 order (PR badge, verdict, owner/linked chip, schedule, LinkedOfflineMeta, fork badges, snooze); the leaving label still replaces the line. CSS .conversationMetaGrid per PRD WI-6 step 4 with the WI-1 brief's track values; remove now-unused .conversationMetaSep/.conversationMetaPart/.conversationMetaCost only after grep confirms no other reference. Rewrite conversationMeta.test.ts and the affected ConversationRow tests."
+        },
+        "items": [
+          {
+            "id": "meta-slots.ac1",
+            "title": "Given a flat row with diff, cost and a PR, and a flat row with none of them, each meta line renders exactly four [data-meta-slot] children in the order activity, diff, cost, tail",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "meta-slots.ac2",
+            "title": "Given a row with a linked pull request, the PR badge renders as the first child inside [data-meta-slot=\"tail\"], and verdict, owner, schedule and fork badges still render inside the tail",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "meta-slots.ac3",
+            "title": "conversationMetaSlots returns diff null for changeTotals.files 0, a diff title containing '1 not committed' for uncommittedFiles 1, activity text '5m' with title 'Idle — last activity 5m ago' for an idle row and activity 'Working' for a working row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "meta-slots.ac4",
+            "title": "A grep for 'no file changes' under src/dashboard/frontend/src returns no match, and wc -l ConversationRow.tsx reports at most 938 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "impeccable-polish",
+        "title": "Run impeccable critique and polish on the shipped rows and record the changes in the PR",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:06:25Z",
+        "metadata": {
+          "issueLabel": "pan-6564",
+          "readiness": "ready",
+          "files_scope_confidence": "medium",
+          "inspectionDepth": "fast",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "design",
+          "files_scope": [
+            "docs/design/pan-6564-conversation-row.md",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationStatusSlot.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationProviderTag.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationMetaLine.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationMeta.test.ts src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationStatus.test.ts src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "listed Vitest files exit 0 after polish",
+            "design brief contains ## Critique and polish and ## Impeccable"
+          ],
+          "traces": [
+            "FR-11",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Run the branch frontend (pan-dev skill / npm run dev), open the conversation list in an isolated signed-in Playwright profile (cookie overdeck_session = base64url(HMAC-SHA256(internal-token, 'overdeck-dashboard-session-v1')), domain localhost) at 264px column width, light and dark. Run impeccable `critique` on the conversation row, then `polish`. Apply each fix that keeps invariants I1–I6 (PRD §4.4); reject the rest. Append ## Critique and polish to docs/design/pan-6564-conversation-row.md listing every applied change and every rejected suggestion with the invariant it breaks. Also add a ## Impeccable section to the brief (one bullet per shape decision from WI-1 and per critique/polish change, plus rejected suggestions; if polish changed nothing, say so and name the findings judged already met). AFTER `pan done` opens the PR (its auto body holds only the checklist), append the brief's ## Impeccable and ## Browser verification sections and both screenshots to the PR body with `gh pr edit <n> --body-file` (PRD WI-8 step 4) — operator-required, done after pan done."
+        },
+        "items": [
+          {
+            "id": "impeccable-polish.ac1",
+            "title": "docs/design/pan-6564-conversation-row.md contains a ## Critique and polish section listing each applied change and each rejected suggestion with the invariant it breaks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "impeccable-polish.ac2",
+            "title": "docs/design/pan-6564-conversation-row.md contains a ## Impeccable section with at least one bullet for the shape decisions and at least one bullet for critique/polish (or an explicit no-change bullet naming the findings)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "impeccable-polish.ac3",
+            "title": "Given the polished code, when the WI-4/5/6 Vitest files run, then they exit 0, and grep returns no var(--success) in ConversationRow.tsx, ConversationStatusSlot.tsx, ConversationProviderTag.tsx or ConversationMetaLine.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the new conversation row in user and developer docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T15:06:25Z",
+        "metadata": {
+          "issueLabel": "pan-6564",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "inspectionDepth": "fast",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "docs",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6564.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. features/conversations.mdx: add `### The conversation list` as the first subsection under `## The conversation surface`, describing line 1 (title + harness icon and model name at the right on every row, hover for full names), line 2's four columns in order (activity, +added −removed changes, cost, then pull request and other chips; an empty column stays blank so columns line up) and a status-glyph table (blue spinner = working/compacting/forking; amber = needs you or waiting for permission; red = spawn failed or stalled; filled neutral dot = idle; hollow ring = ended or offline; gauge = usage limit). docs/DASHBOARD-ARCHITECTURE.md: rewrite the paragraph starting `Two row helpers sit beside the deck` (~line 3671) to name modelLabels.ts (shortModel, conversationModelLabel), conversationMeta.ts (conversationMetaSlots), conversationStatus.ts (resolveConversationStatus), ConversationStatusSlot.tsx, ConversationProviderTag.tsx and ConversationMetaLine.tsx. Add changelog.d/pan-6564.md with `#### Improved` and one bullet (format in changelog.d/README.md; write &#36; for a dollar sign)."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/conversations.mdx contains a '### The conversation list' heading whose section names the four meta columns in order (activity, changes, cost, pull request) and renders a status-glyph table with a row for working, needs you, spawn failed or stalled, idle and ended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the names resolveConversationStatus, conversationModelLabel, ConversationProviderTag and ConversationMetaLine, and a grep for conversationMetaParts in it returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6564.md exists with a single '#### Improved' heading and one bullet linking issue #6564, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-verify",
+        "title": "Verify alignment, colour and every harness in a real browser",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T15:06:25Z",
+        "metadata": {
+          "issueLabel": "pan-6564",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "inspectionDepth": "fast",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "test",
+          "files_scope": [
+            "docs/design/pan-6564-conversation-row.md",
+            "docs/design/pan-6564-row-light.png",
+            "docs/design/pan-6564-row-dark.png"
+          ],
+          "verify_commands": [
+            "npx playwright --version"
+          ],
+          "expected_outputs": [
+            "brief contains ## Browser verification with measured offsets",
+            "two committed screenshots (light, dark)"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-9",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In an isolated signed-in Playwright profile against the branch frontend: set localStorage['overdeck.ui.leftColumnWidth']='264'; page.route GET /api/conversations* to append three fixture rows to the real response (same project, sessionAlive true, unique ids): {harness:'claude-code', model:'claude-opus-5-5'}, {harness:'codex', model:'gpt-5.6-sol', changeTotals:{files:2,additions:51,deletions:5,uncommittedFiles:0,commitsLocal:0}, totalCost:674.19}, {harness:'pi', model:'glm-5.2', isWorking:true}. The list fetches fetchWithTimeout('/api/conversations') (ConversationList.tsx line 205), so route '**/api/conversations' and patch the JSON array. Read getBoundingClientRect() of each [data-meta-slot] and [data-testid=\"conversation-provider-tag\"] for the three rows; screenshot the list in light and dark as docs/design/pan-6564-row-light.png and docs/design/pan-6564-row-dark.png, and append ## Browser verification (measured left/right per row and slot) to docs/design/pan-6564-conversation-row.md. Commit them; impeccable-polish's post-done step copies them into the PR body."
+        },
+        "items": [
+          {
+            "id": "browser-verify.ac1",
+            "title": "Given the Claude Code, Codex and Pi fixture rows at 264px column width, when getBoundingClientRect runs, then each [data-meta-slot] returns the same left coordinate (±1px) across the three rows and every provider tag reports the same right coordinate (±1px)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-verify.ac2",
+            "title": "Given the same rows, then no provider tag's bounding box overlaps its row's title box, each title box is at least 96px wide at rest, and each fixture's model label renders untruncated (scrollWidth <= clientWidth)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-verify.ac3",
+            "title": "The Pi fixture row's status glyph computes color equal to the resolved --state-live value, the idle rows' dots compute fill equal to --state-waiting, and the brief contains ## Browser verification while both screenshots are committed under docs/design/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "impeccable-shape",
+        "to": "status-slot",
+        "type": "blocks"
+      },
+      {
+        "from": "impeccable-shape",
+        "to": "provider-tag",
+        "type": "blocks"
+      },
+      {
+        "from": "impeccable-shape",
+        "to": "meta-slots",
+        "type": "blocks"
+      },
+      {
+        "from": "model-label",
+        "to": "provider-tag",
+        "type": "blocks"
+      },
+      {
+        "from": "status-resolver",
+        "to": "status-slot",
+        "type": "blocks"
+      },
+      {
+        "from": "status-resolver",
+        "to": "meta-slots",
+        "type": "blocks"
+      },
+      {
+        "from": "status-slot",
+        "to": "provider-tag",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-tag",
+        "to": "meta-slots",
+        "type": "blocks"
+      },
+      {
+        "from": "meta-slots",
+        "to": "impeccable-polish",
+        "type": "blocks"
+      },
+      {
+        "from": "meta-slots",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "impeccable-polish",
+        "to": "browser-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "impeccable-shape",
+        "to": "impeccable-polish",
+        "type": "blocks"
+      },
+      {
+        "from": "impeccable-shape",
+        "to": "browser-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "status-slot",
+        "to": "meta-slots",
+        "type": "blocks"
+      },
+      {
+        "from": "status-slot",
+        "to": "impeccable-polish",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-tag",
+        "to": "impeccable-polish",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
