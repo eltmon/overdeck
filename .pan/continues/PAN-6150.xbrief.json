@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6150",
   "created": "2026-12-14T10:10:50.255Z",
-  "updated": "2026-12-14T10:14:03.967Z",
+  "updated": "2026-12-14T10:14:21.712Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "ic2-candidate-type.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T10:14:03.966Z"
+    },
+    "live-check-tool": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6150",
+      "claimedAt": "2026-12-14T10:14:21.712Z"
     }
   }
 }
