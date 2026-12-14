@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-630",
   "created": "2026-12-14T04:46:02.354Z",
-  "updated": "2026-12-14T06:54:20.625Z",
+  "updated": "2026-12-14T06:59:48.936Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -228,6 +228,30 @@
     "member-terminal.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T06:54:20.622Z"
+    },
+    "access-matrix": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:59:48.935Z"
+    },
+    "access-matrix.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:59:48.935Z"
+    },
+    "access-matrix.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:59:48.935Z"
+    },
+    "access-matrix.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:59:48.935Z"
+    },
+    "access-matrix.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:59:48.935Z"
+    },
+    "access-matrix.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:59:48.935Z"
     }
   }
 }
