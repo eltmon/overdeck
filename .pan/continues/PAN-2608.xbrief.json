@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-2608",
   "created": "2026-12-14T01:37:42.503Z",
-  "updated": "2026-12-14T01:47:47.537Z",
+  "updated": "2026-12-14T01:48:59.535Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "resolve-membership.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T01:47:47.536Z"
+    },
+    "org-invitations": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-2608",
+      "claimedAt": "2026-12-14T01:48:59.535Z"
     }
   }
 }
