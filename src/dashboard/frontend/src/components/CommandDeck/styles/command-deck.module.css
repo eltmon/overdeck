@@ -2442,14 +2442,51 @@
   font-family: var(--font-sans), system-ui, sans-serif;
 }
 
-.conversationMetaPart {
+/* PAN-6564: line 2 of a flat row is a grid of four fixed tracks —
+   ACTIVITY, DIFF, COST, TAIL. An empty slot keeps its width, so the columns
+   line up across rows. Values: docs/design/pan-6564-conversation-row.md. */
+.conversationMetaGrid {
+  display: grid;
+  grid-template-columns:
+    var(--conv-meta-activity, 50px)
+    var(--conv-meta-diff, 44px)
+    var(--conv-meta-cost, 44px)
+    minmax(0, 1fr);
+  column-gap: var(--conv-meta-gap, 4px);
+  align-items: center;
+  min-width: 0;
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.conversationMetaSlot {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+/* Numbers and times: tabular mono, so digits line up down the column. */
+.conversationMetaData {
+  font-family: var(--font-mono-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Money is right-aligned, so decimal points line up (brief decision 6). */
 .conversationMetaCost {
-  flex-shrink: 0;
+  text-align: right;
+}
+
+/* The chips, in a fixed order. A fade over the last 8px shows that a chip
+   was cut, instead of letting "#719" read as "#71" (brief: open decision). */
+.conversationMetaTail {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, #000 calc(100% - 8px), transparent);
 }
 
 .conversationMetaSep {

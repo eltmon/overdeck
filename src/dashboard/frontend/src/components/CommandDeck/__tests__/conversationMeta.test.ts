@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { conversationMetaParts } from '../conversationMeta';
+import { conversationMetaSlots, shortActivityTime } from '../conversationMeta';
+import { resolveConversationStatus } from '../conversationStatus';
 import { shortModel } from '../modelLabels';
 import type { Conversation } from '../ConversationList';
 
@@ -16,42 +17,60 @@ const base: Conversation = {
   lastAttachedAt: null,
   sessionAlive: false,
 };
-const texts = (overrides: Partial<Conversation>) => conversationMetaParts({ ...base, ...overrides }, now).parts.map((p) => p.text);
+const flags = { isAwaitingPermission: false, isCompacting: false, usageLimited: false, offlineLinked: false };
+const slots = (overrides: Partial<Conversation>, usageLimited = false) => {
+  const conv = { ...base, ...overrides };
+  return conversationMetaSlots(conv, resolveConversationStatus({ ...conv, ...flags, usageLimited }), now);
+};
 
-describe('conversationMetaParts (PAN-5293 F-D15)', () => {
-  it('leads with the state word', () => {
-    expect(texts({ pendingInputCount: 1, isWorking: true })[0]).toBe('Needs you');
+describe('conversationMetaSlots (PAN-6564)', () => {
+  it('shows the status word, else the bare relative time, in ACTIVITY', () => {
+    expect(slots({ pendingInputCount: 1, isWorking: true }).activity.text).toBe('Needs you');
     // PAN-6057 limited-marks.ac1: a held conversation reads Limited, before Needs you.
-    expect(conversationMetaParts({ ...base, pendingInputCount: 1, usageLimited: true }, now).parts[0]?.text).toBe('Limited');
-    expect(texts({ isWorking: true })[0]).toBe('Working');
-    expect(texts({ sessionAlive: true, lastActivityAt: '2026-11-15T11:55:00.000Z' })[0]).toMatch(/^Idle 5m/);
-    expect(texts({})[0]).toMatch(/^3h/);
-    expect(texts({ lastAttachedAt: '2026-11-15T11:00:00.000Z' })[0]).toMatch(/^1h/);
+    expect(slots({ pendingInputCount: 1 }, true).activity.text).toBe('Limited');
+    expect(slots({ isWorking: true }).activity.text).toBe('Working');
+    expect(slots({}).activity.text).toBe('3h');
+    expect(slots({ lastAttachedAt: '2026-11-15T11:00:00.000Z' }).activity.text).toBe('1h');
   });
 
-  it('describes the changes in words', () => {
-    const none = conversationMetaParts({ ...base, changeTotals: { files: 0, additions: 0, deletions: 0, uncommittedFiles: 0, commitsLocal: 0 } }, now);
-    expect(none.parts.map((p) => p.text)).toContain('no file changes');
-
-    const some = conversationMetaParts({ ...base, changeTotals: { files: 2, additions: 86, deletions: 1, uncommittedFiles: 1, commitsLocal: 0 } }, now);
-    expect(some.parts).toEqual(expect.arrayContaining([
-      expect.objectContaining({ text: '+86', tone: 'additions' }),
-      expect.objectContaining({ text: '−1', tone: 'deletions' }),
-      expect.objectContaining({ text: '1 not committed', tone: 'muted' }),
-    ]));
-    expect(texts({})).not.toContain('no file changes');
+  it('titles an idle row with its last activity and an ended row with its end', () => {
+    const idle = slots({ sessionAlive: true, lastActivityAt: '2026-11-15T11:55:00.000Z' });
+    expect(idle.activity).toEqual({ text: '5m', title: 'Idle — last activity 5m ago' });
+    expect(slots({}).activity.title).toBe('Ended 3h ago');
+    expect(slots({ isWorking: true }).activity.title).toBe('Thinking');
   });
 
-  it('names no harness on the meta line (the provider tag does, PAN-6564) and shows the cost', () => {
-    expect(texts({ harness: 'codex', totalCost: 1.234 })).toContain('$1.23');
-    expect(texts({ harness: 'codex', totalCost: 1.234 }).join(' ')).not.toContain('Codex');
-    expect(texts({ harness: 'claude-code' }).join(' ')).not.toContain('Claude Code');
-    expect(texts({ totalCost: 0.0043 })).toContain('$0.0043');
+  it('shortens a date in another year to month and year', () => {
+    expect(shortActivityTime('Mar 14, 2025')).toBe('Mar 2025');
+    expect(shortActivityTime('Mar 14')).toBe('Mar 14');
+    expect(shortActivityTime('44m ago')).toBe('44m');
+    expect(shortActivityTime('yesterday')).toBe('yesterday');
   });
 
-  it('puts branch and tokens in the title, and leaves model and harness to the provider tag', () => {
-    const { title } = conversationMetaParts({ ...base, branch: 'main', model: 'claude-opus-4-8', totalTokens: 2_500_000, harness: 'codex' }, now);
-    expect(title).toBe('Branch main · 2.5M tokens');
+  it('leaves DIFF empty when no files changed', () => {
+    expect(slots({ changeTotals: { files: 0, additions: 0, deletions: 0, uncommittedFiles: 0, commitsLocal: 0 } }).diff).toBeNull();
+    expect(slots({}).diff).toBeNull();
+  });
+
+  it('shows the diff as +added −removed, with files and uncommitted in its tooltip', () => {
+    expect(slots({ changeTotals: { files: 2, additions: 86, deletions: 1, uncommittedFiles: 1, commitsLocal: 0 } }).diff)
+      .toEqual({ text: '+86 −1', title: '2 files changed · 1 not committed' });
+    expect(slots({ changeTotals: { files: 1, additions: 3, deletions: 0, uncommittedFiles: 0, commitsLocal: 0 } }).diff?.title)
+      .toBe('1 file changed');
+  });
+
+  it('shows the cost in compact form, and nothing for a zero cost', () => {
+    expect(slots({ totalCost: 1.234 }).cost?.text).toBe('$1.23');
+    expect(slots({ totalCost: 12345 }).cost?.text).toBe('$12.35K');
+    expect(slots({ totalCost: 0.0043 }).cost?.text).toBe('$0.0043');
+    expect(slots({ totalCost: 0 }).cost).toBeNull();
+    expect(slots({}).cost).toBeNull();
+  });
+
+  it('never names the harness or model', () => {
+    const result = slots({ harness: 'codex', model: 'gpt-5.5', totalCost: 1, branch: 'main', totalTokens: 2_500_000 });
+    expect(JSON.stringify(result)).not.toMatch(/Codex|GPT|gpt/);
+    expect(result.title).toBe('Branch main · 2.5M tokens');
   });
 
   it('shortModel trims the vendor prefix and date suffix', () => {

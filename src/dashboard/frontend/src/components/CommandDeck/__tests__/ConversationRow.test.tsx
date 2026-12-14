@@ -105,19 +105,49 @@ describe('ConversationRow model metadata', () => {
     expect(screen.getByTestId('conversation-provider-tag')).toHaveTextContent('Kimi K3');
   });
 
-  // PAN-5335 WI-2: the cost part never clips mid-number; other parts still ellipsize.
-  it('keeps the cost part unclipped while other meta parts can ellipsize', () => {
-    renderRow({ totalCost: 26.73 });
-
-    const costPart = screen.getByText('$26.73');
-    expect(costPart).toHaveAttribute('data-meta-part', 'cost');
-    expect(costPart).toHaveClass(styles.conversationMetaPart, styles.conversationMetaCost);
-
-    const statePart = screen.getByTestId('conversation-meta-line').querySelector('[data-meta-part="state"]');
-    expect(statePart).not.toBeNull();
-    expect(statePart).toHaveClass(styles.conversationMetaPart);
-    expect(statePart).not.toHaveClass(styles.conversationMetaCost);
+  // PAN-6564: line 2 is four fixed slots; an empty slot keeps its place.
+  it('renders exactly four meta slots in order, even when diff and cost are empty', () => {
+    renderRow({});
+    const slots = [...screen.getByTestId('conversation-meta-line').children].map((el) => el.getAttribute('data-meta-slot'));
+    expect(slots).toEqual(['activity', 'diff', 'cost', 'tail']);
+    expect(screen.getByTestId('conversation-meta-line').querySelector('[data-meta-slot="diff"]')).toBeEmptyDOMElement();
+    expect(screen.getByTestId('conversation-meta-line').querySelector('[data-meta-slot="cost"]')).toBeEmptyDOMElement();
   });
+
+  it('fills every slot for a row with changes, cost and a pull request, with the PR first in the tail', () => {
+    renderRow({
+      changeTotals: { files: 2, additions: 51, deletions: 5, uncommittedFiles: 1, commitsLocal: 0 },
+      totalCost: 26.73,
+      pullRequest: {
+        host: 'github.com',
+        repository: 'o/r',
+        number: 719,
+        url: 'https://github.com/o/r/pull/719',
+        source: 'branch',
+        linkedAt: '2026-08-01T00:00:00.000Z',
+        dismissedAt: null,
+      },
+      nextScheduledRunAt: '2099-01-01T15:00:00.000Z',
+      scheduleCount: 1,
+    } as Partial<Conversation>);
+    const line = screen.getByTestId('conversation-meta-line');
+    expect([...line.children].map((el) => el.getAttribute('data-meta-slot'))).toEqual(['activity', 'diff', 'cost', 'tail']);
+    expect(line.querySelector('[data-meta-slot="diff"]')).toHaveTextContent('+51 −5');
+    expect(line.querySelector('[data-meta-slot="diff"]')).toHaveAttribute('title', '2 files changed · 1 not committed');
+    expect(line.querySelector('[data-meta-slot="cost"]')).toHaveTextContent('$26.73');
+    const tail = line.querySelector('[data-meta-slot="tail"]')!;
+    expect(tail.firstElementChild).toHaveTextContent('#719');
+    expect(within(tail as HTMLElement).getByTestId('schedule-badge')).toBeInTheDocument();
+    expect(line.textContent).not.toMatch(/no file\s+changes/);
+  });
+
+  it('keeps the fork and stall badges inside the tail', () => {
+    renderRow({ sessionAlive: true, stalledSince: '2026-09-20T14:23:08.000Z', spawnError: 'harness not found' });
+    const tail = screen.getByTestId('conversation-meta-line').querySelector('[data-meta-slot="tail"]') as HTMLElement;
+    expect(within(tail).getByText(/waiting on agent — no activity since/i)).toBeInTheDocument();
+    expect(within(tail).getByTitle('harness not found')).toBeInTheDocument();
+  });
+
 });
 
 describe('ConversationRow drag and Move (PAN-5293 F-D20)', () => {

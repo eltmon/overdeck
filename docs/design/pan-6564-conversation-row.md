@@ -54,6 +54,7 @@ Each value below has a one-line reason. WI-5 and WI-6 must use these values. Not
 10. **No hover or focus treatment on the provider tag.** The tag is information, not a control. It shows its tooltip on hover through `title` and takes no focus stop, so keyboard order stays the same as today (stop, settle, row, actions). Row hover stays the only hover signal.
 11. **Accessible name of the provider tag.** The glyph is `aria-hidden`. The visible label is real text, and a visually hidden `Harness <name>,` prefix sits before it. A screen reader then reads "Harness Codex, GPT-5.5". Reason: `aria-label` on a role-less `<span>` is not reliably announced. The `title` keeps the full sentence from PRD §4.2 for pointer users.
 12. **Tail chips.** The tail is `display: flex; gap: 4px; overflow: hidden`, in the PRD §4.2 order. The PR badge comes first.
+13. **A date in another year shortens to month and year** (added during `meta-slots`). `formatRelativeTime` adds the year to a date outside the current year (`Mar 14, 2025`, 72.3px in mono), which would ellipsize in the 50px ACTIVITY track. From 1 January, every row idle for a week or more would be cut. The slot shows `Mar 2025` instead (8 mono characters, 48.2px), and the slot's tooltip keeps the full date (`Ended Mar 14, 2025`).
 
 ### Resulting geometry at 264px (no project mark, at rest)
 

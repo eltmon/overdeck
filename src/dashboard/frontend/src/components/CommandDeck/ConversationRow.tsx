@@ -1,4 +1,4 @@
-import { Fragment, useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useDashboardStore } from '../../lib/store';
 import { Columns2, Archive, Copy, Check, X, Pencil, Sparkles, Star, Loader2, GitBranch, GitBranchPlus, GitFork, AlertCircle, Info, TriangleAlert, FileText, FileX, ExternalLink, Share2, MoreVertical, FolderInput, MonitorSmartphone, CheckSquare, Square, CalendarClock } from 'lucide-react';
@@ -22,7 +22,8 @@ import { ScheduleMenuItem } from '../chat/ConversationScheduleDialog';
 import { TriageMenuItems } from './TriageMenuItems';
 import { formatLocalWhen, formatSnoozeWake, isSnoozed } from './conversation-triage';
 import { PullRequestBadge } from '../primitives/PullRequestBadge';
-import { conversationMetaParts } from './conversationMeta';
+import { conversationMetaSlots } from './conversationMeta';
+import { ConversationMetaLine } from './ConversationMetaLine';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 import styles from './styles/command-deck.module.css';
 import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
@@ -165,7 +166,6 @@ export function ConversationRow({
   const now = useNow(60_000);
   const { display } = useMoneyFormat();
   const limitEntry = useHeldSession(conv.tmuxSession); // PAN-6057: published by the hold poll; no request per row
-  const meta = conversationMetaParts({ ...conv, usageLimited: limitEntry !== null }, now, display);
 
   const openMenu = useCallback((e: React.MouseEvent | React.KeyboardEvent) => {
     e.stopPropagation();
@@ -313,6 +313,7 @@ export function ConversationRow({
     usageLimited: limitEntry !== null,
     offlineLinked,
   });
+  const metaSlots = conversationMetaSlots(conv, status, now, display);
   const itemClass = (offlineLinked ? `${styles.linkedRowOffline} ` : '') + (isNested
     ? `${styles.projectConvItem} ${isSelected ? styles.projectConvItemSelected : ''} ${leavingKind ? styles.conversationRowLeaving : ''}`
     : `${styles.conversationItem} ${isSelected || isMultiSelected ? styles.conversationItemSelected : ''} ${leavingKind ? styles.conversationRowLeaving : ''} ${conv.isFavorited ? styles.conversationItemFavorited : ''} ${menuOpen ? styles.conversationItemMenuOpen : ''}`);
@@ -569,49 +570,32 @@ export function ConversationRow({
           <ConversationProviderTag harness={conv.harness} model={conv.model} variant="nested" />
         </>
       ) : (
-        // Flat list rows: title on line 1, then the meta line in words
-        // (PAN-5293 F-D15): state · changes · harness · cost, then the chips.
+        // Flat list rows: title and provider tag on line 1, then the meta
+        // grid (PAN-6564): activity, changes, cost, then the chips.
         <span className={styles.conversationMain}>
           <span className={styles.conversationTitleLine}>
             <span className={`${styles.conversationName} ${mutations.isRetitlePending(conv.name) ? styles.titleRegenerating : ''}`}>{conv.title ?? conv.name}</span>
             <ConversationProviderTag harness={conv.harness} model={conv.model} />
           </span>
-          <span className={styles.conversationMetaLine} title={leavingLabel ? undefined : meta.title} data-testid="conversation-meta-line">
-            {leavingLabel ?? (
-              <>
-                {meta.parts.map((part, index) => (
-                  <Fragment key={part.key}>
-                    {index > 0 && part.key !== 'deletions' && <span className={styles.conversationMetaSep} aria-hidden>·</span>}
-                    <span
-                      title={part.title}
-                      data-meta-part={part.key}
-                      className={[
-                        styles.conversationMetaPart,
-                        part.key === 'cost' ? styles.conversationMetaCost : '',
-                        part.tone === 'additions' ? 'font-mono text-success-foreground'
-                          : part.tone === 'deletions' ? 'font-mono text-destructive-foreground'
-                          : part.tone === 'muted' ? 'text-muted-foreground' : '',
-                      ].filter(Boolean).join(' ')}
-                    >
-                      {part.text}
-                    </span>
-                  </Fragment>
-                ))}
+          {leavingLabel ? (
+            <span className={styles.conversationMetaLine} data-testid="conversation-meta-line">{leavingLabel}</span>
+          ) : (
+            // PAN-6564: four fixed slots; the tail holds the chips in a fixed order.
+            <ConversationMetaLine
+              slots={metaSlots}
+              tail={<>
+                {pullRequestBadge}
                 {verdictBadge}
                 {ownerBadge}
-                {pullRequestBadge}
                 {scheduleBadge}
                 {offlineLinked && <LinkedOfflineMeta conv={conv} />}
                 {forkBadges}
                 {isSnoozed(conv, now.getTime()) && conv.snoozedUntil && (
-                  <>
-                    <span className={styles.conversationMetaSep} aria-hidden>·</span>
-                    <span className={styles.conversationSnoozeLabel}>{formatSnoozeWake(conv.snoozedUntil, now)}</span>
-                  </>
+                  <span className={styles.conversationSnoozeLabel}>{formatSnoozeWake(conv.snoozedUntil, now)}</span>
                 )}
-              </>
-            )}
-          </span>
+              </>}
+            />
+          )}
         </span>
       )}
 
