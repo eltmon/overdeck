@@ -193,11 +193,11 @@ The request came from Slack, the issue lives in GitHub, and replies go to the Sl
 
 ### Limitations
 
-Only Linear events reach machines today. Your machine receives each command, records it once and acknowledges it; running Linear delegations is [PAN-6147](https://github.com/eltmon/overdeck/issues/6147). The command format and the Slack reader exist so that the next providers share one path: Slack ([PAN-6141](https://github.com/eltmon/overdeck/issues/6141)), GitHub Issues ([PAN-6507](https://github.com/eltmon/overdeck/issues/6507)), Jira ([PAN-6508](https://github.com/eltmon/overdeck/issues/6508)) and Rally ([PAN-6509](https://github.com/eltmon/overdeck/issues/6509)) follow.
+Only Linear events reach machines today. Your machine receives each command, records it once and acknowledges it; Linear delegations start and stop issues; see [Linear agent](/configuration/linear-agent). The command format and the Slack reader exist so that the next providers share one path: Slack ([PAN-6141](https://github.com/eltmon/overdeck/issues/6141)), GitHub Issues ([PAN-6507](https://github.com/eltmon/overdeck/issues/6507)), Jira ([PAN-6508](https://github.com/eltmon/overdeck/issues/6508)) and Rally ([PAN-6509](https://github.com/eltmon/overdeck/issues/6509)) follow.
 
 ### When it is off
 
-Every capability is unavailable until you turn it on for an installation. When a delegated action is unavailable, your machine records the request (who asked, which action and which issue), and nothing runs. The list appears in **Settings → Anywhere → Integrations** ([PAN-6528](https://github.com/eltmon/overdeck/issues/6528)). Projects that never turn delegation on keep their existing dashboard and `pan` command paths unchanged.
+Every capability is unavailable until you turn it on (for Linear, `integrations.linear.delegation` in `~/.overdeck/config.yaml`). When a delegated action is unavailable, your machine records the request (who asked, which action and which issue), and nothing runs. The list appears in **Settings → Anywhere → Integrations** ([PAN-6528](https://github.com/eltmon/overdeck/issues/6528)). Projects that never turn delegation on keep their existing dashboard and `pan` command paths unchanged.
 
 ### Recovery
 

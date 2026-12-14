@@ -1,0 +1,65 @@
+---
+title: "Linear agent"
+description: "Delegate a Linear issue to Overdeck to run it on your machine, and stop the run from Linear."
+---
+
+# Linear agent
+
+When Overdeck's Linear app is installed for your Linear workspace, people on the installation's allowlist can delegate a Linear issue to Overdeck, and your machine runs it as `pan start` does. This page covers what your machine does with a delegation; installing the app and the allowlist are described in [Delegation from other tools](/configuration/issue-trackers#delegation-from-other-tools).
+
+## Turn on delegation
+
+Delegation is off by default. Turn it on in your global config file:
+
+```yaml
+# ~/.overdeck/config.yaml
+integrations:
+  linear:
+    delegation: true
+```
+
+Only `~/.overdeck/config.yaml` can turn it on. A project's config file cannot, because delegation lets people outside your machine start agents on it. A value that is not `true` or `false` stops the config from loading, with an error that names `integrations.linear.delegation`.
+
+When delegation is off, your machine still receives each delegation, records the request once and acknowledges it, and nothing runs.
+
+## Delegate an issue
+
+Only people on the installation's allowlist can delegate. When a delegation reaches your machine, it does these things in order:
+
+1. It checks that Linear names Overdeck as the issue's delegate. A session that comes from a mention, not a delegation, starts nothing; Overdeck answers that it runs issues that are delegated to it.
+2. It finds the Overdeck project by the issue's team key (`ENG` in `ENG-42`), as every Overdeck command does. A team key must be letters only.
+3. **Mapped team.** When a project claims the team key, the project must track its issues in Linear. A team key that belongs to a GitHub project is refused with an error, so a Linear team keyed `PAN` never starts GitHub issue `PAN-42`. Then your machine runs `pan start ENG-42 --plan auto` in the project and posts the thought "Starting ENG-42 in Mind Your Now.". An unplanned issue is planned in auto mode first. A stopped agent with a saved session is resumed instead ("Resuming ENG-42 in Mind Your Now."), and an agent that is already running is joined ("ENG-42 is already running in Mind Your Now.").
+4. **Unmapped team.** When no project claims the team key, Overdeck asks which project to use. The question lists up to 10 projects; the projects whose repository Linear suggests come first. You can pick an option or reply with a project key. Your answer adds the team key to that project's `issue_prefixes` in `projects.yaml`, so later delegations from the team start directly. Only projects that track issues in Linear and have no `github_repo` are offered.
+
+If the command fails after it started, Overdeck posts an error in the session and the issue shows the failure in the dashboard.
+
+## Stop
+
+Press **Stop** in the Linear session. Your machine stops every agent of that run as `pan kill ENG-42` does, keeps the workspace and the branch, and posts "Stopped ENG-42. The workspace and branch are kept.".
+
+A run lasts from the start until a stop from Linear. Every session of the run can stop it: the session that delegated the issue, and any session that joined while it ran. A stop from a session whose run already ended does not touch a newer run on the same issue; Overdeck answers that nothing is running for that session. A stop while the project question is still open cancels it ("Cancelled. Nothing was started.").
+
+A stop that arrives while `pan start` is still setting up the issue waits for that command to finish, then stops the agent it started. The confirmation comes after the stop, never before.
+
+## Worked example
+
+Team `ENG` in Linear has no Overdeck project yet, and `ENG-42` is delegated to Overdeck.
+
+1. Overdeck asks in the session: "Team ENG has no Overdeck project yet. Pick the project to run ENG-42 in. Overdeck remembers this choice for team ENG. You can also reply with a project key." The options include **Mind Your Now (myn)**.
+2. You pick **Mind Your Now (myn)**. `projects.yaml` now lists `ENG` in the `myn` project's `issue_prefixes`.
+3. Overdeck posts "Starting ENG-42 in Mind Your Now." and runs `pan start ENG-42 --plan auto` in that project.
+4. Later you press **Stop**. Overdeck stops the run and posts "Stopped ENG-42. The workspace and branch are kept.".
+
+## Limitations
+
+- Mentions and replies to a running agent are not handled yet ([PAN-6149](https://github.com/eltmon/overdeck/issues/6149)). A reply while the agent runs gets a fixed answer that points to the dashboard.
+- Progress, plans, pull requests and results do not show in Linear yet ([PAN-6148](https://github.com/eltmon/overdeck/issues/6148)).
+- Your machine starts the issue with `pan start`, which reads the issue through this machine's Linear tracker setup. A delegated issue starts only if `pan start ENG-42` would work in a terminal on this machine.
+- A run you started or stopped from the dashboard stays part of the Linear run. A later delegation joins it, and a stop from Linear stops it.
+- Your machine remembers a start it is still running only until the dashboard restarts. A stop sent right after a restart, while that start is still setting up, can find nothing to stop and confirm too early. Stop the agent from the dashboard if it still comes up.
+- A delegation that arrives while the issue is being planned joins the planner instead of starting planning over.
+
+## Recovery
+
+- **The start failed.** Read the error in the Linear session and the issue in the Overdeck dashboard, fix the cause, then delegate the issue again.
+- **A stop got no answer**, for example across a dashboard restart. Press **Stop** again: it stops the run if it is still active and confirms.

@@ -115,7 +115,7 @@ async function decide(
   if (view === null) return { kind: 'refused', code: 'unknown_install' };
   if (view.environmentId !== (await deps.environmentId())) return { kind: 'refused', code: 'wrong_machine' };
   const handler = deps.handlers.get(provider);
-  const options = handler?.install?.(view) ?? {};
+  const options = (await handler?.install?.(view)) ?? {};
   const install: DelegationInstall = {
     provider: view.provider,
     installationId: view.workspaceId,

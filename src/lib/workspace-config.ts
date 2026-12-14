@@ -132,6 +132,8 @@ export interface TestConfig {
 export interface ProjectVerificationConfig {
   tests?: 'ci' | 'local';
   sast?: 'off' | 'advisory' | 'blocking';
+  /** PAN-6513: opt-in independent acceptance checks after a passed verification run. */
+  acceptance?: { enabled?: boolean; timeout_seconds?: number };
 }
 
 export interface QualityGateConfig {

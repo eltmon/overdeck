@@ -570,6 +570,7 @@ export interface YamlConfig {
   jev?: import('./jev.js').YamlJevConfig;
   security?: import('./semgrep.js').YamlSecurityConfig;
   computer_use?: import('./computer-use.js').YamlComputerUseConfig;
+  integrations?: import('./integrations.js').YamlIntegrationsConfig; // PAN-6147, global layer only
   browser?: import('./browser.js').YamlBrowserConfig; // PAN-6037, global layer only
 
   /** Conversation-specific configuration */
@@ -822,6 +823,7 @@ export interface NormalizedConfig {
   jev: import('./jev.js').NormalizedJevConfig;
   security: import('./semgrep.js').NormalizedSecurityConfig;
   computerUse: import('./computer-use.js').NormalizedComputerUseConfig;
+  integrations: import('./integrations.js').NormalizedIntegrationsConfig;
   browser?: import('./browser.js').NormalizedBrowserConfig; // PAN-6037; unset = DEFAULT_NORMALIZED_BROWSER
 
   /** Enabled providers */

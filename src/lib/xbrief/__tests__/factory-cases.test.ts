@@ -310,9 +310,9 @@ describe('factory-cases', () => {
       owner: '@payments-team',
       criticality: 'critical',
       environment: 'staging-fixtures',
-      runner: { path: 'tests/acceptance/checkout-guest.spec.ts' },
+      runner: { path: 'tests/acceptance/checkout-guest.mjs' },
     };
-    expect(scenarioDigest(documentedEntry)).toBe('sha256:1feab423d978c3e2c3990138e34fddccfe1886da2978b67da37b00a48f7eaf91');
+    expect(scenarioDigest(documentedEntry)).toBe('sha256:778cdefa0b2ec5443299981ab61030df9775fa3eb6fc1fb05aa501d4c774609d');
   });
 
   it('reads hostile metadata shapes without throwing (CodeRabbit 4907288740)', () => {

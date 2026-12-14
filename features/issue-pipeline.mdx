@@ -61,6 +61,68 @@ A failed gate sends the work agent a message naming the failed check and asking 
 
 A test-skip gate runs alongside the others: an added `.skip`, `.only` or `xit` always fails it, and removing tests fails it too unless the whole diff balances or the tested subject was deleted. An operator can let one net test removal through with `pan review waive-test-removal`.
 
+## Independent acceptance checks
+
+A project can opt in to having Overdeck exercise each [protected scenario](/features/planning) that a plan's acceptance criteria name, after a verification run passes. A separate evaluator process runs the scenario's runner file from the base branch against a disposable copy of the candidate commit, feeds it synthetic provider events, and stores the outcome as an immutable receipt with redacted evidence. Results are observe-only for now: a failing check never blocks review or merge.
+
+Turn it on per project in `projects.yaml`:
+
+```yaml
+projects:
+  shop:
+    verification:
+      acceptance:
+        enabled: true          # default false
+        timeout_seconds: 300   # per evaluation; 10-1800
+```
+
+A worked example. The base branch's `.pan/scenarios.json` names a runner:
+
+```json
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "id": "intake.dedupe",
+      "title": "A redelivered event starts one run",
+      "version": "1",
+      "expected": "Each event starts one run; an unauthorized actor is rejected",
+      "owner": "@integrations",
+      "criticality": "critical",
+      "environment": "synthetic",
+      "runner": { "path": "acceptance/dedupe.mjs" }
+    }
+  ]
+}
+```
+
+The runner reads the four synthetic fixtures from `OVERDECK_ACCEPTANCE_FIXTURES_DIR` (`success`, `retry`, `offline-reconnect`, `wrong-actor`), delivers each one to the candidate's code in `OVERDECK_ACCEPTANCE_CANDIDATE_DIR`, and writes `result.json` to `OVERDECK_ACCEPTANCE_OUTPUT_DIR` with one observation per fixture. When a change removes the candidate's dedupe step, the `retry` fixture's second delivery starts a second run and the check fails:
+
+```bash
+pan acceptance list PAN-123
+```
+
+```
+7c1e2b9a-4d0f-4a51-9e3c-1f6b8d2a7c40  intake/intake.ac1  fail  assertion-failed  9d2f41c0  2026-12-14T10:02:11.004Z  -
+3a90d6e1-8b2c-4f7a-a1d5-6c0e9b3f2a18  intake/intake.ac1  pass  -  51be07aa  2026-12-14T09:40:57.311Z  -
+```
+
+The failing receipt's `retry` observation reads `expected 1 run(s), 0 rejected`, `actual 2 run(s), 0 rejected`. Run the same evaluation again, with the same commits and the same stored fixtures, to see whether it is stable:
+
+```bash
+pan acceptance replay PAN-123 7c1e2b9a-4d0f-4a51-9e3c-1f6b8d2a7c40
+```
+
+```
+Evaluation 5b77f0c3-2e19-4b8d-8f6a-0d4c7e1b9a25 (replay of 7c1e2b9a-4d0f-4a51-9e3c-1f6b8d2a7c40)
+Outcome: fail (assertion-failed)
+Evidence: overdeck-evidence://shop/PAN-123/5b77f0c3-2e19-4b8d-8f6a-0d4c7e1b9a25
+```
+
+`pan acceptance run PAN-123` evaluates the current head on demand. Without the opt-in it exits `1` with a hint, and nothing else changes.
+
+Limitations: only a single-repo project whose plans live in that repo is supported, and remote workspaces are skipped. The candidate is a bare copy with no installed dependencies, so a runner installs what it needs within its timeout, and runner helpers must sit in the runner's directory. Overdeck cannot block the evaluator's network without agent isolation, and receipts are tamper-resistant against a work agent only when isolation is on. If a receipt is missing after a passed run, run `pan acceptance run <id>`. The full reference, including the outcome table and the receipt store layout, is in [PIPELINE-GATES.md](https://github.com/eltmon/overdeck/blob/main/docs/PIPELINE-GATES.md#independent-acceptance-checks-pan-6513).
+
 ## Review
 
 The `roles.review.mode` setting picks how an issue is reviewed: `quick` (the default) sends it to one reviewer covering correctness, security, performance and requirements; `full` runs the review convoy, four parallel reviewers and a parent that writes one verdict, covered in depth at [Convoys](/features/convoys); `none` skips AI review while the verification gate still applies.

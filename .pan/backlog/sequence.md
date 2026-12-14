@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T04:59:16Z · model: claude-opus-5-5 · open: 820_
+_Last sequenced: 2026-12-14T05:29:34Z · model: claude-opus-5-5 · open: 820_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -24,6 +24,7 @@ _Last sequenced: 2026-12-14T04:59:16Z · model: claude-opus-5-5 · open: 820_
 | 11 | PAN-6127 | S | critical | ok |  |  | Close-out main-verify fallback walks --first-parent, misses green CI behind a merge commit on main, so pan close is refused. |
 | 11 | PAN-6338 | S | critical | ok |  |  | Verification-stuck pause counts any 3 red CI runs, so an agent fixing a different failure each run is paused on an approved PR. |
 | 11 | PAN-6383 | S | critical | ok |  |  | Single-repo merge door tells the work agent to git rebase and force-push, which the git guard refuses, so non-clean merges stall. |
+| 11 | PAN-6527 | S | critical | ok |  |  | Review request right after a push reads a stale GitHub head, answers already-passed; stalled PAN-6512 and PAN-6513 unreviewed. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
@@ -52,7 +53,6 @@ _Last sequenced: 2026-12-14T04:59:16Z · model: claude-opus-5-5 · open: 820_
 | 15 | PAN-6129 | M | high | ok |  |  | Resumed agents reuse launch-time isolation policy; post-reboot reviewers still recreate .git/config.lock; security fixes miss them. |
 | 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
 | 15 | PAN-6464 | M | high | ok |  |  | Advisory CodeRabbit feedback lands after approval, so every PR re-pushes and pays a second verify, review and CI cycle. |
-| 15 | PAN-6527 | S | high | ok |  |  | Review request seconds after a push reads a stale GitHub head, answers already-passed, and stalls the new head unreviewed. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
 | 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
@@ -904,6 +904,10 @@ New pipeline-stall bug with a named cause in ci-failure-feedback.ts and clear ac
 
 New issue. The merge door's non-CLEAN single-repo path sends rebase and --force-with-lease instructions that launcher-git-guard refuses, so every approved PR behind main stalls until someone intervenes. PAN-5815 already fixed the polyrepo twin by having the server merge the target itself, so the fix is a well-scoped port; it sits in the critical merge-stall tier beside PAN-6062 and PAN-6079.
 
+### PAN-6527 (rank 11)
+
+Raised from rank 15 to the critical pipeline-stall band at rank 11: a second occurrence on PAN-6513 (PR #6533) on 2026-12-14 shows the race recurs whenever an agent pushes a fix right after approval, and each hit leaves a campaign issue unreviewed until someone re-requests by hand. The fix is small and scoped to requestReviewGuarded comparing against the pushed branch tip, so it pays back quickly.
+
 ### PAN-4733 (rank 12)
 
 Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as completed on 2026-11-01, so this follow-up is now unblocked and next in line.
@@ -1015,10 +1019,6 @@ New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flyw
 ### PAN-6464 (rank 15)
 
 New substrate-improvement issue with measured evidence (three PRs on 2026-12-12 each lost 20-30 minutes to a second verify, review and CI round). Merging the CodeRabbit feedback into the review round removes a whole pipeline cycle per PR, so it sits in the same band as PAN-6114, which also cuts wasted CI restarts. It carries needs-handoff (TENET-10), so it goes through a supervised pan handoff, not autonomous pickup; the choice between the two designs is a planning decision, not missing scope.
-
-### PAN-6527 (rank 15)
-
-New substrate-improvement issue with a reproduction on PAN-6512 (PR #6524): the review guard trusts the GitHub PR head, which lags a fresh push, so the request no-ops and the issue stalls with an approval that no longer covers the head. It is the race that stalls the second cycle PAN-6464 describes, so it sits in the same band at rank 15; the fix is small (compare against the local branch tip) but it touches review routes, so it needs a supervised handoff under TENET-10.
 
 ### PAN-4511 (rank 16)
 
@@ -1155,7 +1155,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T04:59:16Z",
+  "generatedAt": "2026-12-14T05:29:34Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 820,
@@ -1405,6 +1405,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "Single-repo merge door tells the work agent to git rebase and force-push, which the git guard refuses, so non-clean merges stall.",
       "rationale": "New issue. The merge door's non-CLEAN single-repo path sends rebase and --force-with-lease instructions that launcher-git-guard refuses, so every approved PR behind main stalls until someone intervenes. PAN-5815 already fixed the polyrepo twin by having the server merge the target itself, so the fix is a well-scoped port; it sits in the critical merge-stall tier beside PAN-6062 and PAN-6079.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6527",
+      "rank": 11,
+      "size": "S",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Review request right after a push reads a stale GitHub head, answers already-passed; stalled PAN-6512 and PAN-6513 unreviewed.",
+      "rationale": "Raised from rank 15 to the critical pipeline-stall band at rank 11: a second occurrence on PAN-6513 (PR #6533) on 2026-12-14 shows the race recurs whenever an agent pushes a fix right after approval, and each hit leaves a campaign issue unreviewed until someone re-requests by hand. The fix is small and scoped to requestReviewGuarded comparing against the pushed branch tip, so it pays back quickly.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1769,19 +1782,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "Advisory CodeRabbit feedback lands after approval, so every PR re-pushes and pays a second verify, review and CI cycle.",
       "rationale": "New substrate-improvement issue with measured evidence (three PRs on 2026-12-12 each lost 20-30 minutes to a second verify, review and CI round). Merging the CodeRabbit feedback into the review round removes a whole pipeline cycle per PR, so it sits in the same band as PAN-6114, which also cuts wasted CI restarts. It carries needs-handoff (TENET-10), so it goes through a supervised pan handoff, not autonomous pickup; the choice between the two designs is a planning decision, not missing scope.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6527",
-      "rank": 15,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Review request seconds after a push reads a stale GitHub head, answers already-passed, and stalls the new head unreviewed.",
-      "rationale": "New substrate-improvement issue with a reproduction on PAN-6512 (PR #6524): the review guard trusts the GitHub PR head, which lags a fresh push, so the request no-ops and the issue stalls with an approval that no longer covers the head. It is the race that stalls the second cycle PAN-6464 describes, so it sits in the same band at rank 15; the fix is small (compare against the local branch tip) but it touches review routes, so it needs a supervised handoff under TENET-10.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13090,6 +13090,13 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-6513",
+      "to": "PAN-6532",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-6514",

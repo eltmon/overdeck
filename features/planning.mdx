@@ -177,7 +177,7 @@ An example manifest:
       "owner": "@payments-team",
       "criticality": "critical",
       "environment": "staging-fixtures",
-      "runner": { "path": "tests/acceptance/checkout-guest.spec.ts" }
+      "runner": { "path": "tests/acceptance/checkout-guest.mjs" }
     }
   ]
 }
@@ -196,7 +196,7 @@ The criterion carries only the scenario ID:
 }
 ```
 
-`pan plan finalize` reads the manifest from git at the commit `origin/<base>` names (or the local `<base>` when there is no remote-tracking ref), never from the working tree. So editing `.pan/scenarios.json` on the feature branch changes nothing. The expected result, owner, criticality, environment and runner path always come from that base-revision manifest; any copy of them on the criterion is ignored. Finalize then stamps a pin on the criterion: `"scenarioDigest": "sha256:1feab423d978c3e2c3990138e34fddccfe1886da2978b67da37b00a48f7eaf91"` for the example above. The digest is `sha256` over the entry's JSON with keys sorted and no whitespace, so any change to the entry, its `version` label included, changes it.
+`pan plan finalize` reads the manifest from git at the commit `origin/<base>` names (or the local `<base>` when there is no remote-tracking ref), never from the working tree. So editing `.pan/scenarios.json` on the feature branch changes nothing. The expected result, owner, criticality, environment and runner path always come from that base-revision manifest; any copy of them on the criterion is ignored. Finalize then stamps a pin on the criterion: `"scenarioDigest": "sha256:778cdefa0b2ec5443299981ab61030df9775fa3eb6fc1fb05aa501d4c774609d"` for the example above. The digest is `sha256` over the entry's JSON with keys sorted and no whitespace, so any change to the entry, its `version` label included, changes it.
 
 Finalize refuses the plan (exit code `3`, `xBRIEF scenario check failed`) when a reference is not a valid scenario ID, when the base revision has no manifest or an invalid one, when the scenario is not in it, when the scenario has no owner, when two criteria under one item share the ID of a referencing criterion, or when an existing pin no longer matches. A missing or changed scenario is never a pass. `--no-quality-lint` does not skip this check. The complete-planning request answers the same problems with HTTP 422, and otherwise promotes the pinned plan and keeps the pins in the workspace draft.
 
@@ -207,7 +207,7 @@ Limitations:
 - Finalize never fetches, so the base is only as fresh as your local `origin/<base>` ref.
 - The check protects against edits on the feature branch, not against someone rewriting the base refs themselves.
 - In a polyrepo project the plan-home repository must have its base branch (its own `default_branch` when set).
-- This step validates and pins references only. It does not run any scenario.
+- This step validates and pins references only. A project that opts in runs the scenarios after verification passes; see [Independent acceptance checks](/features/issue-pipeline#independent-acceptance-checks).
 
 ### Where the plan lives
 
