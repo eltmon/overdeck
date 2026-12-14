@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6520",
   "created": "2026-12-14T09:16:20.330Z",
-  "updated": "2026-12-14T09:55:08.516Z",
+  "updated": "2026-12-14T09:55:14.819Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,6 +148,11 @@
     "member-routes.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T09:55:08.516Z"
+    },
+    "member-queue-ui": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6520",
+      "claimedAt": "2026-12-14T09:55:14.819Z"
     }
   }
 }
