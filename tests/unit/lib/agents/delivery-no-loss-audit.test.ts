@@ -116,6 +116,11 @@ const KNOWN_CALL_SITES = new Set([
   'lib/cloister/verification-runner.ts|const outcome = await messageAgent(target.agentId, message, \'internal\');',
   // PAN-4943: PR watch notifications, agentKind 'agent' (D-7). A failed delivery is logged, not retried.
   'dashboard/server/services/pull-request-watch-notifier.ts|const outcome = await messageAgent(agentId, text, \'pr-watch\', { dedupKey });',
+  // PAN-6149: a Linear reply or mention reaches the running agent once, keyed linear:<event id>, with
+  // review's unkeyed fallback; the follower posts "Sent", "saved in the dashboard" or the delivery error.
+  'dashboard/server/services/factory-linearReply.ts|outcome = await run.deps.messageAgent(agentId, message, LINEAR_REPLY_CALLER, { dedupKey });',
+  'dashboard/server/services/factory-linearReply.ts|outcome = await run.deps.messageAgent(agentId, message, LINEAR_REPLY_CALLER, {});',
+  'dashboard/server/services/factory-linearStart.ts|(await import(\'../../../lib/agents/messaging.js\')).messageAgent(agentId, message, caller, opts.dedupKey === undefined ? {} : { dedupKey: opts.dedupKey }),',
 ]);
 
 function* walkTs(dir: string): Generator<string> {

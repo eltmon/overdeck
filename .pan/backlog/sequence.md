@@ -1,13 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T09:11:28Z · model: claude-opus-5-5 · open: 817_
+_Last sequenced: 2026-12-14T11:24:46Z · model: claude-opus-5-5 · open: 813_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6541 | S | critical | ok |  |  | One heavy e2e run sets the shared vitest:.:files footprint estimate and starves small test runs in the gate queue for ~30 min. |
+| 1 | PAN-6550 | XS | high | ok |  |  | CI flake: reactCompilerCoverage baseline test hits the 5 s default timeout under load and turned main red. In pipeline. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -297,6 +297,7 @@ _Last sequenced: 2026-12-14T09:11:28Z · model: claude-opus-5-5 · open: 817_
 | 205 | PAN-6277 | S | medium | ok |  |  | 10 Minor CodeRabbit findings on merged PAN-6049 DevTools dock (PR #6275): Design Mode key capture, stale caches, Inspect expiry. |
 | 205 | PAN-6355 | S | medium | ok |  |  | 4 minor CodeRabbit findings on the account-switch banner: a failed liveness or sign-in read can clear failures or drop queued moves. |
 | 205 | PAN-6411 | M | medium | ok |  |  | 17 CodeRabbit findings (6 Major) on merged PAN-6390 wiki skill: secret redaction gaps across chunks and raw/ copies, scaffold overwrite. |
+| 205 | PAN-6547 | M | medium | ok |  |  | 15 CodeRabbit findings (6 Major) on merged PAN-6149 Linear replies: questions lost on failed delivery, wrong model, relay settlement. |
 | 206 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
 | 207 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
@@ -375,22 +376,18 @@ _Last sequenced: 2026-12-14T09:11:28Z · model: claude-opus-5-5 · open: 817_
 | 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
 | 287 | PAN-6528 | M | medium | ok |  |  | Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
-| 288 | PAN-6149 | S | medium | ok |  |  | Linear agent: Linear replies answer questions or steer; an @mention starts a conversation. Campaign lane B. |
-| 290 | PAN-6150 | S | medium | ok |  | PAN-6149, PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
+| 290 | PAN-6150 | S | medium | ok |  | PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
 | 291 | PAN-6507 | M | medium | ok |  |  | GitHub Issues delegation; after PAN-6146 intake. PRD committed; held while order book drains for npm checkpoint. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 292 | PAN-6141 | L | medium | ok |  |  | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so). |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
-| 297 | PAN-6516 | L | medium | ok |  |  | Versioned project workflows per work type; PAN-6512 merged (#6524), now unblocked. Order book sets its turn. |
-| 298 | PAN-6518 | L | medium | ok |  |  | Post-deploy health checks feed regression cases. PRD committed; held while order book drains for npm checkpoint. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
-| 299 | PAN-6517 | M | medium | ok |  | PAN-6516 | Opt-in run/project/order-book budgets; warn default. PRD committed; held while order book drains for npm checkpoint. |
+| 299 | PAN-6517 | M | medium | ok |  |  | Opt-in run/project/order-book budgets; warn default. PRD committed; held while order book drains for npm checkpoint. |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
-| 300 | PAN-6515 | M | medium | ok |  |  | Acceptance results and replay actions in Work. PRD committed; now in pipeline under the PAN-6505 order book. |
 | 300 | PAN-6522 | M | medium | ok |  |  | Customer feedback grouped into issue proposals; PAN-6510 merged (#6526), now unblocked. Order book sets its turn. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
-| 301 | PAN-6519 | M | medium | ok |  | PAN-6515, PAN-6517, PAN-6518 | Delivery time, effort, cost and regression report. PRD committed; held while order book drains for npm checkpoint. |
+| 301 | PAN-6519 | M | medium | ok |  | PAN-6517 | Delivery time, effort, cost and regression report. PAN-6518 merged (#6548); waits on PAN-6517 in pipeline. |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 310 | PAN-6138 | L | low | ok |  |  | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
@@ -426,7 +423,6 @@ _Last sequenced: 2026-12-14T09:11:28Z · model: claude-opus-5-5 · open: 817_
 | 342 | PAN-6227 | M | medium | needs-refinement |  |  | Tracking log for bot-connection snags; its own fixes moved to PAN-6236 and PAN-6230, so nothing is left to implement here. |
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
-| 347 | PAN-630 | M | high | ok |  |  | Multi-tenant workspace ACLs on a shared instance; after PAN-2608 roles. Campaign lane A, gates PAN-6520. |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
 | 349 | PAN-6520 | L | medium | ok |  |  | Shared team queue; PAN-630 merged (#6540) and PAN-6146 closed, so no open blocker. Order book sets its turn. |
 | 350 | PAN-6521 | L | medium | ok |  | PAN-6520 | Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint. |
@@ -833,9 +829,9 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
-### PAN-6541 (rank 1)
+### PAN-6550 (rank 1)
 
-New in-pipeline substrate issue with no prior rank, so it is pinned at rank 1; it is critical because one outlier peak blocked three agents' quality gates for up to 29 minutes, and the fix (separate keys, robust statistic) is contained.
+New in-pipeline substrate fix: a load-dependent timeout in a repo-wide contract test made main red on 2026-12-14, which empties the merge gate for every PR, so it is pinned at rank 1.
 
 ### PAN-5566 (rank 7)
 
@@ -1152,10 +1148,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T09:11:28Z",
+  "generatedAt": "2026-12-14T11:24:46Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 817,
+  "openCount": 813,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1185,15 +1181,15 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "isEpic": true
     },
     {
-      "issue": "PAN-6541",
+      "issue": "PAN-6550",
       "rank": 1,
-      "size": "S",
-      "importance": "critical",
-      "score": 80,
+      "size": "XS",
+      "importance": "high",
+      "score": 72,
       "condition": "ok",
       "dependsOn": [],
-      "why": "One heavy e2e run sets the shared vitest:.:files footprint estimate and starves small test runs in the gate queue for ~30 min.",
-      "rationale": "New in-pipeline substrate issue with no prior rank, so it is pinned at rank 1; it is critical because one outlier peak blocked three agents' quality gates for up to 29 minutes, and the fix (separate keys, robust statistic) is contained.",
+      "why": "CI flake: reactCompilerCoverage baseline test hits the 5 s default timeout under load and turned main red. In pipeline.",
+      "rationale": "New in-pipeline substrate fix: a load-dependent timeout in a repo-wide contract test made main red on 2026-12-14, which empties the merge gate for every PR, so it is pinned at rank 1.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4948,6 +4944,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "planning": "auto"
     },
     {
+      "issue": "PAN-6547",
+      "rank": 205,
+      "size": "M",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "15 CodeRabbit findings (6 Major) on merged PAN-6149 Linear replies: questions lost on failed delivery, wrong model, relay settlement.",
+      "rationale": "New CodeRabbit follow-up on the merged Linear agent replies work (PAN-6149); ranked with other medium follow-ups because six Major findings can drop answers or misreport delivery, but the feature is not substrate.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4365",
       "rank": 206,
       "size": "S",
@@ -5933,19 +5942,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "planning": "auto"
     },
     {
-      "issue": "PAN-6149",
-      "rank": 288,
-      "size": "S",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Linear agent: Linear replies answer questions or steer; an @mention starts a conversation. Campaign lane B.",
-      "rationale": "Dependency PAN-6147 closed, so it is removed from dependsOn; the rank is unchanged because PAN-6148 still gates this issue.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6150",
       "rank": 290,
       "size": "S",
@@ -5953,7 +5949,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "score": 50,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6149",
         "PAN-6528"
       ],
       "why": "Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain.",
@@ -6025,32 +6020,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "planning": "auto"
     },
     {
-      "issue": "PAN-6516",
-      "rank": 297,
-      "size": "L",
-      "importance": "medium",
-      "score": 48,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Versioned project workflows per work type; PAN-6512 merged (#6524), now unblocked. Order book sets its turn.",
-      "rationale": "PAN-6512 merged in #6524, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6518",
-      "rank": 298,
-      "size": "L",
-      "importance": "medium",
-      "score": 46,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Post-deploy health checks feed regression cases. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Dependency PAN-6513 closed, which leaves no open blocker; the rank is unchanged because the order book still holds it for the npm checkpoint.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-1766",
       "rank": 299,
       "size": "S",
@@ -6069,9 +6038,7 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "importance": "medium",
       "score": 46,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6516"
-      ],
+      "dependsOn": [],
       "why": "Opt-in run/project/order-book budgets; warn default. PRD committed; held while order book drains for npm checkpoint.",
       "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
       "gate": "auto",
@@ -6087,19 +6054,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "dependsOn": [],
       "why": "SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint",
       "rationale": "Its blocker PAN-4852 has closed, so the dependency is cleared; rank holds because nothing else about the issue changed.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6515",
-      "rank": 300,
-      "size": "M",
-      "importance": "medium",
-      "score": 46,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Acceptance results and replay actions in Work. PRD committed; now in pipeline under the PAN-6505 order book.",
-      "rationale": "Issue entered the pipeline (no longer held for the npm checkpoint), so its rank is pinned at 300 and only the why text was refreshed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6136,12 +6090,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "score": 44,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6515",
-        "PAN-6517",
-        "PAN-6518"
+        "PAN-6517"
       ],
-      "why": "Delivery time, effort, cost and regression report. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
+      "why": "Delivery time, effort, cost and regression report. PAN-6518 merged (#6548); waits on PAN-6517 in pipeline.",
+      "rationale": "PAN-6518 merged in #6548, so that dependency is removed; rank unchanged because PAN-6517 is still in the pipeline.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6583,19 +6535,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "condition": "ok",
       "dependsOn": [],
       "why": "Epic C: Workspace state sanity on spawn",
-      "gate": "auto",
-      "planning": "interactive"
-    },
-    {
-      "issue": "PAN-630",
-      "rank": 347,
-      "size": "M",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Multi-tenant workspace ACLs on a shared instance; after PAN-2608 roles. Campaign lane A, gates PAN-6520.",
-      "rationale": "Campaign order book makes PAN-2608 a prereq, so it gains that dependency; rank 347 unchanged since PAN-2608 now ranks ahead of it.",
       "gate": "auto",
       "planning": "interactive"
     },
@@ -12620,13 +12559,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
     },
     {
       "from": "PAN-6139",
-      "to": "PAN-6149",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6139",
       "to": "PAN-6150",
       "type": "contains",
       "source": "github-ref",
@@ -12647,13 +12579,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "confidence": 0.9
     },
     {
-      "from": "PAN-6149",
-      "to": "PAN-6150",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6150",
       "to": "PAN-6523",
       "type": "unblocks",
@@ -12666,13 +12591,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-630",
-      "to": "PAN-6543",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6341",
@@ -12781,21 +12699,7 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6149",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6150",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
-      "to": "PAN-630",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
@@ -12823,28 +12727,7 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6515",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
-      "to": "PAN-6516",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6517",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
-      "to": "PAN-6518",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
@@ -12913,28 +12796,7 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "confidence": 0.9
     },
     {
-      "from": "PAN-6515",
-      "to": "PAN-6519",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6516",
-      "to": "PAN-6517",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-6517",
-      "to": "PAN-6519",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6518",
       "to": "PAN-6519",
       "type": "unblocks",
       "source": "ai-inferred",

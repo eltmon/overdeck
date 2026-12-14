@@ -765,6 +765,7 @@ src/components/project/new/__tests__/AddProjectNestedStep.test.tsx
 src/components/project/new/__tests__/AddProjectSuggestions.test.tsx
 src/components/project/team/DashboardAccessPanel.test.tsx
 src/components/project/team/ProjectTeamSection.test.tsx
+src/components/project/team/SharedQueuePanel.test.tsx
 src/components/project/team/projectTeamDialog.test.tsx
 src/components/push/__tests__/TurnOnNotificationsButton.test.tsx
 src/components/resources/AgentGroupsSection.test.tsx
@@ -813,6 +814,7 @@ src/components/skills/SkillsPanel.test.tsx
 src/components/skills/sessionSkills.test.ts
 src/components/system-health-ui-no-loss.test.tsx
 src/components/team-member/MemberApp.test.tsx
+src/components/team-member/MemberQueue.test.tsx
 src/components/terminal/TerminalDrawer.pending.test.tsx
 src/components/terminal/terminalControlFrames.test.ts
 src/components/usage/__tests__/deepLinks.test.tsx

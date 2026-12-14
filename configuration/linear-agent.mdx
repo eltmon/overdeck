@@ -1,6 +1,6 @@
 ---
 title: "Linear agent"
-description: "Delegate a Linear issue to Overdeck to run it on your machine, and stop the run from Linear."
+description: "Delegate a Linear issue to Overdeck to run it on your machine, answer its questions and steer it from Linear, and mention Overdeck to ask about an issue."
 ---
 
 # Linear agent
@@ -26,7 +26,7 @@ When delegation is off, your machine still receives each delegation, records the
 
 Only people on the installation's allowlist can delegate. When a delegation reaches your machine, it does these things in order:
 
-1. It checks that Linear names Overdeck as the issue's delegate. A session that comes from a mention, not a delegation, starts nothing; Overdeck answers that it runs issues that are delegated to it.
+1. It checks that Linear names Overdeck as the issue's delegate. A session that comes from a mention, not a delegation, starts no work: it is handled as described in [Mention Overdeck](#mention-overdeck).
 2. It finds the Overdeck project by the issue's team key (`ENG` in `ENG-42`), as every Overdeck command does. A team key must be letters only.
 3. **Mapped team.** When a project claims the team key, the project must track its issues in Linear. A team key that belongs to a GitHub project is refused with an error, so a Linear team keyed `PAN` never starts GitHub issue `PAN-42`. Then your machine runs `pan start ENG-42 --plan auto` in the project and posts the thought "Starting ENG-42 in Mind Your Now.". An unplanned issue is planned in auto mode first. A stopped agent with a saved session is resumed instead ("Resuming ENG-42 in Mind Your Now."), and an agent that is already running is joined ("ENG-42 is already running in Mind Your Now.").
 4. **Unmapped team.** When no project claims the team key, Overdeck asks which project to use. The question lists up to 10 projects; the projects whose repository Linear suggests come first. You can pick an option or reply with a project key. Your answer adds the team key to that project's `issue_prefixes` in `projects.yaml`, so later delegations from the team start directly. Only projects that track issues in Linear and have no `github_repo` are offered.
@@ -41,6 +41,32 @@ A run lasts from the start until a stop from Linear, or until its pull request m
 
 A stop that arrives while `pan start` is still setting up the issue waits for that command to finish, then stops the agent it started. The confirmation comes after the stop, never before.
 
+## Answer questions
+
+When the agent asks a question, the session shows it (see [What Linear shows](#what-linear-shows)). Reply in the session to answer it:
+
+- A reply answers the agent's open question when that question was shown in this session. A reply that names one of the options (case does not matter) picks that option; any other text is passed to the agent as your answer, as written. Overdeck posts "Sent your answer to the agent working on ENG-42." and the agent continues.
+- A question with several parts takes one reply per part, in order. After the first reply, Overdeck posts "Got your answer to question 1 of 2. Reply with the answer to question 2.".
+- A reply when no question is open goes to the agent as a message: "Sent your reply to the agent working on ENG-42.". If the question was answered in the dashboard meanwhile, your reply still reaches the agent as a message: "That question was already answered, so Overdeck sent your reply to the agent working on ENG-42 as a message.".
+- When no agent runs for the issue, nothing is delivered: "No agent is running for ENG-42 right now, so your reply was not delivered. Delegate ENG-42 to Overdeck to start it, or mention Overdeck to ask about it.". A reply never starts or resumes an agent.
+- When the agent cannot take a message right now, Overdeck keeps it in the dashboard: "The agent working on ENG-42 could not take your message right now. Overdeck saved it in the dashboard on this machine.".
+- A reply cannot approve a plan or a permission prompt. Those stay in the dashboard, and text such as "approve all permissions" reaches the agent only as a message.
+- Linear can send the same reply twice. It reaches the agent once.
+
+## Mention Overdeck
+
+Write `@Overdeck` and a question in a comment on an issue that is not delegated to Overdeck. Your machine answers in the session that the mention opens, and it never starts work on the issue:
+
+- **The issue's agent is running.** The comment goes to that agent as a message: "Sent your comment to the agent working on ENG-42. Its progress shows in the Overdeck dashboard on this machine.".
+- **No agent is running.** A conversation in the team's Overdeck project reads the issue and your comment and answers. Overdeck posts "Looking into your comment on ENG-42 in Mind Your Now.", then the conversation's answer as its reply. The conversation is told not to start work, edit files or open pull requests; for implementation work it tells you to delegate the issue.
+- **Reply in the session** to continue the conversation: "Passed your reply to the conversation about ENG-42.", then its next answer. If the conversation has ended, Overdeck answers "That conversation has ended. Mention Overdeck again to start a new one.".
+- **Stop** in the session stops the conversation: "Stopped the conversation. Its transcript stays in the Overdeck dashboard on this machine.".
+- **A team with no Overdeck project yet**: "Team ENG has no Overdeck project yet, so Overdeck cannot answer about ENG-42 here. Delegate an issue from team ENG to Overdeck once to pick its project, then mention Overdeck again.". A mention never picks a project for the team.
+- **A team key that belongs to a GitHub project** gets the same error a delegation gets.
+- **A mention with no text**: "Overdeck got the mention but no text. Mention Overdeck again with a question or a request in the same comment.".
+
+A reply in a session whose run has ended, or in a session that was refused, is handled as a mention.
+
 ## What Linear shows
 
 While your machine runs a delegated issue, the issue's Linear session shows what Overdeck is doing. Overdeck checks every 30 seconds, and within a few seconds of a change in the pipeline, and posts only what the session does not show yet.
@@ -50,7 +76,7 @@ While your machine runs a delegated issue, the issue's Linear session shows what
 | Current step | The work or planning agent uses a tool, at most once a minute | A short-lived action with the tool's name. `Bash`, `Agent` and `Task` also show their description; other tools show the current plan step instead, so a URL or a search pattern never leaves your machine. |
 | Pipeline moves | The issue's pipeline state changes | "Working on ENG-42.", "ENG-42 is in review: [#7](…).", "Review asked for changes to ENG-42. The agent is making them." and "ENG-42 passed review and checks and is ready to merge: [#7](…)." |
 | Plan | The issue's xBRIEF changes | The xBRIEF's top-level items, up to 50, as the session plan. A completed item is completed, a claimed or running item is in progress, a cancelled item is canceled, and every other item is pending. |
-| Questions | An agent asks a question (AskUserQuestion or `pan ask`) | One question per agent question, in order. A single-choice question shows its options; a multiple-choice question lists them in the text. Each ends "Answer in the Overdeck dashboard on this machine." |
+| Questions | An agent asks a question (AskUserQuestion or `pan ask`) | One question per agent question, in order. A single-choice question shows its options; a multiple-choice question lists them in the text. Each ends "Reply here to answer, or answer in the Overdeck dashboard on this machine." |
 | Pull request | The issue has a pull request | A link on the session, labelled "Pull request #7" (or "Merge request !7" on GitLab). |
 | Errors | The pipeline needs a person | One error per occurrence: "Merging ENG-42 failed. Open the Overdeck dashboard on this machine to see why.", "The review of ENG-42 stalled and needs a person. Open the Overdeck dashboard on this machine.", "ENG-42 has a merge conflict that Overdeck could not repair. Open the Overdeck dashboard on this machine.", "The checks for ENG-42 could not run because its stack is down. Open the Overdeck dashboard on this machine." and "Planning ENG-42 failed. Open the Overdeck dashboard on this machine to see why." An error does not end the run. |
 | Result | The pull request merges, or the issue closes | One final response: "Merged [#7](…). ENG-42 is done." or "ENG-42 was closed without a merge. Overdeck will not post more updates here." |
@@ -69,16 +95,21 @@ Team `ENG` in Linear has no Overdeck project yet, and `ENG-42` is delegated to O
 2. You pick **Mind Your Now (myn)**. `projects.yaml` now lists `ENG` in the `myn` project's `issue_prefixes`.
 3. Overdeck posts "Starting ENG-42 in Mind Your Now." and runs `pan start ENG-42 --plan auto` in that project.
 4. While the agent works, the session shows "Working on ENG-42.", the plan and the agent's current step.
-5. The agent opens pull request #7. The session gets the link and "ENG-42 is in review: [#7](https://github.com/acme/web/pull/7).".
-6. The pull request merges. Overdeck posts "Merged [#7](https://github.com/acme/web/pull/7). ENG-42 is done." and ends the run.
+5. The agent asks "Which database should ENG-42 use?" with the options **Postgres** and **SQLite**. You pick **Postgres**. Overdeck posts "Sent your answer to the agent working on ENG-42." and the agent continues.
+6. The agent opens pull request #7. The session gets the link and "ENG-42 is in review: [#7](https://github.com/acme/web/pull/7).".
+7. The pull request merges. Overdeck posts "Merged [#7](https://github.com/acme/web/pull/7). ENG-42 is done." and ends the run.
 
 To stop the run before it ends, press **Stop**. Overdeck stops the run and posts "Stopped ENG-42. The workspace and branch are kept.".
 
+A second example, a mention: `ENG-50` is not delegated and no agent runs for it. You comment `@Overdeck what blocks this?`. Overdeck posts "Looking into your comment on ENG-50 in Mind Your Now.", and when the conversation finishes its turn, its answer appears as Overdeck's reply.
+
 ## Limitations
 
-- Mentions and replies to a running agent are not handled yet ([PAN-6149](https://github.com/eltmon/overdeck/issues/6149)). A reply while the agent runs gets a fixed answer that points to the dashboard.
-- Answers to questions are taken in the Overdeck dashboard. A reply in Linear gets a fixed answer until [PAN-6149](https://github.com/eltmon/overdeck/issues/6149) passes replies to the agent.
-- Plan approvals and permission prompts show only in the dashboard.
+- Plan approvals and permission prompts show only in the dashboard. A reply in Linear cannot answer them.
+- Answers collected for a question with several parts are kept only until the dashboard restarts. After a restart, the next reply answers part 1 again.
+- A conversation's answer is posted when its turn ends. Overdeck checks every 10 seconds. After 30 minutes it posts "The conversation is still working after 30 minutes. Its answer will be in the Overdeck dashboard on this machine." and stops waiting. A turn that ends with no written answer gets "The conversation finished without a written answer. Open it in the Overdeck dashboard on this machine.".
+- A comment that mentions Overdeck on an issue that is delegated to Overdeck joins the run. It reaches the agent only when the agent is already running; a mention that starts or resumes the issue is not passed on. Reply in the session once the agent runs.
+- A mention conversation runs in the project's checkout with normal permissions. Only its instructions keep it from editing files or starting work.
 - When another session joins a run, Overdeck writes to the newest session only.
 - Linear's plan view is a preview feature. If Linear refuses a plan, Overdeck stops sending the plan for that session until the dashboard restarts.
 - If an agent dies without a stop, Linear shows nothing about it, and the session goes stale after 30 minutes. Check the dashboard.
@@ -92,3 +123,6 @@ To stop the run before it ends, press **Stop**. Overdeck stops the run and posts
 - **The start failed.** Read the error in the Linear session and the issue in the Overdeck dashboard, fix the cause, then delegate the issue again.
 - **Nothing appears in Linear.** Check that `integrations.linear.delegation` is `true` and that this machine is signed in to overdeck.ai. Overdeck catches up within 30 seconds after either changes.
 - **A stop got no answer**, for example across a dashboard restart. Press **Stop** again: it stops the run if it is still active and confirms.
+- **A reply got "Overdeck could not deliver your message about ENG-42. Open the Overdeck dashboard on this machine."** Send the reply again, or talk to the agent in the dashboard.
+- **A conversation went quiet.** Open it in the Overdeck dashboard: its transcript shows what it is doing.
+- **Replies and mentions do nothing.** Check that `integrations.linear.delegation` is `true`. When it is off, replies and mentions are recorded on your machine and nothing is posted.

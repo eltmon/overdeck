@@ -1242,6 +1242,13 @@ once it waits on the restart gate, `Deploy: restarting` after approval, and
 `Deploy ✗` for 15 minutes after a failure. The chip's tooltip carries the
 error, the reload's log path and its last lines.
 
+A release hold (PAN-6518) renders as a failed deploy too: the chip shows
+`Deploy ✗` with the trigger `release verification · <environment>` and the
+hold summary as its error until the operator clears the hold with
+`pan rollout clear-hold <projectKey> --reason "…"`. A `pan reload` of the same
+project takes the chip while it runs. See
+[Deployed revision verification](PIPELINE-GATES.md#deployed-revision-verification-pan-6518).
+
 `pan reload` builds `origin/main` HEAD whatever its CI state. When HEAD is a
 bookkeeping commit it has no CI run (PAN-4618); it holds the same code as the
 newest commit CI ran on, so the build is the same. The CI chip next to the
