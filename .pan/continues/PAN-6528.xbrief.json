@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6528",
   "created": "2026-12-14T13:40:51.000Z",
-  "updated": "2026-12-14T14:05:41.246Z",
+  "updated": "2026-12-14T14:05:51.244Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -188,6 +188,11 @@
     "panel-install-actions.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T14:05:41.246Z"
+    },
+    "panel-allowlist": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T14:05:51.244Z"
     }
   }
 }
