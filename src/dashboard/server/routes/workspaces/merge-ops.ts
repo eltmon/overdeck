@@ -1323,11 +1323,13 @@ const postForgeMergeRoute = HttpRouter.add(
         return jsonResponse({ error: `No merge set found for ${issueId}` }, { status: 404 });
       }
 
-      // PAN-4820, PAN-4852 (AD-21): this door bypasses the merge gate, so the PR
-      // must pass the repository merge guards (Deft, SageOx) here.
+      // PAN-4820, PAN-4852 (AD-21), PAN-6514: this door bypasses the merge gate, so the PR
+      // must pass the repository merge guards (Deft, SageOx) and the acceptance evidence check here.
       const prFacts = await getPrFacts(issueId);
       const guard = await evaluateRepoMergeGuards(issueId, { headSha: prFacts.headSha, headBranch: prFacts.headBranch });
       if (!guard.ok) return jsonResponse({ error: `Cannot merge: ${guard.reason}`, refused: true }, { status: 409 });
+      const acceptanceRefusal = await acceptanceMergeRefusal(issueId, [{ repoKey: null, sha: prFacts.headSha }]);
+      if (acceptanceRefusal) return jsonResponse({ error: acceptanceRefusal, refused: true }, { status: 409 });
 
       const results: Array<{ repoKey: string; merged: boolean; error?: string }> = [];
       const isPolyrepoSet = mergeSet.workspaceType === 'polyrepo', projectPathForSet = mergeSet.projectPath;

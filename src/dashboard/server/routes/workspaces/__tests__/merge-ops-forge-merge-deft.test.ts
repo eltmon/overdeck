@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   deftGuard: vi.fn(),
   sageoxGuard: vi.fn(),
   getPrFacts: vi.fn(),
+  // PAN-6514: the route's acceptance evidence check; null (no refusal) unless a test says otherwise.
+  acceptanceMergeRefusal: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
 }));
 
 const HEAD = 'dddd444400000000000000000000000000000000';
@@ -196,6 +198,10 @@ vi.mock('../../../../../lib/cloister/pr-facts.js', async (importOriginal) => ({
   getPrFacts: (issueId: string) => mocks.getPrFacts(issueId),
 }));
 
+vi.mock('../../../../../lib/cloister/factory-proof-load.js', () => ({
+  acceptanceMergeRefusal: (...args: unknown[]) => mocks.acceptanceMergeRefusal(...args),
+}));
+
 import { mergeOpsRouteLayer } from '../merge-ops.js';
 
 async function forgeMerge(issueId: string): Promise<{ status: number; body: any }> {
@@ -326,6 +332,41 @@ describe('POST /api/issues/:issueId/forge-merge and the SageOx guard', () => {
     await forgeMerge('PAN-1');
 
     expect(mocks.sageoxGuard).toHaveBeenCalledTimes(1);
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('POST /api/issues/:issueId/forge-merge and acceptance evidence (PAN-6514)', () => {
+  const refusal = `Cannot merge: acceptance evidence is unsatisfied at ${HEAD.slice(0, 12)}: item-1/item-1.ac1 failed (assertion-failed)`;
+
+  beforeEach(() => {
+    mocks.isDeft.mockResolvedValue(false);
+  });
+
+  it('refuses with 409 and refused true when the evidence check refuses, and merges nothing', async () => {
+    mocks.acceptanceMergeRefusal.mockResolvedValueOnce(refusal);
+
+    const result = await forgeMerge('PAN-1');
+
+    expect(result).toEqual({ status: 409, body: { error: refusal, refused: true } });
+    expect(mocks.acceptanceMergeRefusal).toHaveBeenCalledWith('PAN-1', [{ repoKey: null, sha: HEAD }]);
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+
+  it('keeps the Deft guard first: its refusal wins and evidence is never read', async () => {
+    mocks.isDeft.mockResolvedValue(true);
+    mocks.deftGuard.mockResolvedValue({ ok: false, reason: 'PR contains Deft install paths: .githooks/pre-push', paths: ['.githooks/pre-push'], drifted: [] });
+
+    const result = await forgeMerge('PAN-1');
+
+    expect(result.body).toEqual({ error: 'Cannot merge: PR contains Deft install paths: .githooks/pre-push', refused: true });
+    expect(mocks.acceptanceMergeRefusal).not.toHaveBeenCalled();
+  });
+
+  it('merges as before when the evidence check passes', async () => {
+    await forgeMerge('PAN-1');
+
+    expect(mocks.acceptanceMergeRefusal).toHaveBeenCalledTimes(1);
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledTimes(1);
   });
 });
