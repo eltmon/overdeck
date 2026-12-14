@@ -252,6 +252,7 @@ await groups.register('computer');
 await groups.register('browser');
 
 await groups.register('review');
+await groups.register('acceptance');
 
 // pan usage — plan usage for Claude and Codex accounts (PAN-6054)
 program

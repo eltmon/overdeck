@@ -60,6 +60,7 @@
     "memory": "Observation",
     "compliance": "Observation",
     "review": "Review",
+    "acceptance": "Lifecycle",
     "merge": "Review",
     "flywheel": "Flywheel",
     "orders": "Flywheel",
