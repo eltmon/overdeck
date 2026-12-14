@@ -8,7 +8,7 @@ const repoRoot = join(import.meta.dirname, '..', '..');
 const tablePath = join(repoRoot, 'scripts', 'contract-gates.json');
 
 describe('scripts/contract-gates.json', () => {
-  it('parses to ok: true with exactly the seven overdeck rows', () => {
+  it('parses to ok: true with exactly the eight overdeck rows', () => {
     const table = parseContractGateTable(readFileSync(tablePath, 'utf8'), 'scripts/contract-gates.json');
 
     expect(table.ok).toBe(true);
@@ -21,6 +21,7 @@ describe('scripts/contract-gates.json', () => {
       'delivery-no-loss-audit',
       'hook-bundles',
       'cli-help-stubs',
+      'playwright-ci-specs',
     ]);
   });
 
@@ -45,6 +46,8 @@ describe('scripts/contract-gates.json', () => {
     expect(idsFor(['README.md'])).toEqual([]);
     // PAN-6419: every src/lib file can be inlined into record-cost-event.js.
     expect(idsFor(['src/lib/work/done-preflight.ts'])).toEqual(['hook-bundles']);
+    // PAN-6567: a new or changed Playwright spec needs the marker guard.
+    expect(idsFor(['src/dashboard/frontend/tests/pan-9999-x.spec.ts'])).toEqual(['playwright-ci-specs']);
   });
 
   it('maps route-list changes to http-route-lists and nothing unrelated (PAN-6343)', () => {
