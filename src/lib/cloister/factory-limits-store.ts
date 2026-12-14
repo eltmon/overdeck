@@ -29,7 +29,7 @@
 import { randomBytes } from 'node:crypto';
 
 import { getAgentState } from '../agents/agent-state-read.js';
-import { getPricing } from '../cost.js';
+import { type AIProvider, getPricing } from '../cost.js';
 import type { SqliteDatabase } from '../database/driver.js';
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 import { getProviderForModel } from '../providers.js';
@@ -143,7 +143,10 @@ function newId(prefix: string): string {
 
 function defaultIsPriced(model: string): boolean {
   try {
-    return getPricing(getProviderForModel(model).name, model) !== null;
+    // The price table keys anthropic, openai and google; every other provider's models sit under 'custom'.
+    const name = getProviderForModel(model).name;
+    const pricingProvider: AIProvider = name === 'anthropic' || name === 'openai' || name === 'google' ? name : 'custom';
+    return getPricing(pricingProvider, model) !== null;
   } catch {
     return false; // an unknown model id has no provider, so no price
   }

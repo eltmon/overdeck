@@ -183,6 +183,12 @@ describe('factory-limits-store', () => {
     expect(reserveRun([runScope('PAN-3', { max_retries: 2 })], { ...attempt('PAN-3'), model: 'mystery-model' }, 0, Date.now(), { isPriced: () => false }).status).toBe('reserved');
   });
 
+  it('finds prices for the big three providers and for custom-table models', () => {
+    for (const [issue, model] of [['PAN-1', 'claude-opus-5-5'], ['PAN-2', 'glm-5.3']] as const) {
+      expect(reserveRun([runScope(issue, { max_usd: 5 })], { ...attempt(issue), model }, 0, Date.now()).status).toBe('reserved');
+    }
+  });
+
   it('treats a model the provider table does not know as unpriced', () => {
     const result = reserveRun([runScope('PAN-1', { max_usd: 5 })], { ...attempt('PAN-1'), model: 'no-such-model-xyz' }, 0, Date.now());
     expect(result).toMatchObject({ status: 'paused', reasons: ['pricing-unknown'] });
