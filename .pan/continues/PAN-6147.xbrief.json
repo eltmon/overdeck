@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6147",
   "created": "2026-12-14T03:51:30.023Z",
-  "updated": "2026-12-14T04:06:25.953Z",
+  "updated": "2026-12-14T04:09:58.061Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,9 +42,26 @@
       "doneAt": "2026-12-14T04:06:24.907Z"
     },
     "linear-api": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6147",
-      "claimedAt": "2026-12-14T04:06:25.953Z"
+      "claimedAt": "2026-12-14T04:06:25.953Z",
+      "doneAt": "2026-12-14T04:09:58.061Z"
+    },
+    "linear-api.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:09:58.061Z"
+    },
+    "linear-api.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:09:58.061Z"
+    },
+    "linear-api.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:09:58.061Z"
+    },
+    "linear-api.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T04:09:58.061Z"
     }
   }
 }
