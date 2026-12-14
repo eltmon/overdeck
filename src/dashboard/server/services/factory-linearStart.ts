@@ -15,6 +15,10 @@
  *    that is already running (D-19). An unmapped team gets a `select` question listing the
  *    projects that can take Linear issues (D-6, D-9, D-12).
  *
+ * `steer` (a reply in the session): while the session waits for its project question, a reply that
+ * names an eligible project binds the team key to it and starts the issue there (D-6, D-10, D-13).
+ * Any other reply gets a fixed response until PAN-6149 passes replies to the agent (D-14).
+ *
  * Processes start only through `launchPanCommandDetached` (D-1). `handle` awaits the spawn, never
  * the command's completion (D-3): a follower posts the outcome later. `handle` returns `retry` only
  * while every side effect so far is an idempotent upsert of the same session record (D-4).
@@ -42,6 +46,7 @@ import { createLinearAgentApi, LinearApiError, type LinearActivity, type LinearA
 import {
   bindIssuePrefix,
   eligibleProjects,
+  matchProjectAnswer,
   projectOptions,
   rankProjects,
   repositoryCandidates,
@@ -70,6 +75,9 @@ export const trackerMismatchError = (teamKey: string, projectName: string, track
   `Team ${teamKey} belongs to the Overdeck project ${projectName}, which tracks its issues in ${tracker}, so Overdeck did not start ${id}.`;
 export const startFailedError = (id: string): string =>
   `Overdeck could not start ${id}. Open the Overdeck dashboard on this machine for details, then delegate the issue again.`;
+export const NOT_RECOGNIZED_BODY = 'That reply did not name a project Overdeck can use. Pick one of the options, or reply with a project key.';
+export const REPLY_UNHANDLED_RESPONSE =
+  'Overdeck got your reply, but it cannot pass replies to a running agent yet. Use the Overdeck dashboard to talk to the agent.';
 
 export interface LaunchedCommand {
   readonly completion: Promise<void>;
@@ -196,6 +204,8 @@ export async function delegateLinear(
   switch (command.action) {
     case 'start':
       return handleStart(run);
+    case 'steer':
+      return handleSteer(run, command.text);
     default:
       return run.failed('unsupported_action');
   }
@@ -254,6 +264,38 @@ async function handleStart(run: LinearCommandRun): Promise<IntegrationHandlerOut
   if (posted === 'transient') return run.retry();
   if (posted === 'permanent') return run.failed('linear_refused');
   return run.done('awaiting_project');
+}
+
+/** WI-7: the answer to the project question, or a reply this issue does not handle yet (D-14). */
+async function handleSteer(run: LinearCommandRun, text: string): Promise<IntegrationHandlerOutcome> {
+  const record = await run.deps.sessions.get(run.sessionId);
+  if (record === null || record.state !== 'awaiting-project') {
+    await run.postBestEffort({ type: 'response', body: REPLY_UNHANDLED_RESPONSE });
+    return run.done('reply_unhandled');
+  }
+  const eligible = eligibleProjects(await run.deps.listProjects());
+  const match = matchProjectAnswer(text, eligible);
+  if (match === null) return askAgain(run, eligible);
+  let bound: BindResult;
+  try {
+    bound = await run.deps.bindPrefix(match.key, record.teamKey);
+  } catch {
+    // The locked writer changes projects.yaml in one rename, so nothing happened yet.
+    return run.retry();
+  }
+  // `claimed`: some project took the prefix meanwhile; the issue starts wherever it now resolves.
+  if (!bound.ok && bound.reason !== 'claimed') return askAgain(run, eligible);
+  const project = run.deps.resolveProject(record.issueId);
+  if (project === null) return askAgain(run, eligible);
+  return startMapped(run, record.issueId, record.teamKey, project, 'choice_started');
+}
+
+/** Re-posts the project question with the not-recognized body; options in key order (no new suggestion query). */
+async function askAgain(run: LinearCommandRun, eligible: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
+  const posted = await run.post({ type: 'elicitation', body: NOT_RECOGNIZED_BODY, options: projectOptions(rankProjects(eligible, [])) });
+  if (posted === 'transient') return run.retry();
+  if (posted === 'permanent') return run.failed('linear_refused');
+  return run.done('choice_unrecognized');
 }
 
 /** WI-6 steps 6-7: the tracker check, then start, resume or attach (D-11, D-19, D-8). */

@@ -14,7 +14,9 @@ import {
   alreadyRunningThought,
   createLinearHandler,
   mentionResponse,
+  NOT_RECOGNIZED_BODY,
   projectQuestion,
+  REPLY_UNHANDLED_RESPONSE,
   resumingThought,
   startFailedError,
   startingThought,
@@ -284,5 +286,64 @@ describe('linearStart', () => {
 
     linear.delegations.push(new LinearApiError('graphql', 'Linear rejected the request'));
     await expect(handler.handle(effect('start', 'sess-refused', 'ENG-50'), context)).resolves.toEqual({ kind: 'failed', reason: 'linear_refused' });
+  });
+  describe('project choice', () => {
+    async function ask(target: LinearHandler, sessionId: string, ref = 'OPS-7'): Promise<void> {
+      await expect(target.handle(effect('start', sessionId, ref), context)).resolves.toEqual({ kind: 'done' });
+      expect(linear.posts.at(-1)?.activity.type).toBe('elicitation');
+      expect(launches).toHaveLength(0);
+    }
+
+    it('binds the team key to the named project and starts once', async () => {
+      await ask(handler, 'sess-q');
+      await expect(handler.handle(effect('steer', 'sess-q', 'OPS-7', 'OKF (okf)'), context)).resolves.toEqual({ kind: 'done' });
+      expect(binds).toEqual([['okf', 'OPS']]);
+      expect(launches.map((launch) => [launch.args, launch.cwd])).toEqual([[['start', 'OPS-7', '--plan', 'auto'], '/projects/okf']]);
+      expect(linear.bodies().at(-1)).toBe(startingThought('OPS-7', 'OKF'));
+      expect(await sessions.get('sess-q')).toMatchObject({ state: 'started', projectKey: 'okf', runId: 'sess-q' });
+      expect(logs.at(-1)).toMatch(/ choice_started$/);
+    });
+
+    it('starts after a restart from the question a previous store recorded', async () => {
+      await ask(handler, 'sess-r');
+      sessions = new LinearSessionStore(() => sessionsPath);
+      const restarted = build();
+      try {
+        await expect(restarted.handle(effect('steer', 'sess-r', 'OPS-7', 'myn'), context)).resolves.toEqual({ kind: 'done' });
+        expect(binds).toEqual([['myn', 'OPS']]);
+        expect(launches.map((launch) => launch.args)).toEqual([['start', 'OPS-7', '--plan', 'auto']]);
+      } finally {
+        for (const launch of launches) launch.completion.resolve();
+        await restarted.idle();
+      }
+    });
+
+    it('asks again when the reply names no eligible project', async () => {
+      await ask(handler, 'sess-u');
+      const before = linear.posts.length;
+      await expect(handler.handle(effect('steer', 'sess-u', 'OPS-7', 'the backend one'), context)).resolves.toEqual({ kind: 'done' });
+      expect(linear.posts).toHaveLength(before + 1);
+      expect(linear.posts.at(-1)?.activity).toEqual({
+        type: 'elicitation',
+        body: NOT_RECOGNIZED_BODY,
+        options: [
+          { label: 'Mind Your Now (myn)', value: 'myn' },
+          { label: 'OKF (okf)', value: 'okf' },
+        ],
+      });
+      expect(binds).toEqual([]);
+      expect(launches).toHaveLength(0);
+      expect((await sessions.get('sess-u'))?.state).toBe('awaiting-project');
+      expect(logs.join('\n')).not.toContain('backend');
+    });
+
+    it('answers a reply on a started session with the reply-unhandled response', async () => {
+      await handler.handle(effect('start', 'sess-s'), context);
+      expect(launches).toHaveLength(1);
+      await expect(handler.handle(effect('steer', 'sess-s', 'ENG-42', 'please hurry'), context)).resolves.toEqual({ kind: 'done' });
+      expect(linear.posts.at(-1)?.activity).toEqual({ type: 'response', body: REPLY_UNHANDLED_RESPONSE });
+      expect(launches).toHaveLength(1);
+      expect(binds).toEqual([]);
+    });
   });
 });
