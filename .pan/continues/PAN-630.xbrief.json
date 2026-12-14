@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-630",
   "created": "2026-12-14T04:46:02.354Z",
-  "updated": "2026-12-14T07:15:35.035Z",
+  "updated": "2026-12-14T07:19:44.129Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -312,6 +312,26 @@
     "ui-member-page.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T07:15:35.035Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-14T07:19:44.128Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T07:19:44.128Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T07:19:44.128Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T07:19:44.128Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T07:19:44.128Z"
     }
   }
 }
