@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T11:24:46Z · model: claude-opus-5-5 · open: 813_
+_Last sequenced: 2026-12-14T11:54:51Z · model: claude-opus-5-5 · open: 813_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -425,7 +425,7 @@ _Last sequenced: 2026-12-14T11:24:46Z · model: claude-opus-5-5 · open: 813_
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
 | 349 | PAN-6520 | L | medium | ok |  |  | Shared team queue; PAN-630 merged (#6540) and PAN-6146 closed, so no open blocker. Order book sets its turn. |
-| 350 | PAN-6521 | L | medium | ok |  | PAN-6520 | Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint. |
+| 350 | PAN-6521 | L | medium | ok |  |  | Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint. |
 | 352 | PAN-6523 | L | medium | ok |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6519, PAN-6521, PAN-6522 | Cross-provider pilot scorecard; final campaign check after 8 prereqs. PRD committed; held while order book drains for npm checkpoint. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
 | 362 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
@@ -1148,7 +1148,7 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T11:24:46Z",
+  "generatedAt": "2026-12-14T11:54:51Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 813,
@@ -6570,9 +6570,7 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "importance": "medium",
       "score": 40,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6520"
-      ],
+      "dependsOn": [],
       "why": "Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint.",
       "rationale": "Committed PRD flips condition to ok; rank 466 to 350 to sit right after its prereq PAN-6520 now that PAN-4971 joins the campaign tier.",
       "gate": "auto",
@@ -12805,13 +12803,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
     {
       "from": "PAN-6519",
       "to": "PAN-6523",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6520",
-      "to": "PAN-6521",
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
