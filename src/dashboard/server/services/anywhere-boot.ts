@@ -39,7 +39,7 @@ import { IntegrationIntake } from './factory-intake.js';
 import { createLinearHandler } from './factory-linearStart.js';
 import { integrationHandlers } from './integration-handlers.js';
 import { IntegrationInstalls, setIntegrationInstalls } from './integration-installs.js';
-import { IntegrationLedgerStore } from './integration-ledger.js';
+import { IntegrationLedgerStore, setIntegrationLedger } from './integration-ledger.js';
 import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js';
 import { type LinearConversationRelay, startLinearConversationRelay } from './linear-conversation-relay.js';
 import { LinearMirrorLedger } from './linear-mirror-ledger.js';
@@ -157,11 +157,14 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   linearMirror = startLinearMirror({ sessions: linearSessions, tokens: integrationTokens, ledger: linearMirrorLedger });
   // PAN-6149 D-13: post each mention conversation's answer to its Linear session when its turn ends.
   linearRelay = startLinearConversationRelay({ sessions: linearSessions, tokens: integrationTokens });
+  // PAN-6528 D-2: one ledger store, shared with the management routes through the accessor.
+  const integrationLedger = new IntegrationLedgerStore();
+  setIntegrationLedger(integrationLedger);
   integrationIntake = new IntegrationIntake(directory, {
     keyPair: ensureMachineKey,
     environmentId: async () => (await ensureEnvironmentIdentity()).environmentId,
     installs: integrationInstalls,
-    ledger: new IntegrationLedgerStore(),
+    ledger: integrationLedger,
     handlers: integrationHandlers,
     tokens: integrationTokens,
     now: Date.now,
@@ -289,6 +292,7 @@ export function stopAnywhere(): void {
   inbox = null;
   integrationIntake?.stop();
   integrationIntake = null;
+  setIntegrationLedger(null);
   linearMirror?.stop();
   linearMirror = null;
   linearRelay?.stop();
