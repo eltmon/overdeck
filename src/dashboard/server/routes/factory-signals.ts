@@ -318,7 +318,7 @@ const readBody = Effect.gen(function* () {
   }
 });
 
-function getRoute(path: string, handle: (params: Readonly<Record<string, string | undefined>>, deps: Partial<FactorySignalsRouteDeps>) => Promise<Response>) {
+function getRoute(path: HttpRouter.PathInput, handle: (params: Readonly<Record<string, string | undefined>>, deps: Partial<FactorySignalsRouteDeps>) => Promise<Response>) {
   return HttpRouter.add('GET', path, httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const params = yield* HttpRouter.params;
@@ -329,7 +329,7 @@ function getRoute(path: string, handle: (params: Readonly<Record<string, string 
   })));
 }
 
-function postRoute(path: string, handle: (params: Readonly<Record<string, string | undefined>>, body: FeedbackBody, deps: Partial<FactorySignalsRouteDeps>) => Promise<Response>) {
+function postRoute(path: HttpRouter.PathInput, handle: (params: Readonly<Record<string, string | undefined>>, body: FeedbackBody, deps: Partial<FactorySignalsRouteDeps>) => Promise<Response>) {
   return HttpRouter.add('POST', path, httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const guard = rejectUnsafeDashboardMutationRequest(request);
