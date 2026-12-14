@@ -583,6 +583,31 @@ door that does not exist; a real record read door would be a separate change.
   deltas=<n> lifetimeMs=<ms>` when it ends, and warns `[conv-stream] <name>: first subagent
   listing took <ms> ms; deltas were not blocked` when the first listing exceeds 5 s
   (`SLOW_SUBAGENT_LISTING_MS`).
+  An open stream never depends on a single change signal (PAN-6558). The Claude stream
+  (`followConversationSession`) re-resolves its transcript on every write-door
+  session-changed notice and every `RECONCILE_INTERVAL_MS` (5 s), and switches with a reset
+  snapshot when the resolved file differs, so a rotation announced in another process, or
+  never announced, still reaches the view; a null or failed re-resolve keeps the current
+  stream. Its resolver reads the same file a reload reads: the cwd-computed
+  `sessionFilePath` when it exists, else the by-id search `findClaudeSessionFileById`
+  across project dirs. Once a full-parse stream has content it stats its transcript every
+  `FULL_PARSE_RECONCILE_MS` (5 s) and re-reads it when the stat signature changed or the
+  last parse failed, even when the directory watcher missed the event, failed to attach or
+  emitted `error`; it re-resolves the path every `FULL_PARSE_RERESOLVE_MS` (30 s) and
+  switches files when the transcript moved (a Codex thread on a new rollout). Parse jobs
+  coalesce only for the same stat signature: `sharedTranscriptParser` puts the signature in
+  the job payload, so a request made after an append never joins, or caches, a parse that
+  started before it. Log lines: each full-parse stream logs `[conv-stream] full-parse open
+  file=<path> first=<resume|snapshot> messages=<n> workLog=<n> initialParseMs=<ms>` once,
+  `[conv-stream] full-parse close file=<path> deltas=<n> reconciles=<n> lifetimeMs=<ms>` when
+  it ends, `[conv-stream] full-parse reconcile re-read <path>: the watcher reported no
+  change` the first time the reconcile re-reads, and `[conv-stream] full-parse switch <old>
+  -> <new>` on a path switch. A Claude stream that switches on the timer logs
+  `[conv-stream] <name>: transcript re-resolved to <path> without a session-change notice`.
+  The Claude watcher (`watchConversation`) warns `[conv-watch] fs.watch failed (<code>)` or
+  `[conv-watch] fs.watch ended` once when it falls back to 500 ms polling (never on a stop),
+  and `[conv-watch] reconcile found <n> unread bytes in <path>; fs.watch missed them` once
+  per watcher.
   Selection lives in `services/conversation/window.ts` and keeps full rows server-side.
   The Claude stream also emits `backgroundTasks` events for the main transcript's background
   Bash commands; see [docs/CONVERSATION-BACKGROUND-TASKS.md](CONVERSATION-BACKGROUND-TASKS.md).
