@@ -69,7 +69,7 @@ interface DelegationCommandBase {
   readonly replyTo: DelegationReplyAddress
 }
 export type DelegationCommand =
-  | (DelegationCommandBase & { readonly action: "start" })
+  | (DelegationCommandBase & { readonly action: "start"; readonly text?: string; readonly context?: string })
   | (DelegationCommandBase & { readonly action: "stop" })
   | (DelegationCommandBase & { readonly action: "steer"; readonly text: string })
   | (DelegationCommandBase & { readonly action: "answer"; readonly text: string })
@@ -146,6 +146,12 @@ function isShortId(value: unknown): value is string {
 function nonEmpty(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null
 }
+/** A string that is non-empty after trimming, trimmed; otherwise null. */
+function trimmedText(value: unknown): string | null {
+  if (typeof value !== "string") return null
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
 
 /** What a provider adapter reads from a verified body. */
 type DelegationFacts = {
@@ -155,9 +161,17 @@ type DelegationFacts = {
   readonly subject: DelegationSubject | null
   readonly sessionId: string | null
   readonly replyTo: DelegationReplyAddress
-} & ({ readonly action: "start" | "stop" } | { readonly action: "steer"; readonly text: string })
+} & (
+  | { readonly action: "start"; readonly text?: string; readonly context?: string }
+  | { readonly action: "stop" }
+  | { readonly action: "steer"; readonly text: string }
+)
 
-/** Linear AgentSessionEvent adapter: `created` starts, `prompted` steers or stops (D-7). */
+/**
+ * Linear AgentSessionEvent adapter: `created` starts, `prompted` steers or stops (D-7). A `created`
+ * start carries the comment that opened the session (`text`, a mention's `@Overdeck …`) and Linear's
+ * `promptContext` (`context`), each only when non-empty after trimming (PAN-6149 D-1).
+ */
 function linearFacts(body: Obj, kind: "created" | "prompted"): DelegationFacts | null {
   const installationId = nonEmpty(body["organizationId"])
   const session = body["agentSession"]
@@ -174,7 +188,17 @@ function linearFacts(body: Obj, kind: "created" | "prompted"): DelegationFacts |
   if (kind === "created") {
     const actorId = nonEmpty(session["creatorId"])
     if (actorId === null) return null
-    return { ...common, actorId, eventId: `created:${sessionId}`, action: "start" }
+    const comment = session["comment"]
+    const text = isObj(comment) ? trimmedText(comment["body"]) : null
+    const context = trimmedText(body["promptContext"])
+    return {
+      ...common,
+      actorId,
+      eventId: `created:${sessionId}`,
+      action: "start",
+      ...(text !== null ? { text } : {}),
+      ...(context !== null ? { context } : {}),
+    }
   }
   const activity = body["agentActivity"]
   if (!isObj(activity)) return null
@@ -331,7 +355,16 @@ export function decodeDelegation(frame: unknown, install: DelegationInstall): De
     replyTo: facts.replyTo,
   } as const
   const command: DelegationCommand =
-    facts.action === "steer" ? { ...base, action: "steer", text: facts.text } : { ...base, action: facts.action }
+    facts.action === "steer"
+      ? { ...base, action: "steer", text: facts.text }
+      : facts.action === "start"
+        ? {
+            ...base,
+            action: "start",
+            ...(facts.text !== undefined ? { text: facts.text } : {}),
+            ...(facts.context !== undefined ? { context: facts.context } : {}),
+          }
+        : { ...base, action: facts.action }
   return { ok: true, command, disposition: capabilityOf(install, facts.action) === "available" ? "run" : "dashboard" }
 }
 
@@ -419,7 +452,15 @@ function commandOf(value: Obj): DelegationCommand | null {
   const action = value["action"]
   const text = value["text"]
   switch (action) {
-    case "start":
+    case "start": {
+      const context = value["context"]
+      return {
+        ...base,
+        action,
+        ...(typeof text === "string" ? { text } : {}),
+        ...(typeof context === "string" ? { context } : {}),
+      }
+    }
     case "stop":
       return { ...base, action }
     case "steer":

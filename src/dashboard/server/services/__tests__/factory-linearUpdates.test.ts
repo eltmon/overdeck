@@ -15,7 +15,7 @@ import type { StoredEvent } from '../../event-store.js';
 
 import type { XBriefDocument, XBriefItem } from '../../../../lib/xbrief/types.js';
 import {
-  ANSWER_IN_DASHBOARD,
+  ANSWER_HINT,
   type MirrorFacts,
   type MirrorOp,
   mirrorLinear,
@@ -137,7 +137,7 @@ describe('mirrorLinear', () => {
     expect(elicitations).toHaveLength(2);
     expect(elicitations[0]?.activity).toEqual({
       type: 'elicitation',
-      body: `Which database?\n\nBoth work.\n\n${ANSWER_IN_DASHBOARD}`,
+      body: `Which database?\n\nBoth work.\n\n${ANSWER_HINT}`,
       options: [
         { label: 'Postgres', value: 'Postgres' },
         { label: 'SQLite', value: 'SQLite' },
@@ -145,8 +145,10 @@ describe('mirrorLinear', () => {
     });
     expect(elicitations[1]?.activity).toEqual({
       type: 'elicitation',
-      body: `Which checks?\n\nOptions: lint, test.\n\n${ANSWER_IN_DASHBOARD}`,
-    });
+      body: `Which checks?\n\nOptions: lint, test.\n\n${ANSWER_HINT}`,
+    });    for (const elicitation of elicitations) {
+      expect(elicitation.activity).toMatchObject({ body: expect.stringMatching(/\n\nReply here to answer, or answer in the Overdeck dashboard on this machine\.$/) });
+    }
   });
 
   it('mirrors a pan ask decision with its options', () => {

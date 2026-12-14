@@ -45,7 +45,7 @@ import { isAlive, isLiveOnRecordEvidence } from '../agents/liveness.js';
 import { findPlan, findWorkspaceDraftPlan, readPlan, serializeXBriefDocument } from '../xbrief/io.js';
 import { formatPlanFinalizedTrailer, planFinalizedHash } from '../xbrief/plan-finalized.js';
 import { assertPlanQuality, PlanQualityLintError } from '../xbrief/quality-lint.js';
-import { checkPlanScenarios } from '../xbrief/factory-cases-load.js';
+import { checkPlanFactoryPolicy } from '../xbrief/factory-recipes-load.js';
 import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.js';
 import { resolveIssueProjectPath } from './issue-reads.js';
 
@@ -186,9 +186,9 @@ export async function completePlanningArtifacts(options: {
     throw new Error(`Workspace xBRIEF is for ${workspaceIssueId.toUpperCase()}, not ${upperIssueId}`);
   }
   assertPlanQuality(workspaceDoc);
-  const scenarioCheck = await checkPlanScenarios(workspacePath, workspaceDoc); // PAN-6512: validate and pin scenario references
+  const scenarioCheck = await checkPlanFactoryPolicy(workspacePath, workspaceDoc); // PAN-6512/PAN-6516: validate and pin scenario references and the workflow
   if (scenarioCheck.issues.length > 0) throw new PlanQualityLintError(scenarioCheck.issues);
-  if (scenarioCheck.pins.size > 0) { // keep the pins in the draft, so a later completion reports drift instead of re-pinning
+  if (scenarioCheck.changed) { // keep the pins in the draft, so a later completion reports drift instead of re-pinning
     await writeFile(`${workspacePlanPath}.tmp`, serializeXBriefDocument(scenarioCheck.doc), 'utf-8');
     await rename(`${workspacePlanPath}.tmp`, workspacePlanPath);
   }
@@ -349,6 +349,7 @@ function getInternalDashboardOrigin(): string {
 function classifyAutoSpawnSkip(status: number, body: Record<string, unknown>): NonNullable<CompletePlanningAutoSpawnResult['workAgentSkipReason']> {
   const error = typeof body['error'] === 'string' ? body['error'] : '';
   if (body['diskLow'] === true) return 'guardrails'; // PAN-4961: retryable once space returns
+  if (body['code'] === 'workflow-approval-required') return 'approval-required'; // PAN-6516: an operator hold, not a failure
   if (status === 401 || status === 403) return 'unauthorized';
   // PAN-6320: only the start gate's 409 carries the lifecycle snapshot.
   const startGate = classifyStartGateRefusal(status, body);
@@ -699,8 +700,8 @@ export async function completePlanningForIssue(options: {
           }
           throw error;
         }
-        const scenarioIssues = (await checkPlanScenarios(workspacePath, workspaceDoc)).issues;
-        if (scenarioIssues.length > 0) return jsonResponse({ error: 'xBRIEF scenario check failed', qualityIssues: scenarioIssues }, { status: 422 });
+        const factoryCheck = await checkPlanFactoryPolicy(workspacePath, workspaceDoc);
+        if (factoryCheck.issues.length > 0) return jsonResponse({ error: factoryCheck.error, qualityIssues: factoryCheck.issues }, { status: 422 });
         const critique = await applyCritiqueGateForPromotion({ issueId: id, workspacePath, doc: workspaceDoc, forced: (body as any)?.critic === true, warn: console.warn });
         if (!critique.ok) {
           emitCompletePlanningPhase(id, 'critiqueGate', 'failure', critique.message);
@@ -882,23 +883,25 @@ export async function completePlanningForIssue(options: {
     await projectPlanningAgentStopped();
     // PAN-6320: the start gate refused because the work agent's record says
     // it is starting or running — someone started it first. Nothing failed:
-    // no retry, no planning.failed, no stall on the board.
-    const autoHandoffAlreadyRunning = effectiveAutoSpawn && autoSpawnResult?.workAgentSpawned !== true
-      && autoSpawnResult?.workAgentSkipReason === 'already-running';
-    const autoHandoffFailed = effectiveAutoSpawn && autoSpawnResult?.workAgentSpawned !== true && !autoHandoffAlreadyRunning;
+    // no retry, no planning.failed, no stall on the board. PAN-6516: so is a
+    // workflow approval hold: the plan waits in Planned for an operator start.
+    const awaitsOperator = autoSpawnResult?.workAgentSkipReason === 'approval-required';
+    const autoHandoffStoodDown = effectiveAutoSpawn && autoSpawnResult?.workAgentSpawned !== true
+      && (autoSpawnResult?.workAgentSkipReason === 'already-running' || awaitsOperator);
+    const autoHandoffFailed = effectiveAutoSpawn && autoSpawnResult?.workAgentSpawned !== true && !autoHandoffStoodDown;
     // PAN-4155: a guardrail refusal is retried by deacon-lite from the journal,
     // which needs the workspace. Without one it stays a plain failure.
     const autoHandoffDeferred = autoHandoffFailed && autoSpawnResult?.workAgentDeferred === true
       && Boolean(workspacePath) && existsSync(workspacePath);
     let autoHandoffError: string | undefined;
     let autoHandoffDeaconPaused = false;
-    if (autoHandoffAlreadyRunning && autoSpawnResult) {
+    if (autoHandoffStoodDown && autoSpawnResult) {
       if (handoffJournaled) journalHandoffStoodDown(workspacePath, id, autoSpawnResult);
-      console.log(`[complete-planning] ${id} work agent is already running; the auto-start stands down: ${autoSpawnResult.workAgentError ?? ''}`);
+      console.log(`[complete-planning] ${id} ${awaitsOperator ? 'workflow needs an operator to start work' : 'work agent is already running'}; the auto-start stands down: ${autoSpawnResult.workAgentError ?? ''}`);
       emitActivityEntry({
         source: 'plan',
         level: 'info',
-        message: `${id} planning complete — a work agent is already running`,
+        message: `${id} planning complete — ${awaitsOperator ? 'waiting for an operator to start work' : 'a work agent is already running'}`,
         issueId: id,
       });
     } else if (autoHandoffDeferred && autoSpawnResult) {
@@ -944,7 +947,7 @@ export async function completePlanningForIssue(options: {
         eventType: 'planning.complete',
       });
     }
-    emitCompletePlanningPhase(id, 'terminal', autoHandoffDeferred || autoHandoffAlreadyRunning ? 'skipped' : resolveCompletePlanningTerminalStatus(effectiveAutoSpawn, autoSpawnResult), autoSpawnResult?.workAgentSpawned ? 'planning complete and work agent spawn requested' : autoSpawnResult?.workAgentSkipReason ?? 'planning complete', {
+    emitCompletePlanningPhase(id, 'terminal', autoHandoffDeferred || autoHandoffStoodDown ? 'skipped' : resolveCompletePlanningTerminalStatus(effectiveAutoSpawn, autoSpawnResult), autoSpawnResult?.workAgentSpawned ? 'planning complete and work agent spawn requested' : autoSpawnResult?.workAgentSkipReason ?? 'planning complete', {
       autoSpawn: effectiveAutoSpawn,
       workAgentSpawned: autoSpawnResult?.workAgentSpawned ?? false,
       workAgentSkipReason: autoSpawnResult?.workAgentSkipReason,
@@ -968,8 +971,8 @@ export async function completePlanningForIssue(options: {
         ? autoHandoffDeaconPaused
           ? `Planning complete; work-agent start deferred by ${deferredHandoffCause(autoSpawnResult?.workAgentSkipReason)} and held while the Deacon is frozen (unfreeze it or run pan start ${id}): ${autoHandoffError}`
           : `Planning complete; work-agent start deferred by ${deferredHandoffCause(autoSpawnResult?.workAgentSkipReason)} and retried automatically for up to 2 hours: ${autoHandoffError}`
-        : autoHandoffAlreadyRunning
-        ? 'Planning complete; a work agent is already running for this issue'
+        : autoHandoffStoodDown
+        ? awaitsOperator ? 'Planning complete; work waits for an operator to start it (workflow approval required)' : 'Planning complete; a work agent is already running for this issue'
         : autoHandoffFailed
         ? `Planning complete, but work-agent startup failed (${autoSpawnResult?.workAgentSkipReason ?? 'spawn-failed'}): ${autoHandoffError}`
         : autoSpawnResult?.workAgentSpawned

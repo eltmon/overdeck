@@ -20,6 +20,7 @@ vi.mock('../../../../lib/cloister/auto-merge-eligibility.js', () => ({
   isAutoMergeEligible: vi.fn(async () => ({ eligible: true })),
 }));
 vi.mock('../../../../lib/activity-logger.js', () => ({ emitActivityTts: vi.fn() }));
+vi.mock('../../../../lib/cloister/factory-release-store.js', () => ({ releaseAutoMergeHold: vi.fn(async () => null) }));
 // #3983: the executor reads the tracker live before it merges.
 const tracker = vi.hoisted(() => ({ open: true as boolean | null }));
 vi.mock('../derived-issue-state.js', () => ({
@@ -169,6 +170,39 @@ describe('auto-merge executor', () => {
     expect(markBlocked).toHaveBeenCalledWith(1, 'PAN-1486 runs on Deft and requires a human merge');
     expect(transition).not.toHaveBeenCalled();
     expect(mergeIssue).not.toHaveBeenCalled();
+  });
+
+  it('leaves a release-held row pending and merges it on the tick after the hold clears (PAN-6518)', async () => {
+    const transition = vi.fn(() => true);
+    const mergeIssue = vi.fn(async () => ({ success: true, outcome: 'merged' }));
+    const markBlocked = vi.fn(() => true);
+    const markMerged = vi.fn(() => true);
+    let hold: string | null = 'Release hold on overdeck: Release failed in production at aaaaaaa: deployment-failed';
+    const deps = {
+      now: () => NOW,
+      listEntries: () => [pendingEntry()],
+      isEligible: async () => ({ eligible: true as const }),
+      deftHold: async () => null,
+      releaseHold: async () => hold,
+      mergeGate: async () => gate(),
+      hasPendingDeploy: async () => false,
+      transition,
+      mergeIssue,
+      markBlocked,
+      markMerged,
+      log: () => {},
+    };
+
+    await tickAutoMergeExecutor(deps);
+    expect(transition).not.toHaveBeenCalled();
+    expect(mergeIssue).not.toHaveBeenCalled();
+    expect(markBlocked).not.toHaveBeenCalled();
+
+    hold = null;
+    await tickAutoMergeExecutor(deps);
+    expect(mergeIssue).toHaveBeenCalledTimes(1);
+    expect(markMerged).toHaveBeenCalledTimes(1);
+    expect(markBlocked).not.toHaveBeenCalled();
   });
 
   it('merges a due row while the merge train is off (PAN-4753: off means per-PR merges)', async () => {

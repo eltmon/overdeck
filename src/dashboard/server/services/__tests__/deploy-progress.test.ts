@@ -3,10 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Schema } from 'effect';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DomainEvent, INITIAL_READ_MODEL_STATE, applyEvent, type RestartGateSnapshot } from '@overdeck/contracts';
 
+vi.mock('../../../../lib/cloister/factory-release-store.js', () => ({ listReleaseHolds: vi.fn(async () => []) }));
+
+import type { ReleaseHold } from '../../../../lib/cloister/factory-release-store.js';
 import type { RestartLockHolder } from '../../../../lib/restart-lock.js';
 import type { RestartStatus } from '../../../../lib/restart-status.js';
 import {
@@ -14,6 +17,7 @@ import {
   createDeployProgressObserver,
   deriveDeployProjection,
   readLogTail,
+  withReleaseHolds,
   type DeployObservation,
   type DeployProjection,
 } from '../deploy-progress.js';
@@ -208,5 +212,75 @@ describe('readLogTail', () => {
 
   it('returns nothing for a missing file', async () => {
     expect(await readLogTail(join(dir, 'missing.log'))).toEqual([]);
+  });
+});
+
+describe('release holds on the deploy chip (PAN-6518)', () => {
+  const hold: ReleaseHold = {
+    projectKey: 'web',
+    environment: 'production',
+    deploymentId: 12,
+    sha: 'a'.repeat(40),
+    reason: 'deployment-failed',
+    summary: 'Release failed in production at aaaaaaa: deployment-failed',
+    placedAt: '2026-12-14T10:00:00.000Z',
+  };
+
+  function observer(opts: { holds: () => ReleaseHold[]; lock?: () => RestartLockHolder | null; projectKey?: string }) {
+    const emitted: DeployProjection[] = [];
+    const obs = createDeployProgressObserver({
+      readLockHolder: async () => opts.lock?.() ?? null,
+      readGate: async () => idleGate,
+      readLastStatus: async () => null,
+      resolveProjectKey: async () => opts.projectKey ?? 'web',
+      resolveLogPath: async () => undefined,
+      emit: async (deploys) => { emitted.push(deploys); return true; },
+      now: () => T0,
+      readHolds: async () => opts.holds(),
+    });
+    return { obs, emitted };
+  }
+
+  it('renders a hold as a failed deploy with the release trigger, and clears once when it is gone', async () => {
+    let holds = [hold];
+    const { obs, emitted } = observer({ holds: () => holds });
+    await obs.tick();
+    expect(emitted).toEqual([{
+      web: {
+        projectKey: 'web',
+        trigger: 'release verification · production',
+        phase: 'failed',
+        startedAt: '2026-12-14T10:00:00.000Z',
+        error: 'Release failed in production at aaaaaaa: deployment-failed',
+      },
+    }]);
+    holds = [];
+    await obs.tick();
+    await obs.tick();
+    expect(emitted).toEqual([emitted[0], {}]);
+  });
+
+  it('lets a reload entry for the same project win', async () => {
+    const { obs, emitted } = observer({ holds: () => [hold], lock: () => holder });
+    await obs.tick();
+    expect(emitted[0]?.web).toMatchObject({ trigger: 'pan reload', phase: 'building' });
+  });
+
+  it('keeps the projection when reading the holds fails', async () => {
+    const emitted: DeployProjection[] = [];
+    const obs = createDeployProgressObserver({
+      readLockHolder: async () => null,
+      readLastStatus: async () => null,
+      emit: async (deploys) => { emitted.push(deploys); return true; },
+      readHolds: async () => { throw new Error('unreadable'); },
+    });
+    await expect(obs.tick()).resolves.toEqual({});
+  });
+
+  it('is pure and leaves the input projection untouched', () => {
+    const input: DeployProjection = {};
+    expect(withReleaseHolds(input, [hold]).web?.phase).toBe('failed');
+    expect(input).toEqual({});
+    expect(withReleaseHolds(input, [])).toBe(input);
   });
 });

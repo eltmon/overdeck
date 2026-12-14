@@ -1,0 +1,928 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T08:46:55Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6518: Verify deployed revisions and turn failures into regression cases",
+    "updated": "2026-12-14T08:53:48.337Z"
+  },
+  "plan": {
+    "id": "pan-6518",
+    "title": "Verify deployed revisions and turn failures into regression cases",
+    "status": "running",
+    "uid": "9e1bbbd7-ebea-4bce-9c24-73b6d821b793",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T08:46:55Z",
+    "updated": "2026-12-14T08:53:48.337Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6518",
+        "label": "PAN-6518",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6518/.pan/drafts/pan-6518.md",
+        "label": "PRD draft (.pan/drafts/pan-6518.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "software-factory",
+      "release-verification",
+      "deployments",
+      "webhooks",
+      "merge-train",
+      "cli"
+    ],
+    "metadata": {
+      "sizeJustification": "One vertical feature whose parts only make sense together: forge-read deployment correlation, read-only release checks, the record store, the hold on both automatic promotion doors, the deploy chip, the pan rollout commands and docs. Code spans src/lib, src/dashboard and src/cli; the subsystem count exceeds 6 because the lint counts each doc file, the skill files and the generated contracts manifest as their own subsystem, and the repo rules require docs, skill and manifest in the same change. Splitting the hold doors or the CLI into a sibling would ship a failure detector that cannot stop promotion or be cleared, which FR-2 forbids.",
+      "canonicalFilename": "2026-12-14-PAN-6518-verify-deployed-revisions-and-turn-failures-into-regression-cases.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck knows when a change merges but not whether the exact revision reached an environment and works there. The existing release engine (release.components) assumes a deploy after merge, runs shell checks and rolls back automatically, which infers deployment without evidence. Failures after deploy are not turned into regression cases, and automatic promotion keeps merging onto a broken release.",
+      "Proposal": "Opt-in per project with verification.release. A deployment_status webhook (or pan rollout sync) wakes verifyRelease, which re-reads the deployment and its statuses from GitHub, correlates the deployed sha with merged changes by git ancestry, runs only the read-only HTTP checks listed in projects.yaml with deadlines, and stores write-once check runs under <OVERDECK_HOME>/release/. A failed release places a project hold that the auto-merge executor and batch auto-promote respect, writes a redacted regression draft in TrustedScenario shape, notifies once with the recovery URL, and shows on the Command Deck deploy chip. Overdeck never rolls back; only the operator clears a hold, with a reason, via pan rollout clear-hold.",
+      "NonGoals": "- Creating deployments, triggering deploys or running any rollback\n- GitLab or other deployment sources, polyrepo projects, projects without github_repo\n- Authenticated or state-changing probes (no headers, cookies or POST)\n- Probing any URL from a webhook, deployment or status (environment_url, log_url, target_url)\n- Writing .pan/scenarios.json or filing a tracker issue from a regression draft\n- Blocking manual merges (Merge button, pan merge, UAT Promote) or changing evaluateIssueMergeGate\n- Clearing a hold automatically, including after a passing recheck\n- Changing release.components, runRelease, pan rollout status|retry, pan reload or DoD row 8\n- A new HTTP route, a new top-level CLI verb, a frontend change or an @overdeck/contracts type change\n- Routing notifications to a named owner (PAN-6520) or a Work UI panel (PAN-6515, PAN-6519)\n- Polling the forge on a timer or pruning the release store"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Deployment events come from GitHub deployment_status webhooks used only as a wake-up; verifyRelease re-reads the deployment and statuses from the forge with runGh.",
+        "rationale": "The webhook route can run unsigned in dev mode and X-GitHub-Event is unsigned; a forge read is the trusted source and makes arrival order irrelevant."
+      },
+      {
+        "summary": "New opt-in key verification.release, separate from release.components and runRelease.",
+        "rationale": "runRelease infers deployment from merge and rolls back automatically, which contradicts FR-1 and FR-2; keeping it untouched satisfies FR-3."
+      },
+      {
+        "summary": "Only a failed release places a hold; unknown and verified only log an activity entry.",
+        "rationale": "FR-2 says 'on failure', and AC-1 requires a timeout to be unknown, not failed."
+      },
+      {
+        "summary": "The hold stops automatic promotion (auto-merge executor, batch auto-promote) and the Flywheel by skill rule; manual merges stay open.",
+        "rationale": "A fix must be able to land; blocking every merge would need a separate override path."
+      },
+      {
+        "summary": "CLI joins the existing pan rollout group; no HTTP route is added.",
+        "rationale": "pan release is taken by npm releases; reusing the group avoids a new verb, help stub, curation row, route-scopes and no-loss-matrix rows."
+      },
+      {
+        "summary": "The held project renders through the existing deploy chip (phase failed) without frontend or contract change; deriveDeployProjection is not edited.",
+        "rationale": "ProjectDeployChip already shows failed with trigger and error; a pure withReleaseHolds keeps the pan reload rule unchanged."
+      },
+      {
+        "summary": "Only single-repository GitHub projects are supported; others resolve unsupported-layout.",
+        "rationale": "Correlation needs one repository whose base branch holds the deployed sha; polyrepo deployment mapping is undefined."
+      },
+      {
+        "summary": "The changelog file is changelog.d/pan-6518.md, not changelog.d/6518.md as the campaign draft wrote.",
+        "rationale": "changelog.d/README.md requires the lowercase issue id, and lint:docs enforces it."
+      },
+      {
+        "summary": "A hold is never cleared automatically, also not after a passing recheck; only pan rollout clear-hold with a reason clears it.",
+        "rationale": "FR-2 requires separate authority for rollback; extending it to resuming promotion is this plan's choice because a passing check after a failure does not prove the cause is gone. The verified entry tells the operator the hold is still active."
+      },
+      {
+        "summary": "syncReleases stores old deployments record-only and applies side effects only to each environment's newest terminal deployment.",
+        "rationale": "On an empty store an old failed deployment would otherwise look newest and place a hold nothing clears."
+      }
+    ],
+    "items": [
+      {
+        "id": "checks",
+        "title": "Add release check configuration and read-only HTTP checks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T08:46:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6518",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace-config.ts",
+            "src/lib/cloister/factory-release-checks.ts",
+            "src/lib/cloister/__tests__/factory-release-checks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-release-checks.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-release-checks.test.ts passes",
+            "lint:changed exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W1. Add the verification.release type to ProjectVerificationConfig (after acceptance) and create src/lib/cloister/factory-release-checks.ts with resolveReleaseVerificationConfig, findEnvironment, classifyReleaseCheck and runReleaseChecks exactly as PRD D-4, D-6 and D-7 and the Target contracts section state. Deadlines use AbortController plus injected setTimeout (never AbortSignal.timeout); fetch uses redirect 'manual', GET/HEAD only, no credentials, body capped at 64 KiB; RELEASE_CHECK_RUN_BUDGET_MS = 5 minutes. Tests use fake timers and an injected fetch."
+        },
+        "items": [
+          {
+            "id": "checks.ac1",
+            "title": "Given a check whose fetch never answers, when runReleaseChecks runs under fake timers and the clock advances past timeout_seconds, then the result is outcome unknown with reason timeout and the run outcome is unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checks.ac2",
+            "title": "Given revision_header x-app-revision and a response header naming another commit, when classifyReleaseCheck runs, then it returns unknown with reason revision-mismatch, and a 302 response for expect_status 200 returns fail with reason status-mismatch without a second fetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checks.ac3",
+            "title": "Given an environment with an ftp: URL, a URL with a password, http://example.com or a duplicate check id, when resolveReleaseVerificationConfig runs, then the environment is returned with invalid set to the first error, and a polyrepo project returns enabled false with reason unsupported-layout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checks.ac4",
+            "title": "Given three checks and an exhausted 5-minute budget after the first, when runReleaseChecks runs, then the remaining two results are unknown with reason budget-exhausted and fetch was called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "git",
+        "title": "Correlate a deployed revision with merged changes by git ancestry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T08:46:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6518",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/factory-release-git.ts",
+            "src/lib/cloister/__tests__/factory-release-git.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-release-git.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-release-git.test.ts passes against a real temporary git repository",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W3 and D-5. Create src/lib/cloister/factory-release-git.ts exporting ReleaseChange, GitRunner, fetchBaseBranch, isAncestor, changesBetween and parseChangeSubject. The default GitRunner is async execFile('git', ...) returning { stdout, code }, so exit code 1 from merge-base --is-ancestor is a result, not an error. changesBetween uses git log --first-parent --format=%H%x1f%s -n 51 <prev>..<sha> (or -n 1 <sha> when prev is null), keeps 50 and sets truncated; subjects are redacted with redactSensitiveText and cut to 200 characters; issueId matches /^([A-Z]+-\\d+)[:\\s]/ and pr a trailing (#n). Never execSync. The default runner's environment is applyGitRepoExecGuard({ ...process.env }); a failed git fetch yields onBase null, never false."
+        },
+        "items": [
+          {
+            "id": "git.ac1",
+            "title": "Given a temporary repository with three first-parent commits, when isAncestor runs, then it returns true for an ancestor, false for a non-ancestor side-branch commit and null for an unknown commit id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git.ac2",
+            "title": "Given subjects 'ABC-1: one (#10)', 'ABC-2: two (#11)' and 'chore: three', when changesBetween(first, third) runs, then it returns two changes with issueId ABC-2 and pr 11 for the second and issueId null and pr null for the chore",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git.ac3",
+            "title": "Given 51 commits after previousSha, when changesBetween runs, then it returns 50 changes with truncated true, and previousSha null returns exactly one change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "store",
+        "title": "Add the release record store, holds and read API",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T08:46:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6518",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/cloister/factory-release-store.ts",
+            "src/lib/cloister/__tests__/factory-release-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-release-store.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-release-store.test.ts passes",
+            "lint:changed exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "release",
+            "release-retry",
+            "auto-hold",
+            "deploy-chip",
+            "cli-read",
+            "cli-write"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W2, D-8, D-9 and the store contract. Create src/lib/cloister/factory-release-store.ts under <OVERDECK_HOME>/release/: deployment snapshots rewritten by temp file + rename with statuses merged by id, check runs and regression drafts written once with flag wx, one active hold per project created with wx, an append-only hold log, and wx lock files stale after 20 minutes. Implement mergeStatuses, deriveDeploymentState, currentDeployment, newestTerminalDeployment, the hold functions, releaseAutoMergeHold and the read API (listReleaseRecords, readReleaseRecord, listReleaseHolds, readReleaseHold) for PAN-6519. Validate projectKey, deploymentId and checkRunId before any file-system call."
+        },
+        "items": [
+          {
+            "id": "store.ac1",
+            "title": "Given two snapshots of one deployment applied in either order, when mergeStatuses runs, then the result holds every status of both inputs sorted by ascending id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "store.ac2",
+            "title": "Given a written check run, when writeCheckRun is called again with the same checkRunId, then it rejects and the first file is byte-identical; writeRegressionDraft returns written then exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "store.ac3",
+            "title": "Given placeReleaseHold called twice and then clearReleaseHold with reason 'fixed', when the hold log is read, then it holds one placed line and one cleared line with reason 'fixed' and readReleaseHold returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "store.ac4",
+            "title": "Given a projectKey '../x', when any store write is called, then it rejects before touching the file system, and deriveDeploymentState returns failed/deployment-failed for a newest failure status and unknown/not-on-base-branch when onBase is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release",
+        "title": "Implement verifyRelease and the deployment_status handler",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T08:46:55Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6518",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/factory-release.ts",
+            "src/dashboard/server/services/__tests__/factory-release.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-release.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-release.test.ts passes including 'release applies the configured behavior'",
+            "lint:changed exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "release-retry",
+            "webhook",
+            "cli-read",
+            "cli-write"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W4, D-1, D-2 and D-11 to D-14. Create src/dashboard/server/services/factory-release.ts with verifyRelease, handleDeploymentStatus, buildRegressionDraft and the default readDeployment (two gh api reads through runGh, every field validated). Follow D-11 exactly: disabled/unsupported-layout/unavailable/ignored/refused return without writing; side effects run only when the derived state changed and the deployment is the newest terminal deployment of the environment. On failed: hold (when hold is true), regression draft, one emitActivityEntryOncePortable call with id release-failed:<project>:<deploymentId>. Probe targets come only from projects.yaml. Never roll back. Add the test 'release applies the configured behavior' (AC-1 in the PRD). The snapshot carries effects: { state, appliedAt }; side effects run only when the derived state differs from effects.state, then effects is written (PRD D-11 step 7). Before releasing the lock, re-read statuses once and repeat steps 5-7 if a newer status id appeared (step 8). An unavailable result on the webhook path emits one keyed warn entry naming pan rollout sync (step 9). Locks are stale after 20 minutes or when their pid is dead."
+        },
+        "items": [
+          {
+            "id": "release.ac1",
+            "title": "Given failure status 205 for deployment 12, a late success status 201 for deployment 11 and the same failure for 12 again, when 'release applies the configured behavior' replays them, then emitOnce was called exactly once with id release-failed:web:12, one hold file and one regression draft exist, deployment 11 returns superseded true, and the mocked runRelease was never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release.ac2",
+            "title": "Given a configured check whose fetch never answers, when verifyRelease runs under fake timers past the timeout, then it returns unknown with reason timeout and no hold file exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release.ac3",
+            "title": "Given a check whose revision_header names another commit, when verifyRelease runs, then it returns unknown with reason revision-mismatch and never verified",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release.ac4",
+            "title": "Given a deployment sha that is not an ancestor of origin/<base>, when verifyRelease runs, then it returns unknown with reason not-on-base-branch and no fetch call was made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-retry",
+        "title": "Add recheck, sync and per-issue release status",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T08:46:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6518",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-release.ts",
+            "src/dashboard/server/services/__tests__/factory-release.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-release.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-release.test.ts passes including 'release preserves state on refusal or retry'",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W5 and D-10. Add recheckRelease (new check run with replayOf, trigger recheck), syncReleases (listDeploymentIds per configured environment, then verifyRelease each) and releaseStatusForIssue (merge commit from readPullRequestWithRetry(fetchIssuePullRequest, issueId), ancestry against the current and newest terminal deployments). Add the test 'release preserves state on refusal or retry' (AC-2 in the PRD) with the exact side-effect counts it states, and the disabled-project control. syncReleases runs two passes (record-only ascending, then full for each environment's newest terminal deployment) per PRD D-11a. Side effects are gated on the snapshot's effects marker (D-11 step 7), and the lock holder re-reads statuses once before releasing (step 8)."
+        },
+        "items": [
+          {
+            "id": "release-retry.ac1",
+            "title": "Given the deployment lock is held, when verifyRelease runs, then it returns refused with reason in-flight and no snapshot, check run or emitOnce call is made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-retry.ac2",
+            "title": "Given a failed check run, when a recheck fails again and then a third recheck passes, then three check run files exist, the first is byte-identical, the second has replayOf set to the first id, emitOnce was called exactly twice (release-failed:web:12 then release-verified:web:12) and the hold file still exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-retry.ac3",
+            "title": "Given the same deployment for a project without verification.release, when verifyRelease runs, then it returns disabled with zero forge, git, file-system and emitOnce calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-retry.ac4",
+            "title": "Given merge commits inside and outside the current deployment, when releaseStatusForIssue runs, then it returns verified, merged, failed (newest terminal deployment failed and contains it) and unknown with reason no-merge-commit for the matching fixtures",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-retry.ac5",
+            "title": "Given deployment 10 with newest status failure and deployment 11 with newest status success on an empty store, when syncReleases runs, then both snapshots are stored, checks run only for 11, no hold or draft exists and emitOnce received no release-failed id; and given a stored failed snapshot whose effects is null, when verifyRelease runs, then it places the hold, writes the draft and calls emitOnce once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "webhook",
+        "title": "Wake release verification from deployment_status webhooks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T08:46:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6518",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/webhooks.ts",
+            "src/lib/webhook-freshness.ts",
+            "tests/unit/dashboard/routes/webhooks.test.ts",
+            "tests/unit/lib/webhook-freshness.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/webhooks.test.ts tests/unit/lib/webhook-freshness.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "webhooks.test.ts and webhook-freshness.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W6. In dispatchWebhook (src/dashboard/server/routes/webhooks.ts) add case 'deployment_status' that dynamically imports handleDeploymentStatus from ../services/factory-release.js and awaits it. Add ['deployment_status','updated_at'] and ['deployment_status','created_at'] to TIMESTAMP_PATHS in src/lib/webhook-freshness.ts. No new HTTP route."
+        },
+        "items": [
+          {
+            "id": "webhook.ac1",
+            "title": "Given a signed deployment_status delivery from a tracked repository, when the webhook route handles it, then the mocked handleDeploymentStatus is called once with the parsed body, and the same signed body delivered again does not call it a second time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "webhook.ac2",
+            "title": "Given a signed check_suite delivery with conclusion success, when the webhook route handles it, then handleDeploymentStatus is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "webhook.ac3",
+            "title": "Given a deployment_status body whose deployment_status.updated_at is 25 hours old, when the route handles it, then it responds with stale true and nothing is dispatched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "auto-hold",
+        "title": "Hold automatic merges and batch promotion for a held project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T08:46:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6518",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/auto-merge-executor.ts",
+            "src/dashboard/server/services/batch-auto-promote.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-executor.test.ts",
+            "src/dashboard/server/services/__tests__/merge-train-batching.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-executor.test.ts src/dashboard/server/services/__tests__/merge-train-batching.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "auto-merge-executor.test.ts and merge-train-batching.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W7 and D-15. Executor: add releaseHold dep (default releaseAutoMergeHold) checked right after the Deft hold; a held row is logged and skipped with continue, not marked, so it stays pending. Batch auto-promote: add releaseHold dep (default readReleaseHold) checked after the ready window generation is found; held projects report action 'held', detail 'release-hold' and do not promote. Manual merge doors and evaluateIssueMergeGate are not changed."
+        },
+        "items": [
+          {
+            "id": "auto-hold.ac1",
+            "title": "Given a held project with a due auto-merge row, when the executor ticks, then mergeIssue and markBlocked are not called and the row stays pending; after the hold is removed the next tick calls mergeIssue once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auto-hold.ac2",
+            "title": "Given a held project with a ready window batch and another unheld project with one, when runBatchAutoPromoteTick runs, then the held project yields action held with detail release-hold and promote is called only for the other project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auto-hold.ac3",
+            "title": "Given no hold, when the executor ticks with a due row, then it merges exactly as before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deploy-chip",
+        "title": "Show a held project on the Command Deck deploy chip",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T08:46:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6518",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/deploy-progress.ts",
+            "src/dashboard/server/services/__tests__/deploy-progress.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/deploy-progress.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "deploy-progress.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W8 and D-18. Add readHolds dep (default listReleaseHolds; a read error gives []) and the exported pure withReleaseHolds(projection, holds). In tick(), apply it after the reload derivation. deriveDeployProjection, ProjectDeploySnapshot and ProjectDeployChip.tsx are not edited."
+        },
+        "items": [
+          {
+            "id": "deploy-chip.ac1",
+            "title": "Given no reload and one hold for project web in production, when the observer ticks, then it emits a projection whose web entry has trigger 'release verification · production' and phase failed with the hold summary as error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deploy-chip.ac2",
+            "title": "Given a running reload for the same project and a hold, when the observer ticks, then the reload entry is emitted unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deploy-chip.ac3",
+            "title": "Given the hold is removed, when the observer ticks again, then it emits an empty projection once and the existing reload tests pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-read",
+        "title": "Add pan rollout read commands for deployments, issues, holds and drafts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T08:46:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6518",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/rollout.ts",
+            "src/cli/commands/rollout-deployments.ts",
+            "src/cli/commands/__tests__/rollout-deployments.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "sync-sources/skills/pan-rollout/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/rollout-deployments.test.ts src/cli/commands/__tests__/rollout.test.ts",
+            "node scripts/generate-slash-commands.mjs --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "rollout-deployments.test.ts and rollout.test.ts pass",
+            "composer-commands.generated.ts contains the new pan-rollout ids",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W9 and D-19. Register deployments <projectKey> (--environment, --json), show <projectKey> <deploymentId> (--json), issue <issueId> (--json), holds (--json) and regression <projectKey> <deploymentId> under the existing pan rollout group with lazyAction handlers in the new src/cli/commands/rollout-deployments.ts. A disabled project prints the PRD's 'Release verification is off' line and exits 0. Regenerate the slash-command manifest and update the pan-rollout skill (description line and a 'Deployed revisions' section) in the same commit."
+        },
+        "items": [
+          {
+            "id": "cli-read.ac1",
+            "title": "Given a temporary store with two records, when pan rollout deployments web --json runs, then it prints both records newest deployment id first with state and reason fields",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-read.ac2",
+            "title": "Given no hold, when pan rollout holds runs, then it prints 'No release holds.' and exits 0; given no draft, pan rollout regression web 12 exits 1 with 'No regression draft for web deployment 12.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-read.ac3",
+            "title": "Given the regenerated manifest, when it is read, then it contains pan-rollout-deployments, pan-rollout-show, pan-rollout-issue, pan-rollout-holds and pan-rollout-regression, and pan-rollout-status and pan-rollout-retry are still present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-write",
+        "title": "Add pan rollout recheck, clear-hold and sync",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T08:46:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6518",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/rollout.ts",
+            "src/cli/commands/rollout-deployments.ts",
+            "src/cli/commands/__tests__/rollout-deployments.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "sync-sources/skills/pan-rollout/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/rollout-deployments.test.ts",
+            "node scripts/generate-slash-commands.mjs --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "rollout-deployments.test.ts passes",
+            "composer-commands.generated.ts contains pan-rollout-recheck, pan-rollout-clear-hold and pan-rollout-sync",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W10 and D-16. Register recheck <projectKey> <deploymentId> (exit 1 on failed), clear-hold <projectKey> with required --reason <text> (1-500 characters, recorded with os.userInfo().username) and sync <projectKey>. Regenerate the manifest and add the three commands to the pan-rollout skill in the same commit."
+        },
+        "items": [
+          {
+            "id": "cli-write.ac1",
+            "title": "Given pan rollout clear-hold web without --reason, when it runs, then Commander rejects it and the hold file is unchanged; with --reason 'fixed' the hold file is removed and the hold log ends with a cleared line carrying 'fixed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-write.ac2",
+            "title": "Given a missing deployment, when pan rollout recheck web 99 runs, then it exits 1 with 'No deployment 99 for web.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-write.ac3",
+            "title": "Given two configured environments, when pan rollout sync web runs, then listDeploymentIds is called once per environment and one line per deployment is printed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document deployed revision verification",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T08:46:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6518",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/issue-pipeline.mdx",
+            "docs/PIPELINE-GATES.md",
+            "configuration/projects.mdx",
+            "docs/CONFIGURATION.md",
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-6518.md",
+            "sync-sources/skills/pan-flywheel/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W11. Add '## Deployed revisions' to features/issue-pipeline.mdx (five statuses, worked example with the D-4 YAML, notification text and pan rollout show/regression/clear-hold, limitations, disabled behavior, recovery), '## Deployed revision verification (PAN-6518)' to docs/PIPELINE-GATES.md, one row per verification.release key to configuration/projects.mdx, '### Release verification (verification.release)' to docs/CONFIGURATION.md including the 'Deployment statuses' webhook subscription and the pan rollout sync fallback, changelog.d/pan-6518.md with a #### New bullet, and the pan rollout holds rule in the pan-flywheel skill's Ready to merge? row. Also add one paragraph to docs/MERGE-WORKFLOW.md's deploy chip section about release holds, and one sentence to configuration/projects.mdx's existing release: section that release.components is separate from verification.release."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/issue-pipeline.mdx, when it is read, then a '## Deployed revisions' section shows the verification.release YAML, the notification text 'Release failed in production for web at' and the commands pan rollout show, pan rollout regression and pan rollout clear-hold, and states that Overdeck never rolls back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given configuration/projects.mdx, when it is read, then it has one table row for each of verification.release.enabled, hold, recovery_url, settle_seconds and every checks[] field with its default and clamp",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given docs/CONFIGURATION.md, when it is read, then it tells the operator to subscribe the GitHub webhook to Deployment statuses or run pan rollout sync, and changelog.d/pan-6518.md has a #### New heading that npm run lint:docs accepts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given sync-sources/skills/pan-flywheel/SKILL.md, when it is read, then the Ready to merge? row requires that pan rollout holds lists no hold for the project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "checks",
+        "to": "store",
+        "type": "blocks"
+      },
+      {
+        "from": "git",
+        "to": "store",
+        "type": "blocks"
+      },
+      {
+        "from": "store",
+        "to": "release",
+        "type": "blocks"
+      },
+      {
+        "from": "checks",
+        "to": "release",
+        "type": "blocks"
+      },
+      {
+        "from": "git",
+        "to": "release",
+        "type": "blocks"
+      },
+      {
+        "from": "release",
+        "to": "release-retry",
+        "type": "blocks"
+      },
+      {
+        "from": "release",
+        "to": "webhook",
+        "type": "blocks"
+      },
+      {
+        "from": "store",
+        "to": "auto-hold",
+        "type": "blocks"
+      },
+      {
+        "from": "store",
+        "to": "deploy-chip",
+        "type": "blocks"
+      },
+      {
+        "from": "release-retry",
+        "to": "cli-read",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-read",
+        "to": "cli-write",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-write",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

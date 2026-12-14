@@ -42,7 +42,8 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   per-provider handlers register in `integrationHandlers` (Linear: PAN-6147's `services/factory-linearStart.ts`
   with `services/linear-{agent-api,sessions,project-choice}.ts`; PAN-6148's mirror `services/linear-mirror-service.ts`
   + `factory-linearUpdates.ts` + `linear-mirror-ledger.ts` posts progress, plan, questions, PR and result to
-  the session). See `docs/ANYWHERE-ARCHITECTURE.md`.
+  the session; PAN-6149's `factory-linearReply.ts` (replies and mentions) and `linear-conversation-relay.ts`
+  (mention conversation answers)). See `docs/ANYWHERE-ARCHITECTURE.md`.
   `connect-runtime.ts` owns the `pan connect` runtime (`ensureDurableRuntime`,
   `isRuntimePackageRoot`); `update-manager.ts` installs updates into it when the dashboard
   runs from it (PAN-4722).

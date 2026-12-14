@@ -10,15 +10,24 @@
  * (replies) find a session by issue through `activeForIssue`. PAN-6148's mirror lists every target
  * session with `activeSessions`.
  *
+ * PAN-6149 adds two states that belong to no run: `mention` (a mention or reply that went to the
+ * issue's running agent as a message) and `conversation` (a mention answered by a project
+ * conversation). A `conversation` record keeps the conversation's name (`conversationName`) and,
+ * while Overdeck waits for the conversation's answer, a `pendingTurn` marker (when the message was
+ * sent, the conversation's last message id before it, and how many posts failed). The conversation
+ * relay lists those with `pendingConversationTurns` and clears the marker with `setPendingTurn`.
+ * `activeForIssue` and `activeSessions` never return either state.
+ *
  * The file is `${OVERDECK_HOME}/integrations/linear-sessions.json`. Persistence copies
  * `integration-ledger.ts`: directory 0700, a temp file written 0600 then renamed into place, every
  * operation on one promise queue, and memory replaced only after the rename, so a failed write leaves
  * the previous state (PAN-6146 D-17). A file that does not parse, or is not version 1, is moved aside
  * to `linear-sessions.json.corrupt-<ms>` and the store starts empty; invalid records are dropped on
- * read. Each write drops `stopped`, `refused` and `failed` sessions and `stopped` runs older than 30
- * days, then keeps the newest 1000 sessions by `updatedAt`.
+ * read. Each write drops `stopped`, `refused`, `failed`, `conversation` and `mention` sessions and
+ * `stopped` runs older than 30 days, then keeps the newest 1000 sessions by `updatedAt`.
  *
- * The file holds ids, keys and states only: never a token, a name, a title or reply text (D-17).
+ * The file holds ids, keys, states and times only: never a token, a title, reply text, comment text,
+ * question text or answer text (D-17, PAN-6149 NFR-3). A conversation name is an id.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
@@ -30,7 +39,17 @@ export const LINEAR_SESSIONS_FILENAME = 'integrations/linear-sessions.json';
 export const LINEAR_SESSIONS_MAX = 1000;
 export const LINEAR_SESSIONS_RETAIN_MS = 30 * 24 * 3_600_000;
 
-export type LinearSessionState = 'awaiting-project' | 'started' | 'stopped' | 'refused' | 'failed';
+export type LinearSessionState = 'awaiting-project' | 'started' | 'stopped' | 'refused' | 'failed' | 'conversation' | 'mention';
+
+/** PAN-6149 D-13: a mention conversation turn whose answer is not posted to Linear yet. */
+export interface LinearPendingTurn {
+  /** When the message that opened the turn was sent (ms). */
+  readonly sentAt: number;
+  /** The conversation's last message id before that message; null when none was read. */
+  readonly baselineMessageId: string | null;
+  /** Transient post failures so far. */
+  readonly attempts: number;
+}
 
 export interface LinearSessionRecord {
   readonly sessionId: string;
@@ -43,6 +62,10 @@ export interface LinearSessionRecord {
   readonly createdAt: number;
   readonly updatedAt: number;
   readonly startedAt: number | null;
+  /** PAN-6149: the mention conversation's name, on a `conversation` record. */
+  readonly conversationName?: string;
+  /** PAN-6149: present while the conversation's answer waits to be posted. */
+  readonly pendingTurn?: LinearPendingTurn;
 }
 
 export interface LinearRun {
@@ -58,8 +81,17 @@ interface LinearSessionsFile {
 }
 
 const EMPTY_FILE: LinearSessionsFile = { v: 1, sessions: {}, runs: {} };
-const STATES: ReadonlySet<string> = new Set<LinearSessionState>(['awaiting-project', 'started', 'stopped', 'refused', 'failed']);
-const ENDED_STATES: ReadonlySet<LinearSessionState> = new Set<LinearSessionState>(['stopped', 'refused', 'failed']);
+const STATES: ReadonlySet<string> = new Set<LinearSessionState>([
+  'awaiting-project',
+  'started',
+  'stopped',
+  'refused',
+  'failed',
+  'conversation',
+  'mention',
+]);
+/** Sessions a write drops once they are older than 30 days: the ended states plus the two run-less ones. */
+const PRUNABLE_STATES: ReadonlySet<LinearSessionState> = new Set<LinearSessionState>(['stopped', 'refused', 'failed', 'conversation', 'mention']);
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -73,15 +105,29 @@ function isTime(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+function pendingTurnOf(value: unknown): LinearPendingTurn | null {
+  if (!isObject(value)) return null;
+  const { sentAt, baselineMessageId, attempts } = value;
+  if (!isTime(sentAt) || !isTime(attempts)) return null;
+  if (baselineMessageId !== null && !isText(baselineMessageId)) return null;
+  return { sentAt, baselineMessageId, attempts };
+}
+
 function recordOf(value: unknown): LinearSessionRecord | null {
   if (!isObject(value)) return null;
-  const { sessionId, installationId, issueId, teamKey, projectKey, runId, state, createdAt, updatedAt, startedAt } = value;
+  const { sessionId, installationId, issueId, teamKey, projectKey, runId, state, createdAt, updatedAt, startedAt, conversationName } = value;
   if (!isText(sessionId) || !isText(installationId) || !isText(issueId) || !isText(teamKey)) return null;
   if (projectKey !== null && !isText(projectKey)) return null;
   if (runId !== null && !isText(runId)) return null;
   if (typeof state !== 'string' || !STATES.has(state)) return null;
   if (!isTime(createdAt) || !isTime(updatedAt)) return null;
   if (startedAt !== null && !isTime(startedAt)) return null;
+  if (conversationName !== undefined && !isText(conversationName)) return null;
+  let pendingTurn: LinearPendingTurn | null = null;
+  if (value['pendingTurn'] !== undefined) {
+    pendingTurn = pendingTurnOf(value['pendingTurn']);
+    if (pendingTurn === null) return null;
+  }
   return {
     sessionId,
     installationId,
@@ -93,6 +139,8 @@ function recordOf(value: unknown): LinearSessionRecord | null {
     createdAt,
     updatedAt,
     startedAt,
+    ...(conversationName !== undefined ? { conversationName } : {}),
+    ...(pendingTurn !== null ? { pendingTurn } : {}),
   };
 }
 
@@ -119,11 +167,11 @@ function fileOf(value: unknown): LinearSessionsFile | null {
   return { v: 1, sessions, runs };
 }
 
-/** Drops ended sessions and stopped runs older than 30 days, then keeps the newest 1000 sessions. */
+/** Drops ended, conversation and mention sessions and stopped runs older than 30 days, then keeps the newest 1000 sessions. */
 function bounded(file: LinearSessionsFile, now: number): LinearSessionsFile {
   const cutoff = now - LINEAR_SESSIONS_RETAIN_MS;
   const kept = Object.values(file.sessions)
-    .filter((record) => !(ENDED_STATES.has(record.state) && record.updatedAt < cutoff))
+    .filter((record) => !(PRUNABLE_STATES.has(record.state) && record.updatedAt < cutoff))
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, LINEAR_SESSIONS_MAX);
   const sessions: Record<string, LinearSessionRecord> = {};
@@ -228,6 +276,29 @@ export class LinearSessionStore {
       }
       return [...best.values()];
     });
+  }
+
+  /**
+   * PAN-6149: sets or (with null) removes a session's pending conversation turn and sets `updatedAt`
+   * to `now`. No-op for an unknown session.
+   */
+  setPendingTurn(sessionId: string, pendingTurn: LinearPendingTurn | null, now: number): Promise<void> {
+    return this.enqueue(async () => {
+      const current = await this.load();
+      const record = current.sessions[sessionId];
+      if (record === undefined) return;
+      const next: { -readonly [K in keyof LinearSessionRecord]: LinearSessionRecord[K] } = { ...record, updatedAt: now };
+      if (pendingTurn === null) delete next.pendingTurn;
+      else next.pendingTurn = pendingTurn;
+      await this.commit(bounded({ ...current, sessions: { ...current.sessions, [sessionId]: next } }, now));
+    });
+  }
+
+  /** PAN-6149 D-13: every `conversation` session that waits for its conversation's answer. */
+  pendingConversationTurns(): Promise<LinearSessionRecord[]> {
+    return this.enqueue(async () =>
+      Object.values((await this.load()).sessions).filter((record) => record.state === 'conversation' && record.pendingTurn !== undefined),
+    );
   }
 
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {

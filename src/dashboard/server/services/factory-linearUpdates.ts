@@ -10,6 +10,8 @@
  *
  * - One-shot ops carry a mark key (`pr:<url>`, `q:<toolUseId>:<index>`, `edge:<type>:<at>`); a key
  *   already in the ledger is never emitted again (D-4).
+ * - Each question is one elicitation that ends with `ANSWER_HINT`: a reply in the session answers
+ *   it (PAN-6149, `factory-linearReply.ts`), or the operator answers in the dashboard.
  * - The plan is the top-level xBRIEF items, mapped by the D-8 status table and sent only when its
  *   hash changed. A progress op is an ephemeral `action`, at most once a minute and never while a
  *   question is open (D-7). A keepalive is an ephemeral thought after 20 minutes without a post
@@ -40,7 +42,8 @@ export const PROGRESS_MIN_INTERVAL_MS = 60_000;
 export const KEEPALIVE_MS = 20 * 60_000;
 export const WORK_ACTIVE_WINDOW_MS = 25 * 60_000;
 export const DESCRIPTION_TOOLS: ReadonlySet<string> = new Set(['Bash', 'Agent', 'Task']);
-export const ANSWER_IN_DASHBOARD = 'Answer in the Overdeck dashboard on this machine.';
+/** PAN-6149 D-15: the line that ends each question; a reply in the session answers it (factory-linearReply.ts). */
+export const ANSWER_HINT = 'Reply here to answer, or answer in the Overdeck dashboard on this machine.';
 
 export type MirrorErrorKind =
   | 'merge.failed'
@@ -238,7 +241,7 @@ function elicitation(question: MirrorQuestion): LinearActivity {
   let text = question.question;
   if (question.context !== undefined) text += `\n\n${question.context}`;
   if (question.multiSelect && question.options.length > 0) text += `\n\nOptions: ${question.options.join(', ')}.`;
-  const suffix = `\n\n${ANSWER_IN_DASHBOARD}`;
+  const suffix = `\n\n${ANSWER_HINT}`;
   const body = `${truncate(text, ELICITATION_MAX_CHARS - suffix.length)}${suffix}`;
   if (!single) return { type: 'elicitation', body };
   return {
