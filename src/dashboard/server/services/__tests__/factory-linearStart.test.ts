@@ -1,0 +1,288 @@
+/**
+ * PAN-6147 WI-6 to WI-8: the Linear handler against a real `LinearSessionStore` on a temp path, a
+ * fake Linear API that records every call, a fake launcher whose `completion` each test settles by
+ * hand, and injected projects. No real process, network or projects.yaml is touched.
+ */
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { DelegationCommand, DelegationEffect, IntegrationInstallView } from '@overdeck/contracts';
+
+import type { ProjectConfig } from '../../../../lib/projects.js';
+import {
+  alreadyRunningThought,
+  createLinearHandler,
+  mentionResponse,
+  projectQuestion,
+  resumingThought,
+  startFailedError,
+  startingThought,
+  trackerMismatchError,
+  UNPARSEABLE_ERROR,
+  type LinearHandler,
+  type LinearStartDeps,
+  type ResolvedLinearProject,
+  type WorkAgentAction,
+} from '../factory-linearStart.js';
+import type { IntegrationHandlerContext } from '../integration-handlers.js';
+import type { IntegrationTokens } from '../integration-tokens.js';
+import { LinearApiError, type LinearActivity, type LinearAgentApi, type RepositorySuggestion } from '../linear-agent-api.js';
+import type { BindResult, ProjectEntry } from '../linear-project-choice.js';
+import { LinearSessionStore } from '../linear-sessions.js';
+
+const NOW = Date.UTC(2026, 11, 14, 12, 0, 0);
+
+interface Deferred {
+  readonly promise: Promise<void>;
+  resolve(): void;
+  reject(error: Error): void;
+}
+
+function deferred(): Deferred {
+  let resolve!: () => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<void>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+class FakeLinear implements LinearAgentApi {
+  readonly posts: Array<{ readonly sessionId: string; readonly activity: LinearActivity }> = [];
+  readonly delegationCalls: string[] = [];
+  /** Queued answers for issueDelegation; when empty, the issue is delegated to the app. */
+  readonly delegations: Array<{ issueUuid: string; delegatedToApp: boolean } | null | Error> = [];
+  suggestions: readonly RepositorySuggestion[] | Error = [];
+
+  async postActivity(_installationId: string, sessionId: string, activity: LinearActivity): Promise<void> {
+    this.posts.push({ sessionId, activity });
+  }
+
+  async issueDelegation(_installationId: string, identifier: string): Promise<{ issueUuid: string; delegatedToApp: boolean } | null> {
+    this.delegationCalls.push(identifier);
+    const next = this.delegations.shift();
+    if (next instanceof Error) throw next;
+    if (next === undefined) return { issueUuid: `uuid-${identifier}`, delegatedToApp: true };
+    return next;
+  }
+
+  async suggestRepositories(): Promise<readonly RepositorySuggestion[]> {
+    if (this.suggestions instanceof Error) throw this.suggestions;
+    return this.suggestions;
+  }
+
+  bodies(): string[] {
+    return this.posts.map((post) => post.activity.body);
+  }
+}
+
+interface Launch {
+  readonly args: readonly string[];
+  readonly cwd: string;
+  readonly completion: Deferred;
+}
+
+const MYN: ResolvedLinearProject = { projectKey: 'myn', projectName: 'Mind Your Now', projectPath: '/projects/myn' };
+
+function projectEntry(key: string, name: string, extra: Partial<ProjectConfig> = {}): ProjectEntry {
+  return { key, config: { name, path: `/projects/${key}`, ...extra } };
+}
+
+function view(): IntegrationInstallView {
+  return {
+    provider: 'linear',
+    workspaceId: 'ws-1',
+    workspaceName: 'Acme',
+    environmentId: 'env-1',
+    installer: { id: 'u-installer', name: 'Installer' },
+    allowlist: [],
+    installedAt: NOW,
+  } as unknown as IntegrationInstallView;
+}
+
+let deliveries = 0;
+
+function effect(
+  action: 'start' | 'stop' | 'steer',
+  sessionId: string,
+  ref: string | null = 'ENG-42',
+  text = '',
+): Extract<DelegationEffect, { kind: 'run' }> {
+  deliveries += 1;
+  const base = {
+    v: 1 as const,
+    provider: 'linear' as const,
+    installationId: 'ws-1',
+    event: { id: `evt-${deliveries}`, deliveryId: `00000000-0000-4000-8000-${String(deliveries).padStart(12, '0')}`, receivedAt: NOW },
+    actorId: 'u-allowed',
+    project: null,
+    subject: ref === null ? null : { tracker: 'linear' as const, ref, url: null },
+    sessionId,
+    replyTo: { kind: 'linear-agent-session' as const, sessionId },
+  };
+  const command: DelegationCommand = action === 'steer' ? { ...base, action, text } : { ...base, action };
+  return { kind: 'run', command };
+}
+
+describe('linearStart', () => {
+  let dir: string;
+  let sessionsPath: string;
+  let sessions: LinearSessionStore;
+  let linear: FakeLinear;
+  let launches: Launch[];
+  let logs: string[];
+  let mapped: Map<string, ResolvedLinearProject>;
+  let trackers: Map<string, string>;
+  let projects: ProjectEntry[];
+  let agentAction: WorkAgentAction;
+  let enabled: boolean;
+  let binds: Array<[string, string]>;
+  let handler: LinearHandler;
+  const context: IntegrationHandlerContext = { install: view(), tokens: {} as IntegrationTokens, now: NOW };
+
+  function build(overrides: Partial<LinearStartDeps> = {}): LinearHandler {
+    return createLinearHandler({
+      sessions,
+      workAgentAction: async () => agentAction,
+      api: () => linear,
+      delegationEnabled: async () => enabled,
+      listProjects: async () => projects,
+      resolveProject: (identifier) => mapped.get(identifier.split('-')[0] ?? '') ?? null,
+      trackerOf: (identifier) => trackers.get(identifier.split('-')[0] ?? '') ?? 'linear',
+      bindPrefix: async (projectKey, prefix): Promise<BindResult> => {
+        binds.push([projectKey, prefix]);
+        const project = projects.find((entry) => entry.key === projectKey);
+        if (project === undefined) return { ok: false, reason: 'unknown_project' };
+        mapped.set(prefix, { projectKey, projectName: project.config.name, projectPath: project.config.path });
+        return { ok: true, changed: true };
+      },
+      launch: async (args, input) => {
+        const completion = deferred();
+        launches.push({ args, cwd: input.cwd, completion });
+        return { completion: completion.promise };
+      },
+      now: () => NOW,
+      log: (line) => logs.push(line),
+      ...overrides,
+    });
+  }
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pan-6147-handler-'));
+    sessionsPath = join(dir, 'integrations', 'linear-sessions.json');
+    sessions = new LinearSessionStore(() => sessionsPath);
+    linear = new FakeLinear();
+    launches = [];
+    logs = [];
+    mapped = new Map([['ENG', MYN]]);
+    trackers = new Map();
+    projects = [projectEntry('myn', 'Mind Your Now'), projectEntry('okf', 'OKF', { gitlab_repo: 'acme/okf' })];
+    agentAction = 'start';
+    enabled = true;
+    binds = [];
+    handler = build();
+  });
+  afterEach(async () => {
+    for (const launch of launches) launch.completion.resolve();
+    await handler.idle();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('linearStart applies the configured behavior', async () => {
+    // A delegated ENG-42 in a mapped Linear project with no agent: one start, one thought, recorded started.
+    await expect(handler.handle(effect('start', 'sess-1'), context)).resolves.toEqual({ kind: 'done' });
+    expect(launches.map((launch) => [launch.args, launch.cwd])).toEqual([[['start', 'ENG-42', '--plan', 'auto'], '/projects/myn']]);
+    expect(linear.bodies()).toEqual([startingThought('ENG-42', 'Mind Your Now')]);
+    expect(linear.posts[0]?.activity.type).toBe('thought');
+    expect(await sessions.get('sess-1')).toMatchObject({
+      installationId: 'ws-1',
+      issueId: 'ENG-42',
+      projectKey: 'myn',
+      state: 'started',
+      runId: 'sess-1',
+    });
+    launches[0]?.completion.resolve();
+    await handler.idle();
+    expect(linear.posts).toHaveLength(1);
+
+    // A stopped agent with a saved session resumes instead.
+    agentAction = 'resume';
+    await handler.handle(effect('start', 'sess-2', 'ENG-43'), context);
+    expect(launches[1]?.args).toEqual(['resume', 'ENG-43']);
+    expect(linear.bodies().at(-1)).toBe(resumingThought('ENG-43', 'Mind Your Now'));
+    launches[1]?.completion.resolve();
+
+    // A running agent is joined: nothing launches.
+    agentAction = 'running';
+    await expect(handler.handle(effect('start', 'sess-3', 'ENG-44'), context)).resolves.toEqual({ kind: 'done' });
+    expect(launches).toHaveLength(2);
+    expect(linear.bodies().at(-1)).toBe(alreadyRunningThought('ENG-44', 'Mind Your Now'));
+    expect((await sessions.get('sess-3'))?.state).toBe('started');
+    agentAction = 'start';
+
+    // An unmapped team: one select question whose values are project keys; nothing launches.
+    linear.suggestions = [{ hostname: 'gitlab.com', repositoryFullName: 'acme/okf', confidence: 0.9 }];
+    await expect(handler.handle(effect('start', 'sess-4', 'OPS-7'), context)).resolves.toEqual({ kind: 'done' });
+    const question = linear.posts.at(-1)?.activity;
+    expect(question).toEqual({
+      type: 'elicitation',
+      body: projectQuestion('OPS', 'OPS-7'),
+      options: [
+        { label: 'OKF (okf)', value: 'okf' },
+        { label: 'Mind Your Now (myn)', value: 'myn' },
+      ],
+    });
+    expect(await sessions.get('sess-4')).toMatchObject({ state: 'awaiting-project', teamKey: 'OPS', projectKey: null });
+    expect(launches).toHaveLength(2);
+
+    // A team key with a digit does not parse.
+    await expect(handler.handle(effect('start', 'sess-5', 'EN2-42'), context)).resolves.toEqual({ kind: 'failed', reason: 'unparseable_identifier' });
+    expect(linear.posts.at(-1)?.activity).toEqual({ type: 'error', body: UNPARSEABLE_ERROR });
+
+    // A created session that is a mention (the issue is not delegated to Overdeck).
+    linear.delegations.push({ issueUuid: 'uuid-ENG-45', delegatedToApp: false });
+    await expect(handler.handle(effect('start', 'sess-6', 'ENG-45'), context)).resolves.toEqual({ kind: 'failed', reason: 'not_delegated' });
+    expect(linear.posts.at(-1)?.activity).toEqual({ type: 'response', body: mentionResponse('ENG-45') });
+    expect((await sessions.get('sess-6'))?.state).toBe('refused');
+
+    // A prefix whose project tracks issues in GitHub.
+    mapped.set('PAN', { projectKey: 'overdeck', projectName: 'Overdeck', projectPath: '/projects/overdeck' });
+    trackers.set('PAN', 'github');
+    await expect(handler.handle(effect('start', 'sess-7', 'PAN-42'), context)).resolves.toEqual({ kind: 'failed', reason: 'tracker_mismatch' });
+    expect(linear.posts.at(-1)?.activity).toEqual({ type: 'error', body: trackerMismatchError('PAN', 'Overdeck', 'github', 'PAN-42') });
+    expect(launches).toHaveLength(2);
+
+    // A start whose command exits non-zero: the follower posts the start-failed error once.
+    await handler.handle(effect('start', 'sess-8', 'ENG-46'), context);
+    expect(launches).toHaveLength(3);
+    launches[2]?.completion.reject(new Error('pan start exited 1'));
+    await handler.idle();
+    expect(linear.bodies().filter((body) => body === startFailedError('ENG-46'))).toHaveLength(1);
+    expect((await sessions.get('sess-8'))?.state).toBe('failed');
+
+    // Log lines carry the delivery id and an outcome code only.
+    for (const line of logs) expect(line).toMatch(/^\[linear-agent\] [0-9a-f-]{36} [a-z_]+$/);
+    expect(logs.join('\n')).not.toContain('ENG-');
+  });
+
+  it('install() grants start, stop and steer only when delegation is on', async () => {
+    await expect(handler.install?.(view())).resolves.toEqual({ capabilities: { start: true, stop: true, steer: true }, project: null });
+    enabled = false;
+    await expect(handler.install?.(view())).resolves.toEqual({ capabilities: {}, project: null });
+  });
+
+  it('linearStart preserves state on refusal or retry', async () => {
+    linear.delegations.push(new LinearApiError('unavailable', 'Linear did not answer in time'));
+    const start = effect('start', 'sess-retry');
+    await expect(handler.handle(start, context)).resolves.toEqual({ kind: 'retry', retryAfterSeconds: 60 });
+    expect(launches).toHaveLength(0);
+    await expect(sessions.get('sess-retry')).resolves.toBeNull();
+    await expect(handler.handle(start, context)).resolves.toEqual({ kind: 'done' });
+    expect(launches).toHaveLength(1);
+
+    linear.delegations.push(new LinearApiError('graphql', 'Linear rejected the request'));
+    await expect(handler.handle(effect('start', 'sess-refused', 'ENG-50'), context)).resolves.toEqual({ kind: 'failed', reason: 'linear_refused' });
+  });
+});
