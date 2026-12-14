@@ -21,6 +21,11 @@ export const COMMAND_GROUPS = {
     load: () => import('./commands/review-subcommands.js'),
     register: (mod, program) => mod.registerReviewCommands(program),
   }),
+  acceptance: group({
+    names: ['acceptance'],
+    load: () => import('./commands/acceptance.js'),
+    register: (mod, program) => mod.registerAcceptanceCommands(program),
+  }),
   monitor: group({
     names: ['monitor', 'inbox'],
     load: () => import('./commands/monitor.js'),
