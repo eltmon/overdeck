@@ -1,0 +1,426 @@
+{
+  "version": "1",
+  "issueId": "PAN-6519",
+  "created": "2026-12-14T12:23:13.002Z",
+  "updated": "2026-12-14T16:00:33.346Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T13:47Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-14T13:47:21.275Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T14:03Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-14T14:03:38.844Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T14:05Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-14T14:05:29.598Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T14:13Z] coderabbit → FINDINGS — seq 4",
+      "timestamp": "2026-12-14T14:13:40.722Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-14T14:47:15.964Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-14T15:21:09.486Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T15:40Z] coderabbit → FINDINGS — seq 5",
+      "timestamp": "2026-12-14T15:40:58.441Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-14T16:00:33.345Z"
+    }
+  ],
+  "items": {
+    "contract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T12:23:13.002Z",
+      "doneAt": "2026-12-14T12:26:57.979Z"
+    },
+    "contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:26:57.979Z"
+    },
+    "contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:26:57.979Z"
+    },
+    "facts-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T12:27:03.003Z",
+      "doneAt": "2026-12-14T12:29:27.595Z"
+    },
+    "facts-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:29:27.595Z"
+    },
+    "facts-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:29:27.595Z"
+    },
+    "facts-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:29:27.595Z"
+    },
+    "fact-reopen": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T12:29:31.441Z",
+      "doneAt": "2026-12-14T12:30:42.681Z"
+    },
+    "fact-reopen.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:30:42.681Z"
+    },
+    "fact-reopen.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:30:42.681Z"
+    },
+    "fact-intervention": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T12:30:43.933Z",
+      "doneAt": "2026-12-14T12:32:10.041Z"
+    },
+    "fact-intervention.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:32:10.041Z"
+    },
+    "fact-intervention.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:32:10.041Z"
+    },
+    "fact-decision": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T12:32:11.170Z",
+      "doneAt": "2026-12-14T12:34:44.759Z"
+    },
+    "fact-decision.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:34:44.759Z"
+    },
+    "fact-decision.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:34:44.759Z"
+    },
+    "merge-commits": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T12:34:45.811Z",
+      "doneAt": "2026-12-14T12:36:02.832Z"
+    },
+    "merge-commits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:36:02.832Z"
+    },
+    "merge-commits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:36:02.832Z"
+    },
+    "merge-commits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:36:02.832Z"
+    },
+    "attempts-membership": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T12:47:04.588Z",
+      "doneAt": "2026-12-14T12:47:53.243Z"
+    },
+    "attempts-membership.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:47:53.243Z"
+    },
+    "attempts-membership.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:47:53.243Z"
+    },
+    "attempts-membership.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:47:53.243Z"
+    },
+    "attempts-membership.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:47:53.243Z"
+    },
+    "attempts-outcome": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T12:47:54.519Z",
+      "doneAt": "2026-12-14T12:49:41.259Z"
+    },
+    "attempts-outcome.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:49:41.259Z"
+    },
+    "attempts-outcome.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:49:41.259Z"
+    },
+    "attempts-outcome.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:49:41.259Z"
+    },
+    "attempts-outcome.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:49:41.259Z"
+    },
+    "attempts-seven-day": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T12:49:42.576Z",
+      "doneAt": "2026-12-14T12:51:26.677Z"
+    },
+    "attempts-seven-day.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:51:26.677Z"
+    },
+    "attempts-seven-day.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:51:26.677Z"
+    },
+    "attempts-seven-day.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T12:51:26.677Z"
+    },
+    "read-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T12:51:27.773Z",
+      "doneAt": "2026-12-14T13:00:42.132Z"
+    },
+    "read-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:00:42.132Z"
+    },
+    "read-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:00:42.132Z"
+    },
+    "read-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:00:42.132Z"
+    },
+    "activity-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T13:00:43.258Z",
+      "doneAt": "2026-12-14T13:02:09.741Z"
+    },
+    "activity-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:02:09.741Z"
+    },
+    "activity-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:02:09.741Z"
+    },
+    "activity-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:02:09.741Z"
+    },
+    "fold": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T13:02:10.772Z",
+      "doneAt": "2026-12-14T13:09:14.832Z"
+    },
+    "fold.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:09:14.832Z"
+    },
+    "fold.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:09:14.832Z"
+    },
+    "fold.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:09:14.832Z"
+    },
+    "review-tracker": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T13:09:15.851Z",
+      "doneAt": "2026-12-14T13:13:54.401Z"
+    },
+    "review-tracker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:13:54.401Z"
+    },
+    "review-tracker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:13:54.401Z"
+    },
+    "review-tracker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:13:54.401Z"
+    },
+    "review-tracker.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:13:54.401Z"
+    },
+    "panel": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T13:13:55.881Z",
+      "doneAt": "2026-12-14T13:17:03.931Z"
+    },
+    "panel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:17:03.931Z"
+    },
+    "panel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:17:03.931Z"
+    },
+    "panel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:17:03.931Z"
+    },
+    "panel.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:17:03.931Z"
+    },
+    "export": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T13:17:04.956Z",
+      "doneAt": "2026-12-14T13:22:12.761Z"
+    },
+    "export.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:22:12.761Z"
+    },
+    "export.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:22:12.761Z"
+    },
+    "link-project-home": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T13:22:14.094Z",
+      "doneAt": "2026-12-14T13:24:43.661Z"
+    },
+    "link-project-home.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:24:43.661Z"
+    },
+    "link-project-home.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:24:43.661Z"
+    },
+    "link-conversation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T13:24:44.748Z",
+      "doneAt": "2026-12-14T13:25:48.485Z"
+    },
+    "link-conversation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:25:48.485Z"
+    },
+    "link-conversation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:25:48.485Z"
+    },
+    "browser-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T13:25:49.578Z",
+      "doneAt": "2026-12-14T13:30:52.489Z"
+    },
+    "browser-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:30:52.489Z"
+    },
+    "browser-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:30:52.489Z"
+    },
+    "browser-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:30:52.489Z"
+    },
+    "browser-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:30:52.489Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6519",
+      "claimedAt": "2026-12-14T13:30:54.277Z",
+      "doneAt": "2026-12-14T13:34:20.038Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:34:20.038Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:34:20.038Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T13:34:20.038Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T13:47:21Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6519 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - docs/DASHBOARD-ARCHITECTURE.md\n  - docs/TELEMETRY.md\n  - features/dashboard-views.mdx\n  - packages/contracts/src/telemetry.ts\n  - src/dashboard/frontend/package.json\n  - src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx\n  - src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx\n  - src/dashboard/frontend/src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx\n  - src/dashboard/server/route-scopes.ts\n  - src/dashboard/server/server.ts\n  - tests/unit/lib/overdeck/no-loss-matrix.ts\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-6519 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-14T14:03:38Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6519\n\n# Review — PAN-6519\n## Verdict: CHANGES REQUESTED — \"verified\" is unreachable for every supported project: single-repo reviews write no verdict row to review_run_records\n\n## Context\n- Run ID: agent-pan-6519-review-3deb8d6e\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6519/.pan/review/agent-pan-6519-review-3deb8d6e/context.json\n- Branch / workspace: feature/pan-6519 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6519\n- PR: https://github.com/eltmon/overdeck/pull/6560\n- HEAD reviewed: 3deb8d6e2245f561938cd067f5370706d5ba160d\n- Base / prior cycle SHA: merge-base 3c96556a014 with origin/main; no prior review cycle\n\n## Blocking Findings\n\n### [requirements] No supported project can ever reach `verified`: the approval data source exists only for polyrepo projects — `src/dashboard/server/services/delivery-attempts.ts:294-299`\n- Severity: ! (MUST)\n- Classification / requirement scope: **specification defect**, in_pr_scope. The code follows the PRD faithfully; the PRD's data-source row is wrong.\n- Requirement as written (PRD \"Data sources (verified against `main` at `96191416d76`)\"): \"Review approval, first pass | durable | `review_run_records` via `listReviewRunRecords(issueId)` … never pruned\". D-4 (1): \"`mergedAt` set and an `APPROVED` verdict row with `recordedAt <= mergedAt` exists → `verified`\". D-7: first pass reads the oldest non-legacy verdict row.\n- Trigger and changed-code connection: `kind = 'verdict'` rows are written only by `recordReviewVerdict` (`src/lib/cloister/reviewed-heads-record.ts:110`, `source: 'verdict-route'`). Its only caller is `pan admin specialists done review`, behind `if (resolved.polyrepo && !strike)` (`src/cli/commands/specialists/done.ts:434`). The legacy-import rows also exist only for MIN. But this PR answers `unavailable: unsupported-layout` for every polyrepo project (D-17, `delivery-attempts.ts:368`). So for every project the panel can show, `records` never holds a verdict row, and `classifyOutcome` returns `merged-unverified` for every merge.\n- Live evidence (read-only probe of `~/.overdeck/overdeck.db`): `review_run_records` grouped by prefix/kind/source: `PAN dispatched review-dispatch 468`, **no PAN verdict rows at all**; `MIN verdict verdict-route 46`, `MIN verdict legacy-import 6`; `BT dispatched 22`, no verdicts. PAN-6522, PAN-6517 and PAN-6520 were reviewed and merged to `main` today. Each has only `dispatched` rows. `projects.yaml` marks `mind-your-now` (MIN) and `auricle` (AUR) as `type: polyrepo`.\n- Expected / observed / impact: on Overdeck and every other single-repo project, the panel will always show **Verified 0**, and it labels every reviewed, approved merge \"merged without approval\", which is false. Because every downstream measure keys off `verified` or a verdict row, all of these are always empty: cost per verified outcome (\"No verified outcomes yet\", FR-2's headline division), request → verified (Unknown), first pass (\"No reviewed attempts\"), intervention-free (Unknown), and the seven-day regressions/reopens/rollbacks (only observed for verified attempts). So FR-1 (request-to-verification time, first-pass rate, intervention-free completion, seven-day counts) and FR-2 (all attempt cost divided by verified outcomes) are never produced in production. The PRD's own checkpoint says \"never claim a live measurement from fixture results\", and every AC that covers these measures passes only on injected fixtures.\n- Evidence limits: the live DB reflects this machine's history only. The structural cause (the polyrepo-only write in `done.ts`) is in code, so it holds everywhere.\n- Fix (spec correction first, then implementation; the planner picks one):\n  1. *(Recommended, matches this PR's own pattern)* Record an approval as a delivery fact for every project. Add a `review-approved` (and `changes-requested`, for first pass) `delivery_facts` kind, written once per review run (dedupe key on run id) where the verdict is signalled: the server's verdict route or `pan admin specialists done review`, for all layouts, never throwing. Then read verified and first pass from those facts, falling back to `review_run_records` verdict rows. D-22 still holds: no pipeline code reads the facts. Capture start applies: older merges show as unknown, not unverified.\n  2. Write a `review_run_records` `verdict` row for single-repo approvals too. Simpler, but it touches the review path (Non-goal 3) and a table the polyrepo merge gate reads, so the planner must confirm no merge path changes.\n  3. Redefine \"verified\" as \"merged through the pipeline\" (the merge gate already requires approval) and call bypasses unknown. Cheapest, but it loses the merged-unverified distinction the PRD wanted.\n  Whichever is chosen, show \"unknown\" rather than \"merged without approval\" for merges with no approval data, so reviewed merges are never mislabeled.\n\n## Non-blocking Findings\n\n### [requirements/ux] \"Merge not found\" count shown under the Failed tile — `src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx:152`\n- Severity: ~\n- Classification / scope: implementation detail, in_pr_scope\n- The Failed tile's note reads \"N cancelled · N abandoned · N merge not found\". The value (`failed = cancelled + abandoned`) is correct, but the third count under a \"Failed\" label can read as a failure. PRD glossary says closed-merge-not-found is \"counted on the coverage line\". The docs example (features/dashboard-views.mdx) says the same as the UI, so the two agree. Consider moving that count to the coverage line or labeling it \"not failed\".\n\n### [requirements/ux] All-projects mode: one project's error hides every project — `src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx:304`\n- Severity: ~\n- Classification / scope: implementation design choice, in_pr_scope\n- `failed = results.some(isError)` sets the error state for the whole panel when any one project's GET answers 500, so the other projects' ready data is not shown. Same for `denied`, but scope denial is uniform per credential, so that case is fine. A partial render with a \"1 project could not be read\" note would be friendlier. No AC covers the mixed case.\n\n### [performance] All-projects mode fans out one full build per registered project — `DeliveryMetricsPanel.tsx:279`\n- Severity: ?\n- Classification / scope: hypothesis, in_pr_scope (PRD D-12 mandates one GET per project)\n- Each GET runs two async `git log` reads and one worker-lane cost query (90-day window, ~350 ms warm per the job header, 2.17 M live `cost_events` rows). With N projects that is N worker jobs queued on the read lane at once. It is bounded (N = registered projects, staleTime 30 s, only when Analytics is open with Experimental features on), so it is advisory. Measure the read-lane queue time with 10+ projects to establish impact.\n\n### [correctness] A partial fact count can show as known when an issue straddles capture start — `delivery-attempts.ts:424`\n- Severity: ~\n- Classification / scope: implementation defect, in_pr_scope, bounded\n- `factsKnown` compares capture start with the oldest *in-window* activity. Take an issue that began before capture start but whose window activity is all after it (any window that starts after capture start). Its interventions before capture are missing, yet it reads as known and can count as intervention-free. That is the \"unknown shown as zero\" case the PRD forbids. The effect fades once the 90-day lookback passes capture start. Fix: compare capture start with the issue's oldest activity over the lookback (or with `requestedAt` when known).\n\n### [non-goal 6] Phone capture: not verified\n- Severity: ?\n- Classification: unconfirmed hypothesis\n- Non-goal: \"no capture for team members or phone clients\". Members are refused: the route is not in `teamMemberFence`, so `rejectUnauthorizedDashboardRequest` returns 403. A phone credential skips CSRF in `rejectUnsafeDashboardMutationRequest` and holds whatever scopes its token record carries. If a phone token holds `approve` and a phone client renders `IssueDetail` → `IssueChangesBody` (the only mount, `IssueDetail.tsx:326`), the phone would post review minutes. I did not establish either half. To settle it, check the phone token's default scopes and whether the phone UI mounts `IssueDetail`. If both are true, refuse `phone` credentials in `handleReviewActivity`.\n\n### [correctness] Merge time has one-second precision against millisecond verdict times — `src/dashboard/server/services/delivery-attempts.ts:298`\n- Severity: ?\n- Hypothesis: `committedAt = %ct * 1000` floors to the second, and `recordedAt <= mergedAt` would call an approval recorded in the same second as the merge \"after\" it. In practice approval → tests → merge takes minutes, so this is not reachable in the normal pipeline. No action needed.\n\n### Stub UI scanner findings — all false positives\n- `DeliveryMetricsPanel.tsx:93` `useState(false)`: the \"Show issues\" disclosure; `setOpen` toggles it on click (tested: DeliveryMetricsPanel.test.tsx \"links each contributing issue…\").\n- `factory-metrics.tsx:261`: `postReviewMinute` returns `null` on a network error by design (D-9: dropped, never replayed).\n- `factory-metrics.tsx:302`: `ReviewActivityTracker` renders nothing by design (PRD item 13: \"renders nothing\"); its effect posts minutes (tested by \"metrics preserves state on refusal or retry\").\n\n## Coverage\n\n### Changed-file ledger (54 files)\n| File | Status |\n| --- | --- |\n| src/dashboard/server/routes/delivery-metrics.ts | Reviewed. GET runs `rejectUnauthorizedDashboardRequest` before parsing; POST runs `rejectUnsafeDashboardMutationRequest` (which itself calls `rejectUnauthorizedDashboardRequest`, then content type, origin, CSRF) before reading the body. Project key regex, issue id regex, `not-in-project` check, 500 logs only `[delivery-metrics] read failed for <key>`. |\n| src/dashboard/server/route-scopes.ts | Reviewed. GET `read:costs`, POST `approve`; `requiredScopeFor` asserted in route test. |\n| src/dashboard/server/server.ts | Reviewed. Layer imported and merged. |\n| src/dashboard/server/services/delivery-attempts.ts | Reviewed in full: membership (D-5), cost split (D-6), workflow index (D-18), outcome order (D-4), first verdict (D-7), seven-day counts (D-10), capture start (D-8), caps (D-18), polyrepo (D-17). Every source filtered by `resolveProjectFromIssueSync` (cached projects.yaml + prefix index). |\n| src/dashboard/server/services/delivery-cost-rows-job.ts | Reviewed. Parameterized SQL, ts-bounded, prefix LIKE as parameters, runs on the worker read lane. |\n| src/dashboard/server/services/dashboard-db-task.ts, dashboard-db-worker.ts | Reviewed. New `listDeliveryCostRows` op in both the worker switch and the inline fallback. |\n| src/lib/cloister/delivery-facts.ts | Reviewed. `INSERT OR IGNORE` on unique dedupe key; never throws; logs id and kind only; batched IN reads. |\n| src/lib/overdeck/infra.ts | Reviewed. DDL, index and capture-start row via `runSchemaTopUp`, idempotent. |\n| sync-sources/hooks/record-cost-event.js | Reviewed. Regenerated bundle; carries the same infra top-up (hook opens overdeck.db through infra). |\n| src/lib/cloister/factory-release-git.ts | Reviewed. `mergeCommitsSince`: async execFile (4 MiB buffer; real 127-day log is 488 KB), `unsafe()` guard, 128 fallback, never fetches. |\n| src/lib/cloister/review-run-records.ts | Reviewed. Batched 200-id query; `reviewActivityBetween` excludes legacy-import. Sync on main thread, but the table holds 597 rows live. |\n| src/lib/cloister/operator-decision.ts, src/lib/operator-interventions.ts, src/lib/reopen.ts | Reviewed. Fact write after the existing action; never throws, so existing behavior and return values are unchanged. |\n| packages/contracts/src/delivery-metrics.ts, index.ts, telemetry.ts | Reviewed. Matches the PRD Contract field for field; exported; client routes listed. |\n| tests/unit/lib/overdeck/no-loss-matrix.ts | Reviewed. READ and WRITE rows added. |\n| src/dashboard/frontend/src/components/factory-metrics.tsx | Reviewed in full: fold rules match \"Target fold\"; tracker matches D-9 (experimental gate, visible + focused, 60 s input window, 401/403 stop, no replay, `sending` guard). |\n| src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx | Reviewed in full: useQueries per project, search filter before fold, states, Money for every figure, cash/plan/unknown apart, export anonymization (D-13), issue links (D-14). |\n| src/dashboard/frontend/src/components/MetricsPage.tsx, App/factory-work.tsx | Reviewed. Props passed; existing cards and queries unchanged. |\n| src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx | Reviewed. Button shown regardless of acceptance opt-in. |\n| src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx | Reviewed. Same project resolution as siblings; hidden with no project. |\n| src/dashboard/frontend/src/components/issue-detail/IssueDetailTabBodies.tsx | Reviewed. Tracker mounted in IssueChangesBody only. |\n| src/dashboard/frontend/package.json, scripts/frontend-test-subset.txt | Reviewed. Spec added to test:playwright; both unit test files in the subset, sorted. |\n| src/dashboard/frontend/tests/pan-6519-delivery-metrics.spec.ts | Reviewed statically (isolated dashboard, routed fixtures). |\n| All new/changed test files (12) | Reviewed; run (see Verification). |\n| features/dashboard-views.mdx, features/costs.mdx, docs/DASHBOARD-ARCHITECTURE.md, docs/TELEMETRY.md, CLAUDE.md, changelog.d/pan-6519.md, .overdeck/context/codebase/architecture.md | Reviewed. Worked example numbers equal the fold test. |\n| .pan/drafts/pan-6519.md, .pan/continues/PAN-6519.xbrief.json, .pan/specs/…xbrief.json | Not applicable: planning artifacts (PRD read as the requirements source). |\n\n### Dimensions\n- **Correctness:** traced every source → filter → attempt field; outcome order and legacy-import rule match D-4; cost sums keep stored basis; fact writes cannot break the reopen, intervention or decision paths (try/catch, return value ignored). Real-data probe: no issue has more than one first-parent commit on main in 120 days (797 issues), so \"oldest merge\" is safe.\n- **Security:** both routes guard before any read or write; POST needs `approve` (agent tokens never hold it) plus CSRF/origin for cookie callers; SQL fully parameterized; spec file paths come from a directory listing filtered by `parseXBriefFilename`; 500 never logs the cause. Matches the PAN-6515 pattern.\n- **Performance:** 90-day cost query on the worker lane; sync main-thread reads are over tiny tables (597 review rows; facts are new); git is async with a 15 s timeout; attempts capped at 500 before enrichment. Advisory on all-projects fan-out above.\n- **Requirements/UX:** see AC matrix. FR-1 and FR-2 verified/first-pass measures are **unmet in production** (blocking finding), although their fixture ACs pass. No non-goal file touched (checked ConversationPanel, AppRoutes, KanbanBoard, LoopPage, file-size allowlist, pipeline-run-metrics, routes/costs.ts, event-store, work.html: none in the diff). No new setting, verb or config key.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1 | Met | contracts delivery-metrics.test.ts passed |\n| 2 | Met | contract file matches PRD; exported from index; typecheck covered by verification gate |\n| 3–5 | Met | delivery-facts.test.ts passed |\n| 6–7 | Met | reopen.test.ts passed |\n| 8–9 | Met | operator-interventions.test.ts passed |\n| 10–11 | Met | operator-decision.test.ts passed |\n| 12–14 | Met | factory-release-git.test.ts \"mergeCommitsSince\" passed |\n| 15–18 | Met | delivery-attempts.test.ts membership/cost tests passed |\n| 19–22 | Met on fixtures; unmet live | delivery-attempts.test.ts outcome tests passed with injected verdict rows. Live single-repo projects have no verdict rows (blocking finding). |\n| 23–25 | Met | delivery-attempts.test.ts seven-day tests passed |\n| 26–31 | Met | delivery-metrics-route.test.ts passed (fake timers for the minute) |\n| 32–34 | Met | factory-metrics.test.tsx \"metrics applies the configured behavior\" passed |\n| 35–37 | Met | factory-metrics.test.tsx \"metrics preserves state on refusal or retry\" passed |\n| 38 | Met | IssueDetailTabBodies.test.tsx passed |\n| 39–41 | Met | DeliveryMetricsPanel.test.tsx passed |\n| 42 | Met | factory-work.test.tsx passed |\n| 43–44 | Met | DeliveryMetricsPanel.test.tsx export tests passed |\n| 45–46 | Met | ProjectOverview.test.tsx passed |\n| 47–48 | Met | ConversationHeaderMenu.openInWork.test.tsx passed |\n| 49–52 | Unverified by reviewer | Playwright spec reviewed statically; it needs a fresh `npm run build` and the workspace dist predates the last frontend commit, so I did not run it. Component tests cover the same states. |\n| 53 | Met | dashboard-views.mdx example: 8 attempts, 4 verified, 2 failed, per verified $4.25 / $3.00 / $0.375 = test assertions |\n| 54 | Met | costs.mdx no longer contains the sentence (grep count 0) and links #delivery-metrics; CLAUDE.md line present |\n| 55 | Met | DASHBOARD-ARCHITECTURE.md section at line 4646; `npm run lint:docs` and `git diff --check` exit 0 |\n\n## Verification\n- `npx vitest run` on 9 root test files (delivery-attempts, delivery-metrics-route, delivery-facts, factory-release-git, reopen, operator-interventions, operator-decision, delivery-cost-rows-job, contracts delivery-metrics): 9 files, 76 tests passed.\n- `npx vitest run --configLoader runner` on 6 frontend test files (factory-metrics, DeliveryMetricsPanel, IssueDetailTabBodies, ProjectOverview, ConversationHeaderMenu.openInWork, factory-work): 6 files, 69 tests passed.\n- `npm run lint:docs`: passed. `git diff --check origin/main...HEAD`: exit 0.\n- `npm run lint:effect-diagnostics`: passed: \"Effect diagnostics guard passed (227 known findings; none new)\".\n- CI on PR #6560 for this head (re-read at the end of review): build (22), clean install + smoke, lint-group (core, skills, state), integrations, mobile-android, flake lane, prompt-trailer gate **passed**. test-shard 1–4, test-e2e, lint-group (effect), bare-host-linux/macos, CodeRabbit still **pending**, so the full test suite is unverified here. No `overdeck/verification` commit status was found on this head (the statuses API returned nothing), so AC 2's typecheck is unverified by me.\n- Read-only probes: live `~/.overdeck/overdeck.db` (`review_run_records` by prefix/kind/source; rows for PAN-6517/6520/6522), `~/.overdeck/projects.yaml` layouts, `git log origin/main` (merge-log size; no issue with more than one first-parent commit in 120 days). No writes.\n- Read-only probes of live `~/.overdeck/overdeck.db` and `git log origin/main` for data-shape facts (no writes).\n- Not run: full test suite (by rule), Playwright spec (needs a rebuild).\n\n## Scope Note\nThe blocker is a specification defect: the PRD's \"verified against main\" data-source row for review approval is wrong for single-repo projects. The work agent should not only patch code. Someone must pick one of the three spec corrections in the blocking finding and update `.pan/drafts/pan-6519.md` (Data sources table, D-4, D-7) with matching ACs. Option 1 is recommended. The rest of the implementation is sound and needs no rework.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6519/.pan/review/agent-pan-6519-review-3deb8d6e/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6519 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T14:05:29Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6519\n\nPull request: https://github.com/eltmon/overdeck/pull/6560 (head `3deb8d6e`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/151699004143/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49302652362/job/151699004143  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/link-fence.test.ts\u001b[2m > \u001b[22mevery write a machine token can reach is classified for an agent actor (PAN-6231)\u001b[2m > \u001b[22mhas a class for each row, and no class without a row\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/link-fence.test.ts\u001b[2m > \u001b[22mevery write a machine token can reach is classified for an agent actor (PAN-6231)\u001b[2m > \u001b[22mhas a class for each row, and no class without a row\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ Array(1) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"POST /api/projects/:projectKey/delivery-metrics/review-activity\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/__tests__/link-fence.test.ts:\u001b[2m498:79\u001b[22m\u001b[39m\n    \u001b[90m496|\u001b[39m\n    \u001b[90m497|\u001b[39m   \u001b[34mit\u001b[39m(\u001b[32m'has a class for each row, and no class without a row'\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m {\n\n    \u001b[90m498|\u001b[39m     expect(rows.map(keyOf).filter((key) => !(key in LINK_AGENT_ROUTE_C…\n    \u001b[90m   |\u001b[39m                                                                               \u001b[31m^\u001b[39m\n    \u001b[90m499|\u001b[39m     expect(Object.keys(LINK_AGENT_ROUTE_CLASS).filter((key) => !rows.s…\n    \u001b[90m500|\u001b[39m   })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/link-fence.test.ts\u001b[2m > \u001b[22mevery write a machine token can reach is classified for an agent actor (PAN-6231)\u001b[2m > \u001b[22mthe fence agrees with each class for every agent actor\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/link-fence.test.ts\u001b[2m > \u001b[22mevery write a machine token can reach is classified for an agent actor (PAN-6231)\u001b[2m > \u001b[22mthe fence\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m958 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (960)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-14T14:13:40Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6519 (PR #6560)\n\nCodeRabbit posted 16 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4914310790 · changelog.d/pan-6519.md:6 [Minor]: Qualify the unknown-value display claim.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310790\n- Thread 4914310805 · src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx:296 [Minor]: Keep each response’s observation cutoff with its attempts.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310805\n- Thread 4914310817 · src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx:304 [Minor]: Registry errors can hide metrics after a project is selected.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310817\n- Thread 4914310836 · src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx:305 [Minor]: Report unavailable projects in mixed-project results.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310836\n- Thread 4914310855 · src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx:336 [Minor]: Disable export until the selected report is ready.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310855\n- Thread 4914310868 · src/dashboard/frontend/src/components/factory-metrics.tsx:206 [Minor]: Keep the missing-environment key separate from real environment names.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310868\n- Thread 4914310879 · src/dashboard/frontend/src/components/factory-metrics.tsx:258 [Minor]: Bound the review-minute POST.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310879\n- Thread 4914310891 · src/dashboard/server/routes/delivery-metrics.ts:34 [Minor]: Accept project keys that the registry already accepts.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310891\n- Thread 4914310908 · src/dashboard/server/services/__tests__/delivery-cost-rows-job.test.ts:39 [Minor]: Assert the actual no-prefix result.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310908\n- Thread 4914310925 · src/dashboard/server/services/delivery-attempts.ts:101 [Major]: Read cancelled issues before classifying delivery outcomes.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310925\n- Thread 4914310936 · src/dashboard/server/services/delivery-attempts.ts:258 [Minor]: Preserve source failures instead of treating them as empty history.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310936\n- Thread 4914310946 · src/dashboard/server/services/delivery-attempts.ts:380 [Minor]: Read issue-level effort independently of the merge lookback.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310946\n- Thread 4914310953 · src/dashboard/server/services/delivery-attempts.ts:412 [Major]: Append to each fact bucket instead of copying it repeatedly.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310953\n- Thread 4914310960 · src/dashboard/server/services/delivery-attempts.ts:424 [Major]: Do not use window-clipped activity to establish capture completeness.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310960\n- Thread 4914310974 · src/dashboard/server/services/delivery-cost-rows-job.ts:40 [Major]: Rally-form cost IDs are excluded from delivery cost totals.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310974\n- Thread 4914310983 · src/lib/operator-interventions.ts:38 [Major]: Capture interventions from the direct event producers too.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4914310983\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6560/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6519 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6560 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 5,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-14T15:40:58Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6519 (PR #6560)\n\nCodeRabbit posted 10 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4915632154 · docs/DASHBOARD-ARCHITECTURE.md:4698 [Minor]: Distinguish partial Git read failures.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4915632154\n- Thread 4915632178 · docs/DASHBOARD-ARCHITECTURE.md:4702 [Minor]: Narrow the documented coverage check.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4915632178\n- Thread 4915632194 · src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx:182 [Minor]: Mark partial seven-day totals for each measure.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4915632194\n- Thread 4915632210 · src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx:359 [Minor]: Preserve source coverage and truncation in the export.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4915632210\n- Thread 4915632231 · src/dashboard/frontend/src/components/factory-metrics.tsx:266 [Minor]: Apply the deadline to header initialization too.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4915632231\n- Thread 4915632251 · src/dashboard/frontend/src/components/factory-metrics.tsx:280 [Minor]: Resolve Rally issues before starting review capture.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4915632251\n- Thread 4915632268 · src/dashboard/server/routes/delivery-metrics.ts:128 [Minor]: Accept supported Rally issue IDs.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4915632268\n- Thread 4915632287 · src/dashboard/server/services/delivery-attempts.ts:477 [Major]: Use all-history activity to determine capture coverage.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4915632287\n- Thread 4915632304 · src/dashboard/server/services/delivery-attempts.ts:505 [Major]: Apply the capture-coverage guard to review minutes.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4915632304\n- Thread 4915632324 · src/dashboard/server/services/issue-pr-refresh.ts:123 [Major]: Persist verdict facts before the best-effort dashboard notification.\n  https://github.com/eltmon/overdeck/pull/6560#discussion_r4915632324\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6560/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6519 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6560 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

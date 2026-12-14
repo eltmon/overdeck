@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type RefObject } from 'react';
-import { Archive, Copy, Download, ExternalLink, FileDiff, FileText, GitBranchPlus, Hash, Info, LayoutGrid, Loader2, MessageSquareQuote, MonitorSmartphone, PackagePlus, Share2, Sparkles, Square, Star, Users, UsersRound, Wrench } from 'lucide-react';
+import { Archive, BarChart3, Copy, Download, ExternalLink, FileDiff, FileText, GitBranchPlus, Hash, Info, LayoutGrid, Loader2, MessageSquareQuote, MonitorSmartphone, PackagePlus, Share2, Sparkles, Square, Star, Users, UsersRound, Wrench } from 'lucide-react';
 import { getHarnessBehavior } from '@overdeck/contracts';
 import { toast } from 'sonner';
 import type { Conversation } from '../../CommandDeck/ConversationList';
@@ -72,6 +72,30 @@ function OpenInWorkMenuItem({ conversation, onDone }: { conversation: Conversati
     >
       <LayoutGrid size={14} />
       Open in Work
+    </MenuItemButton>
+  );
+}
+
+/**
+ * PAN-6519 D-15: Work → Analytics delivery metrics for the conversation's project, with its issue.
+ * Shown whenever a project resolves: with Experimental features off, Analytics shows its
+ * unavailable panel with Open Settings.
+ */
+function DeliveryMetricsMenuItem({ conversation, onDone }: { conversation: Conversation; onDone: () => void }) {
+  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
+  const project = conversation.projectKey ?? resolveEffectiveProjectKey(conversation, registeredProjects ?? []) ?? null;
+  if (!project) return null;
+  return (
+    <MenuItemButton
+      data-testid="conversation-menu-delivery-metrics"
+      onClick={() => {
+        onDone();
+        window.history.pushState({ tab: 'metrics' }, '', workLink('analytics', { project, issue: conversation.issueId }));
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }}
+    >
+      <BarChart3 size={14} />
+      Delivery metrics
     </MenuItemButton>
   );
 }
@@ -347,6 +371,7 @@ export function ConversationHeaderMenu({
             <OpenInWorkMenuItem conversation={conversation} onDone={onClose} />
             <AcceptanceResultsMenuItem conversation={conversation} onDone={onClose} />
             <TeamNotesMenuItem conversation={conversation} onDone={onClose} />
+            <DeliveryMetricsMenuItem conversation={conversation} onDone={onClose} />
             <FeedbackMenuItem conversation={conversation} onDone={onClose} />
           </>
         )}

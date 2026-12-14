@@ -471,6 +471,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/browser/agent/extensions/:extensionId/reload': 'refused',
   // PAN-6515 D-7: a replay writes a newer receipt; no agent replays a result, including a linked machine's.
   'POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay': 'refused',
+  // PAN-6519 D-12: review minutes are a person's active review; no agent records them, including a linked machine's.
+  'POST /api/projects/:projectKey/delivery-metrics/review-activity': 'refused',
   // PAN-6522 D-18: customer feedback writes need approve; no agent imports feedback or creates an issue from it.
   'POST /api/projects/:projectKey/feedback/import': 'refused',
   'POST /api/projects/:projectKey/feedback/manual': 'refused',

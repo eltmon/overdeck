@@ -54,6 +54,12 @@ function openAcceptanceInWork(projectKey: string) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
+/** PAN-6519 D-15: Work → Analytics delivery metrics for this project. */
+function openDeliveryMetrics(projectKey: string) {
+  window.history.pushState({ tab: 'metrics' }, '', workLink('analytics', { project: projectKey }));
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
 /** PAN-6522 D-23: the project's customer feedback proposals in Work. */
 function openFeedbackInWork(projectKey: string) {
   window.history.pushState({ tab: 'feedback' }, '', workLink('feedback', { project: projectKey }));
@@ -107,6 +113,16 @@ export function ProjectOverview({
         >
           Open in Work
         </button>
+        {projectKey ? (
+          <button
+            type="button"
+            data-testid="project-overview-delivery-metrics"
+            onClick={() => openDeliveryMetrics(projectKey)}
+            className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            Delivery metrics
+          </button>
+        ) : null}
         {projectKey && acceptance.enabled ? (
           <button
             type="button"

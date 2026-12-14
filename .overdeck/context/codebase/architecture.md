@@ -188,6 +188,8 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   `cloister/pi-cost-reconciler.ts` (scoped to the running agents of each source plus the agents that stopped since the previous tick; the first tick in a process sweeps everything), plus
   `POST /api/costs/reconcile` (`dashboard/server/routes/costs.ts`).
 
+- Delivery metrics (PAN-6519): `src/lib/cloister/delivery-facts.ts` (append-only `delivery_facts` in `overdeck.db`: reopens, interventions, answered decisions, review minutes) and `src/dashboard/server/services/delivery-attempts.ts` (per-project attempts for `GET /api/projects/:projectKey/delivery-metrics`). See `docs/DASHBOARD-ARCHITECTURE.md` "Delivery metrics in Work".
+
 ## Agent pipeline
 
 Issue → `pan plan` (xBRIEF plan + item checklist) → `pan start` (work agent in a git worktree

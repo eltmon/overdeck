@@ -5,6 +5,8 @@
  * `origin/<base>`, {@link isAncestor} decides whether a commit is on the base
  * branch or inside a deployment, and {@link changesBetween} lists the
  * first-parent commits a deployment added since the previous one (at most 50).
+ * PAN-6519: {@link mergeCommitsSince} lists the issue merges on the base branch
+ * since a time, for the delivery metrics' merge time (it never fetches).
  *
  * Every git call is an async `execFile` (never `execSync`) with an environment
  * copied from `process.env` and passed through `applyGitRepoExecGuard`, so
@@ -117,4 +119,43 @@ export async function changesBetween(
     return parseChangeSubject(line.slice(0, separator), line.slice(separator + 1));
   });
   return { changes, truncated: lines.length > MAX_CHANGES };
+}
+
+export interface MergeCommit {
+  sha: string;
+  issueId: string;
+  /** Committer time, epoch ms. */
+  committedAt: number;
+}
+
+/**
+ * PAN-6519 (D-3): the first-parent commits on `origin/<baseBranch>` committed
+ * at or after `sinceMs` whose subject starts with an issue id, newest first.
+ * When git does not know `origin/<baseBranch>` (exit 128) it reads
+ * `<baseBranch>` instead, so passing `refs/heads/<base>` reads the local
+ * branch. It never fetches. Throws on any other git failure and on a base that
+ * starts with `-`.
+ */
+export async function mergeCommitsSince(
+  repoRoot: string,
+  baseBranch: string,
+  sinceMs: number,
+  git: GitRunner = defaultGit,
+): Promise<MergeCommit[]> {
+  if (unsafe(baseBranch)) throw new Error('unsafe base branch');
+  const since = `--since=@${Math.max(0, Math.floor(sinceMs / 1000))}`;
+  const run = (ref: string) => git(['log', '--first-parent', since, '--format=%H%x1f%ct%x1f%s', ref, '--'], repoRoot, GIT_TIMEOUT_MS);
+  let result = await run(`origin/${baseBranch}`);
+  if (result.code === 128) result = await run(baseBranch);
+  if (result.code !== 0) throw new Error(`git log failed (exit ${result.code})`);
+  const commits: MergeCommit[] = [];
+  for (const line of result.stdout.split('\n')) {
+    const [sha, seconds, ...rest] = line.split('\x1f');
+    if (!sha || seconds === undefined || rest.length === 0) continue;
+    const issueId = parseChangeSubject(sha, rest.join('\x1f')).issueId;
+    const committedAt = Number(seconds) * 1000;
+    if (issueId === null || !Number.isFinite(committedAt)) continue;
+    commits.push({ sha, issueId, committedAt });
+  }
+  return commits;
 }
