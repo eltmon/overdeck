@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6514",
+  "created": "2026-12-14T06:00:14.027Z",
+  "updated": "2026-12-14T06:00:14.028Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "proof-contract": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6514",
+      "claimedAt": "2026-12-14T06:00:14.027Z"
+    }
+  }
+}
