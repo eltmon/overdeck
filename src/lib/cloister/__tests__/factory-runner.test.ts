@@ -289,9 +289,13 @@ describe('runner applies the configured behavior', () => {
   it('runs the runner from a read-only bundle the runner cannot change', async () => {
     const receipt = await recorded(evaluateScenario(input(commitA, pinned('acceptance/write-self.mjs')), admissionStub().deps));
 
-    expect(receipt.outcome).toBe('pass');
+    // Root ignores file modes, so there the write succeeds and the runner reports it.
+    const asRoot = process.getuid?.() === 0;
+    expect(receipt.outcome).toBe(asRoot ? 'fail' : 'pass');
     expect(receipt.observations).toEqual([
-      { name: 'bundle-write', expected: 'EACCES', actual: 'EACCES', passed: true },
+      asRoot
+        ? { name: 'bundle-write', expected: 'EACCES', actual: 'none', passed: false }
+        : { name: 'bundle-write', expected: 'EACCES', actual: 'EACCES', passed: true },
     ]);
     expect(existsSync(workDirOf(receipt))).toBe(false);
   });
