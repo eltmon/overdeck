@@ -146,8 +146,15 @@ async function requestJson<T>(path: string, init?: { method: 'POST'; body: unkno
   return (body ?? {}) as T;
 }
 
-export function fetchInbox(projectKey: string | null): Promise<InboxBody> {
-  return requestJson<InboxBody>(projectKey ? `/api/team/inbox?project=${encodeURIComponent(projectKey)}` : '/api/team/inbox');
+/** An answer that is not the expected shape (for example from an older host): shown as a failure, never rendered. */
+function notUnderstood(): TeamSocialRequestError {
+  return new TeamSocialRequestError(502, 'bad-answer', 'The host answer was not understood.');
+}
+
+export async function fetchInbox(projectKey: string | null): Promise<InboxBody> {
+  const body = await requestJson<InboxBody>(projectKey ? `/api/team/inbox?project=${encodeURIComponent(projectKey)}` : '/api/team/inbox');
+  if (!Array.isArray(body.notifications) || !Array.isArray(body.pinned)) throw notUnderstood();
+  return body;
 }
 
 export function postInboxRead(body: { ids: string[] } | { all: true; projectKey?: string }): Promise<{ unread: number }> {
@@ -158,8 +165,10 @@ export function postPreferences(presenceOptIn: boolean): Promise<{ presenceOptIn
   return requestJson('/api/team/preferences', { method: 'POST', body: { presenceOptIn } });
 }
 
-export function fetchTaskNotes(projectKey: string, issueId: string): Promise<TaskNotesBody> {
-  return requestJson<TaskNotesBody>(`${issuePath(projectKey, issueId)}/notes`);
+export async function fetchTaskNotes(projectKey: string, issueId: string): Promise<TaskNotesBody> {
+  const body = await requestJson<TaskNotesBody>(`${issuePath(projectKey, issueId)}/notes`);
+  if (!Array.isArray(body.notes) || typeof body.subscription !== 'object' || body.subscription === null || !Array.isArray(body.viewers)) throw notUnderstood();
+  return body;
 }
 
 export function postTaskNote(projectKey: string, issueId: string, body: { clientNoteId: string; body: string }): Promise<{ note: NoteView; notified: number; duplicate: boolean }> {
