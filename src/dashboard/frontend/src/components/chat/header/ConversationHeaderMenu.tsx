@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type RefObject } from 'react';
-import { Archive, BarChart3, Copy, Download, ExternalLink, FileDiff, FileText, GitBranchPlus, Hash, Info, LayoutGrid, Loader2, MonitorSmartphone, PackagePlus, Share2, Sparkles, Square, Star, Users, UsersRound, Wrench } from 'lucide-react';
+import { Archive, BarChart3, Copy, Download, ExternalLink, FileDiff, FileText, GitBranchPlus, Hash, Info, LayoutGrid, Loader2, MessageSquareQuote, MonitorSmartphone, PackagePlus, Share2, Sparkles, Square, Star, Users, UsersRound, Wrench } from 'lucide-react';
 import { getHarnessBehavior } from '@overdeck/contracts';
 import { toast } from 'sonner';
 import type { Conversation } from '../../CommandDeck/ConversationList';
@@ -23,6 +23,7 @@ import { fetchRegisteredProjects } from '../../CommandDeck/UnknownProjectState';
 import { resolveEffectiveProjectKey } from '../../CommandDeck/projectsData';
 import { workLink } from '../../../lib/work/workRoute';
 import { useAcceptanceProject } from '../../factory-results';
+import { useFeedbackEnabledProjects } from '../../feedback/feedbackApi';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 type DeliveryMethod = 'auto' | 'channels' | 'tmux';
@@ -115,6 +116,27 @@ function AcceptanceResultsMenuItem({ conversation, onDone }: { conversation: Con
     >
       <FileText size={14} />
       Acceptance results
+    </MenuItemButton>
+  );
+}
+
+/** PAN-6522 D-23: the project's customer feedback in Work, for a project with feedback on. */
+function FeedbackMenuItem({ conversation, onDone }: { conversation: Conversation; onDone: () => void }) {
+  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
+  const project = conversation.projectKey ?? resolveEffectiveProjectKey(conversation, registeredProjects ?? []) ?? null;
+  const { projects } = useFeedbackEnabledProjects(!!project);
+  if (!project || !projects.some((entry) => entry.projectKey === project)) return null;
+  return (
+    <MenuItemButton
+      data-testid="conversation-menu-feedback"
+      onClick={() => {
+        onDone();
+        window.history.pushState({ tab: 'feedback' }, '', workLink('feedback', { project, issue: conversation.issueId }));
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }}
+    >
+      <MessageSquareQuote size={14} />
+      Customer feedback
     </MenuItemButton>
   );
 }
@@ -326,6 +348,7 @@ export function ConversationHeaderMenu({
             <OpenInWorkMenuItem conversation={conversation} onDone={onClose} />
             <AcceptanceResultsMenuItem conversation={conversation} onDone={onClose} />
             <DeliveryMetricsMenuItem conversation={conversation} onDone={onClose} />
+            <FeedbackMenuItem conversation={conversation} onDone={onClose} />
           </>
         )}
         {hasConversationChanges(conversation) && (

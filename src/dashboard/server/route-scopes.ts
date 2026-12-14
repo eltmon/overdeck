@@ -48,6 +48,18 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/projects/:projectKey/delivery-metrics', scope: 'read:costs' },
   // PAN-6519 D-12: only a person adds human review minutes; agent tokens never carry `approve`.
   { method: 'POST', path: '/api/projects/:projectKey/delivery-metrics/review-activity', scope: 'approve' },
+  // PAN-6522 D-18: which projects have customer feedback on (keys and names only, from projects.yaml).
+  { method: 'GET', path: '/api/projects/feedback-enabled', scope: 'read:state' },
+  // PAN-6522 D-18: excerpts are private customer text and every pipeline agent token holds read:conversations, so reads need approve.
+  { method: 'GET', path: '/api/projects/:projectKey/feedback', scope: 'approve' },
+  { method: 'GET', path: '/api/projects/:projectKey/feedback/sources/:sourceId/preview', scope: 'approve' },
+  // PAN-6522 D-18: agent tokens never hold approve, so an agent cannot import feedback or create an issue from it.
+  { method: 'POST', path: '/api/projects/:projectKey/feedback/import', scope: 'approve' },
+  { method: 'POST', path: '/api/projects/:projectKey/feedback/manual', scope: 'approve' },
+  { method: 'POST', path: '/api/projects/:projectKey/feedback/sources/:sourceId/purge', scope: 'approve' },
+  { method: 'POST', path: '/api/projects/:projectKey/feedback/proposals/:proposalId/split', scope: 'approve' },
+  { method: 'POST', path: '/api/projects/:projectKey/feedback/proposals/:proposalId/dismiss', scope: 'approve' },
+  { method: 'POST', path: '/api/projects/:projectKey/feedback/proposals/:proposalId/approve', scope: 'approve' },
   { method: 'GET', path: '/api/agents', scope: 'read:state' },
   { method: 'GET', path: '/api/agent-directory', scope: 'read:state' },
   { method: 'GET', path: '/api/flywheel/status', scope: 'read:state' },

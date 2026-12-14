@@ -11,6 +11,7 @@ import {
 import { PipelineSection } from './PipelineSection';
 import { workLink } from '../../lib/work/workRoute';
 import { useAcceptanceProject } from '../factory-results';
+import { useFeedbackEnabledProjects } from '../feedback/feedbackApi';
 import { MergeTrain } from '../merge-train/train/MergeTrain';
 
 export type { IssueCostBreakdown };
@@ -59,6 +60,12 @@ function openDeliveryMetrics(projectKey: string) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
+/** PAN-6522 D-23: the project's customer feedback proposals in Work. */
+function openFeedbackInWork(projectKey: string) {
+  window.history.pushState({ tab: 'feedback' }, '', workLink('feedback', { project: projectKey }));
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
 /**
  * PAN-5294 §5a — the project Home's Pipeline panel: a header with the listed
  * issue count and an Open in Work link, the lanes, then the merge train.
@@ -74,6 +81,8 @@ export function ProjectOverview({
 }: ProjectOverviewProps) {
   const derivedByIssueId = useDashboardStore(state => state.derivedIssueStateByIssueId);
   const acceptance = useAcceptanceProject(projectKey ?? null);
+  const feedbackProjects = useFeedbackEnabledProjects(!!projectKey).projects;
+  const feedbackEnabled = !!projectKey && feedbackProjects.some((project) => project.projectKey === projectKey);
 
   const bucketedFeatures = useMemo<BucketedFeature[]>(
     () => features.map(feature => {
@@ -122,6 +131,16 @@ export function ProjectOverview({
             className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             Acceptance in Work
+          </button>
+        ) : null}
+        {projectKey && feedbackEnabled ? (
+          <button
+            type="button"
+            data-testid="project-overview-feedback"
+            onClick={() => openFeedbackInWork(projectKey)}
+            className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            Feedback in Work
           </button>
         ) : null}
       </div>

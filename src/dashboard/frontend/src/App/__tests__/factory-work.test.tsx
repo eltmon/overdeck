@@ -16,6 +16,7 @@ import { getTabFromPath, normalizeCurrentRoute } from '../routes';
 
 let experimental = true;
 let needsItems: NeedsYouItem[] = [];
+let feedbackEnabled: { projects: Array<{ projectKey: string; name: string }>; loaded: boolean } = { projects: [], loaded: true };
 
 function stub(testId: string, rowAttr: 'data-issue-id' | 'data-issue') {
   return function Stub({ project, query }: { project?: string | null; query?: string }) {
@@ -47,6 +48,15 @@ vi.mock('../../components/CommandDeck/UnknownProjectState', () => ({
 vi.mock('../../lib/experimentalFeatures', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/experimentalFeatures')>()),
   fetchExperimentalFeaturesEnabled: vi.fn(async () => experimental),
+}));
+vi.mock('../../components/feedback/FeedbackView', () => ({
+  FeedbackView: ({ project, query }: { project: string | null; query: string }) => (
+    <div data-testid="feedback-stub" data-project={project ?? ''} data-query={query} />
+  ),
+}));
+vi.mock('../../components/feedback/feedbackApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../components/feedback/feedbackApi')>()),
+  useFeedbackEnabledProjects: () => feedbackEnabled,
 }));
 vi.mock('../../lib/selectors/needsYou', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/selectors/needsYou')>()),
@@ -107,6 +117,7 @@ async function projectsLoaded() {
 beforeEach(() => {
   experimental = true;
   needsItems = [];
+  feedbackEnabled = { projects: [], loaded: true };
   sessionStorage.clear();
   useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } } as never);
 });
@@ -244,6 +255,34 @@ describe('WorkView (PAN-6510)', () => {
     fireEvent.keyDown(screen.getByTestId('work-project'), { key: 'j' });
     document.removeEventListener('keydown', onDocumentKey);
     expect(onDocumentKey).not.toHaveBeenCalled();
+  });
+
+  it('PAN-6522: hides Feedback with no enabled project and explains a direct link', async () => {
+    renderHost('/work/feedback');
+    expect(await screen.findByTestId('work-feedback-unavailable')).toHaveTextContent('Customer feedback is off for every project.');
+    expect(screen.getByTestId('work-feedback-unavailable')).toHaveTextContent('enabled: true');
+    expect(screen.queryByTestId('work-tab-feedback')).toBeNull();
+    expect(window.location.pathname).toBe('/work/feedback');
+  });
+
+  it('PAN-6522: shows a loading line while the enabled list loads', () => {
+    feedbackEnabled = { projects: [], loaded: false };
+    renderHost('/work/feedback');
+    expect(screen.getByTestId('work-feedback-loading')).toBeInTheDocument();
+  });
+
+  it('PAN-6522: reaches Feedback with ArrowRight and passes the project and query', async () => {
+    feedbackEnabled = { projects: [{ projectKey: 'overdeck', name: 'Overdeck' }], loaded: true };
+    renderHost('/work/loop?project=overdeck&q=csv');
+    await screen.findByTestId('work-tab-analytics');
+    expect(screen.getByTestId('work-tab-feedback')).toHaveTextContent('Feedback');
+    fireEvent.keyDown(screen.getByTestId('work-tab-loop'), { key: 'ArrowRight' });
+    expect(await screen.findByTestId('metrics-stub')).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByTestId('work-tab-analytics'), { key: 'ArrowRight' });
+    const panel = await screen.findByTestId('feedback-stub');
+    expect(screen.getByTestId('work-tab-feedback')).toHaveAttribute('aria-selected', 'true');
+    expect(panel.dataset).toMatchObject({ project: 'overdeck', query: 'csv' });
+    expect(currentUrl()).toBe('/work/feedback?project=overdeck&q=csv');
   });
 
   it('moves with Home and End and wraps with ArrowLeft', async () => {

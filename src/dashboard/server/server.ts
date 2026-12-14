@@ -114,6 +114,7 @@ import { fleetAwarenessRouteLayer } from './routes/fleet-awareness.js'
 import { needsYouRouteLayer } from './routes/needs-you.js'
 import { factoryResultsRouteLayer } from './routes/factory-results.js'
 import { deliveryMetricsRouteLayer } from './routes/delivery-metrics.js'
+import { factorySignalsRouteLayer } from './routes/factory-signals.js'
 import { costsDigestRouteLayer } from './routes/costs-digest.js'
 import { displayCurrencyRouteLayer } from './routes/display-currency.js'
 import { fleetUsageRouteLayer } from './routes/fleet-usage.js'
@@ -653,6 +654,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   needsYouRouteLayer,
   factoryResultsRouteLayer,
   deliveryMetricsRouteLayer,
+  factorySignalsRouteLayer,
   costsDigestRouteLayer,
   displayCurrencyRouteLayer,
   fleetUsageRouteLayer,

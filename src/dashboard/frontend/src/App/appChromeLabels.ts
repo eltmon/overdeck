@@ -34,6 +34,7 @@ export const TAB_TITLES: Record<Tab, string> = {
   health: 'Health',
   settings: 'Settings',
   bots: 'Bots',
+  feedback: 'Feedback',
   'god-view': 'God View',
   deacon: 'Deacon',
   sessions: 'Sessions',
