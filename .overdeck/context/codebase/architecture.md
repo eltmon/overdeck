@@ -40,7 +40,9 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   `src/dashboard/server/services/{directory-*,relay-client,inbox-client}.ts`. The provider integration
   intake (PAN-6146) is `services/factory-intake.ts` plus `services/integration-{requests,installs,tokens,ledger,handlers}.ts`;
   per-provider handlers register in `integrationHandlers` (Linear: PAN-6147's `services/factory-linearStart.ts`
-  with `services/linear-{agent-api,sessions,project-choice}.ts`). See `docs/ANYWHERE-ARCHITECTURE.md`.
+  with `services/linear-{agent-api,sessions,project-choice}.ts`; PAN-6148's mirror `services/linear-mirror-service.ts`
+  + `factory-linearUpdates.ts` + `linear-mirror-ledger.ts` posts progress, plan, questions, PR and result to
+  the session). See `docs/ANYWHERE-ARCHITECTURE.md`.
   `connect-runtime.ts` owns the `pan connect` runtime (`ensureDurableRuntime`,
   `isRuntimePackageRoot`); `update-manager.ts` installs updates into it when the dashboard
   runs from it (PAN-4722).
