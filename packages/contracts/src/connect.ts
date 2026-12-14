@@ -13,6 +13,7 @@
 // All frames are JSON text frames. Besides them, the machine sends the text `ping` every 30 s and the
 // directory answers `pong`; a socket with no `pong` for 75 s is closed and reconnected.
 
+import type { DelegationProvider } from "./factory-bridge"
 import type { IceServer, SignalData } from "./sharing"
 
 export const CONNECT_PROTOCOL_VERSION = 1
@@ -50,8 +51,8 @@ export const ACTIVITY_STALE_MS = 600_000
 export const ACTIVITY_REFRESH_MS = 240_000
 /** Live Activity pushes per account per minute, counted apart from alert pushes (NFR-1). */
 export const ACTIVITY_PUSH_RATE_PER_MINUTE = 60
-/** PAN-6140: providers the integration intake serves. Slack (PAN-6141) adds "slack". */
-export type IntegrationProvider = "linear"
+/** PAN-6140/PAN-6506: providers of the integration intake, from the delegation contract. The Worker serves Linear only (PAN-6141 adds Slack's routes). */
+export type IntegrationProvider = DelegationProvider
 /** How long a held integration event waits for its machine (D-6140-8). */
 export const INTEGRATION_HOLD_MS = 86_400_000
 /** Held integration events per account, and their sealed bytes (D-6140-8). */

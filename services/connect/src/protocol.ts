@@ -8,6 +8,7 @@
  */
 import { ACTIVITY_COUNT_MAX, CONNECT_PROTOCOL_VERSION, PUSH_SEALED_MAX_CHARS } from '../../../packages/contracts/src/connect.ts';
 import type { ClientToDirectoryFrame, DirectoryEndpoint, IntegrationProvider, IntegrationUser, MachineToDirectoryFrame } from '../../../packages/contracts/src/connect.ts';
+import { DELEGATION_PROVIDERS } from '../../../packages/contracts/src/factory-bridge.ts';
 import type { SignalData } from '../../../packages/contracts/src/sharing.ts';
 
 /** 64 KiB, counted in UTF-16 code units (`string.length`). */
@@ -169,10 +170,14 @@ function relayUsageOf(obj: Obj): Extract<MachineToDirectoryFrame, { type: 'relay
   return { type: 'relay-usage', bytes };
 }
 
-/** PAN-6140: the providers the integration intake serves. */
+/**
+ * PAN-6140/PAN-6506: a known integration provider. A known provider the Worker does not serve yet is
+ * answered `integration_not_configured` by the account DO (D-3); any other value is a bad frame.
+ */
 function providerOf(obj: Obj): IntegrationProvider {
-  if (obj['provider'] !== 'linear') fail();
-  return 'linear';
+  const value = obj['provider'];
+  if (typeof value !== 'string' || !(DELEGATION_PROVIDERS as readonly string[]).includes(value)) fail();
+  return value as IntegrationProvider;
 }
 
 function integrationIdOf(obj: Obj, key: string): string {

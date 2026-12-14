@@ -11,7 +11,7 @@ import { SCHEMA } from '../../../../services/connect/src/directory-store.ts';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
 import { HDR_ACCOUNT_DO, INTERNAL } from '../../../../services/connect/src/env.ts';
 import { sha256Hex } from '../../../../services/connect/src/inbox.ts';
-import { INTEGRATION_STATE_TTL_MS } from '../../../../services/connect/src/integrations/account-store.ts';
+import { INTEGRATION_STATE_TTL_MS, IntegrationAccountStore } from '../../../../services/connect/src/integrations/account-store.ts';
 import type { MachineKeyPair } from '../../../../src/lib/anywhere/machine-key.ts';
 import { openSealed } from '../../../../src/lib/anywhere/sealed-box.ts';
 
@@ -221,7 +221,7 @@ describe('integration request decoding (PAN-6140 WI-7)', () => {
     const ws = t.machine(ENV_1);
     const add = Array.from({ length: 51 }, (_, i) => ({ id: `u-${i}`, name: `User ${i}` }));
     for (const frame of [
-      { type: 'integration-install-start', requestId: 'r1', provider: 'slack' },
+      { type: 'integration-install-start', requestId: 'r1', provider: 'not-a-provider' },
       { type: 'integration-allowlist', requestId: 'r2', provider: 'linear', workspaceId: 'org-1', add, remove: [] },
       { type: 'integration-allowlist', requestId: 'r3', provider: 'linear', workspaceId: 'org-1', add: [], remove: Array.from({ length: 51 }, (_, i) => `u-${i}`) },
       { type: 'integration-allowlist', requestId: 'r4', provider: 'linear', workspaceId: 'org-1', add: [{ id: 'u', name: 'bad\u0007name' }], remove: [] },
@@ -237,6 +237,33 @@ describe('integration request decoding (PAN-6140 WI-7)', () => {
     const t = setup();
     const phone = t.phone();
     expect(await t.request(phone, { type: 'integration-list', requestId: 'r1' })).toMatchObject({ type: 'error', code: 'bad_frame' });
+    expect(t.installCalls).toEqual([]);
+  });
+
+  it('answers integration_not_configured with the requestId to a slack install-start, token and uninstall', async () => {
+    const t = setup();
+    const ws = t.machine(ENV_1);
+    for (const frame of [
+      { type: 'integration-install-start', requestId: 'r1', provider: 'slack' },
+      { type: 'integration-token', requestId: 'r2', provider: 'slack', workspaceId: 'T1', forceRefresh: false },
+      { type: 'integration-uninstall', requestId: 'r3', provider: 'slack', workspaceId: 'T1' },
+    ]) {
+      expect(await t.request(ws, frame), frame.type).toEqual({
+        type: 'error',
+        code: 'integration_not_configured',
+        message: 'Integrations are not configured on this directory',
+        requestId: frame.requestId,
+      });
+    }
+    expect(t.installCalls).toEqual([]);
+    expect(t.db.prepare('SELECT * FROM integration_states').all()).toEqual([]);
+  });
+
+  it('answers bad_frame to a phone that sends a slack integration frame', async () => {
+    const t = setup();
+    const phone = t.phone();
+    expect(await t.request(phone, { type: 'integration-install-start', requestId: 'r1', provider: 'slack' }))
+      .toMatchObject({ type: 'error', code: 'bad_frame' });
     expect(t.installCalls).toEqual([]);
   });
 
@@ -635,5 +662,78 @@ describe('integration teardown (PAN-6140 WI-8, D-6140-14, FR-12)', () => {
     for (const table of ['integration_installs', 'integration_states', 'integration_events']) {
       expect(t.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get(), table).toEqual({ n: 0 });
     }
+  });
+});
+
+describe('integration provider persistence (PAN-6506)', () => {
+  const SLACK_EVENT = '33333333-3333-4333-8333-333333333333';
+  const LEGACY_EVENT = '44444444-4444-4444-8444-444444444444';
+  const HOLD = 86_400_000;
+
+  function store(db: DatabaseSync, now = NOW): IntegrationAccountStore {
+    return new IntegrationAccountStore(sqlShim(db), { now: () => now, randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)) });
+  }
+
+  function hold(target: IntegrationAccountStore, eventId: string, provider: 'linear' | 'slack', workspaceId: string): void {
+    const result = target.intake({
+      eventId,
+      provider,
+      workspaceId,
+      environmentId: ENV_1,
+      sessionId: 'session-1',
+      kind: 'created',
+      plaintext: new TextEncoder().encode(JSON.stringify({ eventId })),
+      publicKeyHex: KEYS_1.publicKey.toString('hex'),
+    });
+    expect(result.ok).toBe(true);
+  }
+
+  it('reads held events and installs back with their stored provider after a restart', () => {
+    const db = new DatabaseSync(':memory:');
+    const before = store(db);
+    hold(before, EVENT_1, 'linear', 'org-1');
+    hold(before, SLACK_EVENT, 'slack', 'T1');
+    before.upsertInstall({ provider: 'slack', workspaceId: 'T1', workspaceName: 'Acme', environmentId: ENV_1, installedAt: NOW });
+
+    const after = store(db);
+    const providers = Object.fromEntries(after.pendingFor(ENV_1).map((event) => [event.eventId, event.provider]));
+    expect(providers).toEqual({ [EVENT_1]: 'linear', [SLACK_EVENT]: 'slack' });
+    expect(after.installs()).toEqual([{ provider: 'slack', workspaceId: 'T1', workspaceName: 'Acme', environmentId: ENV_1, installedAt: NOW }]);
+  });
+
+  it('reads a row with an unknown stored provider as a legacy Linear row', () => {
+    const db = new DatabaseSync(':memory:');
+    const target = store(db);
+    db.prepare(
+      `INSERT INTO integration_events (event_id, provider, workspace_id, environment_id, session_id, kind, received_at, size, next_attempt_at, sealed)
+       VALUES (?, 'legacy-x', 'org-1', ?, 'session-1', 'created', ?, 1, NULL, ?)`,
+    ).run(LEGACY_EVENT, ENV_1, NOW, new Uint8Array([1]));
+    db.prepare(
+      `INSERT INTO integration_installs (provider, workspace_id, workspace_name, environment_id, installed_at) VALUES ('legacy-x', 'org-1', 'Acme', ?, ?)`,
+    ).run(ENV_1, NOW);
+    expect(target.pendingFor(ENV_1).map((event) => event.provider)).toEqual(['linear']);
+    expect(target.installs().map((row) => row.provider)).toEqual(['linear']);
+  });
+
+  it('expires a held Slack created event with its provider', () => {
+    const db = new DatabaseSync(':memory:');
+    hold(store(db), SLACK_EVENT, 'slack', 'T1');
+    expect(store(db).expire(NOW + HOLD)).toEqual([{ provider: 'slack', workspaceId: 'T1', environmentId: ENV_1, sessionId: 'session-1' }]);
+  });
+
+  it('reports an expired held event through the install DO named by its provider', async () => {
+    const t = setup();
+    await t.internal(INTERNAL.integrationEvent, eventRequest(EVENT_1));
+    // A held Slack row (PAN-6141 will write these) is reported through the Slack install DO.
+    t.db.prepare(
+      `INSERT INTO integration_events (event_id, provider, workspace_id, environment_id, session_id, kind, received_at, size, next_attempt_at, sealed)
+       VALUES (?, 'slack', 'T1', ?, 'session-9', 'created', ?, 1, NULL, ?)`,
+    ).run(SLACK_EVENT, ENV_1, NOW, new Uint8Array([1]));
+    t.clock.now = NOW + HOLD;
+    await t.host.alarm();
+    expect(t.installCalls.map((call) => [call.name, call.path])).toEqual([
+      ['linear:org-1', '/expired'],
+      ['slack:T1', '/expired'],
+    ]);
   });
 });
