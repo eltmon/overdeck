@@ -4,17 +4,17 @@
     "created": "2026-12-14T05:51:24Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6148: Linear agent: mirror progress, plan, questions, PR and result into the Linear Agent Session",
-    "updated": "2026-12-14T05:59:30.031Z"
+    "updated": "2026-12-14T05:59:55.790Z"
   },
   "plan": {
     "id": "pan-6148",
     "title": "Linear agent: mirror progress, plan, questions, PR and result into the Linear Agent Session",
-    "status": "proposed",
+    "status": "running",
     "uid": "4296d111-c677-498b-bee2-1e987f86c0b5",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T05:51:24Z",
-    "updated": "2026-12-14T05:59:30.031Z",
+    "updated": "2026-12-14T05:59:55.790Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6148",
@@ -705,5 +705,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
