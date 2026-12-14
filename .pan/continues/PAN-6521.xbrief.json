@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6521",
   "created": "2026-12-14T12:00:15.362Z",
-  "updated": "2026-12-14T12:21:59.686Z",
+  "updated": "2026-12-14T12:22:05.663Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "social-routes.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T12:21:59.686Z"
+    },
+    "notes-panel": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6521",
+      "claimedAt": "2026-12-14T12:22:05.663Z"
     }
   }
 }
