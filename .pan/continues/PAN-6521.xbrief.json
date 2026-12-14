@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6521",
   "created": "2026-12-14T12:00:15.362Z",
-  "updated": "2026-12-14T12:58:38.798Z",
+  "updated": "2026-12-14T12:58:40.138Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -222,6 +222,11 @@
     "browser-check.ac2": {
       "status": "completed",
       "doneAt": "2026-12-14T12:58:38.797Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6521",
+      "claimedAt": "2026-12-14T12:58:40.138Z"
     }
   }
 }
