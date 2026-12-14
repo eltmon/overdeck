@@ -1,6 +1,12 @@
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { operatorInterventionEvent } from '../operator-interventions.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const eventMocks = vi.hoisted(() => ({ appendAsync: vi.fn(async () => {}) }));
+vi.mock('../../dashboard/server/event-store.js', () => ({
+  initEventStore: async () => ({ appendAsync: eventMocks.appendAsync }),
+}));
+
+import { appendOperatorInterventionEvent, operatorInterventionEvent } from '../operator-interventions.js';
 import { createWorkspace, upsertProjectFromConfig } from '../workspaces/writer.js';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../../tests/helpers/overdeck-test-db.js';
 
@@ -58,6 +64,37 @@ describe('operatorInterventionEvent', () => {
       });
 
       expect((event.payload as { workspaceId?: string }).workspaceId).toBeUndefined();
+    });
+  });
+
+  describe('intervention delivery fact (PAN-6519)', () => {
+    let odb: OverdeckTestDb;
+
+    beforeEach(() => {
+      odb = setupOverdeckTestDb();
+      eventMocks.appendAsync.mockClear();
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      teardownOverdeckTestDb(odb);
+    });
+
+    it('appends the event and records one intervention fact with the kind as actor', async () => {
+      await appendOperatorInterventionEvent({ issueId: 'PAN-2', kind: 'pause', source: 'dashboard', timestamp: '2026-12-01T00:00:00.000Z' });
+
+      expect(eventMocks.appendAsync).toHaveBeenCalledWith(expect.objectContaining({ type: 'operator.intervention' }));
+      const facts = odb.raw().prepare("SELECT issue_id, actor, at FROM delivery_facts WHERE kind = 'intervention'").all();
+      expect(facts).toEqual([{ issue_id: 'PAN-2', actor: 'pause', at: Date.parse('2026-12-01T00:00:00.000Z') }]);
+    });
+
+    it('resolves when the fact store fails', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      odb.raw().exec('DROP TABLE delivery_facts');
+
+      await expect(appendOperatorInterventionEvent({ issueId: 'PAN-2', kind: 'pause', source: 'dashboard' })).resolves.toBeUndefined();
+      expect(eventMocks.appendAsync).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith('[delivery-facts] could not record intervention for PAN-2');
     });
   });
 });
