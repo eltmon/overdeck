@@ -104,8 +104,16 @@ interface Harness {
 }
 
 function harness(
-  options: { project?: ProjectConfig | null; fetch?: (url: string) => Promise<Response>; offBase?: Set<string>; contains?: Set<string> } = {},
+  options: {
+    project?: ProjectConfig | null;
+    fetch?: (url: string) => Promise<Response>;
+    offBase?: Set<string>;
+    contains?: Set<string>;
+    /** Advance the clock one second per call, so check runs sort by time. */
+    tickingClock?: boolean;
+  } = {},
 ): Harness {
+  let ticks = 0;
   const forge = new Map<number, ForgeDeployment>();
   const emitOnce = vi.fn(async () => 'appended' as const);
   const fetchMock = vi.fn(options.fetch ?? (async () => new Response('ok', { status: 200 })));
@@ -123,7 +131,7 @@ function harness(
     git,
     checks: { fetch: fetchMock as unknown as typeof fetch },
     emitOnce: emitOnce as unknown as VerifyReleaseDeps['emitOnce'],
-    now: () => new Date('2026-12-14T10:05:00Z'),
+    now: () => new Date(Date.parse('2026-12-14T10:05:00Z') + (options.tickingClock ? 1000 * ticks++ : 0)),
     uuid: () => `00000000-0000-4000-8000-${String(++uuidCounter).padStart(12, '0')}`,
     resolveRepo: (fullName) => (fullName === 'acme/web' ? 'web' : null),
     issueProject: (issueId) => (issueId.startsWith('WEB-') ? 'web' : null),
@@ -371,7 +379,7 @@ describe('buildRegressionDraft', () => {
 describe('retry, refusal, sync and issue status', () => {
   it('release preserves state on refusal or retry', async () => {
     let answer = () => new Response('down', { status: 500 });
-    const h = harness({ fetch: async () => answer() });
+    const h = harness({ fetch: async () => answer(), tickingClock: true });
     h.forge.set(12, deployment(12, SHA_12, [status(301, 'success')]));
 
     // Refusal: the lock is held, so nothing is written and nobody is notified.
