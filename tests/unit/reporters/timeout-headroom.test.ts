@@ -27,6 +27,18 @@ function fakeVitest(config: Partial<Vitest['config']>): Vitest {
   return { config } as unknown as Vitest;
 }
 
+type FakeTestCase = Parameters<NonNullable<import('vitest/node').Reporter['onTestCaseResult']>>[0];
+
+function fakeTestCase(t: TestTiming): FakeTestCase {
+  return {
+    module: { moduleId: t.file },
+    fullName: t.name,
+    diagnostic: () => ({ duration: t.durationMs, retryCount: t.retries }),
+    options: { timeout: t.timeoutMs },
+    result: () => ({ state: t.state }),
+  } as unknown as FakeTestCase;
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
 });
@@ -114,6 +126,22 @@ describe('renderSummary', () => {
     expect(markdown).toContain('No test used 40% or more of its timeout.');
     expect(markdown).toContain('PSI unavailable');
   });
+
+  it('escapes a | in a test name and file path so it cannot add a table cell (CodeRabbit)', () => {
+    const piped = timing({ name: 'pan machines versions|update', file: 'tests/unit/cli/ma|chines.test.ts' });
+    const markdown = renderSummary({
+      label: 'full run',
+      slowest: [piped],
+      atRisk: [],
+      slowestFiles: [{ file: piped.file, durationMs: 1 }],
+      pressure: summarizePressure([{ cpu: null, io: null, memory: null }]),
+    });
+    // The literal `|` is escaped to `\|`, which Markdown renders as a character,
+    // not a cell break, so each still appears preceded by a backslash.
+    expect(markdown).toContain('pan machines versions\\|update');
+    expect(markdown).toContain('tests/unit/cli/ma\\|chines.test.ts');
+    expect(markdown).not.toContain('pan machines versions|update');
+  });
 });
 
 describe('TimeoutHeadroomReporter', () => {
@@ -127,15 +155,19 @@ describe('TimeoutHeadroomReporter', () => {
     expect(log).not.toHaveBeenCalled();
   });
 
-  it('does not reject onTestRunEnd when the injected write throws', async () => {
+  it('does not reject onTestRunEnd when the injected write throws, and still logs the report (CodeRabbit)', async () => {
     const write = vi.fn(() => {
       throw new Error('boom');
     });
-    const log = vi.fn();
-    const reporter = new TimeoutHeadroomReporter({ write, log, env: { OVERDECK_TEST_HEADROOM: '1' } });
+    const lines: string[] = [];
+    const reporter = new TimeoutHeadroomReporter({ write, log: (line) => lines.push(line), env: { OVERDECK_TEST_HEADROOM: '1' } });
     reporter.onInit(fakeVitest({ shard: undefined, root: '/repo', testTimeout: 5000 }));
+    reporter.onTestRunStart();
     await expect(reporter.onTestRunEnd([])).resolves.toBeUndefined();
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('[timeout-headroom] boom'));
+    expect(lines.some((line) => line.includes('summary write failed') && line.includes('boom'))).toBe(true);
+    // The write failure must not skip the unconditional stdout report (FR-3).
+    expect(lines).toContain('[timeout-headroom:begin]');
+    expect(lines).toContain('[timeout-headroom:end]');
   });
 
   it('logs begin, the summary, then end, in that order', async () => {
@@ -163,11 +195,37 @@ describe('TimeoutHeadroomReporter', () => {
       env: {},
     });
     reporter.onInit(fakeVitest({ shard: { index: 2, count: 4 }, root: '/repo', testTimeout: 5000 }));
+    reporter.onTestRunStart();
     await vi.advanceTimersByTimeAsync(15_000);
     await reporter.onTestRunEnd([]);
     expect(write).toHaveBeenCalledTimes(1);
     const markdown = write.mock.calls[0]?.[0] as string;
     expect(markdown.startsWith('## Test timing — shard 2/4')).toBe(true);
     expect(markdown).toContain('| cpu | 12.5 |');
+  });
+
+  it('resets timings and PSI samples for each run, so a watch-mode rerun does not carry an earlier run forward (CodeRabbit)', async () => {
+    const writes: string[] = [];
+    const readPressure = vi.fn(async () => 'some avg10=1.00 avg60=1.00 avg300=0.00 total=1\n');
+    const reporter = new TimeoutHeadroomReporter({
+      write: (markdown) => writes.push(markdown),
+      log: () => {},
+      readPressure,
+      intervalMs: 5000,
+      env: { OVERDECK_TEST_HEADROOM: '1' },
+    });
+    reporter.onInit(fakeVitest({ shard: undefined, root: '/repo', testTimeout: 5000 }));
+
+    reporter.onTestRunStart();
+    reporter.onTestCaseResult?.(fakeTestCase(timing({ name: 'first run test', durationMs: 900 })));
+    await vi.advanceTimersByTimeAsync(5000);
+    await reporter.onTestRunEnd([]);
+    expect(writes[0]).toContain('first run test');
+
+    // A second run in the same process (onInit does not fire again on a watch rerun).
+    reporter.onTestRunStart();
+    await reporter.onTestRunEnd([]);
+    expect(writes[1]).not.toContain('first run test');
+    expect(writes[1]).toContain('No tests recorded.');
   });
 });

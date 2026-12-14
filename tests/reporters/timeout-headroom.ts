@@ -70,7 +70,17 @@ export default class TimeoutHeadroomReporter implements Reporter {
   onInit(vitest: Vitest): void {
     this.vitest = vitest;
     this.enabled = vitest.config.shard !== undefined || this.env['OVERDECK_TEST_HEADROOM'] === '1';
+  }
+
+  // CodeRabbit (PAN-6580 PR #6590): `onInit` runs once per process, but a
+  // watch-mode rerun calls `onTestRunStart` again without a fresh `onInit`.
+  // Reset the buffers and restart the interval here so a rerun's summary
+  // never carries an earlier run's timings or PSI samples.
+  onTestRunStart(): void {
     if (!this.enabled) return;
+    this.timings.length = 0;
+    this.samples.length = 0;
+    if (this.interval) clearInterval(this.interval);
     this.interval = setInterval(() => {
       void this.sample();
     }, this.intervalMs);
@@ -121,7 +131,13 @@ export default class TimeoutHeadroomReporter implements Reporter {
         slowestFiles,
         pressure: summarizePressure(this.samples),
       });
-      this.write(markdown);
+      // CodeRabbit (PAN-6580 PR #6590): a failed summary-file write must not
+      // skip the unconditional stdout report (FR-3) — isolate it.
+      try {
+        this.write(markdown);
+      } catch (error) {
+        this.log(`[timeout-headroom] summary write failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
       this.log('[timeout-headroom:begin]');
       this.log(markdown);
       this.log('[timeout-headroom:end]');

@@ -11,6 +11,20 @@
  * When the test ends (passed, failed or timed out) the loop stops, and a
  * failed test prints the last assertion error, so a never-true condition
  * still says why.
+ *
+ * Called from a hook (`beforeAll`/`beforeEach`/…) instead of a test body,
+ * `onTestFinished` throws (there is no current test), so the loop never
+ * stops on its own — it runs until its assertion holds or the hook's own
+ * `hookTimeout` fails the hook (the promise then keeps running, detached,
+ * until this file's forked worker process exits). Only call `eventually()`
+ * from a hook when the assertion is a precondition that will become true
+ * (e.g. "a fixture service is up"), not one that might never hold.
+ *
+ * The assertion itself must not await a timer that only `vi.useFakeTimers()`
+ * controls: this loop advances fake time between attempts, never while one
+ * is pending, so such a promise never settles and the wait hangs until its
+ * test's own timeout. Use `vi.advanceTimersByTimeAsync()` directly for that
+ * case instead.
  */
 import { setTimeout as realPause } from 'node:timers/promises'
 
@@ -52,5 +66,11 @@ export async function eventually<T>(assertion: () => T | Promise<T>, options: Ev
     }
     if (vi.isFakeTimers()) vi.advanceTimersByTime(intervalMs)
     await realPause(pauseMs)
+    // The test can end while this pause runs; check before the next attempt
+    // reaches teardown-removed fixtures, or resolves past its own test's end.
+    if (finished) {
+      settled = true
+      throw lastError
+    }
   }
 }

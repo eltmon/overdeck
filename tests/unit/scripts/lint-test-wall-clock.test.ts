@@ -219,4 +219,24 @@ describe('lint-test-wall-clock.mjs', () => {
     expect(lines[1]).toBe('# Lower with: node scripts/lint-test-wall-clock.mjs --update');
     expect(lines.slice(2)).toEqual(['2 tests/unit/a.test.ts', '1 tests/unit/z.test.ts']);
   });
+
+  it('preserves # Burn-down: lines across --update and --regen (CodeRabbit)', () => {
+    const root = makeTempWorkspace();
+    installScript(root);
+    const burnDown = '# Burn-down: https://github.com/eltmon/overdeck/issues/1 (tests/unit/)';
+    writeFixture(root, 'tests/unit/shrunk.test.ts', waitForLines(1));
+    writeBaselineFixture(root, [[2, 'tests/unit/shrunk.test.ts']]);
+    writeFileSync(
+      join(root, 'scripts', 'test-wall-clock-baseline.txt'),
+      `${readBaselineFixture(root).trimEnd()}\n${burnDown}\n`,
+    );
+
+    const update = run(root, ['--update']);
+    expect(update.ok).toBe(true);
+    expect(readBaselineFixture(root)).toContain(burnDown);
+
+    const regen = run(root, ['--regen']);
+    expect(regen.ok).toBe(true);
+    expect(readBaselineFixture(root)).toContain(burnDown);
+  });
 });

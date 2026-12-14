@@ -112,10 +112,19 @@ function readBaseline() {
   return baseline;
 }
 
+/** WI-7's `# Burn-down: <issue URL> (<cluster>)` lines, verbatim, in file order. */
+function readBurnDownComments() {
+  if (!existsSync(baselinePath)) return [];
+  return readFileSync(baselinePath, 'utf8')
+    .split('\n')
+    .filter((line) => line.startsWith('# Burn-down:'));
+}
+
 function writeBaseline(counts) {
   const lines = [
     '# Wall-clock wait ratchet (PAN-6580). Rows: <count> <path>.',
     '# Lower with: node scripts/lint-test-wall-clock.mjs --update',
+    ...readBurnDownComments(),
     ...[...counts.keys()].sort().map((relPath) => `${counts.get(relPath)} ${relPath}`),
   ];
   writeFileSync(baselinePath, `${lines.join('\n')}\n`);

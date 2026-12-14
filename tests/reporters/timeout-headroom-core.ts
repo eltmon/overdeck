@@ -107,11 +107,20 @@ export interface RenderSummaryInput {
   readonly pressure: PressureSummaryByResource;
 }
 
+// CodeRabbit (PAN-6580 PR #6590): a `|` or line break in a test name or file
+// path (e.g. a suite name like "pan machines versions|update") would add a
+// table cell or break the row; escape both before inserting either into a
+// Markdown table.
+function escapeTableCell(value: string): string {
+  return value.replace(/\|/g, '\\|').replace(/\r\n|\r|\n/g, ' ');
+}
+
 function renderTestTable(timings: readonly TestTiming[]): string {
   if (timings.length === 0) return 'No tests recorded.';
   const header = '| file | test | ms | timeout ms | % of timeout | retries |\n| --- | --- | --- | --- | --- | --- |';
   const rows = timings.map(
-    (t) => `| ${t.file} | ${t.name} | ${t.durationMs} | ${t.timeoutMs} | ${Math.round(ratio(t) * 100)}% | ${t.retries} |`,
+    (t) =>
+      `| ${escapeTableCell(t.file)} | ${escapeTableCell(t.name)} | ${t.durationMs} | ${t.timeoutMs} | ${Math.round(ratio(t) * 100)}% | ${t.retries} |`,
   );
   return [header, ...rows].join('\n');
 }
@@ -119,7 +128,7 @@ function renderTestTable(timings: readonly TestTiming[]): string {
 function renderFileTable(files: readonly FileTiming[]): string {
   if (files.length === 0) return 'No files recorded.';
   const header = '| file | ms |\n| --- | --- |';
-  const rows = files.map((f) => `| ${f.file} | ${f.durationMs} |`);
+  const rows = files.map((f) => `| ${escapeTableCell(f.file)} | ${f.durationMs} |`);
   return [header, ...rows].join('\n');
 }
 
