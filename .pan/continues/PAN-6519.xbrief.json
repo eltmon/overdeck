@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6519",
   "created": "2026-12-14T12:23:13.002Z",
-  "updated": "2026-12-14T13:34:20.039Z",
+  "updated": "2026-12-14T13:47:21.275Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T13:47Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-14T13:47:21.275Z"
+    }
+  ],
   "items": {
     "contract": {
       "status": "completed",
@@ -343,5 +349,14 @@
       "status": "completed",
       "doneAt": "2026-12-14T13:34:20.038Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-14T13:47:21Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6519 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - docs/DASHBOARD-ARCHITECTURE.md\n  - docs/TELEMETRY.md\n  - features/dashboard-views.mdx\n  - packages/contracts/src/telemetry.ts\n  - src/dashboard/frontend/package.json\n  - src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx\n  - src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx\n  - src/dashboard/frontend/src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx\n  - src/dashboard/server/route-scopes.ts\n  - src/dashboard/server/server.ts\n  - tests/unit/lib/overdeck/no-loss-matrix.ts\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-6519 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    }
+  ]
 }
