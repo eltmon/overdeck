@@ -1,0 +1,1415 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T04:21:08Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-630: Multi-tenant workspace isolation with ACLs",
+    "updated": "2026-12-14T04:43:36.074Z"
+  },
+  "plan": {
+    "id": "pan-630",
+    "title": "Multi-tenant workspace isolation with ACLs",
+    "status": "proposed",
+    "uid": "1e101b98-c7ff-49c0-a641-39822fbe8109",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-14T04:21:08Z",
+    "updated": "2026-12-14T04:43:36.074Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/630",
+        "label": "PAN-630",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-630/.pan/drafts/pan-630.md",
+        "label": "PRD draft (.pan/drafts/pan-630.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/2608",
+        "label": "PAN-2608 (prerequisite, merged)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6505",
+        "label": "PAN-6505 (epic)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "auth",
+      "acl",
+      "teams",
+      "shared-instance",
+      "audit",
+      "dashboard",
+      "cli"
+    ],
+    "metadata": {
+      "sizeJustification": "The epic's AC-9 proves one access matrix across HTTP, events, terminal and CLI, and PAN-6520 depends on this issue as one unit (PRD D-18). The enforcement contract (team-access.ts, the fence, the membership snapshot) and the surfaces it guards cannot ship apart: a contract with no surface proves nothing, and surfaces without the contract would open member access unenforced. The plan stays decomposed into 15 vertical items with explicit edges, mirroring PAN-2608 D-14.",
+      "canonicalFilename": "2026-12-14-PAN-630-multi-tenant-workspace-isolation-with-acls.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-2608 stores durable org membership and owner/editor/viewer access roles in the account service, but nothing on a host dashboard enforces them: there is no credential that represents a teammate, no per-project authorization, no audit of who changed what, and no pan team commands. A host operator cannot let a teammate see or act on a shared project without handing over full admin access.",
+      "Proposal": "Add a host-local member credential (access-token kind 'member', bound to one verified org member's account id, no scopes) minted by the host operator as a one-time pairing link. Only member credentials face the ACLs: a fence in the remote request gate limits them to a closed table of /api/team/* routes plus /ws/terminal, and each of those calls the pure authorizeWorkspace(principal, resource, action) contract, which resolves the resource to one linked project and compares the member's effective role from a 30 s membership snapshot of A3 (fail closed after 90 s). Revocation and role changes close live sockets through the existing device-connections registry. Teammate actions and every refusal land in an append-only team-audit.jsonl with a sequence revision. The Team section gains Dashboard access and Access log panels, teammates get a read-only /team page with owner badges, and pan team adds read-only whoami/members/access/audit. Host operator credentials are unchanged everywhere.",
+      "NonGoals": "- An overdeck.ai-signed proof that the holder of a member link is the bound account (needs a Worker route and operator deploy); follow-up issue\n- Any account-service (Worker) change, migration or deploy\n- Opening merge, deep-wipe, close, settings, project config or Team management to teammates at any role\n- A read-only terminal for viewers, terminal UI or action buttons on the /team page, and the shared Work filter, claims and decision routing (PAN-6520)\n- Filtering the global /ws/rpc snapshot or /events/stream per project; member credentials are refused there\n- Auditing the host operator's own actions; retention or rotation of team-audit.jsonl\n- A remote-dashboard bearer mode for pan, a --as flag, and pan team mutations\n- Teammate access through linked-machine channels, phones or connectors\n- Any change to Shared Sessions or to PAN-2608's org rules\n- Any change to how internal-token, root-session, device, token, machine, phone or connector credentials are judged"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only kind 'member' credentials are judged by the ACLs; every existing credential keeps today's behavior (PRD D-1).",
+        "rationale": "NFR-1 requires existing single-user mode to work unchanged; scoping enforcement to a new credential kind makes that mechanically testable and keeps local agents and the operator unaffected."
+      },
+      {
+        "summary": "Teammate identity is operator-attested: the host operator mints a one-time member pairing link for an account id taken from the account service's live member list (D-2).",
+        "rationale": "No Worker route lets one machine verify another account's identity, and adding one needs an operator-only deploy; the issue body allows 'initially via ... API key', and the binding is still re-checked against A3 on every refresh. A signed identity proof is recorded as a follow-up."
+      },
+      {
+        "summary": "Enforcement reads a membership snapshot of A3 refreshed every 30 s, refreshed at once after local Team mutations, and fails closed after 90 s (D-3, NFR-3).",
+        "rationale": "The gates are synchronous and A5 answers only for the caller; a bounded snapshot satisfies 'revocation cuts active subscriptions' without a network call per request, and failing closed matches NFR-1."
+      },
+      {
+        "summary": "Members reach only a closed table of /api/team/* routes plus /ws/terminal; /ws/rpc and /events/stream refuse them (D-5, D-6).",
+        "rationale": "The global RPC snapshot and event stream are not project-scoped; a fail-closed allowlist is the smallest surface that proves the matrix, and PAN-6520 builds the shared Work filter on top."
+      },
+      {
+        "summary": "Merge, deep-wipe and settings stay host-operator-only even for owner members (D-6).",
+        "rationale": "Both are irreversible; PAN-2608 D-16 names them owner actions in principle, but opening them is a separate, riskier decision better made once enforcement has run in practice."
+      },
+      {
+        "summary": "The audit log is an append-only JSONL file with a per-line seq revision, not a SQLite table (D-12).",
+        "rationale": "overdeck.db is a rebuildable cache and audit history cannot be rebuilt; the push-history JSONL door is the existing pattern."
+      },
+      {
+        "summary": "pan team is read-only and there is no --as flag (D-16, D-17).",
+        "rationale": "PAN-2608 D-10 refuses Team mutations from the internal token that local agents hold; FR-2 forbids a requested identity overriding the authenticated one and supersedes the older issue-body text."
+      },
+      {
+        "summary": "Teammate-started agents record startedBy operator:member:<userId>, which is their ownership (D-9, FR-6).",
+        "rationale": "Reuses the existing startedBy path through state.json, the agents table and launch env, so no new provenance field must survive every spawn path; isOperatorStartedBy stays true for a human teammate."
+      },
+      {
+        "summary": "The audit log covers teammate requests (allowed mutations and every refusal) and member-access lifecycle, not the host operator's own actions; org membership changes stay in the account service's org_events (D-12).",
+        "rationale": "The issue asks for 'all state-changing operations with user attribution'; on a shared instance the only actors who need attribution beyond the machine owner are teammates, and auditing every root mutation would change local mode (NFR-1)."
+      },
+      {
+        "summary": "The access matrix's CLI leg is a Bearer request without Origin (the CLI transport) plus the read-only pan team verbs; pan has no remote-dashboard token mode (D-16).",
+        "rationale": "No CLI env or flag carries a dashboard bearer today (grep finds no OVERDECK_DASHBOARD_TOKEN-style variable); adding one is out of scope, and the gate judges a Bearer request identically whoever sends it."
+      },
+      {
+        "summary": "Editor and owner access is treated and documented as code execution on the host (D-24); the composer-command refusal is a UX guard, not a boundary.",
+        "rationale": "With agent isolation off, an agent or terminal a teammate can steer runs as the host user; the honest least-privilege statement is that viewer is read-only and editor/owner are trusted with the host, and the docs and grant UI say so."
+      },
+      {
+        "summary": "One issue with sizeJustification rather than sibling issues (D-18).",
+        "rationale": "The epic's AC-9 matrix spans all four transports and PAN-6520 depends on PAN-630 as a unit, the same reasoning PAN-2608 D-14 recorded."
+      },
+      {
+        "summary": "The stub's factory-access.ts/test become team-access.ts and __tests__/team-access.test.ts, keeping the stub's describe names (D-19); the navigation reference is PAN-2608's Team dialog because docs/design/factory/work.html is not on main (D-11).",
+        "rationale": "The module is not a route; git ls-files docs/design/factory is empty on main and the Work view belongs to PAN-6510."
+      }
+    ],
+    "items": [
+      {
+        "id": "member-record",
+        "title": "Add the kind 'member' access-token record and resolve it as a scope-less member credential",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T04:21:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-630",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/access-token-records.ts",
+            "src/lib/access-tokens.ts",
+            "src/dashboard/server/routes/dashboard-auth.ts",
+            "src/dashboard/server/device-connections.ts",
+            "src/dashboard/server/routes/dashboard-session.ts",
+            "src/lib/remote-access/config.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/RequireTokenMintRow.tsx",
+            "tests/unit/lib/access-tokens-member.test.ts",
+            "src/dashboard/server/routes/__tests__/dashboard-auth.test.ts",
+            "src/dashboard/server/__tests__/dashboard-device-auth.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/access-tokens-member.test.ts src/dashboard/server/routes/__tests__/dashboard-auth.test.ts src/dashboard/server/__tests__/dashboard-device-auth.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "access-tokens-member.test.ts, dashboard-auth.test.ts and dashboard-device-auth.test.ts pass",
+            "typecheck completes with no errors (DashboardCredential gains a variant later items consume)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "membership-sync",
+            "member-pairing",
+            "member-fence",
+            "member-read-routes",
+            "member-terminal",
+            "access-matrix"
+          ],
+          "acJustification": "Five ACs: the record validator, the two presentation paths, channel refusal, the helper outputs and the session-mint/require_token_mint escalation guards are separate security outcomes."
+        },
+        "narrative": {
+          "Action": "PRD work item 1 (D-1, D-14, D-20). In src/lib/access-token-records.ts extend `AccessTokenKind` with 'member' and add record fields `memberUserId` (UUID v4), `memberLogin` (non-empty string, at most 100 chars) and `orgId` (UUID v4): all three are required on kind 'member', forbidden on every other kind, and a member record must have `scopes: []` and none of the machine/phone/connector/agent/OAuth fields; any violation makes the file corrupt (fail closed, like machine records). Let `createAccessToken` in src/lib/access-tokens.ts accept `{ kind: 'member', scopes: [], memberUserId, memberLogin, orgId, name }`. In src/dashboard/server/routes/dashboard-auth.ts add `| { kind: 'member'; tokenId; userId; orgId; login; scopes: AccessTokenScope[] }` to `DashboardCredential`; in `resolveDashboardCredential`'s plain-socket branch return it (scopes always []) for a member record presented by the `overdeck_device` cookie or the Bearer header; inside a channel a member record resolves to null. `credentialScopes` returns [] for it. In device-connections.ts `revocableCredentialId` returns `tokenId` for member credentials. SECURITY: `POST /api/dashboard/session` (src/dashboard/server/routes/dashboard-session.ts) is on REMOTE_GATE_ALLOWLIST, so the gate's member fence never sees it, and today any credential kind other than 'token' and 'device' falls through to the loopback root-cookie mint; add a member branch before that fallthrough that answers like a device (csrfToken plus a refreshed overdeck_device cookie carrying the member token) and NEVER sets the root overdeck_session cookie, even from a loopback peer. In src/lib/remote-access/config.ts add AutoMintReason 'team-member' and push it when listActiveRecordsOfKind('member') is non-empty, exactly like 'paired-device' (a live member credential is remote access, so loopback peer trust closes); add its label 'a teammate's dashboard access' to the reason map in src/dashboard/frontend/src/components/Settings/sections/RequireTokenMintRow.tsx. Update the module headers of access-tokens.ts and access-token-records.ts to describe the member kind."
+        },
+        "items": [
+          {
+            "id": "member-record.ac1",
+            "title": "Given an access-tokens.json whose member record lacks orgId, or a token record that carries memberUserId, when listAccessTokens reads it, then it reports the file corrupt and verifies zero tokens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-record.ac2",
+            "title": "Given a valid member token, when it is sent as Authorization: Bearer or as the overdeck_device cookie on a plain socket, then resolveDashboardCredential returns { kind: 'member', userId, orgId, login, scopes: [] }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-record.ac3",
+            "title": "Given the same member token inside a link-mode channel, when resolveDashboardCredential runs, then it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-record.ac4",
+            "title": "Given a member credential, when credentialScopes and revocableCredentialId run, then they return [] and the record id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-record.ac5",
+            "title": "Given a member token in the overdeck_device cookie from a loopback peer, when POST /api/dashboard/session runs, then the response carries a csrfToken and no overdeck_session Set-Cookie, and readRemoteAccessConfig() returns requireTokenMint true with autoReasons containing 'team-member'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "authorize-contract",
+        "title": "Add the pure authorizeWorkspace contract with the role table and resource resolution",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T04:21:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-630",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/team-access.ts",
+            "src/dashboard/server/__tests__/team-access.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/team-access.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "team-access.test.ts passes, including describe 'access applies the configured behavior'",
+            "typecheck completes with no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "membership-sync",
+            "member-fence",
+            "member-read-routes",
+            "member-events",
+            "member-actions",
+            "member-terminal",
+            "access-matrix"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2 and the 'Target contracts' block (D-6, D-7). Create src/dashboard/server/team-access.ts exporting AccessRole, TeamAction, ACTION_MIN_ROLE ({ read: 'viewer', act: 'editor', own: 'owner' }), ROLE_RANK, Principal, TeamResource, TeamDenyReason, TeamDecision, TeamAccessDeps and `authorizeWorkspace(principal, resource, action, deps)` exactly as typed in the PRD. Rules in order: operator principal => { ok: true, role: 'operator' }; resolve the resource to a project key (project: must exist; issue: deps.issueProject(issueId) must equal resource.projectKey; agent: deps.agentIssue(agentId) -> issueProject must equal resource.projectKey; session: the agent whose id equals sessionName -> issue -> project) else 403 'no-project-context'; deps.effectiveRole(orgId, userId, projectKey): { fresh: false } => 503 'team-unavailable'; linked false => 403 'not-shared'; role null => 403 'no-access'; ROLE_RANK below ACTION_MIN_ROLE[action] => 403 'role-too-low'; else ok with the role. No I/O in this module: `deps` is a required parameter; the live deps object is team-access-live.ts (membership-sync). Write src/dashboard/server/__tests__/team-access.test.ts with describe('access applies the configured behavior') covering the AC cases with two stub orgs A and B."
+        },
+        "items": [
+          {
+            "id": "authorize-contract.ac1",
+            "title": "Given an org-A viewer and stub deps, when authorizeWorkspace checks read on project A1, act on A1 and read on B1, then it returns ok, 403 role-too-low and 403 not-shared",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "authorize-contract.ac2",
+            "title": "Given an org-A editor and an owner, when each asks for act and own on A1, then the editor is ok for act and refused role-too-low for own, and the owner is ok for both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "authorize-contract.ac3",
+            "title": "Given an issue whose prefix maps to another project, an agent with no state and an unknown session, when authorizeWorkspace resolves each, then it returns 403 no-project-context",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "authorize-contract.ac4",
+            "title": "Given effectiveRole answers { fresh: false }, when any member request is authorized, then it returns 503 team-unavailable, and an operator principal returns ok for every resource and action",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "team-audit",
+        "title": "Add the append-only team audit log door and its read route",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T04:21:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-630",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/teams/team-audit.ts",
+            "tests/unit/lib/teams/team-audit.test.ts",
+            "src/dashboard/server/routes/project-team.ts",
+            "src/dashboard/server/routes/__tests__/project-team-route.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/teams/team-audit.test.ts src/dashboard/server/routes/__tests__/project-team-route.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "team-audit.test.ts, project-team-route.test.ts and no-loss-matrix.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 4 (D-12, D-13). Create src/lib/teams/team-audit.ts modeled on src/lib/push/push-history.ts: file `${OVERDECK_HOME}/logs/team-audit.jsonl` (TEAM_AUDIT_FILE), append-only JSONL, one serialized promise chain, fs/promises only, Node built-ins and ../paths.js only, no rotation. Export the TeamAuditLine type (PRD D-13 shape, including optional requestId and outcome 'pending' for intent lines), `appendTeamAudit(entry): Promise<void>` (the one door; assigns v: 1, seq = last seq + 1 read once from the file at first append, at = ISO now; seq is assigned inside the serialized chain so concurrent appends stay strictly increasing; the promise REJECTS when the line cannot be written, PRD D-29) and `readTeamAudit({ projectKey?, limit })` (newest first). Never store tokens, pairing codes or bodies. Add `GET /api/projects/:projectKey/team/audit?limit=<1..500>` (default 100, invalid => 400 invalid limit) to src/dashboard/server/routes/project-team.ts through its existing `teamRoute('read', ...)` helper, answering { entries } with Cache-Control: no-store; add one no-loss-matrix.ts row beside the PAN-2608 team rows."
+        },
+        "items": [
+          {
+            "id": "team-audit.ac1",
+            "title": "Given an empty logs directory, when three entries are appended, then the file holds three lines with seq 1, 2 and 3 in order, and a door reopened on that file appends seq 4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-audit.ac2",
+            "title": "Given lines for two projects, when readTeamAudit({ projectKey: 'alpha', limit: 10 }) runs, then it returns only alpha lines, newest first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-audit.ac3",
+            "title": "Given appendFile rejects, when appendTeamAudit is awaited, then the promise rejects and the next successful append still receives the next seq; and no written line ever contains odk_, odp_ or a request body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-audit.ac4",
+            "title": "Given a root session, when GET /api/projects/alpha/team/audit?limit=2 is requested, then it returns the two newest alpha entries with Cache-Control: no-store, and a scope-less credential is refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "membership-sync",
+        "title": "Add the membership snapshot service that refreshes A3, revokes lost members and closes changed ones",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T04:21:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-630",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/team-membership.ts",
+            "src/dashboard/server/team-access-live.ts",
+            "src/dashboard/server/services/__tests__/team-membership.test.ts",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/team-membership.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "team-membership.test.ts passes using vi.useFakeTimers()"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "acJustification": "Five ACs: the refresh outcomes of D-4 and the local invalidation of D-27 are separate observable branches (resolution, removal, change, outage, local revoke), each a failure mode the matrix test relies on."
+        },
+        "narrative": {
+          "Action": "PRD work item 3 (D-3, D-4, NFR-3). Create src/dashboard/server/services/team-membership.ts with injected deps (listMemberRecords, readTeamLinks, readAccount, getOrg from src/lib/account/teams-client.ts, revokeAccessToken, closeDeviceConnections, appendTeamAudit, now). Export TEAM_MEMBERSHIP_REFRESH_MS = 30_000 and TEAM_MEMBERSHIP_MAX_AGE_MS = 90_000, `startTeamMembershipService(deps?)`, `teamMembership()` returning { effectiveRole(orgId, userId, projectKey), isFresh(orgId), loginOf(orgId, userId), refreshNow(orgId?), invalidate(orgId), stop() }. `invalidate(orgId)` (PRD D-27) synchronously marks the org's snapshot stale (effectiveRole answers { fresh: false } and isFresh false) and calls closeDeviceConnections for every member record of that org; only a later successful A3 read makes it fresh again. effectiveRole is synchronous and matches TeamAccessDeps.effectiveRole from team-access.ts: { fresh: false } when the org has no snapshot or it is older than MAX_AGE; linked = the snapshot's team links map projectKey to this orgId; role = max(instance row, project row for the link's projectId) or null. Refresh only orgs referenced by a live member record (zero member records => getOrg is never called); run one refresh immediately at service start so a restart does not answer 503 for the first 30 s. The snapshot also records each org's linked project keys (from readTeamLinks); a project that stops being linked to the org counts as a change. Outcomes per D-4: ok => replace snapshot, revoke records whose userId left (audit access.revoked, actor system), closeDeviceConnections(record.id) once for records whose effective role on any project changed or whose org's set of linked projects changed (an unlink or relink) (audit access.changed); refused org_not_found/not_a_member => revoke every member record of that org; unauthorized/unsupported/unreachable/signed-out => keep the old snapshot and let it age out. Use setInterval(...).unref(); start and stop it in src/dashboard/server/server.ts beside the other services. Also create src/dashboard/server/team-access-live.ts exporting `liveTeamAccessDeps(): TeamAccessDeps` (effectiveRole from teamMembership(), projectExists via getProjectSync, issueProject via resolveProjectFromIssueSync(...)?.projectKey ?? null, agentIssue via getAgentState from src/lib/agents/agent-state-read.js); it lives in its own module so team-access.ts stays pure and no import cycle forms between team-access.ts and the service (lint:circular)."
+        },
+        "items": [
+          {
+            "id": "membership-sync.ac1",
+            "title": "Given A3 lists a member with instance viewer and project editor rows, when the service refreshes, then effectiveRole for that project returns { fresh: true, linked: true, role: 'editor' }; and given zero member records, getOrg is called zero times across several intervals",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-sync.ac2",
+            "title": "Given the next refresh tick no longer lists that member, when the fake clock advances 30 s, then the member credential is revoked once and one access.revoked audit line with actor system is appended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-sync.ac3",
+            "title": "Given a member whose role changes from editor to viewer, or whose project is unlinked from the org, when the service refreshes, then closeDeviceConnections is called exactly once for that record and the record is kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-sync.ac4",
+            "title": "Given getOrg answers unreachable, when 90 s pass with no successful refresh, then effectiveRole returns { fresh: false }; and given org_not_found, every member record of that org is revoked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-sync.ac5",
+            "title": "Given a fresh snapshot, when invalidate(orgId) runs after an unlink and the following refreshNow gets unreachable, then effectiveRole and isFresh report stale at once and closeDeviceConnections is called for every member record of that org",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "member-pairing",
+        "title": "Mint member pairing codes from the Team section and exchange them into member credentials",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T04:21:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-630",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/pairing-credentials.ts",
+            "src/dashboard/server/routes/pairing.ts",
+            "src/dashboard/server/routes/project-team.ts",
+            "src/dashboard/server/__tests__/pairing.test.ts",
+            "src/dashboard/server/routes/__tests__/project-team-route.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/route-scopes.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/pairing.test.ts src/dashboard/server/routes/__tests__/project-team-route.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pairing.test.ts, project-team-route.test.ts and no-loss-matrix.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5"
+          ],
+          "acJustification": "Five ACs: exchange outcome, the D-28 channel refusal, operator-only minting with its A3 refusals and exact shape, revocation and first-request seeding are separate security outcomes."
+        },
+        "narrative": {
+          "Action": "PRD work item 5 (D-14, D-15). In pairing-credentials.ts let `issuePairingCredential` take an optional `member: { userId, login, orgId, projectKey }` and return it from `consumePairingCredential` (extend the result so existing callers still see 'ok' | 'expired' | 'unknown'). SECURITY (PRD D-28): a member code is NOT registered in `byPairingId`, so `takePairingById` answers 'unknown', `pairingCredentialState` answers 'gone', and no Noise pairing channel (the only way to reach /api/machines/exchange, /api/phones/exchange, /api/connectors/exchange) can open with it. In routes/pairing.ts `POST /api/pairing/exchange`: when the consumed credential carries a member binding, create `createAccessToken({ kind: 'member', scopes: [], memberUserId, memberLogin, orgId, name: 'Teammate <login>' })` instead of the admin device, await teamMembership().refreshNow(orgId) so the teammate's first request does not answer 503 team-unavailable, set it as the overdeck_device cookie (delivery 'cookie') or return it once (delivery 'bearer'), and append audit access.exchanged (awaited before the record is created; a failed write answers 503 audit-unavailable and creates nothing, PRD D-29). In routes/project-team.ts add, through `teamRoute`: `GET /api/projects/:projectKey/team/dashboard-access` (read; lists member records of the project's org: tokenId, userId, login, createdAt, lastUsedAt, activeWork [] in this item; member-read-routes fills it from listAgentStatesSync() startedBy), `POST .../dashboard-access` (mutate, root-session only; body { userId }; reads A3 live via the project-team service; 404 member_not_found if the account is not a member, 409 no-access if its effective access to this project is null; mints a 10-minute single-use code and answers { code, expiresAt }; the UI builds the link as `${window.location.origin}/team#pair=${code}` because the server does not know the browser-facing base; audit access.granted is awaited before the code is returned, and a failed write answers 503 audit-unavailable and mints nothing), `DELETE .../dashboard-access/:tokenId` (mutate; revoke + closeDeviceConnections; audit access.revoked actor operator; 404 for a token that is not a member record of this org). After a successful PATCH/DELETE .../team/members/:userId and DELETE .../team/link, call teamMembership().invalidate(orgId) before replying (PRD D-27), then start refreshNow(orgId) without awaiting it. Add three no-loss-matrix.ts rows and extend the route-scopes.ts PAN-2608 comment to name the new routes."
+        },
+        "items": [
+          {
+            "id": "member-pairing.ac1",
+            "title": "Given a member pairing code, when POST /api/pairing/exchange runs with delivery bearer, then it creates a kind member record with scopes [] and returns its token once, and a plain pairing code still creates an admin device",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-pairing.ac2",
+            "title": "Given a member pairing code, when takePairingById is called with that code's pairing id, then it returns 'unknown' and pairingCredentialState returns 'gone', and the same code still exchanges at POST /api/pairing/exchange",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-pairing.ac3",
+            "title": "Given the internal token, when POST /api/projects/alpha/team/dashboard-access is sent, then it answers 403 operator-session-required; and given a root session, an account absent from A3 answers 404 member_not_found, null access answers 409 no-access, and a success returns exactly the keys code and expiresAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-pairing.ac4",
+            "title": "Given a live member credential, when DELETE /api/projects/alpha/team/dashboard-access/<tokenId> runs, then that token's next request answers 401 and one access.revoked audit line with actor operator is appended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-pairing.ac5",
+            "title": "Given a fresh exchange with a stub getOrg listing the member, when the member's effectiveRole is read immediately (no timer advance), then it reports fresh because the exchange awaited refreshNow",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "member-fence",
+        "title": "Fence member credentials to the member routes in the remote gate and the route helper",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T04:21:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-630",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/team-member-fence.ts",
+            "src/dashboard/server/remote-request-gate.ts",
+            "src/dashboard/server/routes/dashboard-auth.ts",
+            "src/dashboard/server/__tests__/team-member-fence.test.ts",
+            "src/dashboard/server/__tests__/remote-request-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/team-member-fence.test.ts src/dashboard/server/__tests__/remote-request-gate.test.ts src/dashboard/server/routes/__tests__/dashboard-auth.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "team-member-fence.test.ts, remote-request-gate.test.ts and dashboard-auth.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "foundationFor": [
+            "member-read-routes",
+            "member-actions",
+            "access-matrix"
+          ],
+          "acJustification": "Five ACs: refusal of non-member routes, admission of member routes, the unchanged control, the audit side effect and the per-route helper/CSRF behavior are separate security outcomes."
+        },
+        "narrative": {
+          "Action": "PRD work item 6 (D-5, D-6) and the remote-request-gate before/after. Create src/dashboard/server/team-member-fence.ts exporting MEMBER_ROUTES (exactly the six HTTP rows of D-6 with their TeamAction, 'principal' for GET /api/team/me), TEAM_ROUTE_NOT_SHARED_MESSAGE and `teamMemberFence(credential, method, pathname): boolean` (true = refuse; false for non-member credentials and for a member on a listed route; `:param` matches one non-empty segment, exact and case-sensitive like route-scopes.ts). The fence is a pure predicate and appends nothing; the code that builds the 403 appends exactly one team audit line with `void appendTeamAudit(line).catch(log)` (the gate is synchronous and a refusal changes nothing) (actor member, outcome denied, method, path, reason team-route-not-shared): remoteRequestGateLayer where it maps the rejection to JSON, and rejectUnauthorizedDashboardRequest where it refuses (that helper is reached for a member only on paths the gate does not judge, so one request never produces two lines). In remote-request-gate.ts `remoteGateRejection`, right after the isolatedAgentFence line, return { status: 403, code: 'team-route-not-shared' } for a refused member and null for an allowed member (a member never reaches the scope check); add the variant to RemoteGateRejection and map the code to TEAM_ROUTE_NOT_SHARED_MESSAGE in remoteRequestGateLayer. In dashboard-auth.ts `rejectUnauthorizedDashboardRequest` refuse a fenced member with the same 403 body before the scope check, and return null for a member on a listed route (members carry no scopes, so the scope check would otherwise refuse every member route with insufficient_scope). In `rejectUnsafeDashboardMutationRequest`, a member presented by `Authorization: Bearer` with no overdeck_device cookie skips Origin and CSRF like a 'token' (header-borne, PAN-2351 FR-9); a member presented by cookie goes through the Origin and CSRF checks. Update the remote-request-gate.ts module header (rules list) to describe the member rule."
+        },
+        "items": [
+          {
+            "id": "member-fence.ac1",
+            "title": "Given a member credential, when it requests GET /api/issues, POST /api/issues/PAN-1/deep-wipe, GET /api/projects/x/team, GET /events/stream or POST /api/pairing/credentials, then the gate answers 403 with code team-route-not-shared",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-fence.ac2",
+            "title": "Given a member credential, when it requests each of the six MEMBER_ROUTES paths, then remoteGateRejection returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-fence.ac3",
+            "title": "Given an internal-token, root-session or admin-token request on the same paths, when the gate judges it, then it returns the same decision as the existing remote-request-gate tests expect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-fence.ac4",
+            "title": "Given a refused member request, when the fence refuses it, then exactly one denied audit line with method and path is appended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-fence.ac5",
+            "title": "Given a member on a listed member route, when rejectUnauthorizedDashboardRequest runs, then it returns null; and a cookie-borne member mutation without a valid CSRF token answers 403 Invalid CSRF token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "member-read-routes",
+        "title": "Add GET /api/team/me and the project work route with owner badges from startedBy",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T04:21:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-630",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/team-member.ts",
+            "src/lib/agents/provenance.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/team-member-route.test.ts",
+            "tests/unit/lib/agents/provenance.test.ts",
+            "src/dashboard/server/routes/project-team.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/team-member-route.test.ts tests/unit/lib/agents/provenance.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "team-member-route.test.ts, provenance.test.ts and no-loss-matrix.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ],
+          "acJustification": "Five ACs: project filtering, cross-org refusal, the two principal kinds, the provenance helpers and the D-30 freshness rule are separate observable outcomes."
+        },
+        "narrative": {
+          "Action": "PRD work item 7 (D-7, D-9, FR-6). Add MEMBER_STARTED_BY_PREFIX, memberStartedBy(userId) and memberOfStartedBy(startedBy) to src/lib/agents/provenance.ts. Use liveTeamAccessDeps() from src/dashboard/server/team-access-live.ts (created by membership-sync) for every authorizeWorkspace call. Create src/dashboard/server/routes/team-member.ts (Effect HttpRouter.add, Cache-Control: no-store) with a helper that resolves the request credential into a Principal and calls authorizeWorkspace, mapping refusals to 403 { error: 'team-forbidden', reason } or 503 { error: 'team-unavailable' }. Routes: GET /api/team/me => for a member principal first check teamMembership().isFresh(orgId) and answer 503 { error: 'team-unavailable' } when false (PRD D-30); else { principal, projects: [{ projectKey, name, role }] } (member: linked projects of its org with non-null role; operator: { kind: 'operator', login: readAccount()?.githubLogin ?? null } and every linked project with role 'operator'); GET /api/team/projects/:projectKey/work (read) => issues of that project from getIssueDataService().getIssues({ includeCompleted: false }) filtered by resolveProjectFromIssueSync, each with its agents (agentId, role, status) and owner { kind: 'member', login } when memberOfStartedBy(startedBy) yields a user (login from teamMembership().loginOf) else { kind: 'operator', login }. Register the layer in server.ts, add a route-scopes.ts comment line and two no-loss-matrix.ts rows. Fill activeWork in the dashboard-access list (routes/project-team.ts) from listAgentStatesSync() (src/lib/agents/agent-state-read.ts) filtered to agents whose startedBy is memberStartedBy(userId). The work route also reads agents through listAgentStatesSync() and groups them by issueId."
+        },
+        "items": [
+          {
+            "id": "member-read-routes.ac1",
+            "title": "Given a viewer of project A1, when GET /api/team/projects/A1/work is requested, then it returns only A1 issues and each agent's owner is the starter's login (operator:member:<uuid> => that member's login; operator:dashboard => the host login)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-read-routes.ac2",
+            "title": "Given the same viewer, when GET /api/team/projects/B1/work is requested, then it answers 403 with reason not-shared",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-read-routes.ac3",
+            "title": "Given the internal token, when GET /api/team/me is requested, then principal.kind is 'operator'; and given a member, then projects lists only its linked projects with their roles",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-read-routes.ac4",
+            "title": "Given provenance helpers, when memberOfStartedBy('operator:dashboard') and isOperatorStartedBy(memberStartedBy(id)) run, then they return null and true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-read-routes.ac5",
+            "title": "Given a member token, when GET /api/team/me is requested before the first refresh and again 90 s after the last successful one, then both answer 503 team-unavailable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "member-events",
+        "title": "Stream a project's events to a member over SSE and end the stream on revocation",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T04:21:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-630",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/team-member.ts",
+            "src/dashboard/server/routes/events.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/team-member-route.test.ts",
+            "src/dashboard/server/routes/__tests__/events.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/team-member-route.test.ts src/dashboard/server/routes/__tests__/events.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "team-member-route.test.ts, events.test.ts and no-loss-matrix.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 8. In src/dashboard/server/routes/events.ts export a builder for a project-filtered SSE stream that reuses formatFrame and the public-catalog check of matchesFilter, keeps only events whose payload.issueId resolves (resolveProjectFromIssueSync) to the given project key, drops events without issueId, and wraps the stream in endStreamOnDeviceRevocation(stream, credential). Add GET /api/team/projects/:projectKey/events (read) to team-member.ts using it, authorizing before any frame. Add one no-loss-matrix.ts row."
+        },
+        "items": [
+          {
+            "id": "member-events.ac1",
+            "title": "Given a viewer of A1 with an open stream, when an agent.status_changed event for an A1 issue, one for a B1 issue and one without issueId are appended, then only the A1 event is emitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-events.ac2",
+            "title": "Given an open member stream, when closeDeviceConnections(tokenId) runs, then the stream ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-events.ac3",
+            "title": "Given a viewer of B1, when it requests the A1 events route, then it answers 403 before any frame is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "member-actions",
+        "title": "Let editors start work and message agents and owners stop agents through member routes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T04:21:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-630",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/team-member.ts",
+            "src/dashboard/server/routes/agents/spawn-issue.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/team-member-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/team-member-route.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "team-member-route.test.ts and no-loss-matrix.test.ts pass",
+            "typecheck completes with no errors (spawnIssueAgentForRoute input type changes)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ],
+          "acJustification": "Five ACs: start, role refusal, message, stop and the D-29 durable-audit rule are separate observable outcomes."
+        },
+        "narrative": {
+          "Action": "PRD work item 9 (D-9, D-10). In spawn-issue.ts add an optional `startedBy?: string` to spawnIssueAgentForRoute's input; when present it is used instead of resolveRequestedStartedBy (add at most a few lines: the file is 956 lines and must stay under 1000). In team-member.ts add POST /api/team/projects/:projectKey/issues/:issueId/start (act; calls spawnIssueAgentForRoute({ body: { issueId }, internalRequest: false, startedBy: memberStartedBy(userId) }) ignoring every request body field), POST .../agents/:agentId/message (act; body { message }; a message whose trimmed text starts with '/' answers 403 { error: 'team-forbidden', reason: 'composer-command' }; else handleAgentMessage(id, message, null, { authorizeComposerCommand: refuse-all })), POST .../agents/:agentId/stop (own; operatorStopAgentProgram(id, { lifecycleEvent: 'agent.stop_requested', stopDocker: true })). Mutations pass rejectUnsafeDashboardMutationRequest's content-type and CSRF rules for cookie callers (Bearer callers skip CSRF as today). Inject the three doors so tests stub them. Audit per PRD D-29: before calling any door, await appendTeamAudit of an intent line (outcome 'pending', fresh requestId); if it rejects answer 503 { error: 'audit-unavailable' } and call no door; after the door returns append the outcome line ('allowed' or 'failed', same requestId, final status), logging a failure; refusals append one 'denied' line with void ...catch(log). Add three no-loss-matrix.ts rows."
+        },
+        "items": [
+          {
+            "id": "member-actions.ac1",
+            "title": "Given an editor of A1, when it posts start for an A1 issue with a body carrying model, harness and startedBy, then the spawn door is called once with body { issueId } and startedBy operator:member:<uuid>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-actions.ac2",
+            "title": "Given a viewer of A1, when it posts start, then it answers 403 role-too-low and the spawn door is called zero times; and an issue of another project answers 403 no-project-context",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-actions.ac3",
+            "title": "Given an editor, when it posts a message, then handleAgentMessage is called once, and a message starting with '/' answers 403 composer-command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-actions.ac4",
+            "title": "Given an editor and an owner, when each posts stop, then the editor gets 403 role-too-low and the owner's call reaches operatorStopAgentProgram once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-actions.ac5",
+            "title": "Given appendTeamAudit rejects, when an editor posts start, then it answers 503 audit-unavailable and the spawn door is called zero times; and a successful start writes a pending line and an allowed line sharing one requestId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "member-terminal",
+        "title": "Authorize member terminal upgrades by project role and close them on revocation",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T04:21:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-630",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/ws-terminal.ts",
+            "src/dashboard/server/ws-auth.ts",
+            "src/dashboard/server/__tests__/ws-terminal-auth.test.ts",
+            "src/dashboard/server/__tests__/ws-auth.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-terminal-auth.test.ts src/dashboard/server/__tests__/ws-auth.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ws-terminal-auth.test.ts and ws-auth.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 10 (D-8). In ws-terminal.ts's upgrade handler for /ws/terminal: resolve the credential first (resolveDashboardCredential with channelOfIncoming); when it is kind 'member', call a new export in ws-auth.ts, `authorizeMemberTerminalUpgrade(headers, method, channel, sessionName)`, which runs the same Funnel, origin, configured-token and credential checks as authorizeDashboardUpgrade (factor those pre-checks into one private helper both functions call; do not weaken them) and then authorizeWorkspace(principal, { kind: 'session', sessionName: url.searchParams.get('session') }, 'act', liveTeamAccessDeps()); refuse with rejectUpgrade(socket, 403, ...) on any refusal or 503 when unavailable; on success handleUpgrade and trackDeviceSocket as today. Sessions named reauth-* are refused for members. Non-member credentials keep the existing path unchanged. Audit: a refusal appends one denied line (void ...catch(log)); an allowed attach awaits an intent line before handleUpgrade and rejects the upgrade with 503 when it cannot be written (PRD D-29), then appends the allowed outcome."
+        },
+        "items": [
+          {
+            "id": "member-terminal.ac1",
+            "title": "Given an editor of A1, when it upgrades /ws/terminal?session=<A1 work agent id>, then the upgrade succeeds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-terminal.ac2",
+            "title": "Given a viewer of A1, or an editor of A1 asking for a B1 agent's session, or any member asking for reauth-x, when it upgrades, then it is rejected with 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-terminal.ac3",
+            "title": "Given an open member terminal socket, when closeDeviceConnections(tokenId) runs, then the socket closes with code 4401, and a root-session upgrade behaves as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "access-matrix",
+        "title": "Prove the two-organization access matrix over HTTP, events, terminal and the CLI transport",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T04:21:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-630",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/__tests__/team-access-matrix.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/team-access-matrix.test.ts src/dashboard/server/__tests__/team-access.test.ts"
+          ],
+          "expected_outputs": [
+            "team-access-matrix.test.ts passes with describes 'access applies the configured behavior' and 'access preserves state on refusal or retry'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "NFR-1"
+          ],
+          "acJustification": "Five ACs: this item is the campaign's AC-1/AC-2 proof across four transports plus the local-mode control, each a separate observable outcome."
+        },
+        "narrative": {
+          "Action": "PRD work item 11 (campaign AC-1 rest, AC-2; epic AC-9). Build src/dashboard/server/__tests__/team-access-matrix.test.ts with two orgs (A with project A1, B with project B1) and three member credentials in a temp OVERDECK_HOME registry: A viewer, A editor, B owner. Drive the real remoteGateRejection + teamMemberFence, the team-member routes (spawn, message and stop doors stubbed), the project event stream and the terminal authorizer, with the membership service fed by a stub getOrg and fake timers. Requests without Origin and with Authorization: Bearer stand in for the CLI transport. describe('access applies the configured behavior'): the D-6 table for each credential; three non-member routes refused; revocation by removing the A editor from the stub ends its stream and terminal and its next request answers 401; B owner cannot read or act on A1; with no member records a root session and the internal token get the same answers as today. describe('access preserves state on refusal or retry'): retry and audit counts as in the ACs."
+        },
+        "items": [
+          {
+            "id": "access-matrix.ac1",
+            "title": "Given the three member credentials, when each requests every D-6 route for A1 and B1 over HTTP, events and terminal, then each answer matches the D-6 table (viewer reads only, editor reads and acts, B owner refused on A1 with not-shared)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "access-matrix.ac2",
+            "title": "Given the A editor has an open event stream and terminal, when the stub getOrg drops it and the fake clock advances 30 s, then both close and its next request answers 401",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "access-matrix.ac3",
+            "title": "Given a refused start sent twice, when the requests complete, then the spawn door is called zero times and exactly two denied audit lines with consecutive seq are appended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "access-matrix.ac4",
+            "title": "Given an allowed message sent twice, when both complete, then the door is called twice, each request writes a pending and an allowed line sharing its own requestId, and the first request's lines stay byte-identical",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "access-matrix.ac5",
+            "title": "Given no member records, when a root session and the internal token request the same routes, then they receive the same statuses as on origin/main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-team",
+        "title": "Add read-only pan team whoami, members, access and audit commands",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T04:21:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-630",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/team.ts",
+            "src/cli/command-groups.ts",
+            "src/cli/index.ts",
+            "src/cli/command-group-help-stubs.generated.ts",
+            "tests/unit/cli/team.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/team.test.ts",
+            "npx tsx scripts/generate-cli-help-stubs.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "team.test.ts passes",
+            "generate-cli-help-stubs --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 12 (D-16, D-17). Create src/cli/commands/team.ts modeled on src/cli/commands/token.ts with `registerTeamCommands(program)`: `pan team whoami` (GET /api/team/me; prints 'operator (<login or not signed in>)' or 'member <login> of <orgId>'), `pan team members <project>` (GET /api/projects/<project>/team; prints login, org role, access), `pan team access <project>` (GET .../team/dashboard-access), `pan team audit <project> [--limit <n>]` (GET .../team/audit), each with --json printing the route body verbatim. Use the existing CLI dashboard client and internal token; on a non-2xx answer print the route's error and exit 1. Do not add --as or any mutating verb. Register the group in src/cli/command-groups.ts (team: group({ names: ['team'], ... })) and src/cli/index.ts (await groups.register('team')), then regenerate src/cli/command-group-help-stubs.generated.ts with npx tsx scripts/generate-cli-help-stubs.ts. If `bash scripts/lint-slash-commands.sh --from-source` fails, regenerate packages/contracts/src/composer-commands.generated.ts with node scripts/generate-slash-commands.mjs --from-source and add it to the commit."
+        },
+        "items": [
+          {
+            "id": "cli-team.ac1",
+            "title": "Given a signed-in host whose route answers operator octo-host, when pan team whoami runs, then it prints 'operator (octo-host)' and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-team.ac2",
+            "title": "Given the audit route answers two entries, when pan team audit alpha --limit 2 --json runs, then it prints the route body verbatim",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-team.ac3",
+            "title": "Given the route answers 404 Project not found, when pan team members missing runs, then it prints that error and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-team.ac4",
+            "title": "Given the new command, when pan team --as bob whoami runs, then Commander rejects --as as an unknown option and exits non-zero",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ui-access-panel",
+        "title": "Add the Dashboard access panel, access log and owner badge to the Team section",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T04:21:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-630",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/project/team/DashboardAccessPanel.tsx",
+            "src/dashboard/frontend/src/components/project/team/TeamAuditList.tsx",
+            "src/dashboard/frontend/src/components/project/team/OwnerBadge.tsx",
+            "src/dashboard/frontend/src/components/project/team/useDashboardAccess.ts",
+            "src/dashboard/frontend/src/components/project/team/ProjectTeamSection.tsx",
+            "src/dashboard/frontend/src/components/project/team/DashboardAccessPanel.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/project/team/DashboardAccessPanel.test.tsx src/components/project/team/ProjectTeamSection.test.tsx",
+            "npm run lint:changed",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "DashboardAccessPanel.test.tsx and ProjectTeamSection.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 13. Add useDashboardAccess.ts (TanStack Query keys ['project-team-access', projectKey] and ['project-team-audit', projectKey]; grant and revoke mutations send dashboardMutationJsonHeaders() and invalidate the access key), DashboardAccessPanel.tsx (heading 'Dashboard access'; one row per org member from the existing team view with login, access role, active work rendered with OwnerBadge, a 'Give dashboard access' button that posts { userId } and shows the returned link once in a read-only field with Copy and 'Expires <time>. It works once.', and a Revoke button per live credential; for a teammate whose role is editor or owner the grant area shows 'Editors can run commands on this machine through agents and terminals.'; states: loading 'Loading dashboard access…', empty 'No teammate has dashboard access yet.', denied on 403, unavailable on 5xx), TeamAuditList.tsx (<details> 'Access log', newest first: time, actor login or 'operator'/'system', action, outcome, '#<seq>'), OwnerBadge.tsx (muted text '<login>', no pill, no decorative color). Mount both panels in ProjectTeamSection.tsx only for state 'shared' with canManage. Every control is a real button/input reachable by Tab. No new useMemo/useCallback/memo. Add DashboardAccessPanel.test.tsx to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "ui-access-panel.ac1",
+            "title": "Given mocked fetch, when the panel loads, then it renders 'Loading dashboard access…', then the empty text 'No teammate has dashboard access yet.' for an empty list and a denied message for a 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-access-panel.ac2",
+            "title": "Given a successful grant, when the link renders and the access query refetches, then the link is shown once and is absent after the refetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-access-panel.ac3",
+            "title": "Given a live credential row, when Revoke is clicked, then a DELETE to .../dashboard-access/<tokenId> is sent with the dashboard mutation headers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-access-panel.ac4",
+            "title": "Given a shared team view with canManage false, when ProjectTeamSection renders, then neither Dashboard access nor Access log renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ui-member-page",
+        "title": "Serve a read-only /team page for teammates with projects, work and owner badges",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T04:21:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-630",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/components/team-member/MemberApp.tsx",
+            "src/dashboard/frontend/src/components/team-member/MemberApp.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/team-member/MemberApp.test.tsx",
+            "npm run lint:changed",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "MemberApp.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 14 (D-11). In src/dashboard/frontend/src/main.tsx, when window.location.pathname === '/team', render <MemberApp /> inside the QueryClientProvider instead of <App /> and the dialog hosts, and skip startBootRequests, the theme reconciles and normalizeCurrentRoute on that path; every other path is unchanged. Create components/team-member/MemberApp.tsx: await ensureDashboardSession() (it exchanges #pair=), then GET /api/team/me; list projects with role; for each project GET /api/team/projects/<key>/work and list issues and agents with OwnerBadge (from ../project/team/OwnerBadge). States: loading, empty 'No shared projects.', denied 'This access was revoked. Ask the host for a new link.' on 401/403, unavailable 'The host cannot check team access right now.' on 503. Read-only: no action buttons, no terminal. Add MemberApp.test.tsx to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "ui-member-page.ac1",
+            "title": "Given mocked fetch on /team, when MemberApp mounts, then it renders a loading state, then each project with its role and each agent's owner login",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-member-page.ac2",
+            "title": "Given /api/team/me answers 401, when MemberApp renders, then it shows 'This access was revoked. Ask the host for a new link.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-member-page.ac3",
+            "title": "Given /api/team/me answers 503, when MemberApp renders, then it shows 'The host cannot check team access right now.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-member-page.ac4",
+            "title": "Given the path /team, when main.tsx renders, then App is not mounted, and on / App is mounted as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document member credentials, the teammate workflow and pan team",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T04:21:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-630",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-AUTH.md",
+            "configuration/shared-sessions.mdx",
+            "cli/team.mdx",
+            "docs.json",
+            "changelog.d/pan-630.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 15 (campaign item 3). docs/DASHBOARD-AUTH.md: add the member credential to the Credentials list and a section 'Member credentials (PAN-630)' (record shape, resolution rules, the fence and MEMBER_ROUTES, the D-6 table, the terminal branch, the 30 s refresh and 90 s fail-closed rule, revocation paths, the audit log and its line shape, and a Threat model line: editor and owner are code execution on the host (D-24)); change the last paragraph of 'Project team routes (PAN-2608)' to say member credentials are now enforced and list the four new team routes. configuration/shared-sessions.mdx: under 'Shared sessions and teams' add 'Teammates on your dashboard' with the worked example from the PRD (give octo-teammate editor access; the browser link opens the read-only /team page with a cookie session; for scripts a second code is exchanged once with delivery bearer at POST /api/pairing/exchange to obtain the odk_ token; curl start succeeds; lower to viewer; the next start answers 403 role-too-low; the Access log shows both), limitations (NonGoals), a warning that editor and owner access lets the teammate run commands on the host through agents and terminals (PRD D-24), behavior with no member credentials, and recovery (revoke all member access before a downgrade, D-20). New cli/team.mdx documenting whoami, members, access, audit and why there is no --as; add 'cli/team' to docs.json beside 'cli/token'. changelog.d/pan-630.md with a '#### New' entry. .overdeck/context/codebase/architecture.md 'Dashboard auth' paragraph: member credentials, team-member-fence.ts, team-access.ts, services/team-membership.ts, team-audit.jsonl (keep the single last-verified line unchanged)."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the docs, when docs/DASHBOARD-AUTH.md is read, then it has a 'Member credentials (PAN-630)' section containing the D-6 role table, the 90 s fail-closed rule and the statement that editor access is code execution on the host",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given configuration/shared-sessions.mdx, when the worked example is read, then its status codes and roles (403 role-too-low after lowering to viewer) match the member-actions tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given docs.json, when lint:docs runs, then it exits 0 and docs.json lists cli/team",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given changelog.d/pan-630.md, when it is read, then it contains a '#### New' entry naming teammate dashboard access and pan team",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "member-record",
+        "to": "membership-sync",
+        "type": "blocks"
+      },
+      {
+        "from": "authorize-contract",
+        "to": "membership-sync",
+        "type": "blocks"
+      },
+      {
+        "from": "team-audit",
+        "to": "membership-sync",
+        "type": "blocks"
+      },
+      {
+        "from": "member-record",
+        "to": "member-pairing",
+        "type": "blocks"
+      },
+      {
+        "from": "team-audit",
+        "to": "member-pairing",
+        "type": "blocks"
+      },
+      {
+        "from": "membership-sync",
+        "to": "member-pairing",
+        "type": "blocks"
+      },
+      {
+        "from": "member-record",
+        "to": "member-fence",
+        "type": "blocks"
+      },
+      {
+        "from": "authorize-contract",
+        "to": "member-fence",
+        "type": "blocks"
+      },
+      {
+        "from": "team-audit",
+        "to": "member-fence",
+        "type": "blocks"
+      },
+      {
+        "from": "member-pairing",
+        "to": "member-read-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "membership-sync",
+        "to": "member-read-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "member-fence",
+        "to": "member-read-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "member-read-routes",
+        "to": "member-events",
+        "type": "blocks"
+      },
+      {
+        "from": "member-events",
+        "to": "member-actions",
+        "type": "blocks"
+      },
+      {
+        "from": "member-record",
+        "to": "member-terminal",
+        "type": "blocks"
+      },
+      {
+        "from": "membership-sync",
+        "to": "member-terminal",
+        "type": "blocks"
+      },
+      {
+        "from": "authorize-contract",
+        "to": "member-terminal",
+        "type": "blocks"
+      },
+      {
+        "from": "member-actions",
+        "to": "access-matrix",
+        "type": "blocks"
+      },
+      {
+        "from": "member-terminal",
+        "to": "access-matrix",
+        "type": "blocks"
+      },
+      {
+        "from": "member-fence",
+        "to": "access-matrix",
+        "type": "blocks"
+      },
+      {
+        "from": "member-read-routes",
+        "to": "cli-team",
+        "type": "blocks"
+      },
+      {
+        "from": "member-pairing",
+        "to": "cli-team",
+        "type": "blocks"
+      },
+      {
+        "from": "member-pairing",
+        "to": "ui-access-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "member-read-routes",
+        "to": "ui-access-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "ui-access-panel",
+        "to": "ui-member-page",
+        "type": "blocks"
+      },
+      {
+        "from": "access-matrix",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-team",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "ui-member-page",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
