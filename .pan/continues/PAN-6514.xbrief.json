@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6514",
   "created": "2026-12-14T06:00:14.027Z",
-  "updated": "2026-12-14T06:27:17.597Z",
+  "updated": "2026-12-14T06:27:22.854Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "proof-loader.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T06:27:17.597Z"
+    },
+    "gate-single": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6514",
+      "claimedAt": "2026-12-14T06:27:22.854Z"
     }
   }
 }
