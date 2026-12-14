@@ -6,19 +6,26 @@
  * running. The first load reads this machine's installs cache; **Refresh** asks overdeck.ai again
  * (`?fresh=1`, D-3), because the Worker does not broadcast allowlist edits. Linear names are
  * third-party text and render as React text only.
+ *
+ * WI-7b: **Install Linear** and **Reconnect** share one pop-up-safe handler (D-11); **Uninstall**
+ * asks for an in-app confirmation first (D-13).
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { formatRelativeTime } from '../../../lib/dashboard-utils';
+import { useConfirm } from '../../DialogProvider';
 import { apiError, isOk } from './anywhereApi';
 import {
   fetchIntegrations,
   INTEGRATIONS_QUERY_KEY,
   IntegrationsLoadError,
   loadIntegrations,
+  startInstall,
+  uninstallIntegration,
   type IntegrationInstallRow,
+  type IntegrationInstallUrlResponse,
   type IntegrationRequestRow,
   type IntegrationsResponse,
 } from './integrationsApi';
@@ -26,6 +33,8 @@ import {
 const RECENT_REQUESTS_SHOWN = 20;
 
 const buttonClass = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted/40 transition-colors disabled:opacity-50';
+const destructiveButtonClass = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50';
+const RECONNECT_TITLE = "Reconnecting from this machine moves this installation's events to this machine.";
 
 /** 8 % background / 32 % border badge formula; warning tone only for a broken install. */
 const STATUS_TONE: Record<IntegrationInstallRow['status'], string> = {
@@ -61,21 +70,41 @@ function dispositionText(request: IntegrationRequestRow): string {
   return request.disposition === 'dashboard' ? 'Recorded; delegation is off, so nothing ran' : 'Recorded; no handler ran it';
 }
 
-function InstallRow({ install }: { install: IntegrationInstallRow }) {
+interface InstallActions {
+  readonly installing: boolean;
+  onReconnect(): void;
+  onUninstall(install: IntegrationInstallRow): void;
+}
+
+function InstallRow({ install, actions }: { install: IntegrationInstallRow; actions: InstallActions }) {
   return (
     <li data-install-id={install.workspaceId} className="px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
-      <div className="flex flex-wrap items-center gap-2 min-w-0">
-        <span className="text-sm font-medium text-foreground break-words min-w-0">{install.workspaceName}</span>
-        <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${STATUS_TONE[install.status]}`}>
-          {STATUS_LABEL[install.status]}
-        </span>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="text-sm font-medium text-foreground break-words min-w-0">{install.workspaceName}</span>
+            <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${STATUS_TONE[install.status]}`}>
+              {STATUS_LABEL[install.status]}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5 break-words">
+            {targetText(install)}
+            {' · '}Installed {relativeTime(install.installedAt)}
+            {' · '}
+            {install.installer.name} (always allowed)
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {install.status === 'reconnect' ? (
+            <button type="button" title={RECONNECT_TITLE} onClick={actions.onReconnect} disabled={actions.installing} className={buttonClass}>
+              Reconnect
+            </button>
+          ) : null}
+          <button type="button" onClick={() => actions.onUninstall(install)} className={destructiveButtonClass}>
+            Uninstall
+          </button>
+        </div>
       </div>
-      <p className="text-xs text-muted-foreground mt-0.5 break-words">
-        {targetText(install)}
-        {' · '}Installed {relativeTime(install.installedAt)}
-        {' · '}
-        {install.installer.name} (always allowed)
-      </p>
     </li>
   );
 }
@@ -106,7 +135,7 @@ function RequestRow({ request, names }: { request: IntegrationRequestRow; names:
   );
 }
 
-function InstallsBody({ data }: { data: IntegrationsResponse }) {
+function InstallsBody({ data, actions }: { data: IntegrationsResponse; actions: InstallActions }) {
   if (!data.directory.signedIn) {
     return <p className="text-xs text-muted-foreground px-4 py-3">Sign in to overdeck.ai to install the Linear app: run pan account login.</p>;
   }
@@ -119,18 +148,18 @@ function InstallsBody({ data }: { data: IntegrationsResponse }) {
   return (
     <ul className="space-y-1">
       {data.installs.map((install) => (
-        <InstallRow key={`${install.provider}:${install.workspaceId}`} install={install} />
+        <InstallRow key={`${install.provider}:${install.workspaceId}`} install={install} actions={actions} />
       ))}
     </ul>
   );
 }
 
-function IntegrationsBody({ data }: { data: IntegrationsResponse }) {
+function IntegrationsBody({ data, actions }: { data: IntegrationsResponse; actions: InstallActions }) {
   const names = knownNames(data.installs);
   const recent = data.requests.slice(0, RECENT_REQUESTS_SHOWN);
   return (
     <>
-      <InstallsBody data={data} />
+      <InstallsBody data={data} actions={actions} />
       <p data-testid="integrations-delegation" className="text-xs text-muted-foreground px-4 pt-2 break-words">
         {data.delegation.linear
           ? 'Delegation is on on this machine.'
@@ -154,7 +183,75 @@ function IntegrationsBody({ data }: { data: IntegrationsResponse }) {
 export function IntegrationsPanel() {
   const queryClient = useQueryClient();
   const { data, error, isLoading } = useQuery({ queryKey: INTEGRATIONS_QUERY_KEY, queryFn: loadIntegrations });
+  const confirm = useConfirm();
   const [refreshing, setRefreshing] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  /** D-11: shown when the browser blocked the new tab, until the URL expires. */
+  const [fallback, setFallback] = useState<IntegrationInstallUrlResponse | null>(null);
+
+  useEffect(() => {
+    if (!fallback) return undefined;
+    const timer = setTimeout(() => setFallback(null), Math.max(0, fallback.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [fallback]);
+
+  /**
+   * D-11: open the tab synchronously inside the click, so it is not blocked as a pop-up, then point
+   * it at the install URL. The URL never reaches a toast or an error.
+   */
+  const handleInstall = async () => {
+    const tab = window.open('about:blank', '_blank');
+    setInstalling(true);
+    setFallback(null);
+    let result: Awaited<ReturnType<typeof startInstall>> | null = null;
+    let failure: string | null = null;
+    try {
+      result = await startInstall('linear');
+      if (!isOk(result)) failure = apiError(result);
+    } catch (err) {
+      failure = (err as Error).message;
+    }
+    setInstalling(false);
+    if (failure !== null || result === null || !isOk(result)) {
+      tab?.close();
+      toast.error(failure ?? 'Could not start the install');
+      return;
+    }
+    if (tab) {
+      tab.opener = null;
+      tab.location.href = result.body.url;
+    } else {
+      setFallback(result.body);
+    }
+  };
+
+  const replaceInstalls = (installs: IntegrationsResponse['installs']) => {
+    queryClient.setQueryData<IntegrationsResponse>(INTEGRATIONS_QUERY_KEY, (old) => (old ? { ...old, installs, installsError: null } : old));
+  };
+
+  const handleUninstall = async (install: IntegrationInstallRow) => {
+    const confirmed = await confirm({
+      title: `Uninstall Overdeck from ${install.workspaceName}?`,
+      message:
+        'Overdeck revokes its Linear access and deletes this installation, its allowlist and any held events. People can no longer delegate to Overdeck in this workspace.',
+      confirmLabel: 'Uninstall',
+      variant: 'destructive',
+    });
+    if (!confirmed) return;
+    try {
+      const result = await uninstallIntegration(install.provider, install.workspaceId);
+      if (isOk(result)) replaceInstalls(result.body.installs);
+      else toast.error(apiError(result));
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  };
+
+  const actions: InstallActions = {
+    installing,
+    onReconnect: () => void handleInstall(),
+    onUninstall: (install) => void handleUninstall(install),
+  };
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -176,8 +273,19 @@ export function IntegrationsPanel() {
           <button type="button" onClick={() => void handleRefresh()} disabled={refreshing} className={buttonClass}>
             Refresh
           </button>
+          <button type="button" onClick={() => void handleInstall()} disabled={installing} className={buttonClass}>
+            Install Linear
+          </button>
         </div>
       </div>
+      {fallback ? (
+        <p className="text-xs text-muted-foreground px-4 pb-2 break-words">
+          The browser blocked the new tab.{' '}
+          <a href={fallback.url} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-2">
+            Continue to Linear
+          </a>
+        </p>
+      ) : null}
       {isLoading ? (
         <p className="text-xs text-muted-foreground px-4 py-3">Loading integrations…</p>
       ) : error ? (
@@ -187,7 +295,7 @@ export function IntegrationsPanel() {
             : `Could not load integrations: ${(error as Error).message}`}
         </p>
       ) : data ? (
-        <IntegrationsBody data={data} />
+        <IntegrationsBody data={data} actions={actions} />
       ) : null}
     </div>
   );

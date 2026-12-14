@@ -11,7 +11,8 @@ import { DialogProvider } from '../../../DialogProvider';
 import { IntegrationsPanel } from '../IntegrationsPanel';
 import type { IntegrationInstallRow, IntegrationRequestRow, IntegrationsResponse } from '../integrationsApi';
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: toastError } }));
 vi.mock('../../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test' })),
 }));
@@ -197,5 +198,130 @@ describe('IntegrationsPanel (PAN-6528 WI-7a)', () => {
     expect(screen.queryByText('Acme')).toBeNull();
     expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/api/anywhere/integrations?fresh=1')).toHaveLength(1);
     expect(screen.getByTestId('integrations-delegation')).toHaveTextContent('Delegation is on on this machine.');
+  });
+});
+
+describe('IntegrationsPanel install, reconnect and uninstall (PAN-6528 WI-7b)', () => {
+  const INSTALL_URL = 'https://overdeck.ai/i/linear/install?state=acct.nonce-secret';
+  let installAnswer: { status: number; body: unknown };
+  let deleteAnswer: { status: number; body: unknown };
+
+  function methodCalls(method: string) {
+    return fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === method);
+  }
+
+  beforeEach(() => {
+    toastError.mockReset();
+    installAnswer = { status: 200, body: { url: INSTALL_URL, expiresAt: Date.now() + 900_000 } };
+    deleteAnswer = { status: 200, body: { installs: [BROKEN] } };
+    fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = input.toString();
+      if (url === '/api/anywhere/integrations' && !init?.method) return Promise.resolve(jsonResponse(200, response()));
+      if (url === '/api/anywhere/integrations/install' && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse(installAnswer.status, installAnswer.body));
+      }
+      if (url === '/api/anywhere/integrations/linear/ws-acme' && init?.method === 'DELETE') {
+        return Promise.resolve(jsonResponse(deleteAnswer.status, deleteAnswer.body));
+      }
+      return Promise.resolve(jsonResponse(404, { error: 'not found' }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function fakeTab() {
+    return { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
+  }
+
+  it('opens a blank tab before the POST and points it at the install URL', async () => {
+    const user = userEvent.setup();
+    const tab = fakeTab();
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    renderPanel();
+    await screen.findByText('Acme');
+
+    await user.click(screen.getByRole('button', { name: 'Install Linear' }));
+
+    await waitFor(() => expect(tab.location.href).toBe(INSTALL_URL));
+    expect(open).toHaveBeenCalledWith('about:blank', '_blank');
+    const post = methodCalls('POST')[0];
+    expect(post?.[0]).toBe('/api/anywhere/integrations/install');
+    expect(JSON.parse(String((post?.[1] as RequestInit).body))).toEqual({ provider: 'linear' });
+    const postIndex = fetchMock.mock.calls.indexOf(post!);
+    expect(open.mock.invocationCallOrder[0]).toBeLessThan(fetchMock.mock.invocationCallOrder[postIndex]!);
+    expect(tab.opener).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Continue to Linear' })).toBeNull();
+  });
+
+  it('shows a Continue to Linear link when the browser blocks the tab', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    renderPanel();
+    await screen.findByText('Acme');
+
+    await user.click(screen.getByRole('button', { name: 'Install Linear' }));
+
+    const link = await screen.findByRole('link', { name: 'Continue to Linear' });
+    expect(link).toHaveAttribute('href', INSTALL_URL);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('closes the tab and toasts the error without the URL when the POST fails', async () => {
+    const user = userEvent.setup();
+    const tab = fakeTab();
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    installAnswer = { status: 503, body: { error: 'Sign in with pan account login', code: 'offline' } };
+    renderPanel();
+    await screen.findByText('Acme');
+
+    await user.click(screen.getByRole('button', { name: 'Install Linear' }));
+
+    await waitFor(() => expect(tab.close).toHaveBeenCalledTimes(1));
+    expect(toastError).toHaveBeenCalledWith('Sign in with pan account login');
+    expect(tab.location.href).toBe('about:blank');
+    for (const call of toastError.mock.calls) expect(String(call[0])).not.toContain('state=');
+  });
+
+  it('shows Reconnect only on an install that needs it, and it starts an install', async () => {
+    const user = userEvent.setup();
+    const tab = fakeTab();
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    renderPanel();
+    await screen.findByText('Acme');
+
+    expect(within(installRow('ws-acme')).queryByRole('button', { name: 'Reconnect' })).toBeNull();
+    const reconnect = within(installRow('ws-beta')).getByRole('button', { name: 'Reconnect' });
+    expect(reconnect).toHaveAttribute('title', "Reconnecting from this machine moves this installation's events to this machine.");
+
+    await user.click(reconnect);
+
+    await waitFor(() => expect(tab.location.href).toBe(INSTALL_URL));
+    expect(methodCalls('POST')).toHaveLength(1);
+  });
+
+  it('sends DELETE only after the confirm, and the returned installs replace the rows', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await screen.findByText('Acme');
+
+    await user.click(within(installRow('ws-acme')).getByRole('button', { name: 'Uninstall' }));
+    let dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('Uninstall Overdeck from Acme?')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(methodCalls('DELETE')).toHaveLength(0);
+
+    await user.click(within(installRow('ws-acme')).getByRole('button', { name: 'Uninstall' }));
+    dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Uninstall' }));
+
+    await waitFor(() => expect(screen.queryByText('Acme')).toBeNull());
+    expect(methodCalls('DELETE')).toHaveLength(1);
+    expect(screen.getByText('Beta')).toBeInTheDocument();
   });
 });
