@@ -169,4 +169,7 @@ export const COMMAND_GROUP_HELP_STUBS: CommandHelpStubs = {
   triggers: [
     { name: "triggers", aliases: [], args: "", hasOptions: false, description: "Manage webhook triggers that message or start conversations (see configuration/triggers.mdx)" },
   ],
+  integrations: [
+    { name: "integrations", aliases: [], args: "", hasOptions: false, description: "Manage the Linear app installs and who may delegate (see configuration/linear-agent.mdx)" },
+  ],
 };

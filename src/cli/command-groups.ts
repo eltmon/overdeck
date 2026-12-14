@@ -284,6 +284,11 @@ export const COMMAND_GROUPS = {
     load: () => import('./commands/triggers.js'),
     register: (mod, program) => mod.registerTriggersCommands(program),
   }),
+  integrations: group({
+    names: ['integrations'],
+    load: () => import('./commands/integrations.js'),
+    register: (mod, program) => mod.registerIntegrationsCommands(program),
+  }),
 };
 
 export type CommandGroupKey = keyof typeof COMMAND_GROUPS;

@@ -5,7 +5,56 @@ description: "Delegate a Linear issue to Overdeck to run it on your machine, ans
 
 # Linear agent
 
-When Overdeck's Linear app is installed for your Linear workspace, people on the installation's allowlist can delegate a Linear issue to Overdeck, and your machine runs it as `pan start` does. This page covers what your machine does with a delegation; installing the app and the allowlist are described in [Delegation from other tools](/configuration/issue-trackers#delegation-from-other-tools).
+When Overdeck's Linear app is installed for your Linear workspace, people on the installation's allowlist can delegate a Linear issue to Overdeck, and your machine runs it as `pan start` does. This page covers what your machine does with a delegation; installing the app and managing who may delegate are described below.
+
+## Install
+
+Install Overdeck's Linear app from **Settings → Anywhere → Integrations → Install Linear**, or run:
+
+```bash
+pan integrations install
+```
+
+The panel opens Linear's install page in a new tab; the command prints a link to open in a browser. The link works once and expires after 15 minutes. This machine must be signed in to overdeck.ai (`pan account login`).
+
+The machine you install from receives the workspace's events. Other machines of your account list the installation and can manage its allowlist, but only that machine runs delegated issues.
+
+## Who can delegate
+
+The person who installed the app (the installer) can always delegate. Anyone else must be on the installation's allowlist.
+
+- **Add people:** in the panel, open **Add people** on the installation and choose **Allow** next to a name, or run `pan integrations allow <name-or-id>`.
+- **Remove people:** press **Remove** next to a name, or run `pan integrations disallow <name-or-id>`. The installer cannot be removed.
+- **Limit:** the allowlist holds at most 200 people besides the installer.
+- **Where the member list loads:** the member list loads only on the machine that receives the installation's events, because only that machine gets the installation's Linear access. On another machine, add a person by their Linear user id: `pan integrations allow <id> --name <name>`.
+
+An edit applies to the next delegation, both on overdeck.ai and on this machine. With several installations, add `--workspace <id-or-name>` to the `pan integrations` commands.
+
+## Recorded requests
+
+When a delegation cannot run, because delegation is off on this machine or no handler runs that action, your machine records the request: who asked, which action and which issue. The panel and `pan integrations list` show the newest requests first. The machine keeps the newest 100.
+
+## Reconnect
+
+An installation shows **Needs reconnect** when Linear refuses to renew its access. Press **Reconnect** in the panel, or run `pan integrations install`, on the machine that should receive events, and approve the app in Linear again. The allowlist is kept. Reconnecting from another machine moves the installation's events to that machine.
+
+## Uninstall
+
+Press **Uninstall** in the panel and confirm, or run:
+
+```bash
+pan integrations uninstall --yes
+```
+
+Overdeck revokes its Linear access and deletes the installation, its allowlist and any held events. People can no longer delegate to Overdeck in that workspace. Installing again starts with an empty allowlist.
+
+## Offline behavior
+
+Installing, listing installations and editing the allowlist need a connection to overdeck.ai; offline, the panel and the commands say so. The recorded requests still show offline, because they live on this machine. Events for this machine wait on overdeck.ai for up to 24 hours.
+
+## What overdeck.ai stores
+
+For each Linear installation, overdeck.ai keeps the workspace's access and refresh tokens, encrypted, plus the workspace's id and name, the installer's and the allowlisted people's Linear ids and names, and which machine receives its events. It uses the tokens to refresh them, to post short status replies such as "Queued: your machine is offline", and to refuse people who are not on the allowlist. Events for your machine are stored only sealed to its key, for at most 24 hours.
 
 ## Turn on delegation
 
@@ -117,6 +166,7 @@ A second example, a mention: `ENG-50` is not delegated and no agent runs for it.
 - A run you started or stopped from the dashboard stays part of the Linear run. A later delegation joins it, and a stop from Linear stops it.
 - Your machine remembers a start it is still running only until the dashboard restarts. A stop sent right after a restart, while that start is still setting up, can find nothing to stop and confirm too early. Stop the agent from the dashboard if it still comes up.
 - A delegation that arrives while the issue is being planned joins the planner instead of starting planning over.
+- The member list with an app token is checked against Linear only with fixtures so far; the live check is [PAN-6150](https://github.com/eltmon/overdeck/issues/6150).
 
 ## Recovery
 

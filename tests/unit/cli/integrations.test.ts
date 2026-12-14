@@ -1,0 +1,284 @@
+/**
+ * PAN-6528: `pan integrations` against fake deps that record each dashboard call.
+ */
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../src/cli/commands/dashboard-call.js', () => ({
+  callDashboard: vi.fn(),
+  errorText: vi.fn(),
+  isDashboardUnreachable: (error: unknown) => error instanceof Error && error.message === 'unreachable',
+}));
+
+const { INTEGRATIONS_NOT_RUNNING, runIntegrationsAllow, runIntegrationsDisallow, runIntegrationsInstall, runIntegrationsList, runIntegrationsUninstall } = await import(
+  '../../../src/cli/commands/integrations.js'
+);
+type IntegrationsDeps = import('../../../src/cli/commands/integrations.js').IntegrationsDeps;
+type InstallRow = import('../../../src/cli/commands/integrations.js').InstallRow;
+
+const INSTALL_URL = 'https://overdeck.ai/i/linear/install?state=acct.nonce-secret';
+
+function install(overrides: Partial<InstallRow> = {}): InstallRow {
+  return {
+    provider: 'linear',
+    workspaceId: 'ws-acme',
+    workspaceName: 'Acme',
+    environmentId: 'env-this',
+    status: 'active',
+    installedAt: 1_700_000_000_000,
+    installer: { id: 'u-iris', name: 'Iris Installer' },
+    allowlist: [
+      { id: 'u-ann', name: 'Ann Lee' },
+      { id: 'u-bob', name: 'Bob Stone' },
+    ],
+    target: { thisMachine: true, label: 'desk' },
+    ...overrides,
+  };
+}
+
+function requestRow(deliveryId: string, actorId: string) {
+  return { at: 1_700_000_000_000, deliveryId, provider: 'linear', installationId: 'ws-acme', action: 'created', disposition: 'dashboard', actorId, subject: { tracker: 'linear', ref: `ENG-${deliveryId}`, url: null } };
+}
+
+interface Answer {
+  readonly status: number;
+  readonly json: unknown;
+}
+
+function fakeDeps(answer: (method: string, path: string, body?: unknown) => Answer | Error) {
+  const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+  const out: string[] = [];
+  const err: string[] = [];
+  const deps: IntegrationsDeps = {
+    call: async (method, path, body) => {
+      calls.push({ method, path, ...(body === undefined ? {} : { body }) });
+      const result = answer(method, path, body);
+      if (result instanceof Error) throw result;
+      return result;
+    },
+    stdout: (text) => out.push(text),
+    stderr: (text) => err.push(text),
+    now: () => 1_700_000_000_000,
+  };
+  return { deps, calls, stdout: () => out.join('\n'), stderr: () => err.join('\n') };
+}
+
+function listAnswer(overrides: Record<string, unknown> = {}): Answer {
+  return {
+    status: 200,
+    json: {
+      directory: { signedIn: true, state: 'online' },
+      environmentId: 'env-this',
+      installs: [install()],
+      installsError: null,
+      requests: [requestRow('1', 'u-ann')],
+      delegation: { linear: false },
+      ...overrides,
+    },
+  };
+}
+
+describe('pan integrations list (PAN-6528 WI-10)', () => {
+  it('asks for a fresh list and prints the install and its allowlist', async () => {
+    const h = fakeDeps(() => listAnswer());
+
+    const code = await runIntegrationsList({}, h.deps);
+
+    expect(code).toBe(0);
+    expect(h.calls).toEqual([{ method: 'GET', path: '/api/anywhere/integrations?fresh=1' }]);
+    expect(h.stdout()).toContain('Acme (ws-acme) · Active · events go to this machine');
+    expect(h.stdout()).toContain('Iris Installer (u-iris), always allowed');
+    expect(h.stdout()).toContain('Ann Lee (u-ann), Bob Stone (u-bob)');
+    expect(h.stdout()).toContain('by Ann Lee: recorded; delegation is off, so nothing ran');
+    expect(h.stdout()).toContain('Delegation is off on this machine.');
+    expect(h.stderr()).toBe('');
+  });
+
+  it('names the target machine of an install that sends events elsewhere', async () => {
+    const h = fakeDeps(() => listAnswer({ installs: [install({ status: 'reconnect', target: { thisMachine: false, label: 'laptop' } })] }));
+
+    expect(await runIntegrationsList({}, h.deps)).toBe(0);
+    expect(h.stdout()).toContain('Needs reconnect');
+    expect(h.stdout()).toContain('events go to laptop');
+  });
+
+  it('prints the requests and the installs error and exits 1 when the installs cannot be read', async () => {
+    const h = fakeDeps(() =>
+      listAnswer({
+        installs: null,
+        installsError: { code: 'offline', message: 'Sign in with pan account login and wait for the overdeck.ai directory to connect' },
+        requests: [requestRow('1', 'u-ann'), requestRow('2', 'u-bob')],
+      }),
+    );
+
+    const code = await runIntegrationsList({}, h.deps);
+
+    expect(code).toBe(1);
+    expect(h.stdout()).toContain('ENG-1 by u-ann');
+    expect(h.stdout()).toContain('ENG-2 by u-bob');
+    expect(h.stderr()).toContain('Sign in with pan account login and wait for the overdeck.ai directory to connect');
+  });
+
+  it('prints the empty-account hint', async () => {
+    const h = fakeDeps(() => listAnswer({ installs: [], requests: [] }));
+    expect(await runIntegrationsList({}, h.deps)).toBe(0);
+    expect(h.stdout()).toContain('No Linear installation. Run pan integrations install.');
+  });
+
+  it('prints the answer as JSON with --json', async () => {
+    const h = fakeDeps(() => listAnswer());
+    expect(await runIntegrationsList({ json: true }, h.deps)).toBe(0);
+    expect(JSON.parse(h.stdout()).installs[0].workspaceId).toBe('ws-acme');
+  });
+});
+
+describe('pan integrations install (PAN-6528 WI-10)', () => {
+  it('posts the linear provider and prints the URL once on its own line, nothing on stderr', async () => {
+    const h = fakeDeps(() => ({ status: 200, json: { url: INSTALL_URL, expiresAt: 1_700_000_900_000 } }));
+
+    const code = await runIntegrationsInstall({}, h.deps);
+
+    expect(code).toBe(0);
+    expect(h.calls).toEqual([{ method: 'POST', path: '/api/anywhere/integrations/install', body: { provider: 'linear' } }]);
+    const lines = h.stdout().split('\n');
+    expect(lines.filter((line) => line === INSTALL_URL)).toHaveLength(1);
+    expect(h.stdout().split(INSTALL_URL)).toHaveLength(2);
+    expect(lines[0]).toMatch(/^Open this link in a browser to install Overdeck in Linear\. It works once and expires at .+:$/);
+    expect(h.stderr()).toBe('');
+  });
+
+  it('prints the error of a 503 answer and exits 1, for install and list', async () => {
+    const h = fakeDeps(() => ({ status: 503, json: { error: 'Sign in with pan account login', code: 'offline' } }));
+
+    expect(await runIntegrationsInstall({}, h.deps)).toBe(1);
+    expect(await runIntegrationsList({}, h.deps)).toBe(1);
+    expect(h.stderr()).toBe('Sign in with pan account login\nSign in with pan account login');
+    expect(h.stdout()).toBe('');
+  });
+
+  it('says how to start the dashboard when it is not running', async () => {
+    const h = fakeDeps(() => new Error('unreachable'));
+
+    expect(await runIntegrationsInstall({}, h.deps)).toBe(1);
+    expect(h.stderr()).toBe(INTEGRATIONS_NOT_RUNNING);
+    expect(INTEGRATIONS_NOT_RUNNING).toBe('Dashboard is not running. Start it with pan up.');
+  });
+});
+
+describe('pan integrations allow, disallow and uninstall (PAN-6528 WI-11)', () => {
+  const MEMBERS_PATH = '/api/anywhere/integrations/linear/ws-acme/members';
+  const ALLOWLIST_PATH = '/api/anywhere/integrations/linear/ws-acme/allowlist';
+  const MEMBERS = {
+    members: [
+      { id: 'u-ann2', name: 'Ann Lee', displayName: 'annlee' },
+      { id: 'u-sam1', name: 'Sam', displayName: 'sam.one' },
+      { id: 'u-sam2', name: 'Sam', displayName: 'sam.two' },
+      { id: 'u-kit', name: 'Kit Moss', displayName: 'kit' },
+    ],
+    truncated: false,
+  };
+
+  function routes(overrides: { members?: Answer; installs?: InstallRow[] } = {}) {
+    return fakeDeps((method, path) => {
+      if (method === 'GET' && path === '/api/anywhere/integrations?fresh=1') return listAnswer({ installs: overrides.installs ?? [install()] });
+      if (method === 'GET' && path.endsWith('/members')) return overrides.members ?? { status: 200, json: MEMBERS };
+      if (method === 'POST' || method === 'DELETE') return { status: 200, json: { installs: [] } };
+      return { status: 404, json: { error: 'unexpected' } };
+    });
+  }
+
+  function writes(h: ReturnType<typeof routes>) {
+    return h.calls.filter((call) => call.method !== 'GET');
+  }
+
+  it('allows a member by exact name, sending their id and name', async () => {
+    const h = routes();
+
+    const code = await runIntegrationsAllow('Ann Lee', {}, h.deps);
+
+    expect(code).toBe(0);
+    expect(h.calls.map((call) => call.path)).toEqual(['/api/anywhere/integrations?fresh=1', MEMBERS_PATH, ALLOWLIST_PATH]);
+    expect(writes(h)[0]?.body).toEqual({ add: [{ id: 'u-ann2', name: 'Ann Lee' }], remove: [] });
+    expect(h.stdout()).toBe('Allowed Ann Lee (u-ann2) in Acme.');
+  });
+
+  it('allows by id and by display name too', async () => {
+    const byId = routes();
+    expect(await runIntegrationsAllow('u-kit', {}, byId.deps)).toBe(0);
+    expect(writes(byId)[0]?.body).toEqual({ add: [{ id: 'u-kit', name: 'Kit Moss' }], remove: [] });
+    const byDisplay = routes();
+    expect(await runIntegrationsAllow('sam.two', {}, byDisplay.deps)).toBe(0);
+    expect(writes(byDisplay)[0]?.body).toEqual({ add: [{ id: 'u-sam2', name: 'Sam' }], remove: [] });
+  });
+
+  it('exits 1 listing both ids when two members share the name, and sends no POST', async () => {
+    const h = routes();
+
+    expect(await runIntegrationsAllow('Sam', {}, h.deps)).toBe(1);
+    expect(h.stderr()).toContain('u-sam1');
+    expect(h.stderr()).toContain('u-sam2');
+    expect(writes(h)).toHaveLength(0);
+  });
+
+  it('prints the --name hint when the members route answers 409', async () => {
+    const h = routes({ members: { status: 409, json: { error: 'Only laptop can read the Linear member list', code: 'not_target_machine' } } });
+
+    expect(await runIntegrationsAllow('Ann Lee', {}, h.deps)).toBe(1);
+    expect(h.stderr()).toContain('Only laptop can read the Linear member list');
+    expect(h.stderr()).toContain('Pass the Linear user id with --name <display name> to add without the member list.');
+    expect(writes(h)).toHaveLength(0);
+  });
+
+  it('with --name sends no members request and posts the id and name', async () => {
+    const h = routes();
+
+    expect(await runIntegrationsAllow('u-new', { name: 'Ann' }, h.deps)).toBe(0);
+    expect(h.calls.some((call) => call.path === MEMBERS_PATH)).toBe(false);
+    expect(writes(h)[0]?.body).toEqual({ add: [{ id: 'u-new', name: 'Ann' }], remove: [] });
+    const bad = routes();
+    expect(await runIntegrationsAllow('not an id', { name: 'Ann' }, bad.deps)).toBe(1);
+    expect(bad.calls).toHaveLength(0);
+  });
+
+  it('disallows an allowlisted user by name and refuses the installer', async () => {
+    const h = routes();
+    expect(await runIntegrationsDisallow('Bob Stone', {}, h.deps)).toBe(0);
+    expect(writes(h)[0]?.body).toEqual({ add: [], remove: ['u-bob'] });
+    expect(h.stdout()).toBe('Removed Bob Stone (u-bob) from Acme.');
+
+    const installer = routes();
+    expect(await runIntegrationsDisallow('u-iris', {}, installer.deps)).toBe(1);
+    expect(installer.stderr()).toBe('The installer is always allowed and cannot be removed.');
+    expect(writes(installer)).toHaveLength(0);
+  });
+
+  it('refuses uninstall without --yes and sends nothing; with --yes sends one DELETE', async () => {
+    const h = routes();
+    expect(await runIntegrationsUninstall({}, h.deps)).toBe(1);
+    expect(h.stderr()).toContain('Run again with --yes.');
+    expect(h.calls).toHaveLength(0);
+
+    const yes = routes();
+    expect(await runIntegrationsUninstall({ yes: true }, yes.deps)).toBe(0);
+    expect(writes(yes)).toEqual([{ method: 'DELETE', path: '/api/anywhere/integrations/linear/ws-acme' }]);
+    expect(yes.stdout()).toBe('Uninstalled Overdeck from Acme.');
+  });
+
+  it('exits 1 and lists the installs for two installs without --workspace or a --workspace that matches nothing', async () => {
+    const two = [install(), install({ workspaceId: 'ws-beta', workspaceName: 'Beta' })];
+    const h = routes({ installs: two });
+    expect(await runIntegrationsUninstall({ yes: true }, h.deps)).toBe(1);
+    expect(h.stderr()).toContain('Acme (ws-acme)');
+    expect(h.stderr()).toContain('Beta (ws-beta)');
+    expect(writes(h)).toHaveLength(0);
+
+    const none = routes({ installs: two });
+    expect(await runIntegrationsDisallow('Ann Lee', { workspace: 'Gamma' }, none.deps)).toBe(1);
+    expect(none.stderr()).toContain('No Linear installation matches Gamma.');
+    expect(none.stderr()).toContain('Beta (ws-beta)');
+    expect(writes(none)).toHaveLength(0);
+
+    const byName = routes({ installs: two });
+    expect(await runIntegrationsUninstall({ yes: true, workspace: 'Beta' }, byName.deps)).toBe(0);
+    expect(writes(byName)).toEqual([{ method: 'DELETE', path: '/api/anywhere/integrations/linear/ws-beta' }]);
+  });
+});
