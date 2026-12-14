@@ -1,13 +1,13 @@
 /**
  * conversationMeta — the words on a flat conversation row's meta line
- * (PAN-5293 F-D15): state · changes · harness (when not Claude Code) · cost.
- * Branch, model, tokens and harness go into the line's tooltip.
+ * (PAN-5293 F-D15): state · changes · cost. Branch and tokens go into the
+ * line's tooltip. The harness and model are on the row's provider tag
+ * (ConversationProviderTag, PAN-6564), not here.
  */
 
 import { getRuntimeBehavior, normalizeHarnessName, type ConversationChangeTotals, type DisplayCurrency } from '@overdeck/contracts';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { formatCost } from '../../lib/displayCurrency';
-import { shortModel } from './modelLabels';
 
 /** Compact token count, e.g. 1234 → "1.2k", 2_500_000 → "2.5M". */
 export function formatTokens(tokens: number): string {
@@ -35,7 +35,7 @@ export function nonDefaultHarnessLabel(harness: string): string | null {
 export type ConversationMetaTone = 'additions' | 'deletions' | 'muted';
 
 export interface ConversationMetaPart {
-  key: 'state' | 'changes' | 'additions' | 'deletions' | 'uncommitted' | 'harness' | 'cost';
+  key: 'state' | 'changes' | 'additions' | 'deletions' | 'uncommitted' | 'cost';
   text: string;
   tone?: ConversationMetaTone;
   /** A tooltip for this part alone. */
@@ -44,7 +44,7 @@ export interface ConversationMetaPart {
 
 export interface ConversationMeta {
   parts: ConversationMetaPart[];
-  /** "Branch x · Model y · N tokens · Harness z", for the whole line. */
+  /** "Branch x · N tokens", for the whole line. */
   title: string;
 }
 
@@ -93,13 +93,6 @@ export function conversationMetaParts(conv: MetaConversation, now: Date, display
     }
   }
 
-  const harness = conv.harness ?? 'claude-code';
-  const harnessLabel = shortHarness(harness);
-  const nonDefaultLabel = nonDefaultHarnessLabel(harness);
-  if (nonDefaultLabel !== null) {
-    parts.push({ key: 'harness', text: nonDefaultLabel, title: `Harness: ${nonDefaultLabel}` });
-  }
-
   if (conv.totalCost !== undefined && conv.totalCost > 0) {
     parts.push({
       key: 'cost',
@@ -110,9 +103,7 @@ export function conversationMetaParts(conv: MetaConversation, now: Date, display
 
   const title = [
     conv.branch ? `Branch ${conv.branch}` : null,
-    conv.model ? `Model ${shortModel(conv.model)}` : null,
     conv.totalTokens !== undefined && conv.totalTokens > 0 ? `${formatTokens(conv.totalTokens)} tokens` : null,
-    `Harness ${harnessLabel}`,
   ].filter(Boolean).join(' · ');
 
   return { parts, title };

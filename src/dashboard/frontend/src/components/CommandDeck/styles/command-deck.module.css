@@ -2385,6 +2385,45 @@
   flex: 0 0 auto;
 }
 
+/* PAN-6564: line 1 of a flat row — the title, then the provider tag at the
+   right end. */
+.conversationTitleLine {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.conversationTitleLine .conversationName {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Harness glyph + model name (design brief decisions 7, 8 and 10): muted,
+   monochrome, right-aligned, never a control. */
+.conversationProviderTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+.conversationProviderTag svg {
+  flex-shrink: 0;
+}
+
+.conversationProviderModel {
+  font-family: var(--font-mono-ui);
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .conversationMetaLine {
   display: flex;
   align-items: center;

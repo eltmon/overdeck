@@ -85,23 +85,24 @@ function renderRow(overrides: Partial<Conversation>, rowProps: Partial<React.Com
 }
 
 describe('ConversationRow model metadata', () => {
-  // PAN-5293 F-D15: Claude Code is the default, so it gets no harness word;
-  // harness and model move into the meta line's tooltip.
-  it('shows no harness word for claude-code and names it in the tooltip', () => {
-    renderRow({ harness: 'claude-code', model: null });
+  // PAN-6564: every row names its harness and model on the provider tag, at
+  // the right end of the title line; the meta line's tooltip keeps branch and
+  // tokens only.
+  it('shows the provider tag on a claude-code row, with no harness word on the meta line', () => {
+    renderRow({ harness: 'claude-code', model: 'claude-opus-5-5' });
 
-    expect(screen.queryByTitle(/^Harness:/)).not.toBeInTheDocument();
-    expect(screen.getByTestId('conversation-meta-line')).toHaveAttribute('title', 'Harness Claude Code');
+    const tag = screen.getByTestId('conversation-provider-tag');
+    expect(tag).toHaveTextContent('Opus 5.5');
+    expect(tag).toHaveAttribute('title', 'Harness Claude Code · Model Opus 5.5 (claude-opus-5-5)');
+    expect(screen.getByTestId('conversation-meta-line')).not.toHaveTextContent('Claude Code');
   });
 
-  it('carries the branch and the model in the meta line tooltip', () => {
+  it('carries the branch and tokens, but not the model or harness, in the meta line tooltip', () => {
     renderRow({ harness: 'claude-code', model: 'k3', branch: 'feature/pan-1', totalTokens: 1200 });
 
     const title = screen.getByTestId('conversation-meta-line').getAttribute('title') ?? '';
-    expect(title).toContain('Branch feature/pan-1');
-    expect(title).toContain('Model k3');
-    expect(title).toContain('1.2k tokens');
-    expect(screen.queryByTitle('Model: k3')).not.toBeInTheDocument();
+    expect(title).toBe('Branch feature/pan-1 · 1.2k tokens');
+    expect(screen.getByTestId('conversation-provider-tag')).toHaveTextContent('Kimi K3');
   });
 
   // PAN-5335 WI-2: the cost part never clips mid-number; other parts still ellipsize.
@@ -141,26 +142,56 @@ describe('ConversationRow drag and Move (PAN-5293 F-D20)', () => {
   });
 });
 
-describe('ConversationRow harness label from the declared displayName (PAN-4562)', () => {
+describe('ConversationRow provider tag (PAN-6564)', () => {
   it.each([
-    ['muse', 'Muse Code'],
-    ['ohmypi', 'Oh My Pi'],
-    ['pi', 'Pi'],
-    ['pi', 'Pi'],
-    ['codex', 'Codex'],
-  ] as const)('%s renders %s', (harness, label) => {
-    renderRow({ harness, model: null });
-    expect(screen.getByTitle(`Harness: ${label}`)).toHaveTextContent(label);
+    ['claude-code', 'claude-opus-5-5', 'Claude Code', 'Opus 5.5'],
+    ['codex', 'gpt-5.5', 'Codex', 'GPT-5.5'],
+    ['pi', 'gemini-3.5-flash-lite', 'Pi', 'Gemini 3.5 Flash Lite'],
+    ['muse', 'k3', 'Muse Code', 'Kimi K3'],
+    ['ohmypi', 'glm-5.2', 'Oh My Pi', 'GLM 5.2'],
+  ] as const)('%s + %s renders one tag naming %s and %s', (harness, model, harnessLabel, modelLabel) => {
+    renderRow({ harness, model });
+    const tags = screen.getAllByTestId('conversation-provider-tag');
+    expect(tags).toHaveLength(1);
+    expect(tags[0]).toHaveTextContent(modelLabel);
+    expect(tags[0]).toHaveAttribute('title', `Harness ${harnessLabel} · Model ${modelLabel} (${model})`);
+    expect(screen.getByTestId('conversation-meta-line')).not.toHaveTextContent(harnessLabel);
+  });
+
+  it('draws the harness glyph with no inline colour', () => {
+    renderRow({ harness: 'codex', model: 'gpt-5.5' });
+    const glyph = screen.getByTestId('conversation-provider-glyph');
+    expect(glyph.getAttribute('style') ?? '').not.toMatch(/color/);
+    expect(glyph).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('renders a fake runtime definition by its declared displayName', () => {
-    renderRow({ harness: 'fake-harness' as Conversation['harness'], model: null });
-    expect(screen.getByTitle('Harness: Fake Harness')).toHaveTextContent('Fake Harness');
+    renderRow({ harness: 'fake-harness' as Conversation['harness'], model: 'gpt-5.5' });
+    expect(screen.getByTestId('conversation-provider-tag').getAttribute('title')).toContain('Harness Fake Harness');
   });
 
-  it('renders an unknown id raw', () => {
-    renderRow({ harness: 'future-harness' as Conversation['harness'], model: null });
-    expect(screen.getByTitle('Harness: future-harness')).toHaveTextContent('future-harness');
+  it('renders an unknown harness id raw, with the fallback glyph', () => {
+    renderRow({ harness: 'future-harness' as Conversation['harness'], model: 'gpt-5.5' });
+    const tag = screen.getByTestId('conversation-provider-tag');
+    expect(tag.getAttribute('title')).toContain('Harness future-harness');
+    expect(screen.getByTestId('conversation-provider-glyph')).toHaveClass('lucide-cpu');
+  });
+
+  it('shows a dash when no model is recorded', () => {
+    renderRow({ harness: 'codex', model: null });
+    const tag = screen.getByTestId('conversation-provider-tag');
+    expect(tag).toHaveTextContent('—');
+    expect(tag.getAttribute('title')).toContain('Model not recorded');
+  });
+
+  it('treats a missing harness as Claude Code', () => {
+    renderRow({ harness: null as unknown as Conversation['harness'], model: 'claude-opus-5-5' });
+    expect(screen.getByTestId('conversation-provider-tag')).toHaveAttribute('title', 'Harness Claude Code · Model Opus 5.5 (claude-opus-5-5)');
+  });
+
+  it('renders the tag on a nested row too', () => {
+    renderRow({ harness: 'codex', model: 'gpt-5.5' }, { variant: 'nested' });
+    expect(screen.getAllByTestId('conversation-provider-tag')).toHaveLength(1);
   });
 });
 
@@ -580,7 +611,7 @@ describe('ConversationRow leaving state (PAN-4626)', () => {
     renderRowWithMutations({ isArchivePending: vi.fn(() => true) });
 
     expect(screen.getByText('Archiving…')).toBeInTheDocument();
-    expect(screen.queryByTitle(/^Harness:/)).toBeNull();
+    expect(screen.getByTestId('conversation-meta-line')).toHaveTextContent('Archiving…');
   });
 
   it('flat row: shows "Stopping…" while stop-pending', () => {

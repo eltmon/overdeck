@@ -27,6 +27,7 @@ import { useMoneyFormat } from '../../lib/displayCurrency';
 import styles from './styles/command-deck.module.css';
 import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
 import { ConversationStatusSlot } from './ConversationStatusSlot';
+import { ConversationProviderTag } from './ConversationProviderTag';
 import { resolveConversationStatus } from './conversationStatus';
 
 function formatStalledTime(timestamp: string): string {
@@ -565,12 +566,16 @@ export function ConversationRow({
           {pullRequestBadge}
           {scheduleBadge}
           {forkBadges}
+          <ConversationProviderTag harness={conv.harness} model={conv.model} variant="nested" />
         </>
       ) : (
         // Flat list rows: title on line 1, then the meta line in words
         // (PAN-5293 F-D15): state · changes · harness · cost, then the chips.
         <span className={styles.conversationMain}>
-          <span className={`${styles.conversationName} ${mutations.isRetitlePending(conv.name) ? styles.titleRegenerating : ''}`}>{conv.title ?? conv.name}</span>
+          <span className={styles.conversationTitleLine}>
+            <span className={`${styles.conversationName} ${mutations.isRetitlePending(conv.name) ? styles.titleRegenerating : ''}`}>{conv.title ?? conv.name}</span>
+            <ConversationProviderTag harness={conv.harness} model={conv.model} />
+          </span>
           <span className={styles.conversationMetaLine} title={leavingLabel ? undefined : meta.title} data-testid="conversation-meta-line">
             {leavingLabel ?? (
               <>

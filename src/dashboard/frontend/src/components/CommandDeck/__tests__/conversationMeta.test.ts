@@ -42,15 +42,16 @@ describe('conversationMetaParts (PAN-5293 F-D15)', () => {
     expect(texts({})).not.toContain('no file changes');
   });
 
-  it('names a non-default harness and shows the cost', () => {
-    expect(texts({ harness: 'codex', totalCost: 1.234 })).toEqual(expect.arrayContaining(['Codex', '$1.23']));
-    expect(texts({ harness: 'claude-code' })).not.toContain('Claude Code');
+  it('names no harness on the meta line (the provider tag does, PAN-6564) and shows the cost', () => {
+    expect(texts({ harness: 'codex', totalCost: 1.234 })).toContain('$1.23');
+    expect(texts({ harness: 'codex', totalCost: 1.234 }).join(' ')).not.toContain('Codex');
+    expect(texts({ harness: 'claude-code' }).join(' ')).not.toContain('Claude Code');
     expect(texts({ totalCost: 0.0043 })).toContain('$0.0043');
   });
 
-  it('puts branch, model, tokens and harness in the title', () => {
+  it('puts branch and tokens in the title, and leaves model and harness to the provider tag', () => {
     const { title } = conversationMetaParts({ ...base, branch: 'main', model: 'claude-opus-4-8', totalTokens: 2_500_000, harness: 'codex' }, now);
-    expect(title).toBe('Branch main · Model opus-4-8 · 2.5M tokens · Harness Codex');
+    expect(title).toBe('Branch main · 2.5M tokens');
   });
 
   it('shortModel trims the vendor prefix and date suffix', () => {
