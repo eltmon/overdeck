@@ -117,7 +117,18 @@ describe('pan orders rename, set, pause, resume (PAN-5598 WI-7)', () => {
     const panDir = gitFixture();
     const deps = { panDir, now: () => new Date(at), actor: 'operator' };
     const created = await runOrdersCreate('No Flag', deps);
-    await expect(runOrdersSet(created.id, {}, deps)).rejects.toThrow('--parallel, --brief or --no-brief is required');
+    await expect(runOrdersSet(created.id, {}, deps)).rejects.toThrow('--parallel, --brief, --no-brief, --max-usd, --max-minutes, --max-retries or --no-budget is required');
+  });
+
+  it('set --max-usd and --max-retries merge into the budget; --no-budget removes it (PAN-6517)', async () => {
+    const panDir = gitFixture();
+    const deps = { panDir, now: () => new Date(at), actor: 'operator' };
+    const created = await runOrdersCreate('Budget Book', deps);
+    expect((await runOrdersSet(created.id, { maxUsd: 150 }, deps)).settings.budget).toEqual({ max_usd: 150 });
+    expect((await runOrdersSet(created.id, { maxRetries: 3 }, deps)).settings.budget).toEqual({ max_usd: 150, max_retries: 3 });
+    const removed = await runOrdersSet(created.id, { budget: false }, deps);
+    expect('budget' in removed.settings).toBe(false);
+    await expect(runOrdersSet(created.id, { budget: false, maxUsd: 5 }, deps)).rejects.toThrow('--no-budget cannot be combined');
   });
 
   it('pause records posture drain with the reason, time and cli', async () => {
