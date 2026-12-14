@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6566",
   "created": "2026-12-14T15:23:29.283Z",
-  "updated": "2026-12-14T15:31:32.265Z",
+  "updated": "2026-12-14T15:31:46.363Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "section-anchors.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T15:31:32.265Z"
+    },
+    "missing-section-notice": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6566",
+      "claimedAt": "2026-12-14T15:31:46.363Z"
     }
   }
 }
