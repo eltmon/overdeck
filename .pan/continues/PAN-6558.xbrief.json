@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6558",
   "created": "2026-12-14T14:07:06.709Z",
-  "updated": "2026-12-14T14:31:58.128Z",
+  "updated": "2026-12-14T14:34:39.480Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -90,9 +90,30 @@
       "doneAt": "2026-12-14T14:31:53.815Z"
     },
     "full-parse-reconcile": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6558",
-      "claimedAt": "2026-12-14T14:31:58.128Z"
+      "claimedAt": "2026-12-14T14:31:58.128Z",
+      "doneAt": "2026-12-14T14:34:39.480Z"
+    },
+    "full-parse-reconcile.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:34:39.480Z"
+    },
+    "full-parse-reconcile.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:34:39.480Z"
+    },
+    "full-parse-reconcile.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:34:39.480Z"
+    },
+    "full-parse-reconcile.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:34:39.480Z"
+    },
+    "full-parse-reconcile.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T14:34:39.480Z"
     }
   }
 }
