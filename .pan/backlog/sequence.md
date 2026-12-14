@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T06:30:37Z · model: claude-opus-5-5 · open: 818_
+_Last sequenced: 2026-12-14T06:56:15Z · model: claude-opus-5-5 · open: 818_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -381,14 +381,14 @@ _Last sequenced: 2026-12-14T06:30:37Z · model: claude-opus-5-5 · open: 818_
 | 292 | PAN-6141 | L | medium | ok |  |  | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Waits on PAN-6146 shared intake (body says so). |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
-| 296 | PAN-6511 | M | medium | ok |  |  | Loop decision controls reused on Board; PAN-6510 Work page merged (#6526), so it is unblocked. Order book sets its turn. |
+| 296 | PAN-6511 | M | medium | ok |  |  | Board decision controls; PR #6535 merged, issue awaiting close-out. Pinned while in pipeline. |
 | 297 | PAN-6516 | L | medium | ok |  |  | Versioned project workflows per work type; PAN-6512 merged (#6524), now unblocked. Order book sets its turn. |
 | 298 | PAN-6514 | M | medium | ok |  |  | Opt-in merge gate on fresh acceptance evidence. PRD committed; held while order book drains for npm checkpoint. |
 | 298 | PAN-6518 | L | medium | ok |  |  | Post-deploy health checks feed regression cases. PRD committed; held while order book drains for npm checkpoint. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 299 | PAN-6517 | M | medium | ok |  | PAN-6516 | Opt-in run/project/order-book budgets; warn default. PRD committed; held while order book drains for npm checkpoint. |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
-| 300 | PAN-6515 | M | medium | ok |  | PAN-6511 | Acceptance results and replay actions in Work. PRD committed; held while order book drains for npm checkpoint. |
+| 300 | PAN-6515 | M | medium | ok |  |  | Acceptance results and replay actions in Work. PRD committed; held while order book drains for npm checkpoint. |
 | 300 | PAN-6522 | M | medium | ok |  |  | Customer feedback grouped into issue proposals; PAN-6510 merged (#6526), now unblocked. Order book sets its turn. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 301 | PAN-6519 | M | medium | ok |  | PAN-6515, PAN-6517, PAN-6518 | Delivery time, effort, cost and regression report. PRD committed; held while order book drains for npm checkpoint. |
@@ -429,7 +429,7 @@ _Last sequenced: 2026-12-14T06:30:37Z · model: claude-opus-5-5 · open: 818_
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 347 | PAN-630 | M | high | ok |  |  | Multi-tenant workspace ACLs on a shared instance; after PAN-2608 roles. Campaign lane A, gates PAN-6520. |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 349 | PAN-6520 | L | medium | ok |  | PAN-630, PAN-6511 | Shared team queue; after PAN-630, PAN-6511, PAN-6146. PRD committed; held while order book drains for npm checkpoint. |
+| 349 | PAN-6520 | L | medium | ok |  | PAN-630 | Shared team queue; after PAN-630 and PAN-6146 (PAN-6511 merged). PRD committed; held while order book drains for npm checkpoint. |
 | 350 | PAN-6521 | L | medium | ok |  | PAN-6520 | Team notes, mentions, presence; after PAN-6520 and PAN-4971. PRD committed; held while order book drains for npm checkpoint. |
 | 352 | PAN-6523 | L | medium | ok |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6514, PAN-6519, PAN-6521, PAN-6522 | Cross-provider pilot scorecard; final campaign check after 9 prereqs. PRD committed; held while order book drains for npm checkpoint. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
@@ -1153,7 +1153,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T06:30:37Z",
+  "generatedAt": "2026-12-14T06:56:15Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 818,
@@ -6023,8 +6023,8 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "score": 50,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Loop decision controls reused on Board; PAN-6510 Work page merged (#6526), so it is unblocked. Order book sets its turn.",
-      "rationale": "PAN-6510 merged in #6526, so that dependency is satisfied and removed; rank unchanged because the campaign order book still sets its turn.",
+      "why": "Board decision controls; PR #6535 merged, issue awaiting close-out. Pinned while in pipeline.",
+      "rationale": "PR #6535 merged; rank pinned because the issue is still in the pipeline pending close-out.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6114,9 +6114,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "importance": "medium",
       "score": 46,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6511"
-      ],
+      "dependsOn": [],
       "why": "Acceptance results and replay actions in Work. PRD committed; held while order book drains for npm checkpoint.",
       "rationale": "Dependency PAN-6513 closed, so it is removed from dependsOn; the rank is unchanged because PAN-6511 is still in review.",
       "gate": "auto",
@@ -6638,11 +6636,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "score": 44,
       "condition": "ok",
       "dependsOn": [
-        "PAN-630",
-        "PAN-6511"
+        "PAN-630"
       ],
-      "why": "Shared team queue; after PAN-630, PAN-6511, PAN-6146. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
+      "why": "Shared team queue; after PAN-630 and PAN-6146 (PAN-6511 merged). PRD committed; held while order book drains for npm checkpoint.",
+      "rationale": "PAN-6511 merged in #6535, so that dependency is removed; rank unchanged because PAN-630 is still open.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12973,20 +12970,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     {
       "from": "PAN-6509",
       "to": "PAN-6523",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6511",
-      "to": "PAN-6515",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6511",
-      "to": "PAN-6520",
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
