@@ -219,9 +219,12 @@ export function feedbackQueryKey(projectKey: string): readonly ['feedback', stri
   return ['feedback', projectKey];
 }
 
-/** Projects with `feedback.enabled: true`; `{ projects: [] }` until known and on any failure. */
-export function useFeedbackEnabledProjects(): EnabledProjects {
-  const { data } = useQuery({ queryKey: ['feedback', 'enabled'], queryFn: fetchFeedbackEnabledProjects, staleTime: 60_000 });
+/**
+ * Projects with `feedback.enabled: true`; `{ projects: [] }` until known and on any failure.
+ * `enabled: false` asks nothing (a caller with no project to check).
+ */
+export function useFeedbackEnabledProjects(enabled = true): EnabledProjects {
+  const { data } = useQuery({ queryKey: ['feedback', 'enabled'], queryFn: fetchFeedbackEnabledProjects, staleTime: 60_000, enabled });
   return data ?? NO_PROJECTS;
 }
 
