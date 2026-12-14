@@ -10,7 +10,10 @@
  * 401 or 403 (or a refused pairing link); unavailable "The host cannot check team access right now." on a 503.
  */
 import { useQuery } from '@tanstack/react-query';
-import { DashboardSessionUnauthorizedError, ensureDashboardSession } from '../../lib/wsTransport';
+// The error class comes from its own module: e2e specs replace wsTransport.ts with a stub that does not export it,
+// and main.tsx imports this module on every path.
+import { DashboardSessionUnauthorizedError } from '../../lib/dashboardSessionError';
+import { ensureDashboardSession } from '../../lib/wsTransport';
 import { OwnerBadge } from '../project/team/OwnerBadge';
 
 const MEMBER_PAGE_PATH = '/team';
