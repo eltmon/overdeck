@@ -271,7 +271,9 @@ function statusOf(error: unknown): number | null {
 
 export function DeliveryMetricsPanel({ project, query }: { project: string | null; query: string }) {
   const [days, setDays] = useState<DeliveryWindowDays>(30);
-  const [dimension, setDimension] = useState<DeliveryDimension>(project ? 'workflow' : 'project');
+  // D-11: Workflow for one project, Project for all, until the person picks a dimension.
+  const [chosenDimension, setDimension] = useState<DeliveryDimension | null>(null);
+  const dimension: DeliveryDimension = chosenDimension ?? (project ? 'workflow' : 'project');
   const projectsQuery = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, enabled: !project });
   const keys = project ? [project] : (projectsQuery.data ?? []).map((row) => row.key);
   const results = useQueries({

@@ -133,6 +133,21 @@ describe('DeliveryMetricsPanel', () => {
     expect(await screen.findByTestId('delivery-metrics-unavailable')).toHaveTextContent('Delivery metrics need a single-repository project.');
   });
 
+  it('groups by workflow for one project and by project for all, until a dimension is chosen', async () => {
+    routes['/api/registered-projects'] = () => json([{ key: 'store', name: 'Store' }]);
+    routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', STORE_ATTEMPTS));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = (project: string | null) => createElement(QueryClientProvider, { client }, createElement(DeliveryMetricsPanel, { project, query: '' }));
+    const { rerender } = render(view('store'));
+    await screen.findByTestId('delivery-metrics-totals');
+    expect(screen.getByTestId('delivery-metrics-group-by')).toHaveValue('workflow');
+    rerender(view(null));
+    expect(screen.getByTestId('delivery-metrics-group-by')).toHaveValue('project');
+    fireEvent.change(screen.getByTestId('delivery-metrics-group-by'), { target: { value: 'cohort' } });
+    rerender(view('store'));
+    expect(screen.getByTestId('delivery-metrics-group-by')).toHaveValue('cohort');
+  });
+
   it('asks again for the chosen window', async () => {
     routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', STORE_ATTEMPTS));
     renderPanel('store');
