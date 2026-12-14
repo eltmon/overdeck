@@ -155,8 +155,8 @@ interface MainVerifyRowDeps {
   readCheckRuns: (ctx: LifecycleContext, commit: string) => Promise<CommitCheckRuns>;
   readRequiredChecks?: (ctx: LifecycleContext) => Promise<string[]>;
   /**
-   * PAN-3202: default-branch commits that contain `mergeCommit`, newest first.
-   * These are the candidate heads for the later-green-run evidence form.
+   * PAN-3202 / PAN-6591: commits on origin/main's history that descend from `mergeCommit`
+   * (`--ancestry-path`, newest first): later-green candidates, second parents included.
    */
   readContainingDefaultBranchCommits?: (ctx: LifecycleContext, mergeCommit: string) => Promise<string[]>;
 }
@@ -180,7 +180,7 @@ export async function readContainingDefaultBranchCommits(
 
   const { stdout } = await execFileAsync(
     'git',
-    ['rev-list', '--first-parent', `${mergeCommit}..origin/main`],
+    ['rev-list', '--ancestry-path', `${mergeCommit}..origin/main`],
     options,
   );
   return stdout.split('\n').map(line => line.trim()).filter(Boolean);

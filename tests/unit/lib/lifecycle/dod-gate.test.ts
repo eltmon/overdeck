@@ -1042,7 +1042,7 @@ describe('Definition-of-Done main-verification row', () => {
     expect(row.observed).toContain('verified on main by later green CI run greenhead containing the merge');
   });
 
-  it('finds first-parent default-branch candidates when a batch merge arrives through a promote commit second parent', async () => {
+  it('finds descendant default-branch candidates when a batch merge arrives through a promote commit second parent', async () => {
     const repo = mkdtempSync(join(tmpdir(), 'pan-3628-dod-gate-'));
     const git = (args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf-8' }).trim();
     const commit = (message: string) => {
@@ -1102,6 +1102,59 @@ describe('Definition-of-Done main-verification row', () => {
       expect(probed).not.toContain(featureCommit);
       expect(row).toMatchObject({ status: 'pass' });
       expect(row.observed).toContain(`verified on main by later green CI run ${promoteCommit} containing the merge`);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('lists a merge-commit tip and its green second parent, never a first-parent commit that predates the merge (PAN-6591)', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'pan-6591-dod-gate-'));
+    const git = (args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf-8' }).trim();
+    let tick = 0;
+    const datedEnv = () => {
+      tick += 1;
+      const date = `2026-12-14T00:00:${String(tick).padStart(2, '0')}Z`;
+      return { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
+    };
+    const commit = (message: string) => {
+      git(['add', '-A']);
+      execFileSync('git', ['commit', '--quiet', '-m', message], { cwd: repo, env: datedEnv() });
+      return git(['rev-parse', 'HEAD']);
+    };
+
+    try {
+      git(['init', '--quiet', '-b', 'main']);
+      git(['config', 'user.email', 'test@example.com']);
+      git(['config', 'user.name', 'Test']);
+      writeFileSync(join(repo, 'history.txt'), 'base\n', 'utf-8');
+      const base = commit('base');
+
+      writeFileSync(join(repo, 'history.txt'), 'merge\n', 'utf-8');
+      const mergeCommit = commit('merge commit (PAN-6591)');
+
+      writeFileSync(join(repo, 'history.txt'), 'cancelled\n', 'utf-8');
+      const cancelledCommit = commit('cancelled CI commit');
+
+      writeFileSync(join(repo, 'history.txt'), 'green\n', 'utf-8');
+      const greenCommit = commit('green CI commit');
+
+      git(['checkout', '--quiet', '-b', 'local', base]);
+      mkdirSync(join(repo, '.pan'), { recursive: true });
+      writeFileSync(join(repo, '.pan', 'order.md'), 'queue\n', 'utf-8');
+      const bookkeepingCommit = commit('chore(workspace): bookkeeping');
+
+      execFileSync('git', ['merge', '--quiet', '--no-ff', 'main', '-m', 'Merge branch main'], {
+        cwd: repo,
+        env: datedEnv(),
+      });
+      const mergeTip = git(['rev-parse', 'HEAD']);
+      git(['update-ref', 'refs/remotes/origin/main', mergeTip]);
+
+      const fixtureCtx = { ...ctx, projectPath: repo };
+      expect(await readContainingDefaultBranchCommits(fixtureCtx, mergeCommit))
+        .toEqual([mergeTip, greenCommit, cancelledCommit]);
+      expect(await readContainingDefaultBranchCommits(fixtureCtx, mergeCommit))
+        .not.toContain(bookkeepingCommit);
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
