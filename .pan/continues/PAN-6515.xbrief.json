@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6515",
   "created": "2026-12-14T06:59:46.859Z",
-  "updated": "2026-12-14T07:11:11.362Z",
+  "updated": "2026-12-14T07:11:16.848Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "results-route.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T07:11:11.362Z"
+    },
+    "replay-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6515",
+      "claimedAt": "2026-12-14T07:11:16.848Z"
     }
   }
 }
