@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type RefObject } from 'react';
-import { Archive, Copy, Download, ExternalLink, FileDiff, FileText, GitBranchPlus, Hash, Info, Loader2, MonitorSmartphone, PackagePlus, Share2, Sparkles, Square, Star, Users, Wrench } from 'lucide-react';
+import { Archive, Copy, Download, ExternalLink, FileDiff, FileText, GitBranchPlus, Hash, Info, Loader2, MonitorSmartphone, PackagePlus, Share2, Sparkles, Square, Star, Users, UsersRound, Wrench } from 'lucide-react';
 import { getHarnessBehavior } from '@overdeck/contracts';
 import { toast } from 'sonner';
 import type { Conversation } from '../../CommandDeck/ConversationList';
@@ -9,6 +9,7 @@ import { useConfirm } from '../../DialogProvider';
 import { MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../../shared/ContextMenu';
 import { PullHereButton, runsHere } from '../ConversationMachineBanner';
 import { ShareConversationMenuItem } from '../sharing/ShareDialog';
+import { useProjectTeamDialog } from '../../project/team/projectTeamDialog';
 import { BookmarksMenuItem } from '../bookmarks/BookmarksDrawer';
 import { OpenFolderMenuItems } from './OpenFolderMenuItems';
 import { continueTargetOf, openContinueOnDevice } from '../continueOnDevice/continueOnDeviceStore';
@@ -66,6 +67,9 @@ export interface ConversationHeaderMenuProps {
   /** Regenerate title — the mutation lives in the header, whose title shows its pending state. */
   retitlePending: boolean;
   onRetitle: () => void;
+  /** The conversation's project (PAN-2608 FR-3): shows "Project team…" when set and not on the phone. */
+  projectKey?: string | null;
+  projectName?: string | null;
 }
 
 /** The header's ⋯ menu (PAN-5291 D1-3): view toggles, the conversation's actions, Advanced, and the end-of-life actions. */
@@ -88,6 +92,8 @@ export function ConversationHeaderMenu({
   onToggleSubagents,
   retitlePending,
   onRetitle,
+  projectKey = null,
+  projectName = null,
 }: ConversationHeaderMenuProps) {
   const confirm = useConfirm();
   // The diff window's Open file actions use the panel's explorer root (PAN-5295 WI-5).
@@ -244,6 +250,12 @@ export function ConversationHeaderMenu({
           <MenuItemButton onClick={() => { openConversationDiffWindow(conversation, { rootId: changesRootId }); onClose(); }}>
             <FileDiff size={14} />
             Full diff in a new window
+          </MenuItemButton>
+        )}
+        {!native && projectKey && (
+          <MenuItemButton onClick={() => { useProjectTeamDialog.getState().show({ projectKey, projectName, issueId: conversation.issueId }); onClose(); }}>
+            <UsersRound size={14} />
+            Project team…
           </MenuItemButton>
         )}
 

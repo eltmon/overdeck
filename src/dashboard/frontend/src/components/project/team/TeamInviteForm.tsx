@@ -69,7 +69,7 @@ export function TeamInviteForm({ projectKey, myOrgRole }: { projectKey: string; 
   return (
     <form className="flex flex-col gap-2" onSubmit={submit} aria-label="Invite a teammate">
       <div className="flex flex-wrap items-end gap-2">
-        <label className="flex min-w-0 flex-1 flex-col gap-1 text-[11px] text-muted-foreground">
+        <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-[11px] text-muted-foreground">
           GitHub login
           <input className={INPUT_CLASS} value={login} onChange={(event) => setLogin(event.target.value)} placeholder="octo-teammate" autoComplete="off" />
         </label>
