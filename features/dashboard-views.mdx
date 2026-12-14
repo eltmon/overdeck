@@ -510,9 +510,12 @@ page instead. `Escape` or a click outside closes the drawer.
 The drawer's header has the issue id, its state, the cost, the one next step (or nothing while an
 agent works), an **Actions** menu with every other action, and a link to the tracker issue. The title
 has its own row. Below it, a phase strip shows Plan, Work, Review, Test, Ship, Done, with a one-line
-status sentence and the **Pickup** chip beside it. Nine tabs follow: Overview, Conversation, Tasks,
-Plan, Changes, Activity, Decisions, Discussion, Skills. Decisions shows
-only for Deft issues, and Skills hides when the issue has no project. Conversation splits into
+status sentence and the **Pickup** chip beside it. Ten tabs follow: Overview, Conversation, Tasks,
+Plan, Changes, Activity, Decisions, Discussion, Team, Skills. Decisions shows
+only for Deft issues, and Skills hides when the issue has no project. **Team** shows only when the
+issue's project is shared with a team: it holds the task's team notes, Follow, Pin and Snooze, and
+who else has the task open (`/work/board?project=<key>&issue=<ID>&tab=team` opens it; see
+[Notes, mentions and presence](/configuration/shared-sessions#notes-mentions-and-presence)). Conversation splits into
 Conversation / Terminal; Plan into Map / PRD; Changes into Files / Checks / Artifacts / Acceptance;
 Activity into Feed / Status history. For a project with acceptance checks, Overview also has an
 **Acceptance** section and Changes → Acceptance lists every result (see
