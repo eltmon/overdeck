@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-4478 — Shared Sessions controller handoff and reclaim, end to end: a host dashboard shares a
  * seeded conversation through the real share Worker (Miniflare on workerd), two more dashboards join

@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-5883 (playwright-hover.ac1-3): in the All projects deck, a grouped
  * Inbox project header's button shows a hover affordance and, on click or

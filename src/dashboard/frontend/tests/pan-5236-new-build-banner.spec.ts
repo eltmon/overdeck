@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * New-build banner end to end (PAN-5236 WI-7).
  *

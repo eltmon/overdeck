@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-5000 — after-fix screenshots of the five display bugs found by the
  * 2026-11-04 Anywhere screenshot run: the paired-devices count missing
