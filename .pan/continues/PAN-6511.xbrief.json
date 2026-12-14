@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6511",
   "created": "2026-12-14T03:59:02.442Z",
-  "updated": "2026-12-14T04:43:15.629Z",
+  "updated": "2026-12-14T04:43:21.731Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,6 +114,11 @@
     "board-decision.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T04:43:15.629Z"
+    },
+    "strip-routing": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6511",
+      "claimedAt": "2026-12-14T04:43:21.731Z"
     }
   }
 }
