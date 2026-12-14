@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6528",
   "created": "2026-12-14T13:40:51.000Z",
-  "updated": "2026-12-14T14:08:38.639Z",
+  "updated": "2026-12-14T14:08:43.962Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -214,6 +214,11 @@
     "panel-allowlist.ac5": {
       "status": "completed",
       "doneAt": "2026-12-14T14:08:38.639Z"
+    },
+    "panel-playwright": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6528",
+      "claimedAt": "2026-12-14T14:08:43.962Z"
     }
   }
 }
