@@ -1,14 +1,16 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T14:38:34Z · model: claude-opus-5-5 · open: 815_
+_Last sequenced: 2026-12-14T15:06:22Z · model: claude-opus-5-5 · open: 818_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6558 | M | high | ok |  |  | In pipeline. Conversation view stops live-updating until reload (every time on macOS 0.96.3); likely a recent regression. |
+| 1 | PAN-6558 | M | high | ok |  |  | Agent finished; in review. Conversation view stops live-updating until reload (every time on macOS 0.96.3); stall not reproduced. |
+| 7 | PAN-4918 | M | high | ok |  |  | Operator: high priority; fix the Anywhere UI findings, verify in browser, ship in next npm release with PAN-6564. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
+| 7 | PAN-6564 | M | high | ok |  |  | Operator: high priority. Conversation rows always show model and harness, fixed meta slots, t3code-style status; no mockup. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
@@ -378,7 +380,7 @@ _Last sequenced: 2026-12-14T14:38:34Z · model: claude-opus-5-5 · open: 815_
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
 | 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
-| 287 | PAN-6528 | M | medium | ok |  |  | Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now. |
+| 287 | PAN-6528 | M | medium | ok |  |  | Merged; verifying on main. Linear install/allowlist panel, routes, CLI verb; live Linear member check still pending on PAN-6150. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
 | 290 | PAN-6150 | S | medium | ok |  | PAN-6528 | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
 | 291 | PAN-6507 | M | medium | ok |  |  | GitHub Issues delegation; after PAN-6146 intake. PRD committed; held while order book drains for npm checkpoint. |
@@ -390,7 +392,7 @@ _Last sequenced: 2026-12-14T14:38:34Z · model: claude-opus-5-5 · open: 815_
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6553 | M | medium | ok |  |  | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
-| 301 | PAN-6519 | M | medium | ok |  |  | Delivery time, effort, cost and regression report. PAN-6518 merged (#6548); waits on PAN-6517 in pipeline. |
+| 301 | PAN-6519 | M | medium | ok |  |  | In review on PR #6560; verdicts now recorded as delivery facts for every layout (operator decision). Re-review requested. |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 310 | PAN-6138 | L | low | ok |  |  | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
@@ -562,7 +564,6 @@ _Last sequenced: 2026-12-14T14:38:34Z · model: claude-opus-5-5 · open: 815_
 | 507 | PAN-3131 | L | medium | ok |  |  | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
 | 509 | PAN-3057 | S | medium | needs-refinement |  |  | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
 | 510 | PAN-3892 | M | medium | needs-refinement |  |  | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
-| 511 | PAN-4918 | M | medium | ok |  |  | Six Anywhere UI bugs seen while filming: Codex keeps Claude model, Zen models listed first, chip wrap, Pull-here state, no remote archive. |
 | 512 | PAN-863 | M | medium | ok |  |  | One-shot sweep of stale feature branches and worktrees predating the reaper |
 | 513 | PAN-817 | M | medium | ok |  |  | Improve planning dialog layout and content fit |
 | 517 | PAN-646 | XS | medium | needs-refinement |  |  | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
@@ -621,6 +622,7 @@ _Last sequenced: 2026-12-14T14:38:34Z · model: claude-opus-5-5 · open: 815_
 | 587 | PAN-4409 | M | medium | ok |  |  | Overdeck integration on OKF v0.2.0 (injector trust tiers, new verbs); blocked on external eltmon/okf#9 |
 | 588 | PAN-4410 | M | medium | ok |  | PAN-4409 | Migrate eltmon/overdeck-knowledge to OKF v0.2 and refresh stale concepts; last link in the OKF chain |
 | 589 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
+| 589 | PAN-6566 | S | medium | ok |  |  | OKF viewer section deep links (concept-id#section-id), copy action, missing-section notice; blocked on external eltmon/okf#14. |
 | 590 | PAN-4878 | XS | low | ok |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
 | 591 | PAN-1754 | M | medium | ok |  |  | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
 | 593 | PAN-1750 | M | medium | ok |  |  | UAT assembly/conflict agent |
@@ -721,6 +723,7 @@ _Last sequenced: 2026-12-14T14:38:34Z · model: claude-opus-5-5 · open: 815_
 | 732 | PAN-1123 | XS | low | ok |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
 | 733 | PAN-1121 | M | low | ok |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
 | 734 | PAN-4248 | L | medium | ok |  |  | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
+| 734 | PAN-6563 | M | low | ok |  |  | Add Basalt (Blackwell-only local inference) as a provider beside Ollama; filed only, and live check needs Blackwell hardware. |
 | 735 | PAN-1117 | M | low | ok |  |  | Memory: pinned docs (long-form doc chunking + retrieval) |
 | 736 | PAN-1116 | M | low | ok |  |  | Memory: cross-project search mode |
 | 737 | PAN-1065 | M | low | ok |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
@@ -833,11 +836,19 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 
 ### PAN-6558 (rank 1)
 
-New in-pipeline issue pinned at rank 1 per the in-pipeline rule; it is an operator-reported regression that makes the conversation view unreliable on every macOS install of the published release.
+Rank held at 1: the agent completed work and the PR is in review; the stall was not reproduced, so the new watcher logs will confirm the macOS cause.
+
+### PAN-4918 (rank 7)
+
+Moved from 511 to 7 because the operator raised it to high priority on 2026-12-14 and wants it in the next npm release beside PAN-6564; the findings are concrete, evidenced UI defects with no open design questions, and the mockup step was waived.
 
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
+
+### PAN-6564 (rank 7)
+
+New issue ranked 7 beside PAN-4918 because the operator marked it high priority for the next npm release, waived the mockup step and approved porting from t3code; the scope is a contained sidebar row rework with a browser acceptance check.
 
 ### PAN-6131 (rank 8)
 
@@ -1135,14 +1146,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 
 New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
-### PAN-5971 (rank 19)
-
-New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
-
-### PAN-5972 (rank 19)
-
-PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1150,10 +1153,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T14:38:34Z",
+  "generatedAt": "2026-12-14T15:06:22Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 815,
+  "openCount": 818,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1190,8 +1193,21 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "score": 80,
       "condition": "ok",
       "dependsOn": [],
-      "why": "In pipeline. Conversation view stops live-updating until reload (every time on macOS 0.96.3); likely a recent regression.",
-      "rationale": "New in-pipeline issue pinned at rank 1 per the in-pipeline rule; it is an operator-reported regression that makes the conversation view unreliable on every macOS install of the published release.",
+      "why": "Agent finished; in review. Conversation view stops live-updating until reload (every time on macOS 0.96.3); stall not reproduced.",
+      "rationale": "Rank held at 1: the agent completed work and the PR is in review; the stall was not reproduced, so the new watcher logs will confirm the macOS cause.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-4918",
+      "rank": 7,
+      "size": "M",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Operator: high priority; fix the Anywhere UI findings, verify in browser, ship in next npm release with PAN-6564.",
+      "rationale": "Moved from 511 to 7 because the operator raised it to high priority on 2026-12-14 and wants it in the next npm release beside PAN-6564; the findings are concrete, evidenced UI defects with no open design questions, and the mockup step was waived.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1205,6 +1221,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "dependsOn": [],
       "why": "UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode.",
       "rationale": "New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6564",
+      "rank": 7,
+      "size": "M",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Operator: high priority. Conversation rows always show model and harness, fixed meta slots, t3code-style status; no mockup.",
+      "rationale": "New issue ranked 7 beside PAN-4918 because the operator marked it high priority for the next npm release, waived the mockup step and approved porting from t3code; the scope is a contained sidebar row rework with a browser acceptance check.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5977,8 +6006,8 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "score": 52,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Linear install/allowlist UI: Settings Integrations panel, routes, member listing. PAN-6146 merged, so it is unblocked now.",
-      "rationale": "Moved from 289 to 287 because its only dependency, PAN-6146, merged (#6530); it can now run beside in-pipeline PAN-6147, ahead of the still-blocked PAN-6148 and PAN-6149.",
+      "why": "Merged; verifying on main. Linear install/allowlist panel, routes, CLI verb; live Linear member check still pending on PAN-6150.",
+      "rationale": "Rank unchanged: the work merged and is verifying on main, so nothing remains to pick; only the live member-list check on PAN-6150 is open.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6131,8 +6160,8 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "score": 44,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Delivery time, effort, cost and regression report. PAN-6518 merged (#6548); waits on PAN-6517 in pipeline.",
-      "rationale": "PAN-6518 merged in #6548, so that dependency is removed; rank unchanged because PAN-6517 is still in the pipeline.",
+      "why": "In review on PR #6560; verdicts now recorded as delivery facts for every layout (operator decision). Re-review requested.",
+      "rationale": "Rank unchanged: work is complete and the review blocker was settled by an operator decision, so the issue is already past pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -8294,19 +8323,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "planning": "auto"
     },
     {
-      "issue": "PAN-4918",
-      "rank": 511,
-      "size": "M",
-      "importance": "medium",
-      "score": 47,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Six Anywhere UI bugs seen while filming: Codex keeps Claude model, Zen models listed first, chip wrap, Pull-here state, no remote archive.",
-      "rationale": "New issue filed 2026-11-03 with six concrete, evidenced UI defects; ranked beside other Anywhere polish (PAN-4906) since a handoff polish pass already covers part of it.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-863",
       "rank": 512,
       "size": "M",
@@ -9024,6 +9040,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
         "PAN-2977"
       ],
       "why": "Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6566",
+      "rank": 589,
+      "size": "S",
+      "importance": "medium",
+      "score": 40,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "OKF viewer section deep links (concept-id#section-id), copy action, missing-section notice; blocked on external eltmon/okf#14.",
+      "rationale": "New issue placed beside the other OKF items (PAN-4409, PAN-4410) that wait on external eltmon/okf work; it cannot start until okf#14 fixes the heading-ID syntax.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10252,6 +10281,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "dependsOn": [],
       "why": "List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged.",
       "rationale": "Its only blocker, the PAN-1641 Ollama sidecar, closed as completed, so it moves into the freed rank 711 slot ahead of other local-model work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6563",
+      "rank": 734,
+      "size": "M",
+      "importance": "low",
+      "score": 22,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Add Basalt (Blackwell-only local inference) as a provider beside Ollama; filed only, and live check needs Blackwell hardware.",
+      "rationale": "New issue placed beside the Ollama items (PAN-4248) because it extends the same local-model path, was filed without a start request, and cannot be verified live on the current Ampere host.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11993,6 +12035,13 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "confidence": 0.5
     },
     {
+      "from": "PAN-4248",
+      "to": "PAN-6563",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
       "from": "PAN-4297",
       "to": "PAN-5456",
       "type": "unblocks",
@@ -12040,6 +12089,13 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-4409",
+      "to": "PAN-6566",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-4418",
@@ -12138,6 +12194,13 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-4918",
+      "to": "PAN-6564",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-5048",
