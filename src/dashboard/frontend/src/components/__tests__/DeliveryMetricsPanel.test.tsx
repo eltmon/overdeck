@@ -8,7 +8,9 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeliveryAttempt, DeliveryMetricsResponse } from '@overdeck/contracts';
 
-import { DeliveryMetricsPanel } from '../DeliveryMetricsPanel';
+import { BUILTIN_WORKFLOW_IDS as SERVER_BUILTIN_WORKFLOW_IDS } from '../../../../../lib/xbrief/factory-recipes';
+import { BUILTIN_WORKFLOW_IDS, DeliveryMetricsPanel, anonymizeDeliveryAggregates } from '../DeliveryMetricsPanel';
+import { deriveDeliveryMetrics } from '../factory-metrics';
 import { MetricsPage } from '../MetricsPage';
 
 const DAY = 86_400_000;
@@ -153,5 +155,53 @@ describe('MetricsPage with delivery metrics', () => {
     expect(screen.getByRole('heading', { name: 'Metrics Dashboard' })).toBeInTheDocument();
     expect(await screen.findByTestId('delivery-metrics-totals')).toBeInTheDocument();
     expect(screen.getByText('Historical Trends')).toBeInTheDocument();
+  });
+});
+
+describe('anonymized delivery export', () => {
+  const foldWindow = { startMs: NOW - 30 * DAY, endMs: NOW, nowMs: NOW };
+
+  it('replaces project keys, custom workflows and issue ids', () => {
+    const metrics = deriveDeliveryMetrics(
+      [...STORE_ATTEMPTS, attempt('STO-14', { workflow: 'fix', environment: 'prod-eu' })],
+      foldWindow,
+    );
+    const text = JSON.stringify(anonymizeDeliveryAggregates(metrics, 'workflow'));
+    for (const secret of ['store', 'hotfix-lane', 'STO-12', 'STO-13', 'prod-eu']) expect(text).not.toContain(secret);
+    expect(text).toContain('project-1');
+    expect(text).toContain('custom-1');
+    expect(text).toContain('environment-1');
+    expect(text).toContain('"group":"fix"');
+  });
+
+  it('exports the counts and USD totals the panel shows', async () => {
+    routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', STORE_ATTEMPTS));
+    const created: Blob[] = [];
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      created.push(blob as Blob);
+      return 'blob:delivery';
+    });
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    renderPanel('store');
+    await screen.findByTestId('delivery-metrics-totals');
+    fireEvent.click(screen.getByTestId('delivery-metrics-export'));
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:delivery');
+    const exported = JSON.parse(await created[0].text()) as ReturnType<typeof anonymizeDeliveryAggregates>;
+    expect(screen.getByTestId('delivery-tile-attempts')).toHaveTextContent(`Attempts${exported.totals.attempts}`);
+    expect(screen.getByTestId('delivery-tile-verified')).toHaveTextContent(`Verified${exported.totals.verified}`);
+    expect(screen.getByTestId('delivery-tile-failed')).toHaveTextContent(`Failed${exported.totals.failed}`);
+    expect(screen.getByTestId('delivery-cost-cash')).toHaveTextContent('$' + String(exported.totals.cost.cashUsd));
+    expect(screen.getByTestId('delivery-cost-plan')).toHaveTextContent('$' + String(exported.totals.cost.planUsd));
+    expect(exported.groups.project).toEqual([expect.objectContaining({ group: 'project-1', attempts: 2, verified: 1 })]);
+    createObjectURL.mockRestore();
+    revokeObjectURL.mockRestore();
+    click.mockRestore();
+  });
+
+  it('keeps the built-in workflow ids equal to the server list', () => {
+    expect([...BUILTIN_WORKFLOW_IDS]).toEqual([...SERVER_BUILTIN_WORKFLOW_IDS]);
   });
 });

@@ -11,6 +11,11 @@
  * Plan (estimate at API list prices) and Unknown account. Unknown measures are
  * shown as unknown, never as zero, and a coverage line names what is missing.
  * States: loading, empty, denied (401/403), error, unavailable (polyrepo).
+ *
+ * "Export aggregates" downloads `delivery-metrics-<days>d.json`, built in the
+ * browser by `anonymizeDeliveryAggregates` (D-13): counts, rates and USD
+ * totals only, with project keys, custom workflow ids and environments
+ * replaced by numbered names; no issue ids, titles, actors or timestamps.
  */
 import { useState, type MouseEvent } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
@@ -25,10 +30,12 @@ import {
 import { fetchRegisteredProjects } from './CommandDeck/UnknownProjectState';
 import { Money } from './shared/Money';
 import {
+  DELIVERY_DIMENSIONS,
   deriveDeliveryMetrics,
   type DeliveryAggregate,
   type DeliveryDimension,
   type DeliveryGroup,
+  type DeliveryMetrics,
 } from './factory-metrics';
 import { matchesWorkQuery, workLink } from '../lib/work/workRoute';
 
@@ -202,6 +209,61 @@ function CostBlock({ totals }: { totals: DeliveryAggregate }) {
   );
 }
 
+/** The built-in workflow ids (`BUILTIN_WORKFLOW_IDS` in src/lib/xbrief/factory-recipes.ts; a test keeps them equal). */
+export const BUILTIN_WORKFLOW_IDS: readonly string[] = ['fix', 'feature', 'upgrade', 'migration', 'incident'];
+/** Workflow keys that name no project-specific workflow. */
+const NEUTRAL_WORKFLOWS = new Set(['unpinned', 'unknown']);
+
+export type AnonymizedAggregate = Omit<DeliveryAggregate, 'issueIds'>;
+
+export interface AnonymizedDeliveryExport {
+  version: 1;
+  groupBy: DeliveryDimension;
+  totals: AnonymizedAggregate;
+  groups: Record<DeliveryDimension, Array<{ group: string } & AnonymizedAggregate>>;
+}
+
+function anonymousAggregate(aggregate: DeliveryAggregate): AnonymizedAggregate {
+  const { issueIds: _issueIds, ...rest } = aggregate;
+  return rest;
+}
+
+/** Numbered names for the keys of one dimension, in sorted key order (D-13). */
+function anonymousNames(dimension: DeliveryDimension, keys: readonly string[]): Map<string, string> {
+  const names = new Map<string, string>();
+  let next = 1;
+  for (const key of [...keys].sort()) {
+    if (dimension === 'project') names.set(key, `project-${next++}`);
+    else if (dimension === 'workflow') {
+      names.set(key, BUILTIN_WORKFLOW_IDS.includes(key) || NEUTRAL_WORKFLOWS.has(key) ? key : `custom-${next++}`);
+    } else if (dimension === 'environment') names.set(key, key === 'not-deployed' ? key : `environment-${next++}`);
+    else names.set(key, key);
+  }
+  return names;
+}
+
+/** The anonymized aggregates export: every dimension's groups, no identifying text (D-13). */
+export function anonymizeDeliveryAggregates(metrics: DeliveryMetrics, dimension: DeliveryDimension): AnonymizedDeliveryExport {
+  const groups = {} as AnonymizedDeliveryExport['groups'];
+  for (const each of DELIVERY_DIMENSIONS) {
+    const names = anonymousNames(each, metrics.groups[each].map((group) => group.key));
+    groups[each] = metrics.groups[each]
+      .map((group) => ({ group: names.get(group.key) ?? group.key, ...anonymousAggregate(group.aggregate) }))
+      .sort((a, b) => a.group.localeCompare(b.group));
+  }
+  return { version: 1, groupBy: dimension, totals: anonymousAggregate(metrics.totals), groups };
+}
+
+function downloadExport(metrics: DeliveryMetrics, dimension: DeliveryDimension, days: DeliveryWindowDays) {
+  const blob = new Blob([JSON.stringify(anonymizeDeliveryAggregates(metrics, dimension), null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `delivery-metrics-${days}d.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function statusOf(error: unknown): number | null {
   return error instanceof DeliveryMetricsHttpError ? error.status : null;
 }
@@ -265,6 +327,17 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
           ))}
         </select>
       </label>
+      <button
+        type="button"
+        data-testid="delivery-metrics-export"
+        disabled={!metrics || metrics.totals.attempts === 0}
+        onClick={() => {
+          if (metrics) downloadExport(metrics, dimension, days);
+        }}
+        className="rounded-[var(--radius-sm)] border border-border bg-card px-2 py-1 text-[12px] text-foreground hover:bg-accent disabled:opacity-50"
+      >
+        Export aggregates
+      </button>
     </div>
   );
 
