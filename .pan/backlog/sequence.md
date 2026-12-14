@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T12:17:48Z · model: claude-opus-5-5 · open: 812_
+_Last sequenced: 2026-12-14T12:48:23Z · model: claude-opus-5-5 · open: 811_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -382,7 +382,6 @@ _Last sequenced: 2026-12-14T12:17:48Z · model: claude-opus-5-5 · open: 812_
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
-| 299 | PAN-6517 | M | medium | ok |  |  | Budgets merged in #6552; open while verifying on main. CodeRabbit follow-ups split to PAN-6553. |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6522 | M | medium | ok |  |  | Customer feedback grouped into issue proposals; PAN-6510 merged (#6526), now unblocked. Order book sets its turn. |
 | 300 | PAN-6553 | M | medium | ok |  |  | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
@@ -1147,10 +1146,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T12:17:48Z",
+  "generatedAt": "2026-12-14T12:48:23Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 812,
+  "openCount": 811,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -6014,19 +6013,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "condition": "ok",
       "dependsOn": [],
       "why": "work agents hang on Claude Code settings-file protection when editing .claude/**",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6517",
-      "rank": 299,
-      "size": "M",
-      "importance": "medium",
-      "score": 46,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Budgets merged in #6552; open while verifying on main. CodeRabbit follow-ups split to PAN-6553.",
-      "rationale": "Merged in PR #6552 and now verifying on main, so it leaves the pipeline; rank unchanged and its eight unsettled CodeRabbit findings move to PAN-6553.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12709,13 +12695,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6517",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6519",
       "type": "contains",
       "source": "github-ref",
@@ -12769,13 +12748,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-6517",
-      "to": "PAN-6553",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6519",
