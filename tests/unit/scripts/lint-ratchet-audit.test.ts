@@ -440,6 +440,7 @@ describe('lint-ratchet-audit.sh', () => {
     ['react-compiler-skip-baseline.txt', 'react-compiler skip baseline'],
     ['manual-memo-baseline.txt', 'manual-memo baseline'],
     ['tmux-session-exists-baseline.txt', 'tmux sessionExists baseline'],
+    ['test-wall-clock-baseline.txt', 'test wall-clock baseline'],
   ] as const) {
     it(`requires an issue reference to raise or add a ${label} row, and lowers freely (PAN-4561)`, () => {
       const seed = ['3 src/a.tsx', '2 src/b.tsx'];
@@ -472,6 +473,14 @@ describe('lint-ratchet-audit.sh', () => {
       expect(runAudit(lowered, ['--range', 'HEAD~1..HEAD']).ok).toBe(true);
     });
   }
+
+  it('treats the first test wall-clock baseline commit as an initialization, not an increase (PAN-6580)', () => {
+    const root = setupRepo();
+    writeCountPathBaseline(root, 'test-wall-clock-baseline.txt', ['3 tests/unit/a.test.ts']);
+    commitAll(root, 'initialize test wall-clock baseline');
+    const result = runAudit(root, ['--range', 'HEAD~1..HEAD']);
+    expect(result.ok).toBe(true);
+  });
 
   it('requires an issue reference to add a React Compiler lint allowlist path, and removes freely (PAN-4561)', () => {
     const refLess = setupRepo();
