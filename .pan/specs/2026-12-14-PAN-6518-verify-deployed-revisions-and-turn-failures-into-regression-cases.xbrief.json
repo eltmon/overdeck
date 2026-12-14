@@ -4,17 +4,17 @@
     "created": "2026-12-14T08:46:55Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6518: Verify deployed revisions and turn failures into regression cases",
-    "updated": "2026-12-14T08:53:21.349Z"
+    "updated": "2026-12-14T08:53:48.337Z"
   },
   "plan": {
     "id": "pan-6518",
     "title": "Verify deployed revisions and turn failures into regression cases",
-    "status": "proposed",
+    "status": "running",
     "uid": "9e1bbbd7-ebea-4bce-9c24-73b6d821b793",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-14T08:46:55Z",
-    "updated": "2026-12-14T08:53:21.349Z",
+    "updated": "2026-12-14T08:53:48.337Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6518",
@@ -924,5 +924,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
