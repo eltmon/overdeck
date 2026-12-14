@@ -1,5 +1,9 @@
 # Wall-clock wait ratchet (PAN-6580). Rows: <count> <path>.
 # Lower with: node scripts/lint-test-wall-clock.mjs --update
+# Burn-down: https://github.com/eltmon/overdeck/issues/6582 (src/dashboard/server/)
+# Burn-down: https://github.com/eltmon/overdeck/issues/6583 (src/lib/, and other src/ rows not in the dashboard/server issue)
+# Burn-down: https://github.com/eltmon/overdeck/issues/6584 (tests/unit, tests/lib, tests/integration, tests/helpers, and other tests/ rows not in the browser-specs issue)
+# Burn-down: https://github.com/eltmon/overdeck/issues/6585 (tests/e2e/, tests/playwright/)
 2 src/cli/commands/__tests__/reload-health-timeout.integration.test.ts
 1 src/cli/commands/__tests__/shutdown.test.ts
 1 src/cli/commands/conversations/__tests__/pull.test.ts
