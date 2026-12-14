@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6515",
   "created": "2026-12-14T06:59:46.859Z",
-  "updated": "2026-12-14T07:20:27.311Z",
+  "updated": "2026-12-14T07:20:32.439Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "evidence-route.ac4": {
       "status": "completed",
       "doneAt": "2026-12-14T07:20:27.310Z"
+    },
+    "panel": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6515",
+      "claimedAt": "2026-12-14T07:20:32.439Z"
     }
   }
 }
