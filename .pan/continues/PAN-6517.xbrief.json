@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6517",
   "created": "2026-12-14T09:52:52.265Z",
-  "updated": "2026-12-14T10:38:51.591Z",
+  "updated": "2026-12-14T10:38:52.847Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -224,6 +224,11 @@
     "handoff-stand-down.ac3": {
       "status": "completed",
       "doneAt": "2026-12-14T10:38:51.591Z"
+    },
+    "audit-log": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6517",
+      "claimedAt": "2026-12-14T10:38:52.847Z"
     }
   }
 }
