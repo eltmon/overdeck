@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6507",
   "created": "2026-12-15T14:16:47.223Z",
-  "updated": "2026-12-15T14:31:27.852Z",
+  "updated": "2026-12-15T14:31:28.867Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "comment-api.ac4": {
       "status": "completed",
       "doneAt": "2026-12-15T14:31:27.852Z"
+    },
+    "shared-agents": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T14:31:28.867Z"
     }
   }
 }
