@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6509",
+  "created": "2026-12-15T14:23:25.698Z",
+  "updated": "2026-12-15T14:23:25.698Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "exact-artifact-match": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6509",
+      "claimedAt": "2026-12-15T14:23:25.698Z"
+    }
+  }
+}
