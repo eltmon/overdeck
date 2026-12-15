@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T23:08:34.461464Z · model: claude-opus-5-5 · open: 833_
+_Last sequenced: 2026-12-15T23:38:43.071441Z · model: claude-opus-5-5 · open: 834_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -398,6 +398,7 @@ _Last sequenced: 2026-12-15T23:08:34.461464Z · model: claude-opus-5-5 · open: 
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
 | 294 | PAN-6601 | L | medium | ok |  | PAN-6141 | Slack machine handler: a mention starts an issue or conversation; the PR and answer return to the thread. |
+| 294 | PAN-6632 | S | medium | ok |  | PAN-6508 | Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, which it is blocked by. Mockup first. |
 | 295 | PAN-6603 | M | medium | ok |  | PAN-6141, PAN-6601 | Slack install, allowlist, channel defaults in Settings and pan integrations, plus docs. No Slack install is possible without it. |
 | 296 | PAN-6602 | M | medium | ok |  | PAN-6601 | Slack questions and permission prompts by DM with buttons. New answer path that approves tool use, so needs deep inspection. |
 | 297 | PAN-6604 | S | medium | ok |  | PAN-6141, PAN-6601, PAN-6602, PAN-6603 | Register the Slack app, set Worker secrets, run the live check. Needs operator sign-in and Worker deploy. |
@@ -1168,10 +1169,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T23:08:34.461464Z",
+  "generatedAt": "2026-12-15T23:38:43.071441Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 833,
+  "openCount": 834,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -6244,6 +6245,21 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       ],
       "why": "Slack machine handler: a mention starts an issue or conversation; the PR and answer return to the thread.",
       "rationale": "New issue split from PAN-6141; it makes Slack requests run work and gates the other Slack parts, so it ranks first after PAN-6141.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6632",
+      "rank": 294,
+      "size": "S",
+      "importance": "medium",
+      "score": 40,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6508"
+      ],
+      "why": "Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, which it is blocked by. Mockup first.",
+      "rationale": "New issue: a dashboard follow-up to in-pipeline PAN-6508 that reuses its POST /api/triggers jira target, so it ranks directly behind PAN-6508 and cannot start until that merges.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13072,6 +13088,13 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-6508",
+      "to": "PAN-6632",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6509",
