@@ -513,7 +513,7 @@ async function installationError(error: unknown, runCommand: CommandRunner): Pro
 
   if (version && Number.isFinite(major) && major < 24) {
     return new OpenKnowledgeError(
-      `open-knowledge requires Node 24+; found ${version}. Install Node 24+ or run '/okf open --no-install' after installing manually.`,
+      `open-knowledge requires Node 24+; found ${version}. Install Node 24+ or run 'pan knowledge open --no-install' after installing manually.`,
     );
   }
 
