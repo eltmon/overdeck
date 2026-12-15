@@ -19,6 +19,7 @@
 import { test, expect, type Browser, type Page, type Route } from '@playwright/test';
 import type { DashboardSnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
 
@@ -107,8 +108,9 @@ async function installFixtures(page: Page, theme: 'light' | 'dark' = 'light'): P
     localStorage.setItem('overdeck.ui.theme', scheme as string);
   }, [cacheEntry, theme] as const);
   await page.route('**/api/settings', async (route) => {
-    const response = await route.fetch();
-    const json = await response.json();
+    const fetched = await fetchForRoute(route, (response) => response.json());
+    if (!fetched) return;
+    const { response, body: json } = fetched;
     await route.fulfill({ response, json });
   });
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: REGISTERED_PROJECTS }));
@@ -155,7 +157,7 @@ test.describe('PAN-6515 acceptance results in Work', () => {
     await expect(panel).toBeVisible({ timeout: 30_000 });
     await expect(panel.getByTestId('acceptance-criterion')).toHaveCount(3);
     await expect(panel.getByTestId('acceptance-criterion').nth(2)).toContainText('Results are for 1a2b3c4d; the current head is 9f8e7d6c');
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('keyboard only: expand, then Replay keeps focus and the URL', async ({ browser }) => {
@@ -188,7 +190,7 @@ test.describe('PAN-6515 acceptance results in Work', () => {
     await expect.poll(() => stub.replays()).toBe(1);
     expect(await isActive('acceptance-replay')).toBe(true);
     expect(await page.evaluate(() => window.location.search)).toBe(searchBefore);
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   for (const theme of ['light', 'dark'] as const) {
@@ -206,7 +208,7 @@ test.describe('PAN-6515 acceptance results in Work', () => {
         const fits = await panel.evaluate((el) => el.scrollWidth <= el.clientWidth);
         expect(fits).toBe(true);
         await test.info().attach(`acceptance-${width}-${theme}`, { body: await panel.screenshot(), contentType: 'image/png' });
-        await context.close();
+        await closeContextQuietly(context);
       });
     }
   }
@@ -235,7 +237,7 @@ test.describe('PAN-6515 acceptance results in Work', () => {
     mode = 'denied';
     await page.reload();
     await expect(page.getByTestId('acceptance-denied')).toBeVisible({ timeout: 30_000 });
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('the real read route answers the page session with JSON', async ({ browser }) => {
@@ -250,6 +252,6 @@ test.describe('PAN-6515 acceptance results in Work', () => {
       return { status: response.status, body: await response.json().catch(() => null) };
     });
     expect(answer).toEqual({ status: 404, body: { error: 'unknown-project' } });
-    await context.close();
+    await closeContextQuietly(context);
   });
 });
