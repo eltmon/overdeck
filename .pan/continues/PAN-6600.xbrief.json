@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6600",
   "created": "2026-12-15T14:19:48.500Z",
-  "updated": "2026-12-15T14:54:39.685Z",
+  "updated": "2026-12-15T15:08:10.702Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,34 @@
       "doneAt": "2026-12-15T14:41:34.386Z"
     },
     "split-divider": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6600",
-      "claimedAt": "2026-12-15T14:54:39.684Z"
+      "claimedAt": "2026-12-15T14:54:39.684Z",
+      "doneAt": "2026-12-15T15:08:10.701Z"
+    },
+    "split-divider.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:10.701Z"
+    },
+    "split-divider.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:10.701Z"
+    },
+    "split-divider.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:10.701Z"
+    },
+    "split-divider.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:10.701Z"
+    },
+    "split-divider.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:10.701Z"
+    },
+    "split-divider.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:10.701Z"
     }
   }
 }
