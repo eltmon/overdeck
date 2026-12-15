@@ -16,6 +16,8 @@ import {
   parseRallyCommand,
   rallyPipelineReady,
   rallyReplyText,
+  RallyPortError,
+  receiveRallyPost,
   type RallyDelegationDeps,
   type RallyPort,
   type RallyReplyCase,
@@ -316,5 +318,155 @@ describe('delegateRally (PAN-6509 WI-6)', () => {
     h.launchFails = true;
     expect(await delegateRally(request(US100), h.deps)).toEqual({ ok: false, reason: 'launch_failed' });
     expect(await h.store.run('US100')).toMatchObject({ runId: '900', state: 'finished' });
+  });
+});
+
+function post(id: string, item: RallyArtifact | string, overrides: Partial<RallyPost> = {}): RallyPost {
+  return {
+    id,
+    text: '@overdeck start',
+    createdAt: NOW - 60_000,
+    userId: '501',
+    artifactRef: typeof item === 'string' ? item : item.ref,
+    ...overrides,
+  };
+}
+
+const CONTEXT = { workspaceId: WORKSPACE, floor: NOW - 3_600_000 };
+const KEY = (postId: string) => `rally:${WORKSPACE}:post:${postId}`;
+const url = (id: string) => `${DASHBOARD}/issues/${id}`;
+
+describe('receiveRallyPost (PAN-6509 WI-7)', () => {
+  let dir: string;
+  let h: Harness;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pan-6509-receive-'));
+    h = harness(dir);
+  });
+  afterEach(async () => {
+    for (const launch of h.launches) launch.done.resolve();
+    await h.idle();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('rally applies the configured behavior', async () => {
+    // (a) US100 and DE100 share the number 100: two issues, two runs, each reply on its own artifact.
+    expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('handled');
+    expect(await receiveRallyPost(post('901', DE100), CONTEXT, h.deps)).toBe('handled');
+    expect(h.launches.map((launch) => launch.args)).toEqual([
+      ['start', 'US100', '--plan', 'auto'],
+      ['start', 'DE100', '--plan', 'auto'],
+    ]);
+    const us = await h.store.run('US100');
+    const de = await h.store.run('DE100');
+    expect(us).toMatchObject({ runId: '900', objectId: '123', artifactRef: '/hierarchicalrequirement/123' });
+    expect(de).toMatchObject({ runId: '901', objectId: '456', artifactRef: '/defect/456' });
+    expect(h.rally.posts.map(({ artifactRef, html }) => ({ artifactRef, html }))).toEqual([
+      { artifactRef: '/hierarchicalrequirement/123', html: rallyReplyText('started', 'US100', url('US100'), 'Web <App>') },
+      { artifactRef: '/defect/456', html: rallyReplyText('started', 'DE100', url('DE100'), 'Web <App>') },
+    ]);
+    expect(h.rally.posts[0]!.html).toContain('Web &lt;App&gt;');
+
+    // (b) The same post again, also through a new ledger and store on the same files: nothing happens.
+    h.rally.calls.length = 0;
+    expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('ignored');
+    const restarted = harness(dir);
+    restarted.rally.calls.length = 0;
+    expect(await receiveRallyPost(post('900', US100), CONTEXT, restarted.deps)).toBe('ignored');
+    expect(h.rally.calls).toEqual([]);
+    expect(restarted.rally.calls).toEqual([]);
+    expect(h.launches).toHaveLength(2);
+    expect(restarted.launches).toEqual([]);
+    expect(h.rally.posts).toHaveLength(2);
+
+    // (c) Access revoked: the author leaves allowed_users. A new post starts nothing and is answered once.
+    h.allowed = [];
+    expect(await receiveRallyPost(post('902', US100), CONTEXT, h.deps)).toBe('handled');
+    expect(await receiveRallyPost(post('902', US100), CONTEXT, h.deps)).toBe('ignored');
+    expect(h.launches).toHaveLength(2);
+    expect(await h.store.run('US100')).toEqual(us);
+    expect(await h.store.run('DE100')).toEqual(de);
+    expect(h.rally.posts.slice(2).map(({ artifactRef, html }) => ({ artifactRef, html }))).toEqual([
+      { artifactRef: '/hierarchicalrequirement/123', html: rallyReplyText('not_allowed', 'US100', url('US100')) },
+    ]);
+
+    // (d) An ambiguous or deleted artifact: no launch, no run, no ledger key and no reply.
+    h.allowed = ['501'];
+    h.rally.artifacts.set('/hierarchicalrequirement/777', { ok: false, reason: 'ambiguous' });
+    expect(await receiveRallyPost(post('903', '/hierarchicalrequirement/777'), CONTEXT, h.deps)).toBe('handled');
+    expect(await receiveRallyPost(post('904', '/defect/888'), CONTEXT, h.deps)).toBe('handled');
+    expect(h.launches).toHaveLength(2);
+    expect(h.rally.posts).toHaveLength(3);
+    expect((await h.store.activeRuns()).map((run) => run.issueId).sort()).toEqual(['DE100', 'US100']);
+    const seen = (await h.ledger.snapshot()).ledger.seen;
+    expect(Object.keys(seen).sort()).toEqual([KEY('900'), KEY('901'), KEY('902')]);
+    expect(h.logs).toContain('[rally-delegation] 903 artifact_ambiguous');
+    expect(h.logs).toContain('[rally-delegation] 904 artifact_not_found');
+  });
+
+  it('returns retry with no ledger key when Rally fails before the claim', async () => {
+    h.rally.failNext.resolveArtifact = new RallyPortError('unavailable');
+    expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('retry');
+    h.rally.failNext.authorIsServerSet = new RallyPortError('auth');
+    expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('retry');
+    expect((await h.ledger.snapshot()).ledger.seen).toEqual({});
+    expect(h.launches).toEqual([]);
+    expect(h.rally.posts).toEqual([]);
+    expect(h.logs).toEqual(['[rally-delegation] 900 unavailable', '[rally-delegation] 900 auth_failed']);
+
+    expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('handled');
+    expect(h.launches).toHaveLength(1);
+  });
+
+  it('releases the claim and returns retry when Rally fails inside delegateRally', async () => {
+    h.rally.failNext.projectWithin = new RallyPortError('unavailable');
+    expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('retry');
+    expect((await h.ledger.snapshot()).ledger.seen).toEqual({});
+    expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('handled');
+    expect(h.launches).toHaveLength(1);
+    expect(h.rally.posts).toHaveLength(1);
+  });
+
+  it('answers an unproven author, another verb and a refusal once each, with no launch', async () => {
+    h.rally.serverSetAuthor = false;
+    await receiveRallyPost(post('900', US100), CONTEXT, h.deps);
+    h.rally.serverSetAuthor = true;
+    await receiveRallyPost(post('901', US100, { text: '@overdeck stop' }), CONTEXT, h.deps);
+    await receiveRallyPost(post('902', US100, { text: '@Overdeck' }), CONTEXT, h.deps);
+    h.ready = false;
+    await receiveRallyPost(post('903', DE100), CONTEXT, h.deps);
+    expect(h.launches).toEqual([]);
+    expect(await h.store.activeRuns()).toEqual([]);
+    expect(h.rally.posts.map(({ artifactRef, html }) => ({ artifactRef, html }))).toEqual([
+      { artifactRef: US100.ref, html: rallyReplyText('identity_unproven', 'US100', url('US100')) },
+      { artifactRef: US100.ref, html: rallyReplyText('unsupported', 'US100', url('US100')) },
+      { artifactRef: US100.ref, html: rallyReplyText('unsupported', 'US100', url('US100')) },
+      { artifactRef: DE100.ref, html: rallyReplyText('pipeline_unavailable', 'DE100', url('DE100')) },
+    ]);
+  });
+
+  it('ignores non-commands, old posts, posts without author or artifact, and its own posts, with no Rally call', async () => {
+    await h.store.addOwnPost('905');
+    const ignored = [
+      post('900', US100, { text: 'looks good' }),
+      post('901', US100, { createdAt: CONTEXT.floor - 1 }),
+      post('902', US100, { createdAt: NOW - 25 * 3_600_000 }),
+      post('903', US100, { userId: null }),
+      post('904', US100, { artifactRef: null }),
+      post('905', US100),
+    ];
+    for (const item of ignored) expect(await receiveRallyPost(item, CONTEXT, h.deps)).toBe('ignored');
+    expect(h.rally.calls).toEqual([]);
+    expect((await h.ledger.snapshot()).ledger.seen).toEqual({});
+  });
+
+  it('logs a reply that fails to post and does not retry it', async () => {
+    h.rally.failNext.addPost = new RallyPortError('unavailable');
+    expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('handled');
+    expect(h.launches).toHaveLength(1);
+    expect(h.rally.posts).toEqual([]);
+    expect(h.logs).toContain('[rally-delegation] 900 reply_failed');
+    expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('ignored');
   });
 });

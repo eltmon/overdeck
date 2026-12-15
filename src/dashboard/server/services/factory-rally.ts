@@ -28,6 +28,8 @@
  * project (escaped), and no reply begins with `@overdeck`, so a reply read back is never a command.
  * Log lines are `[rally-delegation] <post id> <code>`: never text, names or keys (NFR-2).
  */
+import { decodeDelegation, delegationKey, type DelegationEffect, type DelegationLedger } from '@overdeck/contracts';
+
 import { issueIdFromBranch } from '../../../lib/overdeck/derived-issue-state.js';
 import { rallyObjectId } from '../../../lib/tracker/rally-artifact.js';
 import type { RallyArtifact, RallyArtifactResolution, RallyPost } from '../../../lib/tracker/rally-discussion.js';
@@ -254,4 +256,112 @@ export async function delegateRally(request: RallyRequest, deps: RallyDelegation
   );
   deps.follow?.(follower.catch(() => deps.log(`[rally-delegation] ${request.postId} follower_failed`)));
   return ok(resume ? 'resumed' : 'started');
+}
+
+// ---------------------------------------------------------------------------------------------
+// receiveRallyPost: one discussion post in, at most one start and one reply out.
+
+export type RallyPostOutcome = 'ignored' | 'handled' | 'retry';
+
+function isPortError(error: unknown): error is RallyPortError {
+  return error instanceof RallyPortError;
+}
+
+function claimed(ledger: DelegationLedger, key: string): boolean {
+  return Object.hasOwn(ledger.seen, key);
+}
+
+/**
+ * Turn one discussion post into at most one start and one reply. `retry` means nothing was claimed
+ * and the caller must read the post again; `handled` and `ignored` are final.
+ */
+export async function receiveRallyPost(
+  post: RallyPost,
+  context: { readonly workspaceId: string; readonly floor: number },
+  deps: RallyDelegationDeps,
+): Promise<RallyPostOutcome> {
+  const log = (code: string): void => deps.log(`[rally-delegation] ${post.id} ${code}`);
+  const now = deps.now();
+  // 1. Only a fresh command by a known author on a known artifact, not written by Overdeck, not claimed.
+  const command = parseRallyCommand(post.text);
+  if (command === null) return 'ignored';
+  if (post.createdAt < context.floor || post.createdAt < now - RALLY_POST_MAX_AGE_MS) return 'ignored';
+  if (post.userId === null || post.artifactRef === null) return 'ignored';
+  if (await deps.store.isOwnPost(post.id)) return 'ignored';
+  const key = `rally:${context.workspaceId}:post:${post.id}`;
+  if (claimed((await deps.ledger.snapshot()).ledger, key)) return 'ignored';
+
+  // 2-3. Pin the artifact and check that Rally proves the author.
+  let resolution: RallyArtifactResolution;
+  let proven: boolean;
+  try {
+    resolution = await deps.port.resolveArtifact(post.artifactRef);
+    if (!resolution.ok) {
+      log(`artifact_${resolution.reason}`);
+      return 'handled';
+    }
+    proven = await deps.port.authorIsServerSet();
+  } catch (error) {
+    log(isPortError(error) && error.code === 'auth' ? 'auth_failed' : 'unavailable');
+    return 'retry';
+  }
+  const artifact = resolution.artifact;
+  const allowed = (await deps.allowedUsers()).includes(post.userId);
+
+  // 4. Envelope v2, decoded and claimed in the shared ledger.
+  const body = {
+    workspaceId: context.workspaceId,
+    post: { id: post.id },
+    user: { id: post.userId },
+    verb: command.verb,
+    artifact: { ref: artifact.ref, formattedId: artifact.formattedId, url: artifact.url },
+  };
+  const result = decodeDelegation(
+    { v: 2, eventId: deps.newId(), provider: 'rally', installationId: context.workspaceId, receivedAt: now, actorId: post.userId, body: JSON.stringify(body) },
+    { provider: 'rally', installationId: context.workspaceId, capabilities: proven && allowed ? { start: true } : {} },
+  );
+  let effects: readonly DelegationEffect[];
+  try {
+    effects = await deps.ledger.apply(result, now);
+  } catch {
+    log('ledger_failed');
+    return 'retry';
+  }
+  if (!result.ok) {
+    log(result.code);
+    return 'handled';
+  }
+  const effect = effects[0];
+  if (effect === undefined) {
+    log('duplicate');
+    return 'handled';
+  }
+  const id = artifact.formattedId.toUpperCase();
+  const url = deps.issueUrl(id);
+
+  // 5. Claimed, never run: answered once with a link.
+  if (effect.kind === 'dashboard') {
+    const reason = command.verb !== 'start' ? 'unsupported' : !proven ? 'identity_unproven' : 'not_allowed';
+    log(reason);
+    await postReply(deps, post.id, artifact.ref, rallyReplyText(reason, id, url));
+    return 'handled';
+  }
+
+  // 6. Run.
+  let delegation: RallyDelegation;
+  try {
+    delegation = await delegateRally({ workspaceId: context.workspaceId, artifact, actorId: post.userId, postId: post.id }, deps);
+  } catch (error) {
+    log(isPortError(error) && error.code === 'auth' ? 'auth_failed' : 'delegate_failed');
+    await deps.ledger.release(delegationKey(effect.command)).catch(() => log('release_failed'));
+    return 'retry';
+  }
+  if (!delegation.ok) {
+    log(delegation.reason);
+    await postReply(deps, post.id, artifact.ref, rallyReplyText(delegation.reason, id, url));
+    return 'handled';
+  }
+  log(delegation.outcome);
+  await postReply(deps, post.id, delegation.discussion.artifactRef, rallyReplyText(delegation.outcome, id, url, delegation.projectName));
+  return 'handled';
 }
