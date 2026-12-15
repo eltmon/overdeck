@@ -272,10 +272,10 @@ const QUOTE_LINE = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*>/
 const FENCE_CLOSE = /^(\s*)(`{3,}|~{3,})\s*$/
 
 /**
- * One paragraph without its code spans and HTML comments, each replaced by a space. `open` is true
- * when a comment starts in the paragraph and does not end there.
+ * One paragraph without its HTML comments and, unless `keepCode`, its code spans, each replaced by
+ * a space. `open` is true when a comment starts in the paragraph and does not end there.
  */
-function stripInline(text: string): { readonly text: string; readonly open: boolean } {
+function stripInline(text: string, keepCode: boolean): { readonly text: string; readonly open: boolean } {
   // Backtick runs by length, so finding a span's closing run never rescans the text.
   const runs = new Map<number, number[]>()
   for (const run of text.matchAll(/`+/g)) {
@@ -301,11 +301,11 @@ function stripInline(text: string): { readonly text: string; readonly open: bool
       while (next < starts.length && starts[next]! < end) next++
       cursor.set(length, next)
       const close = starts[next]
-      if (close !== undefined) {
+      if (close !== undefined && !keepCode) {
         out += `${text.slice(kept, at)} `
         kept = close + length
       }
-      at = close === undefined ? end : kept
+      at = close === undefined ? end : close + length
     } else if (char === "<" && text.startsWith("<!--", at)) {
       out += `${text.slice(kept, at)} `
       const close = text.indexOf("-->", at + 4)
@@ -328,6 +328,11 @@ function stripInline(text: string): { readonly text: string; readonly open: bool
  * is kept, because it looks the same as a paragraph inside a list item.
  */
 export function githubOwnWords(text: string): string {
+  return ownText(text, false)
+}
+
+/** `githubOwnWords`, with the code the commenter wrote when `keepCode`. */
+function ownText(text: string, keepCode: boolean): string {
   const paragraphs: string[] = []
   let paragraph: string[] = []
   let quoted = false
@@ -336,7 +341,7 @@ export function githubOwnWords(text: string): string {
   /** Ends the current paragraph; false when it leaves a comment open, which hides the rest. */
   const flush = (): boolean => {
     if (paragraph.length === 0) return true
-    const stripped = stripInline(paragraph.join("\n"))
+    const stripped = stripInline(paragraph.join("\n"), keepCode)
     paragraph = []
     const own = stripped.text.trim()
     if (own.length > 0) paragraphs.push(own)
@@ -346,6 +351,7 @@ export function githubOwnWords(text: string): string {
   for (const raw of text.split(/\r\n|\n|\r/)) {
     let line = raw
     if (fence !== null) {
+      if (keepCode) paragraphs[paragraphs.length - 1] += `\n${line}`
       const close = FENCE_CLOSE.exec(line)
       if (close && close[2]![0] === fence.char && close[2]!.length >= fence.length && close[1]!.length <= fence.indent + 3) fence = null
       continue
@@ -372,6 +378,7 @@ export function githubOwnWords(text: string): string {
       if (!flush()) return paragraphs.join("\n\n")
       quoted = false
       fence = { char: opened[2]![0]!, length: opened[2]!.length, indent: opened[1]!.length }
+      if (keepCode) paragraphs.push(line)
       continue
     }
     if (!quoted && QUOTE_LINE.test(line)) {
@@ -400,21 +407,15 @@ function withoutMentions(text: string, slug: string): string {
   return text.replace(new RegExp(`(?<![\\w@/.-])@${escaped}(?:\\[bot\\])?(?![\\w-])`, "gi"), "")
 }
 
-/** The own words of `body` without the mentions of `slug`, or null when they do not mention it. */
+/**
+ * What `body` asks for, or null when its own words do not mention `slug`. Code cannot hold the
+ * mention, but it is part of the request: without it "rename `a` to `b`" would reach the agent as
+ * "rename to", and "stop `npm run dev`" would stop the agent.
+ */
 function githubRequest(body: unknown, slug: string): string | null {
   if (typeof body !== "string" || isOverdeckComment(body)) return null
   const words = githubOwnWords(body)
-  const rest = withoutMentions(words, slug)
-  return rest === words ? null : rest.trim()
-}
-
-const STOP = /^stop[.!]?$/i
-/**
- * D-11: `text` is exactly `stop`, and so is its line as written: ``stop `npm run dev` `` loses its
- * code span in `text`, and it is a message, not a stop.
- */
-function isStop(text: string, body: string, slug: string): boolean {
-  return STOP.test(text) && withoutMentions(body, slug).split(/\r\n|\n|\r/).some((line) => STOP.test(line.trim()))
+  return withoutMentions(words, slug) === words ? null : withoutMentions(ownText(body, true), slug).trim()
 }
 
 /**
@@ -444,11 +445,10 @@ function githubFacts(body: Obj, install: DelegationInstall): DelegationFacts | n
     if (action !== "created" || !isObj(comment) || !isObj(comment["user"])) return null
     const commentId = githubId(comment["id"])
     const actorId = githubId(comment["user"]["id"])
-    const written = comment["body"]
-    const text = githubRequest(written, github.mention)
+    const text = githubRequest(comment["body"], github.mention)
     if (commentId === null || actorId === null || text === null) return null
     const facts = { ...common, actorId, eventId: `comment:${commentId}` }
-    if (isStop(text, String(written), github.mention)) return { ...facts, action: "stop" }
+    if (/^stop[.!]?$/i.test(text)) return { ...facts, action: "stop" }
     return { ...facts, action: "start", ...(text !== "" ? { text } : {}) }
   }
   if (action === "opened") {

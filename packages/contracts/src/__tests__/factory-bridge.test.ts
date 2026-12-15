@@ -614,11 +614,13 @@ describe("github delegations (PAN-6507)", () => {
 
   it.each([
     ["> quoted\n\n@overdeck-agent use this", "use this"],
-    ["```\ncode\n```\n@overdeck-agent use this", "use this"],
+    ["```\ncode\n```\n@overdeck-agent use this", "```\ncode\n```\n\n use this"],
+    ["@overdeck-agent rename `a` to `b`", "rename `a` to `b`"],
+    ["@overdeck-agent run\n~~~\n> x\n~~~\n> quoted\n\nthen stop", "run\n\n~~~\n> x\n~~~\n\nthen stop"],
     ["<!-- note -->\n@overdeck-agent use this", "use this"],
     ["an odd ` tick, @overdeck-agent use this", "an odd ` tick,  use this"],
     ["(@overdeck-agent) use this", "() use this"],
-  ])("reads the mention outside quotes and code in %j", (text, expected) => {
+  ])("reads the mention outside quotes and code, and keeps the code, in %j", (text, expected) => {
     expect(decodeGithub(githubComment(text))).toMatchObject({ ok: true, command: { action: "start", text: expected } })
   })
 
@@ -630,7 +632,10 @@ describe("github delegations (PAN-6507)", () => {
       ok: true,
       command: { action: "start", text: "stop using Redis" },
     })
-    expect(decodeGithub(githubComment("@overdeck-agent stop `npm run dev`"))).toMatchObject({ ok: true, command: { action: "start" } })
+    expect(decodeGithub(githubComment("@overdeck-agent stop `npm run dev`"))).toMatchObject({
+      ok: true,
+      command: { action: "start", text: "stop `npm run dev`" },
+    })
   })
 
   it("ignores edits, pull request comments, bots and Overdeck's own comments", () => {
