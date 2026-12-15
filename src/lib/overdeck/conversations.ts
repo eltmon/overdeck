@@ -291,6 +291,7 @@ export interface LegacyConversation {
   originalParentConversationUuid?: string | null;
   originalParentConversationId?: number | null;
   originalParentLabel?: string | null;
+  directSuccessorCount?: number;
   /** PAN-4223: run key; a run is the set of rows sharing it. Null unless the row is a lane. */
   gauntletRun: string | null;
   /** PAN-4223: the lane's short name inside its run. Null = not a lane (root or successor). */
@@ -422,6 +423,7 @@ function rowToLegacyConversation(row: LegacyConversationRow): LegacyConversation
     originalParentConversationUuid: row.original_parent_conversation_id ?? null,
     originalParentConversationId: row.original_parent_legacy_id ?? null,
     originalParentLabel: row.original_parent_label ?? null,
+    directSuccessorCount: row.direct_successor_count,
     gauntletRun: row.gauntlet_run ?? null,
     laneKey: row.lane_key ?? null,
     laneRole: (row.lane_role as LaneRole | null) ?? null,

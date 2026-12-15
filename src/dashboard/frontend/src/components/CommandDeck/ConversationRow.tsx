@@ -745,6 +745,15 @@ export function ConversationRow({
               <FolderInput size={14} />Move to main list
             </MenuItemButton>
           )}
+          {(conv.directSuccessorCount ?? 0) > 0 && conv.origin !== 'vault' && !conv.releasedTo && (
+            <MenuItemButton
+              aria-description="Move direct successors, including archived conversations, to the main list."
+              disabled={mutations.isDetachPending(conv.name)}
+              onClick={() => { setMenuOpen(false); mutations.detach(conv.name, 'detach-successors'); }}
+            >
+              <FolderInput size={14} />Detach all successors
+            </MenuItemButton>
+          )}
           <MenuItemButton
             onClick={() => { beginRename(); setMenuOpen(false); }}
           >

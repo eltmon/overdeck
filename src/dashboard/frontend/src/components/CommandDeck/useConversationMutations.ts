@@ -10,6 +10,8 @@ import { closeConversationPanes } from '../../lib/panesStore';
 const ARCHIVE_MUTATION_KEY = ['conversation-archive'] as const;
 // Shared across hook instances so every view sees a pending stop (PAN-4626).
 const STOP_MUTATION_KEY = ['conversation-stop'] as const;
+type DetachOperation = 'detach' | 'detach-successors';
+interface DetachInput { name: string; operation: DetachOperation }
 const DETACH_MUTATION_KEY = ['conversation-detach'] as const;
 
 async function archiveConversation(name: string): Promise<void> {
@@ -210,7 +212,7 @@ export interface ConversationMutations {
   isArchivePending: (name: string) => boolean;
   stop: (name: string) => void;
   isStopPending: (name: string) => boolean;
-  detach: (name: string) => void;
+  detach: (name: string, operation?: DetachOperation) => void;
   isDetachPending: (name: string) => boolean;
   rename: (opts: { name: string; title: string }) => void;
   retitle: (name: string) => void;
@@ -543,14 +545,14 @@ export function useConversationMutations(
   });
   const detachMutation = useMutation({
     mutationKey: DETACH_MUTATION_KEY,
-    mutationFn: async (name: string) => {
+    mutationFn: async ({ name, operation }: DetachInput) => {
       const response = await fetch(`/api/conversations/${encodeURIComponent(name)}`, {
-        method: 'PATCH', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify({ operation: 'detach' }),
+        method: 'PATCH', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify({ operation }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not move conversation to the main list');
     },
-    onSuccess: async (_data, name) => {
+    onSuccess: async (_data, { name }) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['conversations'] }),
         queryClient.invalidateQueries({ queryKey: ['conversation'] }),
@@ -564,7 +566,7 @@ export function useConversationMutations(
   });
   const pendingDetachNames = useMutationState<string>({
     filters: { mutationKey: DETACH_MUTATION_KEY, status: 'pending' },
-    select: (mutation) => mutation.state.variables as string,
+    select: (mutation) => (mutation.state.variables as DetachInput).name,
   });
   const detachMutate = detachMutation.mutate;
   const archiveMutate = archiveMutation.mutate;
@@ -589,9 +591,9 @@ export function useConversationMutations(
       stopMutate(name);
     },
     isStopPending: (name) => pendingStopNames.includes(name),
-    detach: (name) => {
-      if (queryClient.isMutating({ mutationKey: DETACH_MUTATION_KEY, predicate: (m) => m.state.variables === name }) > 0) return;
-      detachMutate(name);
+    detach: (name, operation = 'detach') => {
+      if (queryClient.isMutating({ mutationKey: DETACH_MUTATION_KEY, predicate: (m) => (m.state.variables as DetachInput).name === name }) > 0) return;
+      detachMutate({ name, operation });
     },
     isDetachPending: (name) => pendingDetachNames.includes(name),
     rename: (opts) => renameMutate(opts),

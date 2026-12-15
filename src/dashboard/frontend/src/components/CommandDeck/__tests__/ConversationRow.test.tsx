@@ -1007,3 +1007,29 @@ describe('Move to main list', () => {
     expect(screen.queryByRole('menuitem', { name: 'Move to main list' })).not.toBeInTheDocument();
   });
 });
+
+describe('Detach all successors', () => {
+  it.each(['overflow', 'context'])('offers bulk detach on a nested parent in the %s menu using the server count', (entry) => {
+    vi.mocked(mutations.detach).mockClear();
+    renderRow({ parentConversationId: 42, directSuccessorCount: 2 });
+    if (entry === 'overflow') fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    else fireEvent.contextMenu(screen.getByTitle('test-conversation'));
+    const action = screen.getByRole('menuitem', { name: 'Detach all successors' });
+    expect(action).toHaveAccessibleDescription('Move direct successors, including archived conversations, to the main list.');
+    fireEvent.click(action);
+    expect(mutations.detach).toHaveBeenCalledExactlyOnceWith('test-conversation', 'detach-successors');
+  });
+  it('keeps the bulk action available for a lane parent with archived-only successors', () => {
+    renderRow({ laneKey: 'builder', directSuccessorCount: 1 });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    expect(screen.getByRole('menuitem', { name: 'Detach all successors' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Move to main list' })).not.toBeInTheDocument();
+  });
+  it('disables both detach actions while a mutation is pending', () => {
+    vi.mocked(mutations.isDetachPending).mockReturnValueOnce(true).mockReturnValueOnce(true);
+    renderRow({ parentConversationId: 42, directSuccessorCount: 1 });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    expect(screen.getByRole('menuitem', { name: 'Move to main list' })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: 'Detach all successors' })).toBeDisabled();
+  });
+});

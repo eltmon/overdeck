@@ -138,6 +138,7 @@ export interface Conversation extends LinkedRowFields {
   originalParentConversationUuid?: string | null;
   originalParentConversationId?: number | null;
   originalParentLabel?: string | null;
+  directSuccessorCount?: number;
   /** PAN-4223: gauntlet lane facts; null unless the row is a lane. */
   gauntletRun?: string | null;
   laneKey?: string | null;

@@ -146,3 +146,58 @@ describe('detachment during fork work', () => {
     } finally { forks.__resetForkPipelineRuntimeOverridesForTest(); }
   });
 });
+
+describe('direct successor detachment', () => {
+  const bulk = (name: string) => detachConversation(name, { operation: 'detach-successors' });
+  it('detaches direct archived and failed successors, keeping grandchildren and actual lanes attached', () => {
+    seed('root'); seed('parent', { parentName: 'root', title: 'Nested parent' });
+    seed('archived', { parentName: 'parent' }); seed('failed', { parentName: 'parent', forkStatus: 'failed' });
+    seed('pending', { parentName: 'parent', forkStatus: 'summarizing' });
+    seed('grandchild', { parentName: 'failed' });
+    seed('lane', { parentName: 'parent', lane: { run: 'r', key: 'b', role: 'builder' } });
+    fixture.raw().prepare("UPDATE conversations SET archived_at = 10 WHERE name = 'archived'").run();
+    const before = fixture.raw().prepare('SELECT * FROM conversations').all<Record<string, unknown>>();
+    expect(bulk('parent').body).toEqual({ success: true, changedNames: ['archived', 'failed', 'pending'], count: 3 });
+    for (const original of before) {
+      const changed = ['archived', 'failed', 'pending'].includes(String(original.name));
+      expect(row(String(original.name))).toEqual(changed ? { ...original, parent_conversation_id: null,
+        original_parent_conversation_id: row('parent').id, original_parent_label: 'Nested parent' } : original);
+    }
+    expect(bulk('parent').body).toEqual({ success: true, changedNames: [], count: 0 });
+  });
+
+  it.each(['vault', 'released'])('rolls back all children when a later child is %s', (kind) => {
+    seed('parent'); seed('writable', { parentName: 'parent' }); seed('readonly', { parentName: 'parent' });
+    fixture.raw().prepare(kind === 'vault' ? "UPDATE conversations SET origin = 'vault' WHERE name = 'readonly'"
+      : "UPDATE conversations SET released_to = 'elsewhere' WHERE name = 'readonly'").run();
+    const before = fixture.raw().prepare('SELECT * FROM conversations').all();
+    expect(bulk('parent').status).toBe(409);
+    expect(fixture.raw().prepare('SELECT * FROM conversations').all()).toEqual(before);
+  });
+
+  it('refuses a read-only parent and corrupt child ancestry before any writes', () => {
+    seed('parent'); seed('child', { parentName: 'parent' });
+    fixture.raw().prepare("UPDATE conversations SET released_to = 'elsewhere' WHERE name = 'parent'").run();
+    const before = row('child'); expect(bulk('parent').status).toBe(409); expect(row('child')).toEqual(before);
+    fixture.raw().prepare("UPDATE conversations SET released_to = NULL, parent_conversation_id = ? WHERE name = 'parent'").run(row('child').id);
+    expect(bulk('parent').status).toBe(409); expect(row('child')).toEqual(before);
+  });
+
+  it('allows a lane parent to detach its successors while retaining their lane standing', () => {
+    seed('root'); seed('lane', { parentName: 'root', lane: { run: 'r', key: 'b', role: 'builder' } });
+    seed('child', { parentName: 'lane' });
+    expect(bulk('lane').status).toBe(200);
+    expect(resolveEffectiveLauncher('child')?.laneKey).toBe('b');
+  });
+
+  it('counts archived-only and nested successors using the existing parent index', () => {
+    seed('root'); seed('nested', { parentName: 'root' }); seed('archived', { parentName: 'nested' });
+    seed('lane', { parentName: 'nested', lane: { run: 'r', key: 'b', role: 'builder' } });
+    fixture.raw().prepare("UPDATE conversations SET archived_at = 10 WHERE name = 'archived'").run();
+    expect(getConversationByName('root')?.directSuccessorCount).toBe(1);
+    expect(listConversations().find(c => c.name === 'nested')?.directSuccessorCount).toBe(1);
+    const plan = fixture.raw().prepare('EXPLAIN QUERY PLAN SELECT COUNT(*) FROM conversations child WHERE child.parent_conversation_id = ? AND child.lane_key IS NULL').all<{ detail: string }>(row('nested').id);
+    expect(plan.some(p => /USING INDEX conversations_parent_idx/.test(p.detail))).toBe(true);
+    bulk('nested'); expect(getConversationByName('nested')?.directSuccessorCount).toBe(0);
+  });
+});

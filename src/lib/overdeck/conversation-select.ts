@@ -38,6 +38,7 @@ export interface LegacyConversationRow {
   parent_conversation_id: string | null;
   parent_legacy_id: number | null;
   parent_name: string | null;
+  direct_successor_count: number;
   original_parent_conversation_id: string | null;
   original_parent_legacy_id: number | null;
   original_parent_label: string | null;
@@ -91,6 +92,7 @@ export const LEGACY_CONVERSATION_SELECT = `
     c.parent_conversation_id,
     p.rowid AS parent_legacy_id,
     p.name AS parent_name,
+    (SELECT COUNT(*) FROM conversations child WHERE child.parent_conversation_id = c.id AND child.lane_key IS NULL) AS direct_successor_count,
     c.original_parent_conversation_id,
     c.original_parent_label,
     original.rowid AS original_parent_legacy_id,
