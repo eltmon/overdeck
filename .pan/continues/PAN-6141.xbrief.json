@@ -1,0 +1,25 @@
+{
+  "version": "1",
+  "issueId": "PAN-6141",
+  "created": "2026-12-15T23:04:03.872Z",
+  "updated": "2026-12-15T23:04:12.719Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-15T23:04:03.872Z"
+    }
+  ],
+  "agentModel": "claude-opus-5-5",
+  "items": {
+    "slack-wire-contract": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:04:12.718Z"
+    }
+  }
+}
