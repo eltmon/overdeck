@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6621",
   "created": "2026-12-15T16:37:26.820Z",
-  "updated": "2026-12-15T16:37:26.820Z",
+  "updated": "2026-12-15T16:53:05.319Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -13,6 +13,14 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6621",
       "claimedAt": "2026-12-15T16:37:26.820Z"
+    },
+    "geometry-tolerance.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T16:53:05.319Z"
+    },
+    "geometry-tolerance.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T16:53:05.319Z"
     }
   }
 }
