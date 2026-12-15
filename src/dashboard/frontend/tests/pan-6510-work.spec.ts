@@ -15,6 +15,7 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import type { DashboardSnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { closeContextQuietly } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
 
@@ -108,7 +109,7 @@ test.describe('PAN-6510 Work destination', () => {
       await expect(page.getByTestId(`work-tab-${tab}`)).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
       expect(pathAndSearch(page)).toBe(to);
     }
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('tabs, search, project and G B keep the filters, and Back restores them', async ({ browser }) => {
@@ -141,7 +142,7 @@ test.describe('PAN-6510 Work destination', () => {
     expect(route(page)).toEqual({ path: '/work/list', params: { project: 'overdeck', q: 'board' } });
     await expect(page.getByTestId('work-search')).toHaveValue('board');
     await expect(page.getByTestId('work-project')).toHaveValue('overdeck');
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('the Work header fits at 390 and 1440 px in light and dark', async ({ browser }) => {
@@ -157,7 +158,7 @@ test.describe('PAN-6510 Work destination', () => {
         const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
         expect(scrollWidth, `${theme} at ${viewport.width} px`).toBeLessThanOrEqual(viewport.width);
       }
-      await context.close();
+      await closeContextQuietly(context);
     }
   });
 
@@ -173,6 +174,6 @@ test.describe('PAN-6510 Work destination', () => {
     await expect(page.getByTestId('work-analytics-unavailable')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('button', { name: 'Open Settings' })).toBeVisible();
     expect(pathAndSearch(page)).toBe('/work/analytics?project=overdeck');
-    await context.close();
+    await closeContextQuietly(context);
   });
 });
