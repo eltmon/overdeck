@@ -1209,7 +1209,9 @@ door that does not exist; a real record read door would be a separate change.
   file. It adopts a candidate only after a lineage check finds a shared entry uuid with
   the current file. It never adopts a /clear session, a session in another project dir,
   or a session another conversation owns (`src/lib/overdeck/conversation-fork-adoption.ts`).
-  `setConversationClaudeSessionId` is the one write door: it makes the id current
+  `setConversationClaudeSessionId` uses `BEGIN IMMEDIATE` to reserve the SQLite writer
+  before reading the current locator. This keeps a concurrent dashboard write from
+  invalidating the read during session rotation. It makes the id current
   without duplicating a locator row (the cost ledger sums every row) and notifies the
   live stream, so an open Conversation tab switches to the new transcript with a reset
   snapshot. Resume launches `--resume <current locator>`. Stop still matches the process

@@ -1,0 +1,259 @@
+{
+  "version": "1",
+  "issueId": "PAN-6527",
+  "created": "2026-12-15T14:20:20.170Z",
+  "updated": "2026-12-15T21:49:03.103Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-15T15:19Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-15T15:19:09.684Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-15T15:22Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-15T15:22:55.121Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "gpt-6-astra",
+      "timestamp": "2026-12-15T15:30:25.935Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-15T15:56Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-15T15:56:37.970Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "gpt-6-astra",
+      "timestamp": "2026-12-15T16:07:30.645Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-15T16:24Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-15T16:24:53.418Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "gpt-6-astra",
+      "timestamp": "2026-12-15T16:35:09.117Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "gpt-6-astra",
+      "timestamp": "2026-12-15T19:25:38.650Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-15T19:56Z] ci-monitor → FAILED — seq 5",
+      "timestamp": "2026-12-15T19:56:22.787Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "gpt-6-astra",
+      "timestamp": "2026-12-15T21:02:09.538Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-15T21:15Z] ci-monitor → FAILED — seq 6",
+      "timestamp": "2026-12-15T21:15:56.228Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "gpt-6-astra",
+      "timestamp": "2026-12-15T21:30:16.402Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-15T21:49Z] ci-monitor → FAILED — seq 7",
+      "timestamp": "2026-12-15T21:49:03.103Z"
+    }
+  ],
+  "items": {
+    "work-beyond-head": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6527",
+      "claimedAt": "2026-12-15T14:20:20.170Z",
+      "doneAt": "2026-12-15T14:28:30.735Z"
+    },
+    "work-beyond-head.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:28:30.735Z"
+    },
+    "work-beyond-head.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:28:30.735Z"
+    },
+    "work-beyond-head.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:28:30.735Z"
+    },
+    "work-beyond-head.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:28:30.735Z"
+    },
+    "work-beyond-head.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:28:30.735Z"
+    },
+    "approval-read-workspace-first": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6527",
+      "claimedAt": "2026-12-15T14:28:37.158Z",
+      "doneAt": "2026-12-15T14:34:36.890Z"
+    },
+    "approval-read-workspace-first.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:34:36.890Z"
+    },
+    "approval-read-workspace-first.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:34:36.890Z"
+    },
+    "approval-read-workspace-first.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:34:36.890Z"
+    },
+    "approval-read-workspace-first.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:34:36.890Z"
+    },
+    "approval-read-head-moved": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6527",
+      "claimedAt": "2026-12-15T14:34:47.208Z",
+      "doneAt": "2026-12-15T14:38:41.509Z"
+    },
+    "approval-read-head-moved.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:38:41.509Z"
+    },
+    "approval-read-head-moved.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:38:41.509Z"
+    },
+    "approval-read-head-moved.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:38:41.509Z"
+    },
+    "approval-read-head-moved.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:38:41.509Z"
+    },
+    "approval-read-head-moved.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:38:41.509Z"
+    },
+    "agent-request-counts-unpushed": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6527",
+      "claimedAt": "2026-12-15T14:38:49.475Z",
+      "doneAt": "2026-12-15T14:44:25.258Z"
+    },
+    "agent-request-counts-unpushed.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:44:25.258Z"
+    },
+    "agent-request-counts-unpushed.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:44:25.258Z"
+    },
+    "agent-request-counts-unpushed.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:44:25.258Z"
+    },
+    "agent-request-counts-unpushed.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:44:25.258Z"
+    },
+    "docs-review-after-push": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6527",
+      "claimedAt": "2026-12-15T14:44:35.497Z",
+      "doneAt": "2026-12-15T14:45:51.440Z"
+    },
+    "docs-review-after-push.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:45:51.440Z"
+    },
+    "docs-review-after-push.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:45:51.440Z"
+    },
+    "docs-review-after-push.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:45:51.440Z"
+    },
+    "work-prompt-approval-scope": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6527",
+      "claimedAt": "2026-12-15T14:56:01.856Z",
+      "doneAt": "2026-12-15T14:59:04.134Z"
+    },
+    "work-prompt-approval-scope.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:59:04.134Z"
+    },
+    "work-prompt-approval-scope.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:59:04.134Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-15T15:19:09Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6527\n\n# Review — PAN-6527\n\n## Verdict: CHANGES REQUESTED — a missing target tracking ref hides unpushed code\n\n## Context\n\n- Run ID: `agent-pan-6527-review-fef18cce`\n- Manifest: `.pan/review/agent-pan-6527-review-fef18cce/context.json`\n- Branch: `feature/pan-6527`\n- Workspace: `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6527`\n- HEAD reviewed: `fef18cce781ca85a82c1c4243d9149f2c7bbd65d`\n- Base: merge base with `origin/main`, `e0074cb4b475870b65de1b3851fa16bdc05f7f3c`\n- PR: https://github.com/eltmon/overdeck/pull/6607, remote head matches the reviewed HEAD.\n- Sole reviewer. All 18 changed files and all four dimensions reviewed, followed by a second coverage pass. No sub-reviewers, test-role dispatch, source edits, or live pipeline requests.\n\n## Blocking Findings\n\n### [correctness / requirements] Missing target tracking ref preserves an approval over unpushed code — `src/lib/cloister/work-beyond-pr-head.ts:47`\n\n- Severity: `!` MUST fix.\n- Classification / requirement scope: **specification defect; in_pr_scope**. The implementation follows WI-1's supplied code. This is not a failure to follow that implementation recipe. The recipe conflicts with FR-3 and manifest AC 3 (`work-beyond-head.ac3`).\n- Trigger and changed-code connection: An existing workspace has an approved PR at A, local source branch A → B with an unpushed code change, and no `refs/remotes/origin/<target>`. A narrow-fetch clone, a new configured target branch, or a removed tracking ref can have this state. `pan review request` sends `source: pan-review-request`; the existing-workspace request path performs no target-ref fetch before `requestReviewGuarded` invokes the changed approval reader with `includeUnpushed: true`. The new helper unconditionally adds `^refs/remotes/origin/${root.targetBranch}` to `git log`.\n- Expected / observed / impact: The helper must detect B as unpushed work. Instead, Git rejects the nonexistent exclusion, and line 49 converts the failed scan to `null`. The approval reader then returns `true` for the marker at A. The guard returns `already-passed` with green checks, or takes the tests-only path with pending checks. Verification and review of B do not start. This is the false-success behavior FR-3 promises to remove.\n- Evidence: A real isolated repository and the actual exported helpers reproduce the failure. The saved probe is `.pan/review/agent-pan-6527-review-fef18cce/probe.ts`; run it with `node --import tsx .pan/review/agent-pan-6527-review-fef18cce/probe.ts`. With the target tracking ref present, `findWorkBeyondPrHead` returns `{ kind: 'unpushed', ... }`. Removing only that ref makes it return `null`; `readApprovalStandsAtHead` returns `true` with the same unpushed code and `includeUnpushed: true`. Fixture retained at `.pan/review/agent-pan-6527-review-fef18cce/probe-repo-GyUHn6`. Production entry-point trace: `src/cli/commands/request-review.ts`, lines 45–56 and 77–86; `review-pipeline.ts`, lines 735–780 and 629–632; the `true` result's outcomes are at lines 633–683. No live operator PR or pipeline was mutated by the probe.\n- Spec correction: FR-3 says, \"When the request's source is `pan-review-request` or `pan-done` and the local branch has an unpushed non-merge commit on top of the forge head with a change `pathsNeedingReview` reports, the approval read returns `false`.\" WI-1 instead requires the unconditional target exclusion and says \"comments may be tightened, behaviour may not change.\" Amend that recipe to resolve the target ref first and omit its exclusion when absent, conservatively scanning H..L. Keep the no-network rule and existing `--no-merges` behavior. Add a missing-target-ref code-commit regression and a composed approval-reader test. The committed second critique already identifies this issue; the PRD lists it as unresolved, which is not evidence that FR-3 has been waived.\n\n## Non-blocking Findings\n\n1. **Specification wording, `~`: qualify FR-5 by the existing pipeline prerequisites.** It says every false approval read starts verification, but the unchanged circuit breaker can refuse after 25 requests, and the pipeline can return `no-workspace` or `dirty-workspace`. The new route test deliberately expects `no-workspace`; it proves guard fallthrough and no test spawn, not a completed verification/review run. Preserve those guards and describe the requirement as entering the normal pipeline subject to its existing prerequisites. This is not a newly introduced runtime defect.\n2. **Contract hardening, `?`: the unconditional \"Never throws\" comment is broader than the injected runner contract.** At `work-beyond-pr-head.ts`, line 78, a rejected custom `GitRunner` escapes the function; only root resolution is caught. The default runner converts ordinary Git failures and timeouts to result codes, and all production callers use that runner. I found no current production rejection trigger, so this is not a demonstrated user-facing blocker. Narrow the promise or catch per-root runner rejection if the stronger injection contract is intended.\n\n## Coverage\n\n### Changed-file ledger\n\n| Changed file | Review result |\n| --- | --- |\n| `src/dashboard/server/routes/workspaces/review-pipeline.ts` | Reviewed changed comments, option type, defaults and call; traced source normalization, merged/approved guards, circuit breaker, pipeline entry, and unchanged force/nudge paths. |\n| `cli/review-commands.mdx` | Reviewed both outcome bullets and new approval explanation; behavior is overstated in the missing-ref case above. |\n| `src/lib/cloister/factory-release-git.ts` | Reviewed export-only change and runner implementation: async argument-array execution, timeout, output bound, repo execution guard, tri-state ancestry. |\n| `src/lib/cloister/merge-gate.ts` | Reviewed workspace-first check, marker and review branches, moved-head override, failed/missing-head reads, GitLab behavior and options forwarding; actual merge-gate operations unchanged. |\n| `src/lib/cloister/pr-facts.ts` | Diff is only the added `export`; traced default reader and unchanged `forgeApprovalAtHead` tri-state/error/identity handling. |\n| `src/lib/cloister/work-beyond-pr-head.ts` | Reviewed all 82 new lines and helper dependencies; blocker above. |\n| `.pan/continues/PAN-6527.xbrief.json` | Reviewed valid JSON and all completion records; completion metadata does not resolve the missing-ref acceptance failure. |\n| `.pan/drafts/PAN-6527-critique-2.md` | Reviewed all findings; independently reproduced its unresolved missing-ref concern. |\n| `.pan/drafts/PAN-6527-critique.md` | Reviewed all findings; skill-path and marker-read concerns are addressed by current implementation. |\n| `.pan/drafts/PAN-6527.md` | Reviewed problem, glossary, requirements, decisions, every work item/snippet, acceptance criteria and critique response; identified recipe/FR-3 conflict. |\n| `.pan/specs/2026-12-15-PAN-6527-review-request-right-after-a-push-answers-already-passed-for-an-unreviewed-head.xbrief.json` | Reviewed valid JSON, narratives, decisions, six work items, dependency edges and all 23 criteria against manifest and code. |\n| `changelog.d/pan-6527.md` | Reviewed entry and docs-lint result. |\n| `docs/PIPELINE-GATES.md` | Reviewed added paragraph in head-bound approval context, local-only evidence and remote-workspace limitation. |\n| `src/dashboard/server/routes/workspaces/__tests__/review-pipeline-stale-approval.test.ts` | Reviewed all changes; option matrix and pending-checks fallthrough covered. |\n| `src/lib/cloister/__tests__/merge-gate-conflict-repair.test.ts` | Reviewed all changed cases and fixture semantics; existing return behavior and new head-consistency behavior covered. |\n| `src/lib/cloister/__tests__/work-beyond-pr-head.test.ts` | Reviewed all 13 real-Git tests; none covers an absent target tracking ref. |\n| `src/lib/cloister/prompts/work.md` | Reviewed changed instruction in completion/standby context; directs explicit review request after a new push. |\n| `tests/unit/lib/cloister/work-prompt-git-rules.test.ts` | Reviewed new text assertions and normal test inclusion. |\n\n### Four dimensions and second pass\n\n- **Correctness:** Traced CLI → normalized request source → guarded approval read → workspace roots → Git comparisons → existing pipeline. Checked normal pushes, pushed merges, divergent force-pushes, equal/behind/missing heads, branch mismatch, unpushed code/skills/bookkeeping, unavailable Git evidence, marker/read errors, and two-read head changes. Missing target tracking ref is the blocker. An unavailable target is not validated before the scan.\n- **Security:** Git values come from forge facts and registered workspace configuration. Calls use `execFile` argument arrays, guarded environment, fixed ref prefixes, and resolved commit IDs. No new shell interpolation, network destination, credential disclosure, dependency, public route, HTML rendering or filesystem write is introduced. Request-source selection affects whether work enters existing verification; it grants no approval or new permission. Existing route/auth and source trust contracts are unchanged. No demonstrated new security vulnerability.\n- **Performance:** New server-side Git child processes are asynchronous and sequential, with 15-second timeouts and 4 MiB output caps. The log walks the unreviewed commit range, not the full repository by default. The marker path now also makes the existing review-reader call, including its existing review-ID/identity work. This is additional request latency, not event-loop blocking; no material performance regression was demonstrated. No polling, timer, SSH comparison, fetch or frontend work was added.\n- **Requirements / UX:** All criteria mapped below. The core immediate-push and changing-head fixes work in focused tests. Missing-ref behavior contradicts the unpushed-work promise. Existing outcome kinds, command output, trigger/force/nudge branches, merge/scheduler behavior and file-size allowlist are unchanged. Remote/other-clone uncertainty is documented. No UI migration or rendering changes are present.\n- **Second pass:** Rechecked the `includeUnpushed` default, both explicit true sources, all listed false sources plus API/default normalization, absent/degraded workspace roots, source-branch mismatch, target-branch override resolution, marker fallback, failed reviews and head case normalization. Verified every manifest path against the actual diff. No uncovered changed file or high-risk coverage gap remains.\n\n### Acceptance-criterion evidence\n\nNumbers correspond to the manifest's 23 criteria.\n\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1 | Met | Real-Git tests cover new pushed commit, pushed main merge and divergent force-push, with returned tip assertions. |\n| 2 | Met | Real-Git tests cover equal/behind tracking tip, missing forge object and other source branch. |\n| 3 | **Unmet** | Normal unpushed code/skill tests pass, but the saved real-Git probe returns null for an unpushed code commit when the target tracking ref is absent. |\n| 4 | Met | Real-Git test combines review-free `.pan/continues` commit and unpushed target merge, returning null. |\n| 5 | Met | Injected merge-base exit 128 test returns null without throwing. |\n| 6 | Met | Composed real-Git approval replay rejects approval of A after B is pushed. |\n| 7 | Met | Marker/newer-work test returns false and asserts reviews were not read. |\n| 8 | Met for specified existing cases | Existing true/false/undefined cases pass with no workspace evidence; moved-head behavior is intentionally superseded by AC 10–11. |\n| 9 | Met | Static trace: the single beyond-work branch logs issue, short forge head and newer tip immediately before false. Runtime probe/test paths exercise this branch; no separate log-spy test was added. |\n| 10 | Met | OLD facts and HEAD reviews test returns false. |\n| 11 | Met | Marker at OLD with HEAD on second read returns false. |\n| 12 | Met | Marker with rejected review read returns true. |\n| 13 | Met | Rejected and missing-head review cases without a marker return undefined. |\n| 14 | Met | Actual `pr-facts.ts` diff contains only the added export keyword. |\n| 15 | Met for guard behavior | Pending-checks/false-approval test enters pipeline and returns its mocked `no-workspace` result; `spawnRun` is not called. Static trace confirms fallthrough, subject to existing breaker/prerequisites. Full lifecycle is not exercised by this test. |\n| 16 | Met | Source table verifies true for `pan-review-request` and `pan-done`. |\n| 17 | Met | Source table verifies false for stale-approval, webhook, deacon-lite, conflict-repair and pan-unpause. |\n| 18 | Met | `wc -l` reports 999 lines. |\n| 19 | Met | Added pipeline-gates paragraph names helper and source tracking-ref comparison. |\n| 20 | Met as documentation content | CLI page describes verification/new review after a push; AC 3's missing-ref defect limits the related unpushed claim. |\n| 21 | Met | `npm run lint:docs` exits 0 and includes all three changelog entries. |\n| 22 | Met | Prompt and passing test contain commit-specific approval sentence and review request command. |\n| 23 | Met | Passing prompt test asserts automatic-invalidation claim is absent. |\n\nFR-1, FR-2, FR-4, FR-6, FR-7, FR-8 and NFR-1/NFR-2 are covered by these traces. FR-3 is blocked as described. FR-5 needs the wording qualification above. NFR-3's production Git calls use no network and return result codes for ordinary errors; its broader injected-runner promise has the advisory noted above.\n\n## Verification\n\n- `npx vitest run --configLoader runner src/lib/cloister/__tests__/work-beyond-pr-head.test.ts src/lib/cloister/__tests__/merge-gate-conflict-repair.test.ts src/dashboard/server/routes/workspaces/__tests__/review-pipeline-stale-approval.test.ts tests/unit/lib/cloister/work-prompt-git-rules.test.ts`: three files / 61 tests passed. The 13 real-Git tests initially failed in setup with sandbox `spawnSync git EPERM`, not assertion failures.\n- Reran only `src/lib/cloister/__tests__/work-beyond-pr-head.test.ts` with approved execution outside the sandbox: **13/13 passed**. Combined focused result: **74 tests passed**. No full local suite was run.\n- Saved isolated probe: target ref present → `unpushed`; target ref absent → `null`; composed approval read with unpushed code → `true`. This establishes the blocker beyond the existing passing tests.\n- `npm run lint:docs`: **passed**, 96 docs files, 108 published pages, 3 changelog entries.\n- `git diff --check origin/main...HEAD`: **passed**.\n- `wc -l src/dashboard/server/routes/workspaces/review-pipeline.ts`: **999**.\n- Normal test discovery: the four files match `vitest.config.ts`'s standard `tests/**/*.test.ts` and `src/**/__tests__/**/*.test.ts` globs. None requires slow/benchmark opt-in.\n- Exact-HEAD CI evidence: `gh pr view feature/pan-6527 --json ...` confirmed HEAD; `gh pr checks 6607` showed successful build, **lint-group (effect)**, state/skills lint groups, prompt trailer, clean-install/server smoke and `overdeck/test`. The latter explicitly says install/typecheck passed and tests run on CI. Effect group includes `npm run lint:effect-diagnostics` via `scripts/run-lint-group.mjs`, line 16, so its successful exact-HEAD result satisfies the mandatory Effect diagnostic check. Evidence: https://github.com/eltmon/overdeck/actions/runs/49572020751/job/152639834215.\n- At the recorded CI snapshot, all four full-suite test shards, E2E, core lint and bare-host jobs were still pending. **Full CI suite completion remains unverified, not green.** CodeRabbit was pending and the manifest supplied no CodeRabbit/Semgrep findings. These are not substitutes for the reproduced blocker.\n- Local `npm run lint:effect-diagnostics`: **passed**, exit 0, 227 known findings and none new. Its admission wrapper reported a sandbox read-only ledger limitation before running; the independent exact-HEAD CI pass corroborates the diagnostic result.\n- Final coverage check: all 18 manifest paths are accounted for and all 23 AC rows are present. HEAD remains `fef18cce781ca85a82c1c4243d9149f2c7bbd65d`; the tracked worktree is clean. Only ignored review/probe artifacts were written.\n\n## Scope Note\n\nThe blocker was already recorded by the second design critique and remains explicitly unresolved in the committed PRD. The implementation faithfully copied the prescribed code, so correct the spec and its corresponding regression coverage together. This review does not request changes to the merge gate, auto-merge scheduler or any excluded trigger path.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6527/.pan/review/agent-pan-6527-review-fef18cce/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6527 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-15T15:22:55Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6527 (PR #6607)\n\nCodeRabbit posted 3 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4931844810 · changelog.d/pan-6527.md:3 [Minor]: Qualify the post-push guarantee.\n  https://github.com/eltmon/overdeck/pull/6607#discussion_r4931844810\n- Thread 4931844845 · docs/PIPELINE-GATES.md:2539 [Minor]: Do not promise that other sources cannot push unfinished work.\n  https://github.com/eltmon/overdeck/pull/6607#discussion_r4931844845\n- Thread 4931844859 · src/lib/cloister/__tests__/merge-gate-conflict-repair.test.ts:259 [Minor]: Inject `readReviews` in the branch-lookup test.\n  https://github.com/eltmon/overdeck/pull/6607#discussion_r4931844859\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6607/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6527 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6607 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-15T15:56:37Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6527\n\nPull request: https://github.com/eltmon/overdeck/pull/6607 (head `62c2b094`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/152657218206/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49576766944/job/152657218206  \n```\n) (tmux: server)\nTerminate orphan process: pid (12239) (tmux: server)\nTerminate orphan process: pid (12364) (tmux: server)\nTerminate orphan process: pid (15395) (tmux: server)\nTerminate orphan process: pid (15533) (tmux: server)\nTerminate orphan process: pid (18432) (tmux: server)\nTerminate orphan process: pid (18663) (tmux: server)\nTerminate orphan process: pid (18930) (tmux: server)\nTerminate orphan process: pid (24579) (tmux: server)\nTerminate orphan process: pid (27390) (tmux: server)\nTerminate orphan process: pid (36792) (tmux: server)\nTerminate orphan process: pid (50172) (tmux: server)\nTerminate orphan process: pid (54646) (tmux: server)\nTerminate orphan process: pid (62433) (tmux: server)\nTerminate orphan process: pid (62532) (tmux: server)\nTerminate orphan process: pid (63510) (tmux: server)\nTerminate orphan process: pid (64261) (tmux: server)\nTerminate orphan process: pid (64387) (tmux: server)\nTerminate orphan process: pid (70564) (tmux: server)\nTerminate orphan process: pid (73174) (tmux: server)\nTerminate orphan process: pid (74954) (tmux: server)\nTerminate orphan process: pid (74975) (tmux: server)\nTerminate orphan process: pid (80409) (tmux: server)\nTerminate orphan process: pid (85701) (tmux: server)\nTerminate orphan process: pid (93773) (tmux: server)\nTerminate orphan process: pid (98631) (tmux: server)\nTerminate orphan process: pid (112988) (tmux: server)\nTerminate orphan process: pid (113146) (tmux: server)\nTerminate orphan process: pid (134621) (tmux: server)\nTerminate orphan process: pid (151208) (tmux: server)\nTerminate orphan process: pid (234239) (tmux: server)\nTerminate orphan process: pid (259030) (tmux: server)\nTerminate orphan process: pid (262153) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-15T16:24:53Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6527\n\nPull request: https://github.com/eltmon/overdeck/pull/6607 (head `db5784f5`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/152683503021/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49584186029/job/152683503021  \n```\n(7445) (cliproxy)\nTerminate orphan process: pid (10481) (tmux: server)\nTerminate orphan process: pid (11349) (tmux: server)\nTerminate orphan process: pid (12393) (tmux: server)\nTerminate orphan process: pid (14494) (tmux: server)\nTerminate orphan process: pid (14634) (tmux: server)\nTerminate orphan process: pid (17488) (tmux: server)\nTerminate orphan process: pid (17738) (tmux: server)\nTerminate orphan process: pid (17975) (tmux: server)\nTerminate orphan process: pid (23502) (tmux: server)\nTerminate orphan process: pid (24574) (tmux: server)\nTerminate orphan process: pid (35770) (tmux: server)\nTerminate orphan process: pid (49190) (tmux: server)\nTerminate orphan process: pid (52991) (tmux: server)\nTerminate orphan process: pid (60834) (tmux: server)\nTerminate orphan process: pid (60940) (tmux: server)\nTerminate orphan process: pid (61611) (tmux: server)\nTerminate orphan process: pid (62435) (tmux: server)\nTerminate orphan process: pid (62796) (tmux: server)\nTerminate orphan process: pid (69058) (tmux: server)\nTerminate orphan process: pid (71657) (tmux: server)\nTerminate orphan process: pid (72710) (tmux: server)\nTerminate orphan process: pid (75923) (tmux: server)\nTerminate orphan process: pid (78196) (tmux: server)\nTerminate orphan process: pid (82426) (tmux: server)\nTerminate orphan process: pid (92399) (tmux: server)\nTerminate orphan process: pid (96824) (tmux: server)\nTerminate orphan process: pid (111102) (tmux: server)\nTerminate orphan process: pid (111229) (tmux: server)\nTerminate orphan process: pid (132501) (tmux: server)\nTerminate orphan process: pid (146226) (tmux: server)\nTerminate orphan process: pid (246837) (tmux: server)\nTerminate orphan process: pid (254907) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-15T19:56:22Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6527\n\nPull request: https://github.com/eltmon/overdeck/pull/6607 (head `425a86cd`)\n\nSource: check_run:test-e2e\n\n## Failing checks (1)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/152859856083/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49627058808/job/152859856083  \n```\n2026-12-15T19:56:05.6385153Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {f7046bd1-a41a-41db-bb95-62c943376645}\nRegion: westcentralus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     success\"\n\u001b[36;1mecho \"test-shard:     success\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: success\"\u001b[0m\n\u001b[36;1mecho \"integrations:   success\"\u001b[0m\n\u001b[36;1mtest \"success\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"success\" = success\u001b[0m\n\u001b[36;1mtest \"success\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     success\ntest-e2e:       cancelled\nmobile-android: success\nintegrations:   success\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 6,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-15T21:15:56Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6527\n\nPull request: https://github.com/eltmon/overdeck/pull/6607 (head `924ab49d`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/152902451554/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49645082505/job/152902451554  \n```\n) (tmux: server)\nTerminate orphan process: pid (10809) (tmux: server)\nTerminate orphan process: pid (13761) (tmux: server)\nTerminate orphan process: pid (13928) (tmux: server)\nTerminate orphan process: pid (15659) (tmux: server)\nTerminate orphan process: pid (17011) (tmux: server)\nTerminate orphan process: pid (17240) (tmux: server)\nTerminate orphan process: pid (22754) (tmux: server)\nTerminate orphan process: pid (24124) (tmux: server)\nTerminate orphan process: pid (35143) (tmux: server)\nTerminate orphan process: pid (42258) (tmux: server)\nTerminate orphan process: pid (49579) (tmux: server)\nTerminate orphan process: pid (53372) (tmux: server)\nTerminate orphan process: pid (61595) (tmux: server)\nTerminate orphan process: pid (62056) (tmux: server)\nTerminate orphan process: pid (62201) (tmux: server)\nTerminate orphan process: pid (63255) (tmux: server)\nTerminate orphan process: pid (63934) (tmux: server)\nTerminate orphan process: pid (70779) (tmux: server)\nTerminate orphan process: pid (73085) (tmux: server)\nTerminate orphan process: pid (73215) (tmux: server)\nTerminate orphan process: pid (77137) (tmux: server)\nTerminate orphan process: pid (79216) (tmux: server)\nTerminate orphan process: pid (79368) (tmux: server)\nTerminate orphan process: pid (93708) (tmux: server)\nTerminate orphan process: pid (93840) (tmux: server)\nTerminate orphan process: pid (111690) (tmux: server)\nTerminate orphan process: pid (111842) (tmux: server)\nTerminate orphan process: pid (133081) (tmux: server)\nTerminate orphan process: pid (146851) (tmux: server)\nTerminate orphan process: pid (250135) (tmux: server)\nTerminate orphan process: pid (256864) (tmux: server)\nTerminate orphan process: pid (256990) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 7,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-15T21:49:03Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6527\n\nPull request: https://github.com/eltmon/overdeck/pull/6607 (head `d158e770`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/152923064490/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49650893467/job/152923064490  \n```\n: server)\nTerminate orphan process: pid (23292) (tmux: server)\nTerminate orphan process: pid (24729) (tmux: server)\nTerminate orphan process: pid (35535) (tmux: server)\nTerminate orphan process: pid (48886) (tmux: server)\nTerminate orphan process: pid (52727) (tmux: server)\nTerminate orphan process: pid (60441) (tmux: server)\nTerminate orphan process: pid (60652) (tmux: server)\nTerminate orphan process: pid (61506) (tmux: server)\nTerminate orphan process: pid (62353) (tmux: server)\nTerminate orphan process: pid (62714) (tmux: server)\nTerminate orphan process: pid (69351) (tmux: server)\nTerminate orphan process: pid (70881) (tmux: server)\nTerminate orphan process: pid (71899) (tmux: server)\nTerminate orphan process: pid (74955) (tmux: server)\nTerminate orphan process: pid (77061) (tmux: server)\nTerminate orphan process: pid (77834) (tmux: server)\nTerminate orphan process: pid (92478) (tmux: server)\nTerminate orphan process: pid (94394) (tmux: server)\nTerminate orphan process: pid (110061) (tmux: server)\nTerminate orphan process: pid (110189) (tmux: server)\nTerminate orphan process: pid (131671) (tmux: server)\nTerminate orphan process: pid (148260) (tmux: server)\nTerminate orphan process: pid (230333) (tmux: server)\nTerminate orphan process: pid (243836) (tmux: server)\nTerminate orphan process: pid (255971) (tmux: server)\nTerminate orphan process: pid (257683) (tmux: server)\nTerminate orphan process: pid (258068) (tmux: server)\nTerminate orphan process: pid (264340) (tmux: server)\nTerminate orphan process: pid (267570) (tmux: server)\nTerminate orphan process: pid (268269) (tmux: server)\nTerminate orphan process: pid (268951) (tmux: server)\nTerminate orphan process: pid (269644) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ],
+  "agentModel": "gpt-6-astra"
+}

@@ -39,7 +39,7 @@ const MAX_SUBJECT_CHARS = 200;
 const ISSUE_PATTERN = /^([A-Z]+-\d+)[:\s]/;
 const PR_PATTERN = /\(#(\d+)\)\s*$/;
 
-const defaultGit: GitRunner = (args, cwd, timeoutMs) => {
+export const defaultGit: GitRunner = (args, cwd, timeoutMs) => {
   const env: NodeJS.ProcessEnv = { ...process.env };
   applyGitRepoExecGuard(env);
   return new Promise((resolve) => {

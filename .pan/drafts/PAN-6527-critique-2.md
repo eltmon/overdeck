@@ -1,0 +1,13 @@
+plan-digest: 65db2a6ad066b8dd0a6f8cfc0053ea2ed26db203ea8f9010501d13ede1856b21
+
+## blocks-the-design: Missing target ref hides unpushed code
+
+The proposed scan always appends `^refs/remotes/origin/${root.targetBranch}` ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6527/.pan/drafts/PAN-6527.md), lines 139–147). If that tracking ref is absent, Git exits 128 (`fatal: bad revision '^refs/remotes/origin/pan-6527-no-such-target'`, reproduced with the exact planned `git log` flags in this repository). The function converts that exit into `null`, even when `H` is an ancestor of `L` and `L` has a review-required code commit. The guard can then answer `already-passed`, contrary to FR-3 (PRD line 80). The existing PR-head sync explicitly fetches the target ref first ([workspace-pr-head-sync.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6527/src/lib/cloister/workspace-pr-head-sync.ts), lines 129–139); this read does not. Resolve the target ref before building the exclusion list. When it is missing, omit that exclusion and conservatively judge the commits in `H..L`. Add a test with an unpushed code commit and no `origin/<target>` ref.
+
+## sharpens-framing: A false approval can still hit the circuit breaker
+
+FR-5 and WI-4 say every `false` approval read starts verification ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6527/.pan/drafts/PAN-6527.md), line 82 and lines 284–303). The guarded route checks the 25-review circuit breaker after the approval read and returns `circuit-breaker` before starting the pipeline ([review-pipeline.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6527/src/dashboard/server/routes/workspaces/review-pipeline.ts), lines 687–705). Qualify FR-5 and its acceptance criterion as applying below the existing breaker; no implementation change is needed.
+
+## sharpens-framing: Never-throws promise lacks a catch around Git
+
+NFR-3 and the new function's comment promise that `findWorkBeyondPrHead` never throws ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6527/.pan/drafts/PAN-6527.md), lines 88 and 150–176). Its catch covers only workspace resolution; it awaits `workBeyondHeadIn` outside that catch. The injected `GitRunner` type returns a promise and does not require that promise to resolve ([factory-release-git.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6527/src/lib/cloister/factory-release-git.ts), lines 30–33). A rejected runner therefore rejects the approval read and the guarded request instead of yielding no evidence. Catch errors around each root's Git work and add a rejecting-runner test, or narrow the promise to the default runner's result-code behavior.
