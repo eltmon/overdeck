@@ -53,6 +53,7 @@ import { recoverUndispatchedReviews } from './undispatched-review-recovery.js';
 import { recoverSilentReviewers } from './silent-reviewer-recovery.js';
 import { reapFinishedRemoteAgents } from './remote-reap-routine.js';
 import { createDeaconTickContext, type DeaconTickContext } from './deacon-tick-context.js';
+import { releaseHeldCodeRabbitFeedback } from './coderabbit-held-release.js';
 import { recoverAdvisoryFollowups } from './advisory-followup-patrol.js';
 import { resumeCrashedWorkAgents } from './crashed-work-resume.js';
 import { settleDeadAgentStates } from './dead-agent-settle.js';
@@ -820,6 +821,8 @@ export async function runDeaconLite(): Promise<void> {
   }));
   // PAN-4295: hand finished Fly remote agents to review (the PAN-1676 patrol call the Cut dropped).
   await runRoutine('reapFinishedRemoteAgents', reapFinishedRemoteAgents);
+  // PAN-6464: release held threads once the run ends, leaving merged PRs to the filer.
+  await runRoutine('releaseHeldCodeRabbitFeedback', () => releaseHeldCodeRabbitFeedback(Date.now(), { listWorkspaces: workspaces }));
   // PAN-5218: file advisory follow-ups the post-merge kick missed (restart, or a relay that finished after the merge).
   await runRoutine('recoverAdvisoryFollowups', () => recoverAdvisoryFollowups(Date.now(), { listWorkspaces: workspaces }));
 }
