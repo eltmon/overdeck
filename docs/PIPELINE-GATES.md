@@ -504,24 +504,37 @@ code commit still runs CI once, at the pushed tip. The `no-planning-on-main`
 guard workflow has no path filter and always runs, so every push to `main`
 still gets at least one check.
 
-`ci.yml` also carries a workflow-level `concurrency` group
+`ci.yml` also carries a workflow-level `concurrency` group. PR and `uat/**`
+batch pushes share one group per ref/PR
 (`ci-${{ github.event.pull_request.number || github.ref }}`,
-`cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}`): a newer push's
-run cancels whatever PR or `uat/**` batch run was still in flight for the
-same ref, so a burst of PR updates leaves only the last push's run to
-finish. `main` is excluded (PAN-6630): auto-merge can land a PR every
-10-15 minutes while a full run takes ~35 minutes, so cancelling main's
-in-flight run on every push left main's newest commits with no verdict for
-hours, stalling the deploy rule, releases, and every chain that reads main's
-CI. Every push to `main` that starts a `CI` run now runs it to completion.
+`cancel-in-progress: true`): a newer push's run cancels whatever run was
+still in flight for the same ref, so a burst of PR updates leaves only the
+last push's run to finish. A `main` push instead gets its own group per
+commit (PAN-6630): the group expression falls through to `github.sha` when
+`github.ref` is `refs/heads/main`, so a main run never shares a concurrency
+slot with another main run and can neither cancel one nor be queued behind
+one (`cancel-in-progress` stays `false` for `main`, though it no longer
+matters there — the group is unique per run).
+
+The per-commit group exists because the shared-group fix is not enough.
+GitHub's concurrency queue replaces more than the currently *running* run:
+by default ("Control the concurrency of workflows and jobs", docs.github.com)
+a newer run also replaces whatever is *pending* in the same group. Auto-merge
+can land a PR on `main` every 10-15 minutes while a full `CI` run takes about
+35 minutes, so three pushes landing within one run's duration would leave
+the middle one `cancelled` even with `cancel-in-progress: false` and a
+shared group for `main` — only the oldest (already running) and the newest
+(now pending) would survive. Giving `main` a per-commit group removes the
+shared slot entirely, so every `main` push that starts a `CI` run gets its
+own run to completion, whatever the merge cadence.
 
 Both changes mean a commit — including the newest one — commonly has no CI
 run at all (the bookkeeping path-filter skip), and that is expected, not a
-signal the forge is unreachable. A `cancelled` run on `main` itself would now
-mean something broke the run (a runner failure, a manual cancel), not routine
-churn. Readers of main's CI still treat the newest commit without a decisive
-run as "keep looking," not "unknown," since a push can still produce no run
-at all:
+signal the forge is unreachable. Because a `main` run no longer shares a
+concurrency slot, a `cancelled` run on `main` now does mean something broke
+it (a runner failure, a manual cancel), not routine churn. Readers of main's
+CI still treat the newest commit without a decisive run as "keep looking,"
+not "unknown," since a push can still produce no run at all:
 
 - **The default-branch test verdict**
   (`cloister/ci-default-branch-tests.ts`) scans up to 100 commits, skipping a
