@@ -99,8 +99,13 @@ describe('RightColumn', () => {
     fireEvent.pointerMove(window, { pointerId: 1, clientX: 0 });
     expect(screen.getByTestId('right-column')).toHaveStyle({ width: '370px' });
     expect(localStorage.getItem(SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY)).toBeNull();
+    fireEvent.pointerDown(screen.getByTestId('right-column-resize'), { pointerId: 2, clientX: 500 });
+    fireEvent.pointerMove(window, { pointerId: 2, clientX: 450 });
+    expect(screen.getByTestId('right-column')).toHaveStyle({ width: '420px' });
     view.unmount();
-    fireEvent.pointerMove(window, { pointerId: 1, clientX: 0 });
+    fireEvent.pointerMove(window, { pointerId: 2, clientX: 0 });
+    fireEvent.pointerUp(window, { pointerId: 2, clientX: 0 });
+    expect(localStorage.getItem(SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY)).toBeNull();
   });
 
   it('uses a viewport-fitting drawer below 900 px and closes from overlay or feed', () => {
