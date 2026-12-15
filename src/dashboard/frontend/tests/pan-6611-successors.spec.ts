@@ -107,6 +107,8 @@ test('successor actions preserve content, history, permissions, focus and persis
       await expect(row(page, 'child').getByTestId('conversation-provider-tag')).toBeVisible();
       for (const name of ['child', 'lane']) {
         await row(page, name).hover();
+        // Clicking mid-expansion can scroll the list horizontally and dismiss the menu.
+        await expect(row(page, name).getByTestId('conversation-actions')).toHaveCSS('opacity', '1');
         await row(page, name).getByRole('button', { name: /^More actions for/ }).click();
         await expect(page.getByRole('menu', { name: /^Actions for/ })).toBeVisible();
         await page.keyboard.press('Escape');
