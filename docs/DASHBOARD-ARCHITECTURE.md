@@ -3269,7 +3269,17 @@ User docs: `features/usage.mdx`.
   OAuth usage, ChatGPT wham usage, `readPool()`), each with its own 10 s timeout,
   backoff (30 s × 2ⁿ⁻¹ up to 15 min, never shorter than `Retry-After`) and
   `usage.refresh_minutes` schedule, and pauses upstream polls while idle (no
-  client interest for 30 min, no running agent, no active conversation). Parsers
+  client interest for 30 min, no running agent, no active conversation). A 429
+  holds the unit's `retryNotBefore` (`plan-usage-records.ts`) for its whole
+  backoff — `UnitOutcome.throttled`, set only on an actual HTTP 429 — so
+  `markPlanUsageDue` and a manual refresh cannot read it sooner than that
+  (PAN-6606); every other failure keeps only `Retry-After` as the hard floor,
+  so a saved key, source edit or access change still reads at once. Manual
+  refresh (`refreshPlanUsage({ manual: true })`) enforces this failure backoff
+  on every unit, native `claude`/`codex`/`pool` included, not only the S2
+  `collector:`/`hub:`/`http:` units below. This per-unit state is process-local
+  and in memory only: it is lost, and every unit reads at once, across a
+  dashboard restart. Parsers
   live in `src/lib/plan-usage/` (`claude.ts`, `codex.ts`); the pool reader uses
   the same parsers. After each pool read the service applies reset-first routing
   to that same reading (`applyPoolRouting`) and stores it (`setPoolSnapshot`),
@@ -3308,11 +3318,28 @@ User docs: `features/usage.mdx`.
   app-server host writes each `account/rateLimits/updated` to
   `codex-<agentId>.json`. The service ingests fresh drops (under 15 min old) on
   every tick and also merges live Codex rollout `token_count.rate_limits`
-  (scanned at most once a minute). After each Claude OAuth read it writes the
-  raw body to `~/.overdeck/cache/plan-usage/claude-native.json`, and to
-  `claude-native.ttl` its refresh interval plus 60 s; `statusline.sh` reads the
-  body instead of polling Anthropic for that long. Per-agent Codex drops older
-  than 15 min are deleted.
+  (scanned at most once a minute). After each successful Claude OAuth read
+  only — a failed read never overwrites it — the service writes the raw body
+  to `~/.overdeck/cache/plan-usage/claude-native.json`, and to
+  `claude-native.ttl` its refresh interval plus 60 s. `statusline.sh` (PAN-6606)
+  reads only `claude-native.json`, at any age, labeling it `(stale)` past 15
+  minutes; `claude-native.ttl` is compatibility data the server still writes
+  for an older installed script and the current one no longer consumes. The
+  script makes no usage request of any kind — stdin windows (zero included)
+  take precedence over the cache, with an independently absent window left
+  absent — so it is never a source of upstream request volume. Per-agent Codex
+  drops older than 15 min are deleted.
+- **Pool-account cooldowns (PAN-6606).** `src/lib/cliproxy-pool.ts` keeps two
+  process-local, in-memory maps, never persisted or shared across processes:
+  one per account (keyed by normalized management base URL, provider, name
+  and `authIndex`), one per management-listing target (base URL only). A 429
+  on an account's usage read, or on that target's `GET auth-files`, records a
+  30 s-doubling-to-900-s deadline honoring a longer `Retry-After`; every
+  `readPool`/`listPoolAccounts` caller skips the request until it clears and
+  gets back the account's stored fixed error, never a fabricated fresh
+  reading. This is a different scope from the unit floors above: one account
+  going into cooldown never holds back another account or the whole pool, and
+  neither cooldown map survives a dashboard or process restart.
 - **Fixture mode.** With `OVERDECK_PLAN_USAGE_FIXTURE=<absolute path>` the
   service publishes that snapshot file (decoded with the contracts schema,
   source `fixture`) and makes no upstream call, also in a peer dashboard
