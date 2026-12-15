@@ -1,0 +1,171 @@
+{
+  "version": "1",
+  "issueId": "PAN-6508",
+  "created": "2026-12-15T23:04:13.256Z",
+  "updated": "2026-12-15T23:12:26Z",
+  "gitState": {
+    "branch": "feature/pan-6508",
+    "sha": "12c7f0e0186",
+    "dirty": true,
+    "note": "main was at 63b72108957 when the plan was finalized"
+  },
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The PRD .pan/drafts/pan-6508.md is the implementation brief. Its decisions D-1 to D-19 are final; its work items WI-1 to WI-10 map to the plan items.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Ingress is a webhook trigger with a new jira target. The connect Worker does not change (PRD D-1).",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The delivery holds ids only. Actor, action, text and event id come from reading Jira with the project's own credentials (PRD D-2 to D-4).",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Follow factory-github.ts, github-delegations.ts and github-mirror-service.ts as the templates, and use delegation-agents.ts for every agent operation. Do not edit the Linear modules (PRD D-10).",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D5",
+      "summary": "A first plan reused the Linear modules through new seams. PAN-6507 merged during planning with a per-provider pattern; the plan was rewritten to it before finalize.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D6",
+      "summary": "Jira answers only answerable questions (answerableFromTracker) and pan triggers add warns when the token owner is allowed (PRD D-16, D-18).",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D7",
+      "summary": "The follow-up for the dashboard creation form is PAN-6632.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D8",
+      "summary": "Fixed names for PAN-6523: factory-jira.ts, delegateJira, factory-jira.test.ts and its two test names.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D9",
+      "summary": "The changelog file is changelog.d/pan-6508.md, not 6508.md as the campaign draft said, because changelog.d/README.md requires the issue id.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D10",
+      "summary": "PROBE: the intake and the mirror could both write a status comment. Only the mirror writes comments; the intake writes notes on the record and asks for a refresh, as in PAN-6507.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D11",
+      "summary": "PROBE: the marker line could be forged in another person's comment, and Overdeck would then overwrite it. The status comment is matched on the marker and on Overdeck's own account.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D12",
+      "summary": "PROBE: someone with edit rights could change an allowed person's comment before Overdeck reads it. A comment whose updateAuthor differs from its author is unproven.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D13",
+      "summary": "PROBE: the changelog field is named toString, so a plain property read returns a function when it is missing. The plan requires Object.hasOwn and a test.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D14",
+      "summary": "PROBE: an event older than the 48-hour ledger could be replayed. Events older than 24 h 5 min by Jira's own timestamp are refused.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D15",
+      "summary": "PROBE: the Settings and CLI text for recorded requests says delegation is off, which is false for Jira. Added the recorded-requests item.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D16",
+      "summary": "PROBE: jira-comments renders JiraDelegationRecord, so jira-delegations blocks it; jira-mirror needs JiraTriggerTarget, so trigger-target blocks it. Both edges were added.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D17",
+      "summary": "PROBE: resolveTriggerTarget becomes async, so its CLI caller must change in the same item or the build breaks. src/cli/commands/triggers.ts is in trigger-target's scope for that one await.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D18",
+      "summary": "PROBE: an agent could answer its own question by commenting /overdeck with the operator's Jira account. pan ask decisions are never answerable from Jira, and the CLI warns at setup when the token owner is allowed.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D19",
+      "summary": "PROBE: delivery-boot's start and stop wiring needs a test home; startJiraDelegation and stopJiraDelegation live in factory-jira.ts and are tested in factory-jira.test.ts.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    },
+    {
+      "id": "D20",
+      "summary": "PROBE: git grep found no test that uses jira as an unknown provider, so adding it breaks no existing expectation.",
+      "recordedAt": "2026-12-15T23:12:26Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "PAN-6509 (Rally) and PAN-6141 (Slack) are planned at the same time and edit factory-bridge.ts, anywhere-boot.ts, issue-trackers.mdx and CONNECT-SERVICE.md.",
+      "mitigation": "Run pan sync-main before contract-jira and delivery-boot. Append entries and keep theirs."
+    },
+    {
+      "id": "H2",
+      "summary": "Atlassian facts were confirmed only for Jira Cloud v3 and the Cloud automation pages. Data Center v2 shapes and live behavior were not confirmed.",
+      "mitigation": "Follow CP-1 and CP-2 in the PRD: try a live Cloud check when credentials exist, otherwise report that none was made. Unknown shapes must end as not_found and start nothing."
+    },
+    {
+      "id": "H3",
+      "summary": "Overdeck usually writes to Jira with the operator's own account, so its comments fire the comment rule as an allowed person.",
+      "mitigation": "Every comment starts with [Overdeck] and the parser test covers every template. Do not add a comment text that starts with Overdeck: or /overdeck."
+    },
+    {
+      "id": "H4",
+      "summary": "An agent with Jira tools writes as Overdeck's Jira account and could write a command comment.",
+      "mitigation": "pan ask decisions are never answerable from Jira, pan triggers add warns when the token owner is allowed, and the docs tell the operator to use a separate Jira account for Overdeck."
+    },
+    {
+      "id": "H5",
+      "summary": "JiraRestApi waits inside the request for up to three Retry-After periods, so a rate-limited delivery can hold the trigger inbox queue for about 3 minutes.",
+      "mitigation": "Accepted: the directory keeps unacknowledged events for 24 hours. Do not change JiraRestApi's retry rule, which every Jira caller shares."
+    },
+    {
+      "id": "H6",
+      "summary": "packages/contracts and src/cli edits trip the hook-bundles, slash-command-manifest and delivery-audit contract gates in pan done.",
+      "mitigation": "Each item lists its gate command in verify_commands. Run them before the commit."
+    },
+    {
+      "id": "H7",
+      "summary": "An older Overdeck refuses the whole triggers.json when it holds a jira target.",
+      "mitigation": "The triggers page says to remove Jira triggers before a downgrade."
+    },
+    {
+      "id": "H8",
+      "summary": "The issue text says to wait for the campaign release checkpoint before implementation.",
+      "mitigation": "The handoff gate outside planning decides when work starts. The work agent starts only when the pipeline launches it."
+    }
+  ],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "timestamp": "2026-12-15T23:12:26Z",
+      "reason": "planning",
+      "note": "Initial planning session",
+      "agentModel": "agent:claude-opus-5-5"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-15T23:04:13.256Z"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}
