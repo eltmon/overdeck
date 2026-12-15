@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6626",
   "created": "2026-12-15T20:55:05.577Z",
-  "updated": "2026-12-15T21:35:26.588Z",
+  "updated": "2026-12-15T21:35:29.525Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -129,6 +129,11 @@
     "page-fixture-specs.ac3": {
       "status": "completed",
       "doneAt": "2026-12-15T21:35:26.588Z"
+    },
+    "partial-guard-specs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6626",
+      "claimedAt": "2026-12-15T21:35:29.524Z"
     }
   }
 }
