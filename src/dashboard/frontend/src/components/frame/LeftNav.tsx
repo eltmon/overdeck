@@ -197,7 +197,9 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
               data-testid="left-nav-more-menu"
               onClose={() => setMoreOpen(false)}
               returnFocusRef={moreRef}
-              className={`absolute z-[1000] w-[220px] max-h-[70vh] overflow-y-auto ${collapsed ? 'left-full top-0 ml-1' : 'left-0 top-full mt-1'}`}
+              anchorRef={moreRef}
+              anchorSide={collapsed ? 'right' : 'bottom-start'}
+              className="fixed z-[1000] w-[220px] max-h-[70vh] overflow-y-auto"
             >
               {visibleMoreGroups.map((group) => (
                 <div key={group.label} role="group" aria-label={group.label} data-testid={`left-nav-group-${group.label}`}>

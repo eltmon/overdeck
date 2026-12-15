@@ -63,13 +63,26 @@ function useReturnFocus(
   }, [surfaceRef, returnFocusRef]);
 }
 
-function useViewportConstraint(surfaceRef: RefObject<HTMLElement | null>) {
+/** Where a surface's anchored edge sits relative to its `anchorRef` element. */
+export type AnchorSide = 'bottom-start' | 'bottom-end' | 'right';
+
+function useViewportConstraint(
+  surfaceRef: RefObject<HTMLElement | null>,
+  anchorRef?: RefObject<HTMLElement | null>,
+  anchorSide: AnchorSide = 'bottom-start',
+) {
   useLayoutEffect(() => {
     const surface = surfaceRef.current;
     if (!surface) return;
 
     const constrain = () => {
       surface.style.translate = '';
+      const anchor = anchorRef?.current?.getBoundingClientRect();
+      if (anchor) {
+        const right = anchorSide === 'right';
+        surface.style.left = `${right ? anchor.right + 4 : anchorSide === 'bottom-end' ? anchor.right - surface.offsetWidth : anchor.left}px`;
+        surface.style.top = `${right ? anchor.top : anchor.bottom + 4}px`;
+      }
       const rect = surface.getBoundingClientRect();
       const gutter = 8;
       const maxRight = window.innerWidth - gutter;
@@ -93,13 +106,17 @@ function useViewportConstraint(surfaceRef: RefObject<HTMLElement | null>) {
       window.removeEventListener('resize', constrain);
       observer?.disconnect();
     };
-  }, [surfaceRef]);
+  }, [surfaceRef, anchorRef, anchorSide]);
 }
 
 export interface MenuSurfaceProps extends HTMLAttributes<HTMLDivElement> {
   onClose?: () => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
   autoFocus?: boolean;
+  /** When set, the surface is positioned fixed from this element's rect instead of its CSS placement. */
+  anchorRef?: RefObject<HTMLElement | null>;
+  /** Which edge of `anchorRef` the surface hangs from. Default `'bottom-start'`. */
+  anchorSide?: AnchorSide;
 }
 
 /**
@@ -107,12 +124,12 @@ export interface MenuSurfaceProps extends HTMLAttributes<HTMLDivElement> {
  * Radix context menus below use the same visual constants.
  */
 export const MenuSurface = forwardRef<HTMLDivElement, MenuSurfaceProps>(function MenuSurface(
-  { children, className = '', onClose, returnFocusRef, autoFocus = true, onKeyDown, ...props },
+  { children, className = '', onClose, returnFocusRef, autoFocus = true, anchorRef, anchorSide, onKeyDown, ...props },
   forwardedRef,
 ) {
   const localRef = useRef<HTMLDivElement | null>(null);
   useReturnFocus(localRef, returnFocusRef);
-  useViewportConstraint(localRef);
+  useViewportConstraint(localRef, anchorRef, anchorSide);
 
   useEffect(() => {
     if (!autoFocus) return;
@@ -198,16 +215,20 @@ export interface PopoverSurfaceProps extends HTMLAttributes<HTMLDivElement> {
   onClose?: () => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
   autoFocus?: boolean;
+  /** When set, the surface is positioned fixed from this element's rect instead of its CSS placement. */
+  anchorRef?: RefObject<HTMLElement | null>;
+  /** Which edge of `anchorRef` the surface hangs from. Default `'bottom-start'`. */
+  anchorSide?: AnchorSide;
 }
 
 /** Canonical frame for non-menu floating controls such as confirmation popovers. */
 export const PopoverSurface = forwardRef<HTMLDivElement, PopoverSurfaceProps>(function PopoverSurface(
-  { children, className = '', onClose, returnFocusRef, autoFocus = true, onKeyDown, role = 'dialog', ...props },
+  { children, className = '', onClose, returnFocusRef, autoFocus = true, anchorRef, anchorSide, onKeyDown, role = 'dialog', ...props },
   forwardedRef,
 ) {
   const localRef = useRef<HTMLDivElement | null>(null);
   useReturnFocus(localRef, returnFocusRef);
-  useViewportConstraint(localRef);
+  useViewportConstraint(localRef, anchorRef, anchorSide);
 
   useEffect(() => {
     if (!autoFocus) return;

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_WIDTH_KEY, LeftColumn, OPEN_LEFT_COLUMN_EVENT,
 } from '../LeftColumn';
+import { LEFT_COLUMN_TOP_HEIGHT_KEY } from '../columnDividers';
 import { DeckDialogsHost } from '../deck/DeckDialogsHost';
 import { TestDeckNavigationProvider, type DeckNavigationCall } from '../deck/deckNavigation';
 import { installShortcutListener, resetShortcutsForTests } from '../../../lib/shortcuts/registry';
@@ -92,8 +93,28 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   useWorkDockStore.setState({ byDeck: {} });
 });
+
+/**
+ * happy-dom reports zero for every rect, so stub it by testid: the content
+ * div always reports the natural height, and the scroller reports the
+ * smaller of natural and its own `max-height` style, mirroring the real
+ * CSS clamp (PAN-6600 Decision 1).
+ */
+function stubTopRects(natural: number) {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const testId = this.getAttribute('data-testid');
+    let height = 0;
+    if (testId === 'left-column-top-content') height = natural;
+    else if (testId === 'left-column-top') {
+      const maxHeight = parseFloat(this.style.maxHeight) || natural;
+      height = Math.min(natural, maxHeight);
+    }
+    return { top: 0, bottom: height, left: 0, right: 0, width: 0, height, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+  });
+}
 
 describe('LeftColumn (PAN-5293 F-D18)', () => {
   it('starts 264 px wide and its drag handle clamps to 640 and persists', () => {
@@ -172,6 +193,111 @@ describe('LeftColumn (PAN-5293 F-D18)', () => {
     fireEvent.click(screen.getByTestId('left-nav-files'));
     expect(calls).toContainEqual({ method: 'openInDeck', target: { projectKey: 'alpha' } });
     expect(useWorkDockStore.getState().byDeck.alpha).toMatchObject({ open: true, tab: 'files' });
+  });
+});
+
+describe('top divider (PAN-6600 WI-1)', () => {
+  it('drags up to shrink and persist, floors at 40, and dragging past natural height removes the key (AC1)', () => {
+    renderShell();
+    stubTopRects(275);
+    const divider = screen.getByTestId('left-column-top-divider');
+    const top = screen.getByTestId('left-column-top');
+
+    fireEvent.pointerDown(divider, { button: 0, clientY: 300, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientY: 200, pointerId: 1 });
+    fireEvent.pointerUp(divider, { clientY: 200, pointerId: 1 });
+    expect(top.style.maxHeight).toBe('175px');
+    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBe('175');
+
+    // From 175, drag up 140 more: raw = 175 - 140 = 35, floored at 40.
+    fireEvent.pointerDown(divider, { button: 0, clientY: 200, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientY: 60, pointerId: 1 });
+    fireEvent.pointerUp(divider, { clientY: 60, pointerId: 1 });
+    expect(top.style.maxHeight).toBe('40px');
+    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBe('40');
+
+    // From 40, drag down past the 275 natural height: the key is removed.
+    fireEvent.pointerDown(divider, { button: 0, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientY: 400, pointerId: 1 });
+    fireEvent.pointerUp(divider, { clientY: 400, pointerId: 1 });
+    expect(top.style.maxHeight).toBe('');
+    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBeNull();
+  });
+
+  it('does not persist when the pointer never moved', () => {
+    renderShell();
+    stubTopRects(275);
+    const divider = screen.getByTestId('left-column-top-divider');
+    fireEvent.pointerDown(divider, { button: 0, clientY: 200, pointerId: 1 });
+    fireEvent.pointerUp(divider, { clientY: 200, pointerId: 1 });
+    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBeNull();
+  });
+
+  it('restores a saved 120 on mount; garbage and 9999 leave the divider present at natural height (AC2)', () => {
+    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, '120');
+    renderShell();
+    expect(screen.getByTestId('left-column-top').style.maxHeight).toBe('120px');
+    expect(screen.getByTestId('left-column-top-divider')).toBeInTheDocument();
+    cleanup();
+
+    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, 'garbage');
+    renderShell();
+    expect(screen.getByTestId('left-column-top').style.maxHeight).toBe('');
+    expect(screen.getByTestId('left-column-top-divider')).toBeInTheDocument();
+    cleanup();
+
+    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, '9999');
+    renderShell();
+    stubTopRects(275);
+    expect(screen.getByTestId('left-column-top-divider')).toBeInTheDocument();
+    expect(screen.getByTestId('left-column-top').getBoundingClientRect().height).toBe(275);
+  });
+
+  it('double-click removes the key and restores natural height; arrow keys step 16px from rendered height and persist (AC3)', () => {
+    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, '150');
+    renderShell();
+    const divider = screen.getByTestId('left-column-top-divider');
+    const top = screen.getByTestId('left-column-top');
+    fireEvent.doubleClick(divider);
+    expect(top.style.maxHeight).toBe('');
+    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBeNull();
+    cleanup();
+
+    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, '100');
+    renderShell();
+    stubTopRects(275);
+    const divider2 = screen.getByTestId('left-column-top-divider');
+    const top2 = screen.getByTestId('left-column-top');
+    fireEvent.keyDown(divider2, { key: 'ArrowDown' });
+    expect(top2.style.maxHeight).toBe('116px');
+    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBe('116');
+    fireEvent.keyDown(divider2, { key: 'ArrowUp' });
+    expect(top2.style.maxHeight).toBe('100px');
+    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBe('100');
+  });
+
+  it('renders no top divider and ignores a saved height when collapsed, in the drawer, or with no project (AC4)', () => {
+    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, '120');
+    renderShell();
+    act(() => { fireEvent.keyDown(document.body, { key: '[' }); });
+    expect(screen.queryByTestId('left-column-top-divider')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('left-column-top')).not.toBeInTheDocument();
+    cleanup();
+    localStorage.clear();
+
+    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, '120');
+    narrow = true;
+    stubMatchMedia();
+    renderShell();
+    expect(screen.queryByTestId('left-column-top-divider')).not.toBeInTheDocument();
+    expect(screen.getByTestId('left-column-top').style.maxHeight).toBe('');
+    narrow = false;
+    cleanup();
+
+    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, '120');
+    renderShell(null);
+    expect(screen.queryByTestId('left-column-top-divider')).not.toBeInTheDocument();
+    expect(screen.getByTestId('left-column-top').style.maxHeight).toBe('');
   });
 });
 

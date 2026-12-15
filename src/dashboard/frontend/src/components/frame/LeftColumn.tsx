@@ -1,9 +1,11 @@
 /**
  * LeftColumn — the one left column that replaces the Sidebar and the Command
- * Deck's own column (PAN-5293 F-D3, F-D18). Top to bottom: project switcher,
- * nav, New conversation, then one scroll area with the Conversations, Issues
- * and Workspaces sections, then the footer. It shows the selected project's
- * lists on every route.
+ * Deck's own column (PAN-5293 F-D3, F-D18). Top to bottom: project switcher
+ * (always visible), a nav block (LeftNav, New conversation) that scrolls
+ * inside itself and is drag-resizable by its top divider (PAN-6600 WI-1),
+ * then one scroll area with the Conversations, Issues and Workspaces
+ * sections, then the footer. It shows the selected project's lists on every
+ * route.
  *
  * Width 264 px by default, drag-resizable 240–640 px on its right edge,
  * collapsible to 48 px with `[`, all persisted per viewer. Below 900 px it is
@@ -29,6 +31,7 @@ import { useDeckNavigation } from './deck/deckNavigation';
 import { DeckDataHost } from './deck/DeckDataHost';
 import { DeckDialogsHost } from './deck/DeckDialogsHost';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
+import { ColumnDivider, useColumnDividers } from './columnDividers';
 
 export const LEFT_COLUMN_WIDTH_KEY = 'overdeck.ui.leftColumnWidth';
 export const LEFT_COLUMN_COLLAPSED_KEY = 'overdeck.ui.leftColumnCollapsed';
@@ -142,6 +145,11 @@ export function LeftColumn({
   const shownWidth = collapsed ? LEFT_COLUMN_COLLAPSED_WIDTH : width;
   const hidden = isDrawer && !drawerOpen;
 
+  const { topRef, topContentRef, topHeight, topDivider, topValueNow, topValueMin, topValueMax } = useColumnDividers();
+  // Shown for Project, No project deck and All projects deck; hidden for no project
+  // selected, the drawer and the collapsed rail (PAN-6600 FR-6).
+  const topDividerShown = !collapsed && !isDrawer && selectedProject !== null;
+
   return (
     <>
       <DeckDataHost />
@@ -158,7 +166,7 @@ export function LeftColumn({
         // A display class, not the hidden attribute: Tailwind's `flex` would override [hidden].
         className={`${hidden ? 'hidden' : 'flex'} h-full shrink-0 flex-col border-r border-border bg-card ${isDrawer ? 'fixed inset-y-0 left-0 z-50 shadow-overlay' : 'relative'}`}
       >
-        <div className={`flex shrink-0 flex-col gap-1 ${collapsed ? 'items-center px-1 py-2' : 'p-2'}`}>
+        <div className={collapsed ? 'flex flex-col items-center px-1 pt-2' : 'shrink-0 px-2 pt-2'}>
           <ProjectSwitcher
             selectedProject={selectedProject}
             onSelectProject={(name) => selectProject(name)}
@@ -166,18 +174,54 @@ export function LeftColumn({
             onNewWorkspace={onNewWorkspace}
             collapsed={collapsed}
           />
-          <LeftNav
-            activeTab={activeTab}
-            selectedProject={selectedProject}
-            onTabChange={onTabChange}
-            onOpenProjectHome={() => selectProject(selectedProject)}
-            onOpenProjectDeck={() => { if (selectedProject) openInDeck({ projectKey: selectedProject }); }}
-            collapsed={collapsed}
-          />
-          <NewConversationButton selectedProject={selectedProject} collapsed={collapsed} />
         </div>
+        {collapsed ? (
+          <div className="flex shrink-0 flex-col items-center gap-1 px-1 pt-1 pb-2">
+            <LeftNav
+              activeTab={activeTab}
+              selectedProject={selectedProject}
+              onTabChange={onTabChange}
+              onOpenProjectHome={() => selectProject(selectedProject)}
+              onOpenProjectDeck={() => { if (selectedProject) openInDeck({ projectKey: selectedProject }); }}
+              collapsed={collapsed}
+            />
+            <NewConversationButton selectedProject={selectedProject} collapsed={collapsed} />
+          </div>
+        ) : (
+          <>
+            <div
+              ref={topRef}
+              data-testid="left-column-top"
+              className="min-h-10 overflow-y-auto"
+              style={{ flex: '0 1 auto', maxHeight: topDividerShown ? topHeight ?? undefined : undefined }}
+            >
+              <div ref={topContentRef} data-testid="left-column-top-content" className="flex flex-col gap-1 px-2 pt-1 pb-2">
+                <LeftNav
+                  activeTab={activeTab}
+                  selectedProject={selectedProject}
+                  onTabChange={onTabChange}
+                  onOpenProjectHome={() => selectProject(selectedProject)}
+                  onOpenProjectDeck={() => { if (selectedProject) openInDeck({ projectKey: selectedProject }); }}
+                  collapsed={collapsed}
+                />
+                <NewConversationButton selectedProject={selectedProject} collapsed={collapsed} />
+              </div>
+            </div>
+            {topDividerShown && (
+              <ColumnDivider
+                label="Resize navigation height"
+                testId="left-column-top-divider"
+                line={topHeight !== null}
+                valueNow={topValueNow}
+                valueMin={topValueMin}
+                valueMax={topValueMax}
+                {...topDivider}
+              />
+            )}
+          </>
+        )}
         {!collapsed && (
-          <div className="min-h-0 flex-1 overflow-y-auto" data-testid="left-column-lists">
+          <div className="min-h-[160px] flex-1 overflow-y-auto" data-testid="left-column-lists" style={{ flex: '1 1 0' }}>
             {selectedProject === null ? (
               <p className="px-3 py-2 text-xs text-muted-foreground">Pick a project to see its conversations and issues</p>
             ) : (
