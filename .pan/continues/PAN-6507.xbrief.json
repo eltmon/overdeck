@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6507",
   "created": "2026-12-15T14:16:47.223Z",
-  "updated": "2026-12-15T14:22:33.864Z",
+  "updated": "2026-12-15T14:22:35.172Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "contract-github.ac5": {
       "status": "completed",
       "doneAt": "2026-12-15T14:22:33.863Z"
+    },
+    "config-github": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T14:22:35.172Z"
     }
   }
 }
