@@ -1,0 +1,836 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T04:24:14Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6596: Vendor okf v0.2.0",
+    "updated": "2026-12-15T04:24:25.283Z"
+  },
+  "plan": {
+    "id": "pan-6596",
+    "title": "Vendor okf v0.2.0 (eltmon/okf released the v0.2 redesign; Overdeck still pins v0.1.1)",
+    "status": "proposed",
+    "uid": "08cdb370-3d0b-4282-ba2e-d6bdd66d6a19",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 3,
+    "created": "2026-12-15T04:24:14Z",
+    "updated": "2026-12-15T04:24:25.283Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6596",
+        "label": "PAN-6596",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4409",
+        "label": "PAN-4409",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4410",
+        "label": "PAN-4410",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "okf",
+      "vendored-skill",
+      "knowledge",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "Overdeck vendors okf v0.1.1. okf v0.2.0 is a redesign, so the version bump alone leaves Overdeck text and code that contradict the skill it ships: `/okf validate --strict` exits 2, `/okf open` starts a different viewer, the knowledge role demands PRs while the playbooks commit by write_mode, and the wiki reader shows `[object Object]` for v0.2 sources.",
+      "Proposal": "Run scripts/vendor-okf-skill.sh v0.2.0, then fix each Overdeck instruction, page or reader that v0.2 makes wrong. The PRD lists them as B1 to B8 with exact replacement text. Report in the pull request that v0.2 reads the v0.1 bundle, with two limits that PAN-4410 removes.",
+      "NonGoals": "- Changing, migrating or upgrading ../overdeck-knowledge, or adding .okf/config.yml to it (PAN-4410).\n- Prompt injector filters or trust tiers, new pan knowledge flags (--ingest, --lint, --review), or a conditional ensureMnemos (PAN-4409).\n- Hand-editing any file under sync-sources/skills/okf/.\n- Editing scripts/vendor-okf-skill.sh or .github/workflows/okf-vendor-pin.yml.\n- Providing PyYAML or repairing the template .gitignore in Overdeck; PAN-6597 and eltmon/okf#26 track them.\n- Changing the v0.1.0 and conformance.yml fixture literals in the sync, vendor and doctor tests.\n- Editing changelog.mdx.\n- Running pan sync on the host."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Scope rule: fix what v0.2 makes wrong; leave unused new v0.2 capability to PAN-4409.",
+        "rationale": "PAN-4409 is open and already owns the integration features. The issue asks only for callers the v0.2 CLI changed."
+      },
+      {
+        "summary": "The knowledge role follows the bundle write_mode instead of always opening a PR.",
+        "rationale": "PAN-4409 records this design. Without it the role and the v0.2 playbooks contradict each other from the day the tree is vendored."
+      },
+      {
+        "summary": "The agent never pushes a direct or branch commit.",
+        "rationale": "A pushed v0.2 write turns the CI of a v0.1 bundle red until okf.py upgrade-bundle runs. PAN-4410 decides who pushes after the migration."
+      },
+      {
+        "summary": "No migration follow-up is filed.",
+        "rationale": "v0.2 reads the v0.1 bundle, and PAN-4410 already tracks the migration."
+      },
+      {
+        "summary": "No fallback is added for /okf sync on v0.1 bundles; the role and docs name --focus instead.",
+        "rationale": "The limit ends with PAN-4410, so code for it would be temporary."
+      },
+      {
+        "summary": "The PyYAML and template .gitignore defects were filed during planning as PAN-6597 and eltmon/okf#26.",
+        "rationale": "Both exist with v0.1.1. The first needs an install design; the second can only be fixed in eltmon/okf."
+      },
+      {
+        "summary": "No workflow is set, although the built-in upgrade workflow exists.",
+        "rationale": "Its compatibility stage is the analysis this planning session already did and recorded in the PRD."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The vendored tree changes as one generated unit, and the other edits are one-line or one-section corrections that must land with it; shipping them separately would leave the released skill and its instructions in conflict.",
+      "canonicalFilename": "2026-12-15-PAN-6596-vendor-okf-v0-2-0-eltmon-okf-released-the-v0-2-redesign-overdeck-still-pins-v0-1-1.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "vendor-okf-v0-2-0",
+        "title": "Vendor eltmon/okf v0.2.0",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T04:24:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6596",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/okf/*"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash scripts/vendor-okf-skill.sh --check",
+            "cat sync-sources/skills/okf/.okf-skill-version",
+            "git show --name-status --no-renames --format= HEAD | cut -f1 | sort | uniq -c"
+          ],
+          "expected_outputs": [
+            "pin check prints 'okf skill matches eltmon/okf v0.2.0'",
+            "pin file prints v0.2.0",
+            "the vendor commit counts 97 A, 17 D, 27 M"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. From the workspace root run `bash scripts/vendor-okf-skill.sh v0.2.0` (network access needed). Do not use ~/Projects/okf: that clone also holds an old Overdeck v0.2.0 tag. Stage only sync-sources/skills/okf and check the counts: 97 added, 17 deleted, 27 modified. If they differ, do not commit; raise it with `pan ask`. Run the pin check, then commit `chore(okf): vendor eltmon/okf v0.2.0`. Never hand-edit a file in this tree."
+        },
+        "items": [
+          {
+            "id": "vendor-okf-v0-2-0.ac1",
+            "title": "Given the vendor commit, `cat sync-sources/skills/okf/.okf-skill-version` prints `v0.2.0`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vendor-okf-v0-2-0.ac2",
+            "title": "`bash scripts/vendor-okf-skill.sh --check` exits 0 and prints `okf skill matches eltmon/okf v0.2.0`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vendor-okf-v0-2-0.ac3",
+            "title": "The vendor commit contains exactly 141 paths when listed with `--no-renames` (97 added, 17 deleted, 27 modified), all under `sync-sources/skills/okf/`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "okf-cli-ship-test",
+        "title": "Assert that the package ships the okf v0.2 command-line tool",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T04:24:14Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6596",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/__tests__/sync-agent-skills.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/sync-agent-skills.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "sync-agent-skills.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In the test `ships OKF from the package-included sync source tree`, replace the `scripts/search.py` assertion with two: `scripts/okf.py` and `scripts/okf/cli.py` exist. search.py is a deprecated shim that okf v0.3 removes."
+        },
+        "items": [
+          {
+            "id": "okf-cli-ship-test.ac1",
+            "title": "The test fails when `sync-sources/skills/okf/scripts/okf.py` or `scripts/okf/cli.py` is missing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "okf-cli-ship-test.ac2",
+            "title": "The test file contains no reference to `search.py`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wiki-sources-objects",
+        "title": "Read OKF v0.2 source objects in the wiki front matter parser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T04:24:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6596",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/format.ts",
+            "src/lib/wiki/__tests__/format.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/__tests__/format.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "format.test.ts passes with the two new source-object tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 has the exact code. Add `toSourceStrings` after `toStringArray` in src/lib/wiki/format.ts and use it for `sources` in parseWikiFrontMatter. For an object entry pick the first non-empty string of `resource`, `title`, `id`; drop an entry with none. Strings keep their value. Leave `tags` and the `string[]` contract type unchanged. Add the two named tests."
+        },
+        "items": [
+          {
+            "id": "wiki-sources-objects.ac1",
+            "title": "Given a `sources` entry `{id: c1, resource: \"repo:src/a.ts@abc\"}`, `parseWikiFrontMatter` returns `repo:src/a.ts@abc`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-sources-objects.ac2",
+            "title": "Given an entry with only `title` and `id`, the parser returns the title; given only `id`, it returns the id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-sources-objects.ac3",
+            "title": "Given a string entry `docs/x.md`, the parser returns it unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-sources-objects.ac4",
+            "title": "Given an object with none of those fields, the parser returns no entry for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "knowledge-role-write-mode",
+        "title": "Make the knowledge agent follow the bundle write_mode",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T04:24:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6596",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "roles/knowledge.md",
+            "src/cli/commands/knowledge.ts",
+            "src/cli/commands/__tests__/knowledge.test.ts",
+            "src/lib/__tests__/role-definitions.test.ts",
+            "sync-sources/skills/pan-knowledge/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/knowledge.test.ts src/lib/__tests__/role-definitions.test.ts",
+            "npm run lint:changed",
+            "npm run lint:prompt-trailer"
+          ],
+          "expected_outputs": [
+            "knowledge.test.ts and role-definitions.test.ts pass",
+            "lint:changed exits 0",
+            "lint:prompt-trailer finds the Prompt-Change trailer"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ],
+          "foundationFor": [
+            "docs-knowledge-page"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 has the exact replacement text for the role (dispatch, Authority, Evidence, Output), the prompt line in buildKnowledgePrompt, the four pan-knowledge skill edits and the test anchors. The commit needs `Prompt-Change: knowledge role follows okf v0.2 write_mode instead of always opening a PR`. Do not change ensureMnemos or add flags: PAN-4409 owns those."
+        },
+        "items": [
+          {
+            "id": "knowledge-role-write-mode.ac1",
+            "title": "The Authority section of `roles/knowledge.md` contains `write_mode` with its three values, says never to push a `direct` or `branch` commit, and contains \"Never run `okf.py verify`\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "knowledge-role-write-mode.ac2",
+            "title": "The dispatch section of `roles/knowledge.md` contains the rule for a bundle on which `/okf sync` finds nothing, and names `--focus`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "knowledge-role-write-mode.ac3",
+            "title": "`buildKnowledgePrompt` returns text that contains `okf.py commit` and does not contain `knowledge PR status`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "knowledge-role-write-mode.ac4",
+            "title": "`pan-knowledge/SKILL.md` contains the `write_mode` rule, the v0.1 sync limit and the `search.backend: mnemos` condition, and does not contain `PR-gated`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "knowledge-role-write-mode.ac5",
+            "title": "A commit on the branch contains a `Prompt-Change:` trailer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "open-knowledge-hint",
+        "title": "Name a working command in the Node 24 install error",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T04:24:14Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6596",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/installers/open-knowledge.ts",
+            "src/lib/installers/__tests__/open-knowledge.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/installers/__tests__/open-knowledge.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "open-knowledge.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In `installationError`, replace `'/okf open --no-install'` with `'pan knowledge open --no-install'`, and make the same change in the expected message of the test. In okf v0.2, `/okf open` starts a different viewer."
+        },
+        "items": [
+          {
+            "id": "open-knowledge-hint.ac1",
+            "title": "When the Node.js version is older than 24, the thrown error contains `run 'pan knowledge open --no-install' after installing manually`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-knowledge-hint.ac2",
+            "title": "The source file contains no `/okf open` reference in that error, and the rest of the message preserves its wording.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "knowledge-page-copy",
+        "title": "Correct the write path in the Knowledge page copy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T04:24:14Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6596",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.tsx",
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/knowledge/KnowledgePage.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "KnowledgePage.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Change the read-only string in `knowledgeViewerPostureCopy` to \"View and search here; edit knowledge through /okf author, which commits by the bundle's write mode.\" and add the not.toContain assertion."
+        },
+        "items": [
+          {
+            "id": "knowledge-page-copy.ac1",
+            "title": "The Knowledge page shows \"edit knowledge through /okf author, which commits by the bundle's write mode.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "knowledge-page-copy.ac2",
+            "title": "The test fails when the read-only copy contains `PR-gated`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wiki-okf-bridge",
+        "title": "Rewrite the OKF bridge in the /wiki skill",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T04:24:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6596",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/wiki/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c \"convert wiki/\" sync-sources/skills/wiki/SKILL.md",
+            "grep -c \"okf convert <wiki root>\" sync-sources/skills/wiki/SKILL.md"
+          ],
+          "expected_outputs": [
+            "the first count prints 0",
+            "the second count prints 2"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 has the full replacement text for the body of `## OKF bridge`, up to `## Path note`. okf v0.2 recognizes a Karpathy wiki by its root folder and makes the front matter, marker and log changes itself."
+        },
+        "items": [
+          {
+            "id": "wiki-okf-bridge.ac1",
+            "title": "The bridge section contains `/okf convert <wiki root>` and defines the wiki root as the folder that holds `index.md` and `log.md`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-okf-bridge.ac2",
+            "title": "The section contains the expected `missing-from-toc` finding for `wiki/index.md` and the instruction to convert again after a later `/wiki` pass.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-okf-bridge.ac3",
+            "title": "The section does not contain `/okf convert wiki/`, the two manual edits or the \"future `eltmon/okf` change\" sentence; the rest of the file preserves its text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-knowledge-page",
+        "title": "Describe okf v0.2 behavior in the knowledge and memory pages",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T04:24:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6596",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/knowledge.mdx",
+            "configuration/memory.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c -e \"--strict\" -e \"PR-gated\" configuration/knowledge.mdx configuration/memory.mdx"
+          ],
+          "expected_outputs": [
+            "docs lint exits 0",
+            "both counts print 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 lists seven edits to configuration/knowledge.mdx and one to configuration/memory.mdx, with the exact text. Keep the write_mode wording the same as in roles/knowledge.md. Put every <placeholder> inside backticks."
+        },
+        "items": [
+          {
+            "id": "docs-knowledge-page.ac1",
+            "title": "`configuration/knowledge.mdx` shows `/okf validate` and `/okf lint` as separate commands and contains no `--strict`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-knowledge-page.ac2",
+            "title": "The \"Open the viewer\" section shows that `/okf open` runs `pan knowledge open --native`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-knowledge-page.ac3",
+            "title": "The page contains a section \"Bundles created with OKF v0.1\" that covers the `/okf sync` limit, the `L_INDEX_STALE` CI failure and the migration commands.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-knowledge-page.ac4",
+            "title": "Both pages contain the `write_mode` rule where they said PR-gated, and `npm run lint:docs` exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude-md-changelog",
+        "title": "Record the bump in CLAUDE.md and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T04:24:14Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6596",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "CLAUDE.md",
+            "changelog.d/pan-6596.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c \"PAN-4410\" CLAUDE.md"
+          ],
+          "expected_outputs": [
+            "docs lint exits 0",
+            "the count prints 1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 has the CLAUDE.md sentence and the full changelog file. Do not edit changelog.mdx. Leave the \"OKF skill is vendored\" line in CLAUDE.md as it is: it names no version."
+        },
+        "items": [
+          {
+            "id": "claude-md-changelog.ac1",
+            "title": "The \"Knowledge bundle (OKF)\" note in `CLAUDE.md` contains the v0.1 status, the `/okf sync` limit, `/okf study` and PAN-4410.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-md-changelog.ac2",
+            "title": "`changelog.d/pan-6596.md` contains one `#### Improved` and one `#### Fixed` bullet that link #6596, and `npm run lint:docs` exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "final-gates",
+        "title": "Run the whole-branch checks and the leftover search",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T04:24:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6596",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/okf/*",
+            "sync-sources/skills/pan-knowledge/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:cli",
+            "npm run lint:skills",
+            "npm run lint:docs",
+            "npm run lint:prompt-trailer",
+            "npm run typecheck",
+            "bash scripts/vendor-okf-skill.sh --check"
+          ],
+          "expected_outputs": [
+            "build:cli writes dist/cli/index.js",
+            "each lint command exits 0",
+            "typecheck exits 0",
+            "pin check prints the v0.2.0 match"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Run the listed commands, then the `git grep` leftover search from the PRD. Only the not.toContain assertions in KnowledgePage.test.tsx and knowledge.test.ts may match. Fix any other hit in the file the PRD names for it. If nothing changed, make an empty commit with the Item trailer. Do not run okf.py: the default python3 may have no PyYAML."
+        },
+        "items": [
+          {
+            "id": "final-gates.ac1",
+            "title": "When `npm run lint:skills`, `npm run lint:docs`, `npm run lint:prompt-trailer` or `npm run typecheck` runs on the branch head, it exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "final-gates.ac2",
+            "title": "The PRD leftover search returns only the two negative test assertions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "final-gates.ac3",
+            "title": "`git log origin/main..HEAD -- sync-sources/skills/okf` shows only the vendor commit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pr-compat-report",
+        "title": "Open the pull request with the v0.1 bundle report",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T04:24:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6596",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6596.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh pr view --json body,isDraft,url,comments",
+            "gh issue view 4409 --repo eltmon/overdeck --json comments",
+            "gh issue view 4410 --repo eltmon/overdeck --json comments"
+          ],
+          "expected_outputs": [
+            "the PR body or a PR comment contains the compatibility section",
+            "PAN-4409 lists the new comment",
+            "PAN-4410 lists the new comment"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. `pan done` writes a body with only the plan items and leaves an open PR body alone, so open a draft PR first with `gh pr create --draft` and the result table and two limits from the PRD. If a PR is already open, add the section with `gh pr comment`. Link PAN-4410, PAN-6597 and eltmon/okf#26; all three exist, so file nothing. Then comment on PAN-4409 and PAN-4410 as the PRD says. This item changes no file: make an empty commit with the Item trailer."
+        },
+        "items": [
+          {
+            "id": "pr-compat-report.ac1",
+            "title": "The pull request shows a section \"Does v0.2 still read ../overdeck-knowledge?\" with the measured result table and the two limits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-compat-report.ac2",
+            "title": "That section contains links to PAN-4410, PAN-6597 and eltmon/okf#26.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-compat-report.ac3",
+            "title": "A comment on PAN-4409 shows which of its steps this pull request completes and which remain.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-compat-report.ac4",
+            "title": "A comment on PAN-4410 shows the two measured limits and the question of who pushes `direct` commits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "vendor-okf-v0-2-0",
+        "to": "okf-cli-ship-test",
+        "type": "blocks"
+      },
+      {
+        "from": "knowledge-role-write-mode",
+        "to": "docs-knowledge-page",
+        "type": "blocks"
+      },
+      {
+        "from": "vendor-okf-v0-2-0",
+        "to": "final-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "okf-cli-ship-test",
+        "to": "final-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-sources-objects",
+        "to": "final-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "knowledge-role-write-mode",
+        "to": "final-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "open-knowledge-hint",
+        "to": "final-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "knowledge-page-copy",
+        "to": "final-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-okf-bridge",
+        "to": "final-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-knowledge-page",
+        "to": "final-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-md-changelog",
+        "to": "final-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "final-gates",
+        "to": "pr-compat-report",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
