@@ -14,6 +14,11 @@ mkdirSync(process.env.OVERDECK_HOME, { recursive: true });
 
 vi.mock('../../event-store.js', () => ({ getEventStore: vi.fn(() => ({ emitOnly: vi.fn() })) }));
 
+vi.mock('../../../../lib/cloister/cpu-pressure.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/cloister/cpu-pressure.js')>()),
+  assessCpuPressure: vi.fn(async () => ({ saturated: false, signal: 'psi-some-avg60' as const, reading: 1, threshold: 50, psiSomeAvg10: 1 })),
+}));
+
 const { closeOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
 const { createConversation, getConversationByName } = await import('../../../../lib/overdeck/conversations.js');
 const { launchLane } = await import('../../../../lib/lanes/launch.js');
@@ -55,7 +60,6 @@ const LOCAL_DEPS = {
   sleep: async () => undefined,
   homeDir: () => TEST_HOME,
   tmpRoot: join(TEST_HOME, 'tmp'),
-  cpuPressure: async () => ({ saturated: false, signal: 'psi-some-avg60' as const, reading: 1, threshold: 50, psiSomeAvg10: 1 }),
 } satisfies LaunchDeps;
 
 const TARGET_DEPS = {

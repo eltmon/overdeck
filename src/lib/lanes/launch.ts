@@ -25,7 +25,6 @@ import { getHarnessBehavior, type PlacementRejection } from '@overdeck/contracts
 import { getEventStore } from '../../dashboard/server/event-store.js';
 import { workerDir } from '../agents/worker/ids.js';
 import { latestWorkerReport, type WorkerReport } from '../agents/worker/report.js';
-import { assessCpuPressure, type CpuPressureVerdict } from '../cloister/cpu-pressure.js';
 import { MODEL_ID_PATTERN } from '../model-validation.js';
 import { conversationHarnessAlive } from '../overdeck/conversation-liveness.js';
 import {
@@ -49,6 +48,7 @@ import {
 import type { RuntimeName } from '../runtimes/types.js';
 import { resolveLaneConfig, type LaneConfig } from './config.js';
 import { laneContract, type LaneAnswering } from './contract.js';
+import { laneCpuWarnings } from './cpu-warning.js';
 import { admitLaneDisk, holdLaneDisk, type LaneDiskDeps } from './disk.js';
 import { distinctLaneCwds, laneIterations } from './iteration.js';
 import { listAllLaneRows, type LaneRow } from './lane-rows.js';
@@ -142,8 +142,6 @@ export interface LaneLaunchDeps {
   homeDir?: () => string;
   /** FR-3: lanes may not live under this directory. Default `/tmp`. */
   tmpRoot?: string;
-  /** PAN-4311: the stateless CPU pressure check. Default `assessCpuPressure`. */
-  cpuPressure?: () => Promise<CpuPressureVerdict>;
   /** PAN-5094: disk-floor seams. Default: the real ledger, statfs and estimate. */
   disk?: LaneDiskDeps;
 }
@@ -369,6 +367,7 @@ const REMOTE_LIVE_ACTIVITIES: ReadonlySet<string> = new Set(['working', 'idle', 
 /** D-4638-2: how many times a remote launch retries after the owner answers `name-taken`. */
 const NAME_TAKEN_RETRIES = 3;
 const NAME_ATTEMPTS = 5;
+/** Owner refusals home passes through. 429: an owner older than PAN-6599 still refuses while CPU-saturated. */
 const OWNER_STATUSES: ReadonlySet<number> = new Set([400, 403, 404, 409, 429, 503, 507]);
 
 /** FR-6 for a remote lane, judged from home's stand-in: no mirror yet within the starting grace, or a running mirror, or an unreachable owner. */
@@ -440,18 +439,6 @@ export async function launchLane(request: LaneLaunchRequest, deps: LaneLaunchDep
   // D-4638-9: an orchestrator lane on another machine would launch lanes listed only there.
   if (remote && role === 'orchestrator') throw new LaneLaunchError(400, "orchestrator lanes run on the orchestrator's machine");
 
-  // PAN-4311 FR-14: a lane adds load the operator did not start by hand; hold
-  // it while the host is CPU-saturated unless the caller forces it. A remote
-  // lane is checked by its owner instead (D-4638-10).
-  if (!request.force && !remote) {
-    const cpu = await (deps.cpuPressure ?? assessCpuPressure)();
-    if (cpu.saturated) {
-      throw new LaneLaunchError(
-        429,
-        `cpu-saturated: ${cpu.signal} ${cpu.reading} is at or above ${cpu.threshold}; the host is CPU-saturated. Pass --force to launch anyway.`,
-      );
-    }
-  }
   const config = await (deps.resolveConfig ?? resolveLaneConfig)(project);
 
   // 4. Lanes root (FR-3). A remote lane lives under the owner's lanes root.
@@ -487,7 +474,8 @@ export async function launchLane(request: LaneLaunchRequest, deps: LaneLaunchDep
 
   // 6. Serialize the rest per project (NFR-4).
   return withProjectLock(config.projectKey, async () => {
-    const warnings: string[] = [];
+    // PAN-6599: a saturated CPU warns and never refuses; a remote lane's owner adds its own warning.
+    const warnings: string[] = remote ? [] : await laneCpuWarnings();
     const occupies = async (row: LaneRow): Promise<boolean> => {
       if (row.remote) return remoteOccupies(row.remote, row.archivedAt, now());
       const local = row.local!;

@@ -16,6 +16,11 @@ vi.mock('../../../dashboard/server/event-store.js', () => ({
   getEventStore: vi.fn(() => ({ emitOnly: vi.fn() })),
 }));
 
+vi.mock('../../cloister/cpu-pressure.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../cloister/cpu-pressure.js')>()),
+  assessCpuPressure: vi.fn(),
+}));
+
 const { closeOverdeckDatabase } = await import('../../overdeck/infra.js');
 const { createConversation, getConversationByName } = await import('../../overdeck/conversations.js');
 const { writeWorkerReport } = await import('../../agents/worker/report.js');
@@ -23,6 +28,7 @@ const { workerDir } = await import('../../agents/worker/ids.js');
 const { launchLane } = await import('../launch.js');
 const { readCriticLink, readRemoteLane, remoteLanesRoot, writeRemoteLaneMirror } = await import('../remote-lanes.js');
 const { LaneLaunchError } = await import('../types.js');
+const assessCpuPressure = vi.mocked((await import('../../cloister/cpu-pressure.js')).assessCpuPressure);
 
 type Deps = NonNullable<Parameters<typeof launchLane>[1]>;
 type Request = Parameters<typeof launchLane>[0];
@@ -86,7 +92,6 @@ function harness(remoteOverrides: Partial<Remote> = {}) {
     sleep: vi.fn(async () => undefined),
     homeDir: () => TEST_HOME,
     tmpRoot: join(TEST_HOME, 'tmp'),
-    cpuPressure: vi.fn(async () => CPU_SATURATED),
     disk: { read: vi.fn(async () => 1024 ** 4), estimate: vi.fn(async () => 0) },
   } satisfies Deps;
   return { deps, remote, git, live };
@@ -112,6 +117,7 @@ async function rejection(promise: Promise<unknown>): Promise<InstanceType<typeof
 
 beforeEach(() => {
   mkdirSync(PROJECT_PATH, { recursive: true });
+  assessCpuPressure.mockReset().mockResolvedValue(CPU_SATURATED);
 });
 
 afterAll(() => {
@@ -139,7 +145,7 @@ describe('launchLane on another machine (PAN-4638 WI-4)', () => {
     expect(getConversationByName(spec.name)).toBeNull();
     expect((await readRemoteLane(spec.name))?.facts).toMatchObject({ parentName: parent, cwd: ownerCwd(spec), environmentId: 'env-desk', label: 'desk' });
     expect(readFileSync(join(workerDir(`conv-${spec.name}`), 'lane-brief.md'), 'utf8')).toBe(`${spec.briefHeader}\n\n# Build the hex map\n`);
-    expect(deps.cpuPressure).not.toHaveBeenCalled();
+    expect(assessCpuPressure).not.toHaveBeenCalled();
     expect(git.fetchBase).not.toHaveBeenCalled();
     expect(deps.start).not.toHaveBeenCalled();
   });
@@ -148,7 +154,7 @@ describe('launchLane on another machine (PAN-4638 WI-4)', () => {
     const { deps, remote } = harness();
     const parent = root();
     const local = harness();
-    const builder = await launchLane(request(parent, { run: 'crit', key: 'c1' }), { ...local.deps, remote: undefined, cpuPressure: vi.fn(async () => ({ ...CPU_SATURATED, saturated: false })) });
+    const builder = await launchLane(request(parent, { run: 'crit', key: 'c1' }), { ...local.deps, remote: undefined });
     await writeWorkerReport(`conv-${builder.conversation.name}`, { body: 'done', git: { head: 'feed123', branch: 'crit/c1' } });
 
     const critic = await launchLane(request(parent, { run: 'crit', role: 'critic', key: undefined, for: 'c1', machine: 'desk', brief: '# Judge' }), deps);
@@ -255,7 +261,7 @@ describe('launchLane on another machine (PAN-4638 WI-4)', () => {
     const local = harness();
     const elsewhere = await rejection(launchLane(
       request(parent, { key: 'b9', reuse: true }),
-      { ...local.deps, remote: undefined, cpuPressure: vi.fn(async () => ({ ...CPU_SATURATED, saturated: false })) },
+      { ...local.deps, remote: undefined },
     ));
     expect(elsewhere.status).toBe(400);
     expect(elsewhere.message).toContain('ran on desk');
@@ -273,7 +279,7 @@ describe('launchLane on another machine (PAN-4638 WI-4)', () => {
       const local = harness();
       const launched = await launchLane(
         request(parent, { run: 'coll', key: 'l1' }),
-        { ...local.deps, remote: undefined, cpuPressure: vi.fn(async () => ({ ...CPU_SATURATED, saturated: false })) },
+        { ...local.deps, remote: undefined },
       );
       expect(launched.conversation.name).not.toBe(remote.conversation.name);
       expect(getConversationByName(launched.conversation.name)?.laneKey).toBe('l1');
@@ -291,7 +297,7 @@ describe('launchLane on another machine (PAN-4638 WI-4)', () => {
       const local = harness();
       const error = await rejection(launchLane(
         request(parent, { run: 'full', key: 'l1', role: 'play', model: 'claude-opus-5-5' }),
-        { ...local.deps, remote: undefined, cpuPressure: vi.fn(async () => ({ ...CPU_SATURATED, saturated: false })) },
+        { ...local.deps, remote: undefined },
       ));
       expect(error.status).toBe(500);
       expect(error.message).toContain('could not allocate a free conversation name');
@@ -308,7 +314,7 @@ describe('launchLane on another machine (PAN-4638 WI-4)', () => {
     const local = harness();
     const critic = await launchLane(
       request(parent, { run: 'side', role: 'critic', key: undefined, for: 's1', at: 'bbb2222', brief: '# Judge' }),
-      { ...local.deps, remote: undefined, cpuPressure: vi.fn(async () => ({ ...CPU_SATURATED, saturated: false })) },
+      { ...local.deps, remote: undefined },
     );
     expect(critic.machine).toBeNull();
     expect(getConversationByName(critic.conversation.name)?.criticOfConversationId).toBeNull();
@@ -322,7 +328,7 @@ describe('launchLane on another machine (PAN-4638 WI-4)', () => {
     const resolveMachine = vi.fn(async () => ({ self: true as const, label: 'home', reason: 'Auto → home (CPU pressure 3%, 41 GB free, 2 agents)', rejections }));
     const result = await launchLane(
       request(parent, { key: 'b10', machine: 'auto' }),
-      { ...deps, remote: undefined, resolveMachine, cpuPressure: vi.fn(async () => ({ ...CPU_SATURATED, saturated: false })) },
+      { ...deps, remote: undefined, resolveMachine },
     );
     expect(result.machine).toBeNull();
     expect(result.placement).toEqual({ label: 'home', reason: 'Auto → home (CPU pressure 3%, 41 GB free, 2 agents)', rejections });
