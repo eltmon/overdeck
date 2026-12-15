@@ -11,6 +11,32 @@ This page starts at v0.60.0, the release that removed Overdeck's state layer. Ol
 
 {/* RELEASE STEP: do not edit this page for an unreleased change. Each PR adds its bullets to changelog.d/<issue>.md (format: changelog.d/README.md), and pan release stable folds them into a dated <Update> block here. See docs/RELEASING.md "Update the public changelog". If a new model needs a newer Claude Code, say so in its entry and confirm its minClaudeCodeVersion is set. */}
 
+<Update label="v0.96.6" description="2026-12-15">
+  #### New
+
+  - Overdeck's private [Linear agent](/configuration/linear-agent) is live in its owning workspace. Install it from **Settings → Anywhere → Integrations** to delegate issues or ask questions with a mention. ([#6150](https://github.com/eltmon/overdeck/issues/6150))
+  - **Delegate work from GitHub Issues.** Mention your GitHub App or assign an issue to the configured login. Follow progress, answer questions and get the pull request link on the issue. ([#6507](https://github.com/eltmon/overdeck/issues/6507))
+
+  #### Improved
+
+  - **Set up tools from Home.** The dashboard now installs a missing Herdr at startup on standard macOS and Linux setups. On Home, **Set up** can install Herdr and, with Homebrew, tmux and the GitHub CLI. It also installs socat for Linux agent isolation. Each row shows progress or explains why a step needs your input. ([#6557](https://github.com/eltmon/overdeck/issues/6557))
+  - **Organize conversation successors:** Connecting lines, readable source links, and a Latest marker make successor groups easier to follow. Move one successor to the main list or detach all direct successors, including archived ones, while preserving running work and source history in About. ([#6611](https://github.com/eltmon/overdeck/issues/6611))
+
+  #### Fixed
+
+  - **Linear project question ranking:** the repository-suggestions query now uses Linear's `CandidateRepository` type, which Linear refused under the old name, and a suggestion without a host name is kept. ([#6150](https://github.com/eltmon/overdeck/issues/6150))
+  - **Late CodeRabbit findings** no longer prompt routine pushes that discard an approval and restart CI. Overdeck holds findings during review and sends unresolved ones to a follow-up issue after merge. ([#6464](https://github.com/eltmon/overdeck/issues/6464))
+  - **Review requests right after a push.** When GitHub still shows an older approved commit, `pan review request` and `pan done` can now detect newer commits pushed from the workspace. This check needs readable pull request details and can miss pushes from another clone. ([#6527](https://github.com/eltmon/overdeck/issues/6527))
+  - **Worker model selection.** When you specify `--harness`, Overdeck selects a compatible worker model or asks for `--model` before creating a worktree. ([#6595](https://github.com/eltmon/overdeck/issues/6595))
+  - **Failed Codex turns.** If a Codex app-server turn fails before the worker reports, the worker records the error and stops. The waiting command returns the report and exits 4. ([#6595](https://github.com/eltmon/overdeck/issues/6595))
+  - **Local commits.** Writable Codex workers can commit in linked worktrees without approval in Workspace and Auto-review modes. Network access stays off. ([#6595](https://github.com/eltmon/overdeck/issues/6595))
+  - **The Claude Code status line never requests usage from Anthropic:** it renders the five-hour and seven-day percentages Claude Code already supplies on stdin, falling back to the dashboard's last successful reading (at any age, marked stale past 15 minutes) only when none is supplied. Previously, every render of a stale server copy could trigger its own fetch, multiplying requests by the number of open sessions during a rate-limit incident. Refresh (manual or scheduled) now holds every reader — including the native Claude, Codex and pool readers — to its full backoff after a 429, instead of only the third-party collector readers; other failures still recover at once after a saved key or access change. Each rate-limited CLIProxy pool account now backs off independently, so one throttled account no longer gets retried on every pool read while healthy accounts keep working normally. ([#6606](https://github.com/eltmon/overdeck/issues/6606))
+  - **Back and Forward:** dashboard navigation retraces the conversations and panes you visited. Back from a Browser pane returns to the preceding conversation, and Forward brings the same pane back. ([#6610](https://github.com/eltmon/overdeck/issues/6610))
+  - **Activity feed beside your work:** Restored the top bar History control so you can keep activity visible beside conversations and other views. ([#6612](https://github.com/eltmon/overdeck/issues/6612))
+
+  [Compare v0.96.5...v0.96.6](https://github.com/eltmon/overdeck/compare/v0.96.5...v0.96.6)
+</Update>
+
 <Update label="v0.96.5" description="2026-12-15">
   #### New
 
