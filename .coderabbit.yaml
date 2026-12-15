@@ -1,9 +1,8 @@
 # CodeRabbit configuration for Overdeck.
 #
-# Quota reality: CodeRabbit reviews PRs only sometimes (plan quota). This file
-# configures it to be strictly non-blocking. Absence of a CodeRabbit review MUST
-# be indistinguishable from a passed review — no gate, status, or merge path may
-# depend on CodeRabbit state.
+# No merge path reads CodeRabbit state. An absent review counts the same
+# as a passed review. The only wait is before approval, while CodeRabbit
+# reports pending on the current commit, for at most 10 minutes per attempt.
 #
 # Schema reference: https://docs.coderabbit.ai/getting-started/configuring-coderabbit
 reviews:
