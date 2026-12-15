@@ -1,5 +1,5 @@
 /**
- * The GitHub delegation intake (PAN-6507 WI-6, FR-1, FR-2, NFR-1).
+ * The GitHub delegation intake (PAN-6507 WI-6 and WI-7, FR-1, FR-2, NFR-1).
  *
  * `delegateGitHub` takes one delivery of the local webhook route (`POST /api/webhooks/github`,
  * signed with the operator's own App secret, D-1) and answers with one receipt. It starts work only
@@ -39,6 +39,10 @@ import {
   type DelegationInstall,
 } from '@overdeck/contracts';
 
+import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
+import { isOperatorDecisionToolId } from '../../../lib/cloister/operator-decision.js';
+import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
+import { isDeftToolId } from './factory-queue.js';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { loadGitHubAppConfig, resolveAppBotLogin } from '../../../lib/github-app.js';
 import { resolveRepoInstallationId } from '../../../lib/github-app-installations.js';
@@ -47,6 +51,12 @@ import { loadProjectsConfigSync, resolveProjectFromIssueSync } from '../../../li
 import { parseGitHubRepos, resolveGitHubIssue, resolveTrackerType } from '../../../lib/tracker-utils.js';
 import type { WebhookPayload } from '../../../lib/webhook-handlers.js';
 import {
+  answerFor,
+  answerQuestionAsOperator,
+  deliverOnce,
+  messageIssueAgent,
+  pendingQuestionsOf,
+  runningAgentOf,
   DeliveryQueue,
   InflightStarts,
   launchIssueCommand,
@@ -103,6 +113,8 @@ export class GitHubDelegationRuntime {
   readonly inflight = new InflightStarts();
   /** One chain per record key (step 9). */
   readonly requests = new DeliveryQueue();
+  readonly deliveries = new DeliveryQueue();
+  readonly stopping = new Set<string>();
   private readonly followers = new Set<Promise<void>>();
 
   /** Runs `work` after the receipt. A follower never throws; its failure is dropped. */
@@ -134,6 +146,10 @@ export interface GitHubDelegationDeps {
   ledger(): Pick<IntegrationLedgerStore, 'apply' | 'record' | 'release'> | null;
   store(): Pick<GitHubDelegationStore, 'get' | 'update'> | null;
   readonly projects: GitHubProjectLookups;
+  runningAgent: typeof runningAgentOf;
+  pendingQuestions: typeof pendingQuestionsOf;
+  answerQuestion: typeof answerQuestionAsOperator;
+  messageAgent: typeof messageIssueAgent;
   workAgentAction(issueId: string): Promise<WorkAgentAction>;
   launch(args: readonly string[], input: { readonly issueId: string; readonly cwd: string }): Promise<LaunchedCommand>;
   /** Asks the mirror to bring the record's comments up to date. */
@@ -183,6 +199,10 @@ function defaultDeps(): GitHubDelegationDeps {
     ledger: currentIntegrationLedger,
     store: currentGitHubDelegations,
     projects: defaultProjects,
+    runningAgent: runningAgentOf,
+    pendingQuestions: pendingQuestionsOf,
+    answerQuestion: answerQuestionAsOperator,
+    messageAgent: messageIssueAgent,
     workAgentAction,
     launch: launchIssueCommand,
     refresh: (key) => void currentGitHubMirror()?.reconcileNow(key),
@@ -242,6 +262,7 @@ interface Request {
   readonly isPrivate: boolean;
   readonly login: string;
   readonly closed: boolean;
+  readonly commentedAt: number;
   readonly issueUrl: string;
 }
 
@@ -325,6 +346,7 @@ async function receive(delivery: GitHubDelivery, eventId: string, deps: GitHubDe
     number,
     isPrivate: objOf(payload['repository'])['private'] === true,
     login,
+    commentedAt: Date.parse(textOf(objOf(payload['comment'])['created_at']) ?? ''),
     closed: issue['state'] === 'closed',
     issueUrl: issueUrl ?? `https://github.com/${fullName}/issues/${number}`,
   };
@@ -470,9 +492,12 @@ async function runCommand(request: Request, command: DelegationCommand): Promise
     await note(request, mapping, mapping.note);
     return { kind: 'failed', outcome: mapping.note };
   }
+  if (request.deps.runtime.stopping.has(request.key)) return { kind: 'failed', outcome: 'stopping' };
   switch (command.action) {
+    case 'stop':
+      return stop(request, mapping);
     case 'start':
-      return start(request, mapping);
+      return start(request, mapping, command);
     default:
       return { kind: 'failed', outcome: 'unsupported' };
   }
@@ -480,7 +505,9 @@ async function runCommand(request: Request, command: DelegationCommand): Promise
 
 type Mapped = Extract<GitHubIssueMapping, { ok: true }>;
 
-async function start(request: Request, mapping: Mapped): Promise<ActionResult> {
+type Start = Extract<DelegationCommand, { action: 'start' }>;
+
+async function start(request: Request, mapping: Mapped, command: Start): Promise<ActionResult> {
   const { deps } = request;
   const { inflight } = deps.runtime;
   const { issueId } = mapping;
@@ -494,7 +521,8 @@ async function start(request: Request, mapping: Mapped): Promise<ActionResult> {
     return { kind: 'failed', outcome: 'agent_blocked' };
   }
   if (action === 'running') {
-    await openRun(request, mapping, 'already_running');
+    const runId = await openRun(request, mapping, 'already_running');
+    if (command.text) queueReply(request, issueId, runId, command.text, command.event.id);
     return { kind: 'done', outcome: 'attached' };
   }
 
@@ -510,7 +538,9 @@ async function start(request: Request, mapping: Mapped): Promise<ActionResult> {
   const entry = inflight.track(issueId, launched.completion);
   deps.runtime.follow(
     launched.completion.then(
-      () => undefined,
+      () => {
+        if (resume && command.text && !entry.stopping) queueReply(request, issueId, runId, command.text, command.event.id);
+      },
       async () => {
         // A stop that waits for this command sets the run's final state itself.
         if (!entry.stopping) await startFailed(request, runId);
@@ -529,4 +559,74 @@ async function startFailed(request: Request, runId: string): Promise<void> {
     request.deps.now(),
   );
   request.deps.refresh(request.key);
+}
+
+async function stop(request: Request, mapping: Mapped): Promise<ActionResult> {
+  const { deps, store, key } = request;
+  const { issueId } = mapping;
+  const run = await store.get(key);
+  if (run?.state !== 'started' || run.issueId !== issueId || run.projectKey !== mapping.projectKey) {
+    await note(request, mapping, 'nothing_to_stop');
+    return { kind: 'failed', outcome: 'nothing_to_stop' };
+  }
+  await note(request, mapping, 'stopping');
+  deps.runtime.stopping.add(key);
+  const startExit = deps.runtime.inflight.claimForStop(issueId);
+  async function kill(): Promise<void> {
+    if (startExit) await startExit;
+    const launched = await deps.launch(['kill', issueId], { issueId, cwd: mapping.projectPath });
+    await launched.completion;
+  }
+  async function finish(ok: boolean): Promise<void> {
+    await store.update(key, (current) => current?.runId === run?.runId && current?.state === 'started'
+      ? { ...current, state: ok ? 'stopped' : 'started', note: ok ? 'stopped' : 'stop_failed', statusDirty: true }
+      : null, deps.now());
+    deps.refresh(key);
+  }
+  deps.runtime.follow(kill().then(() => finish(true), () => finish(false)).finally(() => deps.runtime.stopping.delete(key)));
+  return { kind: 'done', outcome: 'stopping' };
+}
+
+/** The mirror and intake must agree on which questions can leave the dashboard. */
+export function githubAnswerable(set: PendingQuestion): boolean {
+  return set.questions.length === 1 && !isOperatorDecisionToolId(set.toolId) && !isDeftToolId(set.toolId);
+}
+
+function queueReply(request: Request, issueId: string, runId: string, text: string, eventId: string): void {
+  const { deps, key, store } = request;
+  deps.runtime.follow(deps.runtime.deliveries.run(issueId, async () => {
+    const run = await store.get(key);
+    if (run?.runId !== runId || run.state !== 'started' || deps.runtime.stopping.has(key)) return;
+    const outcome = await reply(request, issueId, run.question, text, eventId).catch(() => 'message_failed' as const);
+    await store.update(key, (current) => {
+      if (current?.runId !== runId || current.state !== 'started' || deps.runtime.stopping.has(key)) return null;
+      const answered = outcome === 'answer_sent' && current.question?.toolId === run.question?.toolId;
+      return { ...current, question: answered ? null : current.question, note: outcome, statusDirty: true };
+    }, deps.now());
+    deps.refresh(key);
+  }));
+}
+
+async function reply(
+  request: Request, issueId: string, posted: GitHubDelegationRecord['question'], text: string, eventId: string,
+): Promise<GitHubNote> {
+  const { deps } = request;
+  const agentId = await deps.runningAgent(issueId);
+  if (!agentId) return 'message_failed';
+  if (posted && request.commentedAt >= posted.postedAt) {
+    const set = (await deps.pendingQuestions(agentId)).find((q) => q.toolId === posted.toolId);
+    if (set && githubAnswerable(set)) {
+      const option = /^\d+$/.test(text) ? set.questions[0]?.options[Number(text) - 1] : undefined;
+      const answer = answerFor(set, 0, option?.label ?? text);
+      const { status = 200, body } = await deps.answerQuestion(agentId, { answers: [answer], toolUseId: set.toolId });
+      if (status >= 200 && status < 300 && body['deliveryOk'] !== false) return 'answer_sent';
+      if ((status !== 404 && status !== 409) || body['code'] === 'owned-by-other' || body['code'] === 'decision-busy') {
+        return 'message_failed';
+      }
+    }
+  }
+  const envelope = buildTrackerTextEnvelope({ source: 'github', kind: 'comment', text: text.slice(0, 8000) });
+  const message = `A person commented on the GitHub issue of ${issueId}. Their comment:\n${envelope}`;
+  const result = await deliverOnce(deps.messageAgent, agentId, message, { caller: 'github-reply', dedupKey: `github:${eventId}` });
+  return `message_${result}`;
 }

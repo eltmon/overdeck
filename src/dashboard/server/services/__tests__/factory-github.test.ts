@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import type { GitHubRepoPermission } from '../../../../lib/github-issue-comments.js';
+import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
 import { delegateGitHub, GitHubDelegationRuntime, idle, type GitHubDelegationDeps, type GitHubDelivery, type GitHubReceipt } from '../factory-github.js';
 import { GitHubDelegationStore, type GitHubDelegationRecord } from '../github-delegations.js';
@@ -26,7 +27,7 @@ const APP_ID = '77';
 interface Launch {
   readonly args: readonly string[];
   readonly cwd: string;
-  exit(code: number): Promise<void>;
+  exit(code: number, waitForIdle?: boolean): Promise<void>;
 }
 
 type Body = Record<string, unknown>;
@@ -79,7 +80,11 @@ class World {
   permissionFails = false;
   covering: string | null = '9001';
   agentAction: WorkAgentAction = 'start';
+  questions: PendingQuestion[] = [];
+  readonly answer = vi.fn<GitHubDelegationDeps['answerQuestion']>(async () => ({ body: {} }));
+  readonly message = vi.fn<GitHubDelegationDeps['messageAgent']>(async () => ({ delivered: true, queuedToMail: false }));
   readonly launches: Launch[] = [];
+  onLaunch?: (args: readonly string[]) => void;
   readonly githubCalls: string[] = [];
   /** When each permission lookup was made. */
   readonly permissionCalls: number[] = [];
@@ -127,16 +132,21 @@ class World {
         hasJiraProject: () => this.jira,
       },
       workAgentAction: async () => this.agentAction,
+      runningAgent: async () => 'agent-web-42',
+      pendingQuestions: async () => this.questions,
+      answerQuestion: this.answer,
+      messageAgent: this.message,
       launch: async (args, { cwd }) => {
-        let exit!: (code: number) => Promise<void>;
+        let exit!: (code: number, waitForIdle?: boolean) => Promise<void>;
         const completion = new Promise<void>((resolve, reject) => {
-          exit = async (code) => {
+          exit = async (code, waitForIdle = true) => {
             if (code === 0) resolve();
             else reject(new Error(`exit ${code}`));
-            await idle(this.runtime);
+            if (waitForIdle) await idle(this.runtime);
           };
         });
         this.launches.push({ args, cwd, exit });
+        this.onLaunch?.(args);
         return { completion };
       },
       refresh: (key) => this.refreshed.push(key),
@@ -337,5 +347,79 @@ describe('delegateGitHub intake', () => {
       '[github-agent] 00000000-0000-4000-8000-000000000001 done started',
       '[github-agent] 00000000-0000-4000-8000-000000000003 denied actor_not_allowed',
     ]);
+  });
+});
+
+describe('GitHub replies and stop', () => {
+  async function posted(toolId = 'q1', count = 1, postedAt = NOW - 1000) {
+    world.agentAction = 'running';
+    await world.deliver(assignment());
+    const options = ['Postgres', 'SQLite'].map((label) => ({ label, description: '' }));
+    const question = { header: 'Database', question: 'Which database?', options, multiSelect: false };
+    world.questions = [{ toolId, timestamp: new Date(NOW).toISOString(), questions: Array(count).fill(question) }];
+    await world.store.update(KEY, (r) => ({ ...r!, question: { toolId, postedAt }, postedKeys: ['q:' + toolId] }), NOW);
+  }
+
+  it('answers a posted question by number once even across redelivery', async () => {
+    await posted();
+    const reply = mention('@overdeck-agent 2');
+    await world.deliver(reply);
+    await world.deliver(reply);
+    await idle(world.runtime);
+    expect(world.answer).toHaveBeenCalledExactlyOnceWith('agent-web-42', { answers: ['SQLite'], toolUseId: 'q1' });
+    expect(world.message).not.toHaveBeenCalled();
+    expect(await world.record()).toMatchObject({ note: 'answer_sent', question: null });
+  });
+
+  it.each([
+    ['operator-decision:1', 1, NOW], ['deft-escalation:1', 1, NOW], ['deft-menu:1', 1, NOW],
+    ['q1', 2, NOW], ['q1', 1, NOW + 1], ['replaced', 1, NOW],
+  ] as const)('sends one keyed message for %s (count %i, posted %i)', async (toolId, count, at) => {
+    await posted(toolId, count, at);
+    if (toolId === 'replaced') world.questions[0]!.toolId = 'other';
+    await world.deliver(mention('@overdeck-agent stop using Redis'));
+    await idle(world.runtime);
+    expect(world.answer).not.toHaveBeenCalled();
+    expect(world.message).toHaveBeenCalledExactlyOnceWith('agent-web-42',
+      expect.stringMatching(/OVERDECK_TRACKER_TEXT.*source=github kind=comment.*\nstop using Redis\n<<<END_OVERDECK_TRACKER_TEXT/),
+      'github-reply', { dedupKey: 'github:comment:' + commentId });
+  });
+
+  it.each([[404, '', 1], [409, 'decision-closed', 1], [409, 'owned-by-other', 0], [409, 'decision-busy', 0]] as const)(
+    'falls back only for stale answers (%i %s)', async (status, code, calls) => {
+      await posted();
+      world.answer.mockResolvedValue({ status, body: { code } });
+      await world.deliver(mention());
+      await idle(world.runtime);
+      expect(world.message).toHaveBeenCalledTimes(calls);
+      expect((await world.record())?.note).toBe(calls ? 'message_sent' : 'message_failed');
+    },
+  );
+
+  it.each([0, 1])('waits for start to exit before killing the run (kill exit %i)', async (code) => {
+    await world.deliver(assignment());
+    await world.deliver(mention('@overdeck-agent Stop!'));
+    expect(world.launches).toHaveLength(1);
+    const nextLaunch = new Promise<readonly string[]>((resolve) => { world.onLaunch = resolve; });
+    await world.launches[0]!.exit(0, false);
+    expect(await nextLaunch).toEqual(['kill', 'WEB-42']);
+    await world.launches[1]!.exit(code);
+    expect(await world.record()).toMatchObject(code ? { state: 'started', note: 'stop_failed' } : { state: 'stopped', note: 'stopped' });
+  });
+
+  it('leaves an unrelated agent alone', async () => {
+    world.agentAction = 'running';
+    await world.deliver(mention('@overdeck-agent stop'));
+    expect(world.launches).toHaveLength(0);
+    expect((await world.record())?.note).toBe('nothing_to_stop');
+  });
+
+  it.each([0, 1])('only delivers after a successful resume (exit %i)', async (code) => {
+    world.agentAction = 'resume';
+    await world.deliver(mention());
+    expect(world.commands()).toEqual([['resume', 'WEB-42']]);
+    expect(world.message).not.toHaveBeenCalled();
+    await world.launches[0]!.exit(code);
+    expect(world.message).toHaveBeenCalledTimes(code ? 0 : 1);
   });
 });
