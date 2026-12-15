@@ -1,8 +1,8 @@
 /**
  * PAN-4648 W-4: trigger delivery core — secret and signature refusals, the
- * pending-input hold, target-gone mapping, harness pass-through, the rolling
- * rate limit, and the CPU hold. Every dependency is faked and `now` is
- * injected, so no real timers run.
+ * pending-input hold, target-gone mapping, harness pass-through, and the
+ * rolling rate limit. Every dependency is faked and `now` is injected, so no
+ * real timers run.
  */
 import { createHmac, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -43,7 +43,6 @@ function deps(triggers: TriggerRecord[], overrides: Partial<TriggerDeliveryDeps>
   const fake = {
     readTriggers: vi.fn(async () => triggers),
     now: vi.fn(() => clock),
-    cpuPressure: vi.fn(async () => ({ saturated: false })),
     pendingInputKinds: vi.fn(async (): Promise<string[] | null> => []),
     sendMessage: vi.fn(async () => ({ status: 200, body: { success: true } })),
     startConversation: vi.fn(async () => ({ status: 201, body: { name: '20261101-0042', id: 42 } })),
@@ -111,11 +110,11 @@ describe('deliverTriggerEvent (PAN-4648)', () => {
   it('runs a genuine retry after a refused first attempt (PAN-5701)', async () => {
     const rawBody = Buffer.from('{"action":"opened","number":8}');
     const signature = `sha256=${createHmac('sha256', 'gh-secret-value').update(rawBody).digest('hex')}`;
-    let saturated = true;
-    const { deps: d } = deps([record({ verify: 'github', signingSecret: 'gh-secret-value' })], { cpuPressure: vi.fn(async () => ({ saturated })) });
+    const pendingInputKinds = vi.fn(async (): Promise<string[] | null> => []);
+    pendingInputKinds.mockResolvedValueOnce(['askUserQuestion']);
+    const { deps: d } = deps([record({ verify: 'github', signingSecret: 'gh-secret-value' })], { pendingInputKinds });
     const input = event({ rawBody, headers: { 'x-hub-signature-256': signature, 'x-github-event': 'pull_request' } });
     expect((await deliverTriggerEvent(input, d)).status).toBe(503);
-    saturated = false;
     expect((await deliverTriggerEvent(input, d)).status).toBe(202);
     expect(d.sendMessage).toHaveBeenCalledTimes(1);
   });
@@ -249,12 +248,6 @@ describe('deliverTriggerEvent (PAN-4648)', () => {
     expect((await deliverTriggerEvent(event({ rawBody, headers: { 'x-hub-signature-256': signature } }), d)).status).toBe(202);
   });
 
-  it('holds every event while the CPU is saturated', async () => {
-    const { deps: d } = deps([projectRecord()], { cpuPressure: vi.fn(async () => ({ saturated: true })) });
-    expect(await deliverTriggerEvent(event(), d)).toEqual({ status: 503, body: { error: 'host is CPU-saturated' }, retryAfterSeconds: 300 });
-    expect(d.startConversation).not.toHaveBeenCalled();
-  });
-
   it('logs the trigger id and outcome but never the body or secret', async () => {
     const { deps: d } = deps([record()]);
     await deliverTriggerEvent(event({ rawBody: Buffer.from('very-private-payload') }), d);
@@ -270,13 +263,13 @@ describe('deliverTriggerEvent (PAN-4648)', () => {
     expect(d.log).toHaveBeenCalledWith('[triggers] - not found 404');
   });
 
-  it('lets only 6 of 7 concurrent project events through while the CPU check is pending', async () => {
+  it('lets only 6 of 7 concurrent project events through while the starts are pending', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const { deps: d } = deps([projectRecord()], {
-      cpuPressure: vi.fn(async () => {
+      startConversation: vi.fn(async () => {
         await gate;
-        return { saturated: false };
+        return { status: 201, body: { name: '20261101-0042', id: 42 } };
       }),
     });
     const pending = Array.from({ length: 7 }, () => deliverTriggerEvent(event(), d));
@@ -287,12 +280,9 @@ describe('deliverTriggerEvent (PAN-4648)', () => {
     expect(d.startConversation).toHaveBeenCalledTimes(6);
   });
 
-  it('does not spend rate-limit budget on a CPU hold', async () => {
-    let saturated = true;
-    const { deps: d } = deps([projectRecord()], { cpuPressure: vi.fn(async () => ({ saturated })) });
-    for (let i = 0; i < 10; i++) expect((await deliverTriggerEvent(event(), d)).status).toBe(503);
-    saturated = false;
-    for (let i = 0; i < 6; i++) expect((await deliverTriggerEvent(event(), d)).status).toBe(202);
+  it('counts an event refused for pending input against the rate limit', async () => {
+    const { deps: d } = deps([record()], { pendingInputKinds: vi.fn(async () => ['askUserQuestion']) });
+    for (let i = 0; i < 60; i++) expect((await deliverTriggerEvent(event(), d)).status).toBe(503);
     expect((await deliverTriggerEvent(event(), d)).status).toBe(429);
   });
 });

@@ -2,7 +2,7 @@
  * Agent-only lane tools (PAN-4938, PAN-4927 W-DEL1, D-11, D-13). `lane_start`
  * launches a gauntlet lane under the calling conversation through
  * `POST /api/self/lanes`, which takes the parent from the agent token; the
- * tool sends no parent and no CPU-pressure `force`. `lane_status` and
+ * tool sends no parent and no `force`. `lane_status` and
  * `lane_stop` call the lane routes; `lane_wait` and `lane_report` call the
  * self lane routes (D-12).
  */

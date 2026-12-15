@@ -1542,8 +1542,8 @@ remote lane is its **owner**.
 `launchLane` (`lanes/launch.ts`) keeps every rule that needs the run's rows: parent and
 launcher standing, run, critic link and default `--at`, iteration, idempotency, model,
 harness and effort. It reads lanes through `listAllLaneRows` (`lanes/lane-rows.ts`), which
-merges local lane conversations with the stand-ins. With a remote target it skips home's
-CPU check, refuses an orchestrator lane, refuses on a Fly machine a harness whose
+merges local lane conversations with the stand-ins. With a remote target it leaves the CPU
+warning to the owner, refuses an orchestrator lane, refuses on a Fly machine a harness whose
 capabilities lack `runsOnFlyMachine` (Claude Code and Codex have it; #4296) and refuses `--machine` with `--reuse` (D-4638-8). It allocates a name
 free in `conversations` and claimed in the stand-in store (`reserveRemoteLane`, an empty
 directory), and calls the owner with a precomputed `OwnerLaneSpec`: name, iteration,
@@ -1565,7 +1565,8 @@ The owner doors live in `routes/machines-work-lanes.ts`, machine credential only
 `POST /api/machines/work/lanes`, `GET /api/machines/work/lanes/:name/status?after=<seq>` and
 `POST /api/machines/work/lanes/:name/reap`. The launch door resolves
 the owner's own project by git origin alone and runs `launchOwnedLane`
-(`lanes/owner-launch.ts`): its own CPU check (429 unless `force`), the harness check, the
+(`lanes/owner-launch.ts`): a CPU warning on the result (never a refusal, PAN-6599;
+`force` is accepted and ignored, and home still sends it for older owners), the harness check, the
 worktree under its own lanes root (a builder's base falls back to `origin/<base>`; a
 critic's commit must have arrived through `origin`, FR-9), the brief, a lane row with lane
 facts and **no parent** (`createConversation` with `remoteLaunch` and
