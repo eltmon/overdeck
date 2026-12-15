@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6599",
   "created": "2026-12-15T14:16:56.766Z",
-  "updated": "2026-12-15T15:01:58.221Z",
+  "updated": "2026-12-15T15:02:00.473Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,6 +136,11 @@
     "docs-lanes.ac3": {
       "status": "completed",
       "doneAt": "2026-12-15T15:01:58.220Z"
+    },
+    "docs-cpu-pressure": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6599",
+      "claimedAt": "2026-12-15T15:02:00.473Z"
     }
   }
 }
