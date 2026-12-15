@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6606",
   "created": "2026-12-15T17:02:45.462Z",
-  "updated": "2026-12-15T17:23:52.931Z",
+  "updated": "2026-12-15T17:24:02.664Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "statusline-local.ac5": {
       "status": "completed",
       "doneAt": "2026-12-15T17:23:52.931Z"
+    },
+    "retry-floor": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6606",
+      "claimedAt": "2026-12-15T17:24:02.663Z"
     }
   }
 }
