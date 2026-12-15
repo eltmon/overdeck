@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6599",
   "created": "2026-12-15T14:16:56.766Z",
-  "updated": "2026-12-15T14:59:34.148Z",
+  "updated": "2026-12-15T14:59:36.087Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "governor-scope-text.ac2": {
       "status": "completed",
       "doneAt": "2026-12-15T14:59:34.148Z"
+    },
+    "docs-lanes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6599",
+      "claimedAt": "2026-12-15T14:59:36.087Z"
     }
   }
 }
