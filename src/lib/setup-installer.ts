@@ -6,8 +6,8 @@
  * then shows the command and the reason. State lives in memory only; after a restart the
  * prerequisite checks say what is installed.
  *
- * - `herdr` runs the same pass as `pan install` (`ensureHerdr({ mode: 'install' })`). It never
- *   restarts a running session server.
+ * - `herdr` uses the `pan sync` policy. It can update an existing binary only when the default
+ *   home's session server is confirmed stopped.
  * - `tmux` and `gh` come from Homebrew, the one supported package manager that needs no
  *   administrator password. Their jobs run one after the other.
  * - `socat` is the managed build agent isolation uses on Linux (PAN-6073).
@@ -132,7 +132,7 @@ export function createSetupInstaller(deps: SetupInstallerDeps): SetupInstaller {
 }
 
 async function installHerdr(): Promise<void> {
-  const report = await ensureHerdr({ mode: 'install' });
+  const report = await ensureHerdr({ mode: 'sync' });
   if (isHerdrSetupSkipped(report)) throw new Error(report.skipped);
   for (const warning of report.warnings) console.warn(`[setup] ${warning}`);
   if (report.server.running) return;

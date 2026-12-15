@@ -117,8 +117,9 @@ Overdeck compares the installed version with `https://herdr.dev/latest.json`
 (an unreachable manifest skips the check; it is never an error).
 
 - `pan install` runs `herdr update` when a newer stable release exists.
-- `pan sync` runs `herdr update` only when no session server is running for
-  this home. When one is running, it prints the manual steps instead.
+- `pan sync` and **Set up** on Home can update an existing binary only when
+  Herdr confirms the default home's server is stopped. If the server is
+  running or its status is unknown, they leave the binary unchanged.
 - The binary is shared, so only the default home updates it. A `pan sync`
   started by the dashboard skips the update and the integration installs.
 - `pan up` leaves an existing binary unchanged. The dashboard it starts can

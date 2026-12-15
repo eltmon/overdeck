@@ -5,7 +5,10 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { _setSetupInstallerForTests, prereqsRouteLayer } from '../prereqs.js';
-import { createSetupInstaller, type SetupInstallerDeps } from '../../../../lib/setup-installer.js';
+import { createSetupInstaller, defaultSetupInstallRunners, type SetupInstallerDeps } from '../../../../lib/setup-installer.js';
+import * as herdr from '../../../../lib/herdr-setup/ensure.js';
+import { parseHerdrStatus } from '../../../../lib/herdr-setup/status.js';
+import { STATUS_RUNNING_JSON } from '../../../../../tests/unit/lib/herdr-setup/fixtures.js';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
 import { _resetDashboardSessionTokenForTests } from '../dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../origin-validation.js';
@@ -64,6 +67,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   _setSetupInstallerForTests(null);
   delete process.env.OVERDECK_INTERNAL_TOKEN;
   delete process.env.OVERDECK_DASHBOARD_SESSION_TOKEN;
@@ -83,6 +87,41 @@ describe('GET /api/prereqs/installs (PAN-6557)', () => {
 });
 
 describe('POST /api/prereqs/installs/:target (PAN-6557)', () => {
+  it.each(['running', 'unknown'])('accepts setup without updating Herdr when server status is %s', async (status) => {
+    // Keep the real runner and its update policy. Replace only the host operations.
+    const ensure = herdr.ensureHerdr;
+    const updateBinary = vi.fn(async () => {});
+    const fetchLatest = vi.fn(async () => '0.10.0');
+    vi.spyOn(herdr, 'ensureHerdr').mockImplementation((options) => ensure({
+      ...options,
+      deps: {
+        env: {},
+        selection: async () => ({ backend: 'herdr', source: 'default', diagnostic: 'default' }),
+        probe: async () => ({
+          binary: '/bin/herdr', session: 'overdeck', socket: '/herdr.sock', socketExists: true, available: true,
+        }),
+        readVersion: async () => '0.9.1',
+        readStatus: async () => status === 'running' ? parseHerdrStatus(STATUS_RUNNING_JSON) : null,
+        fetchLatest,
+        updateBinary,
+        ensureChannel: async () => 'stable',
+        ensureConfig: async () => ({ changed: false, path: '/config.toml' }),
+        ensureServer: async () => ({ running: true, managedBy: 'already-running', unit: 'overdeck-herdr.service' }),
+        ensureIntegrations: async () => ({ installed: [], already: [], skipped: [] }),
+      },
+    }));
+    let finish!: () => void;
+    const settled = new Promise<void>((resolve) => { finish = resolve; });
+    useInstaller({ run: defaultSetupInstallRunners(), onSettled: finish });
+    expect((await call('POST', '/api/prereqs/installs/herdr', AUTHED)).status).toBe(202);
+    await settled;
+    expect((await call('GET', '/api/prereqs/installs')).body).toMatchObject({
+      targets: { herdr: { job: { state: 'succeeded' } } },
+    });
+    expect(fetchLatest).toHaveBeenCalledOnce();
+    expect(updateBinary).not.toHaveBeenCalled();
+  });
+
   it('starts a job, and a second request answers the same job', async () => {
     const run = useInstaller();
     expect(await call('POST', '/api/prereqs/installs/herdr', AUTHED)).toEqual({ status: 202, body: RUNNING });

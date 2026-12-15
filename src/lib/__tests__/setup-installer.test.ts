@@ -190,11 +190,11 @@ describe('defaultSetupInstallRunners (PAN-6557)', () => {
   const run = (target: SetupInstallTarget, onLine: (line: string) => void = () => undefined) =>
     defaultSetupInstallRunners()[target](onLine);
 
-  it('herdr runs the pan install pass and succeeds when the session server runs', async () => {
+  it('herdr uses the sync update policy and succeeds when the session server runs', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     mocks.ensureHerdr.mockResolvedValue({ server: { running: true }, warnings: ['integration skipped'] });
     await expect(run('herdr')).resolves.toBeUndefined();
-    expect(mocks.ensureHerdr).toHaveBeenCalledWith({ mode: 'install' });
+    expect(mocks.ensureHerdr).toHaveBeenCalledWith({ mode: 'sync' });
     expect(warn).toHaveBeenCalledWith('[setup] integration skipped');
     warn.mockRestore();
   });
