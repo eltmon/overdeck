@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6141",
   "created": "2026-12-15T23:04:03.872Z",
-  "updated": "2026-12-15T23:22:30.258Z",
+  "updated": "2026-12-15T23:22:34.500Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -95,6 +95,11 @@
     "slack-api-client.ac5": {
       "status": "completed",
       "doneAt": "2026-12-15T23:22:30.258Z"
+    },
+    "account-store-slack": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:22:34.499Z"
     }
   }
 }
