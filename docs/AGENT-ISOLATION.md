@@ -175,6 +175,13 @@ per request — a stdio server serves one caller for its whole life.
   dir's `config.worktree`, `commondir` and `gitdir` are writable. The app-server host reads the managed
   `config.toml` back (`codex/thread-permissions.ts`) and sends `approvalPolicy`, `sandbox` and `approvalsReviewer`
   on every thread start, resume and fork, because `thread/resume` otherwise keeps the thread's stored settings.
+  In `workspace-write`, `workerMayCommit` checks the Git guard mode at launch and `readOnly: false` in
+  `worker.json` on resume. Missing or unreadable facts grant no extra roots. For writable workers,
+  `codexWorkerCommitSandbox` grants the same Git directories only for linked worktrees, with no network
+  access. It stops at the nearest repository and also checks child repositories in a polyrepo.
+  A standalone repository would require making all of `.git` writable, including `hooks/` and `config`,
+  so it gets no grant. With isolation off, Full access (`danger-full-access`) removes these sandbox
+  limits even for `--read-only` workers. The PATH guard still applies.
 - **Gate admission.** Admission records carry `pidNs`; a record from another PID namespace is alive until
   `staleMs` (`cloister/quality-gate-admission-pidns.ts`).
 - **Doctor.** `checkAgentIsolation` (`src/cli/commands/doctor-agent-isolation.ts`) and the `agentIsolation`

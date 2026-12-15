@@ -236,4 +236,50 @@ describe('startWorker (PAN-3920 W13)', () => {
     expect(allocateWorkerId).not.toHaveBeenCalled();
     expect(spawnRun).not.toHaveBeenCalled();
   });
+
+  // PAN-6595: a named harness must be able to run the model, checked before anything is created.
+  describe('model resolution for a named harness', () => {
+    it('refuses before allocating an id, creating a worktree or spawning when the resolver throws', async () => {
+      const spawnRun = okSpawn();
+      const allocateWorkerId = vi.fn(async () => 'agent-pan-9-worker-1');
+      const createItemWorktree = vi.fn(async () => workspace);
+      const resolveWorkerModel = vi.fn(async () => {
+        throw new Error('--harness codex needs --model: roles.worker.model claude-opus-5-5 is an Anthropic model that Codex cannot run.');
+      });
+
+      await expect(
+        startWorker(
+          { issueId: 'PAN-9', prompt: 'x', parentId: null, harness: 'codex' },
+          deps(spawnRun, { allocateWorkerId, createItemWorktree, resolveWorkerModel }),
+        ),
+      ).rejects.toThrow('--harness codex needs --model: roles.worker.model claude-opus-5-5 is an Anthropic model that Codex cannot run.');
+
+      expect(allocateWorkerId).not.toHaveBeenCalled();
+      expect(createItemWorktree).not.toHaveBeenCalled();
+      expect(spawnRun).not.toHaveBeenCalled();
+    });
+
+    it('passes the resolved model and the named harness to spawnRun', async () => {
+      const spawnRun = okSpawn();
+      const resolveWorkerModel = vi.fn(async () => 'gpt-6-sol');
+
+      await startWorker(
+        { issueId: 'PAN-9', prompt: 'x', parentId: null, harness: 'codex' },
+        deps(spawnRun, { resolveWorkerModel }),
+      );
+
+      expect(resolveWorkerModel).toHaveBeenCalledWith({ issueId: 'PAN-9', harness: 'codex', model: undefined });
+      expect(spawnRun.mock.calls[0]![2]).toMatchObject({ model: 'gpt-6-sol', harness: 'codex' });
+    });
+
+    it('never calls the resolver and passes model: undefined when no harness is named', async () => {
+      const spawnRun = okSpawn();
+      const resolveWorkerModel = vi.fn(async () => 'gpt-6-sol');
+
+      await startWorker({ issueId: 'PAN-9', prompt: 'x', parentId: null }, deps(spawnRun, { resolveWorkerModel }));
+
+      expect(resolveWorkerModel).not.toHaveBeenCalled();
+      expect(spawnRun.mock.calls[0]![2]).toMatchObject({ model: undefined });
+    });
+  });
 });

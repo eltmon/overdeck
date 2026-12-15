@@ -176,6 +176,13 @@ and show these orderings:
    client answers. The user-input answer shape is
    `{ answers: { <questionId>: { answers: string[] } } }`.
 
+**Failed worker turn (PAN-6595).** In the observed model rejection, Codex sent
+`thread/status/changed` with `status.type: systemError`, then `error` with
+`willRetry: false`, then `turn/completed` with `turn.status: failed`.
+The host acts on the final notification for the worker's own thread. If
+the worker has yet to report for that turn, the host writes a `failed`
+report with the error message and code, marks the worker stopped and exits.
+
 ## Native Terminal Attachment (PAN-3835)
 
 A Codex conversation's app-server can take a second client: the native Codex

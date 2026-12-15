@@ -153,9 +153,17 @@ the default session name.
 
 ### Host setup (PAN-3956)
 
-`pan install` and `pan sync` own the Herdr host setup (`src/lib/herdr-setup/`); `pan up` makes sure
-the session server runs. All three skip under an explicit tmux policy, `CI`, Vitest, or
-`pan install --skip-herdr`.
+`pan install` and `pan sync` run Herdr host setup (`src/lib/herdr-setup/`). With Herdr installed,
+`pan up` makes sure the session server runs. All three skip Herdr under an explicit tmux policy,
+`CI` or Vitest. The `--skip-herdr` flag applies to `pan install`.
+
+On macOS and Linux, the dashboard installs a missing Herdr binary at startup when Herdr is
+selected and a non-root user runs the default home outside CI, Vitest and peer dashboards.
+`startTerminalBackendBoot` starts one background job per process through the same installer as
+Home's **Set up** button. Both use `ensureHerdr({ mode: 'sync' })`. If the binary exists
+but its server is stopped, the button can start it. Only the default home can update an existing
+binary, and only if Herdr confirms the server is stopped. A stale click while the server is
+running or its status is unknown leaves the binary unchanged.
 
 `pan up` requires tmux only under the tmux backend. Under Herdr a missing tmux prints a warning
 and `pan up` keeps starting; it does not try to install tmux. On macOS, no installer runs

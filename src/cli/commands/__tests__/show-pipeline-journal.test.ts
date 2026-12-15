@@ -34,6 +34,11 @@ describe('summarizePipelineEntry', () => {
       .toBe('coderabbit follow-up not filed — no App');
   });
 
+  it('says feedback is held until the review ends (PAN-6464)', () => {
+    expect(summarizePipelineEntry(entry('feedback.held', { kind: 'coderabbit' })))
+      .toBe('coderabbit feedback held until the review ends');
+  });
+
   it('shows the verified head, truncated', () => {
     expect(summarizePipelineEntry(entry('verification.passed', { head: 'a7b64f7c0000' })))
       .toBe('head=a7b64f7c');
