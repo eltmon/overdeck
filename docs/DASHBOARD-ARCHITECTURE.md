@@ -1569,7 +1569,7 @@ and tells a dead dashboard from a starved one.
   the spawn, not from when `pan restart` finished its own health wait. A first healthy
   answer does not end this hold, because the successor's boot work starts
   after it. Second, while host CPU is saturated (`assessCpuPressure`, the same
-  `resources.governor_cpu_psi_hold_avg60` threshold the lane door uses), the
+  `resources.governor_cpu_psi_hold_avg60` threshold the lane warning uses), the
   watchdog logs the dashboard as starved and waits until the timeout streak
   has lasted `OVERDECK_SUPERVISOR_STARVED_MAX_MS` (15 min). A pressure reading
   that fails counts as not saturated.
