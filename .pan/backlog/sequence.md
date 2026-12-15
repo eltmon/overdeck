@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T21:24:30.491190Z · model: claude-opus-5-5 · open: 839_
+_Last sequenced: 2026-12-15T21:54:21.221995Z · model: claude-opus-5-5 · open: 840_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -10,6 +10,7 @@ _Last sequenced: 2026-12-15T21:24:30.491190Z · model: claude-opus-5-5 · open: 
 | 1 | PAN-6606 | M | critical | ok |  |  | Statusline fetches the usage endpoint per render with no lock or backoff, keeping the account 429ed; render from stdin rate_limits. |
 | 1 | PAN-6626 | S | critical | ok |  |  | pan-6510-work.spec route handler races page teardown; failed main twice, and red main blocks every merge. In pipeline; pinned. |
 | 1 | PAN-6628 | S | critical | ok |  |  | Restored activity panel duplicates feed rows on /activity; PAN-5803 spec fails every run, so main CI goes red. In pipeline; pinned. |
+| 1 | PAN-6630 | XS | critical | ok |  |  | main CI cancel-in-progress cancels every main run under frequent merges, so main gets no verdict; blocks deploys and releases. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -867,6 +868,10 @@ New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. The fla
 
 New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. PAN-6612's restored right-hand panel renders the same Needs-you rows as the /activity feed tab, so the PAN-5803 Playwright spec hits a strict-mode violation on every run; a red main blocks every merge.
 
+### PAN-6630 (rank 1)
+
+New in-pipeline substrate fix pinned at rank 1. With auto-merge landing PRs every 10-15 minutes and a 35-minute CI run, each main push cancels the prior run, so main goes hours without a completed verdict. The deploy rule (pan reload only after a green main run), stable releases and deploy-and-close chains all wait on that verdict, and the merge door keeps merging on an older one. The fix is a one-line conditional in .github/workflows/ci.yml plus a docs note, so it is XS with pipeline-wide impact.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1163,10 +1168,6 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
 
-### PAN-5969 (rank 19)
-
-New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1174,10 +1175,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T21:24:30.491190Z",
+  "generatedAt": "2026-12-15T21:54:21.221995Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 839,
+  "openCount": 840,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1242,6 +1243,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "Restored activity panel duplicates feed rows on /activity; PAN-5803 spec fails every run, so main CI goes red. In pipeline; pinned.",
       "rationale": "New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. PAN-6612's restored right-hand panel renders the same Needs-you rows as the /activity feed tab, so the PAN-5803 Playwright spec hits a strict-mode violation on every run; a red main blocks every merge.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6630",
+      "rank": 1,
+      "size": "XS",
+      "importance": "critical",
+      "score": 88,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "main CI cancel-in-progress cancels every main run under frequent merges, so main gets no verdict; blocks deploys and releases.",
+      "rationale": "New in-pipeline substrate fix pinned at rank 1. With auto-merge landing PRs every 10-15 minutes and a 35-minute CI run, each main push cancels the prior run, so main goes hours without a completed verdict. The deploy rule (pan reload only after a green main run), stable releases and deploy-and-close chains all wait on that verdict, and the merge door keeps merging on an older one. The fix is a one-line conditional in .github/workflows/ci.yml plus a docs note, so it is XS with pipeline-wide impact.",
       "gate": "auto",
       "planning": "auto"
     },
