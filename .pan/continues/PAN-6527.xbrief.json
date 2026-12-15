@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6527",
   "created": "2026-12-15T14:20:20.170Z",
-  "updated": "2026-12-15T15:22:55.121Z",
+  "updated": "2026-12-15T15:56:37.970Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -17,6 +17,16 @@
       "reason": "feedback",
       "note": "[2026-12-15T15:22Z] coderabbit → FINDINGS — seq 2",
       "timestamp": "2026-12-15T15:22:55.121Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "gpt-6-astra",
+      "timestamp": "2026-12-15T15:30:25.935Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-15T15:56Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-15T15:56:37.970Z"
     }
   ],
   "items": {
@@ -163,6 +173,14 @@
       "outcome": "findings",
       "timestamp": "2026-12-15T15:22:55Z",
       "markdownBody": "# CodeRabbit findings for PAN-6527 (PR #6607)\n\nCodeRabbit posted 3 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4931844810 · changelog.d/pan-6527.md:3 [Minor]: Qualify the post-push guarantee.\n  https://github.com/eltmon/overdeck/pull/6607#discussion_r4931844810\n- Thread 4931844845 · docs/PIPELINE-GATES.md:2539 [Minor]: Do not promise that other sources cannot push unfinished work.\n  https://github.com/eltmon/overdeck/pull/6607#discussion_r4931844845\n- Thread 4931844859 · src/lib/cloister/__tests__/merge-gate-conflict-repair.test.ts:259 [Minor]: Inject `readReviews` in the branch-lookup test.\n  https://github.com/eltmon/overdeck/pull/6607#discussion_r4931844859\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6607/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6527 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6607 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-15T15:56:37Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6527\n\nPull request: https://github.com/eltmon/overdeck/pull/6607 (head `62c2b094`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/152657218206/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49576766944/job/152657218206  \n```\n) (tmux: server)\nTerminate orphan process: pid (12239) (tmux: server)\nTerminate orphan process: pid (12364) (tmux: server)\nTerminate orphan process: pid (15395) (tmux: server)\nTerminate orphan process: pid (15533) (tmux: server)\nTerminate orphan process: pid (18432) (tmux: server)\nTerminate orphan process: pid (18663) (tmux: server)\nTerminate orphan process: pid (18930) (tmux: server)\nTerminate orphan process: pid (24579) (tmux: server)\nTerminate orphan process: pid (27390) (tmux: server)\nTerminate orphan process: pid (36792) (tmux: server)\nTerminate orphan process: pid (50172) (tmux: server)\nTerminate orphan process: pid (54646) (tmux: server)\nTerminate orphan process: pid (62433) (tmux: server)\nTerminate orphan process: pid (62532) (tmux: server)\nTerminate orphan process: pid (63510) (tmux: server)\nTerminate orphan process: pid (64261) (tmux: server)\nTerminate orphan process: pid (64387) (tmux: server)\nTerminate orphan process: pid (70564) (tmux: server)\nTerminate orphan process: pid (73174) (tmux: server)\nTerminate orphan process: pid (74954) (tmux: server)\nTerminate orphan process: pid (74975) (tmux: server)\nTerminate orphan process: pid (80409) (tmux: server)\nTerminate orphan process: pid (85701) (tmux: server)\nTerminate orphan process: pid (93773) (tmux: server)\nTerminate orphan process: pid (98631) (tmux: server)\nTerminate orphan process: pid (112988) (tmux: server)\nTerminate orphan process: pid (113146) (tmux: server)\nTerminate orphan process: pid (134621) (tmux: server)\nTerminate orphan process: pid (151208) (tmux: server)\nTerminate orphan process: pid (234239) (tmux: server)\nTerminate orphan process: pid (259030) (tmux: server)\nTerminate orphan process: pid (262153) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
-  ]
+  ],
+  "agentModel": "gpt-6-astra"
 }
