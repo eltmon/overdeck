@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T04:09:29.000Z · model: claude-opus-5-5 · open: 830_
+_Last sequenced: 2026-12-15T04:39:29.000Z · model: claude-opus-5-5 · open: 831_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -452,6 +452,7 @@ _Last sequenced: 2026-12-15T04:09:29.000Z · model: claude-opus-5-5 · open: 830
 | 372 | PAN-2563 | S | medium | ok |  |  | npm-flavor desktop (npx @overdeck/desktop) lacks node_modules for the server's externalized deps |
 | 372 | PAN-5866 | M | medium | ok |  |  | Record the sender of each delivered message so conversation search ranks operator words above agent reports. |
 | 372 | PAN-5867 | S | medium | ok |  |  | Palette: return conversationsTotal and show a 'Show N more conversations' row when more than 15 match. |
+| 372 | PAN-6597 | S | medium | ok |  |  | Every /okf command and pan knowledge fail when the first python3 lacks PyYAML; pan install must supply it and pan doctor report it. |
 | 373 | PAN-2554 | S | medium | ok |  |  | clicking a project doesn't update the browser URL |
 | 377 | PAN-4303 | S | medium | needs-refinement |  |  | Steer busy Codex app-server turns via turn/steer; verify first whether turn/start already steers. Needs PAN-4292's steerKind. |
 | 379 | PAN-2501 | S | medium | ok |  |  | deleteResourceVenvEffect's HttpRouter.schemaParams call fails typecheck under the root tsconfig (masked by src/dashboard/** exclusion) |
@@ -1165,10 +1166,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T04:09:29.000Z",
+  "generatedAt": "2026-12-15T04:39:29.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 830,
+  "openCount": 831,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -6925,6 +6926,19 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "dependsOn": [],
       "why": "Palette: return conversationsTotal and show a 'Show N more conversations' row when more than 15 match.",
       "rationale": "New split from PAN-5850: a small, self-contained palette change with clear acceptance criteria that surfaces buried matches; ranked beside its parent.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6597",
+      "rank": 372,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Every /okf command and pan knowledge fail when the first python3 lacks PyYAML; pan install must supply it and pan doctor report it.",
+      "rationale": "New issue with no prior rank: it stops every okf command on machines whose first python3 lacks PyYAML, so it ranks with the other mid-tier setup bugs and ahead of the OKF integration work (PAN-4409); it can start without PAN-6596, but the v0.2 scripts define which interpreter call it must fix.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13068,6 +13082,13 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.85
+    },
+    {
+      "from": "PAN-6596",
+      "to": "PAN-6597",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
     },
     {
       "from": "PAN-750",
