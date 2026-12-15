@@ -1,3 +1,4 @@
+import { withDeckHistoryMode } from './lib/deckHistory';
 import { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Toaster, toast } from 'sonner';
@@ -14,7 +15,7 @@ import { CookieImportWizardHost } from './components/browser-import/CookieImport
 import { DesktopWebviewHost } from './components/Stage/panes/browser/native/DesktopWebviewHost'
 import { useDesktopWebLinks } from './lib/desktopWebLinks';
 import { NO_PROJECT_KEY } from './components/CommandDeck/projectsData';
-import { clearLastProjectKey, initialProjectKey, isKnownProjectKey, readAllProjectsDeck, readLastProjectKey, rememberDeckSelection } from './lib/lastProject';
+import { clearLastProjectKey, isKnownProjectKey } from './lib/lastProject';
 import { IssueDrawerAvailableContext } from './components/drawer/issueDrawerAvailableContext';
 import { ResumableSessionDialog } from './components/ResumableSessionDialog';
 import type { CreatedProject } from './components/project/new/useProjectCreateIntent';
@@ -32,16 +33,13 @@ import { useDashboardStore } from './lib/store';
 import { usePanesStore } from './lib/panesStore';
 import { fetchExperimentalFeaturesEnabled } from './lib/experimentalFeatures';
 import { bouncesWhenExperimentalOff, isWorkTab, workUrlForTab } from './lib/work/workRoute';
-import type { ViewMode as ConversationViewMode } from './components/chat/ConversationPanel';
+import { useDeckHistory } from './App/useDeckHistory';
 import {
   conversationHitNeedsLocator,
   describeConversationHitOpenFailure,
   fetchConversationMessageLocator,
 } from './App/api';
 import {
-  buildConversationUrl,
-  getCockpitRouteFromPath,
-  getCommandDeckProjectRouteFromPath,
   getConversationRouteState,
   getProjectCreatedNavigation,
   getIssueIdFromPath,
@@ -52,7 +50,6 @@ import {
   LAST_TAB_STORAGE_KEY,
   normalizeCurrentRoute,
   TAB_PATHS,
-  type ConversationViewModeMap,
 } from './App/routes';
 import {
   CommandPalette,
@@ -72,7 +69,7 @@ import {
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
 import { useAppShortcuts } from './App/hooks/useAppShortcuts';
 import { AppChrome } from './App/AppChrome';
-import { DeckNavigationProvider, deckNavigationActions, type DeckNavigation, type DeckTarget } from './components/frame/deck/deckNavigation';
+import { DeckNavigationProvider, type DeckNavigation } from './components/frame/deck/deckNavigation';
 import { UiCommandsHost } from './components/open/UiCommandsHost';
 import { OpenPathHost } from './components/open/OpenPathHost';
 import { ConversationLinkOpenerProvider } from './components/chat/ConversationLinkOpener';
@@ -195,86 +192,15 @@ function DesktopApp() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  // Conversation deep-link state (/conv/:id?view=terminal&views=161:terminal)
-  const initialConversationRoute = getConversationRouteState();
-  const initialCockpitRoute = getCockpitRouteFromPath();
-  const initialProjectRoute = getCommandDeckProjectRouteFromPath();
-  const initialSessionKey = getSessionKeyFromSearch();
-  const [selectedConvId, setSelectedConvIdState] = useState<string | null>(() => initialConversationRoute.convId);
-  // PAN-1561: the project whose deck is shown in the Command Deck, driven by the
-  // sidebar's Projects rail.
-  // PAN-5335 WI-5: a fresh load of a non-project route (e.g. /activity) restores
-  // the last project selected, until the registered-projects query confirms it
-  // still exists. Computed once (not per render, which would re-read
-  // localStorage on every App render) in this lazy initializer.
-  const [initialProjectSelection] = useState(() => initialProjectKey({
-    routeProject: initialCockpitRoute?.project ?? initialProjectRoute,
-    pathname: window.location.pathname,
-    stored: readLastProjectKey(),
-    allProjectsDeck: readAllProjectsDeck(),
-  }));
-  const [selectedProjectKey, setSelectedProjectKey] = useState<string | null>(
-    () => initialProjectSelection.key,
-  );
-  // The storage-derived key still pending validation, or null once validated
-  // (or there was nothing to validate). Captured so the effect below checks
-  // that exact key, not whatever the operator may have since picked.
-  const pendingStorageProjectKeyRef = useRef<string | null>(
-    initialProjectSelection.fromStorage ? initialProjectSelection.key : null,
-  );
-  useEffect(() => {
-    if (selectedProjectKey !== null) rememberDeckSelection(selectedProjectKey);
-  }, [selectedProjectKey]);
-  const [conversationViewMode, setConversationViewModeState] = useState<ConversationViewMode>(
-    () => initialConversationRoute.viewMode,
-  );
-  const [conversationViewModes, setConversationViewModes] = useState<ConversationViewModeMap>(
-    () => initialConversationRoute.viewModes,
-  );
-  // Cockpit deep-link (PAN-2005): the issue cockpit tab restored from
-  // /command-deck/<project>/<issue>. Mirrors the conversation deep-link pattern.
-  const [cockpitRoute, setCockpitRouteState] = useState<{ project: string; issue: string } | null>(
-    () => initialCockpitRoute,
-  );
-  // Workspace deep-link (PAN-1990): restored from /workspace/<id>.
-  const [workspaceRouteId, setWorkspaceRouteId] = useState<string | null>(() => getWorkspaceRouteFromPath());
-  // Last-written command-deck path. The conversation-route sync rewrites the
-  // URL whenever the active conversation clears — which every issue click does
-  // via setSelectedConversation(null) — and collapsing that write to bare
-  // /command-deck clobbered the cockpit deep-link the issue selection just
-  // wrote. Deriving the cleared-conversation URL from this ref makes the two
-  // writers order-insensitive.
-  const commandDeckPathRef = useRef<string>(
-    initialCockpitRoute
-      ? `/command-deck/${encodeURIComponent(initialCockpitRoute.project)}/${encodeURIComponent(initialCockpitRoute.issue)}`
-      : initialProjectRoute
-        ? `/command-deck/${encodeURIComponent(initialProjectRoute)}`
-        : '/command-deck',
-  );
-  const setConversationRoute = useCallback((id: string | null, viewMode: ConversationViewMode = 'conversation', syncUrl = true) => {
-    setSelectedConvIdState(id);
-    setConversationViewModeState(id ? viewMode : 'conversation');
-    setConversationViewModes((current) => {
-      const next = { ...current };
-      if (id && viewMode === 'terminal') {
-        next[id] = 'terminal';
-      } else if (id) {
-        delete next[id];
-      }
-      if (syncUrl) window.history.replaceState(null, '', id ? buildConversationUrl(id, viewMode, current) : commandDeckPathRef.current);
-      return next;
-    });
-  }, []);
-  const setSelectedConvId = useCallback((id: string | null) => {
-    const nextViewMode = id ? (conversationViewModes[id] ?? 'conversation') : 'conversation';
-    setConversationRoute(id, nextViewMode);
-  }, [conversationViewModes, setConversationRoute]);
-  const setConversationViewMode = useCallback((viewMode: ConversationViewMode) => {
-    setConversationRoute(selectedConvId, viewMode);
-  }, [selectedConvId, setConversationRoute]);
-
-
   const queryClient = useQueryClient();
+  const initialSessionKey = getSessionKeyFromSearch();
+  const {
+    selectedConvId, selectedProjectKey, setSelectedProjectKey, pendingStorageProjectKeyRef,
+    conversationViewMode, cockpitRoute, commandDeckPathRef,
+    setConversationRoute, syncSelectedConvId, setConversationViewMode, onCockpitChange,
+    handleSelectProject, openInDeck, restoreDeckRoute,
+  } = useDeckHistory(setActiveTabState);
+  const [workspaceRouteId, setWorkspaceRouteId] = useState<string | null>(() => getWorkspaceRouteFromPath());
 
   const handleNewProject = useCallback(() => useAddProjectDialog.getState().show(), []);
 
@@ -290,10 +216,10 @@ function DesktopApp() {
     // lingering conversation route, which would flip the deck away on remount.
     // syncUrl only for the deck target: the route clear replaces the URL with the
     // deck path, which would clobber the /workspaces/new?project= return path.
-    setConversationRoute(null, 'conversation', target.tab === 'command-deck');
+    setConversationRoute(null, 'conversation', false);
     usePanesStore.getState().ensureHome(project.key);
     requestLauncherFocusAfterCreate(target.tab, project.key);
-  }, [queryClient, setConversationRoute]);
+  }, [queryClient, setConversationRoute, setSelectedProjectKey, commandDeckPathRef]);
   const [_planDialogIssueId, setPlanDialogIssueId] = useState<string | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false);
@@ -401,26 +327,6 @@ function DesktopApp() {
     applyIssueRoute();
   }, [applyIssueRoute]);
 
-  // Sync the URL to the active issue cockpit (PAN-2005). replaceState (like the
-  // conversation route) keeps history clean; reload/bookmark restores the tab.
-  // issueId=null reverts to the project home when a project is active.
-  const onCockpitChange = useCallback((projectKey: string | null, issueId: string | null) => {
-    if (projectKey && issueId) {
-      const path = `/command-deck/${encodeURIComponent(projectKey)}/${encodeURIComponent(issueId)}`;
-      commandDeckPathRef.current = path;
-      if (window.location.pathname !== path) window.history.replaceState({ tab: 'command-deck' }, '', path);
-    } else if (projectKey) {
-      const path = `/command-deck/${encodeURIComponent(projectKey)}`;
-      commandDeckPathRef.current = path;
-      if (window.location.pathname !== path) window.history.replaceState({ tab: 'command-deck', project: projectKey }, '', path);
-    } else {
-      commandDeckPathRef.current = '/command-deck';
-      if (window.location.pathname.startsWith('/command-deck/')) {
-        window.history.replaceState({ tab: 'command-deck' }, '', '/command-deck');
-      }
-    }
-  }, []);
-
   // PAN-1990: open the Workspace view for a workspace-registry row, from the
   // Sidebar's Workspaces rail or the Cmd-K switcher.
   const onSelectWorkspace = useCallback((workspaceId: string) => {
@@ -473,97 +379,47 @@ function DesktopApp() {
           subagentId,
         });
       }
-      setActiveTab('command-deck');
-      setSelectedProjectKey(projectKey);
-      setConversationRoute(conversationName, 'conversation');
-      const panes = usePanesStore.getState();
-      panes.ensureHome(projectKey);
-      const paneId = panes.addPane(projectKey, {
-        paneType: 'agent',
-        label: hit.label || 'Agent',
-        conversationId: conversationName,
-        viewMode: 'conversation',
-      });
-      usePanesStore.getState().updatePane(projectKey, paneId, locator
-        ? {
+      withDeckHistoryMode('restore', () => {
+        const panes = usePanesStore.getState();
+        panes.ensureHome(projectKey);
+        const paneId = panes.addPane(projectKey, {
+          paneType: 'agent',
+          label: hit.label || 'Agent',
+          conversationId: conversationName,
           viewMode: 'conversation',
-          targetMessageId: locator.messageId,
-          targetMessageIndex: locator.messageIndex,
-          targetMessageNonce: nonce,
-          targetSubagentId: subagentId,
-        }
-        // Clear a reused pane's stale target explicitly (PAN-4358 review
-        // hardening) rather than leaving a prior target unconsumed.
-        : {
-          viewMode: 'conversation',
-          targetMessageId: undefined,
-          targetMessageIndex: undefined,
-          targetMessageNonce: undefined,
-          targetSubagentId: undefined,
         });
+        usePanesStore.getState().updatePane(projectKey, paneId, locator
+          ? {
+            viewMode: 'conversation',
+            targetMessageId: locator.messageId,
+            targetMessageIndex: locator.messageIndex,
+            targetMessageNonce: nonce,
+            targetSubagentId: subagentId,
+          }
+          // Clear a reused pane's stale target explicitly (PAN-4358 review
+          // hardening) rather than leaving a prior target unconsumed.
+          : {
+            viewMode: 'conversation',
+            targetMessageId: undefined,
+            targetMessageIndex: undefined,
+            targetMessageNonce: undefined,
+            targetSubagentId: undefined,
+          });
+      });
+      openInDeck({ projectKey, conversationRouteKey: conversationName });
     } catch (err) {
       toast.error(describeConversationHitOpenFailure(hit, err));
     }
-  }, [setActiveTab, setConversationRoute]);
+  }, [openInDeck]);
 
   // PAN-5239: a Flywheel needs-you jump opens the conversation's own Command Deck
   // pane at the message; CommandDeck's /conv deep-link effect consumes the target.
   const handleOpenConversationMessage = useCallback((conversationName: string, messageId: string) => {
     setPendingConversationTarget({ conversationName, messageId, nonce: Date.now(), label: 'Flywheel' });
-    setActiveTab('command-deck');
-    setConversationRoute(conversationName, 'conversation');
-  }, [setActiveTab, setConversationRoute]);
-
-  // PAN-1561: open a project's deck from the sidebar rail. Land on the project's
-  // HOME pane (the S4 cockpit) rather than whatever tab the deck last had active
-  // — the panes store remembers per-workspace, so it would otherwise restore a
-  // stale conversation and the click would appear to "do nothing". A conversation
-  // deep-link overrides this immediately afterward (openConversationTabIn runs
-  // after onSelectProject), so deep-links still land on their conversation.
-  const handleSelectProject = useCallback((projectName: string | null, opts?: { updateUrl?: boolean }) => {
-    setSelectedProjectKey(projectName);
     setActiveTabState('command-deck');
-    // When a conversation is being opened, the conversation route (/conv/<id>) owns
-    // the URL — switching the deck's project must NOT clobber it with /command-deck/<project>.
-    // Callers opening a conversation pass { updateUrl: false }; plain project-rail
-    // selection leaves it default (true).
-    if (opts?.updateUrl !== false) {
-      const path = projectName ? `/command-deck/${encodeURIComponent(projectName)}` : '/command-deck';
-      commandDeckPathRef.current = path;
-      if (window.location.pathname !== path) {
-        window.history.pushState({ tab: 'command-deck', project: projectName }, '', path);
-      }
-      // An explicit project pick is newer intent than any lingering conversation
-      // route. Clear it, or CommandDeck's conv deep-link effect re-applies the
-      // stale conversation on remount (its appliedConvId ref dies with the
-      // component) and flips the deck back to that conversation's project while
-      // the URL keeps the picked one.
-      setConversationRoute(null);
-    }
-    if (projectName) {
-      // ensureHome hydrates/creates the workspace and replaces the store object,
-      // so re-read getState() afterward — the pre-ensureHome snapshot can be
-      // empty on a project's first access (its panes aren't hydrated yet).
-      usePanesStore.getState().ensureHome(projectName);
-      const fresh = usePanesStore.getState();
-      const home = (fresh.panesByWorkspace[projectName] ?? []).find((p) => p.paneType === 'home');
-      if (home) fresh.setActivePane(projectName, home.paneId);
-    }
+    setConversationRoute(conversationName, 'conversation');
   }, [setConversationRoute]);
 
-  // PAN-5293 F-D2: the one door into the deck. Callers open the pane through
-  // panesStore first; this switches the project, shows the deck and writes the URL.
-  const openInDeck = useCallback((target: DeckTarget) => {
-    for (const action of deckNavigationActions({ activeTab, selectedProjectKey }, target)) {
-      if (action.kind === 'select-project') setSelectedProjectKey(action.projectKey);
-      else if (action.kind === 'show-deck') setActiveTab('command-deck');
-      else if (action.kind === 'conversation-route') setSelectedConvId(action.routeKey);
-      else if (action.kind === 'cockpit-route') {
-        setCockpitRouteState({ project: action.projectKey, issue: action.issueId });
-        onCockpitChange(action.projectKey, action.issueId);
-      } else onCockpitChange(action.projectKey, null);
-    }
-  }, [activeTab, selectedProjectKey, setActiveTab, setSelectedConvId, onCockpitChange]);
   const deckNavigation = useMemo<DeckNavigation>(
     () => ({ openInDeck, selectProject: handleSelectProject }),
     [openInDeck, handleSelectProject],
@@ -573,25 +429,8 @@ function DesktopApp() {
   useEffect(() => {
     const onPopState = () => {
       normalizeCurrentRoute();
-      const routeState = getConversationRouteState();
-      setActiveTabState(routeState.tab);
-      setSelectedConvIdState(routeState.convId);
-      setConversationViewModeState(routeState.viewMode);
-      setConversationViewModes(routeState.viewModes);
-      const cockpitRoute = getCockpitRouteFromPath();
-      setCockpitRouteState(cockpitRoute);
+      restoreDeckRoute();
       setWorkspaceRouteId(getWorkspaceRouteFromPath());
-      const routeProject = cockpitRoute?.project ?? getCommandDeckProjectRouteFromPath();
-      commandDeckPathRef.current = cockpitRoute
-        ? `/command-deck/${encodeURIComponent(cockpitRoute.project)}/${encodeURIComponent(cockpitRoute.issue)}`
-        : routeProject
-          ? `/command-deck/${encodeURIComponent(routeProject)}`
-          : '/command-deck';
-      if (routeProject) {
-        setSelectedProjectKey(routeProject);
-      } else if (window.location.pathname === '/command-deck') {
-        setSelectedProjectKey(null);
-      }
       useDashboardStore.getState().syncDrawerFromUrl();
       // PAN-1234: /issues/:id must open the drawer even though the URL carries no
       // ?issue= query param. This runs after syncDrawerFromUrl so it wins.
@@ -599,7 +438,7 @@ function DesktopApp() {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [applyIssueRoute]);
+  }, [applyIssueRoute, restoreDeckRoute]);
 
   // App-level shortcuts go through the shortcut registry (PAN-5287).
   const [shortcutsSheetOpen, setShortcutsSheetOpen] = useState(false);
@@ -712,10 +551,8 @@ function DesktopApp() {
       openIssue(issueId);
       return;
     }
-    setActiveTab('command-deck');
-    setCockpitRouteState({ project: projectKey, issue: issueId });
-    onCockpitChange(projectKey, issueId);
-  }, [openIssue, resolveDeckKey, setActiveTab, onCockpitChange]);
+    openInDeck({ projectKey, issueId });
+  }, [openIssue, resolveDeckKey, openInDeck]);
 
   return (
     <IssueDrawerAvailableContext.Provider value>
@@ -772,7 +609,7 @@ function DesktopApp() {
             onNewProject={handleNewProject}
             onSelectProject={handleSelectProject}
             onOpenSettings={() => setActiveTab('settings')}
-            onConvIdChange={setSelectedConvId}
+            onConvIdChange={syncSelectedConvId}
             onConversationViewModeChange={setConversationViewMode}
             onPendingConversationTargetConsumed={() => setPendingConversationTarget(null)}
             onProjectPrefixChange={setSearchProjectPrefix}

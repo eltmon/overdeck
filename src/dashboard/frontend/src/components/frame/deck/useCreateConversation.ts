@@ -24,6 +24,7 @@ import { openConversationTab } from '../../CommandDeck/openConversationTab';
 import { ALL_PROJECTS_KEY, NO_PROJECT_KEY } from '../../CommandDeck/projectsData';
 import { openConversationBeside } from '../../Stage/openConversationInDeck';
 import { newConversationProjectKey } from '../../../lib/lastProject';
+import { withDeckHistoryMode } from '../../../lib/deckHistory';
 import { usePanesStore } from '../../../lib/panesStore';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
 import { useDeckNavigation } from './deckNavigation';
@@ -51,16 +52,19 @@ export function useCreateConversation(deckKey: string | null, onCreated?: (conv:
     ): Promise<CreateConversationResult> => {
       try {
         const conv = await postNewConversation(queryClient, { projectKey, harnessOverride, message, extras });
-        useCommandDeckSelection.getState().setSelectedConversation(conv.name);
-        if (deckKey === ALL_PROJECTS_KEY) {
-          const paneId = openConversationBeside(ALL_PROJECTS_KEY, conv.name, conv.title ?? 'Agent');
-          if (viewMode) usePanesStore.getState().updatePane(ALL_PROJECTS_KEY, paneId, { viewMode });
-          openInDeck({ projectKey: ALL_PROJECTS_KEY, conversationRouteKey: String(conv.id) });
-        } else {
-          const targetDeck = projectKey ?? deckKey ?? NO_PROJECT_KEY;
-          openConversationTab(targetDeck, conv.name, conv.title ?? 'Agent', undefined, viewMode);
-          openInDeck({ projectKey: targetDeck, conversationRouteKey: String(conv.id) });
-        }
+        queryClient.setQueryData(['conversation', String(conv.id)], conv);
+        queryClient.setQueryData(['conversation', conv.name], conv);
+        const targetDeck = deckKey === ALL_PROJECTS_KEY ? ALL_PROJECTS_KEY : projectKey ?? deckKey ?? NO_PROJECT_KEY;
+        withDeckHistoryMode('restore', () => {
+          useCommandDeckSelection.getState().setSelectedConversation(conv.name);
+          if (deckKey === ALL_PROJECTS_KEY) {
+            const paneId = openConversationBeside(ALL_PROJECTS_KEY, conv.name, conv.title ?? 'Agent');
+            if (viewMode) usePanesStore.getState().updatePane(ALL_PROJECTS_KEY, paneId, { viewMode });
+          } else {
+            openConversationTab(targetDeck, conv.name, conv.title ?? 'Agent', undefined, viewMode);
+          }
+        });
+        openInDeck({ projectKey: targetDeck, conversationRouteKey: String(conv.id) });
         onCreated?.(conv);
         queryClient.invalidateQueries({ queryKey: ['conversations'] });
         return { name: conv.name };
