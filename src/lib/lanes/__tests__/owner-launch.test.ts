@@ -1,6 +1,6 @@
 /**
  * PAN-4638 WI-2: the owner side of a remote lane. Real conversations DB in a
- * temp OVERDECK_HOME; injected git, runtime start, CPU check and config.
+ * temp OVERDECK_HOME; injected git, runtime start and config.
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -15,12 +15,18 @@ vi.mock('../../../dashboard/server/event-store.js', () => ({
   getEventStore: vi.fn(() => ({ emitOnly: vi.fn() })),
 }));
 
+vi.mock('../../cloister/cpu-pressure.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../cloister/cpu-pressure.js')>()),
+  assessCpuPressure: vi.fn(),
+}));
+
 const { closeOverdeckDatabase } = await import('../../overdeck/infra.js');
 const { createConversation, getConversationByName } = await import('../../overdeck/conversations.js');
 const { conversationStartedBy } = await import('../../overdeck/conversation-provenance.js');
 const { workerDir } = await import('../../agents/worker/ids.js');
 const { launchOwnedLane } = await import('../owner-launch.js');
 const { LaneLaunchError } = await import('../types.js');
+const assessCpuPressure = vi.mocked((await import('../../cloister/cpu-pressure.js')).assessCpuPressure);
 
 type Deps = NonNullable<Parameters<typeof launchOwnedLane>[2]>;
 type Spec = Parameters<typeof launchOwnedLane>[0];
@@ -67,7 +73,6 @@ function harness(commits: readonly string[] = ['main', 'abc1234']) {
     emitCreated: vi.fn(),
     homeDir: () => TEST_HOME,
     tmpRoot: TMP_ROOT,
-    cpuPressure: vi.fn(async () => CPU_CALM),
     disk: { read: vi.fn(async () => 1024 ** 4), estimate: vi.fn(async () => 0) },
   } satisfies Deps;
   return { deps, git };
@@ -106,6 +111,7 @@ async function rejection(promise: Promise<unknown>): Promise<InstanceType<typeof
 
 beforeEach(() => {
   mkdirSync(PROJECT_PATH, { recursive: true });
+  assessCpuPressure.mockReset().mockResolvedValue(CPU_CALM);
 });
 
 afterAll(() => {
@@ -175,16 +181,27 @@ describe('launchOwnedLane (PAN-4638 WI-2)', () => {
     expect(error.message).toBe("orchestrator lanes run on the orchestrator's machine");
   });
 
-  it('answers 429 while the CPU is saturated and launches with force', async () => {
+  it('launches with a warning while the CPU is saturated, with and without force (PAN-6599)', async () => {
     const { deps } = harness();
-    deps.cpuPressure.mockResolvedValue(CPU_SATURATED);
-    const error = await rejection(launchOwnedLane(spec(), CONTEXT, deps));
-    expect(error.status).toBe(429);
-    expect(error.message).toMatch(/^cpu-saturated: psi-some-avg60 55 is at or above 50/);
+    assessCpuPressure.mockResolvedValue(CPU_SATURATED);
+    const expectedWarnings = ['CPU is saturated (psi-some-avg60 55 ≥ 50) on the machine this lane runs on; the lane may run slowly.'];
+
+    const unforced = spec();
+    const result = await launchOwnedLane(unforced, CONTEXT, deps);
+    expect(result.warnings).toEqual(expectedWarnings);
+    expect(getConversationByName(unforced.name)?.laneKey).toBe(unforced.key);
 
     const forced = spec({ force: true });
-    await launchOwnedLane(forced, CONTEXT, deps);
+    const forcedResult = await launchOwnedLane(forced, CONTEXT, deps);
+    expect(forcedResult.warnings).toEqual(expectedWarnings);
     expect(getConversationByName(forced.name)?.laneKey).toBe(forced.key);
+  });
+
+  it('launches without a warning when the CPU reading fails (PAN-6599)', async () => {
+    const { deps } = harness();
+    assessCpuPressure.mockRejectedValue(new Error('config unreadable'));
+    const result = await launchOwnedLane(spec(), CONTEXT, deps);
+    expect(result.warnings).toEqual([]);
   });
 
   it('answers 400 when the harness is not allowed on the owner', async () => {
