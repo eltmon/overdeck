@@ -7,7 +7,8 @@
  * different tool than the one that sent the request.
  *
  * Consumers: the machine-side intake (PAN-6146) decodes and executes commands; Slack's connect
- * Worker route (PAN-6141) emits envelope v2 for Slack events.
+ * Worker route (PAN-6141) emits envelope v2 for Slack events. Rally (PAN-6509) has no Worker route:
+ * the dashboard reads Rally discussion posts itself and builds envelope v2 on the machine.
  *
  * Runtime-dependency-free: the connect Worker imports contract files by relative path, so this file
  * imports nothing but ./tracker-issue-ref, and never the effect package, Node APIs or the connect
@@ -18,7 +19,7 @@ import { parseTrackerIssueUrl } from "./tracker-issue-ref"
 
 /** Version of the DelegationCommand shape (`v` field). */
 export const DELEGATION_COMMAND_VERSION = 1
-export const DELEGATION_PROVIDERS = ["linear", "slack"] as const
+export const DELEGATION_PROVIDERS = ["linear", "slack", "rally"] as const
 export type DelegationProvider = (typeof DELEGATION_PROVIDERS)[number]
 export const DELEGATION_ACTIONS = ["start", "stop", "steer", "answer", "progress"] as const
 export type DelegationAction = (typeof DELEGATION_ACTIONS)[number]
@@ -41,6 +42,8 @@ export interface DelegationSubject {
 export type DelegationReplyAddress =
   | { readonly kind: "linear-agent-session"; readonly sessionId: string }
   | { readonly kind: "slack-thread"; readonly channel: string; readonly threadTs: string }
+  /** PAN-6509: a post in the discussion of the Rally artifact `artifactRef` (`/hierarchicalrequirement/123`). */
+  | { readonly kind: "rally-discussion"; readonly artifactRef: string }
 /** Per-action opt-in. Absent or false means unavailable (FR-1). */
 export type DelegationCapabilities = { readonly [A in InboundDelegationAction]?: boolean }
 
@@ -260,6 +263,45 @@ function slackFacts(body: Obj): DelegationFacts | null {
   return threadTs === null ? { ...common, action: "start" } : { ...common, action: "steer", text }
 }
 
+/** A Rally ObjectID: digits only. */
+const RALLY_OBJECT_ID = /^\d{1,20}$/
+const RALLY_FORMATTED_ID = /^(?:F|US|DE|TA|TC)\d+$/
+const RALLY_ARTIFACT_REF = /^\/(?:portfolioitem\/)?[a-z]+\/\d+$/
+
+/**
+ * Rally discussion adapter (PAN-6509). Rally commands are not received from a provider: the
+ * machine reads a discussion post with the operator's own API key and builds this body itself, so
+ * it carries ids and the command verb only, never post text. `start` starts, `stop` stops, and any
+ * other verb is a steer with empty text (the machine answers it with a dashboard link).
+ */
+function rallyFacts(body: Obj): DelegationFacts | null {
+  const installationId = nonEmpty(body["workspaceId"])
+  const post = body["post"]
+  const user = body["user"]
+  const artifact = body["artifact"]
+  const verb = body["verb"]
+  if (installationId === null || !RALLY_OBJECT_ID.test(installationId) || !isObj(post) || !isObj(user) || !isObj(artifact) || typeof verb !== "string") return null
+  const postId = nonEmpty(post["id"])
+  const actorId = nonEmpty(user["id"])
+  const ref = nonEmpty(artifact["ref"])
+  const formattedId = nonEmpty(artifact["formattedId"])
+  const url = artifact["url"]
+  if (postId === null || !RALLY_OBJECT_ID.test(postId) || actorId === null || !RALLY_OBJECT_ID.test(actorId)) return null
+  if (ref === null || !RALLY_ARTIFACT_REF.test(ref) || formattedId === null || !RALLY_FORMATTED_ID.test(formattedId)) return null
+  if (url !== undefined && url !== null && typeof url !== "string") return null
+  const common = {
+    installationId,
+    actorId,
+    eventId: `post:${postId}`,
+    subject: { tracker: "rally", ref: formattedId, url: typeof url === "string" ? url : null },
+    sessionId: ref,
+    replyTo: { kind: "rally-discussion", artifactRef: ref },
+  } as const
+  if (verb === "start") return { ...common, action: "start" }
+  if (verb === "stop") return { ...common, action: "stop" }
+  return { ...common, action: "steer", text: "" }
+}
+
 function reject(code: DelegationRejectionCode, deliveryId: string | null): DelegationDecodeResult {
   return { ok: false, code, deliveryId }
 }
@@ -328,10 +370,18 @@ export function decodeDelegation(frame: unknown, install: DelegationInstall): De
   }
   if (!isObj(parsed)) return reject("malformed", deliveryId)
   // 6. The provider adapter. In v2 a Linear body with agentActivity is a prompt.
-  const facts =
-    provider === "slack"
-      ? slackFacts(parsed)
-      : linearFacts(parsed, v1?.kind ?? (isObj(parsed["agentActivity"]) ? "prompted" : "created"))
+  let facts: DelegationFacts | null
+  switch (provider) {
+    case "slack":
+      facts = slackFacts(parsed)
+      break
+    case "rally":
+      facts = rallyFacts(parsed)
+      break
+    case "linear":
+      facts = linearFacts(parsed, v1?.kind ?? (isObj(parsed["agentActivity"]) ? "prompted" : "created"))
+      break
+  }
   if (facts === null) return reject("unrecognized_event", deliveryId)
   // 7. The body names this installation (and, for v1, the envelope's session).
   if (facts.installationId !== install.installationId) return reject("cross_install", deliveryId)
@@ -406,6 +456,10 @@ function replyToOf(value: unknown): DelegationReplyAddress | undefined {
     const channel = nonEmpty(value["channel"])
     const threadTs = nonEmpty(value["threadTs"])
     return channel === null || threadTs === null ? undefined : { kind: "slack-thread", channel, threadTs }
+  }
+  if (value["kind"] === "rally-discussion") {
+    const artifactRef = nonEmpty(value["artifactRef"])
+    return artifactRef === null ? undefined : { kind: "rally-discussion", artifactRef }
   }
   return undefined
 }
