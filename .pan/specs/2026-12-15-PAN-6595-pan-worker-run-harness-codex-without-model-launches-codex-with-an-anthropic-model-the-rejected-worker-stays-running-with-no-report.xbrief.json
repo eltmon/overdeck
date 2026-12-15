@@ -4,17 +4,17 @@
     "created": "2026-12-15T14:16:06Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6595: Codex workers run a model Codex can serve, and a failed Codex turn reaches the parent",
-    "updated": "2026-12-15T14:20:20.185Z"
+    "updated": "2026-12-15T14:20:44.250Z"
   },
   "plan": {
     "id": "pan-6595",
     "title": "pan worker run --harness codex without --model launches Codex with an Anthropic model; the rejected worker stays 'running' with no report",
-    "status": "proposed",
+    "status": "running",
     "uid": "07c04da4-f04b-4022-8a0e-5287f9ea4452",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-15T14:16:06Z",
-    "updated": "2026-12-15T14:20:20.185Z",
+    "updated": "2026-12-15T14:20:44.250Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6595",
@@ -622,5 +622,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
