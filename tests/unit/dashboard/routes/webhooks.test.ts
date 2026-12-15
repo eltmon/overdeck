@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import {
   handleCheckSuite,
   handleCheckRun,
+  handleIssueComment,
   handlePullRequest,
   handlePullRequestReview,
   handlePullRequestReviewThread,
@@ -28,6 +29,7 @@ vi.mock('node:fs/promises', () => ({
 vi.mock('../../../../src/lib/webhook-handlers.js', () => ({
   handleCheckSuite: vi.fn(),
   handleCheckRun: vi.fn(),
+  handleIssueComment: vi.fn(),
   handlePullRequest: vi.fn(),
   handlePullRequestReview: vi.fn(),
   handlePullRequestReviewThread: vi.fn(),
@@ -35,11 +37,13 @@ vi.mock('../../../../src/lib/webhook-handlers.js', () => ({
   isTrackedRepository: vi.fn(() => true),
 }));
 
-const { resetPollCadence, handleDeploymentStatus } = vi.hoisted(() => ({
+const { resetPollCadence, handleDeploymentStatus, delegateGitHub } = vi.hoisted(() => ({
+  delegateGitHub: vi.fn(async () => ({ kind: 'done', reason: '' })),
   resetPollCadence: vi.fn(),
   handleDeploymentStatus: vi.fn(async () => null),
 }));
 
+vi.mock('../../../../src/dashboard/server/services/factory-github.js', () => ({ delegateGitHub }));
 vi.mock('../../../../src/dashboard/server/services/factory-release.js', () => ({ handleDeploymentStatus }));
 
 vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
@@ -360,6 +364,47 @@ describe('runWebhookHandler', () => {
     expect(consoleErrorSpy).toHaveBeenCalledWith('[webhook] Dispatch failed for check_run:', error);
 
     consoleErrorSpy.mockRestore();
+  });
+
+  describe('GitHub issue delegation', () => {
+    const body = '{ "repository": { "full_name": "acme/web" }, "action": "created" }';
+    async function send(event: string, signed = true) {
+      const { createHmac } = await import('node:crypto');
+      const signature = 'sha256=' + createHmac('sha256', 'test-webhook-secret').update(body).digest('hex');
+      const response = await Effect.runPromise(runWebhookHandler(body, {
+        'x-github-event': event,
+        'x-hub-signature-256': signed ? signature : undefined,
+      }));
+      await vi.dynamicImportSettled();
+      return response;
+    }
+
+    it.each([true, false])('passes the exact body and verified=%s after the existing handler', async (signed) => {
+      if (!signed) {
+        mockExistsSync.mockReturnValue(false);
+        process.env.OVERDECK_DEV_WEBHOOKS = '1';
+      }
+      expect((await send('issue_comment', signed)).status).toBe(200);
+      expect(handleIssueComment).toHaveBeenCalledBefore(delegateGitHub);
+      expect(delegateGitHub).toHaveBeenCalledExactlyOnceWith({ event: 'issue_comment', body, verified: signed, payload: JSON.parse(body) });
+    });
+
+    it('keeps the issues cadence reset and HTTP 200 when delegation throws', async () => {
+      delegateGitHub.mockRejectedValueOnce(new Error('unavailable'));
+      expect((await send('issues')).status).toBe(200);
+      expect(resetPollCadence).toHaveBeenCalledWith('github');
+      expect(resetPollCadence).toHaveBeenCalledBefore(delegateGitHub);
+    });
+
+    it('releases an unavailable delivery and confirms the successful retry', async () => {
+      delegateGitHub.mockResolvedValueOnce({ kind: 'unavailable', reason: 'access_unproven' });
+      expect((await send('issue_comment')).status).toBe(200);
+      expect((await send('issue_comment')).status).toBe(200);
+      const replay = await send('issue_comment');
+      const raw = (replay.body as { body?: Uint8Array } | null)?.body;
+      expect(JSON.parse(new TextDecoder().decode(raw))).toMatchObject({ duplicate: true });
+      expect(delegateGitHub).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('poll cadence reset (PAN-4507)', () => {
