@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6557",
   "created": "2026-12-15T14:15:56.745Z",
-  "updated": "2026-12-15T14:43:45.873Z",
+  "updated": "2026-12-15T14:46:37.204Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -184,9 +184,18 @@
       "doneAt": "2026-12-15T14:43:44.611Z"
     },
     "strip-visibility": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6557",
-      "claimedAt": "2026-12-15T14:43:45.873Z"
+      "claimedAt": "2026-12-15T14:43:45.873Z",
+      "doneAt": "2026-12-15T14:46:37.203Z"
+    },
+    "strip-visibility.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:46:37.203Z"
+    },
+    "strip-visibility.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:46:37.203Z"
     }
   }
 }
