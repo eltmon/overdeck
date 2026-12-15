@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T15:34:39.974Z · model: gpt-6 · open: 842_
+_Last sequenced: 2026-12-15T16:05:06.962Z · model: gpt-6 · open: 843_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -400,6 +400,7 @@ _Last sequenced: 2026-12-15T15:34:39.974Z · model: gpt-6 · open: 842_
 | 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
 | 288 | PAN-6574 | XS | medium | ok |  |  | Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker. |
+| 289 | PAN-6619 | S | medium | ok |  |  | Open Linear app installs beyond its owner workspace; verify a second workspace on a suitable machine and independent revocation. |
 | 290 | PAN-6150 | S | medium | ok |  |  | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
 | 291 | PAN-6507 | M | medium | ok |  |  | GitHub Issues delegation; PAN-6146 intake is done. PRD committed; held while the order book drains for the npm checkpoint. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
@@ -1177,10 +1178,10 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T15:34:39.974Z",
+  "generatedAt": "2026-12-15T16:05:06.962Z",
   "model": "gpt-6",
   "pass": "incremental",
-  "openCount": 842,
+  "openCount": 843,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -6281,6 +6282,19 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "dependsOn": [],
       "why": "Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker.",
       "rationale": "New small query filter found in the PAN-6150 live check, follow-up to the PAN-6528 member listing.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6619",
+      "rank": 289,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Open Linear app installs beyond its owner workspace; verify a second workspace on a suitable machine and independent revocation.",
+      "rationale": "New at rank 289 because the 15 private-workspace checks passed and public installation opens the completed Linear integration to users, with owner rollout confirmation and second-workspace verification still required.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13071,6 +13085,13 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "confidence": 0.6
     },
     {
+      "from": "PAN-6150",
+      "to": "PAN-6619",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6302",
       "to": "PAN-6303",
       "type": "informs",
@@ -13274,6 +13295,13 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "confidence": 1
     },
     {
+      "from": "PAN-6569",
+      "to": "PAN-6619",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6586",
       "to": "PAN-6582",
       "type": "informs",
@@ -13405,6 +13433,13 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6619",
+      "to": "PAN-6523",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-750",
