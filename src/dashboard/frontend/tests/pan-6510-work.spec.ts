@@ -60,11 +60,10 @@ async function installFixtures(
     localStorage.setItem('overdeck:ui-mode', 'advanced');
     localStorage.setItem('overdeck.ui.theme', scheme as string);
   }, [cacheEntry, theme] as const);
-  await page.route('**/api/settings', async (route) => {
-    const response = await route.fetch();
-    const json = await response.json();
-    await route.fulfill({ response, json: { ...json, experimental: { ...json.experimental, experimentalFeatures: experimental } } });
-  });
+  const settings = await (await page.request.get(`${dashboard.baseUrl}/api/settings`)).json();
+  await page.route('**/api/settings', (route) => route.fulfill({
+    json: { ...settings, experimental: { ...settings.experimental, experimentalFeatures: experimental } },
+  }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: REGISTERED_PROJECTS }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());

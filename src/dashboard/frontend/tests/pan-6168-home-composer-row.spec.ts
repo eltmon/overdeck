@@ -47,6 +47,8 @@ interface FixtureOptions {
 async function installFixtures(page: Page, mode: Mode, options: FixtureOptions = {}): Promise<void> {
   await page.addInitScript((uiMode) => {
     localStorage.setItem('overdeck:ui-mode', uiMode);
+    // Measure the composer's full-width layout with the activity feed dismissed.
+    localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
   }, mode);
 
   const project = options.longProjectName

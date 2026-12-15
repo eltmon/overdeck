@@ -174,7 +174,7 @@
    content plus its 12px right offset at today's copy; the ellipsis is the
    fallback if a future copy change needs more room than that. */
 .confluence-tag { left: 12px; right: 440px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.confluence-hint { right: 12px; padding: 5px 11px; border: 1px solid var(--gv-border); border-radius: 999px; background: rgba(13, 18, 32, .7); }
+.confluence-hint { right: 12px; max-width: calc(100% - 24px); overflow: hidden; padding: 5px 11px; border: 1px solid var(--gv-border); border-radius: 999px; background: rgba(13, 18, 32, .7); text-overflow: ellipsis; white-space: nowrap; }
 .confluence-tag b,
 .confluence-hint b { color: var(--gv-blue); }
 
