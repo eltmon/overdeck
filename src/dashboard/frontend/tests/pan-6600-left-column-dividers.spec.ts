@@ -29,6 +29,9 @@ test.afterAll(async () => { await dashboard?.stop(); });
 async function openDeck(page: Page) {
   await page.addInitScript(() => localStorage.setItem('overdeck:bots-hint-seen', '1'));
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
+  // Late setup/search banners change the available list height during a drag.
+  await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
+  await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [project] }));
   await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: issues }));
   await page.route('**/api/pipeline/membership?*', (route) => route.fulfill({ json: { status: 'ok' } }));

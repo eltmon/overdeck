@@ -1,7 +1,7 @@
 /** Real relationship PATCH routes and persistence in an isolated built Node dashboard. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { openDatabase, type SqliteDatabase } from '../../../lib/database/driver.js';
 import { OVERDECK_DB_FILENAME } from '../../../lib/overdeck/paths.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
@@ -59,7 +59,7 @@ test('successor actions preserve content, history, permissions, focus and persis
   let dashboard: IsolatedDashboard | undefined;
   let db: SqliteDatabase | undefined;
   const context = await browser.newContext({ viewport: { width: 1100, height: 1000 } });
-  const page = await context.newPage();
+  let page = await context.newPage();
   await page.addInitScript(() => localStorage.setItem('overdeck:bots-hint-seen', '1'));
   try {
     dashboard = await startIsolatedDashboard({ home, env: { HOME: fakeHome } });
@@ -70,14 +70,17 @@ test('successor actions preserve content, history, permissions, focus and persis
     const filesBefore = db.prepare('SELECT * FROM conversation_files').all();
     const transcriptBefore = readFileSync(join(home, 'child.jsonl'), 'utf8');
     // Only read responses supply live visuals; every PATCH goes to the real server.
-    await page.route('**/api/conversations', async route => {
-      const response = await route.fetch();
-      const rows = await response.json();
-      await route.fulfill({ response, json: rows.map((c: Record<string, unknown>) => c.name === 'child'
-        ? { ...c, sessionAlive: true, isWorking: true, endedAt: null }
-        : c.name === 'grandchild' ? { ...c, forkStatus: 'summarizing' } : c) });
-    });
-    await page.route('**/api/conversations/*/about', route => route.fulfill({ status: 503, json: { error: 'Synthetic unavailable summary' } }));
+    const installReadRoutes = async () => {
+      await context.route('**/api/conversations', async route => {
+        const response = await route.fetch();
+        const rows = await response.json();
+        await route.fulfill({ response, json: rows.map((c: Record<string, unknown>) => c.name === 'child'
+          ? { ...c, sessionAlive: true, isWorking: true, endedAt: null }
+          : c.name === 'grandchild' ? { ...c, forkStatus: 'summarizing' } : c) });
+      });
+      await context.route('**/api/conversations/*/about', route => route.fulfill({ status: 503, json: { error: 'Synthetic unavailable summary' } }));
+    };
+    await installReadRoutes();
     await page.goto(`${dashboard.baseUrl}/command-deck/__all-projects__`);
     await expect(row(page, 'source')).toBeVisible({ timeout: 30_000 });
     const disclosure = page.getByRole('button', { name: new RegExp(`(?:Show|Hide).*successors.*${sourceTitle}`) });
@@ -171,11 +174,16 @@ test('successor actions preserve content, history, permissions, focus and persis
     db.exec("UPDATE conversations SET origin = 'local', released_to = NULL WHERE name = 'source'");
     await page.setViewportSize({ width: 1600, height: 1000 });
     const { port } = dashboard;
+    // Drain intercepted reads and stop polling before taking the server offline.
+    await context.unrouteAll({ behavior: 'wait' });
+    await page.close();
     await dashboard.stop({ keepHome: true });
     db.close(); db = undefined;
     dashboard = await startIsolatedDashboard({ home, port, env: { HOME: fakeHome } });
     db = openDatabase(join(home, OVERDECK_DB_FILENAME));
-    await page.reload();
+    page = await context.newPage();
+    await installReadRoutes();
+    await page.goto(`${dashboard.baseUrl}/command-deck/__all-projects__`);
     await expect(row(page, 'child')).toBeVisible({ timeout: 30_000 });
     await row(page, 'child').click();
     await expect(page.getByText('How can I help you?', { exact: true })).toBeVisible();
@@ -191,20 +199,23 @@ test('successor actions preserve content, history, permissions, focus and persis
   } finally {
     await page.screenshot({ path: testInfo.outputPath('final-state.png') }).catch(() => {});
     db?.close();
-    await context.close();
-    await dashboard?.stop({ keepHome: true });
+    try { await context.unrouteAll({ behavior: 'wait' }); await context.close(); }
+    finally { await dashboard?.stop({ keepHome: true }); }
   }
 });
 
-for (const bulk of [false, true]) {
-  test(`detaching ${bulk ? 'all successors' : 'one successor'} restores focus beyond the virtual window`, async ({ browser }, testInfo) => {
+for (const { bulk, destination } of [
+  { bulk: false, destination: 'inbox' }, { bulk: true, destination: 'inbox' },
+  { bulk: false, destination: 'settled' }, { bulk: false, destination: 'snoozed' },
+]) {
+  test(`detaching ${bulk ? 'all successors' : 'one successor'} restores focus in ${destination} beyond the virtual window`, async ({ browser }, testInfo) => {
     const home = testInfo.outputPath('home');
     const fakeHome = testInfo.outputPath('fake-home');
     mkdirSync(home, { recursive: true }); mkdirSync(fakeHome, { recursive: true });
     const dashboard = await startIsolatedDashboard({ home, env: { HOME: fakeHome } });
     const db = openDatabase(join(home, OVERDECK_DB_FILENAME));
     const context = await browser.newContext({ viewport: { width: 1100, height: 900 } });
-    const page = await context.newPage();
+    let page = await context.newPage();
     const target = bulk ? 'source' : 'child';
     try {
       const insert = db.prepare(`INSERT INTO conversations
@@ -213,19 +224,23 @@ for (const bulk of [false, true]) {
       const old = Date.parse('2023-01-01');
       for (const name of ['source', 'child']) insert.run(name, name, name, home, old, old, name === 'child' ? 'source' : null);
       for (let i = 0; i < 100; i++) insert.run(`other-${i}`, `other-${i}`, `Other ${i}`, home, old + 86_400_000, old + 86_400_000, null);
+      if (destination === 'settled') db.prepare("UPDATE conversations SET settled_at = ?, settle_reason = 'manual' WHERE id = 'child'").run(Date.now());
+      if (destination === 'snoozed') db.prepare("UPDATE conversations SET snoozed_until = ? WHERE id = 'child'").run(Date.parse('2099-01-01'));
       const before = db.prepare('SELECT * FROM conversations ORDER BY id').all<Record<string, unknown>>();
       await page.addInitScript(() => localStorage.setItem('overdeck:bots-hint-seen', '1'));
       let showWarnings = false;
       // Synthetic liveness elevates the attached group; writes still use the real route.
-      await page.route('**/api/conversations', async route => {
+      const readConversations = async (route: Route) => {
         const response = await route.fetch();
         const rows = await response.json();
         await route.fulfill({ response, json: rows.map((c: Record<string, unknown>) =>
           c.name === 'child' && showWarnings ? { ...c, stalledSince: '2026-12-01T00:00:00Z', forkFallbackReason: 'handoff-request-failed' }
             : c.name === (bulk ? 'child' : 'source') ? { ...c, sessionAlive: true } : c) });
-      });
+      };
+      await page.route('**/api/conversations', readConversations);
       await page.goto(`${dashboard.baseUrl}/command-deck/__all-projects__`);
       await expect(row(page, 'source')).toBeVisible({ timeout: 30_000 });
+      await page.getByTestId('conversation-scope-all').click();
       await page.getByRole('combobox', { name: 'Sort conversations' }).selectOption('created');
       const disclosure = page.getByRole('button', { name: /Show.*successor.*source/ });
       if (await disclosure.count()) await disclosure.press('Enter');
@@ -239,6 +254,7 @@ for (const bulk of [false, true]) {
       await expect.poll(() => scroller.evaluateAll(elements => Math.max(...elements.map(el => el.scrollTop)))).toBeGreaterThan(3000);
       await expect(row(page, target)).toBeFocused();
       await expect(row(page, target)).toBeInViewport();
+      if (destination !== 'inbox') await expect(page.locator(`button[data-section="${destination}"]`)).toHaveAttribute('aria-expanded', 'true');
       expect(await page.locator('[data-conversation-name]').count()).toBeLessThan(40);
       await expect(page.getByRole('combobox', { name: 'Sort conversations' })).toHaveValue('created');
       const after = db.prepare('SELECT * FROM conversations ORDER BY id').all<Record<string, unknown>>();
@@ -248,11 +264,15 @@ for (const bulk of [false, true]) {
       }
       expect(after.find(c => c.id === 'child')?.parent_conversation_id).toBeNull();
       await page.screenshot({ path: testInfo.outputPath('restored-focus.png') });
-      if (!bulk) {
+      if (!bulk && destination === 'inbox') {
         // Reattach only this isolated fixture to inspect warning text on a successor.
         db.prepare("UPDATE conversations SET parent_conversation_id = 'source' WHERE id = 'child'").run();
         showWarnings = true;
-        await page.reload();
+        await page.unrouteAll({ behavior: 'wait' });
+        await page.close();
+        page = await context.newPage();
+        await page.route('**/api/conversations', readConversations);
+        await page.goto(`${dashboard.baseUrl}/command-deck/__all-projects__`);
         await expect(row(page, 'child').getByLabel('Agent stalled in child')).toBeVisible();
         await expect(row(page, 'child').getByTitle(/summary fork.*handoff-request-failed/)).toBeVisible();
         await page.getByTestId('left-column').evaluate(el => { el.style.width = '240px'; el.style.minWidth = '240px'; });
@@ -261,8 +281,8 @@ for (const bulk of [false, true]) {
       }
     } finally {
       db.close();
-      await context.close();
-      await dashboard.stop({ keepHome: true });
+      try { await page.unrouteAll({ behavior: 'wait' }); await context.close(); }
+      finally { await dashboard.stop({ keepHome: true }); }
     }
   });
 }

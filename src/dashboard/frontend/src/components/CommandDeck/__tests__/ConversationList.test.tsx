@@ -1230,8 +1230,13 @@ describe('ConversationList virtualized rows (PAN-6446)', () => {
     localStorage.removeItem('commandDeck.sections.expanded');
   });
 
-  it.each(['detach', 'detach-successors'].flatMap(operation => [false, true].map(moveFocus => ({ operation, moveFocus }))))(
-    'handles focus after $operation beyond overscan (user moved focus: $moveFocus)', async ({ operation, moveFocus }) => {
+  it.each([
+    ...['detach', 'detach-successors'].flatMap(operation =>
+      (operation === 'detach' ? ['inbox', 'settled', 'snoozed', 'needsYou'] : ['inbox']).flatMap(destination =>
+        [false, true].map(moveFocus => ({ operation, destination, moveFocus, scope: 'all' as const })))),
+    ...['settled', 'snoozed'].map(destination => ({ operation: 'detach', destination, moveFocus: false, scope: 'active' as const })),
+  ])(
+    'handles $operation focus in $destination (user moved focus: $moveFocus, scope: $scope)', async ({ operation, destination, moveFocus, scope }) => {
       const bulk = operation === 'detach-successors';
       const target = bulk ? 'source' : 'child';
       let conversations = [
@@ -1239,7 +1244,10 @@ describe('ConversationList virtualized rows (PAN-6446)', () => {
         { ...mockConversation, id: 2000, name: 'source', title: 'Source', createdAt: '2023-01-01',
           sessionAlive: !bulk, directSuccessorCount: 1, parentConversationId: null },
         { ...mockConversation, id: 2001, name: 'child', title: 'Child', createdAt: '2023-01-02',
-          sessionAlive: bulk, parentConversationId: 2000 },
+          sessionAlive: bulk, parentConversationId: 2000,
+          settledAt: ['settled', 'needsYou'].includes(destination) ? '2026-12-01T00:00:00Z' : null,
+          snoozedUntil: ['snoozed', 'needsYou'].includes(destination) ? '2099-01-01T00:00:00Z' : null,
+          pendingInputCount: destination === 'needsYou' ? 1 : 0 },
       ];
       let completePatch!: () => void;
       const patchReady = new Promise<void>(resolve => { completePatch = resolve; });
@@ -1258,7 +1266,7 @@ describe('ConversationList virtualized rows (PAN-6446)', () => {
       client.setQueryData(['conversations'], conversations);
       render(<QueryClientProvider client={client}>
         <div data-testid="scroll-parent" style={{ overflowY: 'auto', height: 600 }}>
-          <ConversationList selectedConversation={target} onSelectConversation={() => {}} />
+          <ConversationList selectedConversation={target} onSelectConversation={() => {}} scope={scope} />
         </div>
         <textarea aria-label="Composer" />
       </QueryClientProvider>);
@@ -1288,12 +1296,17 @@ describe('ConversationList virtualized rows (PAN-6446)', () => {
       if (moveFocus) {
         expect(screen.getByRole('textbox', { name: 'Composer' })).toHaveFocus();
         expect(scroller.scrollTop).toBe(0);
+      } else if (scope === 'active') {
+        expect(targetRow()).toBeNull();
+        expect(scroller.scrollTop).toBe(0);
       } else {
         await waitFor(() => {
-          expect(scroller.scrollTop).toBeGreaterThan(4000);
+          if (destination !== 'needsYou') expect(scroller.scrollTop).toBeGreaterThan(4000);
           expect(targetRow()).toHaveFocus();
         });
       }
+      const expanded = JSON.parse(localStorage.getItem('commandDeck.sections.expanded') ?? '[]');
+      expect(expanded).toEqual(!moveFocus && scope === 'all' && ['settled', 'snoozed'].includes(destination) ? [destination] : []);
       expect(document.querySelectorAll('[data-conversation-name]').length).toBeLessThan(40);
       expect(client.getQueryData(['conversations'])).toEqual(conversations);
       client.clear();

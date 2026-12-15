@@ -121,3 +121,55 @@ required conversation-projection startup guard remains intact.
 The failing test and schema-topup suite passed all 25 tests after the shared
 CPU admission wait. Focused ESLint and diff checks also passed. This follow-up
 changes the fixture only; it does not weaken production schema validation.
+
+## Collapsed destination and CI divider follow-up
+
+CodeRabbit thread 4933981096 identified that a detached settled or snoozed root
+could disappear into its collapsed destination. The list now uses its refreshed,
+filtered section model to expand that destination before handing focus to the
+virtual list. It preserves pending-input priority, active-only scope and deliberate
+focus changes to the composer. The two affected list test files pass 76 tests,
+including both collapsed destinations, composer focus and active-only filtering.
+
+CI on `810e6a00` passed all successor browser cases but failed the divider-drag
+fixture. Local reproduction measured the list shrinking from 489.40625px to
+451.40625px during the drag when an unrelated setup banner appeared. The same
+pixel movement then yielded 38% instead of the expected 40%. The divider fixture
+now supplies deterministic sync/search status responses, preventing those
+unrelated notices from changing its available height. Production divider behavior
+and the drag assertions remain unchanged.
+
+Local validation encountered severe shared-host CPU pressure (load average near
+200): the first focused command matched no parameterized test names, corrected
+runs hit test/request timeouts, and subsequent validation used a 30-second unit
+test budget and a temporary browser config with 60-second action and 30-second
+assertion budgets. The persistence recheck also used a temporary ten-minute
+journey budget after hitting its four-minute limit. These local budgets do not
+change the committed test limits.
+
+The persistence fixture now drains intercepted reads and closes its page before
+the deliberate server restart, then opens a fresh page with the same browser
+storage. The warning-visualization transition also drains reads before replacing
+its page. Database, transcript and provenance assertions remain after restart,
+and cleanup stops the server even if browser-context close fails.
+
+A later local run lost its server near the host orphan-server cleanup event
+logged at 18:36:02 UTC (PID 834760). The persistence recheck uses a temporary
+symlink to the same built Node server so that host cleanup cannot target it.
+That local launcher change is not part of the committed fixture. Another local
+recheck terminated with status 143 before producing a result. The restart
+cleanup initially omitted reinstalling the synthetic live-status response; its
+timeout snapshot exposed that fixture mistake. The final fixture reinstalls
+the same read responses after restart.
+
+The new browser cases explicitly select All conversations: the default Active
+filter intentionally excludes detached settled/snoozed roots. The unit cases
+separately verify that Active stays in force and does not reveal those roots.
+
+Final verification: all eight relevant browser cases passed across scoped runs
+(two divider journeys, four detach-focus cases, the preview case and the full
+persistence/permissions journey). The last persistence run passed with its
+read responses restored across restart. The temporary server launcher and
+journey timeout were restored before commit. Frontend strict typecheck/build,
+76 list tests, full changed-file lint, final test-file ESLint and diff checks
+passed. Settled and Snoozed focus screenshots were inspected directly.

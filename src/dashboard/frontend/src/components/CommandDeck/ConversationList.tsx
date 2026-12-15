@@ -631,6 +631,25 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     });
   }, []);
 
+  // Reveal the refreshed root before the virtual list consumes its focus request.
+  const focusSection = sections.find(({ id, nodes }) => shownSections.includes(id)
+    && nodes.some(({ conv }) => conv.name === pendingFocus))?.id;
+  const focusSectionToExpand = focusSection && COLLAPSIBLE_SECTIONS.has(focusSection)
+    && !expandedSections.has(focusSection) ? focusSection : null;
+  useEffect(() => {
+    if (!focusSectionToExpand) return;
+    const active = document.activeElement;
+    if (active && active !== document.body
+      && active.closest('[data-conversation-name]')?.getAttribute('data-conversation-name') !== pendingFocus) {
+      setPendingFocus(null); return;
+    }
+    setExpandedSections(previous => {
+      const next = new Set(previous).add(focusSectionToExpand);
+      writeExpandedSections(next);
+      return next;
+    });
+  }, [focusSectionToExpand, pendingFocus]);
+
   // PAN-4639 WI-9 (D11): Cmd/Ctrl+Z undoes the last triage change while the
   // list has focus, unless the user is typing (rename input, etc.).
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -936,7 +955,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
         </div>
       ) : (
         <VirtualConversationRows className={styles.conversationList} rows={conversationRows}
-          pendingFocus={pendingFocus} onFocusHandled={() => setPendingFocus(null)} />
+          pendingFocus={focusSectionToExpand ? null : pendingFocus} onFocusHandled={() => setPendingFocus(null)} />
       )}
       <HiddenMachinesFooter />
 

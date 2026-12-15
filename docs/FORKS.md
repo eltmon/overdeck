@@ -361,9 +361,10 @@ Detachment changes only current parent and first provenance. It leaves titles,
 transcripts, session identity, fork requests, handoff targets, runtime and triage
 fields intact. Fork completion and recovery do not reattach a moved successor.
 The frontend refetches existing list/details queries after success, preserving
-selection. The owning virtual list scrolls the refreshed row into view before
-restoring focus, unless the user moved focus elsewhere while the request was
-pending. Filters remain in force; future idle-settle grouping follows the new
+selection. A collapsed Settled or Snoozed destination expands before the owning
+virtual list scrolls the refreshed row into view and restores focus. Both steps
+leave focus alone if the user moved elsewhere while the request was pending.
+Filters remain in force; future idle-settle grouping follows the new
 display hierarchy. Writable database initialization compiles the conversation
 projection after schema top-ups; missing required columns fail initialization
 and close the handle so the next open can retry the upgrade.
