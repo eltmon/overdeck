@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-14T23:49:07Z · model: claude-opus-5-5 · open: 828_
+_Last sequenced: 2026-12-15T02:21:34Z · model: claude-opus-5-5 · open: 829_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -103,6 +103,7 @@ _Last sequenced: 2026-12-14T23:49:07Z · model: claude-opus-5-5 · open: 828_
 | 20 | PAN-6334 | S | high | ok |  |  | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
 | 20 | PAN-6504 | XS | high | ok |  |  | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
 | 20 | PAN-6556 | M | high | ok |  |  | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
+| 20 | PAN-6595 | M | high | ok |  |  | pan worker run --harness codex without --model gets an Anthropic model; the failed worker stays 'running', so its parent waits forever. |
 | 21 | PAN-6494 | S | high | ok |  |  | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
 | 21 | PAN-6499 | S | high | ok |  |  | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
 | 21 | PAN-6502 | S | high | ok |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
@@ -1163,10 +1164,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-14T23:49:07Z",
+  "generatedAt": "2026-12-15T02:21:34Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 828,
+  "openCount": 829,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -2440,6 +2441,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "dependsOn": [],
       "why": "Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release.",
       "rationale": "New issue ranked with the other lane-lifecycle fixes (PAN-6258, PAN-6016) because leaked app-servers held about 11 GiB of RAM and squeezed quality-gate admission for every project; the body has clear acceptance checks and asks for supervised review.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6595",
+      "rank": 20,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan worker run --harness codex without --model gets an Anthropic model; the failed worker stays 'running', so its parent waits forever.",
+      "rationale": "New substrate bug seen live on OKF-7: the role's model is never checked against an explicit harness, and a Codex turn that ends in an error sends no report, so the parent agent waited over 30 minutes. It ranks beside the other worker and harness launch defects (PAN-6504, PAN-6556) because it silently stalls delegated work, but passing --model avoids it.",
       "gate": "auto",
       "planning": "auto"
     },
