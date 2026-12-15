@@ -78,9 +78,12 @@ distribution package installs as root, so a copy in user space would not work.
 `GET /api/prerequisites` carries an `isolation` section on Linux
 (`src/lib/isolation-prereqs/report.ts`, `checkIsolationPrerequisites`): whether agent isolation
 will be used, whether `bwrap` is on PATH, whether the managed socat verifies, and the exact command
-for each missing one (the same bubblewrap command `pan sync` prints; `pan sync` for socat). While
-isolation will be used, the Get set up card shows a bubblewrap row and a socat row with those
-commands, and a missing one is required, so the full card stays at the top of Home. While it will
-not be used (on `main` until #5993 sets `AGENT_ISOLATION_IN_BUILD`), neither row is shown, and
+for each missing tool. When isolation is on, either missing tool keeps the full **Get set up**
+card on Home. **Set up** on the socat row installs and verifies the managed binary. If that
+fails, the row offers **Try again** and the `pan sync` command. The bubblewrap row shows the
+same command as `pan sync` and explains that the package manager needs an administrator
+password. The dashboard never asks for that password.
+
+When isolation is off (on `main` until #5993 sets `AGENT_ISOLATION_IN_BUILD`), neither row is shown, and
 `pan doctor` shows no "socat not installed" row either; a socat copy that does not verify is always
 reported there.

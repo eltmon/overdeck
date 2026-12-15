@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   recoverSilentReviewers: vi.fn(async () => [] as string[]),
   retryDeferredHandoffs: vi.fn(async () => [] as string[]),
   reapFinishedRemoteAgents: vi.fn(async () => [] as string[]),
+  releaseHeldCodeRabbitFeedback: vi.fn(async () => [] as string[]),
   recoverAdvisoryFollowups: vi.fn(async () => [] as string[]),
   readRecordedAgentStopAt: vi.fn((): number | null => null),
   resumeCrashedWorkAgents: vi.fn(async () => [] as string[]),
@@ -113,6 +114,7 @@ vi.mock('../../../../src/lib/cloister/remote-reap-routine.js', () => ({
   reapFinishedRemoteAgents: mocks.reapFinishedRemoteAgents,
 }));
 
+vi.mock('../../../../src/lib/cloister/coderabbit-held-release.js', () => ({ releaseHeldCodeRabbitFeedback: mocks.releaseHeldCodeRabbitFeedback }));
 vi.mock('../../../../src/lib/cloister/advisory-followup-patrol.js', () => ({
   recoverAdvisoryFollowups: mocks.recoverAdvisoryFollowups,
 }));
@@ -914,6 +916,9 @@ describe('deacon-lite', () => {
 
       await runDeaconLite();
 
+      expect(mocks.releaseHeldCodeRabbitFeedback).toHaveBeenCalledTimes(1);
+      expect(mocks.releaseHeldCodeRabbitFeedback.mock.invocationCallOrder[0])
+        .toBeLessThan(mocks.recoverAdvisoryFollowups.mock.invocationCallOrder[0]!);
       expect(mocks.recoverAdvisoryFollowups).toHaveBeenCalledTimes(1);
       expect(mocks.reapFinishedRemoteAgents.mock.invocationCallOrder[0])
         .toBeLessThan(mocks.recoverAdvisoryFollowups.mock.invocationCallOrder[0]!);

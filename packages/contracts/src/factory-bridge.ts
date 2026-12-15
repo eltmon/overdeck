@@ -7,8 +7,10 @@
  * different tool than the one that sent the request.
  *
  * Consumers: the machine-side intake (PAN-6146) decodes and executes commands; Slack's connect
- * Worker route (PAN-6141) emits envelope v2 for Slack events. Rally (PAN-6509) has no Worker route:
- * the dashboard reads Rally discussion posts itself and builds envelope v2 on the machine.
+ * Worker route (PAN-6141) emits envelope v2 for Slack events. GitHub (PAN-6507) never passes through
+ * the Worker: `factory-github.ts` builds its v2 envelope on the machine, from a body the local
+ * webhook route verified with the operator's own App secret. Rally (PAN-6509) has no Worker route
+ * either: the dashboard reads Rally discussion posts itself and builds envelope v2 on the machine.
  *
  * Runtime-dependency-free: the connect Worker imports contract files by relative path, so this file
  * imports nothing but ./tracker-issue-ref, and never the effect package, Node APIs or the connect
@@ -19,7 +21,7 @@ import { parseTrackerIssueUrl } from "./tracker-issue-ref"
 
 /** Version of the DelegationCommand shape (`v` field). */
 export const DELEGATION_COMMAND_VERSION = 1
-export const DELEGATION_PROVIDERS = ["linear", "slack", "rally"] as const
+export const DELEGATION_PROVIDERS = ["linear", "slack", "github", "rally"] as const
 export type DelegationProvider = (typeof DELEGATION_PROVIDERS)[number]
 export const DELEGATION_ACTIONS = ["start", "stop", "steer", "answer", "progress"] as const
 export type DelegationAction = (typeof DELEGATION_ACTIONS)[number]
@@ -42,6 +44,7 @@ export interface DelegationSubject {
 export type DelegationReplyAddress =
   | { readonly kind: "linear-agent-session"; readonly sessionId: string }
   | { readonly kind: "slack-thread"; readonly channel: string; readonly threadTs: string }
+  | { readonly kind: "github-issue"; readonly repository: string; readonly number: number }
   /** PAN-6509: a post in the discussion of the Rally artifact `artifactRef` (`/hierarchicalrequirement/123`). */
   | { readonly kind: "rally-discussion"; readonly artifactRef: string }
 /** Per-action opt-in. Absent or false means unavailable (FR-1). */
@@ -57,6 +60,8 @@ export interface DelegationInstall {
   readonly project?: string | null
   /** When present, only these provider user ids may act (D-8). */
   readonly allowedActorIds?: readonly string[]
+  /** GitHub only (PAN-6507): the App's slug and the login whose assignment starts work. */
+  readonly github?: { readonly mention: string; readonly assignee: string | null }
 }
 
 interface DelegationCommandBase {
@@ -263,6 +268,208 @@ function slackFacts(body: Obj): DelegationFacts | null {
   return threadTs === null ? { ...common, action: "start" } : { ...common, action: "steer", text }
 }
 
+/** A line that opens a fenced code block, alone or as a list item's first content. */
+const FENCE_OPEN = /^(\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*)(`{3,}(?=[^`]*$)|~{3,})/
+/** A block quote line, alone or inside a list item. */
+const QUOTE_LINE = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*>/
+const FENCE_CLOSE = /^(\s*)(`{3,}|~{3,})\s*$/
+
+/**
+ * One paragraph without its HTML comments and, unless `keepCode`, its code spans, each replaced by
+ * a space. `open` is true when a comment starts in the paragraph and does not end there.
+ */
+function stripInline(text: string, keepCode: boolean): { readonly text: string; readonly open: boolean } {
+  // Backtick runs by length, so finding a span's closing run never rescans the text.
+  const runs = new Map<number, number[]>()
+  for (const run of text.matchAll(/`+/g)) {
+    const length = run[0].length
+    const starts = runs.get(length)
+    if (starts) starts.push(run.index)
+    else runs.set(length, [run.index])
+  }
+  const cursor = new Map<number, number>()
+  let out = ""
+  let kept = 0
+  let at = 0
+  while (at < text.length) {
+    const char = text[at]
+    if (char === "\\") {
+      at += 2
+    } else if (char === "`") {
+      let end = at
+      while (text[end] === "`") end++
+      const length = end - at
+      const starts = runs.get(length) ?? []
+      let next = cursor.get(length) ?? 0
+      while (next < starts.length && starts[next]! < end) next++
+      cursor.set(length, next)
+      const close = starts[next]
+      if (close !== undefined && !keepCode) {
+        out += `${text.slice(kept, at)} `
+        kept = close + length
+      }
+      at = close === undefined ? end : close + length
+    } else if (char === "<" && text.startsWith("<!--", at)) {
+      out += `${text.slice(kept, at)} `
+      const close = text.indexOf("-->", at + 4)
+      if (close === -1) return { text: out, open: true }
+      kept = close + 3
+      at = kept
+    } else {
+      at++
+    }
+  }
+  return { text: out + text.slice(kept), open: false }
+}
+
+/**
+ * The commenter's own words: no quotes, code or HTML comments (D-9). Line-based, linear time.
+ *
+ * A quote runs to the next blank line, as GitHub renders lazy continuation lines. An unclosed fence
+ * or comment runs to the end: where Markdown is ambiguous this removes text, because a missed
+ * mention costs one more comment while a wrong one starts an agent from quoted text. Indented code
+ * is kept, because it looks the same as a paragraph inside a list item.
+ */
+export function githubOwnWords(text: string): string {
+  return ownText(text, false)
+}
+
+/** `githubOwnWords`, with the code the commenter wrote when `keepCode`. */
+function ownText(text: string, keepCode: boolean): string {
+  const paragraphs: string[] = []
+  let paragraph: string[] = []
+  let quoted = false
+  let commented = false
+  let fence: { readonly char: string; readonly length: number; readonly indent: number } | null = null
+  /** Ends the current paragraph; false when it leaves a comment open, which hides the rest. */
+  const flush = (): boolean => {
+    if (paragraph.length === 0) return true
+    const stripped = stripInline(paragraph.join("\n"), keepCode)
+    paragraph = []
+    const own = stripped.text.trim()
+    if (own.length > 0) paragraphs.push(own)
+    return !stripped.open
+  }
+
+  for (const raw of text.split(/\r\n|\n|\r/)) {
+    let line = raw
+    if (fence !== null) {
+      if (keepCode) paragraphs[paragraphs.length - 1] += `\n${line}`
+      const close = FENCE_CLOSE.exec(line)
+      if (close && close[2]![0] === fence.char && close[2]!.length >= fence.length && close[1]!.length <= fence.indent + 3) fence = null
+      continue
+    }
+    if (!commented && /^\s*<!--/.test(line)) {
+      if (!flush()) return paragraphs.join("\n\n")
+      commented = true
+      quoted = false
+      line = line.slice(line.indexOf("<!--") + 4)
+    }
+    if (commented) {
+      const close = line.indexOf("-->")
+      if (close === -1) continue
+      commented = false
+      line = line.slice(close + 3)
+    }
+    if (line.trim() === "") {
+      quoted = false
+      if (!flush()) return paragraphs.join("\n\n")
+      continue
+    }
+    const opened = FENCE_OPEN.exec(line)
+    if (opened) {
+      if (!flush()) return paragraphs.join("\n\n")
+      quoted = false
+      fence = { char: opened[2]![0]!, length: opened[2]!.length, indent: opened[1]!.length }
+      if (keepCode) paragraphs.push(line)
+      continue
+    }
+    if (!quoted && QUOTE_LINE.test(line)) {
+      if (!flush()) return paragraphs.join("\n\n")
+      quoted = true
+    }
+    if (!quoted) paragraph.push(line)
+  }
+  flush()
+  return paragraphs.join("\n\n")
+}
+
+/** GitHub ids are JSON numbers; a missing or odd one is null, never the text "undefined". */
+function githubId(value: unknown): string | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? String(value) : null
+}
+
+/** A comment Overdeck itself wrote: one of its markers, or the note `pan done` posts as the operator (D-10). */
+function isOverdeckComment(text: string): boolean {
+  return text.includes("<!-- overdeck") || text.trimStart().startsWith("🤖 **Agent completed work:**")
+}
+
+/** `text` without every mention of `slug`. */
+function withoutMentions(text: string, slug: string): string {
+  const escaped = slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return text.replace(new RegExp(`(?<![\\w@/.-])@${escaped}(?:\\[bot\\])?(?![\\w-])`, "gi"), "")
+}
+
+/**
+ * What `body` asks for, or null when its own words do not mention `slug`. Code cannot hold the
+ * mention, but it is part of the request: without it "rename `a` to `b`" would reach the agent as
+ * "rename to", and "stop `npm run dev`" would stop the agent.
+ */
+function githubRequest(body: unknown, slug: string): string | null {
+  if (typeof body !== "string" || isOverdeckComment(body)) return null
+  const words = githubOwnWords(body)
+  return withoutMentions(words, slug) === words ? null : withoutMentions(ownText(body, true), slug).trim()
+}
+
+/**
+ * GitHub webhook adapter (PAN-6507 D-8): a new issue comment or a new issue that mentions the App,
+ * or an assignment to the configured login, is a request; a comment that says only `stop` stops.
+ * Edits, pull request comments, bots and Overdeck's own comments are never delegations.
+ */
+function githubFacts(body: Obj, install: DelegationInstall): DelegationFacts | null {
+  const { action, installation, repository, issue, sender, comment } = body
+  const github = install.github
+  if (github === undefined || github.mention === "" || !isObj(installation) || !isObj(repository) || !isObj(issue) || !isObj(sender)) return null
+  if (sender["type"] !== "User" || (issue["pull_request"] !== undefined && issue["pull_request"] !== null)) return null
+  const installationId = githubId(installation["id"])
+  const fullName = nonEmpty(repository["full_name"])
+  const issueId = githubId(issue["id"])
+  const number = issue["number"]
+  if (installationId === null || fullName === null || issueId === null || githubId(number) === null) return null
+  const ref = `${fullName}#${number as number}`
+  const common = {
+    installationId,
+    subject: { tracker: "github", ref, url: nonEmpty(issue["html_url"]) },
+    sessionId: ref.toLowerCase(),
+    replyTo: { kind: "github-issue", repository: fullName, number: number as number },
+  } as const
+
+  if (comment !== undefined) {
+    if (action !== "created" || !isObj(comment) || !isObj(comment["user"])) return null
+    const commentId = githubId(comment["id"])
+    const actorId = githubId(comment["user"]["id"])
+    const text = githubRequest(comment["body"], github.mention)
+    if (commentId === null || actorId === null || text === null) return null
+    const facts = { ...common, actorId, eventId: `comment:${commentId}` }
+    if (/^stop[.!]?$/i.test(text)) return { ...facts, action: "stop" }
+    return { ...facts, action: "start", ...(text !== "" ? { text } : {}) }
+  }
+  if (action === "opened") {
+    const actorId = isObj(issue["user"]) ? githubId(issue["user"]["id"]) : null
+    const text = githubRequest(issue["body"], github.mention)
+    if (actorId === null || text === null) return null
+    return { ...common, actorId, eventId: `opened:${issueId}`, action: "start", ...(text !== "" ? { text } : {}) }
+  }
+  if (action === "assigned") {
+    const actorId = githubId(sender["id"])
+    const updatedAt = nonEmpty(issue["updated_at"])
+    const login = isObj(body["assignee"]) ? nonEmpty(body["assignee"]["login"]) : null
+    if (actorId === null || updatedAt === null || login === null || login.toLowerCase() !== github.assignee?.toLowerCase()) return null
+    return { ...common, actorId, eventId: `assigned:${issueId}:${updatedAt}`, action: "start" }
+  }
+  return null
+}
+
 /** A Rally ObjectID: digits only. */
 const RALLY_OBJECT_ID = /^\d{1,20}$/
 const RALLY_FORMATTED_ID = /^(?:F|US|DE|TA|TC)\d+$/
@@ -300,6 +507,20 @@ function rallyFacts(body: Obj): DelegationFacts | null {
   if (verb === "start") return { ...common, action: "start" }
   if (verb === "stop") return { ...common, action: "stop" }
   return { ...common, action: "steer", text: "" }
+}
+
+/** Reads a verified body through the provider's adapter. In v2 a Linear body with agentActivity is a prompt. */
+function factsOf(body: Obj, install: DelegationInstall, kind: "created" | "prompted" | null): DelegationFacts | null {
+  switch (install.provider) {
+    case "linear":
+      return linearFacts(body, kind ?? (isObj(body["agentActivity"]) ? "prompted" : "created"))
+    case "slack":
+      return slackFacts(body)
+    case "github":
+      return githubFacts(body, install)
+    case "rally":
+      return rallyFacts(body)
+  }
 }
 
 function reject(code: DelegationRejectionCode, deliveryId: string | null): DelegationDecodeResult {
@@ -369,19 +590,8 @@ export function decodeDelegation(frame: unknown, install: DelegationInstall): De
     return reject("malformed", deliveryId)
   }
   if (!isObj(parsed)) return reject("malformed", deliveryId)
-  // 6. The provider adapter. In v2 a Linear body with agentActivity is a prompt.
-  let facts: DelegationFacts | null
-  switch (provider) {
-    case "slack":
-      facts = slackFacts(parsed)
-      break
-    case "rally":
-      facts = rallyFacts(parsed)
-      break
-    case "linear":
-      facts = linearFacts(parsed, v1?.kind ?? (isObj(parsed["agentActivity"]) ? "prompted" : "created"))
-      break
-  }
+  // 6. The provider adapter (step 4 made the envelope's provider the install's).
+  const facts = factsOf(parsed, install, v1?.kind ?? null)
   if (facts === null) return reject("unrecognized_event", deliveryId)
   // 7. The body names this installation (and, for v1, the envelope's session).
   if (facts.installationId !== install.installationId) return reject("cross_install", deliveryId)
@@ -456,6 +666,12 @@ function replyToOf(value: unknown): DelegationReplyAddress | undefined {
     const channel = nonEmpty(value["channel"])
     const threadTs = nonEmpty(value["threadTs"])
     return channel === null || threadTs === null ? undefined : { kind: "slack-thread", channel, threadTs }
+  }
+  if (value["kind"] === "github-issue") {
+    const repository = nonEmpty(value["repository"])
+    const number = value["number"]
+    if (repository === null || typeof number !== "number" || !Number.isSafeInteger(number) || number <= 0) return undefined
+    return { kind: "github-issue", repository, number }
   }
   if (value["kind"] === "rally-discussion") {
     const artifactRef = nonEmpty(value["artifactRef"])

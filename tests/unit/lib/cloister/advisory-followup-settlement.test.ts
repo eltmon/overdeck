@@ -72,6 +72,17 @@ describe('settleAdvisoryDelivery: delivery-level rows', () => {
 });
 
 describe('settleAdvisoryDelivery: per-thread evidence', () => {
+  it('requires a reply for held or undelivered approved threads and keeps the legacy settlement rule', () => {
+    const data = delivered(5, [thread(11, 'src/a.ts')]).data!;
+    const facts = { commits: [{ sha: 'a', authoredAt: AFTER, files: ['src/a.ts'] }], repliedThreadIds: [] };
+    for (const candidate of [entry('feedback.held', T0, data), entry('feedback.undelivered', T0, { ...data, stage: 'approved' })]) {
+      const journal = [candidate, reviewRequested('CodeRabbit 11: fixed')];
+      expect(settleAdvisoryDelivery(candidate, journal, facts).outcome).toBe('unsettled');
+      expect(settleAdvisoryDelivery(candidate, journal, { ...facts, repliedThreadIds: [11] }).outcome).toBe('settled');
+    }
+    expect(settleAdvisoryDelivery(entry('feedback.undelivered', T0, data), [], facts).outcome).toBe('settled');
+  });
+
   it('T: a non-CodeRabbit reply settles only its thread', () => {
     const candidate = delivered(5, [thread(11), thread(12)]);
     expect(threadIds(settleAdvisoryDelivery(candidate, [candidate], { commits: [], repliedThreadIds: [12] }))).toEqual([11]);
@@ -139,6 +150,13 @@ describe('settleAdvisoryDelivery: per-thread evidence', () => {
 });
 
 describe('advisoryCandidates', () => {
+  it('keeps a held review until a delivery supersedes it', () => {
+    const delivery = delivered(5, [thread(11)], AFTER);
+    const held = entry('feedback.held', T0, delivery.data!);
+    expect(advisoryCandidates([held])).toEqual([held]);
+    expect(advisoryCandidates([held, delivery])).toEqual([delivery]);
+  });
+
   it('keeps the latest entry per key and ignores non-advisory kinds', () => {
     const first = entry('feedback.undelivered', T0, { kind: 'coderabbit', dedupKey: 'k1', reason: 'no agent', threads: [] });
     const second = entry('feedback.delivered', AFTER, { kind: 'coderabbit', dedupKey: 'k1', threads: [] });

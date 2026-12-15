@@ -3,9 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { mergeConfigs, stripProjectSecurity } from '../../config-yaml.js';
 
 describe('config-yaml integrations block (PAN-6147)', () => {
-  it('defaults Linear delegation to off', () => {
+  it('defaults Linear, GitHub and Rally delegation to off', () => {
     const { config } = mergeConfigs(null);
-    expect(config.integrations).toEqual({ linear: { delegation: false }, rally: { delegation: false, allowedUsers: [] } });
+    expect(config.integrations).toEqual({
+      linear: { delegation: false },
+      github: { repositories: [], assignee: null },
+      rally: { delegation: false, allowedUsers: [] },
+    });
   });
 
   it('turns Linear delegation on from a global layer', () => {
@@ -34,6 +38,49 @@ describe('config-yaml integrations block (PAN-6147)', () => {
   });
 });
 
+describe('config-yaml integrations.github block (PAN-6507)', () => {
+  it('reads github without linear, in lower case and without duplicates', () => {
+    const { config } = mergeConfigs({ integrations: { github: { repositories: ['Acme/Web', 'acme/web', 'acme/api.v2'], assignee: 'Acme-Overdeck' } } });
+    expect(config.integrations).toEqual({
+      linear: { delegation: false },
+      github: { repositories: ['acme/web', 'acme/api.v2'], assignee: 'Acme-Overdeck' },
+      rally: { delegation: false, allowedUsers: [] },
+    });
+  });
+
+  it('reads linear without github', () => {
+    const { config } = mergeConfigs({ integrations: { linear: { delegation: true } } });
+    expect(config.integrations).toEqual({
+      linear: { delegation: true },
+      github: { repositories: [], assignee: null },
+      rally: { delegation: false, allowedUsers: [] },
+    });
+  });
+
+  it.each([['acme/web'], [['acme']], [['acme/web/x']], [['acme/web', 42]], [null]])('throws on repositories %j, naming the key', (repositories) => {
+    expect(() => mergeConfigs({ integrations: { github: { repositories: repositories as string[] } } })).toThrow(
+      /integrations\.github\.repositories must be a list of owner\/repo names/,
+    );
+  });
+
+  it.each(['@acme', 'acme bot', '', 'a'.repeat(40), 42])('throws on assignee %j, naming the key', (assignee) => {
+    expect(() => mergeConfigs({ integrations: { github: { assignee: assignee as string } } })).toThrow(
+      /integrations\.github\.assignee must be a GitHub login or null/,
+    );
+  });
+
+  it('throws when github is not a mapping', () => {
+    // @ts-expect-error — exercising runtime validation of bad input
+    expect(() => mergeConfigs({ integrations: { github: ['acme/web'] } })).toThrow(/integrations\.github must be a mapping/);
+  });
+
+  it('drops a github block from a project-layer file', () => {
+    const stripped = stripProjectSecurity({ integrations: { github: { repositories: ['acme/web'] } }, jev: {} });
+    expect(stripped).toEqual({ jev: {} });
+    expect(mergeConfigs(stripped).config.integrations.github.repositories).toEqual([]);
+  });
+});
+
 describe('config-yaml integrations.rally block (PAN-6509)', () => {
   it('defaults Rally delegation to off with no allowed users', () => {
     const { config } = mergeConfigs(null);
@@ -42,10 +89,12 @@ describe('config-yaml integrations.rally block (PAN-6509)', () => {
 
   it('reads rally when linear is absent, and linear when rally is absent', () => {
     const rallyOnly = mergeConfigs({ integrations: { rally: { delegation: true, allowed_users: [501] } } }).config;
-    expect(rallyOnly.integrations).toEqual({ linear: { delegation: false }, rally: { delegation: true, allowedUsers: ['501'] } });
+    expect(rallyOnly.integrations.linear).toEqual({ delegation: false });
+    expect(rallyOnly.integrations.rally).toEqual({ delegation: true, allowedUsers: ['501'] });
 
     const linearOnly = mergeConfigs({ integrations: { linear: { delegation: true } } }).config;
-    expect(linearOnly.integrations).toEqual({ linear: { delegation: true }, rally: { delegation: false, allowedUsers: [] } });
+    expect(linearOnly.integrations.linear).toEqual({ delegation: true });
+    expect(linearOnly.integrations.rally).toEqual({ delegation: false, allowedUsers: [] });
   });
 
   it('stores allowed users as strings without duplicates', () => {
@@ -59,8 +108,7 @@ describe('config-yaml integrations.rally block (PAN-6509)', () => {
     ['a name', ['bob']],
     ['zero', [0]],
   ])('throws on %s in allowed_users, naming the key', (_label, value) => {
-    // @ts-expect-error — exercising runtime validation of bad input
-    expect(() => mergeConfigs({ integrations: { rally: { allowed_users: value } } })).toThrow(/integrations\.rally\.allowed_users/);
+    expect(() => mergeConfigs({ integrations: { rally: { allowed_users: value as number[] } } })).toThrow(/integrations\.rally\.allowed_users/);
   });
 
   it('throws on a non-boolean Rally delegation and a non-mapping rally block, naming the key', () => {

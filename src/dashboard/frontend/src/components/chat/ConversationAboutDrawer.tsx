@@ -7,6 +7,8 @@ import styles from '../CommandDeck/styles/command-deck.module.css';
  * (PAN-4455 D-20) so the panel stays within its file-size cap.
  */
 export interface ConversationAboutDrawerProps {
+  originalParentConversationId?: number | null;
+  originalParentLabel?: string | null;
   loading: boolean;
   error: boolean;
   summary: string | null;
@@ -15,9 +17,16 @@ export interface ConversationAboutDrawerProps {
   onRefresh: () => void;
 }
 
-export function ConversationAboutDrawer({ loading, error, summary, messageCount, refreshing, onRefresh }: ConversationAboutDrawerProps) {
+export function ConversationAboutDrawer({ originalParentConversationId, originalParentLabel, loading, error, summary, messageCount, refreshing, onRefresh }: ConversationAboutDrawerProps) {
   return (
     <div className={styles.conversationAboutDrawer}>
+      {originalParentLabel && (
+        <p className={styles.conversationAboutText}>
+          {originalParentConversationId != null
+            ? <a href={`/conv/${originalParentConversationId}`}>Continued from {originalParentLabel}</a>
+            : <>Continued from {originalParentLabel}</>}
+        </p>
+      )}
       {loading ? (
         <span className={styles.conversationAboutMuted}>
           <Loader2 size={12} className={styles.spinnerIcon} />

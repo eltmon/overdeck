@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   listAgentStates: vi.fn(),
   notifyPipeline: vi.fn(),
   reapFinishedRemoteAgents: vi.fn(),
+  releaseHeldCodeRabbitFeedback: vi.fn(async () => [] as string[]),
   recoverAdvisoryFollowups: vi.fn(),
 }));
 
@@ -42,6 +43,7 @@ vi.mock('../flywheel-watchdog.js', () => ({ watchFlywheelLoop: async () => [] })
 // the Fly remote-agent module graph and can hang with no Fly setup present,
 // which would otherwise wedge every tick behind patrolInFlight forever.
 vi.mock('../remote-reap-routine.js', () => ({ reapFinishedRemoteAgents: mocks.reapFinishedRemoteAgents }));
+vi.mock('../coderabbit-held-release.js', () => ({ releaseHeldCodeRabbitFeedback: mocks.releaseHeldCodeRabbitFeedback }));
 vi.mock('../advisory-followup-patrol.js', () => ({ recoverAdvisoryFollowups: mocks.recoverAdvisoryFollowups }));
 
 const { recordHandoffDeferred } = await import('../deferred-handoff.js');
@@ -94,6 +96,7 @@ beforeEach(() => {
   mocks.checkApiErrorAgents.mockResolvedValue([]);
   mocks.listAgentStates.mockReturnValue([]);
   mocks.reapFinishedRemoteAgents.mockResolvedValue([]);
+  mocks.releaseHeldCodeRabbitFeedback.mockResolvedValue([]);
   mocks.recoverAdvisoryFollowups.mockResolvedValue([]);
 
   seedPlanningState(T0 - 5 * MINUTE);

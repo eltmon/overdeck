@@ -31641,10 +31641,10 @@ function wrapDatabase(raw) {
 			if (options?.simple) return readFirstColumn(rows[0]);
 			return rows;
 		},
-		transaction: (fn) => {
+		transaction: (fn, mode) => {
 			return (...args) => {
 				if (transactionDepth === 0) {
-					raw.exec("BEGIN");
+					raw.exec(mode === "immediate" ? "BEGIN IMMEDIATE" : "BEGIN");
 					transactionDepth = 1;
 					let committed = false;
 					try {
@@ -36493,76 +36493,96 @@ function normalizeComputerUseConfig(raw, current) {
 //#region ../../src/lib/config-yaml/integrations.ts
 const DEFAULT_NORMALIZED_INTEGRATIONS = {
 	linear: { delegation: false },
+	github: {
+		repositories: [],
+		assignee: null
+	},
 	rally: {
 		delegation: false,
 		allowedUsers: []
 	}
 };
-/** A copy of `config` that shares no array with it (defaults and merges must not alias the default list). */
+/** A copy of `config` that shares no array with it (defaults and merges must not alias the default lists). */
 function cloneIntegrationsConfig(config) {
 	return {
 		linear: { ...config.linear },
+		github: {
+			...config.github,
+			repositories: [...config.github.repositories]
+		},
 		rally: {
 			...config.rally,
 			allowedUsers: [...config.rally.allowedUsers]
 		}
 	};
 }
-function isMapping$2(value) {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function delegationOf(value, key) {
-	if (typeof value !== "boolean") throw new Error(`config.yaml: ${key} must be true or false (got: ${String(value)})`);
+const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
+/** The named provider block, or null when it is absent; anything but a mapping throws. */
+function blockOf(value, key) {
+	if (value === null || value === void 0) return null;
+	if (typeof value !== "object" || Array.isArray(value)) throw new Error(`config.yaml: ${key} must be a mapping`);
 	return value;
 }
-/** Rally user ObjectIDs: positive safe integers or digit strings, stored as strings without duplicates. */
-function allowedUsersOf(value) {
-	const key = "integrations.rally.allowed_users";
-	if (!Array.isArray(value)) throw new Error(`config.yaml: ${key} must be a list of Rally user ObjectIDs`);
-	const ids = [];
-	for (const entry of value) {
-		let id = null;
-		if (typeof entry === "number" && Number.isSafeInteger(entry) && entry > 0) id = String(entry);
-		else if (typeof entry === "string" && /^\d+$/.test(entry.trim()) && /[1-9]/.test(entry)) id = entry.trim().replace(/^0+/, "");
-		if (id === null) throw new Error(`config.yaml: ${key} must be a list of Rally user ObjectIDs (got: ${String(entry)})`);
-		if (!ids.includes(id)) ids.push(id);
-	}
-	return ids;
+function linearOf(raw, current) {
+	const linear = blockOf(raw, "integrations.linear");
+	if (linear === null || linear.delegation === void 0) return current;
+	if (typeof linear.delegation !== "boolean") throw new Error(`config.yaml: integrations.linear.delegation must be true or false (got: ${String(linear.delegation)})`);
+	return { delegation: linear.delegation };
 }
-/** Fold one layer; `linear` and `rally` fold independently. A bad value throws at load, naming the key. */
+function githubOf(raw, current) {
+	const github = blockOf(raw, "integrations.github");
+	if (github === null) return current;
+	let { repositories, assignee } = current;
+	if (github.repositories !== void 0) {
+		const listed = github.repositories;
+		if (!Array.isArray(listed) || !listed.every((name) => typeof name === "string" && REPOSITORY.test(name))) throw new Error(`config.yaml: integrations.github.repositories must be a list of owner/repo names (got: ${JSON.stringify(listed)})`);
+		repositories = [...new Set(listed.map((name) => name.toLowerCase()))];
+	}
+	if (github.assignee !== void 0) {
+		if (github.assignee !== null && (typeof github.assignee !== "string" || !LOGIN.test(github.assignee))) throw new Error(`config.yaml: integrations.github.assignee must be a GitHub login or null (got: ${JSON.stringify(github.assignee)})`);
+		assignee = github.assignee;
+	}
+	return {
+		repositories,
+		assignee
+	};
+}
+function rallyOf(raw, current) {
+	const rally = blockOf(raw, "integrations.rally");
+	if (rally === null) return current;
+	let { delegation, allowedUsers } = current;
+	if (rally.delegation !== void 0) {
+		if (typeof rally.delegation !== "boolean") throw new Error(`config.yaml: integrations.rally.delegation must be true or false (got: ${String(rally.delegation)})`);
+		delegation = rally.delegation;
+	}
+	if (rally.allowed_users !== void 0) {
+		const listed = rally.allowed_users;
+		const ids = Array.isArray(listed) ? listed.map(rallyUserId) : null;
+		if (ids === null || ids.some((id) => id === null)) throw new Error(`config.yaml: integrations.rally.allowed_users must be a list of Rally user ObjectIDs (got: ${JSON.stringify(listed)})`);
+		allowedUsers = [...new Set(ids)];
+	}
+	return {
+		delegation,
+		allowedUsers
+	};
+}
+/** A Rally user ObjectID: a positive safe integer or a digit string; null for anything else. */
+function rallyUserId(value) {
+	if (typeof value === "number") return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
+	if (typeof value !== "string") return null;
+	const trimmed = value.trim().replace(/^0+(?=\d)/, "");
+	return /^[1-9]\d*$/.test(trimmed) ? trimmed : null;
+}
+/** Fold one layer, each provider on its own; a block or value of the wrong shape throws at load, like `computer_use`. */
 function normalizeIntegrationsConfig(raw, current) {
-	if (raw === null || raw === void 0) return current;
-	if (!isMapping$2(raw)) throw new Error("config.yaml: integrations must be a mapping");
-	let next = current;
-	const linear = raw["linear"];
-	if (linear !== null && linear !== void 0) {
-		if (!isMapping$2(linear)) throw new Error("config.yaml: integrations.linear must be a mapping");
-		if (linear["delegation"] !== void 0) next = {
-			...next,
-			linear: {
-				...next.linear,
-				delegation: delegationOf(linear["delegation"], "integrations.linear.delegation")
-			}
-		};
-	}
-	const rally = raw["rally"];
-	if (rally !== null && rally !== void 0) {
-		if (!isMapping$2(rally)) throw new Error("config.yaml: integrations.rally must be a mapping");
-		let rallyNext = next.rally;
-		if (rally["delegation"] !== void 0) rallyNext = {
-			...rallyNext,
-			delegation: delegationOf(rally["delegation"], "integrations.rally.delegation")
-		};
-		if (rally["allowed_users"] !== void 0) rallyNext = {
-			...rallyNext,
-			allowedUsers: allowedUsersOf(rally["allowed_users"])
-		};
-		if (rallyNext !== next.rally) next = {
-			...next,
-			rally: rallyNext
-		};
-	}
-	return next;
+	const block = blockOf(raw, "integrations");
+	if (block === null) return current;
+	return {
+		linear: linearOf(block.linear, current.linear),
+		github: githubOf(block.github, current.github),
+		rally: rallyOf(block.rally, current.rally)
+	};
 }
 //#endregion
 //#region ../../src/lib/config-yaml/push-config.ts
@@ -45618,6 +45638,72 @@ const killSession = (name) => tryPromise({
 });
 const getAgentSessions = () => listSessions().pipe(map$1((sessions) => sessions.filter((s) => s.name.startsWith("agent-"))));
 //#endregion
+//#region ../../src/lib/overdeck/conversation-select.ts
+const LEGACY_CONVERSATION_SELECT = `
+  SELECT
+    c.rowid AS legacy_id,
+    c.id,
+    c.name,
+    c.cwd,
+    c.issue_id,
+    c.harness,
+    c.model,
+    c.effort,
+    c.title,
+    c.title_source,
+    c.created_at,
+    c.archived_at,
+    c.handoff_doc_path,
+    c.handoff_target_conv_id,
+    c.cleared_to_conv_id,
+    c.tmux_session,
+    c.status,
+    c.ended_at,
+    c.last_attached_at,
+    c.session_file,
+    c.total_cost,
+    c.total_tokens,
+    c.fork_status,
+    c.fork_error,
+    c.fork_retry_count,
+    c.fork_request,
+    c.fork_fallback_reason,
+    c.delivery_method,
+    c.spawn_error,
+    c.workspace_id,
+    c.project_key,
+    c.bare_context,
+    c.skip_claude_md,
+    c.skill_overrides,
+    c.parent_conversation_id,
+    p.rowid AS parent_legacy_id,
+    p.name AS parent_name,
+    (SELECT COUNT(*) FROM conversations child WHERE child.parent_conversation_id = c.id AND child.lane_key IS NULL) AS direct_successor_count,
+    c.original_parent_conversation_id,
+    c.original_parent_label,
+    original.rowid AS original_parent_legacy_id,
+    c.gauntlet_run,
+    c.lane_key,
+    c.lane_role,
+    b.rowid AS critic_of_legacy_id,
+    b.name AS critic_of_name,
+    c.origin,
+    c.vault_owner_label,
+    c.environment_id,
+    c.released_to,
+    (
+      SELECT cf.locator
+      FROM conversation_files cf
+      WHERE cf.conversation_id = c.id
+      ORDER BY (cf.harness = 'claude-code') DESC, cf.created_at DESC, cf.id DESC
+      LIMIT 1
+    ) AS claude_session_id
+  FROM conversations c
+  LEFT JOIN conversations original ON original.id = c.original_parent_conversation_id
+  LEFT JOIN conversations p ON p.id = c.parent_conversation_id
+  LEFT JOIN conversations b ON b.id = c.critic_of_conversation_id
+`;
+//#endregion
 //#region ../../src/lib/overdeck/conversation-started-by.ts
 /** D3: classify rows that predate `started_by`. Idempotent; never writes `operator`. */
 const CONVERSATION_STARTED_BY_BACKFILL_SQL = `UPDATE conversations SET started_by = CASE
@@ -46539,8 +46625,8 @@ function getOverdeckDatabasePath() {
 /**
 * Runtime infrastructure for the canonical overdeck.db cache.
 * Schema top-ups tolerate idempotency errors, log unexpected failures without
-* blocking boot, and getOverdeckDatabaseSync follows them with a report-only
-* schema audit that warns about drift without mutating the database.
+* blocking later top-ups. Writable open validates the conversation projection
+* before caching; getOverdeckDatabaseSync also reports other schema drift.
 */
 const overdeckEvents = sqliteTable("events", {
 	sequence: integer("sequence").primaryKey({ autoIncrement: true }),
@@ -46643,6 +46729,9 @@ function ensureRuntimeIndexesSync(db) {
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `idx_conversation_schedules_due` ON `conversation_schedules` (`enabled`, `next_run_at`)");
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `idx_conversation_schedules_conversation` ON `conversation_schedules` (`conversation_id`)");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `parent_conversation_id` text REFERENCES `conversations`(`id`)");
+	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `original_parent_conversation_id` text");
+	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `original_parent_label` text");
+	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `conversations_original_parent_idx` ON `conversations` (`original_parent_conversation_id`)");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `gauntlet_run` text");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `lane_key` text");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `lane_role` text");
@@ -46848,17 +46937,23 @@ function getOverdeckDatabase(dbPath = getOverdeckDatabasePath(), options = {}) {
 	const dir = dirname$1(dbPath);
 	if (!existsSync$1(dir)) mkdirSync$1(dir, { recursive: true });
 	const db = openDatabase(dbPath);
-	applyConnectionPragmas(db, {
-		...OVERDECK_WRITE_PRAGMAS,
-		cacheSizeKiB: isMainThread ? 64e3 : 16e3
-	});
-	runOverdeckMigrationSync(db);
-	ensureRuntimeIndexesSync(db);
-	overdeckDbSync = {
-		path: dbPath,
-		db
-	};
-	return db;
+	try {
+		applyConnectionPragmas(db, {
+			...OVERDECK_WRITE_PRAGMAS,
+			cacheSizeKiB: isMainThread ? 64e3 : 16e3
+		});
+		runOverdeckMigrationSync(db);
+		ensureRuntimeIndexesSync(db);
+		db.prepare(`${LEGACY_CONVERSATION_SELECT} LIMIT 0`).all();
+		overdeckDbSync = {
+			path: dbPath,
+			db
+		};
+		return db;
+	} catch (error) {
+		db.close();
+		throw error;
+	}
 }
 function getOverdeckDatabaseReadOnlySync(dbPath) {
 	if (overdeckReadOnlyDbSync?.path === dbPath) return overdeckReadOnlyDbSync.db;

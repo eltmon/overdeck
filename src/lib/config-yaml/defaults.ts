@@ -58,7 +58,8 @@ export const DEFAULT_CONFIG: NormalizedConfig = {
   // PAN-4585: Semgrep support is off until security.semgrep.enabled is true.
   security: { semgrep: { ...DEFAULT_NORMALIZED_SECURITY.semgrep } },
   computerUse: { ...DEFAULT_NORMALIZED_COMPUTER_USE }, // PAN-5452: desktop control is off until the operator turns it on
-  integrations: cloneIntegrationsConfig(DEFAULT_NORMALIZED_INTEGRATIONS), // PAN-6147, PAN-6509: Linear and Rally delegation are off until the operator turns them on
+  // PAN-6147, PAN-6507, PAN-6509: Linear, GitHub and Rally delegation are off until the operator turns them on.
+  integrations: cloneIntegrationsConfig(DEFAULT_NORMALIZED_INTEGRATIONS),
   enabledProviders: new Set(['anthropic']), // Only Anthropic by default
   // Seeded conversation-model default for brand-new installs (operator
   // decision, 2026-07-12): the new-conversation picker must never be empty.

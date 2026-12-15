@@ -17,7 +17,11 @@ eval "$(echo "$input" | jq -r '
   @sh "ctx_size=\(.context_window.context_window_size // 0)",
   @sh "ctx_in=\(.context_window.current_usage.input_tokens // 0)",
   @sh "ctx_out=\(.context_window.current_usage.output_tokens // 0)",
-  @sh "rate_limits_json=\(.rate_limits // null | tojson)"
+  @sh "rate_limits_json=\(.rate_limits // null | tojson)",
+  @sh "stdin_5h=\(.rate_limits.five_hour.used_percentage // "")",
+  @sh "stdin_5h_reset=\(.rate_limits.five_hour.resets_at // "")",
+  @sh "stdin_7d=\(.rate_limits.seven_day.used_percentage // "")",
+  @sh "stdin_7d_reset=\(.rate_limits.seven_day.resets_at // "")"
 ' 2>/dev/null)"
 
 # Every value below reaches bash arithmetic or printf %f. Anything that is not
@@ -33,6 +37,10 @@ ctx_used_pct=$(num_or "$ctx_used_pct" 0)
 ctx_size=$(num_or "$ctx_size" 0); ctx_size=${ctx_size%.*}
 ctx_in=$(num_or "$ctx_in" 0); ctx_in=${ctx_in%.*}
 ctx_out=$(num_or "$ctx_out" 0); ctx_out=${ctx_out%.*}
+# A valid percentage includes 0; num_or maps anything else (missing or
+# malformed) to "" so an absent window stays absent instead of showing 0.
+stdin_5h=$(num_or "$stdin_5h" "")
+stdin_7d=$(num_or "$stdin_7d" "")
 
 # ANSI colors
 RST='\033[0m'; DIM='\033[2m'
@@ -55,12 +63,19 @@ pct_color() {
   else echo "$GRN"; fi
 }
 
-# Helper: format time remaining from ISO timestamp
+# Helper: format time remaining until an epoch-second or ISO-timestamp reset
 time_remaining() {
   local reset_at="$1"
   [ -z "$reset_at" ] || [ "$reset_at" = "null" ] && return
   local reset_epoch now_epoch diff_s hours mins
-  reset_epoch=$(date -d "$reset_at" +%s 2>/dev/null) || return
+  if [[ "$reset_at" =~ ^[0-9]{1,12}$ ]]; then
+    # Base-10 forces 10#, so a leading-zero string is never read as octal.
+    reset_epoch=$((10#$reset_at))
+  elif [[ "$reset_at" =~ ^[0-9]+$ ]]; then
+    return # Digit-only but longer than 12 digits: reject instead of overflowing.
+  else
+    reset_epoch=$(date -d "$reset_at" +%s 2>/dev/null) || return
+  fi
   now_epoch=$(date +%s)
   diff_s=$(( reset_epoch - now_epoch ))
   (( diff_s <= 0 )) && { echo "now"; return; }
@@ -70,25 +85,21 @@ time_remaining() {
   else echo "${mins}m"; fi
 }
 
-# --- Usage limits (PAN-6054) ---
-# The Overdeck dashboard polls Anthropic once for every session and writes the
-# raw usage body to claude-native.json; this script reads it and makes no
-# request while it is fresh. Without a fresh server copy (no dashboard, or the
-# dashboard is idle) it falls back to its own fetch, cached for 60 s.
+# --- Usage limits (PAN-6054, PAN-6606) ---
+# This status line renders the usage Claude Code supplies on stdin first. When
+# no usable five-hour or seven-day window is supplied, it reads the dashboard's
+# last successful copy at any age and labels that copy stale after 15 minutes.
+# It never requests usage from Anthropic: there is no network client here and
+# no fallback fetch of any kind.
 PU_DIR="${OVERDECK_HOME:-$HOME/.overdeck}/cache/plan-usage"
 SERVER_CACHE="$PU_DIR/claude-native.json"
-FALLBACK_CACHE="$PU_DIR/statusline-fetch.json"
 LIVE_DROP="$PU_DIR/live/claude-statusline.json"
 # PAN-6055 D-4: the dashboard writes this marker while Claude's usage access is
-# "Don't allow"; then this script reads, fetches and drops no plan usage.
+# "Don't allow"; then this script reads, requests and drops no plan usage.
 ACCESS_OFF="$PU_DIR/claude-access-off"
-# How long the dashboard's copy counts as fresh: the dashboard writes its refresh
-# interval plus a margin to claude-native.ttl; 360 s when it has not.
-SERVER_TTL=$(num_or "$(cat "$PU_DIR/claude-native.ttl" 2>/dev/null)" 360)
-SERVER_TTL=${SERVER_TTL%.*}
-FALLBACK_TTL=60
+STALE_AFTER=900
 LIVE_DROP_MIN_AGE=15
-usage_5h="" usage_7d="" reset_5h="" reset_7d=""
+usage_5h="" usage_7d="" reset_5h="" reset_7d="" CACHE_STALE=false
 
 file_age() {
   # GNU stat first, then BSD/macOS stat.
@@ -109,55 +120,31 @@ if [ ! -f "$ACCESS_OFF" ] && [ -z "${ANTHROPIC_BASE_URL:-}" ] && [ -n "$rate_lim
   fi
 fi
 
-fetch_usage() {
-  local creds_file="$HOME/.claude/.credentials.json"
-  [ -f "$creds_file" ] || return
-  local token
-  token=$(jq -r '.claudeAiOauth.accessToken // empty' "$creds_file" 2>/dev/null)
-  [ -z "$token" ] && return
-  local response
-  # The token goes in on stdin (-H @-), never on the command line where other
-  # users could read it from the process list.
-  response=$(printf 'Authorization: Bearer %s\n' "$token" | curl -sf --max-time 3 \
-    -H @- \
-    -H "Accept: application/json" \
-    -H "Content-Type: application/json" \
-    -H "anthropic-beta: oauth-2025-04-20" \
-    "https://api.anthropic.com/api/oauth/usage" 2>/dev/null) || return
-  mkdir -p "$PU_DIR" 2>/dev/null || return
-  printf '%s' "$response" > "$FALLBACK_CACHE.$$" 2>/dev/null && mv -f "$FALLBACK_CACHE.$$" "$FALLBACK_CACHE" 2>/dev/null
-  rm -f "$FALLBACK_CACHE.$$" 2>/dev/null
-}
-
-USAGE_FILE=""
-if [ -f "$ACCESS_OFF" ]; then
-  : # Usage access is off: no request and no plan usage on the status line.
-elif [ -f "$SERVER_CACHE" ] && (( $(file_age "$SERVER_CACHE") <= SERVER_TTL )); then
-  USAGE_FILE="$SERVER_CACHE"
-else
-  if [ -f "$FALLBACK_CACHE" ]; then
-    # Fetch in background so we don't block the statusline
-    (( $(file_age "$FALLBACK_CACHE") > FALLBACK_TTL )) && fetch_usage &
-  else
-    # First run — fetch synchronously (one-time cost)
-    fetch_usage
+# Whole-source selection: any valid stdin window (zero included) means this
+# render uses only stdin windows, with an independently absent sibling left
+# absent rather than refilled from the cache. Only with no usable stdin window
+# at all do we read the dashboard's last successful cache, at any age, from
+# either of its supported formats (raw five_hour/seven_day, or the limits[]
+# session/weekly_all rows). Missing, malformed or schema-invalid cache data
+# produces no usage line — never a fabricated zero and never a request.
+if [ ! -f "$ACCESS_OFF" ]; then
+  if [ -n "$stdin_5h" ] || [ -n "$stdin_7d" ]; then
+    usage_5h="$stdin_5h"; reset_5h="$stdin_5h_reset"
+    usage_7d="$stdin_7d"; reset_7d="$stdin_7d_reset"
+  elif [ -f "$SERVER_CACHE" ]; then
+    eval "$(jq -r '
+      @sh "usage_5h=\(.five_hour.utilization // ([.limits[]? | select(.kind=="session") | .percent][0]) // "")",
+      @sh "reset_5h=\(.five_hour.resets_at // ([.limits[]? | select(.kind=="session") | .resets_at][0]) // "")",
+      @sh "usage_7d=\(.seven_day.utilization // ([.limits[]? | select(.kind=="weekly_all") | .percent][0]) // "")",
+      @sh "reset_7d=\(.seven_day.resets_at // ([.limits[]? | select(.kind=="weekly_all") | .resets_at][0]) // "")"
+    ' "$SERVER_CACHE" 2>/dev/null)"
+    usage_5h=$(num_or "$usage_5h" "")
+    usage_7d=$(num_or "$usage_7d" "")
+    if [ -n "$usage_5h" ] || [ -n "$usage_7d" ]; then
+      (( $(file_age "$SERVER_CACHE") > STALE_AFTER )) && CACHE_STALE=true
+    fi
   fi
-  [ -f "$FALLBACK_CACHE" ] && USAGE_FILE="$FALLBACK_CACHE"
-  # An older server copy still beats nothing.
-  [ -z "$USAGE_FILE" ] && [ -f "$SERVER_CACHE" ] && USAGE_FILE="$SERVER_CACHE"
 fi
-
-# Read cached data (five_hour/seven_day, else the limits[] session/weekly_all rows)
-if [ -n "$USAGE_FILE" ]; then
-  eval "$(jq -r '
-    @sh "usage_5h=\(.five_hour.utilization // ([.limits[]? | select(.kind=="session") | .percent][0]) // "")",
-    @sh "reset_5h=\(.five_hour.resets_at // ([.limits[]? | select(.kind=="session") | .resets_at][0]) // "")",
-    @sh "usage_7d=\(.seven_day.utilization // ([.limits[]? | select(.kind=="weekly_all") | .percent][0]) // "")",
-    @sh "reset_7d=\(.seven_day.resets_at // ([.limits[]? | select(.kind=="weekly_all") | .resets_at][0]) // "")"
-  ' "$USAGE_FILE" 2>/dev/null)"
-fi
-usage_5h=$(num_or "$usage_5h" "")
-usage_7d=$(num_or "$usage_7d" "")
 
 # Git branch (fast — reads file directly, no subprocess)
 git_branch=""
@@ -213,6 +200,7 @@ if [ -n "$usage_7d" ]; then
   line3+=$(printf "%b7d%b %b%.0f%%%b" "$DIM" "$RST" "$u7_color" "$usage_7d" "$RST")
   [ -n "$u7_reset" ] && line3+=$(printf " %b(%s)%b" "$DIM" "$u7_reset" "$RST")
 fi
+[ -n "$line3" ] && [ "$CACHE_STALE" = true ] && line3+=$(printf " %b(stale)%b" "$DIM" "$RST")
 
 # Write context % to agent dir for dashboard monitoring (non-blocking)
 if [ -n "$OVERDECK_AGENT_ID" ] && [ -n "$ctx_used_pct" ]; then

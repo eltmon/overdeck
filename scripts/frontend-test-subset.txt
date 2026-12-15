@@ -31,6 +31,7 @@ src/App/hooks/usePermissionNotifications.test.tsx
 src/App/routes.bots.test.tsx
 src/App/routes.legacy-redirect.test.ts
 src/App/routes.linked.test.ts
+src/App/deckHistory.test.tsx
 src/App/routes.loop.test.tsx
 src/App/topbar/AgentsMenu.test.tsx
 src/App/topbar/Breadcrumb.test.tsx
@@ -153,6 +154,7 @@ src/components/diff/__tests__/markdownPreviewSource.test.ts
 src/components/feedback/__tests__/AddFeedbackPanel.test.tsx
 src/components/feedback/__tests__/FeedbackView.test.tsx
 src/components/flywheel/__tests__/FlywheelOrderBookCard.test.tsx
+src/components/frame/__tests__/columnDividers.test.tsx
 src/components/frame/__tests__/ConversationsSection.test.tsx
 src/components/frame/__tests__/IssuesSection.test.tsx
 src/components/frame/__tests__/LeftColumn.test.tsx
@@ -162,6 +164,7 @@ src/components/frame/__tests__/NewConversationButton.test.tsx
 src/components/frame/__tests__/ProjectMark.test.tsx
 src/components/frame/__tests__/ProjectPickerList.test.tsx
 src/components/frame/__tests__/ProjectSwitcher.test.tsx
+src/components/frame/__tests__/RightColumn.test.tsx
 src/components/frame/__tests__/WorkspacesSection.test.tsx
 src/components/frame/__tests__/newConversationSummary.test.ts
 src/components/frame/__tests__/projectPickerParity.test.tsx
@@ -177,6 +180,7 @@ src/components/home/__tests__/GetSetUpCard.test.tsx
 src/components/home/__tests__/SetupStrip.test.tsx
 src/components/home/__tests__/SkillOffWarning.test.tsx
 src/components/home/__tests__/homeComposerSeed.test.tsx
+src/components/home/__tests__/useSetupInstalls.test.tsx
 src/components/home/advanced/__tests__/AdvancedFinishedSection.test.tsx
 src/components/home/advanced/__tests__/AdvancedNeedsYouSection.test.tsx
 src/components/home/advanced/__tests__/AdvancedReadySection.test.tsx
@@ -940,6 +944,7 @@ src/lib/__tests__/useDecisions.fleet.test.tsx
 src/lib/__tests__/useDecisions.test.ts
 src/lib/__tests__/useSharedTick.test.tsx
 src/lib/__tests__/useVirtualList.test.tsx
+src/lib/__tests__/wsTransport-dispose.test.ts
 src/lib/__tests__/wsTransport-native.test.ts
 src/lib/__tests__/wsTransport-pairing.test.ts
 src/lib/decisionContext.test.ts
@@ -1005,3 +1010,5 @@ src/components/skills/AvailablePacksSection.test.tsx
 src/components/skills/LiveLoadNotice.test.tsx
 src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx
 src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx
+src/components/Stage/Stage.test.tsx
+src/lib/uiCommands/revealBrowserTab.test.ts

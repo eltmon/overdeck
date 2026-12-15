@@ -181,7 +181,7 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     jev: { ...DEFAULT_CONFIG.jev },
     security: { semgrep: { ...DEFAULT_CONFIG.security.semgrep } },
     computerUse: { ...DEFAULT_CONFIG.computerUse },
-    integrations: cloneIntegrationsConfig(DEFAULT_CONFIG.integrations), // PAN-6509: a fresh rally.allowedUsers array
+    integrations: cloneIntegrationsConfig(DEFAULT_CONFIG.integrations), // fresh github.repositories and rally.allowedUsers arrays
     harnesses: { ...DEFAULT_CONFIG.harnesses },
     enabledProviders: new Set(DEFAULT_CONFIG.enabledProviders),
     providerHarnesses: { ...DEFAULT_CONFIG.providerHarnesses },

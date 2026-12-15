@@ -1,87 +1,141 @@
 /**
- * Raw `integrations:` block in ~/.overdeck/config.yaml (PAN-6147, PAN-6509). Global layer only:
- * `stripProjectSecurity` drops it from a project file, because whether a Linear or Rally user can
- * start agents on this machine is the operator's call.
+ * Raw `integrations:` block in ~/.overdeck/config.yaml (PAN-6147, PAN-6507, PAN-6509). Global layer
+ * only: `stripProjectSecurity` drops it from a project file, because whether a Linear, GitHub or
+ * Rally user can start agents on this machine is the operator's call.
  *
  * `rally.allowed_users` lists the Rally user ObjectIDs whose `@overdeck start` posts may start work
  * (PAN-6509 D-5). An empty list lets nobody start work, even with delegation on.
  */
 export interface YamlIntegrationsConfig {
   linear?: { delegation?: boolean };
+  /** PAN-6507: people with write access to a listed repository may start agents here; no list is off. */
+  github?: { repositories?: string[]; assignee?: string | null };
+  /** PAN-6509: Rally discussion commands; `allowed_users` holds Rally user ObjectIDs. */
   rally?: { delegation?: boolean; allowed_users?: ReadonlyArray<number | string> };
 }
 
 export interface NormalizedIntegrationsConfig {
   linear: { delegation: boolean };
+  /** `repositories` holds lower-case `owner/repo` names without duplicates. */
+  github: { repositories: readonly string[]; assignee: string | null };
+  /** `allowedUsers` holds Rally user ObjectIDs as strings without duplicates. */
   rally: { delegation: boolean; allowedUsers: readonly string[] };
 }
 
 export const DEFAULT_NORMALIZED_INTEGRATIONS: NormalizedIntegrationsConfig = {
   linear: { delegation: false },
+  github: { repositories: [], assignee: null },
   rally: { delegation: false, allowedUsers: [] },
 };
 
-/** A copy of `config` that shares no array with it (defaults and merges must not alias the default list). */
+/** A copy of `config` that shares no array with it (defaults and merges must not alias the default lists). */
 export function cloneIntegrationsConfig(config: NormalizedIntegrationsConfig): NormalizedIntegrationsConfig {
-  return { linear: { ...config.linear }, rally: { ...config.rally, allowedUsers: [...config.rally.allowedUsers] } };
+  return {
+    linear: { ...config.linear },
+    github: { ...config.github, repositories: [...config.github.repositories] },
+    rally: { ...config.rally, allowedUsers: [...config.rally.allowedUsers] },
+  };
 }
 
-function isMapping(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
 
-function delegationOf(value: unknown, key: string): boolean {
-  if (typeof value !== 'boolean') {
-    throw new Error(`config.yaml: ${key} must be true or false (got: ${String(value)})`);
+/** The named provider block, or null when it is absent; anything but a mapping throws. */
+function blockOf<T extends object>(value: T | null | undefined, key: string): T | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`config.yaml: ${key} must be a mapping`);
   }
   return value;
 }
 
-/** Rally user ObjectIDs: positive safe integers or digit strings, stored as strings without duplicates. */
-function allowedUsersOf(value: unknown): string[] {
-  const key = 'integrations.rally.allowed_users';
-  if (!Array.isArray(value)) throw new Error(`config.yaml: ${key} must be a list of Rally user ObjectIDs`);
-  const ids: string[] = [];
-  for (const entry of value) {
-    let id: string | null = null;
-    if (typeof entry === 'number' && Number.isSafeInteger(entry) && entry > 0) id = String(entry);
-    else if (typeof entry === 'string' && /^\d+$/.test(entry.trim()) && /[1-9]/.test(entry)) id = entry.trim().replace(/^0+/, '');
-    if (id === null) {
-      throw new Error(`config.yaml: ${key} must be a list of Rally user ObjectIDs (got: ${String(entry)})`);
-    }
-    if (!ids.includes(id)) ids.push(id);
+function linearOf(
+  raw: YamlIntegrationsConfig['linear'],
+  current: NormalizedIntegrationsConfig['linear'],
+): NormalizedIntegrationsConfig['linear'] {
+  const linear = blockOf(raw, 'integrations.linear');
+  if (linear === null || linear.delegation === undefined) return current;
+  if (typeof linear.delegation !== 'boolean') {
+    throw new Error(
+      `config.yaml: integrations.linear.delegation must be true or false (got: ${String(linear.delegation)})`,
+    );
   }
-  return ids;
+  return { delegation: linear.delegation };
 }
 
-/** Fold one layer; `linear` and `rally` fold independently. A bad value throws at load, naming the key. */
+function githubOf(
+  raw: YamlIntegrationsConfig['github'],
+  current: NormalizedIntegrationsConfig['github'],
+): NormalizedIntegrationsConfig['github'] {
+  const github = blockOf(raw, 'integrations.github');
+  if (github === null) return current;
+  let { repositories, assignee } = current;
+  if (github.repositories !== undefined) {
+    const listed: unknown = github.repositories;
+    if (!Array.isArray(listed) || !listed.every((name) => typeof name === 'string' && REPOSITORY.test(name))) {
+      throw new Error(
+        `config.yaml: integrations.github.repositories must be a list of owner/repo names (got: ${JSON.stringify(listed)})`,
+      );
+    }
+    repositories = [...new Set((listed as string[]).map((name) => name.toLowerCase()))];
+  }
+  if (github.assignee !== undefined) {
+    if (github.assignee !== null && (typeof github.assignee !== 'string' || !LOGIN.test(github.assignee))) {
+      throw new Error(
+        `config.yaml: integrations.github.assignee must be a GitHub login or null (got: ${JSON.stringify(github.assignee)})`,
+      );
+    }
+    assignee = github.assignee;
+  }
+  return { repositories, assignee };
+}
+
+function rallyOf(
+  raw: YamlIntegrationsConfig['rally'],
+  current: NormalizedIntegrationsConfig['rally'],
+): NormalizedIntegrationsConfig['rally'] {
+  const rally = blockOf(raw, 'integrations.rally');
+  if (rally === null) return current;
+  let { delegation, allowedUsers } = current;
+  if (rally.delegation !== undefined) {
+    if (typeof rally.delegation !== 'boolean') {
+      throw new Error(
+        `config.yaml: integrations.rally.delegation must be true or false (got: ${String(rally.delegation)})`,
+      );
+    }
+    delegation = rally.delegation;
+  }
+  if (rally.allowed_users !== undefined) {
+    const listed: unknown = rally.allowed_users;
+    const ids = Array.isArray(listed) ? listed.map(rallyUserId) : null;
+    if (ids === null || ids.some((id) => id === null)) {
+      throw new Error(
+        `config.yaml: integrations.rally.allowed_users must be a list of Rally user ObjectIDs (got: ${JSON.stringify(listed)})`,
+      );
+    }
+    allowedUsers = [...new Set(ids as string[])];
+  }
+  return { delegation, allowedUsers };
+}
+
+/** A Rally user ObjectID: a positive safe integer or a digit string; null for anything else. */
+function rallyUserId(value: unknown): string | null {
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim().replace(/^0+(?=\d)/, '');
+  return /^[1-9]\d*$/.test(trimmed) ? trimmed : null;
+}
+
+/** Fold one layer, each provider on its own; a block or value of the wrong shape throws at load, like `computer_use`. */
 export function normalizeIntegrationsConfig(
   raw: YamlIntegrationsConfig | null | undefined,
   current: NormalizedIntegrationsConfig,
 ): NormalizedIntegrationsConfig {
-  if (raw === null || raw === undefined) return current;
-  if (!isMapping(raw)) {
-    throw new Error('config.yaml: integrations must be a mapping');
-  }
-  let next = current;
-  const linear = raw['linear'];
-  if (linear !== null && linear !== undefined) {
-    if (!isMapping(linear)) throw new Error('config.yaml: integrations.linear must be a mapping');
-    if (linear['delegation'] !== undefined) {
-      next = { ...next, linear: { ...next.linear, delegation: delegationOf(linear['delegation'], 'integrations.linear.delegation') } };
-    }
-  }
-  const rally = raw['rally'];
-  if (rally !== null && rally !== undefined) {
-    if (!isMapping(rally)) throw new Error('config.yaml: integrations.rally must be a mapping');
-    let rallyNext = next.rally;
-    if (rally['delegation'] !== undefined) {
-      rallyNext = { ...rallyNext, delegation: delegationOf(rally['delegation'], 'integrations.rally.delegation') };
-    }
-    if (rally['allowed_users'] !== undefined) {
-      rallyNext = { ...rallyNext, allowedUsers: allowedUsersOf(rally['allowed_users']) };
-    }
-    if (rallyNext !== next.rally) next = { ...next, rally: rallyNext };
-  }
-  return next;
+  const block = blockOf(raw, 'integrations');
+  if (block === null) return current;
+  return {
+    linear: linearOf(block.linear, current.linear),
+    github: githubOf(block.github, current.github),
+    rally: rallyOf(block.rally, current.rally),
+  };
 }

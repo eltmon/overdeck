@@ -95,6 +95,70 @@ Overdeck finds the installation that covers each repository by itself (`GET /rep
 
 A separate work GitHub account and GitHub Enterprise Server hosts are not supported yet ([#5154](https://github.com/eltmon/overdeck/issues/5154)).
 
+### Delegate from GitHub Issues
+
+Enable a repository only if everyone with **write or admin access** may start agents on this machine. Overdeck checks the sender's current access with GitHub for each request. Anyone who can read the issue can see the agent's questions and progress.
+
+1. Install your GitHub App on a repository that one Overdeck project tracks with GitHub Issues. Set the project's `github_repo` and issue prefix. Make sure the App sends signed webhooks to `POST /api/webhooks/github` on the primary dashboard.
+2. In the App's **Permissions & events**, set **Issues** to **Read and write** and subscribe to **Issues** and **Issue comment**. Have the installation owner approve the new permissions.
+3. Add the repository to the global file `~/.overdeck/config.yaml`. Project settings cannot grant access. The optional `assignee` is a GitHub user login. Omit it to accept mentions only.
+4. Run `pan doctor` and check the `GitHub delegation: acme/web` row. It reports missing projects, installations, permissions and events.
+
+```yaml
+integrations:
+  github:
+    repositories: [acme/web]
+    assignee: acme-overdeck
+```
+
+#### Delegate work and get progress from GitHub Issues
+
+Alice assigns `acme/web#42` to `acme-overdeck` and writes `@overdeck-agent please do this` in a new comment. Use your own App's slug after `@`. A mention in the opening issue body also works. With the prefix `WEB`, Overdeck starts `WEB-42` once through the usual planning and review process.
+
+Overdeck edits one status comment as work progresses. A public issue gets a dashboard link only for `localhost`, `127.0.0.1` or a host ending in `.localhost`. The link still requires dashboard access.
+
+```text
+**Overdeck** is working on WEB-42: in review.
+
+- Pull request: [#57](https://github.com/acme/web/pull/57)
+- Last request (alice): sent to the agent.
+
+[Open WEB-42 in Overdeck](https://overdeck.localhost/issues/WEB-42)
+
+Write `@overdeck-agent` and a message in a new comment to reach the agent, or `@overdeck-agent stop` to stop it.
+```
+
+For a single question, Overdeck posts a separate comment.
+
+```text
+@alice the agent working on WEB-42 has a question:
+
+> Which database should the store use?
+
+1. Postgres
+2. SQLite
+
+Reply in a new comment with `@overdeck-agent` and your answer.
+```
+
+Reply `@overdeck-agent 2` to choose SQLite. Only a reply created after the matching question appeared can answer it while it remains open. Other replies go to the agent as messages. Answer multiple questions together, tool permissions, plan approvals, `pan ask` decisions and Deft prompts in Overdeck. Merges also stay in Overdeck.
+
+Write `@overdeck-agent stop` to stop a run started from GitHub. The workspace and branch remain. A later mention can resume the agent. Paused or troubled agents keep their holds. A longer message like `@overdeck-agent stop using Redis` goes to the agent.
+
+When review and checks pass, Overdeck posts one result.
+
+```text
+@alice WEB-42 is ready: [#57](https://github.com/acme/web/pull/57) passed review and checks and is ready to merge.
+```
+
+If Overdeck first sees the result after merge, it posts the merged link instead. Closing the issue without merging only updates the status.
+
+#### Limits and recovery
+
+- Overdeck ignores edits, pull request comments, bot echoes and mentions inside quotes or code. If an agent comments with your own `gh` login, GitHub identifies you as the sender.
+- GitHub does not resend failed deliveries automatically. If the dashboard was offline or access could not be checked, mention Overdeck again in a new comment. You can also use **Redeliver** in the App's webhook history within 24 hours. Overdeck ignores events it already handled.
+- An absent or empty `repositories` list turns GitHub delegation off. Removing a repository stops updates to its issues. Existing runs continue in Overdeck.
+
 ### Issue Prefix
 
 A GitHub issue ID is the project's prefix followed by the issue number:
@@ -167,7 +231,7 @@ Reopening an issue moves it to the team's first unstarted state (usually **Todo*
 
 A request to Overdeck can come from a different tool than the one that holds the issue. The **provider** is the tool that sends the request, such as Linear or Slack. The **tracker** is where the issue lives, such as GitHub Issues or Linear. Overdeck keeps the two apart: who asked (the provider, its installation and the person) never decides which tracker the work belongs to.
 
-The connect service checks each provider event and seals it to your machine. The delegation contract turns it into one versioned command: `start`, `stop`, `steer`, `answer` or `progress`. The command names the tracker issue as its subject and keeps a reply address in the provider, so progress goes back where the request came from.
+The connect service checks Linear events and seals them to your machine. Your dashboard verifies signed GitHub App events directly. The delegation contract turns it into one versioned command: `start`, `stop`, `steer`, `answer` or `progress`. The command names the tracker issue as its subject and keeps a reply address in the provider, so progress goes back where the request came from.
 
 ### Worked example
 
@@ -193,13 +257,15 @@ The request came from Slack, the issue lives in GitHub, and replies go to the Sl
 
 ### Limitations
 
-Only Linear events reach machines today. Your machine receives each command, records it once and acknowledges it; Linear delegations start and stop issues; see [Linear agent](/configuration/linear-agent). The command format and the Slack reader exist so that the next providers share one path: Slack ([PAN-6141](https://github.com/eltmon/overdeck/issues/6141)), GitHub Issues ([PAN-6507](https://github.com/eltmon/overdeck/issues/6507)), Jira ([PAN-6508](https://github.com/eltmon/overdeck/issues/6508)) and Rally ([PAN-6509](https://github.com/eltmon/overdeck/issues/6509)) follow.
+[Linear agent](/configuration/linear-agent) and [GitHub Issues](#delegate-from-github-issues) support delegation. The Slack example shows how Overdeck reads an event. Slack, Jira and Rally delegation are pending.
 
 ### When it is off
 
-Every capability is unavailable until you turn it on (for Linear, `integrations.linear.delegation` in `~/.overdeck/config.yaml`). When a delegated action is unavailable, your machine records the request (who asked, which action and which issue), and nothing runs. The list appears in **Settings → Anywhere → Integrations** and in `pan integrations list`; see [Linear agent](/configuration/linear-agent#recorded-requests). Projects that never turn delegation on keep their existing dashboard and `pan` command paths unchanged.
+Overdeck ignores GitHub requests until you list the repository in `integrations.github.repositories`. With Linear delegation off, your machine records the request in **Settings → Anywhere → Integrations** and `pan integrations list`. See [Linear agent](/configuration/linear-agent#recorded-requests). The dashboard and `pan` commands still work with either integration off.
 
 ### Recovery
+
+For GitHub, [retry the webhook or mention the App again](#limits-and-recovery). For Linear, use the steps below.
 
 - **Your machine was offline.** The connect service holds an event for 24 hours and sends it when the machine reconnects.
 - **The request was refused or expired.** Nothing ran. Delegate the issue again from the provider once the machine is online, or once the person is on the installation's allowlist.

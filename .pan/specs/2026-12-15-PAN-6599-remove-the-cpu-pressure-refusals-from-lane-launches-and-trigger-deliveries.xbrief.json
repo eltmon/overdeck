@@ -1,0 +1,636 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T14:15:52Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6599: Remove the CPU-pressure refusals from lane launches and trigger deliveries",
+    "updated": "2026-12-15T14:56:15.140Z"
+  },
+  "plan": {
+    "id": "pan-6599",
+    "title": "Remove the CPU-pressure refusals from lane launches and trigger deliveries",
+    "status": "running",
+    "uid": "cd5fc281-b3b3-4d33-abc9-7ba9af9c7217",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 6,
+    "created": "2026-12-15T14:15:52Z",
+    "updated": "2026-12-15T14:56:15.140Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6599",
+        "label": "PAN-6599",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6599.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "lanes",
+      "triggers",
+      "cpu-pressure",
+      "cleanup"
+    ],
+    "metadata": {
+      "sizeJustification": "One small behavior change with a wide text footprint: about 10 source files, most with edits of a few lines, 10 test files that inject the removed dep, and 9 docs that describe the refusal. The two lane doors share one helper, and shipping the code without the docs would leave them false, and the operator filed lanes and triggers as one issue with one acceptance sentence. CLAUDE.md line 37, the PIPELINE-GATES.md bullet and the changelog entry each describe both, so two sibling issues would edit the same lines.",
+      "canonicalFilename": "2026-12-15-PAN-6599-remove-the-cpu-pressure-refusals-from-lane-launches-and-trigger-deliveries.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "While CPU PSI some avg60 is at or above 50, which agents sustain for hours on this machine, lane launches fail with 429 cpu-saturated (home door and owner door) and webhook triggers answer 503. Work that was asked for does not start, and GitHub never retries a failed delivery.",
+      "Proposal": "Operator decision 2026-12-15: no CPU refusal. Both lane doors add one warning to the launch result through a shared helper; trigger delivery stops reading CPU pressure. Remove the cpuPressure deps and the local force bypass, keep --force for linked machines on an older version, and update tests, the activity-feed text, docs and changelog. PRD: .pan/drafts/PAN-6599.md.",
+      "NonGoals": "- Changing assessCpuPressure, its thresholds, the quality-gate admission queue or the opt-in Flywheel spawn hold\n- Changing Auto placement, including its 409 'No machine fits' when every machine is saturated\n- Changing the agent-start cpu_saturated warning, the supervisor watchdog or the conversation rescan deferral\n- Changing the disk floor, trigger rate limits, the pending-input hold or signed-delivery replay handling\n- Removing --force or the force body fields\n- Editing old drafts, old specs or changelog.mdx"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Treat the owner lane door (src/lib/lanes/owner-launch.ts) as a third refusal site in scope",
+        "rationale": "The issue names two sites, but the owner door holds a copy of the same 429 block and runs every lane launched on a linked machine. 'A lane launch never refuses because of CPU pressure' covers it."
+      },
+      {
+        "summary": "Remove the cpuPressure dep from the lane doors too, and read assessCpuPressure through a shared helper",
+        "rationale": "The issue lists the deps on both paths for removal and also wants the reading as a warning. Calling assessCpuPressure directly meets both; tests mock the module, as PAN-6435 did."
+      },
+      {
+        "summary": "Keep --force accepted and forwarded to linked machines",
+        "rationale": "The issue keeps it when it has another effect. An owner on an older Overdeck version still refuses with 429 without it. Only the local bypass goes."
+      },
+      {
+        "summary": "A failed CPU reading adds no warning and never fails the launch",
+        "rationale": "An advisory reading must not become a new way to refuse a lane."
+      },
+      {
+        "summary": "Leave Auto placement alone, and document it",
+        "rationale": "--machine auto chooses a machine and is shared by conversations, workers and issue starts; its no-fit answer also gates creating a paid Fly machine. The issue names only the two launch gates."
+      },
+      {
+        "summary": "Trigger deliveries carry no CPU warning",
+        "rationale": "The answer goes to a webhook sender, and the issue asks for a warning only on lanes."
+      },
+      {
+        "summary": "Also fix the activity-feed text and four docs the issue does not list",
+        "rationale": "memory-pressure-patrol.ts, memory-governor.mdx, ANYWHERE-ARCHITECTURE.md, DASHBOARD-ARCHITECTURE.md and the codebase map state or rely on the refusal and would become false."
+      }
+    ],
+    "items": [
+      {
+        "id": "owner-door-warns",
+        "title": "Owner lane door returns a CPU warning instead of refusing",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:15:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6599",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lanes/cpu-warning.ts",
+            "src/lib/lanes/owner-launch.ts",
+            "src/lib/lanes/__tests__/owner-launch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npm run lint:changed",
+            "npx vitest run src/lib/lanes/__tests__/owner-launch.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "lint:changed exits 0",
+            "owner-launch.test.ts reports 0 failed tests, including the saturated launch and the failed-reading launch"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-6599.md section 7, exact code there). Create src/lib/lanes/cpu-warning.ts exporting laneCpuWarnings(), which calls assessCpuPressure directly with .catch(() => null) and returns zero or one warning string. In owner-launch.ts delete the 429 cpu-saturated block (lines 119-128) and the assessCpuPressure import, drop 'cpuPressure' from the OwnerLaneDeps Pick, start the warnings array in the project lock from await laneCpuWarnings(), and fix the header comment. In owner-launch.test.ts mock ../../cloister/cpu-pressure.js, remove the cpuPressure dep from harness(), replace the 429 test with a saturated launch that warns, and add a failed-reading test."
+        },
+        "items": [
+          {
+            "id": "owner-door-warns.ac1",
+            "title": "Given assessCpuPressure resolves saturated (reading 55, threshold 50), launchOwnedLane creates the lane row and returns warnings equal to ['CPU is saturated (psi-some-avg60 55 ≥ 50) on the machine this lane runs on; the lane may run slowly.'], with spec.force false and with spec.force true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-door-warns.ac2",
+            "title": "Given assessCpuPressure rejects, launchOwnedLane returns a result with an empty warnings array and creates the lane row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-door-warns.ac3",
+            "title": "Given a calm reading, launchOwnedLane returns an empty warnings array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-door-warns.ac4",
+            "title": "`git grep -n 'cpuPressure\\|cpu-saturated' -- src/lib/lanes/owner-launch.ts` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-door-warns",
+        "title": "Home lane door returns a CPU warning instead of refusing",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:15:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6599",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lanes/launch.ts",
+            "src/lib/lanes/__tests__/launch.test.ts",
+            "src/lib/lanes/__tests__/launch-remote.test.ts",
+            "src/lib/lanes/__tests__/launch-critic-link.test.ts",
+            "src/dashboard/server/routes/__tests__/lanes-route-machine.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/lanes/__tests__/launch.test.ts src/lib/lanes/__tests__/launch-remote.test.ts src/lib/lanes/__tests__/launch-critic-link.test.ts src/dashboard/server/routes/__tests__/lanes-route-machine.test.ts"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0",
+            "the four lane test files report 0 failed tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 (.pan/drafts/PAN-6599.md section 7). In launch.ts delete the `if (!request.force && !remote)` CPU block (lines 443-454), the cpuPressure dep (145-146) and the cpu-pressure.js import; start the warnings array in the project lock as `remote ? [] : await laneCpuWarnings()`. Keep force in the owner spec and 429 in OWNER_STATUSES, with the comment the PRD gives. Tests: mock cloister/cpu-pressure.js in all four files so no suite reads the host's real CPU pressure, remove every cpuPressure dep or override from the four files, and rewrite the CPU describe block as the PRD lists."
+        },
+        "items": [
+          {
+            "id": "home-door-warns.ac1",
+            "title": "Given assessCpuPressure resolves saturated, launchLane on this machine starts the runtime once and returns warnings equal to ['CPU is saturated (psi-some-avg60 55 ≥ 50) on the machine this lane runs on; the lane may run slowly.'], with and without force: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-door-warns.ac2",
+            "title": "Given assessCpuPressure rejects, launchLane starts the runtime and returns an empty warnings array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-door-warns.ac3",
+            "title": "Given a lane on a linked machine, launchLane never calls assessCpuPressure and returns the owner's warnings unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-door-warns.ac4",
+            "title": "A launch below the disk floor still rejects with 507 disk-low without calling assessCpuPressure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-door-warns.ac5",
+            "title": "`git grep -n cpuPressure -- src/lib/lanes src/dashboard/server/routes/__tests__/lanes-route-machine.test.ts` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lane-force-legacy",
+        "title": "pan lane start --force is documented as older-owner only",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:15:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6599",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/lane.ts",
+            "src/lib/lanes/types.ts",
+            "src/lib/mcp/tools-lanes.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "src/cli/commands/__tests__/lane.test.ts",
+            "src/lib/lanes/__tests__/launch-remote.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/cli/commands/__tests__/lane.test.ts src/lib/lanes/__tests__/launch-remote.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npx tsx scripts/generate-cli-help-stubs.ts --check"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0",
+            "both test files report 0 failed tests",
+            "lint-slash-commands.sh exits 0",
+            "generate-cli-help-stubs.ts --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 (.pan/drafts/PAN-6599.md section 7). Keep --force accepted and forwarded: only an owner on an Overdeck version older than PAN-6599 reads it. Replace the option description in src/cli/commands/lane.ts and the force comments in lane.ts, types.ts (two fields) and tools-lanes.ts with the PRD text, then run `node scripts/generate-slash-commands.mjs --from-source` and commit the manifest. Add a CLI test that prints the launch warning, and a launch-remote test for an older owner's 429 with and without force."
+        },
+        "items": [
+          {
+            "id": "lane-force-legacy.ac1",
+            "title": "Given a 201 answer whose warnings hold the CPU warning, laneStartCommand prints 'warning: CPU is saturated (psi-some-avg60 55 ≥ 50) on the machine this lane runs on; the lane may run slowly.' on stderr and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lane-force-legacy.ac2",
+            "title": "Given an owner that answers 429 cpu-saturated when spec.force is false, launchLane rejects with status 429 and a message that starts with 'desk: cpu-saturated'; with force: true the owner receives force: true and the lane launches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lane-force-legacy.ac3",
+            "title": "`pan lane start --help` prints for --force: 'Only for a linked machine on an older Overdeck version: launch there even while its CPU is saturated'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lane-force-legacy.ac4",
+            "title": "`bash scripts/lint-slash-commands.sh --from-source` exits 0 with the regenerated manifest committed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "trigger-no-cpu-hold",
+        "title": "Trigger deliveries are accepted while the CPU is saturated",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:15:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6599",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/triggers/deliver.ts",
+            "src/dashboard/server/routes/trigger-hooks.ts",
+            "tests/unit/lib/triggers/deliver.test.ts",
+            "tests/unit/lib/triggers/inbox.test.ts",
+            "tests/unit/dashboard/server/routes/trigger-hooks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/lib/triggers/deliver.test.ts tests/unit/lib/triggers/inbox.test.ts tests/unit/dashboard/server/routes/trigger-hooks.test.ts"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0",
+            "the three trigger test files report 0 failed tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 (.pan/drafts/PAN-6599.md section 7). In deliver.ts delete the step 4 CPU hold (lines 228-235) with its slot-release code and the cpuPressure dep; renumber the steps and fix every comment that names a step. Do not touch the rate-limit constants, window or synchronous reservation, held() or HOLD_RETRY_AFTER_SECONDS. In trigger-hooks.ts delete the assessCpuPressure import and wiring. Tests: move the PAN-5701 retry test onto a pending-input 503 and the 6-of-7 concurrency test onto a gated startConversation, replace the two CPU-hold tests as the PRD lists, and add the saturated acceptance test to trigger-hooks.test.ts."
+        },
+        "items": [
+          {
+            "id": "trigger-no-cpu-hold.ac1",
+            "title": "Given the mocked assessCpuPressure reports saturated, POST /hooks/<id>/<secret> returns 202 for a project trigger and for a conversation trigger, and assessCpuPressure is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-no-cpu-hold.ac2",
+            "title": "Given 7 concurrent events for one project trigger whose starts are still pending, deliverTriggerEvent returns 202 six times and 429 once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-no-cpu-hold.ac3",
+            "title": "Given a conversation trigger whose conversation has pending input, 60 events return 503 and the next event returns 429",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-no-cpu-hold.ac4",
+            "title": "Given a signed event refused once with 503 for pending input, the same signed event sent again returns 202 and sendMessage runs once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-no-cpu-hold.ac5",
+            "title": "`git grep -n -i 'cpuPressure\\|CPU-saturated' -- src/lib/triggers src/dashboard/server/routes/trigger-hooks.ts` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "governor-scope-text",
+        "title": "Activity feed says CPU pressure warns on lanes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:15:52Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6599",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/memory-pressure-patrol.ts",
+            "tests/unit/lib/cloister/memory-pressure-patrol.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run tests/unit/lib/cloister/memory-pressure-patrol.test.ts"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0",
+            "memory-pressure-patrol.test.ts reports 0 failed tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 (.pan/drafts/PAN-6599.md section 7). Replace the GOVERNOR_SCOPE constant at src/lib/cloister/memory-pressure-patrol.ts line 57 with the exact sentence the PRD gives, and extend the existing test 'names CPU pressure and the CPU recovery threshold for a cpu trigger' with the two message assertions."
+        },
+        "items": [
+          {
+            "id": "governor-scope-text.ac1",
+            "title": "Given a cpu trigger, patrolMemoryPressure emits a message that contains 'adds a warning to a new lane launch'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "governor-scope-text.ac2",
+            "title": "Given a cpu trigger, patrolMemoryPressure emits a message without the text 'refuses new lane launches'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-lanes",
+        "title": "Lane docs describe the CPU warning",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:15:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6599",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "reference/lanes.mdx",
+            "docs/ANYWHERE-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git grep -n 'launch is refused with 429\\|CPU check' -- reference/lanes.mdx docs/ANYWHERE-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 (.pan/drafts/PAN-6599.md section 7, exact sentences there). Change the three CPU passages in reference/lanes.mdx (lines 134, 188, 296) and the two in docs/ANYWHERE-ARCHITECTURE.md (lines 1545-1546 and 1568)."
+        },
+        "items": [
+          {
+            "id": "docs-lanes.ac1",
+            "title": "reference/lanes.mdx shows that a saturated CPU prints a warning and the launch continues, and that --force matters only for a linked machine on an older Overdeck version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-lanes.ac2",
+            "title": "reference/lanes.mdx shows that --machine auto skips saturated machines and answers 'No machine fits' when it skips every machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-lanes.ac3",
+            "title": "docs/ANYWHERE-ARCHITECTURE.md shows that the owner door returns a CPU warning and never refuses, and that home still sends force for older owners",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-cpu-pressure",
+        "title": "CPU pressure docs and changelog describe warnings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:15:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6599",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "CLAUDE.md",
+            "docs/PIPELINE-GATES.md",
+            "configuration/memory-governor.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6599.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git grep -n 'refuses lane launches\\|refuses with HTTP 429 `cpu-saturated`\\|refuse with HTTP 429 `cpu-saturated`' -- CLAUDE.md docs configuration"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 (.pan/drafts/PAN-6599.md section 7, exact sentences there). Change the CPU pressure line in CLAUDE.md (line 37), the CPU pressure bullet of 'Agent Auto-Resume Gates' in docs/PIPELINE-GATES.md, the CPU pressure section of configuration/memory-governor.mdx (lines 126-127 and 134) and docs/DASHBOARD-ARCHITECTURE.md line 1572, and add changelog.d/pan-6599.md with the PRD's entry."
+        },
+        "items": [
+          {
+            "id": "docs-cpu-pressure.ac1",
+            "title": "CLAUDE.md line 37 shows that CPU pressure only warns on lane launches and before agent starts and never refuses a lane or a trigger delivery",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-cpu-pressure.ac2",
+            "title": "Given a reader of docs/PIPELINE-GATES.md or configuration/memory-governor.mdx, the page shows that both lane doors return a CPU warning and that lane launches and trigger deliveries are never refused for CPU",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-cpu-pressure.ac3",
+            "title": "changelog.d/pan-6599.md contains one Improved bullet that links issue 6599, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-triggers",
+        "title": "Trigger docs drop the CPU hold",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:15:52Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6599",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/triggers.mdx",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git grep -n 'CPU hold\\|Host CPU saturated\\|signature and CPU checks' -- configuration/triggers.mdx .overdeck/context/codebase/architecture.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 (.pan/drafts/PAN-6599.md section 7, exact sentences there). Change the four CPU passages in configuration/triggers.mdx (lines 176, 182, 188 and 253) and the trigger pipeline in .overdeck/context/codebase/architecture.md line 413. Leave the last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-triggers.ac1",
+            "title": "configuration/triggers.mdx shows that triggers deliver while the CPU is saturated, and its 503 row no longer contains host CPU saturation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-triggers.ac2",
+            "title": ".overdeck/context/codebase/architecture.md shows the order secret, signature, rate limit, pending-input hold, door, and its last-verified date survives unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "owner-door-warns",
+        "to": "home-door-warns",
+        "type": "blocks"
+      },
+      {
+        "from": "home-door-warns",
+        "to": "lane-force-legacy",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

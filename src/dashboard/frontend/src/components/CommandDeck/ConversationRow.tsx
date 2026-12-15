@@ -27,6 +27,7 @@ import { conversationMetaSlots } from './conversationMeta';
 import { ConversationMetaLine } from './ConversationMetaLine';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 import styles from './styles/command-deck.module.css';
+import successorStyles from './styles/conversation-successors.module.css';
 import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
 import { ConversationStatusSlot } from './ConversationStatusSlot';
 import { ConversationProviderTag } from './ConversationProviderTag';
@@ -55,7 +56,9 @@ interface ConversationRowProps {
   /** PAN-4639 D14: part of the current multi-selection (top-level rows only). */
   isMultiSelected?: boolean;
   mutations: ConversationMutations;
-  variant?: 'flat' | 'nested';
+  variant?: 'flat' | 'nested' | 'successor';
+  parentLabel?: string;
+  latest?: boolean;
   /** Registered projects for the Move submenu (PAN-1577). Fetched once by the
    * list/container rather than per-row to avoid a duplicate request per row. */
   registeredProjects?: readonly RegisteredProject[];
@@ -115,8 +118,13 @@ function lineageCaption(
   orphanOf: number | null,
   flattenedFrom: number | null,
   criticOf: number | null,
+  parentLabel?: string,
 ): { text: string; href: string | null } | null {
   const run = conv.gauntletRun ?? '';
+  const sourceId = conv.parentConversationId ?? flattenedFrom;
+  if (!conv.laneKey && sourceId !== null && criticOf === null) {
+    return { text: `Continued from ${parentLabel ?? conv.parentConversationName ?? `conversation ${sourceId}`}`, href: `/conv/${sourceId}` };
+  }
   if (flattenedFrom !== null) {
     if (criticOf !== null) return { text: `critic of #${flattenedFrom} · ${run}`, href: null };
     return conv.laneKey
@@ -138,6 +146,8 @@ export function ConversationRow({
   isMultiSelected = false,
   mutations,
   variant = 'flat',
+  parentLabel,
+  latest = false,
   registeredProjects = [],
   orphanOf = null,
   flattenedFrom = null,
@@ -204,8 +214,9 @@ export function ConversationRow({
   const isAwaitingPermission = useDashboardStore((s) => s.conversationsAwaitingPermissionByName?.[conv.name] ?? false);
   const requestAskUserQuestionReopen = useAskUserQuestionUiStore((s) => s.requestReopen);
 
-  const isNested = variant === 'nested';
-  const caption = lineageCaption(conv, orphanOf, flattenedFrom, criticOf);
+  const isNested = variant !== 'flat';
+  const isSuccessor = variant === 'successor';
+  const caption = lineageCaption(conv, orphanOf, flattenedFrom, criticOf, parentLabel);
   // PAN-4223 WI-22 (D28): a critic shows its verdict; a builder links to its newest critic's verdict.
   const isJudge = conv.laneRole === 'critic' || conv.laneRole === 'verifier';
   const latestVerdict = conv.laneRole === 'builder' ? conv.laneLatestVerdict ?? null : null;
@@ -379,6 +390,28 @@ export function ConversationRow({
     </span>
   ) : null;
 
+  const fallbackBadge = conv.forkFallbackReason && !conv.forkStatus && (
+    fallbackBadgeTone(conv) === 'alert' ? (
+      <span
+        className={isSuccessor ? successorStyles.providerLine : styles.conversationForkFailed}
+        title={`Intended handoff fell back to summary fork: ${conv.forkFallbackReason}. Look in ~/.overdeck/handoffs/ for the .rejected.md file to see what the authoring session emitted.`}
+      >
+        {!isSuccessor && <TriangleAlert size={10} />}
+        <span>Fallback: {conv.forkFallbackReason}</span>
+      </span>
+    ) : (
+      // PAN-3736: the conversation is demonstrably alive, so the degraded
+      // seed is history rather than a live failure — say so quietly.
+      <span
+        className={isSuccessor ? successorStyles.providerLine : styles.conversationForkFallbackNote}
+        title={`Seeded via summary fork instead of the intended handoff: ${conv.forkFallbackReason}. This conversation has been running since; look in ~/.overdeck/handoffs/ for the .rejected.md file to see what the authoring session emitted.`}
+      >
+        {!isSuccessor && <Info size={10} />}
+        <span>Seeded via fallback: {conv.forkFallbackReason}</span>
+      </span>
+    )
+  );
+
   const forkBadges = (
     <>
       {stalledLabel && (
@@ -408,27 +441,7 @@ export function ConversationRow({
           <span>Spawn failed</span>
         </span>
       )}
-      {conv.forkFallbackReason && !conv.forkStatus && (
-        fallbackBadgeTone(conv) === 'alert' ? (
-          <span
-            className={styles.conversationForkFailed}
-            title={`Intended handoff fell back to summary fork: ${conv.forkFallbackReason}. Look in ~/.overdeck/handoffs/ for the .rejected.md file to see what the authoring session emitted.`}
-          >
-            <TriangleAlert size={10} />
-            <span>Fallback: {conv.forkFallbackReason}</span>
-          </span>
-        ) : (
-          // PAN-3736: the conversation is demonstrably alive, so the degraded
-          // seed is history rather than a live failure — say so quietly.
-          <span
-            className={styles.conversationForkFallbackNote}
-            title={`Seeded via summary fork instead of the intended handoff: ${conv.forkFallbackReason}. This conversation has been running since; look in ~/.overdeck/handoffs/ for the .rejected.md file to see what the authoring session emitted.`}
-          >
-            <Info size={10} />
-            <span>Seeded via fallback: {conv.forkFallbackReason}</span>
-          </span>
-        )
-      )}
+      {fallbackBadge}
       {conv.transcriptMissing && (
         <span
           className={styles.conversationForkFailed}
@@ -445,7 +458,8 @@ export function ConversationRow({
     <>
     <button
       ref={rowRef}
-      className={itemClass}
+      data-conversation-name={conv.name}
+      className={`${itemClass} ${isSuccessor ? successorStyles.successorRow : isNested ? successorStyles.laneRow : ''}`}
       onClick={(e) => {
         if (leavingKind) return;
         if (onRowClick) onRowClick(e, conv.name);
@@ -547,13 +561,24 @@ export function ConversationRow({
           onBlur={() => commitRename()}
           aria-label={`Rename ${conv.name}`}
         />
+      ) : isSuccessor ? (
+        <span className={styles.conversationMain}>
+          <span className={`${styles.conversationName} ${mutations.isRetitlePending(conv.name) ? styles.titleRegenerating : ''}`}>{conv.title ?? conv.name}</span>
+          <span className={successorStyles.providerLine}>
+            <ConversationProviderTag harness={conv.harness} model={conv.model} />
+            {leavingLabel}
+          </span>
+          {stalledLabel && <span className={successorStyles.providerLine} aria-label={`Agent stalled in ${conv.name}`}>{stalledLabel}</span>}
+          {fallbackBadge}
+        </span>
       ) : isNested ? (
         // Nested project-tree rows stay single-line and ultra-compact.
         <>
+          <span className={successorStyles.laneContent}>
           {conv.laneKey && conv.laneRole && (
-            <span className={styles.laneLabel}>{`${LANE_GLYPH[conv.laneRole]} ${conv.laneKey} i${conv.laneIteration ?? 1}`}</span>
+            <span className={`${styles.laneLabel} ${successorStyles.laneIdentity}`} title={`${conv.laneRole} ${conv.laneKey} iteration ${conv.laneIteration ?? 1}`}>{`${LANE_GLYPH[conv.laneRole]} ${conv.laneKey} i${conv.laneIteration ?? 1}`}</span>
           )}
-          <span className={`${styles.projectConvLabel} ${mutations.isRetitlePending(conv.name) ? styles.titleRegenerating : ''}`}>{conv.title ?? conv.name}</span>
+          <span title={conv.title ?? conv.name} className={`${styles.projectConvLabel} ${mutations.isRetitlePending(conv.name) ? styles.titleRegenerating : ''}`}>{conv.title ?? conv.name}</span>
           {leavingLabel}
           {conv.laneKey && conv.laneReport && !(isJudge && conv.laneVerdict) && (
             <span className={`${styles.laneReportBadge} ${LANE_REPORT_TONE[conv.laneReport.status]}`}>
@@ -575,6 +600,7 @@ export function ConversationRow({
           {pullRequestBadge}
           {scheduleBadge}
           {forkBadges}
+          </span>
           <ConversationProviderTag harness={conv.harness} model={conv.model} variant="nested" />
         </>
       ) : (
@@ -683,10 +709,11 @@ export function ConversationRow({
       </span>
     </button>
     {caption && (
-      <div className={styles.lineageCaption}>
+      <div className={successorStyles.lineageCaption}>
         {caption.href
-          ? <a href={caption.href} className={styles.lineageCaptionLink}>{caption.text}</a>
+          ? <a href={caption.href} title={caption.text} className={successorStyles.lineageCaptionLink}>{caption.text}</a>
           : <span>{caption.text}</span>}
+        {latest && <span className={successorStyles.latest}>Latest</span>}
       </div>
     )}
 
@@ -716,6 +743,23 @@ export function ConversationRow({
           )}
           {(onOpenBeside || onOpenInProject) && <MenuSeparator />}
           {conv.origin === 'linked' ? <LinkedRowMenuItems conv={conv} onCopyLink={handleCopyLink} onClose={() => setMenuOpen(false)} onArchive={() => { setMenuOpen(false); void handleArchiveClick(); }} archivePending={archivePending} /> : <>
+          {conv.parentConversationId != null && !conv.laneKey && conv.origin !== 'vault' && !conv.releasedTo && (
+            <MenuItemButton
+              disabled={mutations.isDetachPending(conv.name)}
+              onClick={() => { setMenuOpen(false); mutations.detach(conv.name); }}
+            >
+              <FolderInput size={14} />Move to main list
+            </MenuItemButton>
+          )}
+          {(conv.directSuccessorCount ?? 0) > 0 && conv.origin !== 'vault' && !conv.releasedTo && (
+            <MenuItemButton
+              aria-description="Move direct successors, including archived conversations, to the main list."
+              disabled={mutations.isDetachPending(conv.name)}
+              onClick={() => { setMenuOpen(false); mutations.detach(conv.name, 'detach-successors'); }}
+            >
+              <FolderInput size={14} />Detach all successors
+            </MenuItemButton>
+          )}
           <MenuItemButton
             onClick={() => { beginRename(); setMenuOpen(false); }}
           >

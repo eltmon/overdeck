@@ -163,11 +163,11 @@ test.describe('PAN-5293 left column checklist', () => {
       await page.getByTestId('sidebar-activity').click();
       await expect(page).toHaveURL(/\/activity/);
       await expect(page.getByTestId('activity-feed-tab')).toBeVisible();
-      await expect(page.getByRole('tablist', { name: 'Awareness scope' })).toBeVisible();
+      await expect(page.getByTestId('activity-feed-tab').getByRole('tablist', { name: 'Awareness scope' })).toBeVisible();
     });
 
-    await test.step('Off-deck History toggle → gone from the top bar', async () => {
-      await expect(page.getByRole('button', { name: /activity feed/i })).toHaveCount(0);
+    await test.step('History toggle → present in the top bar', async () => {
+      await expect(page.getByRole('button', { name: 'Toggle activity feed' })).toBeVisible();
     });
 
     await test.step('Footer version → the updater', async () => {
