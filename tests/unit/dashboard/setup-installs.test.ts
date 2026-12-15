@@ -32,6 +32,12 @@ vi.mock('../../../src/dashboard/server/routes/misc/prerequisites-report.js', () 
 
 import { sharedSetupInstaller } from '../../../src/dashboard/server/services/setup-installs.js';
 
+/** Lets the finished job run its continuations. */
+async function flush(): Promise<void> {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+}
+const herdrState = () => sharedSetupInstaller().report().targets.herdr.job.state;
+
 const cacheResets = [mocks.refreshHostTools, mocks.resetFirstRunCheckMemo, mocks.invalidatePrerequisiteCatalog];
 
 beforeEach(() => {
@@ -50,14 +56,16 @@ describe('sharedSetupInstaller (PAN-6557)', () => {
     for (const reset of cacheResets) expect(reset).not.toHaveBeenCalled();
 
     finish();
-    await vi.waitFor(() => expect(sharedSetupInstaller().report().targets.herdr.job.state).toBe('succeeded'));
+    await flush();
+    expect(herdrState()).toBe('succeeded');
     for (const reset of cacheResets) expect(reset).toHaveBeenCalledTimes(1);
   });
 
   it('clears them after a failed job too: a failed install can leave part of the tool', async () => {
     mocks.herdr.mockRejectedValue(new Error('no network'));
     sharedSetupInstaller().start('herdr', 'button');
-    await vi.waitFor(() => expect(sharedSetupInstaller().report().targets.herdr.job.state).toBe('failed'));
+    await flush();
+    expect(herdrState()).toBe('failed');
     for (const reset of cacheResets) expect(reset).toHaveBeenCalledTimes(1);
   });
 });
