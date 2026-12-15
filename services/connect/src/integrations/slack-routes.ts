@@ -328,3 +328,25 @@ export const slackEvents: Handler = async (req, rc) => {
   }
   return (await forward(rc, 'slack-events', event, text)) ?? json({ ok: true });
 };
+
+/**
+ * POST /i/slack/interactivity: button clicks (WI-10). The signature covers the raw form body; the
+ * event is the form's `payload` JSON, and that JSON text is what the install DO seals (D-7). Slack
+ * shows anything but a 200 to the person as a failed click.
+ */
+export const slackInteractivity: Handler = async (req, rc) => {
+  const front = await verified(req, rc, 'slack-interactivity');
+  if (front.done) return front.done;
+  const payloadText = new URLSearchParams(new TextDecoder().decode(front.raw)).get('payload');
+  const payload = payloadText === null ? null : parseObject(payloadText);
+  if (payloadText === null || payload === null) {
+    logFrame('slack-interactivity', null, 'bad_payload');
+    return json({ error: 'bad_payload' }, 400);
+  }
+  const event = readSlackEvent(payload);
+  if (event === null || event.source !== 'action') {
+    logFrame('slack-interactivity', null, 'ignored');
+    return new Response(null, { status: 200 });
+  }
+  return (await forward(rc, 'slack-interactivity', event, payloadText)) ?? new Response(null, { status: 200 });
+};

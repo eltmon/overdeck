@@ -475,3 +475,79 @@ describe('POST /i/slack/events (PAN-6141 WI-9)', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// POST /i/slack/interactivity (PAN-6141 WI-10)
+
+function clickPayload(action: Record<string, unknown> = { action_id: 'allow', value: 'tok_abc' }, top: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    type: 'block_actions',
+    team: { id: 'T1', domain: 'acme' },
+    user: { id: 'U1' },
+    channel: { id: 'C1' },
+    container: { type: 'message', message_ts: TS },
+    message: { ts: TS, thread_ts: '1699999999.000001' },
+    actions: [{ type: 'button', action_ts: '1700000005.000300', ...action }],
+    ...top,
+  });
+}
+
+const form = (payload: string): string => new URLSearchParams({ payload }).toString();
+const FORM = 'application/x-www-form-urlencoded';
+
+describe('POST /i/slack/interactivity (PAN-6141 WI-10)', () => {
+  it('forwards a signed click with the payload JSON as body and answers 200 with an empty body', async () => {
+    const t = setup({ limit: () => true });
+    const payload = clickPayload();
+    const res = await t.signed('/i/slack/interactivity', form(payload), { contentType: FORM });
+    expect(res.status).toBe(200);
+    expect(res.text).toBe('');
+    expect(t.installCalls).toEqual([{ name: 'slack:T1', path: '/event', provider: 'slack', body: { body: payload } }]);
+    expect(t.limitKeys).toEqual(['slack:T1']);
+  });
+
+  it('answers 401 to a forged signature and 400 to a missing or malformed payload field', async () => {
+    const t = setup();
+    const body = form(clickPayload());
+    expect((await t.signed('/i/slack/interactivity', body, { contentType: FORM, secret: 'forged' })).status).toBe(401);
+    expect((await t.signed('/i/slack/interactivity', body.replace('tok_abc', 'tok_abd'), { contentType: FORM, signBody: body })).status).toBe(401);
+    expect((await t.signed('/i/slack/interactivity', 'other=1', { contentType: FORM })).status).toBe(400);
+    expect((await t.signed('/i/slack/interactivity', form('{not json'), { contentType: FORM })).status).toBe(400);
+    expect((await t.signed('/i/slack/interactivity', form('[1]'), { contentType: FORM })).status).toBe(400);
+    expect(t.installCalls).toEqual([]);
+  });
+
+  it('answers 200 without a Durable Object call to a view_submission or a link button', async () => {
+    const t = setup({ limit: () => true });
+    for (const payload of [
+      JSON.stringify({ type: 'view_submission', team: { id: 'T1' }, user: { id: 'U1' }, view: { id: 'V1' } }),
+      clickPayload({ action_id: 'docs', url: 'https://example.com' }),
+      clickPayload(undefined, { team: null }),
+    ]) {
+      const res = await t.signed('/i/slack/interactivity', form(payload), { contentType: FORM });
+      expect(res.status).toBe(200);
+      expect(res.text).toBe('');
+    }
+    expect(t.installCalls).toEqual([]);
+    expect(t.limitKeys).toEqual([]);
+  });
+
+  it('answers 500 when the forward fails and 429 when the limiter refuses', async () => {
+    for (const installAnswer of [() => jsonAnswer({ error: 'forward_failed' }, 500), () => Promise.reject(new Error('down'))]) {
+      const t = setup({ installAnswer });
+      expect((await t.signed('/i/slack/interactivity', form(clickPayload()), { contentType: FORM })).status).toBe(500);
+    }
+    const limited = setup({ limit: () => false });
+    const res = await limited.signed('/i/slack/interactivity', form(clickPayload()), { contentType: FORM });
+    expect(res.status).toBe(429);
+    expect(limited.installCalls).toEqual([]);
+  });
+
+  it('logs no button value, user id or signature', async () => {
+    const t = setup();
+    await t.signed('/i/slack/interactivity', form(clickPayload()), { contentType: FORM });
+    await t.signed('/i/slack/interactivity', form(clickPayload()), { contentType: FORM, secret: 'forged' });
+    expect(logs.length).toBeGreaterThan(0);
+    for (const line of logs) for (const secret of ['tok_abc', 'U1', SECRETS.SLACK_SIGNING_SECRET]) expect(line).not.toContain(secret);
+  });
+});
