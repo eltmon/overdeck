@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Check, Info, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useUiMode } from '../../lib/simple/uiMode';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { AnywhereSetUpRow } from './AnywhereSetUpRow';
+import { SetUpRow, type SetUpRowData, type SetUpRowStrings } from './SetUpRow';
+import { useSetupInstalls } from './useSetupInstalls';
 import {
-  CopyableCommand,
   installHintFor,
   type PrerequisiteCheck,
   type PrerequisitesReport,
@@ -14,8 +15,10 @@ import {
 /**
  * GetSetUpCard (PAN-4282 D7, D8, D10) — the Home-page "Get set up" checklist.
  *
- * Never blocks and runs nothing itself (`pan install` installs the tools
- * Overdeck needs): every row shows a copyable command for what is still missing. Shares the `['prerequisites']` query key
+ * Never blocks. Set up installs what Overdeck can install without elevated
+ * rights (Herdr; tmux and gh through Homebrew; socat) as a job on the server
+ * (PAN-6557, `useSetupInstalls`). A step it cannot do itself shows a copyable
+ * command and the reason. Shares the `['prerequisites']` query key
  * with SetupChecklistBanner (D10) so a Re-check here also updates the banner
  * on other tabs, and vice versa.
  */
@@ -85,10 +88,9 @@ export interface GetSetUpReport extends PrerequisitesReport {
   codingAgents?: CodingAgentsReport | null;
 }
 
-interface SetupStrings {
+interface SetupStrings extends SetUpRowStrings {
   title: string;
   subtitle: string;
-  setUp: string;
   recheck: string;
   signInDone: string;
   signInTodo: string;
@@ -111,7 +113,9 @@ interface SetupStrings {
   socatTodo: string;
   memoryPrefix: string;
   memoryLow: string;
-  runThis: string;
+  reasonSignIn: string;
+  reasonChooseAgent: string;
+  reasonDockerDesktop: string;
 }
 
 const ADVANCED_SETUP_STRINGS: SetupStrings = {
@@ -129,15 +133,6 @@ const ADVANCED_SETUP_STRINGS: SetupStrings = {
   socatDone: 'socat is installed (agent isolation)',
   socatTodo: 'Install socat (agent isolation)',
 };
-
-interface Row {
-  id: string;
-  done: boolean;
-  /** 'info': a neutral note (info icon), never a failure (PAN-6202 FR-7). */
-  tone?: 'info';
-  label: string;
-  commands: string[];
-}
 
 function findCheck(checks: PrerequisiteCheck[], id: string): PrerequisiteCheck | undefined {
   return checks.find((check) => check.id === id);
@@ -159,10 +154,10 @@ function codingAgentRows(
   strings: SetupStrings,
   platform: string,
   simple: boolean,
-): Row[] {
+): SetUpRowData[] {
   const codingAgents = report.codingAgents;
   if (!codingAgents) return [];
-  const rows: Row[] = [];
+  const rows: SetUpRowData[] = [];
 
   const signInAgent = codingAgents.agents.find((agent) => agent.harness === codingAgents.signInHarness);
   if (signInAgent) {
@@ -176,6 +171,7 @@ function codingAgentRows(
         ? doneLabel.replace('{name}', name)
         : signInAgent.signInHint ?? strings.signInTodo.replace('{name}', name),
       commands: done ? [] : signInAgent.signInCommands,
+      reason: strings.reasonSignIn,
     });
   }
 
@@ -194,6 +190,7 @@ function codingAgentRows(
         const check = findCheck(report.checks, id);
         return check ? [installHintFor(check, platform)] : [];
       }),
+      reason: strings.reasonChooseAgent,
     });
   } else if (codingAgents.state === 'ready' && defaultAgent && !defaultAgent.installed) {
     const check = findCheck(report.checks, defaultAgent.prerequisiteId);
@@ -204,6 +201,7 @@ function codingAgentRows(
         .replace('{name}', agentName(defaultAgent, simple))
         .replace('{names}', readyNames),
       commands: check ? [installHintFor(check, platform)] : [],
+      reason: strings.reasonChooseAgent,
     });
   } else if (codingAgents.state === 'ready') {
     rows.push({
@@ -222,22 +220,18 @@ function buildRows(
   strings: SetupStrings,
   platform: string,
   simple: boolean,
-): Row[] {
-  const rows: Row[] = codingAgentRows(report, strings, platform, simple);
+): SetUpRowData[] {
+  const rows: SetUpRowData[] = codingAgentRows(report, strings, platform, simple);
 
   if (report.auth) {
     const { gh } = report.auth;
     const ghCheck = findCheck(report.checks, 'gh');
-    rows.push({
-      id: 'github',
-      done: gh.ok,
-      label: gh.ok ? strings.githubDone : strings.githubTodo,
-      commands: gh.ok
-        ? []
-        : gh.installed || !ghCheck
-          ? ['gh auth login']
-          : [installHintFor(ghCheck, platform)],
-    });
+    const row = { id: 'github', done: gh.ok, label: gh.ok ? strings.githubDone : strings.githubTodo };
+    rows.push(
+      gh.installed || !ghCheck
+        ? { ...row, commands: ['gh auth login'], reason: strings.reasonSignIn }
+        : { ...row, commands: [installHintFor(ghCheck, platform)], install: 'gh' },
+    );
   }
 
   if (report.backend && report.backend.name !== 'tmux') {
@@ -248,6 +242,7 @@ function buildRows(
       done: available,
       label: available ? strings.agentsDone : strings.agentsTodo,
       commands: available || !herdrCheck ? [] : [installHintFor(herdrCheck, platform)],
+      install: 'herdr',
     });
   }
 
@@ -258,10 +253,11 @@ function buildRows(
       done: tmuxCheck.found,
       label: tmuxCheck.found ? strings.terminalsDone : strings.terminalsTodo,
       commands: tmuxCheck.found ? [] : [installHintFor(tmuxCheck, platform)],
+      install: 'tmux',
     });
   }
 
-  // PAN-6073: the dashboard cannot ask for a sudo password, so it shows the exact command.
+  // PAN-6073: bubblewrap needs a sudo password, which the dashboard cannot ask for.
   const isolation = report.isolation;
   if (isolation?.inUse) {
     rows.push({
@@ -269,12 +265,14 @@ function buildRows(
       done: isolation.bubblewrap.found,
       label: isolation.bubblewrap.found ? strings.bubblewrapDone : strings.bubblewrapTodo,
       commands: isolation.bubblewrap.found || !isolation.bubblewrap.command ? [] : [isolation.bubblewrap.command],
+      reason: strings.reasonNeedsAdmin,
     });
     rows.push({
       id: 'socat',
       done: isolation.socat.ready,
       label: isolation.socat.ready ? strings.socatDone : strings.socatTodo,
       commands: isolation.socat.ready || !isolation.socat.command ? [] : [isolation.socat.command],
+      install: 'socat',
     });
   }
 
@@ -285,6 +283,7 @@ function buildRows(
       done: dockerCheck.found,
       label: dockerCheck.found ? strings.dockerDone : strings.dockerTodo,
       commands: dockerCheck.found ? [] : [installHintFor(dockerCheck, platform)],
+      reason: platform === 'linux' ? strings.reasonNeedsAdmin : strings.reasonDockerDesktop,
     });
   }
 
@@ -372,6 +371,7 @@ export function GetSetUpCard({ onOpenSettings }: { onOpenSettings?: () => void }
   const strings = simple ? SIMPLE_STRINGS.setup : ADVANCED_SETUP_STRINGS;
   const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(new Set());
   const { report, valid: hasValidReport, recheck, isRefreshing } = useGetSetUpReport();
+  const { targets, requestErrors, install } = useSetupInstalls();
 
   const rows = useMemo(
     () => (hasValidReport && report ? buildRows(report, strings, report.platform, simple) : []),
@@ -413,34 +413,16 @@ export function GetSetUpCard({ onOpenSettings }: { onOpenSettings?: () => void }
       </div>
       <div className="mt-3 divide-y divide-border">
         {rows.map((row) => (
-          <div key={row.id} className="py-2">
-            <div className="flex items-center gap-3 min-w-0">
-              {row.done ? (
-                <Check className="w-4 h-4 text-muted-foreground shrink-0" aria-label="done" />
-              ) : row.tone === 'info' ? (
-                <Info className="w-4 h-4 text-muted-foreground shrink-0" aria-label="note" />
-              ) : (
-                <AlertTriangle className="w-4 h-4 text-warning-foreground shrink-0" aria-label="to do" />
-              )}
-              <span className="flex-1 text-sm text-foreground min-w-0">{row.label}</span>
-              {!row.done && row.commands.length > 0 && (
-                <button
-                  onClick={() => toggleRow(row.id)}
-                  className="px-2.5 py-1 text-xs font-medium rounded-sm bg-card border border-border text-foreground hover:bg-card-2 shrink-0"
-                >
-                  {strings.setUp}
-                </button>
-              )}
-            </div>
-            {!row.done && row.commands.length > 0 && expandedRows.has(row.id) && (
-              <div className="mt-2 ml-7 flex flex-col gap-1.5">
-                <span className="text-xs text-muted-foreground">{strings.runThis}</span>
-                {row.commands.map((command) => (
-                  <CopyableCommand key={command} command={command} />
-                ))}
-              </div>
-            )}
-          </div>
+          <SetUpRow
+            key={row.id}
+            row={row}
+            strings={strings}
+            status={row.install && targets ? targets[row.install] : null}
+            requestError={row.install && requestErrors[row.install]}
+            expanded={expandedRows.has(row.id)}
+            onToggle={() => toggleRow(row.id)}
+            onInstall={install}
+          />
         ))}
         {onOpenSettings && <AnywhereSetUpRow setUpLabel={strings.setUp} onOpenSettings={onOpenSettings} />}
         {report.memory && (
