@@ -4,17 +4,17 @@
     "created": "2026-12-15T14:22:35Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6509: Delegate Rally work and return results to the work item",
-    "updated": "2026-12-15T14:22:47.980Z"
+    "updated": "2026-12-15T14:23:13.581Z"
   },
   "plan": {
     "id": "pan-6509",
     "title": "Delegate Rally work and return results to the work item",
-    "status": "proposed",
+    "status": "running",
     "uid": "ef700f39-9f40-4524-8612-557bd83e2b7e",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-15T14:22:35Z",
-    "updated": "2026-12-15T14:22:47.980Z",
+    "updated": "2026-12-15T14:23:13.581Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6509",
@@ -1049,5 +1049,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
