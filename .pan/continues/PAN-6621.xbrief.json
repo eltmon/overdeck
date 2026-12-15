@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6621",
   "created": "2026-12-15T16:37:26.820Z",
-  "updated": "2026-12-15T16:53:05.319Z",
+  "updated": "2026-12-15T16:53:26.874Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,7 +10,7 @@
   "sessionHistory": [],
   "items": {
     "geometry-tolerance": {
-      "status": "in_progress",
+      "status": "blocked",
       "claimedBy": "agent-pan-6621",
       "claimedAt": "2026-12-15T16:37:26.820Z"
     },
