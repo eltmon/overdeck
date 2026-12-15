@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6606",
   "created": "2026-12-15T17:02:45.462Z",
-  "updated": "2026-12-15T19:59:10.073Z",
+  "updated": "2026-12-15T19:59:30.211Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "pool-cooldown.ac6": {
       "status": "completed",
       "doneAt": "2026-12-15T19:59:10.070Z"
+    },
+    "usage-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6606",
+      "claimedAt": "2026-12-15T19:59:30.211Z"
     }
   }
 }
