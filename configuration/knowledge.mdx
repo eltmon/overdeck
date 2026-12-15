@@ -143,7 +143,7 @@ The bundled `/okf` skill uses OKF v0.2 and still reads v0.1 bundles: `/okf docto
 - `/okf sync` finds nothing to update, because it compares pages with `repo:<path>@<sha>` citations that v0.1 pages do not have. Use `/okf study "focused topic"` instead.
 - The first v0.2 write regenerates the root `index.md`, and the bundle's own v0.1 CI check then fails with `L_INDEX_STALE`. Run `/okf upgrade-bundle`, regenerate the index and commit the result to fix it.
 
-To migrate, run `/okf upgrade-bundle`, preview the page changes with `/okf migrate --dry-run`, then run `/okf migrate`.
+To migrate, first create `.okf/config.yml` in the bundle with `code_repo: ../<project>` (the path to the code repository, relative to the bundle root; see `references/trust.md`). This must come first: `/okf migrate` pins a cited path as `repo:<path>@<sha>` only when `code_repo` is set, and running it again afterward does not pin citations it already wrote as plain paths. Then run `/okf upgrade-bundle`, preview the page changes with `/okf migrate --dry-run`, run `/okf migrate`, and regenerate the index and commit the result.
 
 ## Knowledge maintenance agent
 

@@ -56,7 +56,7 @@ The agent runs a sequence of `/okf` commands depending on the flags you pass:
 
 `/okf sync` updates only pages that cite `repo:<path>@<sha>` code or a
 captured source. An OKF v0.1 bundle has neither, so use `--focus` there until
-the bundle is migrated.
+the bundle is migrated with `code_repo` set.
 
 The command first tries to ensure `mnemos` is available on `PATH` (installing it
 on demand if necessary) and ingest the resolved bundle. The `/okf` skill searches
