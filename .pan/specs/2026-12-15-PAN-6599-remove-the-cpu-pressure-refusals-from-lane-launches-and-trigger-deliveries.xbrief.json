@@ -4,7 +4,7 @@
     "created": "2026-12-15T14:15:52Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6599: Remove the CPU-pressure refusals from lane launches and trigger deliveries",
-    "updated": "2026-12-15T14:16:21.999Z"
+    "updated": "2026-12-15T14:56:15.140Z"
   },
   "plan": {
     "id": "pan-6599",
@@ -12,9 +12,9 @@
     "status": "running",
     "uid": "cd5fc281-b3b3-4d33-abc9-7ba9af9c7217",
     "author": "agent:claude-opus-5-5",
-    "sequence": 5,
+    "sequence": 6,
     "created": "2026-12-15T14:15:52Z",
-    "updated": "2026-12-15T14:16:21.999Z",
+    "updated": "2026-12-15T14:56:15.140Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6599",
