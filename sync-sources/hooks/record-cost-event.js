@@ -31641,10 +31641,10 @@ function wrapDatabase(raw) {
 			if (options?.simple) return readFirstColumn(rows[0]);
 			return rows;
 		},
-		transaction: (fn) => {
+		transaction: (fn, mode) => {
 			return (...args) => {
 				if (transactionDepth === 0) {
-					raw.exec("BEGIN");
+					raw.exec(mode === "immediate" ? "BEGIN IMMEDIATE" : "BEGIN");
 					transactionDepth = 1;
 					let committed = false;
 					try {
