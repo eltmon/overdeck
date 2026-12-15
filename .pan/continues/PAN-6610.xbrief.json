@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6610",
   "created": "2026-12-15T16:37:03.193Z",
-  "updated": "2026-12-15T16:59:31.437Z",
+  "updated": "2026-12-15T16:59:34.362Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "browser-regression.ac3": {
       "status": "completed",
       "doneAt": "2026-12-15T16:59:31.437Z"
+    },
+    "navigation-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6610",
+      "claimedAt": "2026-12-15T16:59:34.362Z"
     }
   }
 }
