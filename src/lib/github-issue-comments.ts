@@ -1,0 +1,133 @@
+/**
+ * GitHub issue comments and repository access, as the Overdeck App (PAN-6507 D-3).
+ *
+ * GitHub delegation writes its comments through the App's metered REST door (`githubApi`), so they
+ * are authored by `<app-slug>[bot]`, which tells them from the operator's own, and they respect the
+ * quota pause. `GitHubTracker` does neither.
+ *
+ * Every failure is a `GitHubIssueApiError` whose message names the operation and the HTTP status
+ * only: GitHub's answer can repeat what was sent, so its text never leaves this module.
+ */
+import { generateAppJwt, loadGitHubAppConfig, withGitHubTimeout } from './github-app-auth.js';
+import { githubApi, githubApiAllPages } from './github-app.js';
+
+/** `transient`: try again later. `not_found`: the object is gone or hidden. `refused`: trying again does not help. */
+export type GitHubIssueApiErrorKind = 'transient' | 'not_found' | 'refused';
+
+export class GitHubIssueApiError extends Error {
+  constructor(
+    operation: string,
+    readonly kind: GitHubIssueApiErrorKind,
+    readonly status: number | null,
+  ) {
+    super(`GitHub ${operation} failed: ${status ?? 'no answer'}`);
+    this.name = 'GitHubIssueApiError';
+  }
+}
+
+function errorFor(operation: string, status: number | null): GitHubIssueApiError {
+  const kind = status === null || status === 429 || status >= 500 ? 'transient' : status === 404 ? 'not_found' : 'refused';
+  return new GitHubIssueApiError(operation, kind, status);
+}
+
+/**
+ * Runs one App REST call. `githubApi` throws `GitHub API <method> <path> failed: <status> <text>`;
+ * a network error, a timeout, a rate limit and a quota pause carry no status, so they are transient.
+ */
+async function call<T>(operation: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const match = / failed: (\d{3}) /.exec(error instanceof Error ? error.message : '');
+    throw errorFor(operation, match ? Number(match[1]) : null);
+  }
+}
+
+function repoPath(owner: string, repo: string): string {
+  return `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+}
+
+function withBody(method: 'POST' | 'PATCH', body: string): RequestInit {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body }) };
+}
+
+/** Posts a comment on an issue and returns its id. */
+export async function createIssueComment(owner: string, repo: string, number: number, body: string): Promise<number> {
+  const created = await call('comment create', () =>
+    githubApi<{ id: number }>(`${repoPath(owner, repo)}/issues/${number}/comments`, withBody('POST', body)),
+  );
+  return created.id;
+}
+
+export async function updateIssueComment(owner: string, repo: string, commentId: number, body: string): Promise<void> {
+  await call('comment edit', () =>
+    githubApi(`${repoPath(owner, repo)}/issues/comments/${commentId}`, withBody('PATCH', body)),
+  );
+}
+
+/** The id of the issue's first comment that starts with `marker` and was written by `botLogin`, or null. */
+export async function findAppIssueComment(
+  owner: string,
+  repo: string,
+  number: number,
+  marker: string,
+  botLogin: string,
+): Promise<number | null> {
+  const comments = await call('comment search', () =>
+    githubApiAllPages<{ id: number; body?: string | null; user?: { login?: string } | null }>(
+      `${repoPath(owner, repo)}/issues/${number}/comments`,
+    ),
+  );
+  const login = botLogin.toLowerCase();
+  return comments.find((comment) => comment.body?.startsWith(marker) && comment.user?.login?.toLowerCase() === login)?.id ?? null;
+}
+
+export type GitHubRepoPermission = 'admin' | 'write' | 'read' | 'none';
+
+/**
+ * What `login` may do in the repository now. GitHub reports maintain as `write` and triage as
+ * `read`; a 404 and any value this does not know are `none`.
+ */
+export async function repoPermission(owner: string, repo: string, login: string): Promise<GitHubRepoPermission> {
+  try {
+    const { permission } = await call('access lookup', () =>
+      githubApi<{ permission?: unknown }>(`${repoPath(owner, repo)}/collaborators/${encodeURIComponent(login)}/permission`),
+    );
+    return permission === 'admin' || permission === 'write' || permission === 'read' ? permission : 'none';
+  } catch (error) {
+    if (error instanceof GitHubIssueApiError && error.kind === 'not_found') return 'none';
+    throw error;
+  }
+}
+
+export interface GitHubInstallationAccess {
+  readonly permissions: Record<string, string>;
+  readonly events: string[];
+}
+
+/**
+ * The permissions and webhook events the repository's installation granted the App, read with the
+ * App's own JWT; null when no App is configured or it is not installed on the repository.
+ */
+export async function repoInstallationAccess(owner: string, repo: string): Promise<GitHubInstallationAccess | null> {
+  const config = loadGitHubAppConfig();
+  if (!config) return null;
+  const operation = 'installation lookup';
+  const jwt = generateAppJwt(config.appId, config.privateKey);
+  let status: number;
+  let body: { permissions?: Record<string, string>; events?: string[] } | null;
+  try {
+    ({ status, body } = await withGitHubTimeout(operation, async (signal) => {
+      const response = await fetch(`https://api.github.com${repoPath(owner, repo)}/installation`, {
+        headers: { Authorization: `Bearer ${jwt}`, Accept: 'application/vnd.github+json', 'User-Agent': 'overdeck' },
+        signal,
+      });
+      return { status: response.status, body: response.status === 200 ? await response.json() : null };
+    }));
+  } catch {
+    throw errorFor(operation, null);
+  }
+  if (status === 404) return null;
+  if (body === null) throw errorFor(operation, status);
+  return { permissions: body.permissions ?? {}, events: body.events ?? [] };
+}
