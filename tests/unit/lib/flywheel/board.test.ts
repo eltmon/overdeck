@@ -65,7 +65,7 @@ describe('activity labels (FR-5)', () => {
       'review.verdict-deferred', 'review.verdict-replay-gave-up',
       'review.stalled', 'review.stall-escalated', 'review.dispatch-failed', 'review.resume-declined',
       'review.approval-carried', 'review.stale-approval-rerequested', 'review.skipped-merged',
-      'uat.verdict', 'feedback.delivered', 'feedback.skipped',
+      'uat.verdict', 'feedback.delivered', 'feedback.skipped', 'feedback.held',
       'feedback.undelivered', 'feedback.followup_filed', 'feedback.followup_failed',
       'merge.attempted', 'merge.completed', 'merge.failed',
       'strike.landed',

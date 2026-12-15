@@ -41,7 +41,7 @@ export type PipelineJournalEntryType =
   | 'review.verdict-deferred' | 'review.verdict-replay-gave-up'
   | 'review.stalled' | 'review.stall-escalated' | 'review.dispatch-failed' | 'review.resume-declined'
   | 'review.approval-carried' | 'review.stale-approval-rerequested' | 'review.skipped-merged'
-  | 'uat.verdict' | 'feedback.delivered' | 'feedback.skipped'
+  | 'uat.verdict' | 'feedback.delivered' | 'feedback.skipped' | 'feedback.held'
   | 'feedback.undelivered' | 'feedback.followup_filed' | 'feedback.followup_failed'
   | 'merge.attempted' | 'merge.completed' | 'merge.failed'
   | 'strike.landed'
@@ -239,11 +239,13 @@ export function isHousekeepingEntry(entry: Pick<PipelineJournalEntry, 'type'>): 
 
 /**
  * PAN-6144: a pipeline step, as the last-step readers mean it. `stack.*`
- * housekeeping and `planning.finalized` (a planner fact written at finalize)
- * are journaled beside the pipeline and never end or replace a step.
+ * housekeeping, `planning.finalized` (a planner fact written at finalize) and
+ * `feedback.held` (PAN-6464: CodeRabbit feedback queued while a run is in
+ * flight, not a step the run took) are journaled beside the pipeline and
+ * never end or replace a step.
  */
 export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type'>): boolean {
-  return !isHousekeepingEntry(entry) && entry.type !== 'planning.finalized';
+  return !isHousekeepingEntry(entry) && entry.type !== 'planning.finalized' && entry.type !== 'feedback.held';
 }
 
 /** The last entry that is a pipeline step (non-step entries skipped), or null. */
@@ -252,6 +254,22 @@ export function lastPipelineStep(entries: readonly PipelineJournalEntry[]): Pipe
     if (isPipelineStepEntry(entries[index])) return entries[index];
   }
   return null;
+}
+
+/** PAN-6464: a run that has not ended. Quick reviews journal no `review.dispatched`, so `verification.passed` is the tail for the whole review. */
+const RUN_IN_FLIGHT_TYPES: ReadonlySet<PipelineJournalEntryType> = new Set<PipelineJournalEntryType>([
+  'review.requested', 'verification.started', 'verification.passed',
+  'review.dispatched', 'review.redispatched', 'review.verdict-deferred',
+]);
+/** A tail older than this belongs to a run that died without saying so. Matches PARENT_REVIEW_TIMEOUT_MS. */
+export const RUN_IN_FLIGHT_MAX_MS = 45 * 60_000;
+
+/** PAN-6464: whether the last pipeline step is a run that has not ended yet. */
+export function pipelineRunInFlight(entries: readonly PipelineJournalEntry[], now = Date.now()): boolean {
+  const last = lastPipelineStep(entries);
+  if (!last || !RUN_IN_FLIGHT_TYPES.has(last.type)) return false;
+  const at = Date.parse(last.at);
+  return Number.isFinite(at) && now - at < RUN_IN_FLIGHT_MAX_MS;
 }
 
 /** Why a reclaim stopped containers. An entry without `reason` predates PAN-5250 and is a memory reclaim. */

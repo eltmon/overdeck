@@ -60,6 +60,7 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'uat.verdict': 'acceptance check verdict posted',
   'feedback.delivered': 'feedback delivered to agent',
   'feedback.skipped': 'feedback skipped',
+  'feedback.held': 'feedback held until the review ends',
   'feedback.undelivered': 'feedback not delivered',
   'feedback.followup_filed': 'follow-up issue filed',
   'feedback.followup_failed': 'follow-up issue could not be filed',
