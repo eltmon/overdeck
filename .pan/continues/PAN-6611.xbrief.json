@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6611",
   "created": "2026-12-15T15:34:23.034Z",
-  "updated": "2026-12-15T16:01:07.819Z",
+  "updated": "2026-12-15T16:01:09.554Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,6 +98,11 @@
     "successor-docs.ac2": {
       "status": "completed",
       "doneAt": "2026-12-15T16:01:07.818Z"
+    },
+    "browser-verification": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6611",
+      "claimedAt": "2026-12-15T16:01:09.554Z"
     }
   }
 }
