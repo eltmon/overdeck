@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6610",
   "created": "2026-12-15T16:37:03.193Z",
-  "updated": "2026-12-15T16:43:10.551Z",
+  "updated": "2026-12-15T16:43:12.885Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "conversation-history.ac4": {
       "status": "completed",
       "doneAt": "2026-12-15T16:43:10.551Z"
+    },
+    "pane-history": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6610",
+      "claimedAt": "2026-12-15T16:43:12.885Z"
     }
   }
 }
