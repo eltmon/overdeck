@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6626",
   "created": "2026-12-15T20:55:05.577Z",
-  "updated": "2026-12-15T21:39:02.502Z",
+  "updated": "2026-12-15T23:12:15.526Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -165,6 +165,9 @@
     "docs.ac3": {
       "status": "completed",
       "doneAt": "2026-12-15T21:39:02.502Z"
+    },
+    "work-spec.ac3": {
+      "status": "cancelled"
     }
   }
 }
