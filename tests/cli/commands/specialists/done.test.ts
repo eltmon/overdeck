@@ -23,6 +23,7 @@ const {
   mockForgeApprovalAtHead,
   mockGetAgentState,
   mockEmitActivityEntry,
+  mockReleaseHeldCodeRabbitReviews,
   mockHoldApprovalForCodeRabbit,
 } = vi.hoisted(() => ({
   mockDiscoverArtifact: vi.fn(),
@@ -37,12 +38,17 @@ const {
   mockForgeApprovalAtHead: vi.fn(),
   mockGetAgentState: vi.fn(),
   mockEmitActivityEntry: vi.fn(),
+  mockReleaseHeldCodeRabbitReviews: vi.fn(async () => 0),
   mockHoldApprovalForCodeRabbit: vi.fn(async () => ({ hold: false, reason: 'test' })),
 }));
 
 // PAN-6464: this suite records `passed` as an agent on a GitHub feature PR
 // (e.g. the `--run-id` tests below), which would otherwise reach the real
 // `gh` CLI through the verdict-hold door.
+vi.mock('../../../../src/lib/cloister/coderabbit-held-release.js', () => ({
+  releaseHeldCodeRabbitReviews: mockReleaseHeldCodeRabbitReviews,
+}));
+
 vi.mock('../../../../src/lib/cloister/coderabbit-verdict-hold.js', () => ({
   holdApprovalForCodeRabbit: mockHoldApprovalForCodeRabbit,
 }));
@@ -247,6 +253,7 @@ describe('specialists done command', () => {
     });
     expect(mockCommentOnArtifact).not.toHaveBeenCalled();
     expect(mockDeliverReviewVerdictFeedback).not.toHaveBeenCalled();
+    expect(mockReleaseHeldCodeRabbitReviews).not.toHaveBeenCalled();
   });
 
   it('a blocked review posts REQUEST_CHANGES and delivers feedback', async () => {
@@ -273,6 +280,21 @@ describe('specialists done command', () => {
       prUrl: ARTIFACT_URL,
       runId: 'agent-pan-1059-review-abcdef12',
     });
+    expect(mockReleaseHeldCodeRabbitReviews).toHaveBeenCalledWith('PAN-1059', '/project/workspaces/feature-pan-1059', { stage: 'rework' });
+    expect(mockDeliverReviewVerdictFeedback).toHaveBeenCalledBefore(mockReleaseHeldCodeRabbitReviews);
+  });
+
+  it('keeps the failed verdict and exits successfully when release throws', async () => {
+    mockReleaseHeldCodeRabbitReviews.mockRejectedValueOnce(new Error('offline'));
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    const { doneAndExitCommand } = await import('../../../../src/cli/commands/specialists/done.js');
+
+    await doneAndExitCommand('review', 'pan-1059', { status: 'failed', notes: 'synthesis crashed' });
+
+    expect(mockPostReviewVerdict).toHaveBeenCalledTimes(1);
+    expect(mockAppendPipelineEntry).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ type: 'review.verdict' }));
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('Could not release held CodeRabbit findings'));
+    expect(exit).toHaveBeenCalledWith(0);
   });
 
   it('a failed review also posts REQUEST_CHANGES and delivers feedback', async () => {

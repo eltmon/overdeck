@@ -608,6 +608,13 @@ export async function doneCommand(
       });
       console.warn(chalk.yellow(`Could not deliver review feedback: ${message}`));
     }
+    // PAN-6464: send held findings with the rejection so the agent can fix both in one push.
+    try {
+      const { releaseHeldCodeRabbitReviews } = await import('../../../lib/cloister/coderabbit-held-release.js');
+      await withFeedbackDeadline(releaseHeldCodeRabbitReviews(normalizedIssueId, workspacePath, { stage: 'rework' }));
+    } catch (err) {
+      console.warn(chalk.yellow(`Could not release held CodeRabbit findings (deacon-lite retries): ${err instanceof Error ? err.message : String(err)}`));
+    }
   }
 
   // PAN-4030: the UAT verdict is already on the PR; a failure owes rework, so
