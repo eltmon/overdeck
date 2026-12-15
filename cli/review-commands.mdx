@@ -56,9 +56,15 @@ Depending on the issue's state, the request can instead:
   (`Verification already running for <id>; review will start automatically
   when it passes`);
 - refuse when the project is not in `projects.yaml`;
-- re-queue tests without a new review, if the PR is already approved but its
-  checks are not green;
-- succeed as a no-op, if the PR is approved and its checks are green.
+- re-queue tests without a new review, if the PR is already approved at its
+  newest commit but its checks are not green;
+- succeed as a no-op, if the PR is approved at its newest commit and its checks
+  are green.
+
+An approval covers only the commit it was given for. If you pushed after the
+approval, or the workspace has unpushed commits that need a review, the request starts
+verification and a new review, also in the first seconds after a push, when
+GitHub can still show the old commit.
 
 **Circuit breaker:** an issue gets at most 25 automatic re-review requests.
 After that the command exits 1 with `Circuit breaker triggered!`, and an

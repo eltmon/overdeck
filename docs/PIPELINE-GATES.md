@@ -2536,6 +2536,8 @@ therefore short-circuits an approved PR as `already-passed` or
 does not stand at the current head, the request starts the review pipeline.
 An approval that stands, or one that cannot be read, keeps the old behavior.
 
+**A request right after a push (PAN-6527).** GitHub reports the old PR head for some seconds after a push, so its answer alone can call a stale approval current. `readApprovalStandsAtHead` first asks the workspace (`cloister/work-beyond-pr-head.ts`, local git only): when `refs/remotes/origin/<source>` has commits the reported head lacks, the approval does not stand and the pipeline starts. A workspace that is behind the PR head, or a head this clone does not have, proves nothing, and the forge's answer is used. For `pan review request` and `pan done`, an unpushed non-merge commit whose change needs a review (`pathsNeedingReview`, the rule the polyrepo merge door uses) also counts; requests with any other source ignore it, so they never push an agent's unfinished work. When the two GitHub reads report different heads, a push just landed and the approval does not stand, whether a review or a verdict marker gave it. Pushes made from a remote VM or another clone are covered only by that last check.
+
 **The review backstop.** After a repair, the agent's own
 `pan review request` normally starts re-review. If a repair entry exists for
 head H1, the PR is now at a different head that the forge calls mergeable, no
