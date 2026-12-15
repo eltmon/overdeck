@@ -77,6 +77,27 @@ describe('SetupStrip', () => {
     expect(screen.getByText('Get set up')).toBeInTheDocument();
   });
 
+  it.each([
+    ['simple', 'The terminal helper is not installed'],
+    ['advanced', 'tmux is not installed'],
+  ] as const)('names a missing tmux in %s mode and swaps in the card on Set up (PAN-6557)', async (mode, text) => {
+    useUiMode.setState({ mode });
+    const base = report();
+    const tmux = { id: 'tmux', name: 'tmux', required: false, purpose: 'p', found: false, version: null, install: { linux: 'sudo apt install tmux', mac: 'brew install tmux', win: 'wsl' } };
+    renderStrip({ ...base, checks: [...base.checks, tmux] });
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Set up' }));
+    expect(screen.queryByTestId('home-setup-strip')).not.toBeInTheDocument();
+    expect(screen.getByText('Get set up')).toBeInTheDocument();
+  });
+
+  it('does not name tmux when it is installed', async () => {
+    const base = report();
+    const tmux = { id: 'tmux', name: 'tmux', required: false, purpose: 'p', found: true, version: '3.3', install: { linux: '', mac: '', win: '' } };
+    renderStrip({ ...base, checks: [...base.checks, tmux] });
+    expect(await screen.findByTestId('home-setup-strip')).not.toHaveTextContent('terminal helper');
+  });
+
   it('offers Set up Anywhere only when Anywhere needs setting up', async () => {
     renderStrip(report());
     await screen.findByTestId('home-setup-strip');

@@ -7,6 +7,8 @@ import { httpHandler } from "./http-handler.js";
  *   GET  /api/prereqs             — list all features and their tool status
  *   GET  /api/prereqs/:feature    — check which tools are missing for a feature
  *   POST /api/prereqs/install     — install a specific tool by name
+ *   GET  /api/prereqs/installs          — the Get set up card's install jobs (PAN-6557)
+ *   POST /api/prereqs/installs/:target  — start one of them
  */
 
 import { Effect, Layer } from "effect";
@@ -20,6 +22,8 @@ import {
   type PrereqFeature,
   type PrereqTool,
 } from "../../../lib/prereqs/registry.js";
+import { SETUP_INSTALL_TARGETS, type SetupInstaller } from "../../../lib/setup-installer.js";
+import { sharedSetupInstaller } from "../services/setup-installs.js";
 import { rejectUnsafeDashboardMutationRequest } from "./dashboard-auth.js";
 
 const readJsonBody = Effect.gen(function* () {
@@ -121,10 +125,49 @@ const installToolRoute = HttpRouter.add(
   )
 );
 
+// ─── Routes: /api/prereqs/installs (PAN-6557) ─────────────────────────────────
+
+let setupInstaller: () => SetupInstaller = sharedSetupInstaller;
+
+/** Test seam: the installer the setup install routes use. */
+export function _setSetupInstallerForTests(installer: SetupInstaller | null): void {
+  setupInstaller = installer === null ? sharedSetupInstaller : () => installer;
+}
+
+const setupInstallsRoute = HttpRouter.add(
+  "GET",
+  "/api/prereqs/installs",
+  httpHandler(Effect.sync(() => jsonResponse(setupInstaller().report())))
+);
+
+const startSetupInstallRoute = HttpRouter.add(
+  "POST",
+  "/api/prereqs/installs/:target",
+  httpHandler(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const authError = rejectUnsafeDashboardMutationRequest(request);
+      if (authError) return authError;
+      const params = yield* HttpRouter.params;
+      const target = SETUP_INSTALL_TARGETS.find((name) => name === params["target"]);
+      if (!target) {
+        return jsonResponse({ error: `Unknown install target: ${params["target"] ?? ""}` }, { status: 400 });
+      }
+      const status = setupInstaller().start(target, "button");
+      if (status.block !== null) {
+        return jsonResponse({ error: "not_installable", block: status.block }, { status: 409 });
+      }
+      return jsonResponse(status, { status: 202 });
+    })
+  )
+);
+
 export const prereqsRouteLayer = Layer.mergeAll(
   listPrereqsRoute,
   checkFeatureRoute,
-  installToolRoute
+  installToolRoute,
+  setupInstallsRoute,
+  startSetupInstallRoute
 );
 
 export default prereqsRouteLayer;

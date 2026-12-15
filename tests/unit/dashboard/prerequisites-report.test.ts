@@ -7,6 +7,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   buildPrerequisitesReport,
+  invalidatePrerequisiteCatalog,
   PREREQUISITE_CATALOG_TTL_MS,
   type PrerequisitesReportDeps,
 } from '../../../src/dashboard/server/routes/misc/prerequisites-report.js';
@@ -225,5 +226,22 @@ describe('the prerequisite catalog cache', () => {
     const report = await buildPrerequisitesReport({ refresh: false }, deps);
     expect(checkPrerequisites).toHaveBeenCalledTimes(2);
     expect(report).toEqual(good);
+  });
+});
+
+describe('invalidatePrerequisiteCatalog (PAN-6557)', () => {
+  it('makes the next report run the catalog check again', async () => {
+    const checkPrerequisites = vi.fn().mockResolvedValueOnce(catalogReport(false)).mockResolvedValueOnce(catalogReport(true));
+    const deps = makeDeps({ checkPrerequisites });
+    const tmuxFound = async () =>
+      (await buildPrerequisitesReport({ refresh: false }, deps)).checks.find((check) => check.id === 'tmux')?.found;
+
+    expect(await tmuxFound()).toBe(false);
+    expect(await tmuxFound()).toBe(false);
+    expect(checkPrerequisites).toHaveBeenCalledTimes(1);
+
+    invalidatePrerequisiteCatalog(checkPrerequisites);
+    expect(await tmuxFound()).toBe(true);
+    expect(checkPrerequisites).toHaveBeenCalledTimes(2);
   });
 });
