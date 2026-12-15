@@ -1233,21 +1233,30 @@ describe('ConversationList virtualized rows (PAN-6446)', () => {
   it.each([
     ...['detach', 'detach-successors'].flatMap(operation =>
       (operation === 'detach' ? ['inbox', 'settled', 'snoozed', 'needsYou'] : ['inbox']).flatMap(destination =>
-        [false, true].map(moveFocus => ({ operation, destination, moveFocus, scope: 'all' as const })))),
-    ...['settled', 'snoozed'].map(destination => ({ operation: 'detach', destination, moveFocus: false, scope: 'active' as const })),
+        [false, true].map(moveFocus => ({ operation, destination, moveFocus, scope: 'all' as const, nested: false })))),
+    ...['settled', 'snoozed'].map(destination => ({ operation: 'detach', destination, moveFocus: false, scope: 'active' as const, nested: false })),
+    ...['settled', 'snoozed', 'inbox'].flatMap(destination => [
+      { operation: 'detach-successors', destination, moveFocus: false, scope: 'all' as const, nested: true },
+      { operation: 'detach-successors', destination, moveFocus: true, scope: 'all' as const, nested: true },
+      { operation: 'detach-successors', destination, moveFocus: false, scope: 'active' as const, nested: true },
+    ]),
   ])(
-    'handles $operation focus in $destination (user moved focus: $moveFocus, scope: $scope)', async ({ operation, destination, moveFocus, scope }) => {
+    'handles $operation focus in $destination (user moved focus: $moveFocus, scope: $scope, nested: $nested)', async ({ operation, destination, moveFocus, scope, nested }) => {
       const bulk = operation === 'detach-successors';
-      const target = bulk ? 'source' : 'child';
+      const target = nested ? 'nested' : bulk ? 'source' : 'child';
       let conversations = [
         ...manyConversations(100),
         { ...mockConversation, id: 2000, name: 'source', title: 'Source', createdAt: '2023-01-01',
-          sessionAlive: !bulk, directSuccessorCount: 1, parentConversationId: null },
+          sessionAlive: !bulk, directSuccessorCount: 1, parentConversationId: null,
+          settledAt: nested && destination === 'settled' ? '2026-12-01T00:00:00Z' : null,
+          snoozedUntil: nested && destination === 'snoozed' ? '2099-01-01T00:00:00Z' : null },
         { ...mockConversation, id: 2001, name: 'child', title: 'Child', createdAt: '2023-01-02',
-          sessionAlive: bulk, parentConversationId: 2000,
-          settledAt: ['settled', 'needsYou'].includes(destination) ? '2026-12-01T00:00:00Z' : null,
-          snoozedUntil: ['snoozed', 'needsYou'].includes(destination) ? '2099-01-01T00:00:00Z' : null,
-          pendingInputCount: destination === 'needsYou' ? 1 : 0 },
+          sessionAlive: bulk && !nested, parentConversationId: nested ? 2002 : 2000,
+          settledAt: !nested && ['settled', 'needsYou'].includes(destination) ? '2026-12-01T00:00:00Z' : null,
+          snoozedUntil: !nested && ['snoozed', 'needsYou'].includes(destination) ? '2099-01-01T00:00:00Z' : null,
+          pendingInputCount: nested || destination === 'needsYou' ? 1 : 0 },
+        ...(nested ? [{ ...mockConversation, id: 2002, name: 'nested', title: 'Nested',
+          createdAt: '2023-01-01', parentConversationId: 2000, directSuccessorCount: 1 }] : []),
       ];
       let completePatch!: () => void;
       const patchReady = new Promise<void>(resolve => { completePatch = resolve; });
@@ -1296,7 +1305,7 @@ describe('ConversationList virtualized rows (PAN-6446)', () => {
       if (moveFocus) {
         expect(screen.getByRole('textbox', { name: 'Composer' })).toHaveFocus();
         expect(scroller.scrollTop).toBe(0);
-      } else if (scope === 'active') {
+      } else if (scope === 'active' && destination !== 'inbox') {
         expect(targetRow()).toBeNull();
         expect(scroller.scrollTop).toBe(0);
       } else {
@@ -1304,6 +1313,13 @@ describe('ConversationList virtualized rows (PAN-6446)', () => {
           if (destination !== 'needsYou') expect(scroller.scrollTop).toBeGreaterThan(4000);
           expect(targetRow()).toHaveFocus();
         });
+      }
+      if (nested) {
+        expect(conversations.find(c => c.name === 'nested')?.parentConversationId).toBe(2000);
+        if (!moveFocus && (scope === 'all' || destination === 'inbox')) {
+          expect(screen.getByRole('button', { name: 'Show 1 successor of Source' })).toHaveAttribute('aria-expanded', 'false');
+          expect(targetRow()).toHaveFocus();
+        }
       }
       const expanded = JSON.parse(localStorage.getItem('commandDeck.sections.expanded') ?? '[]');
       expect(expanded).toEqual(!moveFocus && scope === 'all' && ['settled', 'snoozed'].includes(destination) ? [destination] : []);

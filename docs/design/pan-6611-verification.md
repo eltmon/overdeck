@@ -173,3 +173,33 @@ read responses restored across restart. The temporary server launcher and
 journey timeout were restored before commit. Frontend strict typecheck/build,
 76 list tests, full changed-file lint, final test-file ESLint and diff checks
 passed. Settled and Snoozed focus screenshots were inspected directly.
+
+## Nested bulk-parent focus follow-up (review B3)
+
+The review reproduced a selected nested parent disappearing after its last
+pending child detached: the containing root returned from Needs you to a
+collapsed Settled/Snoozed section, but focus lookup searched roots only. Both
+new isolated-browser cases reproduced the missing target after a successful
+PATCH against the unchanged frontend, using committed timeout defaults.
+
+Focus lookup now checks the flattened descendants held by each section root.
+It runs only while a focus request is pending and retains the existing scope
+and composer-focus guards. The selected-descendant rendering rule keeps the
+parent visible when loss of the last pending child collapses its group. Unit
+cases cover nested bulk parents in Settled, Snoozed and Inbox, composer focus
+and Active scope. Browser cases use real relationship writes and confirm the
+parent remains attached while its child detaches, the section expands, the
+group collapses, and the selected parent regains focus beyond 100 other rows.
+
+Validation for B3: both new browser cases failed before the fix because the
+selected row vanished after the successful PATCH. After rebuilding, all six
+detach-focus browser cases passed with the committed configuration, timeout
+limits and server launcher. Nested Settled/Snoozed screenshots were inspected.
+Frontend strict typecheck/build and focused ESLint passed. The initial unit
+command remained in gate admission, then ended with status 143 without a
+result; validation was restarted on both affected list test files.
+The full unit rerun passed 84 of 85 tests after the existing wrapper's
+30-minute CPU admission timeout triggered its automatic fallback. One nested
+Inbox case exceeded the five-second default without an assertion failure;
+its isolated retry uses a 30-second CLI budget. Committed test limits and
+admission settings remain unchanged.

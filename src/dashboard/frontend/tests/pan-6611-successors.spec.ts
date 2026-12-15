@@ -204,11 +204,12 @@ test('successor actions preserve content, history, permissions, focus and persis
   }
 });
 
-for (const { bulk, destination } of [
+for (const { bulk, destination, nested = false } of [
   { bulk: false, destination: 'inbox' }, { bulk: true, destination: 'inbox' },
   { bulk: false, destination: 'settled' }, { bulk: false, destination: 'snoozed' },
+  { bulk: true, destination: 'settled', nested: true }, { bulk: true, destination: 'snoozed', nested: true },
 ]) {
-  test(`detaching ${bulk ? 'all successors' : 'one successor'} restores focus in ${destination} beyond the virtual window`, async ({ browser }, testInfo) => {
+  test(`detaching ${bulk ? 'all successors' : 'one successor'} restores focus in ${destination} beyond the virtual window${nested ? ' for a nested parent' : ''}`, async ({ browser }, testInfo) => {
     const home = testInfo.outputPath('home');
     const fakeHome = testInfo.outputPath('fake-home');
     mkdirSync(home, { recursive: true }); mkdirSync(fakeHome, { recursive: true });
@@ -216,7 +217,7 @@ for (const { bulk, destination } of [
     const db = openDatabase(join(home, OVERDECK_DB_FILENAME));
     const context = await browser.newContext({ viewport: { width: 1100, height: 900 } });
     let page = await context.newPage();
-    const target = bulk ? 'source' : 'child';
+    const target = bulk && !nested ? 'source' : 'child';
     try {
       const insert = db.prepare(`INSERT INTO conversations
         (id, name, title, cwd, created_at, ended_at, status, harness, model, parent_conversation_id, started_by)
@@ -224,17 +225,20 @@ for (const { bulk, destination } of [
       const old = Date.parse('2023-01-01');
       for (const name of ['source', 'child']) insert.run(name, name, name, home, old, old, name === 'child' ? 'source' : null);
       for (let i = 0; i < 100; i++) insert.run(`other-${i}`, `other-${i}`, `Other ${i}`, home, old + 86_400_000, old + 86_400_000, null);
-      if (destination === 'settled') db.prepare("UPDATE conversations SET settled_at = ?, settle_reason = 'manual' WHERE id = 'child'").run(Date.now());
-      if (destination === 'snoozed') db.prepare("UPDATE conversations SET snoozed_until = ? WHERE id = 'child'").run(Date.parse('2099-01-01'));
+      if (nested) insert.run('grandchild', 'grandchild', 'grandchild', home, old, old, 'child');
+      const triageTarget = nested ? 'source' : 'child';
+      if (destination === 'settled') db.prepare("UPDATE conversations SET settled_at = ?, settle_reason = 'manual' WHERE id = ?").run(Date.now(), triageTarget);
+      if (destination === 'snoozed') db.prepare('UPDATE conversations SET snoozed_until = ? WHERE id = ?').run(Date.parse('2099-01-01'), triageTarget);
       const before = db.prepare('SELECT * FROM conversations ORDER BY id').all<Record<string, unknown>>();
       await page.addInitScript(() => localStorage.setItem('overdeck:bots-hint-seen', '1'));
       let showWarnings = false;
-      // Synthetic liveness elevates the attached group; writes still use the real route.
+      // Synthetic liveness/pending input elevates the group; writes still use the real route.
       const readConversations = async (route: Route) => {
         const response = await route.fetch();
         const rows = await response.json();
         await route.fulfill({ response, json: rows.map((c: Record<string, unknown>) =>
-          c.name === 'child' && showWarnings ? { ...c, stalledSince: '2026-12-01T00:00:00Z', forkFallbackReason: 'handoff-request-failed' }
+          nested ? (c.name === 'grandchild' ? { ...c, pendingInputCount: 1 } : c)
+            : c.name === 'child' && showWarnings ? { ...c, stalledSince: '2026-12-01T00:00:00Z', forkFallbackReason: 'handoff-request-failed' }
             : c.name === (bulk ? 'child' : 'source') ? { ...c, sessionAlive: true } : c) });
       };
       await page.route('**/api/conversations', readConversations);
@@ -262,7 +266,11 @@ for (const { bulk, destination } of [
         const current = after.find(c => c.id === original.id)!;
         for (const field of ['archived_at', 'settled_at', 'settle_reason', 'snoozed_until']) expect(current[field]).toEqual(original[field]);
       }
-      expect(after.find(c => c.id === 'child')?.parent_conversation_id).toBeNull();
+      expect(after.find(c => c.id === (nested ? 'grandchild' : 'child'))?.parent_conversation_id).toBeNull();
+      if (nested) {
+        expect(after.find(c => c.id === 'child')?.parent_conversation_id).toBe('source');
+        await expect(page.getByRole('button', { name: 'Show 1 successor of source' })).toHaveAttribute('aria-expanded', 'false');
+      }
       await page.screenshot({ path: testInfo.outputPath('restored-focus.png') });
       if (!bulk && destination === 'inbox') {
         // Reattach only this isolated fixture to inspect warning text on a successor.

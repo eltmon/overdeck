@@ -631,9 +631,10 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     });
   }, []);
 
-  // Reveal the refreshed root before the virtual list consumes its focus request.
-  const focusSection = sections.find(({ id, nodes }) => shownSections.includes(id)
-    && nodes.some(({ conv }) => conv.name === pendingFocus))?.id;
+  // Reveal the target's section, including a nested parent after bulk detach.
+  const focusSection = pendingFocus ? sections.find(({ id, nodes }) => shownSections.includes(id)
+    && nodes.some(({ conv, descendants }) => conv.name === pendingFocus
+      || descendants.some((child) => child.conv.name === pendingFocus)))?.id : undefined;
   const focusSectionToExpand = focusSection && COLLAPSIBLE_SECTIONS.has(focusSection)
     && !expandedSections.has(focusSection) ? focusSection : null;
   useEffect(() => {
