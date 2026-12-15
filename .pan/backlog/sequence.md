@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T16:35:41.097Z · model: gpt-6 · open: 844_
+_Last sequenced: 2026-12-15T17:04:40.697149Z · model: claude-opus-5-5 · open: 842_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -15,7 +15,6 @@ _Last sequenced: 2026-12-15T16:35:41.097Z · model: gpt-6 · open: 844_
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 9 | PAN-6497 | S | high | ok |  |  | Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669. |
 | 9 | PAN-6527 | S | critical | ok |  |  | Review request right after a push reads a stale GitHub head; stalled PAN-6512, PAN-6513 and PAN-630 (already-passed, tests-requeued). |
-| 9 | PAN-6614 | S | critical | ok |  |  | Same-family critic refusal blocks PAN-6606 planning; allow the configured critic while keeping required critique and launch checks. |
 | 9 | PAN-6621 | XS | critical | ok |  |  | Divider height assertion fails main CI by 0.04 px and delayed the release; add clamp-aware tolerance without changing product behavior. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
@@ -57,7 +56,6 @@ _Last sequenced: 2026-12-15T16:35:41.097Z · model: gpt-6 · open: 844_
 | 15 | PAN-6129 | M | high | ok |  |  | Resumed agents reuse launch-time isolation policy; post-reboot reviewers still recreate .git/config.lock; security fixes miss them. |
 | 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
 | 15 | PAN-6464 | M | high | ok |  |  | Advisory CodeRabbit feedback lands after approval, so every PR re-pushes and pays a second verify, review and CI cycle. |
-| 15 | PAN-6606 | M | high | ok |  | PAN-6614 | Every Claude statusline retries a stale usage cache without backoff, sustaining account-wide 429s; use stdin and fix server backoff. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
 | 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
@@ -892,10 +890,6 @@ New CI flake that turns green PR test shards red, which bounces PRs back as veri
 
 Raised from rank 11 to 9: a third occurrence on PAN-630 (PR #6540) on 2026-12-14 shows the stale-head read also hits the tests-requeued branch of requestReviewGuarded, not only already-passed, so every fix pushed right after an approval can strand an in-flight campaign issue until the Flywheel re-requests about 12 minutes later. The fix stays small (compare against the pushed branch tip), so it ranks with the other critical pipeline-stall fixes.
 
-### PAN-6614 (rank 9)
-
-New at rank 9 because the critic-family restriction blocks the active statusline fix and other planning that uses an explicitly configured same-family critic.
-
 ### PAN-6621 (rank 9)
 
 New at rank 9 because a sub-pixel assertion failure on main delayed the release, making this small substrate repair a shipping blocker with no outstanding prerequisite.
@@ -1060,10 +1054,6 @@ New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flyw
 
 New substrate-improvement issue with measured evidence (three PRs on 2026-12-12 each lost 20-30 minutes to a second verify, review and CI round). Merging the CodeRabbit feedback into the review round removes a whole pipeline cycle per PR, so it sits in the same band as PAN-6114, which also cuts wasted CI restarts. It carries needs-handoff (TENET-10), so it goes through a supervised pan handoff, not autonomous pickup; the choice between the two designs is a planning decision, not missing scope.
 
-### PAN-6606 (rank 15)
-
-New issue enters at rank 15 with high importance because 36 sessions sustain usage-endpoint throttling and the temporary mitigation disappears on restart.
-
 ### PAN-4511 (rank 16)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
@@ -1172,6 +1162,14 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
 
 New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
 
+### PAN-6423 (rank 18)
+
+New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
+
+### PAN-4544 (rank 19)
+
+Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1179,10 +1177,10 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T16:35:41.097Z",
-  "model": "gpt-6",
+  "generatedAt": "2026-12-15T17:04:40.697149Z",
+  "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 844,
+  "openCount": 842,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1312,19 +1310,6 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
       "dependsOn": [],
       "why": "Review request right after a push reads a stale GitHub head; stalled PAN-6512, PAN-6513 and PAN-630 (already-passed, tests-requeued).",
       "rationale": "Raised from rank 11 to 9: a third occurrence on PAN-630 (PR #6540) on 2026-12-14 shows the stale-head read also hits the tests-requeued branch of requestReviewGuarded, not only already-passed, so every fix pushed right after an approval can strand an in-flight campaign issue until the Flywheel re-requests about 12 minutes later. The fix stays small (compare against the pushed branch tip), so it ranks with the other critical pipeline-stall fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6614",
-      "rank": 9,
-      "size": "S",
-      "importance": "critical",
-      "score": 85,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Same-family critic refusal blocks PAN-6606 planning; allow the configured critic while keeping required critique and launch checks.",
-      "rationale": "New at rank 9 because the critic-family restriction blocks the active statusline fix and other planning that uses an explicitly configured same-family critic.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1858,21 +1843,6 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
       "dependsOn": [],
       "why": "Advisory CodeRabbit feedback lands after approval, so every PR re-pushes and pays a second verify, review and CI cycle.",
       "rationale": "New substrate-improvement issue with measured evidence (three PRs on 2026-12-12 each lost 20-30 minutes to a second verify, review and CI round). Merging the CodeRabbit feedback into the review round removes a whole pipeline cycle per PR, so it sits in the same band as PAN-6114, which also cuts wasted CI restarts. It carries needs-handoff (TENET-10), so it goes through a supervised pan handoff, not autonomous pickup; the choice between the two designs is a planning decision, not missing scope.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6606",
-      "rank": 15,
-      "size": "M",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6614"
-      ],
-      "why": "Every Claude statusline retries a stale usage cache without backoff, sustaining account-wide 429s; use stdin and fix server backoff.",
-      "rationale": "New issue enters at rank 15 with high importance because 36 sessions sustain usage-endpoint throttling and the temporary mitigation disappears on restart.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13435,25 +13405,11 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
       "confidence": 1
     },
     {
-      "from": "PAN-6606",
-      "to": "PAN-6102",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.65
-    },
-    {
       "from": "PAN-6610",
       "to": "PAN-3016",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.75
-    },
-    {
-      "from": "PAN-6614",
-      "to": "PAN-6606",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6619",
