@@ -3,17 +3,24 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Tab } from '../components/Header';
-import { usePanesStore } from '../lib/panesStore';
+import { openBrowserPane, usePanesStore } from '../lib/panesStore';
 import { currentDeckHistoryMode, readDeckHistoryEntry, withDeckHistoryMode, writeDeckDestination } from '../lib/deckHistory';
 import { useDeckHistory } from './useDeckHistory';
+import { resetDeckLayoutStore, useDeckLayoutStore } from '../lib/deckLayoutStore';
+import { collectLeafIds } from '../lib/paneLayout';
+import { ALL_PROJECTS_KEY } from '../lib/deckKeys';
+import { revealBrowserTab } from '../lib/uiCommands/revealBrowserTab';
+import { toast } from 'sonner';
+vi.mock('sonner', () => ({ toast: vi.fn() }));
 
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: PropsWithChildren) => <StrictMode><QueryClientProvider client={client}>{children}</QueryClientProvider></StrictMode>;
-  return renderHook(() => {
+  const hook = renderHook(() => {
     const [tab, showTab] = useState<Tab>('command-deck');
     return { ...useDeckHistory(showTab), tab };
   }, { wrapper });
+  return { ...hook, client };
 }
 function addConversation(name: string) {
   return usePanesStore.getState().addPane('alpha', { paneType: 'agent', label: name, conversationId: name });
@@ -22,6 +29,8 @@ function addConversation(name: string) {
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
+  resetDeckLayoutStore();
+  vi.clearAllMocks();
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} });
   window.history.replaceState({ otherConsumer: 'preserved' }, '', '/command-deck/alpha');
   usePanesStore.getState().ensureHome('alpha');
@@ -108,5 +117,132 @@ describe('history writer', () => {
     expect(push).toHaveBeenCalledTimes(2);
     expect(readDeckHistoryEntry({ overdeckDeck: entry }, '/settings')).toBeNull();
     expect(readDeckHistoryEntry({ overdeckDeck: { ...entry, version: 2 } }, entry.path)).toBeNull();
+  });
+});
+
+const active = (key = 'alpha') => usePanesStore.getState().activePaneByWorkspace[key];
+const visit = () => ({ state: history.state, path: location.pathname + location.search });
+
+describe('pane visits and restoration', () => {
+  it('records Browser once, restores B and the same Browser, and ignores stale selection replay', () => {
+    const { result } = mount();
+    let b = '';
+    act(() => { b = addConversation('B'); });
+    const before = visit();
+    const push = vi.spyOn(history, 'pushState');
+    let browser = '';
+    act(() => { browser = openBrowserPane('alpha', { kind: 'conversation', name: 'B' }); });
+    const after = visit();
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(location.pathname).toBe('/command-deck/alpha');
+    act(() => { openBrowserPane('alpha', { kind: 'conversation', name: 'B' }); usePanesStore.getState().setActivePane('alpha', browser); });
+    expect(push).toHaveBeenCalledTimes(1);
+    for (const target of [before, after, before, after]) {
+      act(() => { history.replaceState(target.state, '', target.path); result.current.restoreDeckRoute(); });
+      act(() => result.current.syncSelectedConvId('B'));
+      expect(active()).toBe(target === before ? b : browser);
+      expect(location.pathname).toBe(target.path);
+    }
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  it('records distinct same-path panes, Home, issue and view-mode visits; metadata stays silent', () => {
+    const { result } = mount();
+    const home = active();
+    const push = vi.spyOn(history, 'pushState');
+    let editor = '';
+    act(() => { editor = usePanesStore.getState().addPane('alpha', { paneType: 'editor', label: 'file' }); });
+    act(() => { usePanesStore.getState().addPane('alpha', { paneType: 'files', label: 'files' }); });
+    act(() => usePanesStore.getState().setActivePane('alpha', home));
+    act(() => result.current.openInDeck({ projectKey: 'alpha', issueId: 'PAN-1' }));
+    expect(push).toHaveBeenCalledTimes(4);
+    expect(location.pathname).toBe('/command-deck/alpha/PAN-1');
+    act(() => usePanesStore.getState().updatePane('alpha', editor, { label: 'renamed', browserTabId: 'metadata' }));
+    expect(push).toHaveBeenCalledTimes(4);
+    let b = '';
+    act(() => { b = addConversation('B'); });
+    act(() => usePanesStore.getState().updatePane('alpha', b, { viewMode: 'terminal' }));
+    expect(push).toHaveBeenCalledTimes(6);
+    expect(location.search).toContain('view=terminal');
+  });
+
+  it('restores a hidden pane into the focused split without changing its ratio', () => {
+    const { result } = mount();
+    let a = '', b = '', c = '';
+    act(() => { a = addConversation('A'); });
+    const aVisit = visit();
+    act(() => { b = addConversation('B'); c = addConversation('C'); });
+    useDeckLayoutStore.getState().setLayout('alpha', { kind: 'split', dir: 'row', ratio: 0.65, a: { kind: 'leaf', paneId: b }, b: { kind: 'leaf', paneId: c } });
+    act(() => { history.replaceState(aVisit.state, '', aVisit.path); result.current.restoreDeckRoute(); });
+    const layout = useDeckLayoutStore.getState().getLayout('alpha')!;
+    expect(collectLeafIds(layout)).toEqual([b, a]);
+    expect(layout).toMatchObject({ ratio: 0.65 });
+    expect(active()).toBe(a);
+  });
+
+  it('reloads Browser, hydrates evicted panes, and replaces closed-pane history with Home', () => {
+    const first = mount();
+    let browser = '';
+    act(() => { browser = openBrowserPane('alpha', { kind: 'conversation', name: 'B' }); });
+    const browserVisit = visit();
+    act(() => { addConversation('B'); });
+    first.unmount();
+    vi.runOnlyPendingTimers();
+    usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} });
+    history.replaceState(browserVisit.state, '', browserVisit.path);
+    const push = vi.spyOn(history, 'pushState');
+    const reloaded = mount();
+    expect(active()).toBe(browser);
+    act(() => usePanesStore.getState().closePane('alpha', browser));
+    act(() => { history.replaceState(browserVisit.state, '', browserVisit.path); reloaded.result.current.restoreDeckRoute(); });
+    expect(usePanesStore.getState().panesByWorkspace.alpha.find(p => p.paneId === active())?.paneType).toBe('home');
+    expect(readDeckHistoryEntry()?.paneId).toBe(active());
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('keeps off-screen reveals off screen and Show focuses the revealed pane in one visit', () => {
+    const { result } = mount();
+    const push = vi.spyOn(history, 'pushState');
+    let browser: string | null = null;
+    act(() => { browser = revealBrowserTab({ deckKey: 'beta', tabId: 'remote', owner: { kind: 'conversation', name: 'B' }, label: 'B' }, result.current, 'alpha'); });
+    expect(result.current.selectedProjectKey).toBe('alpha');
+    expect(push).not.toHaveBeenCalled();
+    const options = vi.mocked(toast).mock.calls[0][1]!;
+    act(() => { if (options.action && 'onClick' in options.action) options.action.onClick({} as never); });
+    expect(result.current.selectedProjectKey).toBe('beta');
+    expect(active('beta')).toBe(browser);
+    expect(push).toHaveBeenCalledTimes(1);
+    act(() => revealBrowserTab({ deckKey: 'beta', tabId: 'other', owner: { kind: 'conversation', name: 'C' }, label: 'C' }, result.current, 'beta'));
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores All projects and repairs a closed final pane without creating Home', () => {
+    const { result } = mount();
+    act(() => result.current.handleSelectProject(ALL_PROJECTS_KEY));
+    let browser = '';
+    act(() => { browser = openBrowserPane(ALL_PROJECTS_KEY, { kind: 'conversation', name: 'B' }); });
+    const browserVisit = visit();
+    act(() => result.current.handleSelectProject('alpha'));
+    const push = vi.spyOn(history, 'pushState');
+    act(() => { history.replaceState(browserVisit.state, '', browserVisit.path); result.current.restoreDeckRoute(); });
+    expect(result.current.selectedProjectKey).toBe(ALL_PROJECTS_KEY);
+    expect(active(ALL_PROJECTS_KEY)).toBe(browser);
+    act(() => usePanesStore.getState().closePane(ALL_PROJECTS_KEY, browser));
+    act(() => { history.replaceState(browserVisit.state, '', browserVisit.path); result.current.restoreDeckRoute(); });
+    expect(usePanesStore.getState().panesByWorkspace[ALL_PROJECTS_KEY]).toEqual([]);
+    expect(push).not.toHaveBeenCalled();
+    expect(history.state.otherConsumer).toBe('preserved');
+  });
+
+  it('canonicalizes resolved conversation names without a second visit or changing pane identity', () => {
+    const { result, client } = mount();
+    act(() => { addConversation('A'); });
+    const pane = active();
+    const push = vi.spyOn(history, 'pushState');
+    act(() => client.setQueryData(['conversations'], [{ id: 42, name: 'A' }]));
+    expect(location.pathname).toBe('/conv/42');
+    act(() => result.current.openInDeck({ projectKey: 'alpha', conversationRouteKey: '42' }));
+    expect(readDeckHistoryEntry()?.paneId).toBe(pane);
+    expect(push).not.toHaveBeenCalled();
   });
 });
