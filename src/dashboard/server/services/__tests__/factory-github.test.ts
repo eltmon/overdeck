@@ -7,6 +7,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { decodeDelegation, type DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
@@ -15,6 +16,7 @@ import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
 import { delegateGitHub, GitHubDelegationRuntime, idle, type GitHubDelegationDeps, type GitHubDelivery, type GitHubReceipt } from '../factory-github.js';
 import { GitHubDelegationStore, type GitHubDelegationRecord } from '../github-delegations.js';
+import { startGitHubMirror, type GitHubMirror } from '../github-mirror-service.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
 
 const NOW = Date.UTC(2026, 11, 15, 12, 0, 0);
@@ -421,5 +423,152 @@ describe('GitHub replies and stop', () => {
     expect(world.message).not.toHaveBeenCalled();
     await world.launches[0]!.exit(code);
     expect(world.message).toHaveBeenCalledTimes(code ? 0 : 1);
+  });
+});
+
+describe('delegated GitHub issue', () => {
+  let mirror: GitHubMirror;
+  let state: DerivedIssueState['state'];
+  let failAfterCreate: boolean;
+  const comments = new Map<number, string>();
+  const pr = { url: 'https://github.com/acme/web/pull/57', number: 57, reviewState: 'approved', checks: 'green', mergeable: true } as const;
+
+  function connect() {
+    mirror = startGitHubMirror({
+      store: world.store, now: () => NOW, repositories: async () => world.repositories,
+      botLogin: world.deps().botLogin, dashboardUrl: 'https://overdeck.localhost',
+      runningAgent: world.deps().runningAgent, pendingQuestions: world.deps().pendingQuestions,
+      derivedState: (issueId) => ({ issueId, state, ...(state === 'working' ? {} : { pr }) }),
+      find: async (_owner, _repo, _number, marker) => {
+        world.githubCalls.push('find');
+        return [...comments].find(([, text]) => text.startsWith(marker))?.[0] ?? null;
+      },
+      create: async (owner, repo, number, text) => {
+        world.githubCalls.push(`create:${owner}/${repo}#${number}`);
+        const id = comments.size + 1;
+        comments.set(id, text);
+        if (failAfterCreate) {
+          failAfterCreate = false;
+          vi.spyOn(world.store, 'update').mockRejectedValueOnce(new Error('disk full'));
+        }
+        return id;
+      },
+      edit: async (_owner, _repo, id, text) => {
+        world.githubCalls.push('edit');
+        comments.set(id, text);
+      },
+    });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    state = 'working';
+    failAfterCreate = false;
+    comments.clear();
+    connect();
+  });
+  afterEach(() => {
+    mirror.stop();
+    vi.restoreAllMocks();
+  });
+
+  async function send(body: Body) {
+    const receipt = await delegateGitHub(delivery(body), { ...world.deps(), refresh: (key) => void mirror.reconcileNow(key) });
+    await idle(world.runtime);
+    await mirror.reconcileNow();
+    return receipt;
+  }
+
+  it('github applies the configured behavior', async () => {
+    await send({ ...mention(), action: 'edited' });
+    await send(mention(undefined, MALLORY));
+    await send(mention(undefined, ALICE, { repository: { full_name: 'mallory/web' } }));
+    await send(mention(undefined, ALICE, {}, { pull_request: {} }));
+    expect(world.commands()).toEqual([]);
+    expect(comments.size).toBe(0);
+
+    world.repos.push({ owner: 'acme', repo: 'web', prefix: 'SITE' });
+    await send(mention());
+    expect(world.commands()).toEqual([]);
+    expect(comments.size).toBe(1);
+    expect(comments.get(1)).toContain('more than one Overdeck project');
+    world.repos.pop();
+
+    await world.deliver(assignment());
+    await world.launches[0]!.exit(0);
+    world.agentAction = 'running';
+    await send(mention());
+    expect(comments.get(2)).toContain('**Overdeck** is working on WEB-42: working.');
+    state = 'in-review';
+    await mirror.reconcileNow();
+    expect(comments.get(2)).toContain('- Pull request: [#57](' + pr.url + ')');
+    for (state of ['ready', 'merged'] as const) await mirror.reconcileNow();
+    expect(world.commands()).toEqual([['start', 'WEB-42', '--plan', 'auto']]);
+    expect(world.message).toHaveBeenCalledOnce();
+    expect(comments.size).toBe(3);
+    expect(comments.get(2)).toContain('WEB-42: merged.');
+    expect(comments.get(3)).toContain('@alice WEB-42 is ready: [#57](' + pr.url + ') passed review and checks and is ready to merge.');
+    expect(world.githubCalls.filter((op) => op === 'create:acme/web#42')).toHaveLength(3);
+    expect((await world.record())?.state).toBe('finished');
+  });
+
+  it('posts the question on the issue and accepts a reply for that question', async () => {
+    world.agentAction = 'running';
+    const options = ['Postgres', 'SQLite'].map((label) => ({ label, description: '' }));
+    world.questions = [{ toolId: 'q1', timestamp: '', questions: [
+      { header: 'Database', question: 'Which database should the store use?', options, multiSelect: false },
+    ] }];
+    await send(assignment());
+    expect(comments.get(1)).toContain('> Which database should the store use?\n\n1. Postgres\n2. SQLite');
+    expect(comments.get(2)).toContain('Waiting for an answer');
+    await send(mention('@overdeck-agent 2'));
+    expect(world.answer).toHaveBeenCalledExactlyOnceWith('agent-web-42', { answers: ['SQLite'], toolUseId: 'q1' });
+    expect(comments.size).toBe(2);
+  });
+
+  it('github preserves state on refusal or retry', async () => {
+    const body = mention();
+    world.repositories = [];
+    await world.deliver(body);
+    await expectUntouched();
+    world.repositories = ['acme/web'];
+    world.permissionFails = true;
+    const failed = send(body);
+    await eventually(() => expect(world.permissionCalls).toHaveLength(3));
+    await expect(failed).resolves.toMatchObject({ kind: 'unavailable', reason: 'access_unproven' });
+    expect(world.launches).toHaveLength(0);
+    expect((await world.ledger.snapshot()).requests).toHaveLength(1);
+    expect(comments.size).toBe(1);
+    expect(comments.get(1)).toContain('https://overdeck.localhost/issues/WEB-42');
+
+    world.permissionFails = false;
+    failAfterCreate = true;
+    await world.deliver(body);
+    await world.launches[0]!.exit(0);
+    await mirror.reconcileNow();
+    expect((await world.record())?.statusCommentId).toBeNull();
+    mirror.stop();
+    world.restart();
+    connect();
+    await expect(send(body)).resolves.toEqual({ kind: 'duplicate' });
+    expect((await world.record())?.statusCommentId).toBe(2);
+    const before = await world.record();
+    await send(mention(undefined, MALLORY));
+    expect(await world.record()).toEqual(before);
+    const { ledger } = await world.ledger.snapshot();
+    expect(ledger.audit.filter((entry) => entry.code === 'actor_not_allowed')).toHaveLength(1);
+    expect(world.launches).toHaveLength(1);
+    expect(comments.size).toBe(2);
+
+    const slack = decodeDelegation({
+      v: 2, eventId: world.deps().newId(), provider: 'slack', installationId: 'T1', receivedAt: NOW, actorId: 'U1',
+      body: JSON.stringify({ type: 'event_callback', team_id: 'T1', event_id: 'Ev1',
+        event: { type: 'app_mention', user: 'U1', channel: 'C1', ts: '1700000000.000100', text: '<https://linear.app/acme/issue/ENG-7>' } }),
+    }, { provider: 'slack', installationId: 'T1' });
+    expect(slack).toMatchObject({ ok: true, command: { provider: 'slack', subject: { tracker: 'linear' } } });
+    await world.ledger.apply(slack, NOW);
+    expect(Object.keys((await world.ledger.snapshot()).ledger.seen)).toContain('slack:T1:Ev1');
+    await mirror.reconcileNow();
+    expect(comments.size).toBe(2);
   });
 });
