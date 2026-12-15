@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6596",
   "created": "2026-12-15T04:25:06.512Z",
-  "updated": "2026-12-15T04:37:37.911Z",
+  "updated": "2026-12-15T04:39:15.970Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,9 +118,22 @@
       "doneAt": "2026-12-15T04:37:33.727Z"
     },
     "wiki-okf-bridge": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6596",
-      "claimedAt": "2026-12-15T04:37:37.911Z"
+      "claimedAt": "2026-12-15T04:37:37.911Z",
+      "doneAt": "2026-12-15T04:39:15.970Z"
+    },
+    "wiki-okf-bridge.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T04:39:15.970Z"
+    },
+    "wiki-okf-bridge.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T04:39:15.970Z"
+    },
+    "wiki-okf-bridge.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T04:39:15.970Z"
     }
   }
 }
