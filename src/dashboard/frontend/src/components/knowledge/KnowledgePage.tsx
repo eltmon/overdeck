@@ -31,7 +31,7 @@ type EmbedState = 'loading' | 'ready' | 'blocked';
 export function knowledgeViewerPostureCopy(editable = KNOWLEDGE_VIEWER_EDITABLE): string {
   return editable
     ? 'Browse, search, and edit this project knowledge bundle.'
-    : 'View and search here; edit knowledge through /okf author so changes stay PR-gated.';
+    : "View and search here; edit knowledge through /okf author, which commits by the bundle's write mode.";
 }
 
 async function fetchViewerStatus(projectKey: string): Promise<KnowledgeViewerStatus> {
