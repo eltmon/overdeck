@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6595",
   "created": "2026-12-15T14:21:11.313Z",
-  "updated": "2026-12-15T14:43:53.266Z",
+  "updated": "2026-12-15T14:44:00.032Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "worker-turn-failure.ac5": {
       "status": "completed",
       "doneAt": "2026-12-15T14:43:53.266Z"
+    },
+    "host-turn-failure-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6595",
+      "claimedAt": "2026-12-15T14:44:00.032Z"
     }
   }
 }
