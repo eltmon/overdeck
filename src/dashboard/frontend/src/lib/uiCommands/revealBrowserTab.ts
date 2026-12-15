@@ -3,6 +3,8 @@
 // pane. It never focuses or raises the window, and it switches decks never: in another deck it
 // adds the pane and toasts "<label> opened a browser tab" with a Show action.
 
+import { withDeckHistoryMode } from '../deckHistory'
+import { revealDeckPane } from '../revealDeckPane'
 import { toast } from 'sonner'
 import type { UiRevealBrowserTabCommand } from '@overdeck/contracts'
 
@@ -20,6 +22,7 @@ export function revealBrowserTab(
   navigation: Pick<DeckNavigation, 'openInDeck'>,
   active: string | null = activeDeckKey(),
 ): string | null {
+  return withDeckHistoryMode('replace', () => {
   const deckKey = command.deckKey ?? active
   if (!deckKey) return null
   const onScreen = deckKey === active
@@ -56,8 +59,12 @@ export function revealBrowserTab(
     // Another deck: keep its active pane, and offer to go there.
     if (before && before !== paneId) panes.setActivePane(deckKey, before)
     toast(`${command.label} opened a browser tab`, {
-      action: { label: 'Show', onClick: () => navigation.openInDeck({ projectKey: deckKey }) },
+      action: { label: 'Show', onClick: () => {
+        revealDeckPane(deckKey, paneId)
+        navigation.openInDeck({ projectKey: deckKey })
+      } },
     })
   }
   return paneId
+  })
 }
