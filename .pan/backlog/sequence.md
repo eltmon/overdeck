@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T20:50:22.695201Z · model: claude-opus-5-5 · open: 842_
+_Last sequenced: 2026-12-15T21:24:30.491190Z · model: claude-opus-5-5 · open: 839_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,6 +9,7 @@ _Last sequenced: 2026-12-15T20:50:22.695201Z · model: claude-opus-5-5 · open: 
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6606 | M | critical | ok |  |  | Statusline fetches the usage endpoint per render with no lock or backoff, keeping the account 429ed; render from stdin rate_limits. |
 | 1 | PAN-6626 | S | critical | ok |  |  | pan-6510-work.spec route handler races page teardown; failed main twice, and red main blocks every merge. In pipeline; pinned. |
+| 1 | PAN-6628 | S | critical | ok |  |  | Restored activity panel duplicates feed rows on /activity; PAN-5803 spec fails every run, so main CI goes red. In pipeline; pinned. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -54,7 +55,6 @@ _Last sequenced: 2026-12-15T20:50:22.695201Z · model: claude-opus-5-5 · open: 
 | 15 | PAN-6113 | M | high | ok |  |  | Verification's merge-main commit plus review push cancels in-flight PR CI (23 of 69 cancellations); merge only when needed. |
 | 15 | PAN-6129 | M | high | ok |  |  | Resumed agents reuse launch-time isolation policy; post-reboot reviewers still recreate .git/config.lock; security fixes miss them. |
 | 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
-| 15 | PAN-6464 | M | high | ok |  |  | Advisory CodeRabbit feedback lands after approval, so every PR re-pushes and pays a second verify, review and CI cycle. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
 | 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
@@ -105,7 +105,6 @@ _Last sequenced: 2026-12-15T20:50:22.695201Z · model: claude-opus-5-5 · open: 
 | 20 | PAN-6334 | S | high | ok |  |  | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
 | 20 | PAN-6504 | XS | high | ok |  |  | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
 | 20 | PAN-6556 | M | high | ok |  |  | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
-| 20 | PAN-6595 | M | high | ok |  |  | Codex workers get an Anthropic model without --model, then hang as running with no report; with one, they cannot commit (.git read-only). |
 | 21 | PAN-6494 | S | high | ok |  |  | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
 | 21 | PAN-6499 | S | high | ok |  |  | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
 | 21 | PAN-6502 | S | high | ok |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
@@ -261,7 +260,6 @@ _Last sequenced: 2026-12-15T20:50:22.695201Z · model: claude-opus-5-5 · open: 
 | 146 | PAN-2165 | XS | high | ok |  |  | pan close: close-issue phase reports success but leaves issue OPEN / wrong labels (remove-label aborts on absent label; no-vBRIEF trans… |
 | 147 | PAN-2905 | S | high | ok |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
 | 149 | PAN-2379 | S | high | ok |  |  | dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence) |
-| 150 | PAN-6557 | M | medium | ok |  |  | Home Get set up card hands out pan install commands; should install Herdr (and tmux via Homebrew) itself as a server job. |
 | 150 | PAN-6582 | L | medium | ok |  |  | Burn down src/dashboard/server wall-clock waits (82 files, 202 lines) to eventually()/fake timers. After PAN-6580. |
 | 150 | PAN-6583 | L | medium | ok |  |  | Burn down src/lib wall-clock waits (81 files, 209 lines) to eventually()/fake timers; lowers CI flake risk. After PAN-6580. |
 | 150 | PAN-6584 | L | medium | ok |  |  | Burn down tests/ wall-clock waits (90 files, 190 lines) to eventually()/fake timers. After PAN-6580. |
@@ -401,7 +399,6 @@ _Last sequenced: 2026-12-15T20:50:22.695201Z · model: claude-opus-5-5 · open: 
 | 288 | PAN-6574 | XS | medium | ok |  |  | Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker. |
 | 289 | PAN-6619 | S | medium | ok |  |  | Open Linear app installs beyond its owner workspace; verify a second workspace on a suitable machine and independent revocation. |
 | 290 | PAN-6150 | S | medium | ok |  |  | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
-| 291 | PAN-6507 | M | medium | ok |  |  | GitHub Issues delegation; PAN-6146 intake is done. PRD committed; held while the order book drains for the npm checkpoint. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 292 | PAN-6141 | M | medium | ok |  |  | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Its PAN-6146 shared intake is done. |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
@@ -453,7 +450,7 @@ _Last sequenced: 2026-12-15T20:50:22.695201Z · model: claude-opus-5-5 · open: 
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 352 | PAN-6523 | L | medium | ok |  | PAN-6507, PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6604, PAN-6605 | Cross-provider pilot scorecard; final campaign check after the GitHub, Jira, Rally, Linear and Slack intakes. |
+| 352 | PAN-6523 | L | medium | ok |  | PAN-6508, PAN-6509, PAN-6150, PAN-6141, PAN-6604, PAN-6605 | Cross-provider pilot scorecard; final campaign check after the GitHub, Jira, Rally, Linear and Slack intakes. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
 | 362 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
 | 363 | PAN-3701 | L | high | ok |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
@@ -866,6 +863,10 @@ New and in pipeline (planning), so pinned at rank 1: the statusline flood keeps 
 
 New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. The flaky Playwright spec has failed main CI twice (3c309d65b, cfeced00b); a red main empties the merge gate for every approved PR, so the fix is critical substrate work. The body gives an exact fix (unrouteAll ignoreErrors, guarded route.fetch handlers across specs) and a mechanical acceptance check.
 
+### PAN-6628 (rank 1)
+
+New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. PAN-6612's restored right-hand panel renders the same Needs-you rows as the /activity feed tab, so the PAN-5803 Playwright spec hits a strict-mode violation on every run; a red main blocks every merge.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1046,10 +1047,6 @@ New substrate issue ranked with the high merge/pipeline fixes: resumed reviewers
 
 New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flywheel and agent watchers merge, celebrate or rework on false notices; cause and tests are specified, and the cancellation volume from PAN-6113 makes it frequent.
 
-### PAN-6464 (rank 15)
-
-New substrate-improvement issue with measured evidence (three PRs on 2026-12-12 each lost 20-30 minutes to a second verify, review and CI round). Merging the CodeRabbit feedback into the review round removes a whole pipeline cycle per PR, so it sits in the same band as PAN-6114, which also cuts wasted CI restarts. It carries needs-handoff (TENET-10), so it goes through a supervised pan handoff, not autonomous pickup; the choice between the two designs is a planning decision, not missing scope.
-
 ### PAN-4511 (rank 16)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
@@ -1177,10 +1174,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T20:50:22.695201Z",
+  "generatedAt": "2026-12-15T21:24:30.491190Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 842,
+  "openCount": 839,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1232,6 +1229,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "pan-6510-work.spec route handler races page teardown; failed main twice, and red main blocks every merge. In pipeline; pinned.",
       "rationale": "New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. The flaky Playwright spec has failed main CI twice (3c309d65b, cfeced00b); a red main empties the merge gate for every approved PR, so the fix is critical substrate work. The body gives an exact fix (unrouteAll ignoreErrors, guarded route.fetch handlers across specs) and a mechanical acceptance check.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6628",
+      "rank": 1,
+      "size": "S",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Restored activity panel duplicates feed rows on /activity; PAN-5803 spec fails every run, so main CI goes red. In pipeline; pinned.",
+      "rationale": "New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. PAN-6612's restored right-hand panel renders the same Needs-you rows as the /activity feed tab, so the PAN-5803 Playwright spec hits a strict-mode violation on every run; a red main blocks every merge.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1817,19 +1827,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time.",
       "rationale": "New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flywheel and agent watchers merge, celebrate or rework on false notices; cause and tests are specified, and the cancellation volume from PAN-6113 makes it frequent.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6464",
-      "rank": 15,
-      "size": "M",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Advisory CodeRabbit feedback lands after approval, so every PR re-pushes and pays a second verify, review and CI cycle.",
-      "rationale": "New substrate-improvement issue with measured evidence (three PRs on 2026-12-12 each lost 20-30 minutes to a second verify, review and CI round). Merging the CodeRabbit feedback into the review round removes a whole pipeline cycle per PR, so it sits in the same band as PAN-6114, which also cuts wasted CI restarts. It carries needs-handoff (TENET-10), so it goes through a supervised pan handoff, not autonomous pickup; the choice between the two designs is a planning decision, not missing scope.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2480,19 +2477,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release.",
       "rationale": "New issue ranked with the other lane-lifecycle fixes (PAN-6258, PAN-6016) because leaked app-servers held about 11 GiB of RAM and squeezed quality-gate admission for every project; the body has clear acceptance checks and asks for supervised review.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6595",
-      "rank": 20,
-      "size": "M",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Codex workers get an Anthropic model without --model, then hang as running with no report; with one, they cannot commit (.git read-only).",
-      "rationale": "Rank is unchanged and the score rises slightly: the issue body is the same, but a new owner comment shows that passing --model is only a partial workaround, because a writable Codex worker still cannot commit while its sandbox keeps .git read-only. The main defect stands: an explicit harness is never checked against the role model, and a Codex turn that ends in an error sends no report, so the OKF-7 parent waited over 30 minutes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4519,19 +4503,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "planning": "auto"
     },
     {
-      "issue": "PAN-6557",
-      "rank": 150,
-      "size": "M",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Home Get set up card hands out pan install commands; should install Herdr (and tmux via Homebrew) itself as a server job.",
-      "rationale": "New onboarding issue that brings the setup card in line with the rule that Overdeck installs what a feature needs; first-run friction on macOS justifies a mid-backlog rank above routine polish.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6582",
       "rank": 150,
       "size": "L",
@@ -6296,19 +6267,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "planning": "auto"
     },
     {
-      "issue": "PAN-6507",
-      "rank": 291,
-      "size": "M",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "GitHub Issues delegation; PAN-6146 intake is done. PRD committed; held while the order book drains for the npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG. PAN-6146 closed as completed on 2026-12-14, so the why no longer calls it pending; rank unchanged.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2754",
       "rank": 292,
       "size": "S",
@@ -6972,7 +6930,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "score": 40,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6507",
         "PAN-6508",
         "PAN-6509",
         "PAN-6150",
@@ -6981,7 +6938,7 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
         "PAN-6605"
       ],
       "why": "Cross-provider pilot scorecard; final campaign check after the GitHub, Jira, Rally, Linear and Slack intakes.",
-      "rationale": "Gains PAN-6604 (live Slack check) and PAN-6605 (Rally ids through the pipeline) as prerequisites, because its cross-provider run needs both; rank unchanged and still after every prerequisite.",
+      "rationale": "Rank unchanged; PAN-6507 (GitHub Issues delegation) merged, so it leaves the dependency list. Remaining prerequisites are still open.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13174,13 +13131,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "confidence": 0.4
     },
     {
-      "from": "PAN-6464",
-      "to": "PAN-6114",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
       "from": "PAN-6505",
       "to": "PAN-6141",
       "type": "contains",
@@ -13190,13 +13140,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
     {
       "from": "PAN-6505",
       "to": "PAN-6150",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
-      "to": "PAN-6507",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
@@ -13251,13 +13194,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "confidence": 1
     },
     {
-      "from": "PAN-6507",
-      "to": "PAN-6523",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-6508",
       "to": "PAN-6523",
       "type": "unblocks",
@@ -13270,13 +13206,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-6527",
-      "to": "PAN-6464",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6569",
@@ -13396,6 +13325,13 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.75
+    },
+    {
+      "from": "PAN-6612",
+      "to": "PAN-6628",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6619",
