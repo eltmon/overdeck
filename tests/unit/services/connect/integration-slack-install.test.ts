@@ -8,7 +8,14 @@ import type { Deps, Env } from '../../../../services/connect/src/env.ts';
 import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS } from '../../../../services/connect/src/env.ts';
 import { IntegrationInstallHost } from '../../../../services/connect/src/integrations/install.ts';
 import { SLACK_API_BASE } from '../../../../services/connect/src/integrations/slack-api.ts';
-import { installHostFor, SLACK_TOKEN_LEASE_MS, SlackInstallHost } from '../../../../services/connect/src/integrations/slack-install.ts';
+import {
+  installHostFor,
+  SLACK_STATUS_TEXT,
+  SLACK_THREAD_TTL_MS,
+  SLACK_THREADS_MAX,
+  SLACK_TOKEN_LEASE_MS,
+  SlackInstallHost,
+} from '../../../../services/connect/src/integrations/slack-install.ts';
 import { decryptToken, parseTokenKeys } from '../../../../services/connect/src/integrations/token-crypto.ts';
 
 const NOW = Date.UTC(2026, 11, 15, 12);
@@ -411,5 +418,273 @@ describe('installHostFor (PAN-6141 D-8)', () => {
     expect(picked).toBeInstanceOf(SlackInstallHost);
     expect(made).toBe(1);
     expect(tables(db)).toContain('slack_threads');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// /event and /expired (PAN-6141 WI-6)
+
+const TS = '1700000000.000100';
+const THREAD_TS = '1699999999.000001';
+const KEY = 'C1-1700000000_000100';
+const THREAD_KEY = 'C1-1699999999_000001';
+
+function mention(event: Record<string, unknown> = {}, top: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    type: 'event_callback',
+    team_id: 'T1',
+    api_app_id: 'A1',
+    event_id: 'Ev1',
+    event_time: 1_700_000_000,
+    ...top,
+    event: { type: 'app_mention', user: 'U1', channel: 'C1', ts: TS, text: '<@UBOT> fix PAN-123', ...event },
+  };
+}
+
+function threadReply(event: Record<string, unknown> = {}): Record<string, unknown> {
+  return mention({ type: 'message', channel_type: 'channel', thread_ts: THREAD_TS, ts: '1700000001.000200', text: 'use the v2 API', ...event });
+}
+
+function click(user = 'U1'): Record<string, unknown> {
+  return {
+    type: 'block_actions',
+    team: { id: 'T1' },
+    user: { id: user },
+    channel: { id: 'C1' },
+    container: { type: 'message', message_ts: TS },
+    message: { ts: TS, thread_ts: THREAD_TS },
+    actions: [{ type: 'button', action_id: 'allow', value: 'tok_abc', action_ts: '1700000005.000300' }],
+  };
+}
+
+async function sendEvent(t: Setup, payload: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }> {
+  return post(t, INSTALL_PATHS.event, { body: JSON.stringify(payload) });
+}
+
+function forwards(t: Setup): Array<Record<string, unknown>> {
+  return t.accountCalls.filter((c) => c.path === '/integration-event').map((c) => c.body);
+}
+
+function opened(forward: Record<string, unknown> | undefined): Record<string, unknown> {
+  return JSON.parse(Buffer.from(String(forward?.['plaintextB64']), 'base64').toString('utf8')) as Record<string, unknown>;
+}
+
+function posts(t: Setup): SlackCall[] {
+  return t.slackCalls.filter((c) => c.method.startsWith('chat.'));
+}
+
+async function drain(t: Setup): Promise<void> {
+  while (t.waits.length > 0) await Promise.all(t.waits.splice(0));
+}
+
+function boundKeys(t: Setup): string[] {
+  return (t.db.prepare('SELECT key FROM slack_threads ORDER BY key').all() as Array<{ key: string }>).map((r) => r.key);
+}
+
+describe('SlackInstallHost /event (PAN-6141 WI-6)', () => {
+  it('forwards an allowed mention once as kind created, binds the thread and posts Starting after the answer', async () => {
+    const t = await installed();
+    const payload = mention();
+    expect(await sendEvent(t, payload)).toEqual({ status: 200, body: { outcome: 'forwarded' } });
+    const [forward] = forwards(t);
+    expect(forward).toMatchObject({ provider: 'slack', workspaceId: 'T1', environmentId: ENV_1, sessionId: KEY, kind: 'created' });
+    const envelope = opened(forward);
+    expect(envelope).toMatchObject({ v: 2, provider: 'slack', installationId: 'T1', actorId: 'U1', receivedAt: NOW, body: JSON.stringify(payload) });
+    expect(String(envelope['eventId'])).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(boundKeys(t)).toEqual([KEY]);
+
+    await drain(t);
+    expect(posts(t)).toEqual([
+      { method: 'chat.postMessage', auth: `Bearer ${BOT_TOKEN}`, body: { channel: 'C1', thread_ts: TS, text: 'Starting on Studio.', unfurl_links: false, unfurl_media: false } },
+    ]);
+    expect(t.order.indexOf('account:/integration-event')).toBeLessThan(t.order.indexOf('slack:chat.postMessage'));
+
+    // Slack's retry, and the message.channels twin with another event_id, are the same message.
+    expect(await sendEvent(t, mention({}, { event_id: 'Ev2' }))).toEqual({ status: 200, body: { outcome: 'duplicate' } });
+    expect(await sendEvent(t, mention({ type: 'message', channel_type: 'channel', thread_ts: TS }, { event_id: 'Ev3' })))
+      .toEqual({ status: 200, body: { outcome: 'duplicate' } });
+    await drain(t);
+    expect(forwards(t)).toHaveLength(1);
+    expect(posts(t)).toHaveLength(1);
+  });
+
+  it('drops a thread reply in a thread that is not bound and records nothing', async () => {
+    const t = await installed();
+    expect(await sendEvent(t, threadReply())).toEqual({ status: 200, body: { outcome: 'not_bound' } });
+    expect(forwards(t)).toEqual([]);
+    expect(count(t.db, 'seen_deliveries')).toBe(0);
+  });
+
+  it('forwards an allowed reply in a bound thread as kind prompted and posts nothing while online', async () => {
+    const t = await installed();
+    await sendEvent(t, mention({ ts: '1699999999.000001' }));
+    await drain(t);
+    t.slackCalls.length = 0;
+    expect(await sendEvent(t, threadReply())).toEqual({ status: 200, body: { outcome: 'forwarded' } });
+    expect(forwards(t).at(-1)).toMatchObject({ sessionId: THREAD_KEY, kind: 'prompted' });
+    await drain(t);
+    expect(posts(t)).toEqual([]);
+
+    // A mention in a thread Overdeck already works in is forwarded as prompted, with no Starting line.
+    expect(await sendEvent(t, mention({ thread_ts: THREAD_TS, ts: '1700000002.000100' }))).toEqual({ status: 200, body: { outcome: 'forwarded' } });
+    expect(forwards(t).at(-1)).toMatchObject({ sessionId: THREAD_KEY, kind: 'prompted' });
+    await drain(t);
+    expect(posts(t)).toEqual([]);
+  });
+
+  it('starts a top-level DM without binding it, and forwards a DM thread reply as prompted', async () => {
+    const t = await installed();
+    const dm = mention({ type: 'message', channel_type: 'im', channel: 'D1', text: 'fix the build' });
+    expect(await sendEvent(t, dm)).toEqual({ status: 200, body: { outcome: 'forwarded' } });
+    expect(forwards(t).at(-1)).toMatchObject({ sessionId: 'D1-1700000000_000100', kind: 'created' });
+    expect(boundKeys(t)).toEqual([]);
+    const reply = mention({ type: 'message', channel_type: 'im', channel: 'D1', thread_ts: TS, ts: '1700000003.000100', text: 'and docs' });
+    expect(await sendEvent(t, reply)).toEqual({ status: 200, body: { outcome: 'forwarded' } });
+    expect(forwards(t).at(-1)).toMatchObject({ sessionId: 'D1-1700000000_000100', kind: 'prompted' });
+    await drain(t);
+    expect(posts(t).map((c) => c.body['text'])).toEqual(['Starting on Studio.']);
+  });
+
+  it('forwards an allowed click as prompted with the payload as body', async () => {
+    const t = await installed();
+    const payload = click();
+    expect(await sendEvent(t, payload)).toEqual({ status: 200, body: { outcome: 'forwarded' } });
+    expect(forwards(t)[0]).toMatchObject({ sessionId: THREAD_KEY, kind: 'prompted' });
+    expect(opened(forwards(t)[0])['body']).toBe(JSON.stringify(payload));
+  });
+
+  it('refuses a person who is not allowed with one post only they see, and forwards nothing', async () => {
+    const t = await installed();
+    expect(await sendEvent(t, mention({ user: 'U9' }))).toEqual({ status: 200, body: { outcome: 'refused' } });
+    expect(await sendEvent(t, mention({ user: 'U9' }, { event_id: 'Ev2' }))).toEqual({ status: 200, body: { outcome: 'duplicate' } });
+    expect(await sendEvent(t, mention({ user: 'U9', ts: '1700000004.000100', thread_ts: THREAD_TS }))).toEqual({ status: 200, body: { outcome: 'refused' } });
+    expect(await sendEvent(t, click('U9'))).toEqual({ status: 200, body: { outcome: 'refused' } });
+    expect(await sendEvent(t, mention({ user: 'U9', type: 'message', channel_type: 'im', channel: 'D9' }))).toEqual({ status: 200, body: { outcome: 'refused' } });
+    expect(forwards(t)).toEqual([]);
+    await drain(t);
+    const refusal = SLACK_STATUS_TEXT.refused('U1');
+    expect(refusal).toContain('<@U1>');
+    const shared = { text: refusal, unfurl_links: false, unfurl_media: false };
+    expect(posts(t).map((c) => [c.method, c.body])).toEqual([
+      ['chat.postEphemeral', { channel: 'C1', user: 'U9', ...shared }],
+      ['chat.postEphemeral', { channel: 'C1', user: 'U9', thread_ts: THREAD_TS, ...shared }],
+      ['chat.postEphemeral', { channel: 'C1', user: 'U9', thread_ts: THREAD_TS, ...shared }],
+      ['chat.postMessage', { channel: 'D9', ...shared }],
+    ]);
+  });
+
+  it('ignores a plain message from a person who is not allowed in a bound thread: no post and no key', async () => {
+    const t = await installed();
+    await sendEvent(t, mention({ ts: THREAD_TS }));
+    await drain(t);
+    t.slackCalls.length = 0;
+    const seen = count(t.db, 'seen_deliveries');
+    expect(await sendEvent(t, threadReply({ user: 'U9' }))).toEqual({ status: 200, body: { outcome: 'ignored' } });
+    await drain(t);
+    expect(posts(t)).toEqual([]);
+    expect(count(t.db, 'seen_deliveries')).toBe(seen);
+    // So the app_mention twin of that message is still refused.
+    expect(await sendEvent(t, mention({ user: 'U9', ts: '1700000001.000200', thread_ts: THREAD_TS }))).toEqual({ status: 200, body: { outcome: 'refused' } });
+  });
+
+  it('lets an allowlisted person in', async () => {
+    const t = await installed();
+    await post(t, INSTALL_PATHS.allowlist, { add: [{ id: 'U2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
+    expect(await sendEvent(t, mention({ user: 'U2' }))).toEqual({ status: 200, body: { outcome: 'forwarded' } });
+    expect(opened(forwards(t)[0])['actorId']).toBe('U2');
+  });
+
+  it('a failed forward answers 500 and records nothing, so the retry forwards once', async () => {
+    const t = await installed();
+    for (const failure of [() => jsonAnswer({ error: 'internal_error' }, 500), () => jsonAnswer({ label: 'Studio' }), () => Promise.reject(new Error('down'))]) {
+      t.accountAnswer['/integration-event'] = failure;
+      expect(await sendEvent(t, mention())).toEqual({ status: 500, body: { error: 'forward_failed' } });
+    }
+    expect(count(t.db, 'seen_deliveries')).toBe(0);
+    expect(boundKeys(t)).toEqual([]);
+    t.accountAnswer['/integration-event'] = () => jsonAnswer({ delivered: true, label: 'Studio' });
+    expect(await sendEvent(t, mention())).toEqual({ status: 200, body: { outcome: 'forwarded' } });
+    expect(await sendEvent(t, mention())).toEqual({ status: 200, body: { outcome: 'duplicate' } });
+    await drain(t);
+    expect(posts(t).map((c) => c.body['text'])).toEqual(['Starting on Studio.']);
+  });
+
+  it('posts the fixed texts for an unknown machine and a full queue', async () => {
+    const t = await installed();
+    t.accountAnswer['/integration-event'] = () => jsonAnswer({ error: 'unknown_machine' }, 404);
+    expect(await sendEvent(t, mention())).toEqual({ status: 200, body: { outcome: 'no_machine' } });
+    t.accountAnswer['/integration-event'] = () => jsonAnswer({ error: 'full', label: 'Studio' }, 429);
+    expect(await sendEvent(t, mention({ ts: '1700000009.000100' }))).toEqual({ status: 200, body: { outcome: 'full' } });
+    await drain(t);
+    expect(posts(t).map((c) => [c.body['thread_ts'], c.body['text']])).toEqual([
+      [TS, SLACK_STATUS_TEXT.unknownMachine],
+      ['1700000009.000100', "Overdeck's queue for Studio is full, so this was not delivered. Try again later."],
+    ]);
+    expect(count(t.db, 'seen_deliveries')).toBe(2);
+    expect(boundKeys(t)).toEqual([]);
+  });
+
+  it('posts the Queued texts while the machine is offline, and escapes the label', async () => {
+    const t = await installed();
+    t.accountAnswer['/integration-event'] = () => jsonAnswer({ delivered: false, label: 'Studio' });
+    expect(await sendEvent(t, mention({ ts: THREAD_TS }))).toEqual({ status: 200, body: { outcome: 'held' } });
+    expect(forwards(t)[0]).toMatchObject({ kind: 'created' });
+    expect(await sendEvent(t, threadReply())).toEqual({ status: 200, body: { outcome: 'held' } });
+    t.accountAnswer['/integration-event'] = () => jsonAnswer({ delivered: false, label: '<!channel> & co' });
+    await sendEvent(t, mention({ ts: '1700000010.000100' }));
+    await drain(t);
+    expect(posts(t).map((c) => c.body['text'])).toEqual([
+      'Queued: Studio is offline. Work starts when it reconnects, within 24 hours.',
+      'Queued: Studio is offline. Your message is delivered when it reconnects.',
+      'Queued: &lt;!channel&gt; &amp; co is offline. Work starts when it reconnects, within 24 hours.',
+    ]);
+  });
+
+  it('/expired posts the 24-hour text to the channel and thread its key names', async () => {
+    const t = await installed();
+    expect(await post(t, INSTALL_PATHS.expired, { sessionId: THREAD_KEY, label: 'Studio' })).toEqual({ status: 200, body: { outcome: 'posted' } });
+    await drain(t);
+    expect(posts(t)).toEqual([
+      {
+        method: 'chat.postMessage',
+        auth: `Bearer ${BOT_TOKEN}`,
+        body: { channel: 'C1', thread_ts: THREAD_TS, text: SLACK_STATUS_TEXT.expired('Studio'), unfurl_links: false, unfurl_media: false },
+      },
+    ]);
+    expect(SLACK_STATUS_TEXT.expired('Studio')).toBe('Studio did not reconnect within 24 hours, so nothing ran. Mention Overdeck again once it is online.');
+    expect((await post(t, INSTALL_PATHS.expired, { sessionId: 'session-1', label: 'Studio' })).status).toBe(400);
+  });
+
+  it('answers not_installed for another team or a reconnect install, and 400 for a body it cannot read', async () => {
+    const t = await installed();
+    expect(await sendEvent(t, mention({}, { team_id: 'T2' }))).toEqual({ status: 200, body: { outcome: 'not_installed' } });
+    for (const body of [{}, { body: '{not json' }, { body: JSON.stringify({ type: 'event_callback', team_id: 'T1', event: { type: 'reaction_added' } }) }]) {
+      expect((await post(t, INSTALL_PATHS.event, body)).status).toBe(400);
+    }
+    t.db.prepare(`UPDATE install SET status = 'reconnect'`).run();
+    expect(await sendEvent(t, mention())).toEqual({ status: 200, body: { outcome: 'not_installed' } });
+    expect(forwards(t)).toEqual([]);
+  });
+
+  it('a post that finds the token dead marks the install reconnect', async () => {
+    const t = await installed();
+    t.slackAnswers['chat.postMessage'] = [jsonAnswer({ ok: false, error: 'invalid_auth' })];
+    await sendEvent(t, mention());
+    await drain(t);
+    expect(installRow(t.db)).toMatchObject({ status: 'reconnect', access_ct: null });
+    expect(t.accountCalls.at(-1)?.path).toBe('/integration-notify');
+  });
+
+  it('forgets bound threads after 30 days and keeps the newest 5,000', async () => {
+    const t = await installed();
+    await sendEvent(t, mention({ ts: THREAD_TS }));
+    t.clock.now = NOW + SLACK_THREAD_TTL_MS;
+    expect(await sendEvent(t, threadReply())).toEqual({ status: 200, body: { outcome: 'not_bound' } });
+
+    const insert = t.db.prepare('INSERT OR REPLACE INTO slack_threads (key, at) VALUES (?, ?)');
+    for (let i = 0; i < SLACK_THREADS_MAX; i++) insert.run(`C9-${1_600_000_000 + i}_000001`, t.clock.now - 1_000 + (i % 500));
+    await sendEvent(t, mention({ ts: '1700000020.000100' }));
+    expect(count(t.db, 'slack_threads')).toBe(SLACK_THREADS_MAX);
+    expect(boundKeys(t)).toContain('C1-1700000020_000100');
   });
 });
