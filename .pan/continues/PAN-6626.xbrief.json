@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6626",
   "created": "2026-12-15T20:55:05.577Z",
-  "updated": "2026-12-15T21:20:14.123Z",
+  "updated": "2026-12-15T21:20:17.288Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -57,6 +57,11 @@
     "work-area-specs.ac3": {
       "status": "completed",
       "doneAt": "2026-12-15T21:20:14.122Z"
+    },
+    "overview-specs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6626",
+      "claimedAt": "2026-12-15T21:20:17.287Z"
     }
   }
 }
