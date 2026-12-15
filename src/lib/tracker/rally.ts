@@ -8,6 +8,7 @@
 import { Effect } from 'effect';
 import { RallyRestApi } from './rally-api.js';
 import { exactFormattedIdRows } from './rally-artifact.js';
+import { RallyDiscussions } from './rally-discussion.js';
 import type {
   Issue,
   IssueFilters,
@@ -157,6 +158,11 @@ export class RallyTracker implements IssueTracker {
 
     this.workspace = config.workspace;
     this.project = config.project;
+  }
+
+  /** Discussion reads and writes by artifact ref, for Rally delegation (PAN-6509). */
+  discussions(): RallyDiscussions {
+    return new RallyDiscussions(this.restApi, this.workspace);
   }
 
   /**
