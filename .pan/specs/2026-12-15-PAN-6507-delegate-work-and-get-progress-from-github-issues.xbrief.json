@@ -4,7 +4,7 @@
     "created": "2026-12-15T14:14:37Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6507: Delegate work and get progress from GitHub Issues",
-    "updated": "2026-12-15T14:15:09.513Z"
+    "updated": "2026-12-15T14:56:33.681Z"
   },
   "plan": {
     "id": "pan-6507",
@@ -12,9 +12,9 @@
     "status": "running",
     "uid": "32cf989b-3d4e-4182-91f4-7ac2acb79b76",
     "author": "agent:claude-opus-5-5",
-    "sequence": 5,
+    "sequence": 6,
     "created": "2026-12-15T14:14:37Z",
-    "updated": "2026-12-15T14:15:09.513Z",
+    "updated": "2026-12-15T14:56:33.681Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6507",
