@@ -43,7 +43,9 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   with `services/linear-{agent-api,sessions,project-choice}.ts`; PAN-6148's mirror `services/linear-mirror-service.ts`
   + `factory-linearUpdates.ts` + `linear-mirror-ledger.ts` posts progress, plan, questions, PR and result to
   the session; PAN-6149's `factory-linearReply.ts` (replies and mentions) and `linear-conversation-relay.ts`
-  (mention conversation answers)). See `docs/ANYWHERE-ARCHITECTURE.md`.
+  (mention conversation answers)). GitHub Issues (PAN-6507) enters through the local signed webhook.
+  `services/factory-github.ts` checks access and handles requests, `github-delegations.ts` stores runs,
+  and `github-mirror-service.ts` posts status, questions and the final PR link. See `docs/ANYWHERE-ARCHITECTURE.md`.
   Customer feedback proposals (PAN-6522) are `services/factory-signals*.ts` (service, sources, tracker)
   over `src/lib/cloister/factory-signals-{model,store}.ts`, stored in `<OVERDECK_HOME>/customer-feedback/`.
   `connect-runtime.ts` owns the `pan connect` runtime (`ensureDurableRuntime`,
