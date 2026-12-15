@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6626",
   "created": "2026-12-15T20:55:05.577Z",
-  "updated": "2026-12-15T23:13:09.912Z",
+  "updated": "2026-12-15T23:18:40.913Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -179,9 +179,26 @@
       "doneAt": "2026-12-15T23:12:59.681Z"
     },
     "eslint-ban": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6626",
-      "claimedAt": "2026-12-15T23:13:09.912Z"
+      "claimedAt": "2026-12-15T23:13:09.912Z",
+      "doneAt": "2026-12-15T23:18:40.913Z"
+    },
+    "eslint-ban.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:18:40.913Z"
+    },
+    "eslint-ban.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:18:40.913Z"
+    },
+    "eslint-ban.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:18:40.913Z"
+    },
+    "eslint-ban.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:18:40.913Z"
     }
   }
 }
