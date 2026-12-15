@@ -13,10 +13,9 @@
  *   ignores 0x0 rect reports (so `initialRect` stands) and keeps the estimate
  *   for a 0 px measurement (so the window never grows to every row).
  *
- * A list that scrolls inside an ancestor shared with other content (the left
- * column's Conversations section) passes that ancestor as the scroll element
- * (`findScrollParent`) and itself as `getListElement`: scroll offsets are then
- * measured from the list's own top, so only its visible rows mount.
+ * In the left column, findScrollParent finds the Conversations pane.
+ * Its header and controls scroll with the rows, so getListElement supplies
+ * the list itself as the origin for row offsets.
  *
  * Consumers render rows absolutely positioned (`translateY(item.start)`)
  * inside a `position: relative` box of height `totalSize`, attach
