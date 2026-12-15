@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6596",
   "created": "2026-12-15T04:25:06.512Z",
-  "updated": "2026-12-15T04:39:15.970Z",
+  "updated": "2026-12-15T04:39:20.103Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,6 +134,11 @@
     "wiki-okf-bridge.ac3": {
       "status": "completed",
       "doneAt": "2026-12-15T04:39:15.970Z"
+    },
+    "docs-knowledge-page": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6596",
+      "claimedAt": "2026-12-15T04:39:20.103Z"
     }
   }
 }
