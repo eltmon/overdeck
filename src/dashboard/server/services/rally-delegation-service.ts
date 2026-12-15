@@ -12,12 +12,58 @@
  * stored as if posted. If Overdeck stops between Rally accepting a post and the mark being stored,
  * that post can appear twice.
  *
- * Log lines are `[rally-delegation] <issue id> <update> <outcome>`: never text, names or keys.
+ * The poll loop (WI-9). Commands are read, not received (D-1): a 60-second interval calls `tick`,
+ * and a tick that is still running makes the next one return at once. One tick:
+ * 1. Reads the opt-in (`integrations.rally`) and the Rally key and workspace. Delegation off, no
+ *    key or no workspace ObjectID: the cursor is cleared (D-13) and no Rally call is made.
+ * 2. No cursor, or one of another workspace: the cursor starts now, so no earlier post ever runs.
+ * 3. Reads posts after `max(floor, at − 5 minutes, now − 24 hours)`, 200 per page and at most 10
+ *    pages, and passes each to `receiveRallyPost` in order. The 5-minute overlap catches posts
+ *    Rally shows late; the shared ledger keeps them from acting twice.
+ * 4. Moves the cursor to the newest post read, or to just before the oldest post that must be read
+ *    again (`retry`). A Rally failure while listing posts leaves the cursor and every run unchanged.
+ * 5. Posts the updates of every active run of this workspace.
+ *
+ * The live port runs each Rally call with a 30-second timeout and turns its failure into
+ * `RallyPortError` (`auth` for a refused key). It remembers a definite answer of `authorIsServerSet`
+ * for the life of the process and asks again after a failure.
+ *
+ * Log lines are `[rally-delegation] <id> <code>`: never text, names or keys.
  */
+import { randomUUID } from 'node:crypto';
+
+import { Effect } from 'effect';
 import type { DerivedIssueState, DerivedPrState } from '@overdeck/contracts';
 
-import { escapeHtml, rallyIssueLink, type RallyPort } from './factory-rally.js';
-import type { RallyDelegationStore, RallyRun } from './rally-delegations.js';
+import { getDashboardLoopbackApiUrl } from '../../../lib/config.js';
+import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
+import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
+import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { rallyObjectId } from '../../../lib/tracker/rally-artifact.js';
+import { RallyTracker, type RallyConfig } from '../../../lib/tracker/rally.js';
+import { resolveTrackerType } from '../../../lib/tracker-utils.js';
+import { launchIssueCommand, workAgentAction } from './delegation-agents.js';
+import {
+  escapeHtml,
+  rallyIssueLink,
+  rallyPipelineReady,
+  RallyPortError,
+  receiveRallyPost,
+  type RallyDelegationDeps,
+  type RallyPort,
+  type ResolvedRallyProject,
+} from './factory-rally.js';
+import type { IntegrationLedgerStore } from './integration-ledger.js';
+import { getSharedIssueService } from './issue-service-singleton.js';
+import { RallyDelegationStore, type RallyCursor, type RallyRun } from './rally-delegations.js';
+import { getRallyConfig } from './tracker-config.js';
+
+export const RALLY_TICK_MS = 60_000;
+export const RALLY_OVERLAP_MS = 5 * 60_000;
+export const RALLY_CATCH_UP_MS = 24 * 3_600_000;
+export const RALLY_PAGE_SIZE = 200;
+export const RALLY_MAX_PAGES = 10;
+export const RALLY_CALL_TIMEOUT = '30 seconds';
 
 /** An update that fails this many times in one process is given up and its mark stored. */
 export const RALLY_UPDATE_MAX_ATTEMPTS = 20;
@@ -107,7 +153,8 @@ export function rallyUpdates(run: RallyRun, derived: DerivedIssueState | null, i
 }
 
 export interface RallyUpdateDeps {
-  readonly port: Pick<RallyPort, 'addPost'>;
+  /** The default port; the service passes the current tick's port to `post` instead. */
+  readonly port?: Pick<RallyPort, 'addPost'>;
   readonly store: Pick<RallyDelegationStore, 'updateRun' | 'finishRun' | 'addOwnPost'>;
   now(): number;
   log(line: string): void;
@@ -119,14 +166,15 @@ export class RallyUpdatePoster {
 
   constructor(private readonly deps: RallyUpdateDeps) {}
 
-  async post(run: RallyRun, updates: readonly RallyUpdate[]): Promise<void> {
+  async post(run: RallyRun, updates: readonly RallyUpdate[], port: Pick<RallyPort, 'addPost'> | undefined = this.deps.port): Promise<void> {
     const { deps } = this;
+    if (port === undefined) return;
     const note = (key: string, outcome: string): void => deps.log(`[rally-delegation] ${run.issueId} ${key.split(':')[0]} ${outcome}`);
     for (const update of updates) {
       const attemptKey = `${run.runId}|${update.key}`;
       if (update.html !== null) {
         try {
-          const postId = await deps.port.addPost(run.artifactRef, update.html);
+          const postId = await port.addPost(run.artifactRef, update.html);
           this.attempts.delete(attemptKey);
           await deps.store.addOwnPost(postId).catch(() => note(update.key, 'own_post_unrecorded'));
           note(update.key, 'posted');
@@ -151,4 +199,203 @@ export class RallyUpdatePoster {
       if (update.finish) return;
     }
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The live port: RallyDiscussions Effects as promises that reject with RallyPortError.
+
+function tagOf(error: unknown): string | undefined {
+  return typeof error === 'object' && error !== null && typeof (error as { _tag?: unknown })._tag === 'string' ? (error as { _tag: string })._tag : undefined;
+}
+
+type PortResult<A> = { readonly ok: true; readonly value: A } | { readonly ok: false; readonly code: 'auth' | 'unavailable' };
+
+/** Runs one Rally call under the deadline; the failure is classified inside the pipeline, where its tag is reliable. */
+async function call<A, E>(effect: Effect.Effect<A, E>): Promise<A> {
+  const result = await Effect.runPromise(
+    Effect.suspend(() => effect).pipe(
+      Effect.timeout(RALLY_CALL_TIMEOUT),
+      Effect.map((value): PortResult<A> => ({ ok: true, value })),
+      Effect.catch((error) => Effect.succeed<PortResult<A>>({ ok: false, code: tagOf(error) === 'TrackerAuthError' ? 'auth' : 'unavailable' })),
+    ),
+  ).catch((): PortResult<A> => ({ ok: false, code: 'unavailable' }));
+  if (!result.ok) throw new RallyPortError(result.code);
+  return result.value;
+}
+
+/** The author check's definite answer, per Rally server; forgotten after a failure. */
+const authorAnswers = new Map<string, boolean>();
+
+export function liveRallyPort(config: RallyConfig): RallyPort {
+  const discussions = new RallyTracker(config).discussions();
+  const server = config.server ?? 'https://rally1.rallydev.com';
+  return {
+    listPosts: (sinceMs) => call(discussions.listPosts(sinceMs)),
+    resolveArtifact: (ref) => call(discussions.resolveArtifact(ref)),
+    projectWithin: (projectId, rootId) => call(discussions.projectWithin(projectId, rootId)),
+    async authorIsServerSet() {
+      const known = authorAnswers.get(server);
+      if (known !== undefined) return known;
+      const answer = await call(discussions.authorIsServerSet());
+      authorAnswers.set(server, answer);
+      return answer;
+    },
+    addPost: (artifactRef, html) => call(discussions.addPost(artifactRef, html)),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The service.
+
+export interface RallyDelegationService {
+  tick(): Promise<void>;
+  stop(): void;
+}
+
+type HandlerDeps = Omit<RallyDelegationDeps, 'port' | 'store' | 'ledger' | 'allowedUsers' | 'now' | 'log'>;
+
+export interface RallyServiceDeps {
+  readonly ledger: Pick<IntegrationLedgerStore, 'apply' | 'release' | 'snapshot'>;
+  readonly store?: RallyDelegationStore;
+  /** `integrations.rally` of the global config. */
+  readonly settings?: () => Promise<NormalizedIntegrationsConfig['rally']>;
+  readonly rallyConfig?: () => RallyConfig | null;
+  readonly port?: (config: RallyConfig) => RallyPort;
+  readonly derivedState?: (issueId: string) => DerivedIssueState | null;
+  readonly handler?: Partial<HandlerDeps>;
+  readonly now?: () => number;
+  readonly log?: (line: string) => void;
+  readonly intervalMs?: number;
+}
+
+function liveResolveProject(issueId: string): ResolvedRallyProject | null {
+  const resolved = resolveProjectFromIssueSync(issueId);
+  if (resolved === null) return null;
+  const rallyProject = getProjectSync(resolved.projectKey)?.rally_project ?? null;
+  return { projectKey: resolved.projectKey, projectName: resolved.projectName, projectPath: resolved.projectPath, rallyProject };
+}
+
+/** `<base>/issues/<id>`: the public dashboard URL inside the server, else the loopback API. */
+function liveIssueUrlBase(): string {
+  return (process.env.DASHBOARD_URL || getDashboardLoopbackApiUrl()).replace(/\/+$/, '');
+}
+
+export function startRallyDelegation(deps: RallyServiceDeps): RallyDelegationService {
+  const store = deps.store ?? new RallyDelegationStore();
+  const settings = deps.settings ?? (async () => (await loadConfigNoMigration()).config.integrations.rally);
+  const rallyConfig = deps.rallyConfig ?? getRallyConfig;
+  const makePort = deps.port ?? liveRallyPort;
+  const derivedState = deps.derivedState ?? ((issueId: string) => getSharedIssueService().getDerivedState(issueId));
+  const now = deps.now ?? Date.now;
+  const log = deps.log ?? ((line: string) => console.log(line));
+  let base: string | null = null;
+  const handler: HandlerDeps = {
+    resolveProject: liveResolveProject,
+    trackerOf: resolveTrackerType,
+    pipelineReady: rallyPipelineReady,
+    workAgentAction,
+    launch: launchIssueCommand,
+    issueUrl: (issueId) => `${(base ??= liveIssueUrlBase())}/issues/${encodeURIComponent(issueId)}`,
+    newId: randomUUID,
+    ...deps.handler,
+  };
+  const poster = new RallyUpdatePoster({ store, now, log });
+  let running = false;
+  let stopped = false;
+
+  async function setCursorIfChanged(current: RallyCursor | null, next: RallyCursor | null): Promise<void> {
+    if (current === null && next === null) return;
+    if (current !== null && next !== null && current.workspaceId === next.workspaceId && current.floor === next.floor && current.at === next.at) return;
+    await store.setCursor(next);
+  }
+
+  async function readPosts(port: RallyPort, handlerDeps: RallyDelegationDeps, workspaceId: string, cursor: RallyCursor): Promise<boolean> {
+    const at = now();
+    let since = Math.max(cursor.floor, cursor.at - RALLY_OVERLAP_MS, at - RALLY_CATCH_UP_MS);
+    let newest: number | null = null;
+    let oldestRetry: number | null = null;
+    for (let page = 0; page < RALLY_MAX_PAGES; page += 1) {
+      let posts: Awaited<ReturnType<RallyPort['listPosts']>>;
+      try {
+        posts = await port.listPosts(since);
+      } catch (error) {
+        log(`[rally-delegation] - ${error instanceof RallyPortError && error.code === 'auth' ? 'auth_failed' : 'unavailable'}`);
+        return false;
+      }
+      for (const post of posts) {
+        const outcome = await receiveRallyPost(post, { workspaceId, floor: cursor.floor }, handlerDeps);
+        if (outcome === 'retry' && (oldestRetry === null || post.createdAt < oldestRetry)) oldestRetry = post.createdAt;
+        if (newest === null || post.createdAt > newest) newest = post.createdAt;
+      }
+      const last = posts.at(-1)?.createdAt;
+      if (posts.length < RALLY_PAGE_SIZE || last === undefined || last <= since) break;
+      since = last;
+    }
+    const nextAt = oldestRetry !== null ? oldestRetry - 1 : (newest ?? cursor.at);
+    await setCursorIfChanged(cursor, { ...cursor, at: nextAt });
+    return true;
+  }
+
+  async function postUpdates(port: RallyPort, workspaceId: string): Promise<void> {
+    for (const run of await store.activeRuns()) {
+      if (stopped) return;
+      if (run.workspaceId !== workspaceId) continue;
+      let derived: DerivedIssueState | null;
+      try {
+        derived = derivedState(run.issueId);
+      } catch {
+        derived = null;
+      }
+      await poster.post(run, rallyUpdates(run, derived, handler.issueUrl(run.issueId)), port);
+    }
+  }
+
+  async function tickOnce(): Promise<void> {
+    const opt = await settings();
+    const config = rallyConfig();
+    const workspaceId = rallyObjectId(config?.workspace);
+    const cursor = await store.cursor();
+    if (!opt.delegation || config === null || !config.apiKey || workspaceId === null) {
+      await setCursorIfChanged(cursor, null);
+      return;
+    }
+    const port = makePort(config);
+    if (cursor === null || cursor.workspaceId !== workspaceId) {
+      const at = now();
+      await store.setCursor({ workspaceId, floor: at, at });
+    } else {
+      const handlerDeps: RallyDelegationDeps = {
+        ...handler,
+        port,
+        store,
+        ledger: deps.ledger,
+        allowedUsers: async () => (await settings()).allowedUsers,
+        now,
+        log,
+      };
+      if (!(await readPosts(port, handlerDeps, workspaceId, cursor))) return;
+    }
+    await postUpdates(port, workspaceId);
+  }
+
+  async function tick(): Promise<void> {
+    if (running || stopped) return;
+    running = true;
+    try {
+      await tickOnce();
+    } catch {
+      log('[rally-delegation] - tick_failed');
+    } finally {
+      running = false;
+    }
+  }
+
+  const timer = setInterval(() => void tick(), deps.intervalMs ?? RALLY_TICK_MS);
+  return {
+    tick,
+    stop() {
+      stopped = true;
+      clearInterval(timer);
+    },
+  };
 }
