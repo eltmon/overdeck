@@ -30,6 +30,7 @@ import type { AcceptanceMergeDecision, EvidenceHead } from './factory-proof.js';
 import { readAcceptanceMergeDecision, type AcceptanceMergeOptions } from './factory-proof-load.js';
 import { DEFT_NO_HEAD_REASON, evaluateRepoMergeGuards, type RepoGuardFacts, type RepoGuardVerdict } from './repo-merge-guards.js';
 import {
+  defaultReadGitHubReviews,
   evaluateMergeReadiness,
   forgeApprovalAtHead,
   getPrFacts,
@@ -336,7 +337,16 @@ export async function readApprovalStandsAtHead(
     console.log(`[request-review] ${issueId}: the forge reports PR head ${facts.headSha?.slice(0, 8)}, but ${beyond.branch} has ${beyond.kind} work up to ${beyond.tip.slice(0, 8)}; its approval does not cover that`);
     return false;
   }
-  if (facts.approvedAtHead === true) return true;
-  if (facts.forge !== 'github') return undefined;
-  return forgeApprovalAtHead(facts, deps.readReviews, deps.overdeckLogins);
+  const markerAtHead = facts.approvedAtHead === true;
+  if (facts.forge !== 'github') return markerAtHead ? true : undefined;
+  // PAN-6527: the reviews read re-reads the head. Two heads seconds apart mean
+  // a push just landed, and neither a marker nor a review can cover the newer one.
+  let headMoved = false;
+  const reviewed = await forgeApprovalAtHead(facts, async (repo, number) => {
+    const read = await (deps.readReviews ?? defaultReadGitHubReviews)(repo, number);
+    headMoved = Boolean(read.headRefOid && facts.headSha && read.headRefOid.toLowerCase() !== facts.headSha.toLowerCase());
+    return read;
+  }, deps.overdeckLogins);
+  if (headMoved) return false;
+  return markerAtHead || reviewed;
 }

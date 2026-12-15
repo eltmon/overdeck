@@ -241,7 +241,7 @@ describe('readApprovalStandsAtHead', () => {
   it('is true for a verdict marker at the head', async () => {
     const { deps, readReviews } = gateDeps(conflictingFacts({ mergeable: true }));
     expect(await readApprovalStandsAtHead('PAN-1', { ...deps, findWorkBeyondPrHead: noWorkspaceEvidence })).toBe(true);
-    expect(readReviews).not.toHaveBeenCalled();
+    expect(readReviews).toHaveBeenCalledTimes(1);
   });
 
   it('is true for a GitHub review of the head', async () => {
@@ -289,5 +289,32 @@ describe('readApprovalStandsAtHead', () => {
     const findWorkBeyondPrHead = vi.fn(async () => null);
     await readApprovalStandsAtHead('PAN-1', { ...deps, findWorkBeyondPrHead }, { includeUnpushed: true });
     expect(findWorkBeyondPrHead).toHaveBeenCalledWith('PAN-1', expect.objectContaining({ headSha: facts.headSha, headBranch: facts.headBranch }), { includeUnpushed: true });
+  });
+
+  it('is false when the head moved between the two forge reads (PAN-6527)', async () => {
+    const { deps } = gateDeps(conflictingFacts({ approvedAtHead: undefined, mergeable: true, headSha: OLD }), reviewOf(OLD));
+    expect(await readApprovalStandsAtHead('PAN-1', { ...deps, findWorkBeyondPrHead: noWorkspaceEvidence })).toBe(false);
+  });
+
+  it('is false for a marker at the first-read head when the second read reports another head (PAN-6527)', async () => {
+    const { deps } = gateDeps(conflictingFacts({ approvedAtHead: true, mergeable: true, headSha: OLD }), reviewOf(OLD));
+    expect(await readApprovalStandsAtHead('PAN-1', { ...deps, findWorkBeyondPrHead: noWorkspaceEvidence })).toBe(false);
+  });
+
+  it('is true for a marker at the head when the reviews cannot be read', async () => {
+    const { deps } = gateDeps(conflictingFacts({ approvedAtHead: true, mergeable: true }));
+    const readReviews = vi.fn(async (): Promise<GitHubReviewsAtHead> => { throw new Error('gh failed'); });
+    expect(await readApprovalStandsAtHead('PAN-1', { ...deps, readReviews, findWorkBeyondPrHead: noWorkspaceEvidence })).toBe(true);
+  });
+
+  it('is undefined when the reviews cannot be read', async () => {
+    const { deps } = gateDeps(conflictingFacts({ approvedAtHead: undefined, mergeable: true }));
+    const readReviews = vi.fn(async (): Promise<GitHubReviewsAtHead> => { throw new Error('gh failed'); });
+    expect(await readApprovalStandsAtHead('PAN-1', { ...deps, readReviews, findWorkBeyondPrHead: noWorkspaceEvidence })).toBeUndefined();
+  });
+
+  it('is undefined when the reviews read reports no head', async () => {
+    const { deps } = gateDeps(conflictingFacts({ approvedAtHead: undefined, mergeable: true }), { headRefOid: null, reviews: [] });
+    expect(await readApprovalStandsAtHead('PAN-1', { ...deps, findWorkBeyondPrHead: noWorkspaceEvidence })).toBeUndefined();
   });
 });
