@@ -2,17 +2,41 @@
   "version": "1",
   "issueId": "PAN-6509",
   "created": "2026-12-15T14:23:25.698Z",
-  "updated": "2026-12-15T14:23:25.698Z",
+  "updated": "2026-12-15T23:08:48.407Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-15T23:04:08.616Z"
+    }
+  ],
   "items": {
     "exact-artifact-match": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6509",
-      "claimedAt": "2026-12-15T14:23:25.698Z"
+      "claimedAt": "2026-12-15T14:23:25.698Z",
+      "doneAt": "2026-12-15T23:08:48.407Z"
+    },
+    "exact-artifact-match.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:48.407Z"
+    },
+    "exact-artifact-match.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:48.407Z"
+    },
+    "exact-artifact-match.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:48.407Z"
+    },
+    "exact-artifact-match.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:48.407Z"
     }
-  }
+  },
+  "agentModel": "claude-opus-5-5"
 }
