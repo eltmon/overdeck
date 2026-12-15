@@ -4,7 +4,7 @@
     "created": "2026-12-15T14:13:05Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6464: one feedback round per head when CodeRabbit reviews a PR",
-    "updated": "2026-12-15T14:20:27.011Z"
+    "updated": "2026-12-15T14:55:59.816Z"
   },
   "plan": {
     "id": "pan-6464",
@@ -12,9 +12,9 @@
     "status": "running",
     "uid": "9c3e73d8-1036-4db0-b35a-8ffc5614dd1a",
     "author": "agent:claude-opus-5-5",
-    "sequence": 5,
+    "sequence": 6,
     "created": "2026-12-15T14:13:05Z",
-    "updated": "2026-12-15T14:20:27.011Z",
+    "updated": "2026-12-15T14:55:59.816Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6464",
