@@ -2954,16 +2954,17 @@ Auto-resume is intentionally suppressible:
   `assessCpuPressure()` (`cloister/cpu-pressure.ts`: PSI against the hold
   threshold, no stored state), because the governor's verdict lives in the
   deacon child and the doors run in the dashboard main process or a `pan`
-  CLI process. Three doors read it: (1) the lane door (`launchLane`, `POST
-  /api/lanes`, `pan lane start`) refuses with HTTP 429 `cpu-saturated`
-  unless `--force` / `force: true`; (2) `POST /api/agents` adds an
+  CLI process. Three operations read it: (1) the lane doors (`launchLane`
+  here, `launchOwnedLane` on a linked machine) add a `CPU is saturated (…)`
+  warning to the launch result and never refuse (PAN-6599); (2) `POST /api/agents` adds an
   acknowledgeable `cpu_saturated` guardrail warning (code `cpu_pressure`),
   which the operator's confirm covers but the planning auto-handoff does
   not, so a deferred handoff waits and retries; (3) `spawnAgent` holds
   Flywheel-started (`flywheel:*`) work agents with a `CpuPressureHoldError`
   only when `resources.governor_cpu_hold_dispatch` is true (default false,
-  until calibration data exists). Conversations, operator `pan start`, and
-  dashboard Start are never gated on CPU. The memory-pressure patrol logs a
+  until calibration data exists). Lane launches, trigger deliveries,
+  conversations, operator `pan start`, and dashboard Start are never refused
+  for CPU. The memory-pressure patrol logs a
   `cpu-pressure sample` calibration line (PSI some avg10/avg60, load per core)
   to `~/.overdeck/logs/deacon.log` every 5 minutes. Quality-gate admission
   (`quality-gate-admission.ts`) treats the host as contended at PSI `some

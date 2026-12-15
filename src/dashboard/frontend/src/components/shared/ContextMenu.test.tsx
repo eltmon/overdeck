@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ContextMenuContent,
@@ -13,6 +13,7 @@ import {
   MenuItemButton,
   MenuSurface,
   PopoverSurface,
+  type AnchorSide,
 } from './ContextMenu';
 
 function MenuHarness() {
@@ -189,6 +190,70 @@ function MenuToDialogHarness() {
     </>
   );
 }
+
+function AnchoredMenuHarness({ anchorSide }: { anchorSide?: AnchorSide }) {
+  const anchorRef = useRef<HTMLButtonElement | null>(null);
+  return (
+    <>
+      <button ref={anchorRef} data-testid="anchor">Anchor</button>
+      <MenuSurface aria-label="Anchored" anchorRef={anchorRef} anchorSide={anchorSide}>
+        <MenuItemButton>Item</MenuItemButton>
+      </MenuSurface>
+    </>
+  );
+}
+
+const ANCHOR_RECT = { left: 10, right: 110, top: 20, bottom: 40, width: 100, height: 20, x: 10, y: 20, toJSON: () => ({}) } as DOMRect;
+
+describe('anchored positioning (PAN-6600)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('positions a MenuSurface from the anchor rect for bottom-start (the default)', () => {
+    render(<AnchoredMenuHarness />);
+    const anchor = screen.getByTestId('anchor');
+    vi.spyOn(anchor, 'getBoundingClientRect').mockReturnValue(ANCHOR_RECT);
+    const menu = screen.getByRole('menu', { name: 'Anchored' });
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(menu.style.left).toBe('10px');
+    expect(menu.style.top).toBe('44px');
+  });
+
+  it('positions a MenuSurface from the anchor rect for bottom-end, against the surface width', () => {
+    render(<AnchoredMenuHarness anchorSide="bottom-end" />);
+    const anchor = screen.getByTestId('anchor');
+    vi.spyOn(anchor, 'getBoundingClientRect').mockReturnValue(ANCHOR_RECT);
+    const menu = screen.getByRole('menu', { name: 'Anchored' });
+    Object.defineProperty(menu, 'offsetWidth', { value: 60, configurable: true });
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(menu.style.left).toBe('50px');
+    expect(menu.style.top).toBe('44px');
+  });
+
+  it('positions a MenuSurface from the anchor rect for right, beside the anchor', () => {
+    render(<AnchoredMenuHarness anchorSide="right" />);
+    const anchor = screen.getByTestId('anchor');
+    vi.spyOn(anchor, 'getBoundingClientRect').mockReturnValue(ANCHOR_RECT);
+    const menu = screen.getByRole('menu', { name: 'Anchored' });
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(menu.style.left).toBe('114px');
+    expect(menu.style.top).toBe('20px');
+  });
+
+  it('leaves a surface without anchorRef at its current placement', () => {
+    render(
+      <MenuSurface aria-label="Unanchored" className="absolute left-0 top-full">
+        <MenuItemButton>Item</MenuItemButton>
+      </MenuSurface>,
+    );
+    const menu = screen.getByRole('menu', { name: 'Unanchored' });
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(menu.style.left).toBe('');
+    expect(menu.style.top).toBe('');
+    expect(menu).toHaveClass('absolute', 'left-0', 'top-full');
+  });
+});
 
 function NestedMenuHarness() {
   const [open, setOpen] = useState(false);

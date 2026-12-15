@@ -1,6 +1,7 @@
 /**
  * PAN-4223 WI-3: the lane door core. Real conversations DB in a temp
- * OVERDECK_HOME; injected git, liveness, stop door, runtime start and sleep.
+ * OVERDECK_HOME; injected git, liveness, stop door, runtime start, sleep and
+ * mocked CPU pressure.
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -20,6 +21,11 @@ vi.mock('../../disk-floor.js', async (importOriginal) => {
   return { ...actual, reserveDiskFloor: vi.fn(actual.reserveDiskFloor) };
 });
 
+vi.mock('../../cloister/cpu-pressure.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../cloister/cpu-pressure.js')>()),
+  assessCpuPressure: vi.fn(),
+}));
+
 const { closeOverdeckDatabase } = await import('../../overdeck/infra.js');
 const { createConversation, getConversationByName, markConversationEnded } = await import('../../overdeck/conversations.js');
 const { writeWorkerReport } = await import('../../agents/worker/report.js');
@@ -29,6 +35,7 @@ const { launchLane } = await import('../launch.js');
 const { LaneLaunchError } = await import('../types.js');
 const { listAllLaneRows } = await import('../lane-rows.js');
 const reserveDiskFloor = vi.mocked((await import('../../disk-floor.js')).reserveDiskFloor);
+const assessCpuPressure = vi.mocked((await import('../../cloister/cpu-pressure.js')).assessCpuPressure);
 
 const GIB = 1024 ** 3;
 const LEDGER_DIR = join(process.env.OVERDECK_HOME, 'disk-reservations');
@@ -82,7 +89,6 @@ function harness(laneConfig: LaneConfig = config()) {
     sleep: vi.fn(async () => undefined),
     homeDir: () => TEST_HOME,
     tmpRoot: TMP_ROOT,
-    cpuPressure: vi.fn(async () => CPU_CALM),
     disk: { read: vi.fn(async () => 1024 ** 4), estimate: vi.fn(async () => 0) },
   } satisfies Deps;
   return { deps, git, live, stop };
@@ -109,6 +115,7 @@ async function rejection(promise: Promise<unknown>): Promise<InstanceType<typeof
 beforeEach(() => {
   mkdirSync(PROJECT_PATH, { recursive: true });
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  assessCpuPressure.mockReset().mockResolvedValue(CPU_CALM);
 });
 
 afterAll(() => {
@@ -318,32 +325,42 @@ describe('launchLane (PAN-4223 WI-3)', () => {
   });
 });
 
-describe('launchLane under CPU pressure (PAN-4311)', () => {
-  it('refuses with 429 cpu-saturated while the host is CPU-saturated', async () => {
-    const { deps } = harness();
-    deps.cpuPressure.mockResolvedValue(CPU_SATURATED);
-    const error = await rejection(launchLane(request(root(), { key: 'cpu-held' }), deps));
+describe('launchLane under CPU pressure (PAN-4311, PAN-6599)', () => {
+  const CPU_WARNING = 'CPU is saturated (psi-some-avg60 55 ≥ 50) on the machine this lane runs on; the lane may run slowly.';
 
-    expect(error.status).toBe(429);
-    expect(error.message).toMatch(/^cpu-saturated: psi-some-avg60 55 is at or above 50/);
-    expect(error.message).toContain('--force');
-    expect(deps.start).not.toHaveBeenCalled();
+  it('launches with a warning while the host is CPU-saturated', async () => {
+    const { deps } = harness();
+    assessCpuPressure.mockResolvedValue(CPU_SATURATED);
+    const result = await launchLane(request(root(), { key: 'cpu-held' }), deps);
+
+    expect(result.warnings).toEqual([CPU_WARNING]);
+    expect(deps.start).toHaveBeenCalledTimes(1);
   });
 
-  it('launches anyway with force, without reading CPU pressure', async () => {
+  it('warns the same way with force', async () => {
     const { deps } = harness();
-    deps.cpuPressure.mockResolvedValue(CPU_SATURATED);
-    await launchLane(request(root(), { key: 'cpu-forced', force: true }), deps);
+    assessCpuPressure.mockResolvedValue(CPU_SATURATED);
+    const result = await launchLane(request(root(), { key: 'cpu-forced', force: true }), deps);
 
+    expect(result.warnings).toEqual([CPU_WARNING]);
     expect(deps.start).toHaveBeenCalledTimes(1);
-    expect(deps.cpuPressure).not.toHaveBeenCalled();
   });
 
   it('launches when CPU pressure is below the hold threshold', async () => {
     const { deps } = harness();
-    await launchLane(request(root(), { key: 'cpu-calm' }), deps);
+    const result = await launchLane(request(root(), { key: 'cpu-calm' }), deps);
 
-    expect(deps.cpuPressure).toHaveBeenCalledTimes(1);
+    expect(assessCpuPressure).toHaveBeenCalledTimes(1);
+    expect(result.warnings).toEqual([]);
+    expect(deps.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('launches without a warning when the CPU reading fails', async () => {
+    const { deps } = harness();
+    assessCpuPressure.mockRejectedValue(new Error('config unreadable'));
+    const result = await launchLane(request(root(), { key: 'cpu-failed' }), deps);
+
+    expect(result.warnings).toEqual([]);
     expect(deps.start).toHaveBeenCalledTimes(1);
   });
 });
@@ -371,7 +388,7 @@ describe('launchLane disk floor (PAN-5094)', () => {
 
     expect(error.status).toBe(507);
     expect(error.code).toBe('disk-low');
-    expect(deps.cpuPressure).not.toHaveBeenCalled();
+    expect(assessCpuPressure).not.toHaveBeenCalled();
   });
 
   it('holds the disk lease after a successful launch, but releases it at once after one that fails in git.addBranchWorktree (home-door-disk.ac3, CodeRabbit #4496531317)', async () => {

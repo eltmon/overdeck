@@ -180,7 +180,7 @@ export interface LaneStartOptions {
   at?: string;
   reuse?: boolean;
   replace?: boolean;
-  /** PAN-4311: launch even while the host is CPU-saturated. */
+  /** Only an owner older than PAN-6599 reads it: launch there even while its CPU is saturated. */
   force?: boolean;
   /** PAN-4638 FR-1: a linked machine's label or environment id, or `auto`. */
   machine?: string;
@@ -698,7 +698,7 @@ export function registerLaneCommands(program: Command, deps: () => LaneCliDeps =
     .option('--at <ref>', 'Commit a critic or verifier judges (default with --for: the builder\'s newest done head)')
     .option('--reuse', 'Continue in the directory of the latest earlier lane with the same run, key and role')
     .option('--replace', 'Stop the live lane with the same run, key and role first')
-    .option('--force', 'Launch even while the host is CPU-saturated')
+    .option('--force', 'Only for a linked machine on an older Overdeck version: launch there even while its CPU is saturated')
     .option('--machine <label|auto>', 'Where to run: a linked machine\'s label or environment id, or auto')
     .option('--needs <tags>', 'With --machine auto: comma-separated capability tags the machine must have')
     .option('--no-wait', 'Return without waiting for the lane to start')

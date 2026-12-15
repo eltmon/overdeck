@@ -34,6 +34,7 @@ export interface NewConversationButtonProps {
 export function NewConversationButton({ selectedProject, collapsed }: NewConversationButtonProps) {
   const [open, setOpen] = useState(false);
   const caretRef = useRef<HTMLButtonElement>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
   const { create } = useCreateConversation(selectedProject);
   const defaults = useNewConversationDefaults(useShallow((d) => ({
     model: d.model, harness: d.harness, effort: d.effort, setModel: d.setModel, setHarness: d.setHarness, setEffort: d.setEffort,
@@ -73,7 +74,7 @@ export function NewConversationButton({ selectedProject, collapsed }: NewConvers
   }
 
   return (
-    <div className="relative flex items-stretch rounded-md border border-border">
+    <div ref={anchorRef} className="relative flex items-stretch rounded-md border border-border">
       <button
         type="button"
         data-testid="new-conversation-button"
@@ -114,7 +115,8 @@ export function NewConversationButton({ selectedProject, collapsed }: NewConvers
             data-testid="new-conversation-menu"
             onClose={() => setOpen(false)}
             returnFocusRef={caretRef}
-            className="absolute left-0 top-full z-[1000] mt-1 w-[280px]"
+            anchorRef={anchorRef}
+            className="fixed z-[1000] w-[280px]"
           >
             <p className="eyebrow px-2 pt-1 pb-1">Defaults for N</p>
             <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2">

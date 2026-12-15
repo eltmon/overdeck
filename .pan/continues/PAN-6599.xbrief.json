@@ -1,0 +1,173 @@
+{
+  "version": "1",
+  "issueId": "PAN-6599",
+  "created": "2026-12-15T14:16:56.766Z",
+  "updated": "2026-12-15T15:04:19.970Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "owner-door-warns": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6599",
+      "claimedAt": "2026-12-15T14:16:56.766Z",
+      "doneAt": "2026-12-15T14:24:16.275Z"
+    },
+    "owner-door-warns.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:24:16.275Z"
+    },
+    "owner-door-warns.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:24:16.275Z"
+    },
+    "owner-door-warns.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:24:16.275Z"
+    },
+    "owner-door-warns.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:24:16.275Z"
+    },
+    "home-door-warns": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6599",
+      "claimedAt": "2026-12-15T14:24:23.063Z",
+      "doneAt": "2026-12-15T14:30:34.699Z"
+    },
+    "home-door-warns.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:30:34.699Z"
+    },
+    "home-door-warns.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:30:34.699Z"
+    },
+    "home-door-warns.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:30:34.699Z"
+    },
+    "home-door-warns.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:30:34.699Z"
+    },
+    "home-door-warns.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:30:34.699Z"
+    },
+    "lane-force-legacy": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6599",
+      "claimedAt": "2026-12-15T14:30:47.605Z",
+      "doneAt": "2026-12-15T14:35:40.139Z"
+    },
+    "lane-force-legacy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:35:40.139Z"
+    },
+    "lane-force-legacy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:35:40.139Z"
+    },
+    "lane-force-legacy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:35:40.139Z"
+    },
+    "lane-force-legacy.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:35:40.139Z"
+    },
+    "trigger-no-cpu-hold": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6599",
+      "claimedAt": "2026-12-15T14:35:44.060Z",
+      "doneAt": "2026-12-15T14:44:52.008Z"
+    },
+    "trigger-no-cpu-hold.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:44:52.008Z"
+    },
+    "trigger-no-cpu-hold.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:44:52.008Z"
+    },
+    "trigger-no-cpu-hold.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:44:52.008Z"
+    },
+    "trigger-no-cpu-hold.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:44:52.008Z"
+    },
+    "trigger-no-cpu-hold.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:44:52.008Z"
+    },
+    "governor-scope-text": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6599",
+      "claimedAt": "2026-12-15T14:56:47.849Z",
+      "doneAt": "2026-12-15T14:59:34.148Z"
+    },
+    "governor-scope-text.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:59:34.148Z"
+    },
+    "governor-scope-text.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:59:34.148Z"
+    },
+    "docs-lanes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6599",
+      "claimedAt": "2026-12-15T14:59:36.087Z",
+      "doneAt": "2026-12-15T15:01:58.220Z"
+    },
+    "docs-lanes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:01:58.220Z"
+    },
+    "docs-lanes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:01:58.220Z"
+    },
+    "docs-lanes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:01:58.220Z"
+    },
+    "docs-cpu-pressure": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6599",
+      "claimedAt": "2026-12-15T15:02:00.473Z",
+      "doneAt": "2026-12-15T15:03:19.524Z"
+    },
+    "docs-cpu-pressure.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:03:19.524Z"
+    },
+    "docs-cpu-pressure.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:03:19.524Z"
+    },
+    "docs-cpu-pressure.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:03:19.524Z"
+    },
+    "docs-triggers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6599",
+      "claimedAt": "2026-12-15T15:03:21.044Z",
+      "doneAt": "2026-12-15T15:04:19.969Z"
+    },
+    "docs-triggers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:04:19.969Z"
+    },
+    "docs-triggers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:04:19.969Z"
+    }
+  }
+}
