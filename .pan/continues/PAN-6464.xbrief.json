@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6464",
   "created": "2026-12-15T14:21:02.580Z",
-  "updated": "2026-12-15T14:46:11.997Z",
+  "updated": "2026-12-15T14:56:37.956Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,7 +100,7 @@
     "relay-stages": {
       "status": "in_progress",
       "claimedBy": "agent-pan-6464",
-      "claimedAt": "2026-12-15T14:46:11.997Z"
+      "claimedAt": "2026-12-15T14:56:37.956Z"
     }
   }
 }
