@@ -281,6 +281,17 @@ function toStringArray(value: unknown): string[] {
   return [];
 }
 
+/** `sources` entries: plain strings in wikis and OKF v0.1, `{ id, resource, title }` objects in OKF v0.2. */
+function toSourceStrings(value: unknown): string[] {
+  if (!Array.isArray(value)) return toStringArray(value);
+  return value.flatMap((item) => {
+    if (typeof item !== 'object' || item === null) return [String(item)];
+    const { resource, title, id } = item as Record<string, unknown>;
+    const label = [resource, title, id].find((v): v is string => typeof v === 'string' && v.trim() !== '');
+    return label === undefined ? [] : [label];
+  });
+}
+
 /**
  * Parse optional `---`-delimited YAML front matter from the top of a page.
  */
@@ -318,7 +329,7 @@ export function parseWikiFrontMatter(text: string): { frontMatter: WikiFrontMatt
   const body = lines.slice(endIdx + 1).join('\n');
   const frontMatter: WikiFrontMatter = {
     tags: toStringArray(obj.tags),
-    sources: toStringArray(obj.sources),
+    sources: toSourceStrings(obj.sources),
   };
   if (typeof obj.title === 'string') frontMatter.title = obj.title;
   if (typeof obj.type === 'string') frontMatter.type = obj.type;
