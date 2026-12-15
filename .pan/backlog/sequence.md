@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T14:33:29.000Z · model: claude-opus-5-5 · open: 837_
+_Last sequenced: 2026-12-15T15:04:40.665Z · model: gpt-6 · open: 838_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -55,6 +55,7 @@ _Last sequenced: 2026-12-15T14:33:29.000Z · model: claude-opus-5-5 · open: 837
 | 15 | PAN-6129 | M | high | ok |  |  | Resumed agents reuse launch-time isolation policy; post-reboot reviewers still recreate .git/config.lock; security fixes miss them. |
 | 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
 | 15 | PAN-6464 | M | high | ok |  |  | Advisory CodeRabbit feedback lands after approval, so every PR re-pushes and pays a second verify, review and CI cycle. |
+| 15 | PAN-6606 | M | high | ok |  |  | Every Claude statusline retries a stale usage cache without backoff, sustaining account-wide 429s; use stdin and fix server backoff. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
 | 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
@@ -1045,6 +1046,10 @@ New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flyw
 
 New substrate-improvement issue with measured evidence (three PRs on 2026-12-12 each lost 20-30 minutes to a second verify, review and CI round). Merging the CodeRabbit feedback into the review round removes a whole pipeline cycle per PR, so it sits in the same band as PAN-6114, which also cuts wasted CI restarts. It carries needs-handoff (TENET-10), so it goes through a supervised pan handoff, not autonomous pickup; the choice between the two designs is a planning decision, not missing scope.
 
+### PAN-6606 (rank 15)
+
+New issue enters at rank 15 with high importance because 36 sessions sustain usage-endpoint throttling and the temporary mitigation disappears on restart.
+
 ### PAN-4511 (rank 16)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
@@ -1161,10 +1166,6 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
 
-### PAN-5969 (rank 19)
-
-New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1172,10 +1173,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T14:33:29.000Z",
-  "model": "claude-opus-5-5",
+  "generatedAt": "2026-12-15T15:04:40.665Z",
+  "model": "gpt-6",
   "pass": "incremental",
-  "openCount": 837,
+  "openCount": 838,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1825,6 +1826,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "Advisory CodeRabbit feedback lands after approval, so every PR re-pushes and pays a second verify, review and CI cycle.",
       "rationale": "New substrate-improvement issue with measured evidence (three PRs on 2026-12-12 each lost 20-30 minutes to a second verify, review and CI round). Merging the CodeRabbit feedback into the review round removes a whole pipeline cycle per PR, so it sits in the same band as PAN-6114, which also cuts wasted CI restarts. It carries needs-handoff (TENET-10), so it goes through a supervised pan handoff, not autonomous pickup; the choice between the two designs is a planning decision, not missing scope.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6606",
+      "rank": 15,
+      "size": "M",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Every Claude statusline retries a stale usage cache without backoff, sustaining account-wide 429s; use stdin and fix server backoff.",
+      "rationale": "New issue enters at rank 15 with high importance because 36 sessions sustain usage-endpoint throttling and the temporary mitigation disappears on restart.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13198,8 +13212,8 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "from": "PAN-6527",
       "to": "PAN-6464",
       "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6586",
@@ -13305,6 +13319,13 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6606",
+      "to": "PAN-6102",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.65
     },
     {
       "from": "PAN-750",
