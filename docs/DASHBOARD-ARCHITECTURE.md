@@ -3727,25 +3727,25 @@ design brief with the measured slot widths is
 
 ### openInDeck
 
-`openInDeck(target)` is the one door into the deck. `App.tsx` implements it,
-because it holds the route state, and provides it through
-`DeckNavigationProvider`. The caller first opens or focuses the Stage pane
-through `panesStore` (`openConversationTab`, `openIssueTabIn`,
-`openSessionPaneIn`, `openTerminalTabIn`). `openInDeck` then only switches the
-project, shows the deck and writes the URL.
+`App/useDeckHistory.ts` owns `openInDeck(target)`, exposed through
+`DeckNavigationProvider`. Callers choose a pane through `panesStore`, then
+open its deck. `lib/deckHistory.ts` writes the final destination once;
+`CommandDeck` mirrors selection without a competing URL-sync effect.
 
-`deckNavigationActions(state, target)` decides the steps:
+- **push:** explicit conversation, project, issue or pane visits add an entry.
+  Re-selecting the same deck, pane and view mode adds none.
+- **replace:** hydration, alias normalization, automatic selection and pane
+  closure repair the current entry without adding a visit.
+- **restore:** popstate and deep-link application suppress navigation writes.
+  The synchronous mode scope restores its previous value in `finally`.
 
-1. If the target's project is not the selected project: `select-project`
-   first. It does not reset the pane to Home, because the caller chose it.
-2. Off the deck (`activeTab !== 'command-deck'`): `show-deck`, then the
-   target's route: `/conv/<routeKey>` for a conversation,
-   `/command-deck/<project>/<issue>` for an issue, `/command-deck/<project>`
-   for a project.
-3. On the deck: a conversation still writes its route, so re-clicking the open
-   conversation resyncs the `/conv` URL. An issue or a project does nothing
-   more, because `CommandDeck`'s selection URL-sync effect writes the cockpit
-   URL.
+The local `history.state.overdeckDeck` locator stores version 1, deck key,
+pane ID, optional view mode and path, preserving unrelated state keys.
+Different panes can share a project URL and still have separate visits. On Back,
+Forward or reload, a valid locator wins over asynchronous route lookup. `revealDeckPane` makes the saved pane visible in the current split;
+history does not restore old split geometry. A missing pane falls back to Home,
+then an existing pane or an empty deck, replacing the entry without reopening
+browser resources. Entries without a locator use URL restoration.
 
 ### One owner per subscription, poll and shortcut
 
