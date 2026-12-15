@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6141",
   "created": "2026-12-15T23:04:03.872Z",
-  "updated": "2026-12-15T23:37:20.100Z",
+  "updated": "2026-12-15T23:37:24.864Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -169,6 +169,11 @@
     "slack-install-events.ac5": {
       "status": "completed",
       "doneAt": "2026-12-15T23:37:20.100Z"
+    },
+    "slack-oauth-routes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:37:24.864Z"
     }
   }
 }
