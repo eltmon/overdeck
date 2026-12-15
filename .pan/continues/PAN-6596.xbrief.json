@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6596",
   "created": "2026-12-15T04:25:06.512Z",
-  "updated": "2026-12-15T04:26:24.969Z",
+  "updated": "2026-12-15T04:29:10.613Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,18 @@
       "doneAt": "2026-12-15T04:25:56.442Z"
     },
     "okf-cli-ship-test": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6596",
-      "claimedAt": "2026-12-15T04:26:24.969Z"
+      "claimedAt": "2026-12-15T04:26:24.969Z",
+      "doneAt": "2026-12-15T04:29:10.613Z"
+    },
+    "okf-cli-ship-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T04:29:10.613Z"
+    },
+    "okf-cli-ship-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T04:29:10.613Z"
     }
   }
 }
