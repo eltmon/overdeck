@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6508",
   "created": "2026-12-15T23:04:13.256Z",
-  "updated": "2026-12-15T23:17:23.757Z",
+  "updated": "2026-12-15T23:17:36.524Z",
   "gitState": {
     "branch": "feature/pan-6508",
     "sha": "12c7f0e0186",
@@ -188,6 +188,11 @@
     "contract-jira.ac4": {
       "status": "completed",
       "doneAt": "2026-12-15T23:17:23.756Z"
+    },
+    "jira-reads": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6508",
+      "claimedAt": "2026-12-15T23:17:36.524Z"
     }
   }
 }
