@@ -425,6 +425,8 @@ export function resetTransport(failed?: WsTransport): void {
   // fresh replacement transport the earlier ones just reconnected to,
   // cascading into a page-wide reconnect stampede.
   if (failed && failed !== _transport) return
-  _transport.dispose()
+  const transport = _transport
+  // Disposal interrupts subscriptions, whose onExit can reset this same transport.
   _transport = null
+  transport.dispose()
 }

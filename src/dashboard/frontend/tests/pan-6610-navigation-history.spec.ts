@@ -39,7 +39,7 @@ async function openFixture(browser: Browser) {
   try {
     const page = await context.newPage();
     const errors: string[] = [];
-    page.on('pageerror', error => errors.push(error.message));
+    page.on('pageerror', error => errors.push(error.stack || error.message));
     page.on('console', message => {
       if (message.type() === 'error' && /^(TypeError|ReferenceError|Error:)/.test(message.text())) errors.push(message.text());
     });
