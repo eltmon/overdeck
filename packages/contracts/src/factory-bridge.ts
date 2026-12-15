@@ -7,7 +7,7 @@
  * different tool than the one that sent the request.
  *
  * Consumers: the machine-side intake (PAN-6146) decodes and executes commands; Slack's connect
- * Worker route (PAN-6141) emits envelope v2 for Slack events.
+ * Worker route (PAN-6141) reads Slack payloads through readSlackEvent and emits envelope v2.
  *
  * Runtime-dependency-free: the connect Worker imports contract files by relative path, so this file
  * imports nothing but ./tracker-issue-ref, and never the effect package, Node APIs or the connect
@@ -89,7 +89,10 @@ export interface DelegationEnvelopeV2 {
   /** Unix milliseconds. */
   readonly receivedAt: number
   readonly actorId: string
-  /** The verified webhook body, unchanged (UTF-8 JSON text). */
+  /**
+   * The verified webhook body as UTF-8 JSON text. For a Slack button click it is the JSON of the
+   * form's `payload` field (PAN-6141 D-7).
+   */
   readonly body: string
 }
 
@@ -165,6 +168,7 @@ type DelegationFacts = {
   | { readonly action: "start"; readonly text?: string; readonly context?: string }
   | { readonly action: "stop" }
   | { readonly action: "steer"; readonly text: string }
+  | { readonly action: "answer"; readonly text: string }
 )
 
 /**
@@ -228,36 +232,154 @@ function slackSubject(text: string): DelegationSubject | null {
   return null
 }
 
+// ---------------------------------------------------------------------------------------------
+// Slack (PAN-6141): one reader for every verified Slack payload. The connect Worker authorizes and
+// routes with it, and the machine decodes with it, so the two cannot disagree about who acted,
+// where, or what the event is (D-2).
+
+/** Where a Slack event came from: a mention, a direct message, a plain thread reply, or a button click. */
+export type SlackEventSource = "mention" | "dm" | "thread" | "action"
+
+/** What one verified Slack payload says. The connect Worker and the machine read it through the same function. */
+export interface SlackInbound {
+  readonly source: SlackEventSource
+  readonly teamId: string
+  readonly actorId: string
+  readonly channel: string
+  /** The thread root when the event is inside a thread; else null. */
+  readonly threadTs: string | null
+  /** The thread replies go to: `threadTs`, or the message's own ts. */
+  readonly rootTs: string
+  /** `msg:<channel>:<ts>` or `act:<channel>:<message ts>:<action ts>` (PAN-6141 D-4). */
+  readonly eventId: string
+  /** Message text as Slack sent it, or the clicked button's value. */
+  readonly text: string
+}
+
+const SLACK_CHANNEL_RE = /^[A-Z0-9]{1,32}$/
+const SLACK_TS_RE = /^\d{1,16}\.\d{1,12}$/
+const SLACK_THREAD_KEY_RE = /^([A-Z0-9]{1,32})-(\d{1,16})_(\d{1,12})$/
+/** Team and user ids: the id shape the install Durable Object stores. */
+const SLACK_ID_RE = /^[0-9A-Za-z_-]{1,64}$/
+/** Message subtypes that are still a person's own new message; every other subtype is not work. */
+const SLACK_MESSAGE_SUBTYPES: readonly unknown[] = [undefined, "file_share", "thread_broadcast"]
+const SLACK_THREAD_CHANNEL_TYPES: readonly unknown[] = ["channel", "group", "mpim"]
+
+/** `C1` + `1700000000.000100` → `C1-1700000000_000100`; null when either part is malformed (D-5). */
+export function slackThreadKey(channel: string, ts: string): string | null {
+  if (typeof channel !== "string" || typeof ts !== "string" || !SLACK_CHANNEL_RE.test(channel) || !SLACK_TS_RE.test(ts)) return null
+  return `${channel}-${ts.replace(".", "_")}`
+}
+
+/** The inverse; null for anything slackThreadKey does not produce. */
+export function parseSlackThreadKey(key: string): { readonly channel: string; readonly ts: string } | null {
+  if (typeof key !== "string") return null
+  const match = SLACK_THREAD_KEY_RE.exec(key)
+  return match === null ? null : { channel: match[1]!, ts: `${match[2]!}.${match[3]!}` }
+}
+
+function slackId(value: unknown): string | null {
+  return typeof value === "string" && SLACK_ID_RE.test(value) ? value : null
+}
+function slackChannel(value: unknown): string | null {
+  return typeof value === "string" && SLACK_CHANNEL_RE.test(value) ? value : null
+}
+function slackTs(value: unknown): string | null {
+  return typeof value === "string" && SLACK_TS_RE.test(value) ? value : null
+}
+
+/** An Events API `event_callback`: a mention, a direct message, or a reply in a channel thread. */
+function readSlackMessage(body: Obj): SlackInbound | null {
+  const teamId = slackId(body["team_id"])
+  const event = body["event"]
+  if (teamId === null || !isObj(event)) return null
+  if (event["bot_id"] !== undefined || !SLACK_MESSAGE_SUBTYPES.includes(event["subtype"])) return null
+  const actorId = slackId(event["user"])
+  const channel = slackChannel(event["channel"])
+  const ts = slackTs(event["ts"])
+  const text = event["text"]
+  if (actorId === null || channel === null || ts === null || typeof text !== "string") return null
+  const rawThreadTs = event["thread_ts"]
+  const threadTs = rawThreadTs === undefined ? null : slackTs(rawThreadTs)
+  if (rawThreadTs !== undefined && threadTs === null) return null
+  let source: SlackEventSource
+  if (event["type"] === "app_mention") source = "mention"
+  else if (event["type"] !== "message") return null
+  else if (event["channel_type"] === "im") source = "dm"
+  else if (SLACK_THREAD_CHANNEL_TYPES.includes(event["channel_type"]) && threadTs !== null) source = "thread"
+  else return null
+  return { source, teamId, actorId, channel, threadTs, rootTs: threadTs ?? ts, eventId: `msg:${channel}:${ts}`, text }
+}
+
+/** An interactivity `block_actions` payload whose first action carries a value (D-6). */
+function readSlackAction(body: Obj): SlackInbound | null {
+  const team = body["team"]
+  const user = body["user"]
+  const channelObj = body["channel"]
+  const container = body["container"]
+  const message = body["message"]
+  const actions = body["actions"]
+  if (!isObj(team) || !isObj(user) || !isObj(channelObj) || !isObj(container) || !Array.isArray(actions)) return null
+  const action: unknown = actions[0]
+  if (!isObj(action)) return null
+  const teamId = slackId(team["id"])
+  const actorId = slackId(user["id"])
+  const channel = slackChannel(channelObj["id"])
+  const messageTs = slackTs(container["message_ts"])
+  const actionTs = slackTs(action["action_ts"])
+  if (teamId === null || actorId === null || channel === null || messageTs === null || actionTs === null) return null
+  const selected = action["selected_option"]
+  const value = nonEmpty(action["value"]) ?? (isObj(selected) ? nonEmpty(selected["value"]) : null)
+  if (value === null) return null
+  const rawThreadTs = isObj(message) ? message["thread_ts"] : undefined
+  const threadTs = rawThreadTs === undefined ? null : slackTs(rawThreadTs)
+  if (rawThreadTs !== undefined && threadTs === null) return null
+  return {
+    source: "action",
+    teamId,
+    actorId,
+    channel,
+    threadTs,
+    rootTs: threadTs ?? messageTs,
+    eventId: `act:${channel}:${messageTs}:${actionTs}`,
+    text: value,
+  }
+}
+
 /**
- * Slack Events API adapter (fixture-grade, D-13): an app mention, or a direct message, starts work
- * outside a thread and steers inside one. Bot messages and message subtypes (edits, joins) are
- * never delegations.
+ * Null for a payload that is not work for Overdeck. Pure; never throws. Bot messages, edits, joins
+ * and other message subtypes, a top-level channel message without a mention, an organization-wide
+ * payload (`team: null`) and a click without a value are all null (PRD PAN-6141 section 6.1).
+ */
+export function readSlackEvent(body: unknown): SlackInbound | null {
+  if (!isObj(body)) return null
+  if (body["type"] === "event_callback") return readSlackMessage(body)
+  if (body["type"] === "block_actions") return readSlackAction(body)
+  return null
+}
+
+/**
+ * Slack adapter, a map over readSlackEvent. A mention, and a top-level direct message, start work
+ * (also inside a thread: only the machine knows whether work already runs there, D-3); a reply
+ * without a mention steers; a button click is an answer whose text is the button's value (D-6). The
+ * session is the thread key (D-5).
  */
 function slackFacts(body: Obj): DelegationFacts | null {
-  const installationId = nonEmpty(body["team_id"])
-  const eventId = nonEmpty(body["event_id"])
-  const event = body["event"]
-  if (body["type"] !== "event_callback" || installationId === null || eventId === null || !isObj(event)) return null
-  const mention = event["type"] === "app_mention"
-  const directMessage = event["type"] === "message" && event["channel_type"] === "im"
-  if (!(mention || directMessage) || event["subtype"] !== undefined || event["bot_id"] !== undefined) return null
-  const actorId = nonEmpty(event["user"])
-  const channel = nonEmpty(event["channel"])
-  const ts = nonEmpty(event["ts"])
-  const text = event["text"]
-  const threadTs = event["thread_ts"] === undefined ? null : nonEmpty(event["thread_ts"])
-  if (actorId === null || channel === null || ts === null || typeof text !== "string") return null
-  if (event["thread_ts"] !== undefined && threadTs === null) return null
-  const sessionId = threadTs ?? ts
+  const inbound = readSlackEvent(body)
+  if (inbound === null) return null
+  const sessionId = slackThreadKey(inbound.channel, inbound.rootTs)
+  if (sessionId === null) return null
   const common = {
-    installationId,
-    actorId,
-    eventId,
-    subject: slackSubject(text),
+    installationId: inbound.teamId,
+    actorId: inbound.actorId,
+    eventId: inbound.eventId,
+    subject: inbound.source === "action" ? null : slackSubject(inbound.text),
     sessionId,
-    replyTo: { kind: "slack-thread", channel, threadTs: sessionId },
+    replyTo: { kind: "slack-thread", channel: inbound.channel, threadTs: inbound.rootTs },
   } as const
-  return threadTs === null ? { ...common, action: "start" } : { ...common, action: "steer", text }
+  if (inbound.source === "action") return { ...common, action: "answer", text: inbound.text }
+  const starts = inbound.source === "mention" || (inbound.source === "dm" && inbound.threadTs === null)
+  return { ...common, action: starts ? "start" : "steer", text: inbound.text }
 }
 
 function reject(code: DelegationRejectionCode, deliveryId: string | null): DelegationDecodeResult {
@@ -357,14 +479,16 @@ export function decodeDelegation(frame: unknown, install: DelegationInstall): De
   const command: DelegationCommand =
     facts.action === "steer"
       ? { ...base, action: "steer", text: facts.text }
-      : facts.action === "start"
-        ? {
-            ...base,
-            action: "start",
-            ...(facts.text !== undefined ? { text: facts.text } : {}),
-            ...(facts.context !== undefined ? { context: facts.context } : {}),
-          }
-        : { ...base, action: facts.action }
+      : facts.action === "answer"
+        ? { ...base, action: "answer", text: facts.text }
+        : facts.action === "start"
+          ? {
+              ...base,
+              action: "start",
+              ...(facts.text !== undefined ? { text: facts.text } : {}),
+              ...(facts.context !== undefined ? { context: facts.context } : {}),
+            }
+          : { ...base, action: facts.action }
   return { ok: true, command, disposition: capabilityOf(install, facts.action) === "available" ? "run" : "dashboard" }
 }
 
