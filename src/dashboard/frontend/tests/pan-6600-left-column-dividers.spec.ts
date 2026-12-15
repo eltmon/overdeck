@@ -35,6 +35,10 @@ async function openDeck(page: Page) {
   await page.route('**/api/conversations', (route) => route.fulfill({ json: conversations }));
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));
   await page.goto(`${dashboard.baseUrl}/command-deck/${project.name}`);
+  // Host notices and the deliberately disconnected RPC banner can resize the lists mid-drag.
+  await page.addStyleTag({ content: `
+    [data-component="system-notices-row"], [data-component="degraded-mode-banner"] { display: none; }
+  ` });
   await expect(page.getByTestId('conversation-scope-all')).toHaveText('All 200', { timeout: 30_000 });
   await expect(page.getByTestId('issues-section-count')).toHaveText('40');
   await expect(page.getByTitle('conversation-1', { exact: true })).toBeInViewport();
@@ -108,8 +112,15 @@ test('drag both dividers, open More and scroll the conversation list independent
 
     await split.dblclick();
     await expect(split).toHaveAttribute('aria-valuenow', '60');
+    const beforeCollapse = await height(pane);
     await header.click();
-    await expect.poll(() => height(pane)).toBeGreaterThan(0.8 * await height(page.getByTestId('left-column-lists')));
+    await expect(header).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(() => height(pane)).toBeGreaterThan(beforeCollapse);
+    // The collapsed section keeps its natural height, rounded up to a whole pixel.
+    const lists = page.getByTestId('left-column-lists');
+    const lowerContent = page.getByTestId('left-column-lower').locator(':scope > div');
+    const reserved = Math.ceil(await height(lowerContent));
+    await expect.poll(async () => (await height(lists)) - (await height(pane))).toBeCloseTo(reserved, 0);
     await expect(header).toBeInViewport();
   } finally {
     await context.close();
