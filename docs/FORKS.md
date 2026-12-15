@@ -93,7 +93,7 @@ The pipeline lives in `src/lib/overdeck/conversation-forks.ts` and its seed help
 **What a fresh start never does:**
 - No handoff document is authored and no summary is generated.
 - The source transcript is never read — a fresh start succeeds even when the source has no session file on disk, and even when `conversations.handoff_author_model` is unset.
-- The successor gets no parent link: `parentConversationId`/`parentConversationName` are null, it is a root conversation, and it shows no `continues ← #<id>` in the Command Deck or Agents History.
+- The successor gets no parent link: `parentConversationId`/`parentConversationName` are null, it is a root conversation, and it shows no source caption in the Command Deck or Agents History.
 - The successor does not inherit the source's issue: `issueId` is only explicit (`--issue`) or detected from the effective cwd's git branch, never carried over from the source.
 
 **Focus = first message:**
@@ -305,7 +305,64 @@ map; no global, project, or issue skill store is touched.
 
 The fork pipeline lives in `src/lib/overdeck/conversation-forks.ts`; the seed and session helpers it calls live in `src/lib/conversations/summary-fork.ts`.
 
-Every fork mode (`plain`, `summary`, `handoff`) stamps `parent_conversation_id` = the source conversation's id on the new row, in the `createConversation` call inside `handleConversationSummaryFork` (PAN-4223 WI-14) — except a `handoff` request with `fresh: true` (PAN-4565), which creates a root row with no `parent_conversation_id`. The link is otherwise a write-once launch-time fact: the successor nests under its source on the Command Deck and in the Agents History and shows `continues ← #<id>`. `fork_request` and `handoff_target_conv_id` are unchanged and keep their meaning; the three gauntlet lane columns stay null, because a successor is never a lane.
+Every fork mode (`plain`, `summary`, `handoff`) stamps `parent_conversation_id`
+with the source UUID in `createConversation`, except a fresh handoff, which
+creates a root. This field controls current list nesting. Successors show a
+readable `Continued from <source title>` link in the Command Deck. They are not
+lane rows: their gauntlet lane columns remain null.
+
+### Moving successors without losing history
+
+`PATCH /api/conversations/:name` accepts either relationship operation:
+
+```json
+{ "operation": "detach" }
+```
+
+```json
+{ "operation": "detach-successors" }
+```
+
+Single detach clears the target's current parent. Bulk detach clears all direct
+non-lane children, including archived, pending, held, and failed successors.
+Grandchildren stay with their immediate parents; actual lane rows stay attached.
+A bulk parent may itself be a lane. The transaction validates every candidate
+before writing any, so a read-only child rejects the whole bulk operation.
+
+Both return `{ "success": true, "changedNames": ["child"], "count": 1 }`.
+Repeating the operation returns an empty array and count zero. The existing
+write guards still reject vault and released records with 409; single detach
+also rejects an actual lane with 409. Missing targets return 404. Invalid
+operations, extra fields, or mixed title/operation payloads return 400. Existing
+title-only PATCH requests, including empty-body no-ops, keep their behavior and
+authorization. The door is `src/lib/overdeck/conversation-detach.ts`.
+
+The first detach fills `original_parent_conversation_id` with the current parent
+UUID and `original_parent_label` with its title-or-name snapshot. These historical
+fields never change on repeat. The original UUID deliberately has no foreign
+key: explicit vault source removal can leave it dangling. Ordinary name reuse
+retains a source referenced by either current or historical ancestry.
+
+The shared projection exposes `originalParentConversationUuid`, the resolved
+numeric `originalParentConversationId` (null when missing), and
+`originalParentLabel`. About displays the label independently of summary state,
+and links only when the source resolves. Its indexed `directSuccessorCount`
+includes archived direct non-lane children, so an archived-only group still
+has a bulk menu action. Visible disclosure counts continue to count displayed
+rows only.
+
+Operational ancestry follows the current parent first, then the original UUID.
+`resolveEffectiveLauncher` rejects missing or cyclic history, preserving lane
+restrictions after detach. Lifecycle close-out also follows historical ancestry,
+but treats unresolved roots conservatively and keeps them. A true root has
+neither relationship.
+
+Detachment changes only current parent and first provenance. It leaves titles,
+transcripts, session identity, fork requests, handoff targets, runtime and triage
+fields intact. Fork completion and recovery do not reattach a moved successor.
+The frontend refetches existing list/details queries after success, preserving
+selection and restoring row focus. Filters remain in force; future idle-settle
+grouping follows the new display hierarchy.
 
 Key functions:
 - `handleConversationSummaryFork()` (`src/lib/overdeck/conversation-forks.ts`) — request handler; reserves the new session with `reserveSummaryForkSession()`, then starts the pipeline with that `sessionId`
