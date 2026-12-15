@@ -1,0 +1,197 @@
+/** Real relationship PATCH routes and persistence in an isolated built Node dashboard. */
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { openDatabase, type SqliteDatabase } from '../../../lib/database/driver.js';
+import { OVERDECK_DB_FILENAME } from '../../../lib/overdeck/paths.js';
+import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+
+test.setTimeout(240_000);
+const sourceTitle = 'Design review for the conversation workspace';
+const childTitle = 'Continue the implementation';
+const row = (page: Page, name: string) => page.locator(`[data-conversation-name="${name}"]`);
+
+function seed(db: SqliteDatabase, home: string) {
+  const now = Date.now();
+  const values = [
+    ['source', sourceTitle, null, null, null],
+    ['child', childTitle, 'source', null, null],
+    ['grandchild', 'Long nested successor label with implementation details', 'child', null, null],
+    ['failed', 'Earlier attempt', 'source', null, 'failed'],
+    ['lane', 'Architecture verification', 'source', 'verify', null],
+    ['archived', 'Archived successor', 'source', null, null],
+  ];
+  for (const [name, title, parent, lane, forkStatus] of values) {
+    const transcript = join(home, `${name}.jsonl`);
+    writeFileSync(transcript, JSON.stringify({ type: 'user', uuid: `${name}-message`, message: { role: 'user', content: 'Preserve this transcript.' } }) + '\n');
+    db.prepare(`INSERT INTO conversations
+      (id, name, title, cwd, created_at, ended_at, status, harness, model, parent_conversation_id,
+       lane_key, lane_role, gauntlet_run, fork_status, session_file, archived_at, started_by)
+      VALUES (?, ?, ?, ?, ?, ?, 'ended', 'codex', 'gpt-6-astra', ?, ?, ?, ?, ?, ?, ?, 'agent')`)
+      .run(name, name, title, home, now + values.findIndex(v => v[0] === name), now, parent,
+        lane, lane ? 'verifier' : null, lane ? 'fixture' : null, forkStatus, transcript, name === 'archived' ? now : null);
+    db.prepare('INSERT INTO conversation_files (conversation_id, harness, locator, created_at) VALUES (?, ?, ?, ?)')
+      .run(name, 'codex', `${name}-session`, now);
+  }
+}
+
+async function patch(page: Page, name: string, body: unknown) {
+  return page.evaluate(async ({ name, body }) => {
+    const session = await fetch('/api/dashboard/session', { method: 'POST', credentials: 'include' });
+    const { csrfToken } = await session.json();
+    const response = await fetch(`/api/conversations/${name}`, { method: 'PATCH', credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'x-overdeck-csrf-token': csrfToken }, body: JSON.stringify(body) });
+    return { status: response.status, body: await response.json() };
+  }, { name, body });
+}
+
+async function about(page: Page) {
+  await page.getByRole('button', { name: 'More conversation actions', exact: true }).click();
+  const action = page.getByRole('menuitemcheckbox', { name: 'About this conversation' });
+  if (await action.getAttribute('aria-checked') === 'false') await action.click();
+  else await page.keyboard.press('Escape');
+}
+
+test('successor actions preserve content, history, permissions, focus and persisted hierarchy', async ({ browser }, testInfo) => {
+  const home = testInfo.outputPath('home');
+  const fakeHome = testInfo.outputPath('fake-home');
+  mkdirSync(home, { recursive: true }); mkdirSync(fakeHome, { recursive: true });
+  let dashboard: IsolatedDashboard | undefined;
+  let db: SqliteDatabase | undefined;
+  const context = await browser.newContext({ viewport: { width: 1100, height: 1000 } });
+  const page = await context.newPage();
+  await page.addInitScript(() => localStorage.setItem('overdeck:bots-hint-seen', '1'));
+  try {
+    dashboard = await startIsolatedDashboard({ home, env: { HOME: fakeHome } });
+    db = openDatabase(join(home, OVERDECK_DB_FILENAME));
+    seed(db, home);
+    const stored = (name: string) => db!.prepare('SELECT * FROM conversations WHERE name = ?').get<Record<string, unknown>>(name)!;
+    const before = stored('child');
+    const filesBefore = db.prepare('SELECT * FROM conversation_files').all();
+    const transcriptBefore = readFileSync(join(home, 'child.jsonl'), 'utf8');
+    // Only read responses supply live visuals; every PATCH goes to the real server.
+    await page.route('**/api/conversations', async route => {
+      const response = await route.fetch();
+      const rows = await response.json();
+      await route.fulfill({ response, json: rows.map((c: Record<string, unknown>) => c.name === 'child'
+        ? { ...c, sessionAlive: true, isWorking: true, endedAt: null }
+        : c.name === 'grandchild' ? { ...c, forkStatus: 'summarizing' } : c) });
+    });
+    await page.route('**/api/conversations/*/about', route => route.fulfill({ status: 503, json: { error: 'Synthetic unavailable summary' } }));
+    await page.goto(`${dashboard.baseUrl}/command-deck/__all-projects__`);
+    await expect(row(page, 'source')).toBeVisible({ timeout: 30_000 });
+    const disclosure = page.getByRole('button', { name: new RegExp(`(?:Show|Hide).*successors.*${sourceTitle}`) });
+    if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.press('Enter');
+    await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+    await row(page, 'child').click();
+    await expect(page.getByText('How can I help you?', { exact: true })).toBeVisible();
+    await disclosure.press('Space');
+    await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+    await expect(row(page, 'child')).toBeVisible();
+    await expect(row(page, 'failed')).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('collapsed-selected.png') });
+    await disclosure.press('Enter');
+    await expect(row(page, 'failed')).toBeVisible();
+    const list = page.getByTestId('left-column');
+    await expect(list.getByText('Latest', { exact: true })).toHaveCount(1);
+    await expect(list.getByRole('link', { name: `Continued from ${sourceTitle}`, exact: true })).toHaveCount(2);
+    for (const width of [240, 264, 320]) for (const dark of [false, true]) {
+      await list.evaluate((el, width) => { el.style.width = `${width}px`; el.style.minWidth = `${width}px`; }, width);
+      await page.evaluate(dark => document.documentElement.classList.toggle('dark', dark), dark);
+      await page.evaluate(() => document.fonts.ready);
+      const rowsViewport = list.locator('[data-component="conversation-list-rows"]');
+      expect(await rowsViewport.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await expect(row(page, 'child').getByTestId('conversation-provider-tag')).toBeVisible();
+      for (const name of ['child', 'lane']) {
+        await row(page, name).hover();
+        await row(page, name).getByRole('button', { name: /^More actions for/ }).click();
+        await expect(page.getByRole('menu', { name: /^Actions for/ })).toBeVisible();
+        await page.keyboard.press('Escape');
+      }
+      await page.mouse.move(600, 300);
+      await disclosure.focus();
+      await page.screenshot({ path: testInfo.outputPath(`after-${width}-${dark ? 'dark' : 'light'}.png`), animations: 'disabled' });
+    }
+    // An already-open menu can become stale: the server's write guard still wins.
+    await row(page, 'child').click({ button: 'right' });
+    db.prepare("UPDATE conversations SET released_to = 'elsewhere' WHERE name = 'child'").run();
+    const failedResponse = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith('/child'));
+    await page.getByRole('menuitem', { name: 'Move to main list', exact: true }).click();
+    expect((await failedResponse).status()).toBe(409);
+    await expect(page.getByText(/this copy is read-only/)).toBeVisible();
+    expect(stored('child').parent_conversation_id).toBe('source');
+    await expect(list.getByRole('link', { name: `Continued from ${sourceTitle}`, exact: true })).toHaveCount(2);
+    db.prepare("UPDATE conversations SET released_to = NULL WHERE name = 'child'").run();
+    await row(page, 'child').getByRole('button', { name: `More actions for ${childTitle}`, exact: true }).click();
+    const movedResponse = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith('/child'));
+    await page.getByRole('menuitem', { name: 'Move to main list', exact: true }).click();
+    expect(await (await movedResponse).json()).toEqual({ success: true, changedNames: ['child'], count: 1 });
+    await expect(row(page, 'child')).toBeFocused();
+    expect(stored('child')).toEqual({ ...before, parent_conversation_id: null,
+      original_parent_conversation_id: 'source', original_parent_label: sourceTitle });
+    expect(db.prepare('SELECT * FROM conversation_files').all()).toEqual(filesBefore);
+    expect(readFileSync(join(home, 'child.jsonl'), 'utf8')).toBe(transcriptBefore);
+    await about(page);
+    await expect(page.getByRole('link', { name: `Continued from ${sourceTitle}`, exact: true }).last()).toBeVisible();
+    await page.reload();
+    await expect(row(page, 'child')).toBeVisible();
+    expect((await patch(page, 'child', { operation: 'detach' })).body.count).toBe(0);
+    // Direct bulk leaves the moved child's grandchild and the source's actual lane intact.
+    await row(page, 'source').click({ button: 'right' });
+    const bulkResponse = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith('/source'));
+    await page.getByRole('menuitem', { name: 'Detach all successors', exact: true }).click();
+    expect(await (await bulkResponse).json()).toEqual({ success: true, changedNames: ['failed', 'archived'], count: 2 });
+    await expect(row(page, 'source')).toBeFocused();
+    expect(stored('grandchild').parent_conversation_id).toBe('child');
+    expect(stored('lane').parent_conversation_id).toBe('source');
+    expect(stored('archived').archived_at).not.toBeNull();
+    expect(stored('archived').parent_conversation_id).toBeNull();
+    expect((await patch(page, 'source', { operation: 'detach-successors' })).body.count).toBe(0);
+    const safeState = db.prepare('SELECT * FROM conversations').all();
+    for (const body of [{ operation: 'unknown' }, { operation: ['detach'] }, { operation: 'detach', title: 'mixed' }, { operation: 'detach-successors', extra: true }]) {
+      expect((await patch(page, 'source', body)).status).toBe(400);
+    }
+    expect((await patch(page, 'missing', { operation: 'detach' })).status).toBe(404);
+    expect((await patch(page, 'lane', { operation: 'detach' })).status).toBe(409);
+    const session = await context.request.post(`${dashboard.baseUrl}/api/dashboard/session`);
+    const { csrfToken } = await session.json();
+    const originDenied = await context.request.patch(`${dashboard.baseUrl}/api/conversations/source`, {
+      headers: { Origin: 'https://untrusted.invalid', 'x-overdeck-csrf-token': csrfToken }, data: { operation: 'detach-successors' },
+    });
+    expect(originDenied.status()).toBe(403);
+    const unauthorized = await fetch(`${dashboard.baseUrl}/api/conversations/source`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operation: 'detach-successors' }),
+    });
+    expect([401, 403]).toContain(unauthorized.status);
+    expect(db.prepare('SELECT * FROM conversations').all()).toEqual(safeState);
+    for (const restriction of ["origin = 'vault'", "origin = 'local', released_to = 'elsewhere'"]) {
+      db.exec(`UPDATE conversations SET ${restriction} WHERE name = 'source'`);
+      expect((await patch(page, 'source', { operation: 'detach-successors' })).status).toBe(409);
+    }
+    db.exec("UPDATE conversations SET origin = 'local', released_to = NULL WHERE name = 'source'");
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    const { port } = dashboard;
+    await dashboard.stop({ keepHome: true });
+    db.close(); db = undefined;
+    dashboard = await startIsolatedDashboard({ home, port, env: { HOME: fakeHome } });
+    db = openDatabase(join(home, OVERDECK_DB_FILENAME));
+    await page.reload();
+    await expect(row(page, 'child')).toBeVisible({ timeout: 30_000 });
+    await row(page, 'child').click();
+    await expect(page.getByText('How can I help you?', { exact: true })).toBeVisible();
+    await about(page);
+    await expect(page.getByRole('link', { name: `Continued from ${sourceTitle}`, exact: true })).toBeVisible();
+    expect(stored('child')).toEqual({ ...before, parent_conversation_id: null,
+      original_parent_conversation_id: 'source', original_parent_label: sourceTitle });
+    expect(stored('failed').parent_conversation_id).toBeNull();
+    expect(stored('grandchild').parent_conversation_id).toBe('child');
+    expect(stored('lane').parent_conversation_id).toBe('source');
+    expect(db.prepare('SELECT * FROM conversation_files').all()).toEqual(filesBefore);
+    expect(readFileSync(join(home, 'child.jsonl'), 'utf8')).toBe(transcriptBefore);
+  } finally {
+    await page.screenshot({ path: testInfo.outputPath('final-state.png') }).catch(() => {});
+    db?.close();
+    await context.close();
+    await dashboard?.stop({ keepHome: true });
+  }
+});

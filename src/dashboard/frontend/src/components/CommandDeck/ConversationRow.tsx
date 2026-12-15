@@ -457,7 +457,7 @@ export function ConversationRow({
     <button
       ref={rowRef}
       data-conversation-name={conv.name}
-      className={`${itemClass} ${isSuccessor ? successorStyles.successorRow : ''}`}
+      className={`${itemClass} ${isSuccessor ? successorStyles.successorRow : isNested ? successorStyles.laneRow : ''}`}
       onClick={(e) => {
         if (leavingKind) return;
         if (onRowClick) onRowClick(e, conv.name);
@@ -570,10 +570,11 @@ export function ConversationRow({
       ) : isNested ? (
         // Nested project-tree rows stay single-line and ultra-compact.
         <>
+          <span className={successorStyles.laneContent}>
           {conv.laneKey && conv.laneRole && (
-            <span className={styles.laneLabel}>{`${LANE_GLYPH[conv.laneRole]} ${conv.laneKey} i${conv.laneIteration ?? 1}`}</span>
+            <span className={`${styles.laneLabel} ${successorStyles.laneIdentity}`} title={`${conv.laneRole} ${conv.laneKey} iteration ${conv.laneIteration ?? 1}`}>{`${LANE_GLYPH[conv.laneRole]} ${conv.laneKey} i${conv.laneIteration ?? 1}`}</span>
           )}
-          <span className={`${styles.projectConvLabel} ${mutations.isRetitlePending(conv.name) ? styles.titleRegenerating : ''}`}>{conv.title ?? conv.name}</span>
+          <span title={conv.title ?? conv.name} className={`${styles.projectConvLabel} ${mutations.isRetitlePending(conv.name) ? styles.titleRegenerating : ''}`}>{conv.title ?? conv.name}</span>
           {leavingLabel}
           {conv.laneKey && conv.laneReport && !(isJudge && conv.laneVerdict) && (
             <span className={`${styles.laneReportBadge} ${LANE_REPORT_TONE[conv.laneReport.status]}`}>
@@ -595,6 +596,7 @@ export function ConversationRow({
           {pullRequestBadge}
           {scheduleBadge}
           {forkBadges}
+          </span>
           <ConversationProviderTag harness={conv.harness} model={conv.model} variant="nested" />
         </>
       ) : (
