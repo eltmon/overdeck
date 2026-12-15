@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6141",
   "created": "2026-12-15T23:04:03.872Z",
-  "updated": "2026-12-15T23:04:12.719Z",
+  "updated": "2026-12-15T23:08:58.047Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -17,9 +17,26 @@
   "agentModel": "claude-opus-5-5",
   "items": {
     "slack-wire-contract": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6141",
-      "claimedAt": "2026-12-15T23:04:12.718Z"
+      "claimedAt": "2026-12-15T23:04:12.718Z",
+      "doneAt": "2026-12-15T23:08:58.046Z"
+    },
+    "slack-wire-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:58.046Z"
+    },
+    "slack-wire-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:58.046Z"
+    },
+    "slack-wire-contract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:58.046Z"
+    },
+    "slack-wire-contract.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:58.046Z"
     }
   }
 }
