@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6557",
   "created": "2026-12-15T14:15:56.745Z",
-  "updated": "2026-12-15T14:31:24.472Z",
+  "updated": "2026-12-15T14:35:39.839Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,9 +136,26 @@
       "doneAt": "2026-12-15T14:31:23.218Z"
     },
     "installs-hook": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6557",
-      "claimedAt": "2026-12-15T14:31:24.472Z"
+      "claimedAt": "2026-12-15T14:31:24.472Z",
+      "doneAt": "2026-12-15T14:35:39.838Z"
+    },
+    "installs-hook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:35:39.838Z"
+    },
+    "installs-hook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:35:39.838Z"
+    },
+    "installs-hook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:35:39.838Z"
+    },
+    "installs-hook.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:35:39.838Z"
     }
   }
 }
