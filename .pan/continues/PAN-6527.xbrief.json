@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6527",
   "created": "2026-12-15T14:20:20.170Z",
-  "updated": "2026-12-15T14:45:58.163Z",
+  "updated": "2026-12-15T14:56:01.856Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,7 +126,7 @@
     "work-prompt-approval-scope": {
       "status": "in_progress",
       "claimedBy": "agent-pan-6527",
-      "claimedAt": "2026-12-15T14:45:58.163Z"
+      "claimedAt": "2026-12-15T14:56:01.856Z"
     }
   }
 }
