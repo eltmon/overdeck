@@ -47,6 +47,8 @@ const conversation: Conversation = {
 };
 
 const mutations: ConversationMutations = {
+  detach: vi.fn(),
+  isDetachPending: vi.fn(() => false),
   archive: vi.fn(),
   isArchivePending: vi.fn(() => false),
   stop: vi.fn(),
@@ -441,14 +443,14 @@ describe('ConversationRow lanes and successors (PAN-4223 WI-10)', () => {
   });
 
   it('links a successor back to its predecessor', () => {
-    renderLineage({ parentConversationId: 42 });
-    const link = screen.getByRole('link', { name: 'continues ← #42' });
+    renderLineage({ parentConversationId: 42, parentConversationName: 'Design review' });
+    const link = screen.getByRole('link', { name: 'Continued from Design review' });
     expect(link).toHaveAttribute('href', '/conv/42');
   });
 
   it('marks a flattened successor and a flattened lane with their real parent', () => {
     renderLineage({ parentConversationId: 9 }, { variant: 'nested', flattenedFrom: 9 });
-    expect(screen.getByRole('link', { name: '↳ continued from #9' })).toHaveAttribute('href', '/conv/9');
+    expect(screen.getByRole('link', { name: 'Continued from conversation 9' })).toHaveAttribute('href', '/conv/9');
     expect(screen.queryByText(/continues ←/)).not.toBeInTheDocument();
   });
 
@@ -975,5 +977,73 @@ describe('ConversationRow status slot (PAN-6564)', () => {
   it('puts the glyph in a fixed-width slot on flat and nested rows', () => {
     renderRow({ sessionAlive: true });
     expect(document.querySelector('[data-status-kind="idle"]')).toHaveClass(styles.conversationStatusSlot);
+  });
+});
+
+describe('successor presentation', () => {
+  it.each([false, true])('keeps fallback details on a successor (live: %s)', sessionAlive => {
+    renderRow({ parentConversationId: 42, forkFallbackReason: 'handoff rejected', sessionAlive }, { variant: 'successor' });
+    const warning = screen.getByTitle(/summary fork.*handoff rejected/);
+    expect(warning).toHaveTextContent(/fallback: handoff rejected/i);
+    expect(warning.title).toContain('.rejected.md');
+    expect(warning.querySelector('svg')).toBeNull();
+  });
+
+  it('announces stalled successor status with one visual status indicator', () => {
+    renderRow({ parentConversationId: 42, stalledSince: '2026-12-01T00:00:00Z' }, { variant: 'successor' });
+    expect(screen.getByLabelText('Agent stalled in test-conversation')).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-status-kind="stuck"]')).toHaveLength(1);
+  });
+
+  it('renders readable successor ancestry with provider metadata and a neutral Latest marker', () => {
+    renderRow({ parentConversationId: 42, parentConversationName: 'source', harness: 'codex', model: 'gpt-5.5', forkStatus: 'failed' },
+      { variant: 'successor', parentLabel: 'Design review with a long title', latest: true });
+    expect(screen.getByRole('link', { name: 'Continued from Design review with a long title' })).toHaveAttribute('href', '/conv/42');
+    expect(screen.getByTestId('conversation-provider-tag')).toHaveTextContent('GPT-5.5');
+    expect(screen.getByText('Latest')).toBeInTheDocument();
+    expect(screen.getByTitle('test-conversation')).toBeInTheDocument();
+  });
+});
+
+describe('Move to main list', () => {
+  it.each(['overflow', 'context'])('offers single detach from the %s menu on a failed successor', (entry) => {
+    vi.mocked(mutations.detach).mockClear();
+    renderRow({ parentConversationId: 42, forkStatus: 'failed' });
+    if (entry === 'overflow') fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    else fireEvent.contextMenu(screen.getByTitle('test-conversation'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move to main list' }));
+    expect(mutations.detach).toHaveBeenCalledExactlyOnceWith('test-conversation');
+  });
+  it.each([{ laneKey: 'builder' }, { origin: 'vault' as const }, { releasedTo: 'other' }])('does not offer detach for restricted row %j', extra => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ running: false, state: 'off' }), { status: 200 }))));
+    renderRow({ parentConversationId: 42, ...extra });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    expect(screen.queryByRole('menuitem', { name: 'Move to main list' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Detach all successors', () => {
+  it.each(['overflow', 'context'])('offers bulk detach on a nested parent in the %s menu using the server count', (entry) => {
+    vi.mocked(mutations.detach).mockClear();
+    renderRow({ parentConversationId: 42, directSuccessorCount: 2 });
+    if (entry === 'overflow') fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    else fireEvent.contextMenu(screen.getByTitle('test-conversation'));
+    const action = screen.getByRole('menuitem', { name: 'Detach all successors' });
+    expect(action).toHaveAccessibleDescription('Move direct successors, including archived conversations, to the main list.');
+    fireEvent.click(action);
+    expect(mutations.detach).toHaveBeenCalledExactlyOnceWith('test-conversation', 'detach-successors');
+  });
+  it('keeps the bulk action available for a lane parent with archived-only successors', () => {
+    renderRow({ laneKey: 'builder', directSuccessorCount: 1 });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    expect(screen.getByRole('menuitem', { name: 'Detach all successors' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Move to main list' })).not.toBeInTheDocument();
+  });
+  it('disables both detach actions while a mutation is pending', () => {
+    vi.mocked(mutations.isDetachPending).mockReturnValueOnce(true).mockReturnValueOnce(true);
+    renderRow({ parentConversationId: 42, directSuccessorCount: 1 });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    expect(screen.getByRole('menuitem', { name: 'Move to main list' })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: 'Detach all successors' })).toBeDisabled();
   });
 });

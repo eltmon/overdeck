@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { SqliteDatabase } from '../../database/driver.js';
+import * as driver from '../../database/driver.js';
 import {
   closeOverdeckDatabase,
   getOverdeckDatabase,
@@ -42,6 +43,37 @@ afterEach(() => {
 });
 
 describe('overdeck schema top-ups', () => {
+  it.each(['original_parent_conversation_id', 'original_parent_label', 'project_key'])('does not cache an incomplete upgrade missing %s', column => {
+    const dbPath = makeDbPath();
+    const initial = getOverdeckDatabase(dbPath);
+    initial.exec('DROP INDEX conversations_original_parent_idx');
+    initial.exec(`ALTER TABLE conversations DROP COLUMN ${column}`);
+    closeOverdeckDatabase();
+    const open = driver.openDatabase;
+    const closed = vi.fn();
+    const openSpy = vi.spyOn(driver, 'openDatabase').mockImplementation((...args) => {
+      const db = open(...args);
+      const exec = db.exec.bind(db);
+      const close = db.close.bind(db);
+      vi.spyOn(db, 'exec').mockImplementation(sql => {
+        if (sql.includes('ADD COLUMN `' + column + '`')) throw new Error('SQLITE_BUSY: database is locked');
+        return exec(sql);
+      });
+      vi.spyOn(db, 'close').mockImplementation(() => { closed(); close(); });
+      return db;
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(() => getOverdeckDatabase(dbPath)).toThrow(/no such column/);
+    expect(() => getOverdeckDatabase(dbPath)).toThrow(/no such column/);
+    expect(openSpy).toHaveBeenCalledTimes(2);
+    expect(closed).toHaveBeenCalledTimes(2);
+    openSpy.mockRestore();
+    const recovered = getOverdeckDatabase(dbPath);
+    expect(recovered.prepare('PRAGMA table_info(conversations)').all<{ name: string }>())
+      .toEqual(expect.arrayContaining([expect.objectContaining({ name: column })]));
+    expect(getOverdeckDatabase(dbPath)).toBe(recovered);
+  });
+
   it('creates conversation_pull_requests and its key index, and restores them on an existing database (PAN-3822)', () => {
     const dbPath = makeDbPath();
     let db = getOverdeckDatabase(dbPath);

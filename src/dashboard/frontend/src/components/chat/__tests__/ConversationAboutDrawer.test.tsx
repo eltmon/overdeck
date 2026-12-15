@@ -43,3 +43,13 @@ describe('ConversationAboutDrawer (PAN-4455 WI-10)', () => {
     expect(screen.getByRole('button', { name: 'Regenerate conversation summary' })).toBeDisabled();
   });
 });
+
+it.each([{ loading: true }, { error: true }, {}])('renders history independently of summary state %j', state => {
+  render(<ConversationAboutDrawer {...props({ ...state, originalParentConversationId: 7, originalParentLabel: 'Design review' })} />);
+  expect(screen.getByRole('link', { name: 'Continued from Design review' })).toHaveAttribute('href', '/conv/7');
+});
+it('keeps a readable source note without a link when the source is gone', () => {
+  render(<ConversationAboutDrawer {...props({ originalParentLabel: 'Removed source', originalParentConversationId: null })} />);
+  expect(screen.getByText('Continued from Removed source')).toBeInTheDocument();
+  expect(screen.queryByRole('link')).not.toBeInTheDocument();
+});
