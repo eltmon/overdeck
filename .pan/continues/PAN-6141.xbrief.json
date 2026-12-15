@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6141",
   "created": "2026-12-15T23:04:03.872Z",
-  "updated": "2026-12-15T23:44:25.627Z",
+  "updated": "2026-12-15T23:44:47.561Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -221,6 +221,11 @@
     "slack-events-route.ac5": {
       "status": "completed",
       "doneAt": "2026-12-15T23:44:25.627Z"
+    },
+    "slack-interactivity-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:44:47.560Z"
     }
   }
 }
