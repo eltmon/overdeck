@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6141",
   "created": "2026-12-15T23:04:03.872Z",
-  "updated": "2026-12-15T23:46:51.011Z",
+  "updated": "2026-12-15T23:51:59.757Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -245,9 +245,30 @@
       "doneAt": "2026-12-15T23:46:45.954Z"
     },
     "slack-miniflare": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6141",
-      "claimedAt": "2026-12-15T23:46:51.011Z"
+      "claimedAt": "2026-12-15T23:46:51.011Z",
+      "doneAt": "2026-12-15T23:51:59.756Z"
+    },
+    "slack-miniflare.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:51:59.756Z"
+    },
+    "slack-miniflare.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:51:59.756Z"
+    },
+    "slack-miniflare.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:51:59.756Z"
+    },
+    "slack-miniflare.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:51:59.756Z"
+    },
+    "slack-miniflare.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:51:59.756Z"
     }
   }
 }
