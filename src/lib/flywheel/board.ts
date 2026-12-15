@@ -492,7 +492,7 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
     return { kind: 'verification-deferred', severity: 'waiting', text: `${check} could not run (stack down), retrying` };
   }
   // 8–9. The newest journal entry says delivery or merge failed.
-  if (latest?.type === 'feedback.undelivered') {
+  if (latest?.type === 'feedback.undelivered' && latest.data?.stage !== 'approved') {
     const source = `${dataString(latest, 'kind') ?? ''} ${dataString(latest, 'reason') ?? ''}`;
     return {
       kind: 'feedback-undelivered',

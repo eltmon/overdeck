@@ -360,6 +360,8 @@ describe('deriveBlocker (D11)', () => {
     expect(deriveBlocker(facts({ journal: [entry('feedback.undelivered', 'x')], panes: liveWork }))?.text).toBe('review feedback not delivered');
     expect(deriveBlocker(facts({ journal: [entry('feedback.undelivered', 'x', { kind: 'CodeRabbit-review' })], panes: liveWork }))?.text)
       .toBe('CodeRabbit feedback not delivered');
+    expect(deriveBlocker(facts({ journal: [entry('feedback.undelivered', 'x', { kind: 'coderabbit', stage: 'approved' })], panes: liveWork }))?.kind)
+      .not.toBe('feedback-undelivered');
   });
 
   it('rule 9: a failed merge with its reason', () => {
