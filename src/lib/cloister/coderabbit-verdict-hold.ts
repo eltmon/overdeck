@@ -149,7 +149,7 @@ export async function holdApprovalForCodeRabbit(input: VerdictHoldInput, deps: V
     const context = readReviewContext(reviewDir);
     if (!context) return { hold: false, reason: 'no-context' };
 
-    let holdState = readHoldState(reviewDir, context.generatedAt);
+    const holdState = readHoldState(reviewDir, context.generatedAt);
     const sliceStartedAt = now();
 
     for (;;) {
@@ -165,7 +165,7 @@ export async function holdApprovalForCodeRabbit(input: VerdictHoldInput, deps: V
 
       if (status === 'pending') {
         if (!holdState.firstHeldAt) {
-          holdState = { ...holdState, firstHeldAt: new Date(now()).toISOString() };
+          holdState.firstHeldAt = new Date(now()).toISOString();
           if (!writeHoldState(reviewDir, holdState)) return { hold: false, reason: 'hold-state-unwritable' };
         }
         const firstHeldAtMs = Date.parse(holdState.firstHeldAt);
