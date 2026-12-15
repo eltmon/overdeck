@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6611",
   "created": "2026-12-15T15:34:23.034Z",
-  "updated": "2026-12-15T16:11:09.374Z",
+  "updated": "2026-12-15T16:21:16.854Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-15T16:21Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-15T16:21:16.853Z"
+    }
+  ],
   "items": {
     "design-preview": {
       "status": "completed",
@@ -117,5 +123,14 @@
       "status": "completed",
       "doneAt": "2026-12-15T16:11:09.373Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-15T16:21:16Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6611\n\nPull request: https://github.com/eltmon/overdeck/pull/6622 (head `f4a5fb97`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/152690530003/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49586143231/job/152690530003  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/lib/overdeck/__tests__/conversation-lane-columns.test.ts\u001b[2m > \u001b[22mlane columns on conversations (PAN-4223 WI-1)\u001b[2m > \u001b[22mstops the effective-launcher walk at an already-visited id\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/lib/overdeck/__tests__/conversation-lane-columns.test.ts\u001b[2m > \u001b[22mlane columns on conversations (PAN-4223 WI-1)\u001b[2m > \u001b[22mstops the effective-launcher walk at an already-visited id\n\u001b[31m\u001b[1mError\u001b[22m: Conversation ancestry unavailable: source missing or cyclic\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m resolveEffectiveLauncher src/lib/overdeck/conversations.ts:\u001b[2m606:50\u001b[22m\u001b[39m\n    \u001b[90m604|\u001b[39m       : current.originalParentConversationUuid ? getConversationByUuid…\n    \u001b[90m605|\u001b[39m     if (!parent && current.parentConversationId === null && !current.o…\n    \u001b[90m606|\u001b[39m     if (!parent || visited.has(parent.id)) throw new Error('Conversati…\n    \u001b[90m   |\u001b[39m                                                  \u001b[31m^\u001b[39m\n    \u001b[90m607|\u001b[39m     visited\u001b[33m.\u001b[39m\u001b[34madd\u001b[39m(parent\u001b[33m.\u001b[39mid)\u001b[33m;\u001b[39m\n    \u001b[90m608|\u001b[39m     current \u001b[33m=\u001b[39m parent\u001b[33m;\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m src/lib/overdeck/__tests__/conversation-lane-columns.test.ts:\u001b[2m139:22\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m963 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (966)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }

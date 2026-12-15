@@ -127,18 +127,21 @@ describe('lane columns on conversations (PAN-4223 WI-1)', () => {
     expect(resolveEffectiveLauncher('no-such-conversation')).toBeNull();
   });
 
-  it('stops the effective-launcher walk at an already-visited id', () => {
-    const a = conv('cycle-a');
+  it('rejects cyclic ancestry instead of granting an effective launcher', () => {
+    conv('cycle-a');
     conv('cycle-b', { parentName: 'cycle-a' });
     // Parent links always point at an older row through the door; force a cycle
-    // by hand to prove the visited guard terminates the walk.
+    // by hand to prove corrupt ancestry cannot grant launcher privileges.
     getOverdeckDatabase()
       .prepare('UPDATE conversations SET parent_conversation_id = (SELECT id FROM conversations WHERE name = ?) WHERE name = ?')
       .run('cycle-b', 'cycle-a');
 
-    const launcher = resolveEffectiveLauncher('cycle-b');
-    expect(launcher).not.toBeNull();
-    expect([a.id, getConversationByName('cycle-b')?.id]).toContain(launcher?.id);
+    for (const name of ['cycle-a', 'cycle-b']) {
+      const before = getConversationByName(name);
+      expect(() => resolveEffectiveLauncher(name))
+        .toThrow('Conversation ancestry unavailable: source missing or cyclic');
+      expect(getConversationByName(name)).toEqual(before);
+    }
   });
 });
 
