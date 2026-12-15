@@ -1,0 +1,508 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T14:11:53Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6527: Review request right after a push answers 'already passed' for an unreviewed head",
+    "updated": "2026-12-15T14:19:27.391Z"
+  },
+  "plan": {
+    "id": "pan-6527",
+    "title": "Review request right after a push answers 'already passed' for an unreviewed head",
+    "status": "proposed",
+    "uid": "a509dc04-11a8-4c1a-9bdd-64e227b10176",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-15T14:11:53Z",
+    "updated": "2026-12-15T14:19:27.391Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6527",
+        "label": "PAN-6527",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "review-pipeline",
+      "approval-at-head",
+      "race",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "Seconds after a push GitHub can still report the old PR head. requestReviewGuarded then reads the old approval as standing (true), or as unreadable (undefined, when the head moves between its two GitHub reads), and answers already-passed or tests-requeued. No review starts for the new head, nothing retries it, and the agent idles. Seen on PAN-6512 (answer 4 s after the push), PAN-6513 (4 s) and PAN-630 (within 40 s).",
+      "Proposal": "Before readApprovalStandsAtHead trusts the forge head, compare it with refs/remotes/origin/<source> in the workspace, which git push moves itself. When the pushed tip has commits the forge head lacks, the approval does not stand and the normal verify, push and review pipeline starts. For pan review request and pan done, unpushed commits that need a review (pathsNeedingReview) count too. Two different heads inside one approval read also answer false, for a marker approval as well. Docs and the work prompt follow. Full detail: .pan/drafts/pan-6527.md.",
+      "NonGoals": "- Changing POST /api/review/:issueId/trigger, or the force and nudge branches of /request\n- Changing forgeApprovalAtHead's contract, the merge gate or the auto-merge scheduler\n- Judging polyrepo members other than the one PR the approval read judges\n- Proving who sent a request from its source field\n- Comparing over ssh for a remote (Fly) workspace, or any git fetch or ls-remote in the request path\n- Treating an unpushed merge commit as new work\n- Adding outcome kinds, response fields, journal entry types or CLI output\n- Any delay, polling or timer\n- Raising scripts/file-size-allowlist.txt"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Compare the forge head with refs/remotes/origin/<source> in the workspace, in the server",
+        "rationale": "Git moves that ref on a successful push, so it needs no network or delay, and every caller of the guarded door gets the fix. Workspace HEAD would misread machine merges and behind-PR workspaces."
+      },
+      {
+        "summary": "No delayed re-check",
+        "rationale": "The issue offers it as an alternative; a fixed delay is still a race."
+      },
+      {
+        "summary": "Unpushed commits that need a review count only for pan review request and pan done",
+        "rationale": "The issue asks that the command not report success over an uncovered local tip; automatic callers would push unfinished work."
+      },
+      {
+        "summary": "Two different heads inside one approval read answer false",
+        "rationale": "It covers the undefined path and pushes the local clone cannot see."
+      },
+      {
+        "summary": "The CLI and GuardedReviewRequestOutcome do not change",
+        "rationale": "The server comparison removes the false no-op at its source, and a new outcome kind would touch three exhaustive consumers."
+      },
+      {
+        "summary": "The /trigger door stays out of scope",
+        "rationale": "It is a separate, non-racing defect with an operator override."
+      },
+      {
+        "summary": "Fix the false sentence in prompts/work.md in this issue",
+        "rationale": "It tells agents to wait for a reset that never happens, which is why a wrong answer became a stall."
+      }
+    ],
+    "items": [
+      {
+        "id": "work-beyond-head",
+        "title": "Detect work on the source branch that the forge head lacks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:11:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6527",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/work-beyond-pr-head.ts",
+            "src/lib/cloister/__tests__/work-beyond-pr-head.test.ts",
+            "src/lib/cloister/factory-release-git.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/work-beyond-pr-head.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "work-beyond-pr-head.test.ts reports all twelve named cases green",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "approval-read-workspace-first",
+            "agent-request-counts-unpushed"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6527.md WI-1. Create src/lib/cloister/work-beyond-pr-head.ts exporting findWorkBeyondPrHead(issueId, pr, options, deps) and the WorkBeyondPrHead type, with the code given in the PRD. It compares refs/remotes/origin/<source> (the pushed tip) with the forge head using local git only. Reuse isAncestor, GitRunner and defaultGit from factory-release-git.ts (add only the export keyword to defaultGit): false means 'no', null means no evidence. Do not use isAncestor from workspace-pr-head-sync.ts. Unpushed commits count only with includeUnpushed, only when the head is an ancestor of the local tip, and only for non-merge commits whose own change pathsNeedingReview reports. Create the test file with the twelve named cases on real temporary git repositories, copying the setup of verification-head.test.ts."
+        },
+        "items": [
+          {
+            "id": "work-beyond-head.ac1",
+            "title": "Given a commit, a merge of main, or a force-push pushed after the forge head, when findWorkBeyondPrHead runs, then it returns kind 'pushed' with the new tip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-beyond-head.ac2",
+            "title": "Given a pushed tip equal to or behind the forge head, a forge head missing from the clone, or a PR on another branch, when findWorkBeyondPrHead runs, then it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-beyond-head.ac3",
+            "title": "Given an unpushed code or .pan/skills/ commit on top of the forge head, when findWorkBeyondPrHead runs, then it returns kind 'unpushed' with includeUnpushed and null without it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-beyond-head.ac4",
+            "title": "Given only unpushed review-free .pan/ commits and an unpushed merge of main, when findWorkBeyondPrHead runs with includeUnpushed, then it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-beyond-head.ac5",
+            "title": "Given a git runner that answers code 128 for merge-base, when findWorkBeyondPrHead runs, then it returns null and never throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "approval-read-workspace-first",
+        "title": "Make the approval read ask the workspace before trusting the forge head",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:11:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6527",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/merge-gate.ts",
+            "src/lib/cloister/__tests__/merge-gate-conflict-repair.test.ts",
+            "src/lib/cloister/__tests__/work-beyond-pr-head.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/merge-gate-conflict-repair.test.ts src/lib/cloister/__tests__/work-beyond-pr-head.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files report every case green, including the PAN-6512 replay",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6527.md WI-2. In src/lib/cloister/merge-gate.ts readApprovalStandsAtHead (line 319) add the findWorkBeyondPrHead dep and a third parameter options: { includeUnpushed?: boolean }. After the facts.error/open check and before the approvedAtHead check, call findWorkBeyondPrHead(issueId, facts, options); on a result log the PRD's [request-review] line and return false. Rewrite the doc comment. In src/lib/cloister/__tests__/merge-gate-conflict-repair.test.ts inject findWorkBeyondPrHead: async () => null into the existing cases and add the three named cases. Add the composed PAN-6512 replay to src/lib/cloister/__tests__/work-beyond-pr-head.test.ts."
+        },
+        "items": [
+          {
+            "id": "approval-read-workspace-first.ac1",
+            "title": "Given an APPROVED review of commit A, forge head A, and commit B just pushed from the workspace, when readApprovalStandsAtHead runs, then it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approval-read-workspace-first.ac2",
+            "title": "Given a verdict marker at the forge head and newer pushed work, when readApprovalStandsAtHead runs, then it returns false without reading the reviews",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approval-read-workspace-first.ac3",
+            "title": "Given no work beyond the head, when readApprovalStandsAtHead runs, then it returns the same true, false or undefined answer as before for every existing case",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approval-read-workspace-first.ac4",
+            "title": "Given newer work overrides the forge, when readApprovalStandsAtHead returns false, then it logs one [request-review] line naming the issue, the forge head and the newer tip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "approval-read-head-moved",
+        "title": "Treat two different heads in one approval read as a fresh push",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:11:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6527",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/merge-gate.ts",
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/cloister/__tests__/merge-gate-conflict-repair.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/merge-gate-conflict-repair.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "merge-gate-conflict-repair.test.ts reports every case green, including the five new ones",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6527.md WI-3. Export defaultReadGitHubReviews from src/lib/cloister/pr-facts.ts (line 733, add the export keyword only). In src/lib/cloister/merge-gate.ts replace the end of readApprovalStandsAtHead with the PRD's code: the reviews read now runs on the marker path too, a wrapped reader sets headMoved when it reports a headRefOid different from facts.headSha, and headMoved returns false before a marker or a review can answer true. Do not change forgeApprovalAtHead: the verdict guard and the merge gate use its contract. Add the five named tests and update the existing marker case's readReviews assertion."
+        },
+        "items": [
+          {
+            "id": "approval-read-head-moved.ac1",
+            "title": "Given facts at commit OLD and a reviews read whose headRefOid is HEAD, when readApprovalStandsAtHead runs, then it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approval-read-head-moved.ac2",
+            "title": "Given a verdict marker at the first-read head and no local evidence, when the second read reports another head, then readApprovalStandsAtHead returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approval-read-head-moved.ac3",
+            "title": "Given a verdict marker at the head and a reviews read that rejects, when readApprovalStandsAtHead runs, then it returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approval-read-head-moved.ac4",
+            "title": "Given no marker and a reviews read that rejects or reports no headRefOid, when readApprovalStandsAtHead runs, then it returns undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approval-read-head-moved.ac5",
+            "title": "Given the diff of pr-facts.ts, when reviewed, then it contains only the added export keyword",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-request-counts-unpushed",
+        "title": "Count unpushed commits only for pan review request and pan done",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:11:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6527",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/review-pipeline.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/review-pipeline-stale-approval.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/review-pipeline-stale-approval.test.ts",
+            "wc -l src/dashboard/server/routes/workspaces/review-pipeline.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "review-pipeline-stale-approval.test.ts reports every case green",
+            "wc prints at most 1000 lines",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6527.md WI-4. In src/dashboard/server/routes/workspaces/review-pipeline.ts requestReviewGuarded, type the approvalStandsAtHead option as typeof readApprovalStandsAtHead, compute includeUnpushed (true for the sources pan-review-request and pan-done only), and pass (canonicalIssueId, {}, { includeUnpushed }). Update the comments in place; the file has 998 lines and must stay at or under 1000, and scripts/file-size-allowlist.txt is not touched. In src/dashboard/server/routes/workspaces/__tests__/review-pipeline-stale-approval.test.ts update the two toHaveBeenCalledWith('PAN-4317') assertions and add the two named tests. GuardedReviewRequestOutcome does not change."
+        },
+        "items": [
+          {
+            "id": "agent-request-counts-unpushed.ac1",
+            "title": "Given an approved PR with pending checks and an approval read of false, when requestReviewGuarded runs, then it enters the review pipeline and never spawns a test agent or returns tests-requeued",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-request-counts-unpushed.ac2",
+            "title": "Given source pan-review-request or pan-done, when requestReviewGuarded reads the approval, then the read receives includeUnpushed true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-request-counts-unpushed.ac3",
+            "title": "Given source stale-approval, webhook, deacon-lite, conflict-repair or pan-unpause, when requestReviewGuarded reads the approval, then the read receives includeUnpushed false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-request-counts-unpushed.ac4",
+            "title": "Given review-pipeline.ts after the change, when wc -l runs, then it prints at most 1000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-review-after-push",
+        "title": "Document how a review request right after a push is judged",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:11:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6527",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "cli/review-commands.mdx",
+            "changelog.d/pan-6527.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6527.md WI-5. Append the PRD's 'A request right after a push (PAN-6527)' paragraph after the head-bound review request paragraph in docs/PIPELINE-GATES.md (line 2527), replace the two approved-PR bullets in cli/review-commands.mdx (lines 59-61) with the PRD's text, and create changelog.d/pan-6527.md with the PRD's Fixed entry."
+        },
+        "items": [
+          {
+            "id": "docs-review-after-push.ac1",
+            "title": "Given docs/PIPELINE-GATES.md, when the head-bound review request section is read, then it contains a PAN-6527 paragraph naming work-beyond-pr-head.ts and the refs/remotes/origin/<source> comparison",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-review-after-push.ac2",
+            "title": "Given cli/review-commands.mdx, when the request outcomes are read, then it shows that commits pushed after an approval start verification and a new review",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-review-after-push.ac3",
+            "title": "Given changelog.d/pan-6527.md, when npm run lint:docs runs, then it accepts the file and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-prompt-approval-scope",
+        "title": "Correct the work prompt about pushes after an approval",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:11:53Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6527",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/prompts/work.md",
+            "tests/unit/lib/cloister/work-prompt-git-rules.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/work-prompt-git-rules.test.ts",
+            "npm run lint:prompts"
+          ],
+          "expected_outputs": [
+            "work-prompt-git-rules.test.ts reports every case green",
+            "lint:prompts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6527.md WI-6. Replace the paragraph at line 343 of src/lib/cloister/prompts/work.md ('If you make commits AFTER review already passed') with the PRD's text, and add one test to work-prompt-git-rules.test.ts in its existing style that checks the new sentence is present and the old claim is absent."
+        },
+        "items": [
+          {
+            "id": "work-prompt-approval-scope.ac1",
+            "title": "Given the work prompt, when it is read, then it contains 'the approval covers only the commit it was given for' and the pan review request command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-prompt-approval-scope.ac2",
+            "title": "Given the work prompt, when searched for 'the review is automatically invalidated', then the search returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "work-beyond-head",
+        "to": "approval-read-workspace-first",
+        "type": "blocks"
+      },
+      {
+        "from": "approval-read-workspace-first",
+        "to": "approval-read-head-moved",
+        "type": "blocks"
+      },
+      {
+        "from": "approval-read-workspace-first",
+        "to": "agent-request-counts-unpushed",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-15-PAN-6527-review-request-right-after-a-push-answers-already-passed-for-an-unreviewed-head.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
