@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T19:18:26.882613Z · model: claude-opus-5-5 · open: 841_
+_Last sequenced: 2026-12-15T20:50:22.695201Z · model: claude-opus-5-5 · open: 842_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,6 +8,7 @@ _Last sequenced: 2026-12-15T19:18:26.882613Z · model: claude-opus-5-5 · open: 
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6606 | M | critical | ok |  |  | Statusline fetches the usage endpoint per render with no lock or backoff, keeping the account 429ed; render from stdin rate_limits. |
+| 1 | PAN-6626 | S | critical | ok |  |  | pan-6510-work.spec route handler races page teardown; failed main twice, and red main blocks every merge. In pipeline; pinned. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -861,6 +862,10 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 
 New and in pipeline (planning), so pinned at rank 1: the statusline flood keeps the whole account rate-limited, every agent's usage view fails, and the interim marker vanishes on a dashboard restart.
 
+### PAN-6626 (rank 1)
+
+New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. The flaky Playwright spec has failed main CI twice (3c309d65b, cfeced00b); a red main empties the merge gate for every approved PR, so the fix is critical substrate work. The body gives an exact fix (unrouteAll ignoreErrors, guarded route.fetch handlers across specs) and a mechanical acceptance check.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1165,10 +1170,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 
 New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
-### PAN-5971 (rank 19)
-
-New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1176,10 +1177,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T19:18:26.882613Z",
+  "generatedAt": "2026-12-15T20:50:22.695201Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 841,
+  "openCount": 842,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1218,6 +1219,19 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "dependsOn": [],
       "why": "Statusline fetches the usage endpoint per render with no lock or backoff, keeping the account 429ed; render from stdin rate_limits.",
       "rationale": "New and in pipeline (planning), so pinned at rank 1: the statusline flood keeps the whole account rate-limited, every agent's usage view fails, and the interim marker vanishes on a dashboard restart.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6626",
+      "rank": 1,
+      "size": "S",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan-6510-work.spec route handler races page teardown; failed main twice, and red main blocks every merge. In pipeline; pinned.",
+      "rationale": "New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. The flaky Playwright spec has failed main CI twice (3c309d65b, cfeced00b); a red main empties the merge gate for every approved PR, so the fix is critical substrate work. The body gives an exact fix (unrouteAll ignoreErrors, guarded route.fetch handlers across specs) and a mechanical acceptance check.",
       "gate": "auto",
       "planning": "auto"
     },
