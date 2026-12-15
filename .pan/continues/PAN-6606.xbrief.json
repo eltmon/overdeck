@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6606",
   "created": "2026-12-15T17:02:45.462Z",
-  "updated": "2026-12-15T18:49:10.586Z",
+  "updated": "2026-12-15T19:59:10.073Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,9 +84,34 @@
       "doneAt": "2026-12-15T18:48:47.935Z"
     },
     "pool-cooldown": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6606",
-      "claimedAt": "2026-12-15T18:49:10.586Z"
+      "claimedAt": "2026-12-15T18:49:10.586Z",
+      "doneAt": "2026-12-15T19:59:10.070Z"
+    },
+    "pool-cooldown.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T19:59:10.070Z"
+    },
+    "pool-cooldown.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T19:59:10.070Z"
+    },
+    "pool-cooldown.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T19:59:10.070Z"
+    },
+    "pool-cooldown.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T19:59:10.070Z"
+    },
+    "pool-cooldown.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T19:59:10.070Z"
+    },
+    "pool-cooldown.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-15T19:59:10.070Z"
     }
   }
 }
