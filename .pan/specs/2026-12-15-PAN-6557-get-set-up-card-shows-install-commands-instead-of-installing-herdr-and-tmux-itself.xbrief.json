@@ -4,17 +4,17 @@
     "created": "2026-12-15T14:14:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6557: Get set up card shows install commands instead of installing Herdr and tmux itself",
-    "updated": "2026-12-15T14:14:09.235Z"
+    "updated": "2026-12-15T14:14:32.456Z"
   },
   "plan": {
     "id": "pan-6557",
     "title": "Get set up card shows install commands instead of installing Herdr and tmux itself",
-    "status": "proposed",
+    "status": "running",
     "uid": "1a5be248-9e01-4a47-b4d9-3695a7e10879",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-15T14:14:00Z",
-    "updated": "2026-12-15T14:14:09.235Z",
+    "updated": "2026-12-15T14:14:32.456Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6557",
@@ -898,5 +898,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
