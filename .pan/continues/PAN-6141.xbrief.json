@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6141",
   "created": "2026-12-15T23:04:03.872Z",
-  "updated": "2026-12-15T23:37:24.864Z",
+  "updated": "2026-12-15T23:41:07.689Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -171,9 +171,30 @@
       "doneAt": "2026-12-15T23:37:20.100Z"
     },
     "slack-oauth-routes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6141",
-      "claimedAt": "2026-12-15T23:37:24.864Z"
+      "claimedAt": "2026-12-15T23:37:24.864Z",
+      "doneAt": "2026-12-15T23:41:07.688Z"
+    },
+    "slack-oauth-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:41:07.688Z"
+    },
+    "slack-oauth-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:41:07.688Z"
+    },
+    "slack-oauth-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:41:07.688Z"
+    },
+    "slack-oauth-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:41:07.688Z"
+    },
+    "slack-oauth-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:41:07.688Z"
     }
   }
 }
