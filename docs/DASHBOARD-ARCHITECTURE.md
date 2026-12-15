@@ -2332,7 +2332,9 @@ is replaced. The transcript link is appended with the async `appendSessionIdToHi
 
 ## Activity feed
 
-The feed renders on the **Feed** tab of `/activity` (PAN-5293). `ActivityPanel`
+The feed renders in the desktop frame's right activity panel and on the **Feed** tab of `/activity`. The top bar's History button and the `]` shortcut outside editing toggle the frame panel on every desktop route, including Command Deck, backlog and God View. `DesktopApp` persists open state under `overdeck.ui.sessionFeedSidebarOpen` (missing or invalid means open). `RightColumn` (`components/frame/RightColumn.tsx`) persists width under `overdeck.ui.sessionFeedSidebarWidth`, starting at 320 px and clamping left-edge drag to 240–640 px. Below 900 px it renders a right overlay drawer within the viewport; its overlay or feed close button dismisses it. Feed entry navigation leaves it open. The `/activity` page remains available, and both feed hosts may be open together.
+
+`ActivityPanel`
 (`components/ActivityPanel.tsx`) shows Feed first and selects it by default; the
 last stream choice persists in `localStorage` key `overdeck.ui.activityStream`.
 Feed is the only stream unless experimental features are on. Then the Activity
@@ -2356,8 +2358,7 @@ same agent-request card (`components/chat/PendingAgentRequestCard.tsx`)
 pins to the top of the owner's `ConversationPanel` (PAN-5541 WI-6). Project
 and Global show one merged feed with three tabs: All, Chats and Activity. The
 Git, Files and Comments tabs are gone because no source ever wrote rows for
-them; a stored hidden tab falls back to All. The Command Deck has no feed
-column, and the top bar has no feed toggle.
+them; a stored hidden tab falls back to All. `RightColumn` embeds the same `SessionFeedSidebar` with its own header and close button. Both hosts use `isRealProjectKey` and `useProjectScope` to pass the selected project's issue and conversation sets. Null, No project and All projects hide Project; selecting a feed entry uses the existing navigation path without closing the panel.
 
 **Issue titles in notifications (PAN-6118).** The event store stamps the
 issue title into `activity.entry` `message` and `activity.tts` `utterance` at

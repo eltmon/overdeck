@@ -1,8 +1,8 @@
 /**
  * Runtime infrastructure for the canonical overdeck.db cache.
  * Schema top-ups tolerate idempotency errors, log unexpected failures without
- * blocking boot, and getOverdeckDatabaseSync follows them with a report-only
- * schema audit that warns about drift without mutating the database.
+ * blocking later top-ups. Writable open validates the conversation projection
+ * before caching; getOverdeckDatabaseSync also reports other schema drift.
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -27,6 +27,7 @@ import { isPeerDashboardProcess } from '../boot-gates.js';
 import type { ProjectConfig } from '../projects.js';
 import { packageRoot, getOverdeckHome } from '../paths.js';
 import { sessionExists as tmuxSessionExists, killSession as tmuxKillSession, getAgentSessions } from '../tmux.js';
+import { LEGACY_CONVERSATION_SELECT } from './conversation-select.js';
 import { CONVERSATION_STARTED_BY_BACKFILL_SQL } from './conversation-started-by.js';
 import { toCostArchiveEvent } from './cost-archive-event.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
@@ -194,6 +195,9 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `idx_conversation_schedules_conversation` ON `conversation_schedules` (`conversation_id`)');
   // Gauntlet lanes: launch-time facts written once by the lane door (.pan/drafts/pan-4223.md).
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `parent_conversation_id` text REFERENCES `conversations`(`id`)');
+  runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `original_parent_conversation_id` text');
+  runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `original_parent_label` text');
+  runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `conversations_original_parent_idx` ON `conversations` (`original_parent_conversation_id`)');
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `gauntlet_run` text');
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `lane_key` text');
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `lane_role` text');
@@ -666,11 +670,18 @@ export function getOverdeckDatabase(
   }
 
   const db = openDatabase(dbPath);
-  applyConnectionPragmas(db, { ...OVERDECK_WRITE_PRAGMAS, cacheSizeKiB: isMainThread ? 64_000 : 16_000 });
-  runOverdeckMigrationSync(db);
-  ensureRuntimeIndexesSync(db);
-  overdeckDbSync = { path: dbPath, db };
-  return db;
+  try {
+    applyConnectionPragmas(db, { ...OVERDECK_WRITE_PRAGMAS, cacheSizeKiB: isMainThread ? 64_000 : 16_000 });
+    runOverdeckMigrationSync(db);
+    ensureRuntimeIndexesSync(db);
+    // Compile every required column/join without scanning conversation rows.
+    db.prepare(`${LEGACY_CONVERSATION_SELECT} LIMIT 0`).all();
+    overdeckDbSync = { path: dbPath, db };
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }
 
 function getOverdeckDatabaseReadOnlySync(dbPath: string): SqliteDatabase {

@@ -164,6 +164,8 @@ CREATE TABLE `conversations` (
 	`skill_overrides` text,
 	`held_kickoff` text,
 	`parent_conversation_id` text,
+	`original_parent_conversation_id` text,
+	`original_parent_label` text,
 	`gauntlet_run` text,
 	`lane_key` text,
 	`lane_role` text,
@@ -732,3 +734,5 @@ CREATE TABLE `pinned_docs` (
 	UNIQUE(`scope`, `scope_id`, `doc_path`)
 );--> statement-breakpoint
 CREATE INDEX `idx_pinned_docs_scope` ON `pinned_docs` (`scope`, `scope_id`);--> statement-breakpoint
+
+CREATE INDEX IF NOT EXISTS `conversations_original_parent_idx` ON `conversations` (`original_parent_conversation_id`);

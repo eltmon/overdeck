@@ -109,6 +109,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   const [text, setText] = useState(() => loadDraft(HOME_DRAFT_KEY));
   const [autoFocus] = useState(() => !isOtherInputFocused());
   useTypeToFocus((char) => {
+    if (char === ']') return false; // Leave the activity feed shortcut to the app registry.
     const editor = editorRef.current;
     if (!editor) return false;
     editor.update(() => {

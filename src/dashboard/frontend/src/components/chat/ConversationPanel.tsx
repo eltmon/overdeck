@@ -445,6 +445,8 @@ export function ConversationPanel({
       {/* "About this conversation" drawer — collapsible summary beneath the header */}
       {!embedded && aboutOpen && (
         <ConversationAboutDrawer
+          originalParentConversationId={conversation.originalParentConversationId}
+          originalParentLabel={conversation.originalParentLabel}
           loading={aboutQuery.isLoading || refreshAboutMutation.isPending}
           error={aboutQuery.isError}
           summary={aboutQuery.data?.summary ?? null}
