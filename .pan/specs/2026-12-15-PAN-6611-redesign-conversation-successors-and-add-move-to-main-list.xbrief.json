@@ -4,17 +4,17 @@
     "created": "2026-12-15T15:19:47Z",
     "author": "agent:gpt-6-astra",
     "description": "Executable plan for PAN-6611: recognizable successors and persistent detachment. Lowered from .pan/drafts/pan-6611.md.",
-    "updated": "2026-12-15T15:33:17.316Z"
+    "updated": "2026-12-15T15:33:44.018Z"
   },
   "plan": {
     "id": "pan-6611",
     "title": "Redesign conversation successors and add Move to main list",
-    "status": "proposed",
+    "status": "running",
     "uid": "d5b5b6b2-12b3-484e-94d5-18b21b435e4a",
     "author": "agent:gpt-6-astra",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-15T15:19:47Z",
-    "updated": "2026-12-15T15:33:17.316Z",
+    "updated": "2026-12-15T15:33:44.018Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6611",
@@ -560,5 +560,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
