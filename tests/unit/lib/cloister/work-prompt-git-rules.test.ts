@@ -27,4 +27,9 @@ describe('work prompt git operation rules', () => {
       expect(table).toContain(forbidden);
     }
   });
+
+  it('tells agents to request review after pushing on top of an approval, not to wait for an automatic reset (PAN-6527)', () => {
+    expect(prompt).toContain('the approval covers only the commit it was given for');
+    expect(prompt).not.toContain('the review is automatically invalidated');
+  });
 });

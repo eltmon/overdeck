@@ -4,17 +4,17 @@
     "created": "2026-12-15T14:11:53Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6527: Review request right after a push answers 'already passed' for an unreviewed head",
-    "updated": "2026-12-15T14:19:27.391Z"
+    "updated": "2026-12-15T14:19:52.613Z"
   },
   "plan": {
     "id": "pan-6527",
     "title": "Review request right after a push answers 'already passed' for an unreviewed head",
-    "status": "proposed",
+    "status": "running",
     "uid": "a509dc04-11a8-4c1a-9bdd-64e227b10176",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-15T14:11:53Z",
-    "updated": "2026-12-15T14:19:27.391Z",
+    "updated": "2026-12-15T14:19:52.613Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6527",
@@ -504,5 +504,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
