@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6599",
   "created": "2026-12-15T14:16:56.766Z",
-  "updated": "2026-12-15T14:30:47.606Z",
+  "updated": "2026-12-15T14:35:40.139Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,26 @@
       "doneAt": "2026-12-15T14:30:34.699Z"
     },
     "lane-force-legacy": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6599",
-      "claimedAt": "2026-12-15T14:30:47.605Z"
+      "claimedAt": "2026-12-15T14:30:47.605Z",
+      "doneAt": "2026-12-15T14:35:40.139Z"
+    },
+    "lane-force-legacy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:35:40.139Z"
+    },
+    "lane-force-legacy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:35:40.139Z"
+    },
+    "lane-force-legacy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:35:40.139Z"
+    },
+    "lane-force-legacy.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:35:40.139Z"
     }
   }
 }
