@@ -6,6 +6,10 @@
  * project's `issue_prefix`. Status writes go through workflow transitions
  * (`transitionToCanonical`), which succeed with a `no-transition` outcome
  * when no transition reaches the wanted status.
+ *
+ * Jira delegation (PAN-6508) reads the facts a delivery only hints at — the
+ * label change and the command comment, with their authors — and edits the
+ * one status comment per run in place.
  */
 
 import { Effect } from 'effect';
@@ -83,8 +87,74 @@ interface JiraRawComment {
   id: string;
   body?: unknown;
   author?: JiraUser;
+  updateAuthor?: JiraUser;
   created?: string;
   updated?: string;
+}
+
+interface JiraRawHistory {
+  id?: string;
+  author?: JiraUser;
+  created?: string;
+  items?: Array<Record<string, unknown>>;
+}
+
+/** A Jira user: id is the accountId on Cloud, the username on Data Center. */
+export interface JiraActor {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** One changelog history that changed the labels field. */
+export interface JiraLabelChange {
+  readonly historyId: string;
+  readonly actorId: string | null;
+  readonly actorName: string;
+  readonly createdAt: string;
+  /** Labels in the new value that the old value did not have. */
+  readonly added: readonly string[];
+}
+
+/** What delegation needs to know about an issue. `key` is the current key, also after a move. */
+export interface JiraDelegationIssue {
+  readonly key: string;
+  readonly labels: readonly string[];
+  /** Newest first. */
+  readonly labelChanges: readonly JiraLabelChange[];
+}
+
+/** A comment with the ids of the user who wrote it and the user who last edited it. */
+export interface JiraCommentDetail extends Comment {
+  readonly authorId: string | null;
+  readonly updateAuthorId: string | null;
+}
+
+const COMMENT_ID = /^\d{1,20}$/;
+
+/** The user's id on this deployment: accountId on Cloud, username on Data Center. */
+function jiraUserId(user: JiraUser | undefined | null, deployment: JiraDeployment): string | null {
+  const id = deployment === 'cloud' ? user?.accountId : user?.name;
+  return typeof id === 'string' && id.length > 0 ? id : null;
+}
+
+/**
+ * A changelog item's own string field. The field `toString` shares its name
+ * with Object.prototype.toString, so a plain read of a missing one returns a function.
+ */
+function ownString(item: Record<string, unknown>, field: 'fromString' | 'toString'): string | null {
+  const value = Object.hasOwn(item, field) ? item[field] : null;
+  return typeof value === 'string' ? value : null;
+}
+
+function labelWords(value: string | null): string[] {
+  return value === null ? [] : value.split(/\s+/).filter(word => word.length > 0);
+}
+
+/** Newest first; a timestamp Date.parse cannot read sorts last. */
+function newestFirst(a: string | undefined, b: string | undefined): number {
+  const at = Date.parse(a ?? '');
+  const bt = Date.parse(b ?? '');
+  return (Number.isNaN(bt) ? -Infinity : bt) - (Number.isNaN(at) ? -Infinity : at) || 0;
 }
 
 /**
@@ -334,6 +404,120 @@ export class JiraTracker implements IssueTracker {
       const deployment = yield* self.api.resolveDeployment();
       const created = yield* self.api.api<JiraRawComment>('POST', `/issue/${key}/comment`, { body: self.fromMarkdown(body, deployment) });
       return self.toComment(key, created, deployment);
+    });
+  }
+
+  private toCommentDetail(issueKey: string, raw: JiraRawComment, deployment: JiraDeployment): JiraCommentDetail {
+    return {
+      ...this.toComment(issueKey, raw, deployment),
+      authorId: jiraUserId(raw.author, deployment),
+      updateAuthorId: jiraUserId(raw.updateAuthor, deployment),
+    };
+  }
+
+  private commentId(issueId: string, commentId: string): Effect.Effect<string, IssueNotFoundError> {
+    return COMMENT_ID.test(commentId) ? Effect.succeed(commentId) : Effect.fail(new IssueNotFoundError({ id: issueId, tracker: 'jira' }));
+  }
+
+  /** The user who owns the Jira token (PAN-6508). */
+  currentUser(): Effect.Effect<JiraActor, AnyTrackerError> {
+    const self = this;
+    return Effect.gen(function* () {
+      const deployment = yield* self.api.resolveDeployment();
+      const user = yield* self.api.api<JiraUser>('GET', '/myself');
+      const id = jiraUserId(user, deployment);
+      if (id === null) return yield* Effect.fail(new TrackerError({ tracker: 'jira', operation: 'GET /myself', message: 'Jira returned no user id for the token owner' }));
+      return { id, name: user.displayName || id };
+    });
+  }
+
+  /** Users matching a name or email. On Cloud only site users (`atlassian`) are kept (PAN-6508). */
+  findUsers(query: string): Effect.Effect<JiraActor[], AnyTrackerError> {
+    const self = this;
+    return Effect.gen(function* () {
+      const deployment = yield* self.api.resolveDeployment();
+      const param = deployment === 'cloud' ? `query=${encodeURIComponent(query)}` : `username=${encodeURIComponent(query)}`;
+      const users = yield* self.api.api<JiraUser[]>('GET', `/user/search?${param}`);
+      const actors: JiraActor[] = [];
+      for (const user of users ?? []) {
+        if (deployment === 'cloud' && user.accountType !== 'atlassian') continue;
+        const id = jiraUserId(user, deployment);
+        if (id !== null) actors.push({ id, name: user.displayName || id });
+      }
+      return actors;
+    });
+  }
+
+  /** The issue's labels and its label changes, newest first (PAN-6508 D-4). */
+  getDelegationIssue(id: string): Effect.Effect<JiraDelegationIssue, AnyTrackerError> {
+    const self = this;
+    return Effect.gen(function* () {
+      const key = yield* self.issueKey(id);
+      const deployment = yield* self.api.resolveDeployment();
+      const raw = yield* self.api.api<{ key: string; fields?: { labels?: string[] }; changelog?: { histories?: JiraRawHistory[] } }>(
+        'GET',
+        `/issue/${key}?fields=labels&expand=changelog`,
+      );
+      const labelChanges: JiraLabelChange[] = [];
+      for (const history of [...(raw.changelog?.histories ?? [])].sort((a, b) => newestFirst(a.created, b.created))) {
+        const items = (history.items ?? []).filter(item => item['field'] === 'labels');
+        if (items.length === 0 || typeof history.id !== 'string') continue;
+        const added = new Set<string>();
+        for (const item of items) {
+          const before = new Set(labelWords(ownString(item, 'fromString')));
+          for (const word of labelWords(ownString(item, 'toString'))) if (!before.has(word)) added.add(word);
+        }
+        const actorId = jiraUserId(history.author, deployment);
+        labelChanges.push({
+          historyId: history.id,
+          actorId,
+          actorName: history.author?.displayName || actorId || 'Unknown',
+          createdAt: history.created ?? '',
+          added: [...added],
+        });
+      }
+      return { key: raw.key, labels: raw.fields?.labels ?? [], labelChanges };
+    });
+  }
+
+  /** One comment with its author ids. A comment id that is not 1-20 digits sends no request. */
+  getCommentDetail(id: string, commentId: string): Effect.Effect<JiraCommentDetail, AnyTrackerError> {
+    const self = this;
+    return Effect.gen(function* () {
+      const key = yield* self.issueKey(id);
+      const comment = yield* self.commentId(id, commentId);
+      const deployment = yield* self.api.resolveDeployment();
+      const raw = yield* self.api.api<JiraRawComment>('GET', `/issue/${key}/comment/${comment}`);
+      return self.toCommentDetail(key, raw, deployment);
+    });
+  }
+
+  /** Replace a comment's text. On Cloud the edit notifies nobody (PAN-6508 D-12). */
+  updateComment(id: string, commentId: string, markdown: string): Effect.Effect<void, AnyTrackerError> {
+    const self = this;
+    return Effect.gen(function* () {
+      const key = yield* self.issueKey(id);
+      const comment = yield* self.commentId(id, commentId);
+      const deployment = yield* self.api.resolveDeployment();
+      const query = deployment === 'cloud' ? '?notifyUsers=false' : '';
+      yield* self.api.api<unknown>('PUT', `/issue/${key}/comment/${comment}${query}`, { body: self.fromMarkdown(markdown, deployment) });
+    });
+  }
+
+  /** The newest of the last 100 comments written by `authorId` whose text contains `marker` (PAN-6508 D-13). */
+  findCommentBy(id: string, authorId: string, marker: string): Effect.Effect<JiraCommentDetail | null, AnyTrackerError> {
+    const self = this;
+    return Effect.gen(function* () {
+      const key = yield* self.issueKey(id);
+      const deployment = yield* self.api.resolveDeployment();
+      const page = yield* self.api.api<{ comments?: JiraRawComment[] }>('GET', `/issue/${key}/comment?orderBy=-created&maxResults=100`);
+      const comments = [...(page.comments ?? [])].sort((a, b) => newestFirst(a.created, b.created));
+      for (const raw of comments) {
+        if (jiraUserId(raw.author, deployment) !== authorId) continue;
+        const detail = self.toCommentDetail(key, raw, deployment);
+        if (detail.body.includes(marker)) return detail;
+      }
+      return null;
     });
   }
 
