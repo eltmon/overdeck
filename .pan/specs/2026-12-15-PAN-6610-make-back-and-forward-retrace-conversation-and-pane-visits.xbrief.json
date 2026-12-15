@@ -4,17 +4,17 @@
     "created": "2026-12-15T15:17:56Z",
     "author": "overdeck/0.96.4",
     "description": "Plan for PAN-6610: Browser Back skips the conversation you were on after opening the browser pane",
-    "updated": "2026-12-15T15:24:18.876Z"
+    "updated": "2026-12-15T16:36:43.110Z"
   },
   "plan": {
     "id": "pan-6610",
     "title": "Make Back and Forward retrace conversation and pane visits",
-    "status": "proposed",
+    "status": "running",
     "uid": "a99c70d2-4a79-4bed-a0b5-e296bbc8e68d",
     "author": "agent:gpt-6-astra",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-15T15:17:56Z",
-    "updated": "2026-12-15T15:24:18.876Z",
+    "updated": "2026-12-15T16:36:43.110Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6610",
@@ -380,5 +380,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
