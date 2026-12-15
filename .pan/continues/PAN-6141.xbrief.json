@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6141",
   "created": "2026-12-15T23:04:03.872Z",
-  "updated": "2026-12-15T23:18:23.146Z",
+  "updated": "2026-12-15T23:22:30.258Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -71,9 +71,30 @@
       "doneAt": "2026-12-15T23:18:17.676Z"
     },
     "slack-api-client": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6141",
-      "claimedAt": "2026-12-15T23:18:23.146Z"
+      "claimedAt": "2026-12-15T23:18:23.146Z",
+      "doneAt": "2026-12-15T23:22:30.258Z"
+    },
+    "slack-api-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:22:30.258Z"
+    },
+    "slack-api-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:22:30.258Z"
+    },
+    "slack-api-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:22:30.258Z"
+    },
+    "slack-api-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:22:30.258Z"
+    },
+    "slack-api-client.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:22:30.258Z"
     }
   }
 }
