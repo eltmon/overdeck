@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6595",
   "created": "2026-12-15T14:21:11.313Z",
-  "updated": "2026-12-15T15:00:01.198Z",
+  "updated": "2026-12-15T15:00:07.794Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "host-turn-failure-wiring.ac3": {
       "status": "completed",
       "doneAt": "2026-12-15T15:00:01.197Z"
+    },
+    "codex-worker-commit-sandbox": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6595",
+      "claimedAt": "2026-12-15T15:00:07.793Z"
     }
   }
 }
