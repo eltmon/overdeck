@@ -1,1 +1,3 @@
-* @knowledge-owners
+# Owners of this knowledge bundle. okf.py init replaces this file with "* @<github-user>"
+# when git config names a GitHub user (github.user, or a user.name with no spaces).
+# Otherwise add a line such as: * @your-github-user

@@ -8,7 +8,19 @@
 | --- | --- | --- | --- |
 | Manifest | `okf-embeddings.yaml` | yes | Defines profiles, chunking, hashing, and shard location. |
 | Vector shard | `embeddings/<profile>.okfe.jsonl` | yes when `share: true` | Shares reusable vectors keyed by concept hash. |
-| Local index | `.okf-index/` | no | Rebuildable SQLite cache for FTS5 and vector search. |
+| Local index | `.okf-index/` | no | Rebuildable SQLite FTS5 cache; vectors are read from shards at query time. |
+
+## Default: off
+
+A new bundle has no `okf-embeddings.yaml`, so embeddings are off and search is BM25 over a fresh index. The index is refreshed before every query, so a concept is searchable as soon as it is written.
+
+To turn vectors on:
+
+1. Run `python3 <okf-skill-dir>/scripts/okf.py embed --init`. It writes the default manifest: profile `local`, provider `ollama`, model `nomic-embed-text`. It never overwrites an existing manifest.
+2. Run `ollama pull nomic-embed-text`.
+3. Run `python3 <okf-skill-dir>/scripts/okf.py embed`. It embeds every concept whose content changed and writes `embeddings/local.okfe.jsonl`.
+
+When the provider is unreachable or the model is missing, `okf.py extract` still answers with `tier: bm25-only (vectors unavailable: <reason>)`. `okf.py embed` itself fails with `ERROR E_EMBED_FAILED okf-embeddings.yaml: <reason>` and exits 2.
 
 ## Manifest Schema
 
@@ -96,9 +108,9 @@ The preferred search order is:
 
 1. Hybrid BM25 + vector search with reciprocal rank fusion.
 2. BM25-only search.
-3. Index-guided reading from `index.md`.
+3. No match: report `tier: none` and read the root `index.md` for navigation.
 
-The local `.okf-index/` cache may use SQLite FTS5, sqlite-vec, or a BLOB cosine fallback. It is derived and should not be committed.
+The local `.okf-index/` cache is a rebuildable SQLite FTS5 cache; vectors are read from shards at query time, and only a vector whose hash equals the concept's current content hash is used. The cache is derived and should not be committed.
 
 ## Succession
 

@@ -327,6 +327,29 @@ describe('parseWikiFrontMatter', () => {
     expect(frontMatter.sources).toEqual([]);
     expect(body).toBe(text);
   });
+
+  it('parseWikiFrontMatter reads OKF v0.2 source objects', () => {
+    const text = [
+      '---',
+      'sources:',
+      '  - id: c1',
+      '    resource: "repo:src/a.ts@abc"',
+      '  - id: c2',
+      '    title: Spec',
+      '  - id: c3',
+      '  - docs/x.md',
+      '---',
+      'Body.',
+    ].join('\n');
+    const { frontMatter } = parseWikiFrontMatter(text);
+    expect(frontMatter.sources).toEqual(['repo:src/a.ts@abc', 'Spec', 'c3', 'docs/x.md']);
+  });
+
+  it('parseWikiFrontMatter drops a source object with no usable field', () => {
+    const text = ['---', 'sources:', '  - usage_count: 3', '---', 'Body.'].join('\n');
+    const { frontMatter } = parseWikiFrontMatter(text);
+    expect(frontMatter.sources).toEqual([]);
+  });
 });
 
 describe('pageTitle', () => {

@@ -116,6 +116,8 @@ describe('knowledgeCommand', () => {
     expect(prompt).toContain('`/okf retro`');
     expect(prompt).toContain('`/okf sync --topic "billing flows"`');
     expect(prompt).toContain('Do not run `pan done`');
+    expect(prompt).toContain('okf.py commit');
+    expect(prompt).not.toContain('knowledge PR status');
   });
 
   it('spawns the knowledge role with focus, retro, model, and effort routed through', async () => {

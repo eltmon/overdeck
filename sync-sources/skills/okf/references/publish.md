@@ -1,14 +1,17 @@
 # OKF Publish
 
-`scripts/publish.py` builds a read-only static site from the public concepts of a bundle. It uses only the Python standard library and PyYAML. Deploying the site is outside the skill.
+`python3 scripts/okf.py publish` builds a read-only static site from the public concepts of a bundle. It uses only the Python standard library and PyYAML. Deploying the site is outside the skill.
 
 ## Synopsis
 
 ```text
+python3 scripts/okf.py publish [--bundle B] (--out DIR | --check) [--profile FILE]
 python3 scripts/publish.py [--bundle B] (--out DIR | --check) [--profile FILE]
 ```
 
-- `--bundle B`: the bundle root. The default is the current directory.
+The `okf.py publish` form is preferred. `scripts/publish.py` is a shim with the same arguments, kept until v0.3.
+
+- `--bundle B`: the bundle root. With `okf.py publish` the default is `$OKF_BUNDLE`, then the nearest `.okf.yml`, then the current directory. With `publish.py` the default is the current directory.
 - `--out DIR`: write the site to `DIR`.
 - `--check`: scan published text for redaction matches. Write nothing.
 - `--profile FILE`: use this redaction profile instead of `<bundle>/okf-publish.yaml`.
@@ -48,13 +51,17 @@ A link in published Markdown resolves this way:
 | `#fragment` only | Kept as written. |
 | Anything else | Plain text: the link text stays and the link goes. |
 
+A #fragment is kept as written. A heading with a section ID ({#section-id}) renders with that ID as its anchor, so the fragment survives a change to the heading text. Other headings get derived anchors; see references/sections.md.
+
 "Anything else" covers private concepts, missing concepts, unpublished directories, `log.md`, non-Markdown files and every other scheme (`javascript:`, `data:`, `repo:` and so on). A private target and a missing target render identically, so the site does not reveal which private concepts exist. The link text itself is still published, so do not put secrets in link text.
 
 A published directory is a directory that holds a public concept itself or in a subdirectory. The root is always published. Every href is page-relative (for example `../schema.html`), so the site works under a subpath such as a GitHub Pages project site.
 
 ## Concept pages
 
-Each concept page shows the concept ID, title, type, status, trust tier, tags, description, rendered body, a "Sources" list and a "Linked from" list. "Linked from" lists public concepts only. Status is frontmatter `status`, or `stable` when absent.
+Each concept page shows the concept ID, title, type, status, trust tier, tags, description, rendered body, a "Sources" list, a "Linked from" list and a "Referenced from" list. "Linked from" lists public concepts only. Status is frontmatter `status`, or `stable` when absent.
+
+"Referenced from" lists only `visibility: public` documents in `references/inbound.yaml` that cite the concept (`concept-id`) or one of its sections (`concept-id#section-id`), with links to the cited sections. Their title and URL are redacted before rendering and scanned by `--check`. Only http and https URLs become links; any other URL leaves the title as plain text.
 
 The trust tier comes from `verified` frontmatter:
 
@@ -98,7 +105,7 @@ Built-in rules apply even with no profile file.
 | `slack-token` | `\bxox[abprs]-[A-Za-z0-9-]{10,}` | `[token]` |
 | `private-key-block` | `-----BEGIN [A-Z ]*PRIVATE KEY-----` | `[private-key]` |
 
-`scripts/publish_redact.py` holds the exact patterns in `DEFAULT_RULES`.
+`scripts/okf/publish/redact.py` holds the exact patterns in `DEFAULT_RULES`.
 
 `ipv4` also matches `127.0.0.1` and four-part version numbers such as `1.2.3.4`. When that happens, rewrite the text or add `ipv4` to `disable_default_rules`. There is no per-match allow list.
 
@@ -136,6 +143,7 @@ Each finding is one line: `ERROR <CODE> <location>: <message>`. The location is 
 | `P_ID_REDACTION` | both | A rule matches a public concept ID or a published directory path. URLs cannot be redacted, so rename it or make it private. |
 | `P_REDACTION` | `--check` | A rule matches published text. The message names the rule id and the field; body and index findings carry the file line. |
 | `P_OUT_UNSAFE` | `--out` | The `--out` directory is unsafe to write (see above). |
+| `P_INBOUND_INVALID` | both | `references/inbound.yaml` is invalid. The message is the schema error. |
 
 | Exit | Meaning |
 | --- | --- |
@@ -152,3 +160,4 @@ Each finding is one line: `ERROR <CODE> <location>: <message>`. The location is 
 - Anything under a path component that starts with `.` (for example `.git`, `.github`, `.okf-index`), or under `node_modules`.
 - Frontmatter keys other than title, description, type, status, tags and sources. The `verified` entries show only as the derived trust tier.
 - Raw HTML in Markdown. It renders as escaped text.
+- Inbound documents that are not visibility: public.

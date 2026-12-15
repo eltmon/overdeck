@@ -1,0 +1,25 @@
+name: OKF
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  okf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - run: python3 -m pip install PyYAML
+      # okf.py and its package are vendored into the bundle (.okf/scripts), so CI needs only Python 3 and PyYAML.
+      - run: python3 .okf/scripts/okf.py validate --bundle .
+      - if: github.event_name == 'pull_request'
+        run: python3 .okf/scripts/okf.py lint --bundle . --gate --base "origin/${{ github.base_ref }}"

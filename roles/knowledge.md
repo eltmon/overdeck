@@ -49,22 +49,26 @@ Maintain the project's Open Knowledge Format bundle. Your job is documentation a
 - If the prompt includes a focus topic, run `/okf study "<focus>"` before syncing.
 - If the prompt says retro capture was requested, run `/okf retro` before syncing.
 - Always finish with `/okf sync`, scoped with `--topic "<focus>"` when a focus was provided.
+- `/okf sync` rewrites only pages that cite `repo:<path>@<sha>` code or a captured Source. On a bundle with neither, such as any OKF v0.1 bundle, it finds nothing. Report that, name `pan knowledge <id> --focus "<topic>"` as the way to update a topic, and do not widen the sync yourself.
 
 ## Authority
 
-- Open PRs to the knowledge repository only.
+- Write to the knowledge repository only, and end every write with `okf.py commit`, as the `/okf` playbooks say.
+- The bundle's `write_mode` in `.okf/config.yml` decides where that commit goes: `direct` (also the default when the file is absent) commits on the current branch, `branch` commits on a new `okf/<op>-<date>` branch, and `pr` opens a PR.
+- Never push a `direct` or `branch` commit. Report it, so that the operator can push or merge it.
+- When `okf.py doctor` prints `trust.advice`, the default branch is protected and a `direct` commit would be refused. Report the advice and stop.
+- Never run `okf.py verify`. Only a person promotes a draft.
 - Never merge code or knowledge PRs yourself.
 - Never run `pan done`.
 - Never transition the implementation issue, verification gate, or merge queue.
-- Never write directly to a protected default branch.
 
 ## Evidence
 
 - Cite concept IDs for every project-specific claim.
 - Cite code paths, docs, diffs, transcripts, or observations that justify new or changed concepts.
 - Preserve unknown OKF frontmatter keys.
-- Run the deterministic OKF validation gate before opening a knowledge PR.
+- Run `okf.py validate` and `okf.py lint` before `okf.py commit`. A validate error blocks the commit; lint findings are advisory.
 
 ## Output
 
-End each turn with the knowledge PR status or the reason no PR was opened. Keep implementation follow-up suggestions separate from knowledge changes.
+End each turn with the line `okf.py commit` printed (the commit, branch or PR), or the reason nothing was committed. Keep implementation follow-up suggestions separate from knowledge changes.
