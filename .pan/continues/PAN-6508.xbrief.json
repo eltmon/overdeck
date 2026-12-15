@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6508",
   "created": "2026-12-15T23:04:13.256Z",
-  "updated": "2026-12-15T23:44:35.335Z",
+  "updated": "2026-12-15T23:49:44.055Z",
   "gitState": {
     "branch": "feature/pan-6508",
     "sha": "12c7f0e0186",
@@ -352,9 +352,30 @@
       "doneAt": "2026-12-15T23:44:34.323Z"
     },
     "jira-comments": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6508",
-      "claimedAt": "2026-12-15T23:44:35.334Z"
+      "claimedAt": "2026-12-15T23:44:35.334Z",
+      "doneAt": "2026-12-15T23:49:44.054Z"
+    },
+    "jira-comments.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:49:44.054Z"
+    },
+    "jira-comments.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:49:44.054Z"
+    },
+    "jira-comments.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:49:44.054Z"
+    },
+    "jira-comments.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:49:44.054Z"
+    },
+    "jira-comments.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:49:44.054Z"
     }
   }
 }
