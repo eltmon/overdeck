@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6596",
   "created": "2026-12-15T04:25:06.512Z",
-  "updated": "2026-12-15T04:41:34.413Z",
+  "updated": "2026-12-15T04:43:16.637Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -158,9 +158,18 @@
       "doneAt": "2026-12-15T04:41:29.905Z"
     },
     "claude-md-changelog": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6596",
-      "claimedAt": "2026-12-15T04:41:34.413Z"
+      "claimedAt": "2026-12-15T04:41:34.413Z",
+      "doneAt": "2026-12-15T04:43:16.637Z"
+    },
+    "claude-md-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T04:43:16.637Z"
+    },
+    "claude-md-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T04:43:16.637Z"
     }
   }
 }
