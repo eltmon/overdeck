@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6141",
   "created": "2026-12-15T23:04:03.872Z",
-  "updated": "2026-12-15T23:41:19.878Z",
+  "updated": "2026-12-15T23:44:25.627Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -197,9 +197,30 @@
       "doneAt": "2026-12-15T23:41:07.688Z"
     },
     "slack-events-route": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6141",
-      "claimedAt": "2026-12-15T23:41:19.878Z"
+      "claimedAt": "2026-12-15T23:41:19.878Z",
+      "doneAt": "2026-12-15T23:44:25.627Z"
+    },
+    "slack-events-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:44:25.627Z"
+    },
+    "slack-events-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:44:25.627Z"
+    },
+    "slack-events-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:44:25.627Z"
+    },
+    "slack-events-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:44:25.627Z"
+    },
+    "slack-events-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:44:25.627Z"
     }
   }
 }
