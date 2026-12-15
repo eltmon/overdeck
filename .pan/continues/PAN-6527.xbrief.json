@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6527",
   "created": "2026-12-15T14:20:20.170Z",
-  "updated": "2026-12-15T14:38:41.509Z",
+  "updated": "2026-12-15T14:38:49.475Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "approval-read-head-moved.ac5": {
       "status": "completed",
       "doneAt": "2026-12-15T14:38:41.509Z"
+    },
+    "agent-request-counts-unpushed": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6527",
+      "claimedAt": "2026-12-15T14:38:49.475Z"
     }
   }
 }
