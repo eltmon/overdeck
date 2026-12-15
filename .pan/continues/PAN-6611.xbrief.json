@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6611",
   "created": "2026-12-15T15:34:23.034Z",
-  "updated": "2026-12-15T15:58:08.233Z",
+  "updated": "2026-12-15T15:58:10.476Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,6 +84,11 @@
     "detach-all.ac3": {
       "status": "completed",
       "doneAt": "2026-12-15T15:58:08.233Z"
+    },
+    "successor-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6611",
+      "claimedAt": "2026-12-15T15:58:10.476Z"
     }
   }
 }
