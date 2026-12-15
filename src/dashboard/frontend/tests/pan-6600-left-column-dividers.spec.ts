@@ -29,6 +29,9 @@ test.afterAll(async () => { await dashboard?.stop(); });
 async function openDeck(page: Page) {
   await page.addInitScript(() => localStorage.setItem('overdeck:bots-hint-seen', '1'));
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
+  // Keep host-specific setup and search notices from resizing the lists mid-drag.
+  await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, reason: '', banner: false } }));
+  await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [project] }));
   await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: issues }));
   await page.route('**/api/pipeline/membership?*', (route) => route.fulfill({ json: { status: 'ok' } }));
@@ -109,7 +112,11 @@ test('drag both dividers, open More and scroll the conversation list independent
     await split.dblclick();
     await expect(split).toHaveAttribute('aria-valuenow', '60');
     await header.click();
-    await expect.poll(() => height(pane)).toBeGreaterThan(0.8 * await height(page.getByTestId('left-column-lists')));
+    await expect(header).toHaveAttribute('aria-expanded', 'false');
+    // The default split reserves the collapsed Issues section's height, rounded up to a whole pixel.
+    const lists = page.getByTestId('left-column-lists');
+    const collapsedHeight = Math.ceil(await height(page.getByTestId('left-issues')));
+    await expect.poll(async () => (await height(lists)) - (await height(pane))).toBeCloseTo(collapsedHeight, 0);
     await expect(header).toBeInViewport();
   } finally {
     await context.close();
