@@ -96,7 +96,19 @@ export function verifySignature(body: string, signature: string, secret: string)
   }
 }
 
-async function dispatchWebhook(eventType: string, payload: WebhookPayload): Promise<void> {
+interface SignedBody {
+  body: string;
+  verified: boolean;
+}
+
+async function delegateFromGitHub(event: 'issue_comment' | 'issues', payload: WebhookPayload, signed: SignedBody): Promise<void> {
+  const { delegateGitHub } = await import('../services/factory-github.js');
+  const receipt = await delegateGitHub({ event, payload, ...signed });
+  // Release the replay key so GitHub's Redeliver can retry an unavailable request.
+  if (receipt.kind === 'unavailable') throw new Error(`github delegation unavailable: ${receipt.reason}`);
+}
+
+async function dispatchWebhook(eventType: string, payload: WebhookPayload, signed: SignedBody): Promise<void> {
   switch (eventType) {
     case 'check_suite':
       await handleCheckSuite(payload);
@@ -118,6 +130,7 @@ async function dispatchWebhook(eventType: string, payload: WebhookPayload): Prom
       break;
     case 'issue_comment':
       await handleIssueComment(payload);
+      await delegateFromGitHub('issue_comment', payload, signed);
       break;
     case 'status':
       await handleStatus(payload);
@@ -126,6 +139,7 @@ async function dispatchWebhook(eventType: string, payload: WebhookPayload): Prom
       // PAN-4507: an issue changed upstream — bring a backed-off GitHub poll forward.
       // Not invalidateTracker: that deletes the ETags that keep polls free.
       getSharedIssueService().resetPollCadence('github');
+      await delegateFromGitHub('issues', payload, signed);
       break;
     case 'deployment_status': {
       // PAN-6518: a wake-up only; verifyRelease re-reads the deployment from the forge.
@@ -220,7 +234,7 @@ export function runWebhookHandler(
 
     // Dispatch handlers detached from this request: they run after the 200
     // response is sent, and a failed dispatch logs `[webhook] Dispatch failed`.
-    void dispatchWebhook(eventType, payload).then(
+    void dispatchWebhook(eventType, payload, { body, verified: Boolean(secret) }).then(
       () => {
         if (replayKey) void guard.confirm(replayKey, Date.now()).catch(() => undefined);
       },
