@@ -178,6 +178,7 @@ src/components/home/__tests__/GetSetUpCard.test.tsx
 src/components/home/__tests__/SetupStrip.test.tsx
 src/components/home/__tests__/SkillOffWarning.test.tsx
 src/components/home/__tests__/homeComposerSeed.test.tsx
+src/components/home/__tests__/useSetupInstalls.test.tsx
 src/components/home/advanced/__tests__/AdvancedFinishedSection.test.tsx
 src/components/home/advanced/__tests__/AdvancedNeedsYouSection.test.tsx
 src/components/home/advanced/__tests__/AdvancedReadySection.test.tsx

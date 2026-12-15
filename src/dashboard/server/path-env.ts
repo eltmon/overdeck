@@ -14,10 +14,14 @@
  * PAN-5754: it also applies the git guard (`applyGitRepoExecGuard`), so every git the dashboard
  * and its children run ignores a repository's hooks and fsmonitor command. Terminal panes drop
  * it (`buildPaneServerEnv`).
+ *
+ * PAN-6557: on macOS it appends Homebrew's bin directories, so a tool Homebrew installs is usable
+ * by name however the server was started.
  */
 import { dirname, delimiter } from 'node:path';
 
 import { applyGitRepoExecGuard } from '../../lib/git-repo-exec-guard.js';
+import { withHomebrewDirs } from '../../lib/homebrew-path.js';
 
 applyGitRepoExecGuard(process.env);
 
@@ -26,3 +30,4 @@ const parts = (process.env.PATH ?? '').split(delimiter);
 if (!parts.includes(execDir)) {
   process.env.PATH = execDir + delimiter + (process.env.PATH ?? '');
 }
+process.env.PATH = withHomebrewDirs(process.env.PATH ?? '');

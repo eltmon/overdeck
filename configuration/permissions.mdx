@@ -125,8 +125,14 @@ network is off. Each commit and push then needed an approval, and the auto-revie
 code egress. So a Codex work agent (role `work`) also gets network access and write access to its own worktree's
 git dir and the repository's `objects`, `refs` and `logs`. This matches a Claude Code work agent, which commits and
 pushes inside its sandbox. The repository's shared `config`, `hooks/` and `packed-refs` stay read-only. The agent's
-git guard still refuses force pushes, branch deletes and pushes to the default branch. Conversations and other
-roles keep the plain workspace-write sandbox. **Read-only** and **Full access** are unchanged for every role.
+git guard still refuses force pushes, branch deletes and pushes to the default branch.
+
+**Codex workers can commit locally.** In **Workspace** and **Auto-review**, the `workspace-write` sandbox
+lets a writable worker commit without approval only in a linked worktree or one of its subdirectories.
+Workers get no network access. Standalone repositories keep `.git` read-only. A `--read-only` worker gets
+no extra Git write access. With isolation off, **Full access** removes these sandbox limits even for
+`--read-only` workers. The [Git guard](/reference/workers#working-directory-and-read-only-mode) still applies.
+Conversations and other roles keep their existing permissions.
 
 For the ACP harness, see [Harnesses](/configuration/harnesses).
 

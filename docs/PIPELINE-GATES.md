@@ -79,7 +79,7 @@ runs these steps in order. Each step that fails returns early with the named
    `deferred`; the merge door (`merge-verify`) still gets `failed`, because the
    auto-merge executor requeues a `deferred` merge every minute with no budget.
    deacon-lite's `recoverStalledReviews` re-requests a review-door deferral
-   (see [Deacon-lite](#deacon-lite-twelve-routines)). The third consecutive
+   (see [Deacon-lite](#deacon-lite-fourteen-routines)). The third consecutive
    review-door deferral at the same PR head stops the retries. The count is
    keyed on the PR head on origin (`readPrHeadIdentity`, every member repo in
    a polyrepo), never on the workspace head: a deferred run's own merge of
@@ -2086,41 +2086,62 @@ the operator once (PAN-3580). The key does not hash the UAT notes: they are
 free text that varies run to run, and a notes-keyed delivery would re-tell
 the agent on every re-run of an unchanged head.
 
-**CodeRabbit findings reach the work agent (PAN-4773).** CodeRabbit is
-advisory: it reviews only sometimes, nothing waits for it, and no merge gate
-reads it (`lint:no-coderabbit-merge-gate`). When it does post a review, the
-`pull_request_review` webhook (`handlePullRequestReview` in
-`lib/webhook-handlers.ts`) hands it to `relayCodeRabbitReview`
-(`cloister/coderabbit-feedback.ts`):
+**CodeRabbit findings reach the work agent (PAN-4773, PAN-6464).** CodeRabbit
+is advisory. No merge gate reads its status (`lint:no-coderabbit-merge-gate`).
+The reviewer works in parallel with CodeRabbit. Only the review agent's
+approval command can wait for CodeRabbit to finish reviewing the current
+commit on a GitHub feature PR.
 
-- Only a submitted, not dismissed, review by `coderabbitai[bot]` on a
-  `feature/<issue>` head with a pipeline workspace is routed.
-- The review's top-level inline threads are read
-  (`fetchCodeRabbitReviewThreads` in `cloister/coderabbit-ingestion.ts`); replies
-  are left out. A review with no inline thread (a summary, or "no actionable
-  comments") routes nothing.
-- A feedback file (specialist `coderabbit`) lists each thread: id, path and
-  line, severity, title and link. It tells the agent to fix the findings it
-  agrees with, and to reply on the thread with its reason for each one it
-  rejects (`gh api repos/<repo>/pulls/<n>/comments/<id>/replies`). After a
-  code change the agent pushes and runs `pan review request`; after replies
-  only, it is done.
-- Delivery is keyed on the review id through the resurrection ladder's target,
-  like conflict repair. A delivery is journaled as `feedback.delivered` with
-  kind `coderabbit`, and the same review is never delivered twice, also when
-  GitHub sends its event twice at once.
-- An adopted PR has no work agent. When the issue has no work-agent state at
-  all and no slot is live, the target is a live conversation whose row carries
-  the issue (the `pan handoff` conversation that pushed the PR; PAN-5271). This
-  applies to every feedback the resolver routes, not only CodeRabbit. An issue
-  with a stopped work agent still resurrects it, and a conversation is never
-  resumed or started to receive feedback. With no reachable target, or a delivery that
-  is not accepted, the relay raises Needs-you with the feedback file and
-  journals `feedback.undelivered`.
-- Both entries carry what a follow-up needs: `repo`, `prNumber`, `reviewId`,
-  `reviewUrl` and every relayed thread (`threads`: id, path, line, severity,
-  title, link). The feedback file asks the agent to name the thread ids it
-  changed in `pan review request <id> -m "CodeRabbit <thread ids>: …"`.
+While the status is `pending`, `holdApprovalForCodeRabbit` checks it
+at intervals of at least 15 seconds. Each command budgets 60 seconds,
+including GitHub reads. Exit 75 with
+`Verdict not recorded yet` tells the reviewer to follow the message and
+retry. The total wait is at most 10 minutes per review attempt. A recovered
+attempt keeps its start time. A new dispatch on the same commit gets a new
+clock. When CodeRabbit finishes, the command gives the reviewer any threads
+missing from the review context and previous retries in `coderabbit-findings.txt`.
+It exits 75 so the reviewer can check the evidence, update the report and
+retry with the appropriate verdict. Each thread appears once per attempt.
+
+An absent, skipped, rate-limited or unreadable status never delays approval.
+A failed read or write also lets the verdict proceed. Blocked or failed
+verdicts, operator decisions, strikes, polyrepo and GitLab issues, missing
+run IDs and deferred verdict replays bypass the wait.
+
+The `pull_request_review` webhook passes submitted, non-dismissed reviews
+from `coderabbitai[bot]` on `feature/<issue>` branches to
+`relayCodeRabbitReview` (`cloister/coderabbit-feedback.ts`). It needs a
+pipeline workspace and at least one top-level inline thread. The relay
+checks these stages in order.
+
+1. **Approved.** An approval on the current commit takes precedence over
+   an active run. If GitHub cannot confirm the status, the newest journal
+   verdict must be an approval whose commit matches the webhook head
+   (at least seven characters). The relay tells a live agent to reply to
+   rejected or trivial findings and leave worthwhile threads unanswered for
+   follow-up. Do not push unless merging would break users, lose data or
+   open a security hole. Delivery never restarts a stopped agent, clears an
+   operator stop or raises Needs-you.
+2. **Held.** During verification or review the relay records `feedback.held`
+   once per review and confirms that it can read the saved threads. If the
+   write fails, Needs-you shows the review link and warns against pushing.
+   The relay also holds findings if approval is unknown or the journal
+   changes during the lookup. A blocked or failed verdict tries to release
+   the findings as rework after sending the rejection. Otherwise
+   [deacon-lite](#deacon-lite-fourteen-routines) releases them after the run.
+3. **Rework.** Once GitHub confirms the commit is unapproved and no run
+   is active, the agent fixes accepted findings and replies on the threads
+   it rejects. It finishes before
+   requesting another review and avoids pushes during verification or review.
+   After a change, it names the thread IDs in
+   `pan review request <id> -m "CodeRabbit <thread ids>: …"`.
+
+Delivery uses the review ID to prevent duplicates. The feedback file lists
+each thread's ID, path, line, severity, title and link. Rework can revive a
+stopped work agent. For an adopted PR with no work-agent state and no live
+slot, a live handoff conversation linked to the issue can receive feedback
+(PAN-5271). The relay never starts a conversation. If delivery fails, it
+records `feedback.undelivered` and raises Needs-you only for rework.
 
 The relay runs on the webhook only, so a review posted while the dashboard is
 down is not routed later. The reviewer context still lists CodeRabbit findings
@@ -2129,9 +2150,9 @@ as advisory (`cloister/review-context.ts`).
 **Unsettled findings become a follow-up issue after merge (PAN-5218).** A merge
 can land minutes after CodeRabbit posts, before the work agent answers. So after
 the merge, `fileAdvisoryFollowups` (`cloister/advisory-followup.ts`) reads the
-journal's CodeRabbit deliveries and files one follow-up issue per delivery that
-still has unsettled threads. Nothing here waits for CodeRabbit or gates a merge:
-it runs only after the forge said "merged".
+latest journal entry for each CodeRabbit review, including `feedback.held`
+when the PR merged before release. It files one follow-up issue per review
+with unsettled threads. This happens only after the forge confirms the merge.
 
 - Two triggers run the same filer. The post-merge kick starts it right after
   `merge.completed` and never awaits it (`cloister/merge-agent.ts`). The
@@ -2142,12 +2163,11 @@ it runs only after the forge said "merged".
   restart mid-filing and a relay that journals after the merge. Close-out and
   the closed-issue reaper file any pending delivery before they delete the
   workspace, because the journal goes with it.
-- Settlement is per thread. A thread is settled by a reply on it from anyone
-  but CodeRabbit, by a single-parent PR commit authored after the delivery that changed its
-  file (author date, which a rebase keeps), or
-  by a later `review.requested` note naming its id in a `CodeRabbit <ids>:`
-  segment (ids match exactly). A failed forge read counts as no evidence, so
-  the thread is filed. A commit to a file settles every thread on that file.
+- A reply by anyone other than CodeRabbit settles its thread. For held
+  findings and undelivered findings on an approved head, only a reply counts.
+  For other findings, a later single-parent PR commit to the file (by author
+  date) or a later `review.requested` note naming the exact thread ID in a
+  `CodeRabbit <ids>:` segment also counts. A failed read provides no evidence.
 - One issue per delivery key, created through the GitHub App, so its bot is the
   author, with `eltmon` as assignee. Before creating, the filer searches the tracker repo for a
   `CodeRabbit follow-up for` issue whose body holds the delivery key. A hit
@@ -2801,7 +2821,7 @@ Auto-resume is intentionally suppressible:
 - **Boot no-resume:** `OVERDECK_NO_RESUME=1`, `pan dev --no-resume`, or
   `pan up --no-resume` marks a human-driven boot. For that dashboard boot
   only, the deacon-lite routine `resumeCrashedWorkAgents` (PAN-5354, see
-  "Deacon-lite: thirteen routines") resumes no crashed work agent,
+  "Deacon-lite: fourteen routines") resumes no crashed work agent,
   `watchFlywheelLoop` (PAN-5667) does not resume the Flywheel after a host
   reboot, and no autonomous backlog sequencer pass runs. Nothing else
   auto-resumes a stopped agent: the orphan recovery and stopped-agent auto-resume this flag used to
@@ -3393,8 +3413,9 @@ One piece of stored pipeline state came back, and it is not a status.
 | `merge.failed` | merge-ops' own `setStatus`, the single funnel every failing exit of `triggerMerge` passes through |
 | `merge.completed` | `cloister/merge-agent.ts` `postMergeLifecycle`, right after the forge answers "merged" |
 | `review.stale-approval-rerequested` | `dashboard/server/services/stale-approval-rereview.ts`, when the auto-merge scheduler asked the guarded review door for a head whose approval is stale, once per head, written only when the door answered `started` or `already-running` (`data.head`, `data.outcome`, PAN-4772) |
-| `feedback.delivered` / `feedback.skipped` | `cloister/feedback-delivery-record.ts`, from the review and UAT relays (kind `review`, `uat`) and the CodeRabbit relay `cloister/coderabbit-feedback.ts` (kind `coderabbit`, keyed per CodeRabbit review; it writes `feedback.delivered`, carrying `repo`, `prNumber`, `reviewId`, `reviewUrl` and `threads`, and `feedback.undelivered` on each Needs-you branch) (`data.kind`, `dedupKey`, `agentId`) |
-| `feedback.undelivered` | `cloister/feedback-delivery-record.ts` `recordFeedbackUndelivered`, from the review relay `cloister/review-verdict-feedback.ts` and `pan admin specialists done` (kind `review`, PAN-6190) on every branch that leaves the work agent untold, and from the CodeRabbit relay (`data.kind`, `dedupKey` when the relay had one, `reason`) |
+| `feedback.held` | `cloister/coderabbit-feedback.ts` holds a review during verification or review (`data.kind` = `coderabbit`, `dedupKey`, `reason`, `repo`, `prNumber`, `reviewId`, `reviewUrl`, `threads`). This is not a pipeline step. `lastPipelineStep` and `lastPipelineEntry` skip it. |
+| `feedback.delivered` / `feedback.skipped` | `cloister/feedback-delivery-record.ts`, from the review and UAT relays (kind `review`, `uat`) and the CodeRabbit relay `cloister/coderabbit-feedback.ts` (kind `coderabbit`, keyed per CodeRabbit review; it writes `feedback.delivered`, carrying `stage`, `repo`, `prNumber`, `reviewId`, `reviewUrl` and `threads`) (`data.kind`, `dedupKey`, `agentId`) |
+| `feedback.undelivered` | `cloister/feedback-delivery-record.ts` `recordFeedbackUndelivered`, from the review relay `cloister/review-verdict-feedback.ts` and `pan admin specialists done` (kind `review`, PAN-6190) on every branch that leaves the work agent untold, and from the CodeRabbit relay with the same review details and `stage` as delivery (`data.kind`, `dedupKey` when the relay had one, `reason`) |
 | `feedback.followup_filed` | `cloister/advisory-followup.ts` `fileAdvisoryFollowups`, from the post-merge kick or the deacon-lite patrol, once per delivery key with unsettled threads (`data.kind`, `dedupKey`, `issueNumber`, `issueUrl`, `repo`, `prNumber`, `threads`, `recovered`) |
 | `feedback.followup_failed` | the same function, when filing failed and Needs-you was raised (`data.kind`, `dedupKey`, `reason`) |
 | `conflict.repair-requested` | `cloister/conflict-repair.ts` `tickConflictRepair`, once the sync-main repair for a merge-ready but conflicting head (`data.head`) was delivered, with `data.staleApproval: true` when the approval stood at an older head (PAN-4467) |
@@ -3673,7 +3694,7 @@ Every surface reads that one rule:
 The journal dies with the workspace, so an issue whose workspace is gone has no
 open decision.
 
-## Deacon-lite: thirteen routines
+## Deacon-lite: fourteen routines
 
 `runDeaconLite()` runs on a 60s tick and holds the routines below. Most only
 observe and nudge; the recovery routines re-dispatch or resume, each behind
@@ -3943,6 +3964,17 @@ running is skipped and logged, never stacked.
     planning agent). It does not relaunch by itself: `resumeAgent` is also
     the crash-resume routine's door, and a fresh launch there would be a
     second, unpaced restart path.
+
+14. `releaseHeldCodeRabbitFeedback` (`cloister/coderabbit-held-release.ts`,
+    PAN-6464) runs before `recoverAdvisoryFollowups`. It skips merged PRs
+    and runs in progress. It waits two minutes after a verdict or feedback
+    step so the verdict command can finish its own delivery. It checks the
+    current commit for approval and releases held reviews as approved or
+    rework. If GitHub cannot answer, it retries on the next tick. A quick
+    review may start long after verification passes. The watcher checks the
+    review dispatch time and waits for a verdict or other terminal outcome,
+    even after 45 minutes. If the PR merges first, the follow-up filer
+    handles the held threads.
 
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all
