@@ -1,0 +1,341 @@
+/**
+ * PAN-6507 WI-6, WI-7, WI-10: the GitHub intake against the real ledger and record store on
+ * temporary paths, injected projects, and a fake launcher whose commands each test ends by hand.
+ * No process, network or projects.yaml is touched.
+ */
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { eventually } from '../../../../../tests/helpers/eventually.js';
+import type { GitHubRepoPermission } from '../../../../lib/github-issue-comments.js';
+import type { WorkAgentAction } from '../delegation-agents.js';
+import { delegateGitHub, GitHubDelegationRuntime, idle, type GitHubDelegationDeps, type GitHubDelivery, type GitHubReceipt } from '../factory-github.js';
+import { GitHubDelegationStore, type GitHubDelegationRecord } from '../github-delegations.js';
+import { IntegrationLedgerStore } from '../integration-ledger.js';
+
+const NOW = Date.UTC(2026, 11, 15, 12, 0, 0);
+const KEY = '9001:acme/web#42';
+const ISSUE_URL = 'https://github.com/acme/web/issues/42';
+const ALICE = { id: 501, login: 'alice', type: 'User' };
+const MALLORY = { id: 666, login: 'mallory', type: 'User' };
+const APP_ID = '77';
+
+interface Launch {
+  readonly args: readonly string[];
+  readonly cwd: string;
+  exit(code: number): Promise<void>;
+}
+
+type Body = Record<string, unknown>;
+
+function issueBody(action: string, top: Body = {}, issue: Body = {}): Body {
+  return {
+    action,
+    installation: { id: 9001 },
+    repository: { full_name: 'acme/web', private: false },
+    sender: ALICE,
+    issue: {
+      id: 7001,
+      number: 42,
+      state: 'open',
+      html_url: ISSUE_URL,
+      updated_at: '2026-12-15T12:00:00Z',
+      user: ALICE,
+      body: 'The store loses data.',
+      ...issue,
+    },
+    ...top,
+  };
+}
+
+let commentId = 8000;
+function mention(text = '@overdeck-agent please do this', sender: Body = ALICE, top: Body = {}, issue: Body = {}): Body {
+  commentId += 1;
+  const comment = { id: commentId, user: sender, body: text, created_at: '2026-12-15T12:00:00Z' };
+  return issueBody('created', { sender, comment, ...top }, issue);
+}
+
+const assignment = (top: Body = {}): Body => issueBody('assigned', { assignee: { login: 'acme-overdeck' }, ...top });
+
+function delivery(body: Body, verified = true): GitHubDelivery {
+  return {
+    event: 'comment' in body ? 'issue_comment' : 'issues',
+    body: JSON.stringify(body),
+    payload: body as GitHubDelivery['payload'],
+    verified,
+  };
+}
+
+/** One machine: what GitHub, the projects and the agents answer, and everything that happened. */
+class World {
+  repositories = ['acme/web'];
+  repos = [{ owner: 'acme', repo: 'web', prefix: 'WEB' }];
+  tracker = 'github';
+  jira = false;
+  permissions: Record<string, GitHubRepoPermission> = { alice: 'write' };
+  permissionFails = false;
+  covering: string | null = '9001';
+  agentAction: WorkAgentAction = 'start';
+  readonly launches: Launch[] = [];
+  readonly githubCalls: string[] = [];
+  /** When each permission lookup was made. */
+  readonly permissionCalls: number[] = [];
+  readonly refreshed: string[] = [];
+  readonly lines: string[] = [];
+  runtime = new GitHubDelegationRuntime();
+  ledger: IntegrationLedgerStore;
+  store: GitHubDelegationStore;
+  private ids = 0;
+
+  constructor(readonly home: string) {
+    this.ledger = new IntegrationLedgerStore(() => join(home, 'ledger.json'));
+    this.store = new GitHubDelegationStore(() => join(home, 'delegations.json'));
+  }
+
+  /** A dashboard restart: new process memory over the same files. */
+  restart(): void {
+    this.ledger = new IntegrationLedgerStore(() => join(this.home, 'ledger.json'));
+    this.store = new GitHubDelegationStore(() => join(this.home, 'delegations.json'));
+    this.runtime = new GitHubDelegationRuntime();
+  }
+
+  deps(): GitHubDelegationDeps {
+    return {
+      config: async () => ({ repositories: this.repositories, assignee: 'acme-overdeck' }),
+      botLogin: async () => 'overdeck-agent[bot]',
+      appId: () => APP_ID,
+      installationOf: async () => {
+        this.githubCalls.push('installation');
+        return this.covering;
+      },
+      permissionOf: async (_owner, _repo, login) => {
+        this.githubCalls.push('permission');
+        this.permissionCalls.push(Date.now());
+        if (this.permissionFails) throw new Error('GitHub access lookup failed: 502');
+        return this.permissions[login] ?? 'none';
+      },
+      ledger: () => this.ledger,
+      store: () => this.store,
+      projects: {
+        repos: () => this.repos,
+        trackerOf: () => this.tracker,
+        repoOf: (issueId) => ({ owner: 'acme', repo: 'web', number: Number(issueId.split('-')[1]) }),
+        projectOf: () => ({ projectKey: 'web', projectPath: '/projects/web' }),
+        hasJiraProject: () => this.jira,
+      },
+      workAgentAction: async () => this.agentAction,
+      launch: async (args, { cwd }) => {
+        let exit!: (code: number) => Promise<void>;
+        const completion = new Promise<void>((resolve, reject) => {
+          exit = async (code) => {
+            if (code === 0) resolve();
+            else reject(new Error(`exit ${code}`));
+            await idle(this.runtime);
+          };
+        });
+        this.launches.push({ args, cwd, exit });
+        return { completion };
+      },
+      refresh: (key) => this.refreshed.push(key),
+      now: () => NOW,
+      newId: () => `00000000-0000-4000-8000-${String((this.ids += 1)).padStart(12, '0')}`,
+      log: (line) => this.lines.push(line),
+      runtime: this.runtime,
+    };
+  }
+
+  deliver(body: Body, verified = true): Promise<GitHubReceipt> {
+    return delegateGitHub(delivery(body, verified), this.deps());
+  }
+
+  commands(): (readonly string[])[] {
+    return this.launches.map((launch) => launch.args);
+  }
+
+  record(): Promise<GitHubDelegationRecord | null> {
+    return this.store.get(KEY);
+  }
+}
+
+let home: string;
+let world: World;
+beforeEach(async () => {
+  home = await mkdtemp(join(tmpdir(), 'factory-github-'));
+  world = new World(home);
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await rm(home, { recursive: true, force: true });
+});
+
+/** Nothing ran, nothing was written and GitHub was not asked. */
+async function expectUntouched(): Promise<void> {
+  expect(world.githubCalls).toEqual([]);
+  expect(world.launches).toEqual([]);
+  expect(world.refreshed).toEqual([]);
+  expect(await readdir(home)).toEqual([]);
+}
+
+describe('delegateGitHub intake', () => {
+  it('ignores an unsigned delivery and a repository that is not enabled before any call or write', async () => {
+    await expect(world.deliver(mention(), false)).resolves.toEqual({ kind: 'ignored', reason: 'unverified' });
+    world.repositories = [];
+    await expect(world.deliver(mention())).resolves.toEqual({ kind: 'ignored', reason: 'not_enabled' });
+    await expectUntouched();
+  });
+
+  it('ignores an edit, a comment without a mention, the App’s own comment and a delivery without an installation', async () => {
+    const own = mention();
+    own['comment'] = { ...(own['comment'] as Body), performed_via_github_app: { id: Number(APP_ID) } };
+    await expect(world.deliver(own)).resolves.toEqual({ kind: 'ignored', reason: 'echo' });
+    await expect(world.deliver({ ...mention(), action: 'edited' })).resolves.toEqual({ kind: 'ignored', reason: 'not_addressed' });
+    await expect(world.deliver(mention('thanks'))).resolves.toEqual({ kind: 'ignored', reason: 'not_addressed' });
+    await expect(world.deliver(mention(undefined, ALICE, { installation: undefined }))).resolves.toEqual({ kind: 'ignored', reason: 'no_installation' });
+    await expectUntouched();
+  });
+
+  it('starts the issue from a mention and records the run', async () => {
+    await expect(world.deliver(mention())).resolves.toEqual({ kind: 'done', outcome: 'started', issueUrl: ISSUE_URL });
+    expect(world.commands()).toEqual([['start', 'WEB-42', '--plan', 'auto']]);
+    expect(world.launches[0]!.cwd).toBe('/projects/web');
+    expect(await world.record()).toMatchObject({
+      issueId: 'WEB-42',
+      projectKey: 'web',
+      state: 'started',
+      note: 'starting',
+      requestedBy: 'alice',
+      statusDirty: true,
+    });
+    expect(world.refreshed).toEqual([KEY]);
+  });
+
+  it('starts once when an assignment and a mention arrive together', async () => {
+    const receipts = await Promise.all([world.deliver(assignment()), world.deliver(mention())]);
+    expect(world.commands()).toEqual([['start', 'WEB-42', '--plan', 'auto']]);
+    expect(receipts.map((receipt) => ('outcome' in receipt ? receipt.outcome : receipt.kind)).sort()).toEqual(['attached', 'started']);
+    expect(await world.record()).toMatchObject({ state: 'started', note: 'already_running' });
+  });
+
+  it('resumes a stopped agent, and joins one that runs without launching anything', async () => {
+    world.agentAction = 'resume';
+    await world.deliver(mention());
+    expect(world.commands()).toEqual([['resume', 'WEB-42']]);
+    const first = await world.record();
+    await world.launches[0]!.exit(0);
+    world.agentAction = 'running';
+    await expect(world.deliver(mention())).resolves.toMatchObject({ kind: 'done', outcome: 'attached' });
+    expect(world.launches).toHaveLength(1);
+    expect((await world.record())!.runId).toBe(first!.runId);
+  });
+
+  it('denies a sender without write access silently', async () => {
+    world.permissions = { alice: 'write', mallory: 'read' };
+    await expect(world.deliver(mention(undefined, MALLORY))).resolves.toEqual({ kind: 'denied', reason: 'actor_not_allowed' });
+    const { ledger } = await world.ledger.snapshot();
+    expect(ledger.audit).toMatchObject([{ outcome: 'rejected', code: 'actor_not_allowed' }]);
+    expect(ledger.seen).toEqual({});
+    expect(world.launches).toEqual([]);
+    expect(world.refreshed).toEqual([]);
+    expect(await world.record()).toBeNull();
+  });
+
+  it('denies an installation that does not cover the repository, and a sender who did not write the comment', async () => {
+    world.covering = '9002';
+    await expect(world.deliver(mention())).resolves.toEqual({ kind: 'denied', reason: 'cross_install' });
+    const spoofed = mention();
+    spoofed['sender'] = MALLORY;
+    await expect(world.deliver(spoofed)).resolves.toEqual({ kind: 'denied', reason: 'spoofed_actor' });
+    expect((await world.ledger.snapshot()).ledger.audit.map((entry) => entry.code)).toEqual(['cross_install', 'spoofed_actor']);
+    expect(world.launches).toEqual([]);
+  });
+
+  it('runs nothing and claims nothing when access cannot be read in three tries', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    world.permissionFails = true;
+    const body = mention();
+    const receipt = world.deliver(body);
+    await eventually(() => expect(world.permissionCalls).toHaveLength(3));
+    const [first, second, third] = world.permissionCalls as [number, number, number];
+    expect(Math.floor((second - first) / 1_000)).toBe(2);
+    expect(Math.floor((third - second) / 1_000)).toBe(5);
+    await expect(receipt).resolves.toEqual({ kind: 'unavailable', reason: 'access_unproven', issueUrl: ISSUE_URL });
+    vi.useRealTimers();
+
+    expect(world.permissionCalls).toHaveLength(3);
+    expect(world.launches).toEqual([]);
+    const { ledger, requests } = await world.ledger.snapshot();
+    expect(ledger.seen).toEqual({});
+    expect(requests).toMatchObject([{ provider: 'github', action: 'start', disposition: 'run', actorId: '501' }]);
+    expect(await world.record()).toMatchObject({ issueId: 'WEB-42', state: 'refused', note: 'access_unproven', requestedBy: 'alice' });
+    expect(world.refreshed).toEqual([KEY]);
+
+    // GitHub's Redeliver sends the same event again once access can be read.
+    world.permissionFails = false;
+    await expect(world.deliver(body)).resolves.toMatchObject({ kind: 'done', outcome: 'started' });
+  });
+
+  it.each([
+    ['repo_mismatch', () => void (world.repos = [...world.repos, { owner: 'Acme', repo: 'Web', prefix: 'SITE' }])],
+    ['tracker_mismatch', () => void (world.tracker = 'jira')],
+    ['tracker_mismatch', () => void ((world.repos = []), (world.jira = true))],
+    ['no_project', () => void (world.repos = [])],
+  ] as const)('refuses with %s when the repository does not map to one GitHub-tracked project', async (note, arrange) => {
+    arrange();
+    await expect(world.deliver(mention())).resolves.toEqual({ kind: 'failed', outcome: note, issueUrl: ISSUE_URL });
+    expect(await world.record()).toMatchObject({ state: 'refused', note, issueId: null });
+    expect(world.launches).toEqual([]);
+  });
+
+  it('refuses a closed issue and an agent that cannot start', async () => {
+    await expect(world.deliver(mention(undefined, ALICE, {}, { state: 'closed' }))).resolves.toMatchObject({ kind: 'failed', outcome: 'issue_closed' });
+    expect(await world.record()).toMatchObject({ state: 'refused', note: 'issue_closed', issueId: 'WEB-42' });
+    world.agentAction = 'blocked';
+    await expect(world.deliver(mention())).resolves.toMatchObject({ kind: 'failed', outcome: 'agent_blocked' });
+    expect(await world.record()).toMatchObject({ state: 'refused', note: 'agent_blocked' });
+    expect(world.launches).toEqual([]);
+  });
+
+  it('marks the run failed when the start command fails, and opens a new run for the next mention', async () => {
+    await world.deliver(mention());
+    const failed = await world.record();
+    await world.launches[0]!.exit(1);
+    expect(await world.record()).toMatchObject({ runId: failed!.runId, state: 'failed', note: 'start_failed', statusDirty: true });
+    expect(world.refreshed).toEqual([KEY, KEY]);
+    await world.deliver(mention());
+    const next = await world.record();
+    expect(next).toMatchObject({ state: 'started', note: 'starting', statusCommentId: null });
+    expect(next!.runId).not.toBe(failed!.runId);
+  });
+
+  it('frees the event when the agent state cannot be read, so a redelivery runs it', async () => {
+    const body = mention();
+    const broken = { ...world.deps(), workAgentAction: () => Promise.reject(new Error('unreadable')) };
+    await expect(delegateGitHub(delivery(body), broken)).resolves.toMatchObject({ kind: 'unavailable', reason: 'local_failure' });
+    await expect(world.deliver(body)).resolves.toMatchObject({ kind: 'done', outcome: 'started' });
+  });
+
+  it('is unavailable on a dashboard that is not the primary, and when the App or installation cannot be read', async () => {
+    const reason = async (overrides: Partial<GitHubDelegationDeps>) => {
+      const receipt = await delegateGitHub(delivery(mention()), { ...world.deps(), ...overrides });
+      return 'reason' in receipt ? `${receipt.kind} ${receipt.reason}` : receipt.kind;
+    };
+    await expect(reason({ ledger: () => null })).resolves.toBe('unavailable not_primary');
+    await expect(reason({ botLogin: () => Promise.reject(new Error('x')) })).resolves.toBe('unavailable app_unreadable');
+    await expect(reason({ botLogin: async () => null })).resolves.toBe('ignored no_app');
+    await expect(reason({ installationOf: () => Promise.reject(new Error('x')) })).resolves.toBe('unavailable installation_unreadable');
+    expect(world.launches).toEqual([]);
+  });
+
+  it('logs ids and outcomes only', async () => {
+    await world.deliver(mention('@overdeck-agent the secret plan'));
+    world.permissions = {};
+    await world.deliver(mention('@overdeck-agent the secret plan', MALLORY));
+    expect(world.lines).toEqual([
+      '[github-agent] 00000000-0000-4000-8000-000000000001 done started',
+      '[github-agent] 00000000-0000-4000-8000-000000000003 denied actor_not_allowed',
+    ]);
+  });
+});

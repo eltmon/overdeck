@@ -1,0 +1,532 @@
+/**
+ * The GitHub delegation intake (PAN-6507 WI-6, FR-1, FR-2, NFR-1).
+ *
+ * `delegateGitHub` takes one delivery of the local webhook route (`POST /api/webhooks/github`,
+ * signed with the operator's own App secret, D-1) and answers with one receipt. It starts work only
+ * when every check passes, in this order:
+ *
+ * 1. The route verified the signature. An unsigned development delivery never starts work.
+ * 2. The repository is listed in `integrations.github.repositories`. Nothing before this point uses
+ *    the network or writes a file, so a project that did not opt in is untouched (FR-3).
+ * 3. The delivery names an installation, the App is configured, and the App did not write the comment.
+ * 4. `decodeDelegation` reads a new mention or assignment from the body (D-8 to D-11). Everything
+ *    else is ignored without a ledger write.
+ * 5. This dashboard is the primary, which owns the ledger and the records.
+ * 6. GitHub says this installation covers the repository.
+ * 7. GitHub reports `admin` or `write` for the sender now (D-5). When that cannot be read in three
+ *    tries nothing runs: the request is recorded, the issue's status comment says so, the receipt is
+ *    `unavailable` and the ledger key stays free, so GitHub's Redeliver runs it again (D-7).
+ * 8. The ledger claims the event, so it runs at most once. A sender without write access is refused
+ *    silently (D-6).
+ * 9. The request runs on its record's promise chain, so an assignment and a mention that arrive
+ *    together start the issue once.
+ *
+ * A start launches `pan start <ID> --plan auto`, or `pan resume <ID>`, or joins the agent that
+ * already runs. `--force` is never passed, so a paused or troubled agent stays held (D-12). Nothing
+ * waits for the launched command: a follower records a failure later. Comments are the mirror's
+ * work (`github-mirror-service.ts`); this module writes the record and asks for a refresh.
+ *
+ * Logs carry one line per delivery, `[github-agent] <eventId> <outcome>`: never a login, a title, a
+ * text or a token.
+ */
+import { randomUUID } from 'node:crypto';
+
+import {
+  decodeDelegation,
+  delegationKey,
+  type DelegationCommand,
+  type DelegationDecodeResult,
+  type DelegationInstall,
+} from '@overdeck/contracts';
+
+import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
+import { loadGitHubAppConfig, resolveAppBotLogin } from '../../../lib/github-app.js';
+import { resolveRepoInstallationId } from '../../../lib/github-app-installations.js';
+import { repoPermission, type GitHubRepoPermission } from '../../../lib/github-issue-comments.js';
+import { loadProjectsConfigSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { parseGitHubRepos, resolveGitHubIssue, resolveTrackerType } from '../../../lib/tracker-utils.js';
+import type { WebhookPayload } from '../../../lib/webhook-handlers.js';
+import {
+  DeliveryQueue,
+  InflightStarts,
+  launchIssueCommand,
+  workAgentAction,
+  type LaunchedCommand,
+  type WorkAgentAction,
+} from './delegation-agents.js';
+import {
+  currentGitHubDelegations,
+  githubDelegationKey,
+  type GitHubDelegationRecord,
+  type GitHubDelegationStore,
+  type GitHubNote,
+} from './github-delegations.js';
+import { currentIntegrationLedger, type IntegrationLedgerStore } from './integration-ledger.js';
+
+/** D-7: the waits between the three tries of the permission lookup. */
+export const PERMISSION_RETRY_WAITS_MS: readonly number[] = [2_000, 5_000];
+
+export interface GitHubDelivery {
+  readonly event: 'issues' | 'issue_comment';
+  /** The raw request body the signature covers. */
+  readonly body: string;
+  readonly payload: WebhookPayload;
+  /** True only when the route checked the body against the App's webhook secret. */
+  readonly verified: boolean;
+}
+
+export type GitHubReceipt =
+  | { readonly kind: 'ignored'; readonly reason: string }
+  | { readonly kind: 'denied'; readonly reason: string }
+  | { readonly kind: 'duplicate' }
+  /** Nothing ran and nothing was claimed: the same delivery can run later. */
+  | { readonly kind: 'unavailable'; readonly reason: string; readonly issueUrl: string | null }
+  | { readonly kind: 'done' | 'failed'; readonly outcome: string; readonly issueUrl: string };
+
+/** What the project mapping reads from the GITHUB_REPOS setting and projects.yaml. */
+export interface GitHubProjectLookups {
+  repos(): readonly { readonly owner: string; readonly repo: string; readonly prefix: string }[];
+  trackerOf(issueId: string): string;
+  repoOf(issueId: string): { readonly owner: string; readonly repo: string; readonly number: number } | null;
+  projectOf(issueId: string): { readonly projectKey: string; readonly projectPath: string } | null;
+  /** A project whose code is in this repository but whose issues are in Jira; `repos()` leaves it out. */
+  hasJiraProject(repository: string): boolean;
+}
+
+export type GitHubIssueMapping =
+  | { readonly ok: true; readonly issueId: string; readonly projectKey: string; readonly projectPath: string }
+  | { readonly ok: false; readonly note: 'no_project' | 'repo_mismatch' | 'tracker_mismatch' };
+
+/** Process memory of the intake. Lost on a dashboard restart. */
+export class GitHubDelegationRuntime {
+  /** The starts and resumes launched here that have not exited yet. */
+  readonly inflight = new InflightStarts();
+  /** One chain per record key (step 9). */
+  readonly requests = new DeliveryQueue();
+  private readonly followers = new Set<Promise<void>>();
+
+  /** Runs `work` after the receipt. A follower never throws; its failure is dropped. */
+  follow(work: Promise<void>): void {
+    const guarded = work.catch(() => undefined);
+    this.followers.add(guarded);
+    void guarded.then(() => this.followers.delete(guarded));
+  }
+
+  async idle(): Promise<void> {
+    while (this.followers.size > 0) await Promise.all([...this.followers]);
+  }
+}
+
+const defaultRuntime = new GitHubDelegationRuntime();
+
+/** Resolves once every follower started so far has settled (tests). */
+export function idle(runtime: GitHubDelegationRuntime = defaultRuntime): Promise<void> {
+  return runtime.idle();
+}
+
+export interface GitHubDelegationDeps {
+  config(): Promise<{ readonly repositories: readonly string[]; readonly assignee: string | null }>;
+  /** `<app-slug>[bot]`, or null without an App; throws when the App cannot be read. */
+  botLogin(): Promise<string | null>;
+  appId(): string | null;
+  installationOf(owner: string, repo: string): Promise<string | null>;
+  permissionOf(owner: string, repo: string, login: string): Promise<GitHubRepoPermission>;
+  ledger(): Pick<IntegrationLedgerStore, 'apply' | 'record' | 'release'> | null;
+  store(): Pick<GitHubDelegationStore, 'get' | 'update'> | null;
+  readonly projects: GitHubProjectLookups;
+  workAgentAction(issueId: string): Promise<WorkAgentAction>;
+  launch(args: readonly string[], input: { readonly issueId: string; readonly cwd: string }): Promise<LaunchedCommand>;
+  /** Asks the mirror to bring the record's comments up to date. */
+  refresh(key: string): void;
+  now(): number;
+  newId(): string;
+  log(line: string): void;
+  readonly runtime: GitHubDelegationRuntime;
+}
+
+/** The mirror as the intake sees it. */
+export interface GitHubMirrorPort {
+  reconcileNow(key?: string): Promise<void>;
+}
+
+let mirror: GitHubMirrorPort | null = null;
+
+export function setGitHubMirror(v: GitHubMirrorPort | null): void {
+  mirror = v;
+}
+
+export function currentGitHubMirror(): GitHubMirrorPort | null {
+  return mirror;
+}
+
+const defaultProjects: GitHubProjectLookups = {
+  repos: parseGitHubRepos,
+  trackerOf: resolveTrackerType,
+  repoOf: (issueId) => {
+    const resolved = resolveGitHubIssue(issueId);
+    return resolved.isGitHub ? resolved : null;
+  },
+  projectOf: (issueId) => resolveProjectFromIssueSync(issueId),
+  hasJiraProject: (repository) =>
+    Object.values(loadProjectsConfigSync().projects).some(
+      (project) => project.tracker === 'jira' && project.github_repo?.toLowerCase() === repository,
+    ),
+};
+
+function defaultDeps(): GitHubDelegationDeps {
+  return {
+    config: async () => (await loadConfigNoMigration()).config.integrations.github,
+    botLogin: resolveAppBotLogin,
+    appId: () => loadGitHubAppConfig()?.appId ?? null,
+    installationOf: (owner, repo) => resolveRepoInstallationId(owner, repo),
+    permissionOf: repoPermission,
+    ledger: currentIntegrationLedger,
+    store: currentGitHubDelegations,
+    projects: defaultProjects,
+    workAgentAction,
+    launch: launchIssueCommand,
+    refresh: (key) => void currentGitHubMirror()?.reconcileNow(key),
+    now: Date.now,
+    newId: randomUUID,
+    log: (line) => console.log(line),
+    runtime: defaultRuntime,
+  };
+}
+
+/**
+ * The Overdeck issue a GitHub issue is, or why there is none (D-20). Exactly one prefix must claim
+ * the repository, and the issue id it gives must resolve back to the same repository and number.
+ */
+export function mapGitHubIssue(repository: string, number: number, lookups: GitHubProjectLookups): GitHubIssueMapping {
+  const wanted = repository.toLowerCase();
+  const prefixes = new Set(
+    lookups
+      .repos()
+      .filter((row) => `${row.owner}/${row.repo}`.toLowerCase() === wanted)
+      .map((row) => row.prefix.toUpperCase()),
+  );
+  const [prefix] = prefixes;
+  if (prefix === undefined) return { ok: false, note: lookups.hasJiraProject(wanted) ? 'tracker_mismatch' : 'no_project' };
+  if (prefixes.size > 1) return { ok: false, note: 'repo_mismatch' };
+  const issueId = `${prefix}-${number}`;
+  if (lookups.trackerOf(issueId) !== 'github') return { ok: false, note: 'tracker_mismatch' };
+  const repo = lookups.repoOf(issueId);
+  if (repo === null || `${repo.owner}/${repo.repo}`.toLowerCase() !== wanted || repo.number !== number) {
+    return { ok: false, note: 'repo_mismatch' };
+  }
+  const project = lookups.projectOf(issueId);
+  if (project === null) return { ok: false, note: 'no_project' };
+  return { ok: true, issueId, projectKey: project.projectKey, projectPath: project.projectPath };
+}
+
+type Obj = Readonly<Record<string, unknown>>;
+
+/** A nested object of the payload, or an empty one: every field is read defensively. */
+function objOf(value: unknown): Obj {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Obj) : {};
+}
+
+function textOf(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+/** One accepted request and everything its action needs. */
+interface Request {
+  readonly deps: GitHubDelegationDeps;
+  readonly store: Pick<GitHubDelegationStore, 'get' | 'update'>;
+  readonly key: string;
+  readonly installationId: string;
+  /** Lower case. */
+  readonly repository: string;
+  readonly number: number;
+  readonly isPrivate: boolean;
+  readonly login: string;
+  readonly closed: boolean;
+  readonly issueUrl: string;
+}
+
+type ActionResult = { readonly kind: 'done' | 'failed'; readonly outcome: string };
+
+export async function delegateGitHub(delivery: GitHubDelivery, deps: GitHubDelegationDeps = defaultDeps()): Promise<GitHubReceipt> {
+  const eventId = deps.newId();
+  const receipt = await receive(delivery, eventId, deps);
+  const detail = 'reason' in receipt ? ` ${receipt.reason}` : 'outcome' in receipt ? ` ${receipt.outcome}` : '';
+  deps.log(`[github-agent] ${eventId} ${receipt.kind}${detail}`);
+  return receipt;
+}
+
+async function receive(delivery: GitHubDelivery, eventId: string, deps: GitHubDelegationDeps): Promise<GitHubReceipt> {
+  // 1-2. Before any network call or file write.
+  if (!delivery.verified) return { kind: 'ignored', reason: 'unverified' };
+  const payload = objOf(delivery.payload);
+  const fullName = textOf(objOf(payload['repository'])['full_name'])?.toLowerCase() ?? '';
+  const config = await deps.config();
+  if (!config.repositories.includes(fullName)) return { kind: 'ignored', reason: 'not_enabled' };
+  const [owner = '', repo = ''] = fullName.split('/');
+
+  // 3. The installation and the App.
+  const installation = objOf(payload['installation'])['id'];
+  if (typeof installation !== 'number') return { kind: 'ignored', reason: 'no_installation' };
+  const installationId = String(installation);
+  const issue = objOf(payload['issue']);
+  const issueUrl = textOf(issue['html_url']);
+  const unavailable = (reason: string): GitHubReceipt => ({ kind: 'unavailable', reason, issueUrl });
+  let botLogin: string | null;
+  try {
+    botLogin = await deps.botLogin();
+  } catch {
+    return unavailable('app_unreadable');
+  }
+  if (botLogin === null) return { kind: 'ignored', reason: 'no_app' };
+  const viaApp = objOf(objOf(payload['comment'])['performed_via_github_app'])['id'];
+  if (viaApp !== undefined && String(viaApp) === deps.appId()) return { kind: 'ignored', reason: 'echo' };
+
+  // 4. The request in the body, if there is one.
+  const sender = objOf(payload['sender']);
+  const now = deps.now();
+  const envelope = { v: 2, eventId, provider: 'github', installationId, receivedAt: now, actorId: String(sender['id']), body: delivery.body };
+  const install: DelegationInstall = {
+    provider: 'github',
+    installationId,
+    capabilities: { start: true, stop: true, steer: true },
+    github: { mention: botLogin.replace(/\[bot\]$/, ''), assignee: config.assignee },
+  };
+  const asked = decodeDelegation(envelope, install);
+  if (!asked.ok && asked.code === 'unrecognized_event') return { kind: 'ignored', reason: 'not_addressed' };
+
+  // 5. Only the primary dashboard has the ledger and the records.
+  const ledger = deps.ledger();
+  const store = deps.store();
+  if (ledger === null || store === null) return unavailable('not_primary');
+  const deny = async (result: DelegationDecodeResult & { readonly ok: false }): Promise<GitHubReceipt> => {
+    await ledger.apply(result, now);
+    return { kind: 'denied', reason: result.code };
+  };
+  if (!asked.ok) return deny(asked);
+
+  // 6. GitHub's own answer for the installation that covers the repository.
+  let covering: string | null;
+  try {
+    covering = await deps.installationOf(owner, repo);
+  } catch {
+    return unavailable('installation_unreadable');
+  }
+  if (covering !== installationId) return deny({ ok: false, code: 'cross_install', deliveryId: eventId });
+
+  // 7. What the sender may do in the repository now.
+  const login = textOf(sender['login']) ?? '';
+  const number = Number(issue['number']);
+  const request: Request = {
+    deps,
+    store,
+    key: githubDelegationKey(installationId, fullName, number),
+    installationId,
+    repository: fullName,
+    number,
+    isPrivate: objOf(payload['repository'])['private'] === true,
+    login,
+    closed: issue['state'] === 'closed',
+    issueUrl: issueUrl ?? `https://github.com/${fullName}/issues/${number}`,
+  };
+  const permission = await permissionOf(request, owner, repo);
+  if (permission === null) {
+    await recordUnproven(request, asked.command, ledger, now);
+    return unavailable('access_unproven');
+  }
+
+  // 8. Claim the event.
+  const permitted = permission === 'admin' || permission === 'write';
+  const decoded = decodeDelegation(envelope, { ...install, installationId: covering, allowedActorIds: permitted ? [asked.command.actorId] : [] });
+  if (!decoded.ok) return deny(decoded);
+  if ((await ledger.apply(decoded, now)).length === 0) return { kind: 'duplicate' };
+
+  // 9. Run it, one request per record at a time.
+  const result = await inTurn(request, () => runCommand(request, decoded.command));
+  if (result === null) {
+    // The record or the agent's state could not be read or written, and nothing was launched: free
+    // the event, so a redelivery runs it.
+    await ledger.release(delegationKey(decoded.command)).catch(() => undefined);
+    return unavailable('local_failure');
+  }
+  deps.refresh(request.key);
+  return { ...result, issueUrl: request.issueUrl };
+}
+
+/** Runs `work` after every earlier request of the same record; null when it threw. */
+async function inTurn<T>(request: Request, work: () => Promise<T>): Promise<T | null> {
+  let value: T | null = null;
+  await request.deps.runtime.requests.run(request.key, async () => {
+    value = await work();
+  });
+  return value;
+}
+
+/** D-5, D-7: the live answer, never cached; null when three tries could not read it. */
+async function permissionOf(request: Request, owner: string, repo: string): Promise<GitHubRepoPermission | null> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await request.deps.permissionOf(owner, repo, request.login);
+    } catch {
+      const wait = PERMISSION_RETRY_WAITS_MS[attempt];
+      if (wait === undefined) return null;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}
+
+/** D-7: keep the request where the operator sees it, and say on the issue why nothing ran. Best effort. */
+async function recordUnproven(
+  request: Request,
+  command: DelegationCommand,
+  ledger: Pick<IntegrationLedgerStore, 'record'>,
+  now: number,
+): Promise<void> {
+  if (command.action === 'progress') return;
+  const { deps } = request;
+  await ledger
+    .record({
+      at: now,
+      deliveryId: command.event.deliveryId,
+      provider: 'github',
+      installationId: request.installationId,
+      action: command.action,
+      disposition: 'run',
+      actorId: command.actorId,
+      subject: command.subject,
+    })
+    .catch(() => undefined);
+  await inTurn(request, () => note(request, mapGitHubIssue(request.repository, request.number, deps.projects), 'access_unproven'));
+  deps.refresh(request.key);
+}
+
+/** A record for an issue that has none, or for its next run. */
+function newRecord(request: Request, mapping: GitHubIssueMapping, createdAt: number): GitHubDelegationRecord {
+  return {
+    key: request.key,
+    installationId: request.installationId,
+    repository: request.repository,
+    number: request.number,
+    isPrivate: request.isPrivate,
+    issueId: mapping.ok ? mapping.issueId : null,
+    projectKey: mapping.ok ? mapping.projectKey : null,
+    runId: request.deps.newId(),
+    state: 'refused',
+    note: null,
+    requestedBy: request.login,
+    statusCommentId: null,
+    statusHash: null,
+    statusDirty: true,
+    question: null,
+    postedKeys: [],
+    lastState: null,
+    createdAt,
+    updatedAt: createdAt,
+  };
+}
+
+/** Writes what the request led to. A running run stays `started`; any other record becomes `refused`. */
+async function note(request: Request, mapping: GitHubIssueMapping, value: GitHubNote): Promise<void> {
+  const now = request.deps.now();
+  await request.store.update(
+    request.key,
+    (current) => {
+      const base = current ?? newRecord(request, mapping, now);
+      return {
+        ...base,
+        issueId: base.issueId ?? (mapping.ok ? mapping.issueId : null),
+        projectKey: base.projectKey ?? (mapping.ok ? mapping.projectKey : null),
+        isPrivate: request.isPrivate,
+        requestedBy: request.login,
+        state: base.state === 'started' ? 'started' : 'refused',
+        note: value,
+        statusDirty: true,
+      };
+    },
+    now,
+  );
+}
+
+/** Joins the issue's running run, or opens a new one with its own comments. Returns the run id. */
+async function openRun(request: Request, mapping: GitHubIssueMapping, value: GitHubNote): Promise<string> {
+  const now = request.deps.now();
+  const record = await request.store.update(
+    request.key,
+    (current) => ({
+      ...(current?.state === 'started' ? current : newRecord(request, mapping, current?.createdAt ?? now)),
+      isPrivate: request.isPrivate,
+      requestedBy: request.login,
+      state: 'started',
+      note: value,
+      statusDirty: true,
+    }),
+    now,
+  );
+  return record!.runId;
+}
+
+async function runCommand(request: Request, command: DelegationCommand): Promise<ActionResult> {
+  const mapping = mapGitHubIssue(request.repository, request.number, request.deps.projects);
+  if (!mapping.ok) {
+    await note(request, mapping, mapping.note);
+    return { kind: 'failed', outcome: mapping.note };
+  }
+  switch (command.action) {
+    case 'start':
+      return start(request, mapping);
+    default:
+      return { kind: 'failed', outcome: 'unsupported' };
+  }
+}
+
+type Mapped = Extract<GitHubIssueMapping, { ok: true }>;
+
+async function start(request: Request, mapping: Mapped): Promise<ActionResult> {
+  const { deps } = request;
+  const { inflight } = deps.runtime;
+  const { issueId } = mapping;
+  if (request.closed) {
+    await note(request, mapping, 'issue_closed');
+    return { kind: 'failed', outcome: 'issue_closed' };
+  }
+  const action = inflight.has(issueId) ? 'running' : await deps.workAgentAction(issueId);
+  if (action === 'blocked') {
+    await note(request, mapping, 'agent_blocked');
+    return { kind: 'failed', outcome: 'agent_blocked' };
+  }
+  if (action === 'running') {
+    await openRun(request, mapping, 'already_running');
+    return { kind: 'done', outcome: 'attached' };
+  }
+
+  const resume = action === 'resume';
+  const runId = await openRun(request, mapping, resume ? 'resuming' : 'starting');
+  let launched: LaunchedCommand;
+  try {
+    launched = await deps.launch(resume ? ['resume', issueId] : ['start', issueId, '--plan', 'auto'], { issueId, cwd: mapping.projectPath });
+  } catch {
+    await startFailed(request, runId).catch(() => undefined);
+    return { kind: 'failed', outcome: 'launch_failed' };
+  }
+  const entry = inflight.track(issueId, launched.completion);
+  deps.runtime.follow(
+    launched.completion.then(
+      () => undefined,
+      async () => {
+        // A stop that waits for this command sets the run's final state itself.
+        if (!entry.stopping) await startFailed(request, runId);
+      },
+    ),
+  );
+  return { kind: 'done', outcome: resume ? 'resumed' : 'started' };
+}
+
+/** The start or resume command failed: ends the run, unless it ended or was replaced meanwhile. */
+async function startFailed(request: Request, runId: string): Promise<void> {
+  await request.store.update(
+    request.key,
+    (current) =>
+      current?.runId === runId && current.state === 'started' ? { ...current, state: 'failed', note: 'start_failed', statusDirty: true } : null,
+    request.deps.now(),
+  );
+  request.deps.refresh(request.key);
+}

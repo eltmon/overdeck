@@ -129,6 +129,11 @@ export class InflightStarts {
     return entry;
   }
 
+  /** True while a start or resume this process launched for the issue has not exited. */
+  has(issueId: string): boolean {
+    return this.byIssue.has(issueId);
+  }
+
   /** Marks the issue's in-flight start as stopping and returns its settlement; null when none is running. */
   claimForStop(issueId: string): Promise<void> | null {
     const entry = this.byIssue.get(issueId);
