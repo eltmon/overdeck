@@ -135,6 +135,9 @@ export interface Conversation extends LinkedRowFields {
   /** PAN-4223: legacy id of the launching (lane) or source (successor) conversation. Null = root. */
   parentConversationId?: number | null;
   parentConversationName?: string | null;
+  originalParentConversationUuid?: string | null;
+  originalParentConversationId?: number | null;
+  originalParentLabel?: string | null;
   /** PAN-4223: gauntlet lane facts; null unless the row is a lane. */
   gauntletRun?: string | null;
   laneKey?: string | null;

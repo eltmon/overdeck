@@ -46588,6 +46588,9 @@ function ensureRuntimeIndexesSync(db) {
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `idx_conversation_schedules_due` ON `conversation_schedules` (`enabled`, `next_run_at`)");
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `idx_conversation_schedules_conversation` ON `conversation_schedules` (`conversation_id`)");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `parent_conversation_id` text REFERENCES `conversations`(`id`)");
+	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `original_parent_conversation_id` text");
+	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `original_parent_label` text");
+	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `conversations_original_parent_idx` ON `conversations` (`original_parent_conversation_id`)");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `gauntlet_run` text");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `lane_key` text");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `lane_role` text");

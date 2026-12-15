@@ -456,6 +456,7 @@ export function ConversationRow({
     <>
     <button
       ref={rowRef}
+      data-conversation-name={conv.name}
       className={`${itemClass} ${isSuccessor ? successorStyles.successorRow : ''}`}
       onClick={(e) => {
         if (leavingKind) return;
@@ -736,6 +737,14 @@ export function ConversationRow({
           )}
           {(onOpenBeside || onOpenInProject) && <MenuSeparator />}
           {conv.origin === 'linked' ? <LinkedRowMenuItems conv={conv} onCopyLink={handleCopyLink} onClose={() => setMenuOpen(false)} onArchive={() => { setMenuOpen(false); void handleArchiveClick(); }} archivePending={archivePending} /> : <>
+          {conv.parentConversationId != null && !conv.laneKey && conv.origin !== 'vault' && !conv.releasedTo && (
+            <MenuItemButton
+              disabled={mutations.isDetachPending(conv.name)}
+              onClick={() => { setMenuOpen(false); mutations.detach(conv.name); }}
+            >
+              <FolderInput size={14} />Move to main list
+            </MenuItemButton>
+          )}
           <MenuItemButton
             onClick={() => { beginRename(); setMenuOpen(false); }}
           >

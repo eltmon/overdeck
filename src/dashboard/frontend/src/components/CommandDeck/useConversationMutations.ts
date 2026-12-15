@@ -3,12 +3,14 @@ import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-q
 import { toast } from 'sonner';
 import type { Conversation } from './ConversationList';
 import { updateConversationTitle } from './ConversationList';
+import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { closeConversationPanes } from '../../lib/panesStore';
 
 // Shared across hook instances so every view sees a pending archive (PAN-4584).
 const ARCHIVE_MUTATION_KEY = ['conversation-archive'] as const;
 // Shared across hook instances so every view sees a pending stop (PAN-4626).
 const STOP_MUTATION_KEY = ['conversation-stop'] as const;
+const DETACH_MUTATION_KEY = ['conversation-detach'] as const;
 
 async function archiveConversation(name: string): Promise<void> {
   const res = await fetch(`/api/conversations/${encodeURIComponent(name)}/archive`, { method: 'POST' });
@@ -208,6 +210,8 @@ export interface ConversationMutations {
   isArchivePending: (name: string) => boolean;
   stop: (name: string) => void;
   isStopPending: (name: string) => boolean;
+  detach: (name: string) => void;
+  isDetachPending: (name: string) => boolean;
   rename: (opts: { name: string; title: string }) => void;
   retitle: (name: string) => void;
   isRetitlePending: (name: string) => boolean;
@@ -537,6 +541,32 @@ export function useConversationMutations(
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
     },
   });
+  const detachMutation = useMutation({
+    mutationKey: DETACH_MUTATION_KEY,
+    mutationFn: async (name: string) => {
+      const response = await fetch(`/api/conversations/${encodeURIComponent(name)}`, {
+        method: 'PATCH', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify({ operation: 'detach' }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not move conversation to the main list');
+    },
+    onSuccess: async (_data, name) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['conversations'] }),
+        queryClient.invalidateQueries({ queryKey: ['conversation'] }),
+        queryClient.invalidateQueries({ queryKey: ['popout-conversation'] }),
+      ]);
+      requestAnimationFrame(() => {
+        document.querySelector<HTMLButtonElement>(`[data-conversation-name="${CSS.escape(name)}"]`)?.focus();
+      });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const pendingDetachNames = useMutationState<string>({
+    filters: { mutationKey: DETACH_MUTATION_KEY, status: 'pending' },
+    select: (mutation) => mutation.state.variables as string,
+  });
+  const detachMutate = detachMutation.mutate;
   const archiveMutate = archiveMutation.mutate;
   const stopMutate = stopMutation.mutate;
   const renameMutate = renameMutation.mutate;
@@ -559,6 +589,11 @@ export function useConversationMutations(
       stopMutate(name);
     },
     isStopPending: (name) => pendingStopNames.includes(name),
+    detach: (name) => {
+      if (queryClient.isMutating({ mutationKey: DETACH_MUTATION_KEY, predicate: (m) => m.state.variables === name }) > 0) return;
+      detachMutate(name);
+    },
+    isDetachPending: (name) => pendingDetachNames.includes(name),
     rename: (opts) => renameMutate(opts),
     retitle: (name) => {
       if (pendingRetitleNamesRef.current.has(name)) return;
@@ -591,5 +626,5 @@ export function useConversationMutations(
     forkTargetFocus,
     closeForkModal: () => { setForkTarget(null); setForkTargetMode(undefined); setForkTargetFocus(undefined); },
     isForkPending,
-  }), [archiveMutate, pendingArchiveNames, queryClient, stopMutate, pendingStopNames, renameMutate, retitleMutate, favoriteMutate, moveMutate, linkPullRequestMutate, unlinkPullRequestMutate, triageMutate, autoSettleOverrideMutate, openForkModal, submitFork, forkTarget, forkTargetMode, forkTargetFocus, isForkPending, pendingRetitleNames]);
+  }), [detachMutate, pendingDetachNames, archiveMutate, pendingArchiveNames, queryClient, stopMutate, pendingStopNames, renameMutate, retitleMutate, favoriteMutate, moveMutate, linkPullRequestMutate, unlinkPullRequestMutate, triageMutate, autoSettleOverrideMutate, openForkModal, submitFork, forkTarget, forkTargetMode, forkTargetFocus, isForkPending, pendingRetitleNames]);
 }

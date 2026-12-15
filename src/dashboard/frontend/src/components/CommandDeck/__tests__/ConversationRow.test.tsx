@@ -47,6 +47,8 @@ const conversation: Conversation = {
 };
 
 const mutations: ConversationMutations = {
+  detach: vi.fn(),
+  isDetachPending: vi.fn(() => false),
   archive: vi.fn(),
   isArchivePending: vi.fn(() => false),
   stop: vi.fn(),
@@ -986,5 +988,22 @@ describe('successor presentation', () => {
     expect(screen.getByTestId('conversation-provider-tag')).toHaveTextContent('GPT-5.5');
     expect(screen.getByText('Latest')).toBeInTheDocument();
     expect(screen.getByTitle('test-conversation')).toBeInTheDocument();
+  });
+});
+
+describe('Move to main list', () => {
+  it.each(['overflow', 'context'])('offers single detach from the %s menu on a failed successor', (entry) => {
+    vi.mocked(mutations.detach).mockClear();
+    renderRow({ parentConversationId: 42, forkStatus: 'failed' });
+    if (entry === 'overflow') fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    else fireEvent.contextMenu(screen.getByTitle('test-conversation'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move to main list' }));
+    expect(mutations.detach).toHaveBeenCalledExactlyOnceWith('test-conversation');
+  });
+  it.each([{ laneKey: 'builder' }, { origin: 'vault' as const }, { releasedTo: 'other' }])('does not offer detach for restricted row %j', extra => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ running: false, state: 'off' }), { status: 200 }))));
+    renderRow({ parentConversationId: 42, ...extra });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    expect(screen.queryByRole('menuitem', { name: 'Move to main list' })).not.toBeInTheDocument();
   });
 });
