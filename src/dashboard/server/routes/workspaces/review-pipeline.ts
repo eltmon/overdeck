@@ -597,8 +597,8 @@ const postWorkspaceReviewRoute = HttpRouter.add(
  * a merged issue unless the forge reports an open follow-up PR on its branch
  * (PAN-5851), never re-reviews a head whose approval stands (it re-queues
  * the tests when the approved PR's checks are not green, and is a no-op
- * otherwise; a stale approval — the head moved since the approving review — is
- * re-reviewed, PAN-4384), and
+ * otherwise; a stale approval — the head moved, also while the forge still
+ * reports the old head — is re-reviewed, PAN-4384, PAN-6527), and
  * counts review spawns against the per-issue `MAX_AUTO_REQUEUE` breaker
  * before it starts the review pipeline.
  */
@@ -608,7 +608,7 @@ export async function requestReviewGuarded(
     message?: string;
     source: RequestReviewSource;
     derived?: DerivedIssueState;
-    approvalStandsAtHead?: (issueId: string) => Promise<boolean | undefined>;
+    approvalStandsAtHead?: typeof readApprovalStandsAtHead;
     /** PAN-5925: see `RequestReviewStartOptions.overdeckInitiated`. */
     overdeckInitiated?: boolean;
   },
@@ -625,10 +625,11 @@ export async function requestReviewGuarded(
   }
   const pr = merged ? undefined : derived.pr;
 
-  // PAN-4384: GitHub does not dismiss an approval on push here, so a stale
-  // approval must not short-circuit a re-request for a new head.
+  // PAN-4384: GitHub does not dismiss an approval on push here, so a stale approval must not
+  // short-circuit a re-request. PAN-6527: unpushed commits count only for the two agent commands.
+  const includeUnpushed = options.source === 'pan-review-request' || options.source === 'pan-done';
   if (pr?.reviewState === 'approved'
-    && await (options.approvalStandsAtHead ?? readApprovalStandsAtHead)(canonicalIssueId) !== false) {
+    && await (options.approvalStandsAtHead ?? readApprovalStandsAtHead)(canonicalIssueId, {}, { includeUnpushed }) !== false) {
     if (pr.checks !== 'green') {
       console.log(
         `[request-review] ${issueId}: PR approved but checks ${pr.checks ?? 'unknown'} — dispatching test role`
