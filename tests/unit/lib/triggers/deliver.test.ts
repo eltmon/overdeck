@@ -286,3 +286,56 @@ describe('deliverTriggerEvent (PAN-4648)', () => {
     expect((await deliverTriggerEvent(event(), d)).status).toBe(429);
   });
 });
+
+describe('jira trigger deliveries (PAN-6508)', () => {
+  const JIRA_TARGET = { kind: 'jira', projectKey: 'web', startLabel: 'overdeck', allowedActors: [{ id: 'acc-1', name: 'Dana' }] } as const;
+  const jiraRecord = () => record({ target: { ...JIRA_TARGET, allowedActors: [...JIRA_TARGET.allowedActors] } });
+  const JIRA_BODY = Buffer.from('{"v":1,"event":"label","issue":"ACME-12"}');
+
+  it('hands the raw body to delegateJira once and returns its answer unchanged', async () => {
+    const answer = { status: 503, body: { error: 'Jira is not available' }, retryAfterSeconds: 60 };
+    const delegateJira = vi.fn(async () => answer);
+    const { deps: d } = deps([jiraRecord()], { delegateJira });
+
+    const result = await deliverTriggerEvent(event({ rawBody: JIRA_BODY }), d);
+
+    expect(result).toBe(answer);
+    expect(delegateJira).toHaveBeenCalledTimes(1);
+    expect(delegateJira).toHaveBeenCalledWith(JIRA_TARGET, JIRA_BODY);
+    expect(d.sendMessage).not.toHaveBeenCalled();
+    expect(d.startConversation).not.toHaveBeenCalled();
+  });
+
+  it('logs the outcome a Jira answer names', async () => {
+    const delegateJira = vi.fn(async () => ({ status: 202, body: { outcome: 'started', issue: 'ACME-12' } }));
+    const { deps: d } = deps([jiraRecord()], { delegateJira });
+    await deliverTriggerEvent(event({ rawBody: JIRA_BODY }), d);
+    expect(d.log).toHaveBeenCalledWith('[triggers] trg_000000000001 started 202');
+  });
+
+  it('answers 503 with Retry-After and sends nothing when Jira delegation is not running', async () => {
+    const { deps: d } = deps([jiraRecord()]);
+
+    const result = await deliverTriggerEvent(event({ rawBody: JIRA_BODY }), d);
+
+    expect(result).toEqual({ status: 503, body: { error: 'Jira delegation is not running' }, retryAfterSeconds: 300 });
+    expect(d.sendMessage).not.toHaveBeenCalled();
+    expect(d.startConversation).not.toHaveBeenCalled();
+  });
+
+  it('accepts 120 deliveries per hour and refuses the next with 429 without calling delegateJira', async () => {
+    const delegateJira = vi.fn(async () => ({ status: 200, body: { ignored: true } }));
+    const { deps: d, advance } = deps([jiraRecord()], { delegateJira });
+
+    for (let index = 0; index < 120; index++) {
+      expect((await deliverTriggerEvent(event({ rawBody: JIRA_BODY }), d)).status).toBe(200);
+      advance(1_000);
+    }
+    const refused = await deliverTriggerEvent(event({ rawBody: JIRA_BODY }), d);
+
+    expect(refused.status).toBe(429);
+    expect(delegateJira).toHaveBeenCalledTimes(120);
+    advance(HOUR);
+    expect((await deliverTriggerEvent(event({ rawBody: JIRA_BODY }), d)).status).toBe(200);
+  });
+});
