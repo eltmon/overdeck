@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6611",
+  "created": "2026-12-15T15:34:23.034Z",
+  "updated": "2026-12-15T15:34:23.034Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "design-preview": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6611",
+      "claimedAt": "2026-12-15T15:34:23.034Z"
+    }
+  }
+}
