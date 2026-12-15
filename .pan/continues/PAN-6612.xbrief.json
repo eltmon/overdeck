@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6612",
   "created": "2026-12-15T15:23:43.087Z",
-  "updated": "2026-12-15T16:38:26.751Z",
+  "updated": "2026-12-15T19:03:41.268Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -27,6 +27,11 @@
       "reason": "resume",
       "agentModel": "gpt-6-astra",
       "timestamp": "2026-12-15T16:38:26.751Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-15T19:03Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-15T19:03:41.268Z"
     }
   ],
   "items": {
@@ -103,6 +108,13 @@
       "outcome": "failed",
       "timestamp": "2026-12-15T16:23:23Z",
       "markdownBody": "# CI Failure Feedback for PAN-6612\n\nPull request: https://github.com/eltmon/overdeck/pull/6618 (head `c3fbba79`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/152682621403/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49583861316/job/152682621403  \n```\nux: server)\nTerminate orphan process: pid (35964) (tmux: server)\nTerminate orphan process: pid (50014) (tmux: server)\nTerminate orphan process: pid (53809) (tmux: server)\nTerminate orphan process: pid (61621) (tmux: server)\nTerminate orphan process: pid (61757) (tmux: server)\nTerminate orphan process: pid (63034) (tmux: server)\nTerminate orphan process: pid (63854) (tmux: server)\nTerminate orphan process: pid (64335) (tmux: server)\nTerminate orphan process: pid (68193) (tmux: server)\nTerminate orphan process: pid (70159) (tmux: server)\nTerminate orphan process: pid (70891) (tmux: server)\nTerminate orphan process: pid (70893) (tmux: server)\nTerminate orphan process: pid (72669) (tmux: server)\nTerminate orphan process: pid (72802) (tmux: server)\nTerminate orphan process: pid (76009) (tmux: server)\nTerminate orphan process: pid (76140) (tmux: server)\nTerminate orphan process: pid (78254) (tmux: server)\nTerminate orphan process: pid (85725) (tmux: server)\nTerminate orphan process: pid (90085) (tmux: server)\nTerminate orphan process: pid (99828) (tmux: server)\nTerminate orphan process: pid (109506) (tmux: server)\nTerminate orphan process: pid (111875) (tmux: server)\nTerminate orphan process: pid (116009) (tmux: server)\nTerminate orphan process: pid (127378) (tmux: server)\nTerminate orphan process: pid (143205) (tmux: server)\nTerminate orphan process: pid (153783) (tmux: server)\nTerminate orphan process: pid (159419) (tmux: server)\nTerminate orphan process: pid (162762) (tmux: server)\nTerminate orphan process: pid (186116) (tmux: server)\nTerminate orphan process: pid (228338) (tmux: server)\nTerminate orphan process: pid (249851) (tmux: server)\nTerminate orphan process: pid (263611) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-15T19:03:41Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6612\n\nPull request: https://github.com/eltmon/overdeck/pull/6618 (head `b1596b4b`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/152805895250/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49618199258/job/152805895250  \n```\n2) (tmux: server)\nTerminate orphan process: pid (11246) (tmux: server)\nTerminate orphan process: pid (14088) (tmux: server)\nTerminate orphan process: pid (14350) (tmux: server)\nTerminate orphan process: pid (14587) (tmux: server)\nTerminate orphan process: pid (14608) (tmux: server)\nTerminate orphan process: pid (17652) (tmux: server)\nTerminate orphan process: pid (17850) (tmux: server)\nTerminate orphan process: pid (23011) (tmux: server)\nTerminate orphan process: pid (26780) (tmux: server)\nTerminate orphan process: pid (35215) (tmux: server)\nTerminate orphan process: pid (49507) (tmux: server)\nTerminate orphan process: pid (53312) (tmux: server)\nTerminate orphan process: pid (61134) (tmux: server)\nTerminate orphan process: pid (61267) (tmux: server)\nTerminate orphan process: pid (62623) (tmux: server)\nTerminate orphan process: pid (63372) (tmux: server)\nTerminate orphan process: pid (63503) (tmux: server)\nTerminate orphan process: pid (70172) (tmux: server)\nTerminate orphan process: pid (71750) (tmux: server)\nTerminate orphan process: pid (73366) (tmux: server)\nTerminate orphan process: pid (73945) (tmux: server)\nTerminate orphan process: pid (77919) (tmux: server)\nTerminate orphan process: pid (81014) (tmux: server)\nTerminate orphan process: pid (82890) (tmux: server)\nTerminate orphan process: pid (93486) (tmux: server)\nTerminate orphan process: pid (93522) (tmux: server)\nTerminate orphan process: pid (110689) (tmux: server)\nTerminate orphan process: pid (111430) (tmux: server)\nTerminate orphan process: pid (132628) (tmux: server)\nTerminate orphan process: pid (145290) (tmux: server)\nTerminate orphan process: pid (252241) (tmux: server)\nTerminate orphan process: pid (255618) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
   ],
   "agentModel": "gpt-6-astra"
