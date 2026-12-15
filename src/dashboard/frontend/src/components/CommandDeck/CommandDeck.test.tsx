@@ -904,6 +904,16 @@ describe('CommandDeck — project-scoped deck (PAN-1561)', () => {
     expect(panes('test-project').filter((p) => p.paneType === 'agent' && p.conversationId === 'test-conv')).toHaveLength(1);
   });
 
+  it('replaces a cockpit project alias with the canonical deck key', async () => {
+    const onSelectProject = vi.fn();
+    const push = vi.spyOn(history, 'pushState');
+    renderCommandDeck({ selectedProject: 'test-project', cockpitIssue: { project: 'test-key', issue: 'PAN-821' }, onSelectProject });
+    await waitFor(() => expect(location.pathname).toBe('/command-deck/test-project/PAN-821'));
+    expect(onSelectProject).toHaveBeenCalledWith('test-project', { updateUrl: false });
+    expect(push).not.toHaveBeenCalled();
+    push.mockRestore();
+  });
+
   it('keeps a cockpit deep-link selection under StrictMode with a warm cache (PAN-5293 F-D1)', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const warm = renderCommandDeck({ selectedProject: 'test-project' }, queryClient);

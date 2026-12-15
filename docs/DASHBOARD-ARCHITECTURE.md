@@ -3747,6 +3747,14 @@ history does not restore old split geometry. A missing pane falls back to Home,
 then an existing pane or an empty deck, replacing the entry without reopening
 browser resources. Entries without a locator use URL restoration.
 
+Conversation creation caches its returned ID/name mapping before opening its pane.
+Creation and palette opens suppress intermediate pane changes, then commit the
+final destination once. Split close controls skip pointer and keyboard activation,
+so closing an unfocused region cannot insert a visit. Only initial pane hydration
+annotates an existing entry; a new pane never overwrites the outgoing empty deck.
+Cockpit project aliases are replaced after resolution, and stale reveal targets
+leave the current split untouched.
+
 ### One owner per subscription, poll and shortcut
 
 Each of these has exactly one owner in the frame (F-D4). `CommandDeck` does

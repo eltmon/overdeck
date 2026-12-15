@@ -1,3 +1,4 @@
+import { withDeckHistoryMode } from './lib/deckHistory';
 import { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Toaster, toast } from 'sonner';
@@ -369,31 +370,33 @@ function DesktopApp() {
           subagentId,
         });
       }
-      const panes = usePanesStore.getState();
-      panes.ensureHome(projectKey);
-      const paneId = panes.addPane(projectKey, {
-        paneType: 'agent',
-        label: hit.label || 'Agent',
-        conversationId: conversationName,
-        viewMode: 'conversation',
-      });
-      usePanesStore.getState().updatePane(projectKey, paneId, locator
-        ? {
+      withDeckHistoryMode('restore', () => {
+        const panes = usePanesStore.getState();
+        panes.ensureHome(projectKey);
+        const paneId = panes.addPane(projectKey, {
+          paneType: 'agent',
+          label: hit.label || 'Agent',
+          conversationId: conversationName,
           viewMode: 'conversation',
-          targetMessageId: locator.messageId,
-          targetMessageIndex: locator.messageIndex,
-          targetMessageNonce: nonce,
-          targetSubagentId: subagentId,
-        }
-        // Clear a reused pane's stale target explicitly (PAN-4358 review
-        // hardening) rather than leaving a prior target unconsumed.
-        : {
-          viewMode: 'conversation',
-          targetMessageId: undefined,
-          targetMessageIndex: undefined,
-          targetMessageNonce: undefined,
-          targetSubagentId: undefined,
         });
+        usePanesStore.getState().updatePane(projectKey, paneId, locator
+          ? {
+            viewMode: 'conversation',
+            targetMessageId: locator.messageId,
+            targetMessageIndex: locator.messageIndex,
+            targetMessageNonce: nonce,
+            targetSubagentId: subagentId,
+          }
+          // Clear a reused pane's stale target explicitly (PAN-4358 review
+          // hardening) rather than leaving a prior target unconsumed.
+          : {
+            viewMode: 'conversation',
+            targetMessageId: undefined,
+            targetMessageIndex: undefined,
+            targetMessageNonce: undefined,
+            targetSubagentId: undefined,
+          });
+      });
       openInDeck({ projectKey, conversationRouteKey: conversationName });
     } catch (err) {
       toast.error(describeConversationHitOpenFailure(hit, err));

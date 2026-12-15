@@ -10,7 +10,11 @@ import { resetDeckLayoutStore, useDeckLayoutStore } from '../lib/deckLayoutStore
 import { collectLeafIds } from '../lib/paneLayout';
 import { ALL_PROJECTS_KEY } from '../lib/deckKeys';
 import { revealBrowserTab } from '../lib/uiCommands/revealBrowserTab';
+import { useCreateConversation } from '../components/frame/deck/useCreateConversation';
+import { TestDeckNavigationProvider } from '../components/frame/deck/deckNavigation';
+import { revealDeckPane } from '../lib/revealDeckPane';
 import { toast } from 'sonner';
+vi.mock('../components/frame/deck/postNewConversation', () => ({ postNewConversation: vi.fn(async () => ({ id: 42, name: 'created', title: 'Created' })) }));
 vi.mock('sonner', () => ({ toast: vi.fn() }));
 
 function mount() {
@@ -244,5 +248,58 @@ describe('pane visits and restoration', () => {
     act(() => result.current.openInDeck({ projectKey: 'alpha', conversationRouteKey: '42' }));
     expect(readDeckHistoryEntry()?.paneId).toBe(pane);
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe('review navigation regressions', () => {
+  it.each(['alpha', ALL_PROJECTS_KEY])('creates a conversation in %s with one final visit', async (deckKey) => {
+    const { result, client } = mount();
+    act(() => {
+      result.current.handleSelectProject(deckKey);
+      usePanesStore.getState().addPane(deckKey, { paneType: 'agent', label: 'Before', conversationId: 'before' });
+    });
+    const before = visit();
+    const push = vi.spyOn(history, 'pushState');
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={client}>
+        <TestDeckNavigationProvider navigation={result.current}>{children}</TestDeckNavigationProvider>
+      </QueryClientProvider>
+    );
+    const creator = renderHook(() => useCreateConversation(deckKey), { wrapper });
+    await act(async () => { await creator.result.current.create(undefined, undefined, undefined, 'terminal'); });
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(location.pathname).toBe('/conv/42');
+    expect(location.search).toContain('view=terminal');
+    expect(readDeckHistoryEntry()?.paneId).toBe(active(deckKey));
+    act(() => { history.replaceState(before.state, '', before.path); result.current.restoreDeckRoute(); });
+    expect(result.current.selectedConvId).toBe('before');
+    expect(active(deckKey)).toBe(before.state.overdeckDeck.paneId);
+  });
+
+  it('keeps the empty All projects visit when its first conversation opens', () => {
+    const { result } = mount();
+    act(() => result.current.handleSelectProject(ALL_PROJECTS_KEY));
+    const before = visit();
+    const push = vi.spyOn(history, 'pushState');
+    const replace = vi.spyOn(history, 'replaceState');
+    act(() => usePanesStore.getState().addPane(ALL_PROJECTS_KEY, { paneType: 'agent', label: 'First', conversationId: 'first' }));
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push.mock.calls[0][2]).toBe('/conv/first');
+    expect(replace).not.toHaveBeenCalled();
+    expect(before.path).toBe(`/command-deck/${ALL_PROJECTS_KEY}`);
+    expect(before.state.overdeckDeck).toBeUndefined();
+  });
+
+  it('ignores a stale reveal without replacing a live split leaf', () => {
+    const store = usePanesStore.getState();
+    const home = active();
+    const closed = addConversation('closed');
+    const a = addConversation('A');
+    store.closePane('alpha', closed);
+    const layout = { kind: 'split' as const, dir: 'row' as const, ratio: 0.6, a: { kind: 'leaf' as const, paneId: home }, b: { kind: 'leaf' as const, paneId: a } };
+    useDeckLayoutStore.getState().setLayout('alpha', layout);
+    revealDeckPane('alpha', closed);
+    expect(useDeckLayoutStore.getState().getLayout('alpha')).toEqual(layout);
+    expect(active()).toBe(a);
   });
 });

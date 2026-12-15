@@ -62,11 +62,11 @@ async function openFixture(browser: Browser) {
     await page.route('**/api/issues/resource-allocated', route => route.fulfill({ json: [issue] }));
     await page.route('**/api/pipeline/membership?*', route => route.fulfill({ json: { status: 'ok' } }));
     await page.route('**/api/conversations', route => route.fulfill({ json: conversations }));
-    await page.route('**/api/conversations/pending-input', route => route.fulfill({ json: [] }));
     await page.route('**/api/conversations/*', route => {
       const id = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1)!);
       return route.fulfill({ json: conversations.find(c => String(c.id) === id || c.name === id) ?? {} });
     });
+    await page.route('**/api/conversations/pending-input', route => route.fulfill({ json: [] }));
     await page.route('**/api/conversations/history-*/**', route => {
       const path = new URL(route.request().url()).pathname;
       if (path.endsWith('/changes')) return route.fulfill({ json: {

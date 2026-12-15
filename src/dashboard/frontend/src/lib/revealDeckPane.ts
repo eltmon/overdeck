@@ -5,6 +5,7 @@ import { usePanesStore } from './panesStore';
 
 export function revealDeckPane(deckKey: string, paneId: string): void {
   const panes = usePanesStore.getState();
+  if (!panes.panesByWorkspace[deckKey]?.some(pane => pane.paneId === paneId)) return;
   const layouts = useDeckLayoutStore.getState();
   const layout = layouts.getLayout(deckKey);
   if (layout && leafCount(layout) > 1 && !hasLeaf(layout, paneId)) {

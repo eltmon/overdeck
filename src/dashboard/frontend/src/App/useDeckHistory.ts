@@ -238,7 +238,12 @@ export function useDeckHistory(showTab: (tab: Tab) => void) {
       if (entry) writeDeckDestination(path, entry, 'replace');
     }
     annotate();
-    const stopHydration = usePanesStore.subscribe(annotate);
+    const stopHydration = usePanesStore.subscribe((state, previous) => {
+      // Only first hydration enriches an existing visit. A user mutation publishes
+      // its own navigation after set(), and must not annotate the outgoing entry.
+      if (selectedProjectKey && !previous.panesByWorkspace[selectedProjectKey]
+        && state.panesByWorkspace[selectedProjectKey]) annotate();
+    });
     const stopNavigation = subscribePaneNavigation(({ deckKey, pane, previous, mode }) => {
       if (mode === 'restore' || getConversationRouteState().tab !== 'command-deck') return;
       const visibleDeck = readDeckHistoryEntry()?.deckKey ?? selectedProjectKey;
@@ -251,7 +256,8 @@ export function useDeckHistory(showTab: (tab: Tab) => void) {
       writeDeckDestination(destination.path, destination.entry, mode);
       mirrorPane(deckKey, pane);
     });
-    const stopQueries = queryClient.getQueryCache().subscribe(() => {
+    const stopQueries = queryClient.getQueryCache().subscribe(event => {
+      if (event.type !== 'updated' || !['conversation', 'conversations'].includes(String(event.query.queryKey[0]))) return;
       const saved = readDeckHistoryEntry();
       if (!saved) return;
       const pane = usePanesStore.getState().panesByWorkspace[saved.deckKey]?.find(p => p.paneId === saved.paneId);

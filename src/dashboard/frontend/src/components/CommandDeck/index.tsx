@@ -25,7 +25,7 @@ import { useIssueCosts } from '../frame/deck/useIssueCosts';
 import { fetchConversations, useProjectScope } from '../frame/deck/useProjectScope';
 import { openIssueTabIn, useIssueSessionActions } from '../frame/deck/useIssueSessionActions';
 import { useCreateConversation } from '../frame/deck/useCreateConversation';
-import { readDeckHistoryEntry, withDeckHistoryMode } from '../../lib/deckHistory';
+import { readDeckHistoryEntry, withDeckHistoryMode, writeDeckDestination } from '../../lib/deckHistory';
 import { getCockpitRouteFromPath, getConversationRouteState } from '../../App/routes';
 
 interface CommandDeckProps {
@@ -218,8 +218,7 @@ export function CommandDeck({
     appliedCockpit.current = key;
     // Normalize the URL's project segment to a real dashboard deck key — a stale
     // or hand-built link may carry the tracker repo ("eltmon/overdeck")
-    // instead of the deck key ("od-registry"); the sync effect then self-corrects
-    // the URL once the feature is selected.
+    // instead of the deck key ("od-registry"). Replace the alias after resolution.
     const seg = cockpitIssue.project;
     const tail = seg.includes('/') ? seg.split('/').pop()! : seg;
     const rp = registeredProjects.find(
@@ -232,6 +231,9 @@ export function CommandDeck({
     onSelectProject?.(deckKey, { updateUrl: false });
     openIssueTabIn(deckKey, cockpitIssue.issue, cockpitIssue.issue);
     });
+    if (deckKey !== seg) {
+      writeDeckDestination(`/command-deck/${encodeURIComponent(deckKey)}/${encodeURIComponent(cockpitIssue.issue)}`, undefined, 'replace');
+    }
   }, [cockpitIssue, onSelectProject, registeredProjects]);
 
   // PAN-5293 F-D1: clear the store on unmount or the next mount's URL sync sees a leftover;

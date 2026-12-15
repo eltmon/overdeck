@@ -13,6 +13,9 @@ import App, {
   parseConversationViewModes,
   serializeConversationViewModes,
 } from './App';
+import { usePanesStore } from './lib/panesStore';
+import { readDeckHistoryEntry } from './lib/deckHistory';
+import type { ConversationPaletteOpenRequest } from './components/CommandPalette';
 import { useDashboardStore } from './lib/store';
 import { useConnectionState } from './lib/connectionState';
 
@@ -102,7 +105,9 @@ vi.mock('./components/sessionFeed/SessionFeedSidebar', () => ({
 }));
 vi.mock('./components/search/SearchModal', () => ({ SearchModal: () => null }));
 vi.mock('./components/CommandPalette', () => ({
-  CommandPalette: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <div data-testid="command-palette" /> : null),
+  CommandPalette: ({ isOpen, onOpenConversationHit }: { isOpen: boolean; onOpenConversationHit: (hit: ConversationPaletteOpenRequest) => void }) => (isOpen ? <div data-testid="command-palette">
+    <button onClick={() => onOpenConversationHit({ sessionId: 'palette-A', conversationId: 'palette-A', projectId: '', projectKey: 'alpha', byteOffset: null, label: 'A' })}>Open palette A</button>
+  </div> : null),
 }));
 vi.mock('./components/ResourcesPanel', () => ({ ResourcesPanel: () => null }));
 vi.mock('./components/GodView', () => ({ GodViewPage: () => null }));
@@ -363,6 +368,29 @@ describe('App conversation view routing', () => {
   it('defaults missing view state to conversation mode', async () => {
     renderApp();
     expect(await screen.findByTestId('view-mode')).toHaveTextContent('conversation');
+  });
+
+  it('reopens an inactive terminal pane from the palette with one conversation visit', async () => {
+    const store = usePanesStore.getState();
+    store.ensureHome('alpha');
+    const home = usePanesStore.getState().panesByWorkspace.alpha.find(pane => pane.paneType === 'home')!;
+    const a = store.addPane('alpha', { paneType: 'agent', conversationId: 'palette-A', label: 'A', viewMode: 'terminal' });
+    store.setActivePane('alpha', home.paneId);
+    history.replaceState(null, '', '/command-deck/alpha');
+    renderApp();
+    const before = { path: location.pathname, state: history.state };
+    const push = vi.spyOn(history, 'pushState');
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    fireEvent.click(await screen.findByText('Open palette A'));
+    await waitFor(() => expect(location.pathname).toBe('/conv/palette-A'));
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(readDeckHistoryEntry()).toMatchObject({ paneId: a, viewMode: 'conversation' });
+    act(() => {
+      history.replaceState(before.state, '', before.path);
+      window.dispatchEvent(new PopStateEvent('popstate', { state: before.state }));
+    });
+    expect(usePanesStore.getState().activePaneByWorkspace.alpha).toBe(home.paneId);
+    push.mockRestore();
   });
 
   it('restores terminal view from the URL on initial render', async () => {

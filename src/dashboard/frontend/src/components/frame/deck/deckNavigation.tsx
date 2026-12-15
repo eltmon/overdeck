@@ -8,12 +8,10 @@
  *
  * Callers open or focus the Stage pane through `panesStore` first, then call
  * `openInDeck`, which only switches the project, shows the deck and writes
- * the URL. The decision rules are the pure `deckNavigationActions`, so they
- * are testable without App.
+ * the final URL. App/useDeckHistory owns history and route restoration.
  */
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import type { Tab } from '../../Header';
 
 export type DeckTarget =
   /** A conversation: the URL becomes `/conv/<routeKey>`. */
@@ -27,44 +25,6 @@ export interface DeckNavigation {
   openInDeck(target: DeckTarget): void;
   /** App's `handleSelectProject`: opens the project's deck on its Home pane. */
   selectProject(projectName: string | null, opts?: { updateUrl?: boolean }): void;
-}
-
-export type DeckNavAction =
-  | { kind: 'select-project'; projectKey: string }
-  | { kind: 'show-deck' }
-  | { kind: 'conversation-route'; routeKey: string }
-  | { kind: 'cockpit-route'; projectKey: string; issueId: string }
-  | { kind: 'project-route'; projectKey: string };
-
-export interface DeckNavigationState {
-  activeTab: Tab;
-  selectedProjectKey: string | null;
-}
-
-/**
- * The steps `openInDeck` performs for `target` from `state` (PRD §6.2):
- * 1. A different project is selected first (no Home reset: the pane is chosen).
- * 2. Off the deck: show the deck, then write the target's route.
- * 3. Commit the final route for every target; selection effects never own user history.
- */
-export function deckNavigationActions(state: DeckNavigationState, target: DeckTarget): DeckNavAction[] {
-  const actions: DeckNavAction[] = [];
-  if (target.projectKey !== state.selectedProjectKey) {
-    actions.push({ kind: 'select-project', projectKey: target.projectKey });
-  }
-  const onDeck = state.activeTab === 'command-deck';
-  if ('conversationRouteKey' in target) {
-    if (!onDeck) actions.push({ kind: 'show-deck' });
-    actions.push({ kind: 'conversation-route', routeKey: target.conversationRouteKey });
-    return actions;
-  }
-  if (!onDeck) actions.push({ kind: 'show-deck' });
-  if ('issueId' in target) {
-    actions.push({ kind: 'cockpit-route', projectKey: target.projectKey, issueId: target.issueId });
-  } else {
-    actions.push({ kind: 'project-route', projectKey: target.projectKey });
-  }
-  return actions;
 }
 
 export const DeckNavigationContext = createContext<DeckNavigation | null>(null);

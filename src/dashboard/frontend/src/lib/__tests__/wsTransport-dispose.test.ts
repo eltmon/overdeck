@@ -1,4 +1,5 @@
 import { Effect, Stream } from 'effect'
+import { getTransport, resetTransport } from '../wsTransport'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 class FakeWebSocket extends EventTarget {
@@ -19,7 +20,6 @@ class FakeWebSocket extends EventTarget {
 
 describe('WsTransport disposal during reconnect', () => {
   beforeEach(() => {
-    vi.resetModules()
     vi.useFakeTimers()
     window.history.replaceState(null, '', 'http://localhost:3000/')
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ csrfToken: 'csrf' })))
@@ -32,7 +32,6 @@ describe('WsTransport disposal during reconnect', () => {
   })
 
   it('reconnects an active subscription without rejecting runtime disposal', async () => {
-    const { getTransport, resetTransport } = await import('../wsTransport')
     const transport = getTransport()
     const listener = vi.fn()
     const unsubscribe = transport.subscribe(
