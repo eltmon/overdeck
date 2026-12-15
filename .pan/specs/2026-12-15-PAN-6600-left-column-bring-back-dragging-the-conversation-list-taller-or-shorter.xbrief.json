@@ -1,0 +1,274 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T14:17:57.829Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6600: Left column: bring back dragging the conversation list taller or shorter",
+    "updated": "2026-12-15T14:18:03.307Z"
+  },
+  "plan": {
+    "id": "pan-6600",
+    "title": "Left column: bring back dragging the conversation list taller or shorter",
+    "status": "proposed",
+    "uid": "af5ecfc6-d4ad-4b08-af38-5f6bf36fd8d3",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-15T14:17:57.829Z",
+    "updated": "2026-12-15T14:18:03.307Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6600",
+        "label": "PAN-6600",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "left-column",
+      "ux"
+    ],
+    "narratives": {
+      "Problem": "PAN-5293 removed the draggable split in the left column. A long conversation list now pushes Issues and Workspaces below the fold, and the fixed nav block takes about 325 px that Conversations cannot use.",
+      "Proposal": "Add two horizontal dividers to LeftColumn.tsx through a small hook file: one shrinks the nav block, one splits Conversations from Issues and Workspaces. CSS clamps saved values; menus inside the scrolling regions switch to fixed positioning so they are not clipped. Full detail: .pan/drafts/pan-6600.md.",
+      "NonGoals": "- Changing the width separator, adding per-section collapse, or moving New conversation out of the nav block\n- Reading the old mc-section-split key\n- Adjusting a saved split when the viewer collapses Issues\n- Re-anchoring other menus inside the lists (bulk Snooze, issue action menus)\n- Virtualizer logic changes"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Two items only, per the Flywheel instruction.",
+        "rationale": "Operator priority; the top divider and the split divider are the two natural slices."
+      },
+      {
+        "summary": "ContextMenu.tsx, LeftNav.tsx, NewConversationButton.tsx and IssuesFilterMenu.tsx are in scope beyond the files the Flywheel named.",
+        "rationale": "Their menus are position: absolute and would be clipped once their container scrolls, so issue item 1 would break the More menu."
+      },
+      {
+        "summary": "Docs go to docs/DASHBOARD-ARCHITECTURE.md and features/mission-control.mdx, not docs/MISSION-CONTROL.md.",
+        "rationale": "docs/MISSION-CONTROL.md has no Left column section; the other two do."
+      },
+      {
+        "summary": "Default split caps Conversations at max(60%, whatever Issues and Workspaces leave free).",
+        "rationale": "Keeps the current look for short lists, keeps Issues visible, and gives the operator conversation room."
+      },
+      {
+        "summary": "Top block minimum is 40 px and the lists area minimum is 160 px.",
+        "rationale": "Keeps one nav row and both dividers reachable in short windows; checked in Chromium."
+      },
+      {
+        "summary": "With no project selected both dividers are hidden and saved values are ignored.",
+        "rationale": "There are no lists to resize."
+      }
+    ],
+    "items": [
+      {
+        "id": "top-divider",
+        "title": "Top divider that shrinks the nav block",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:17:57.829Z",
+        "metadata": {
+          "kind": "frontend",
+          "issueLabel": "pan-6600",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "split-divider"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/columnDividers.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx",
+            "src/dashboard/frontend/src/components/shared/ContextMenu.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftNav.tsx",
+            "src/dashboard/frontend/src/components/frame/NewConversationButton.tsx",
+            "src/dashboard/frontend/src/components/frame/IssuesFilterMenu.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumn.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/columnDividers.test.tsx",
+            "src/dashboard/frontend/src/components/shared/ContextMenu.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend/ && npx vitest run src/components/frame/__tests__/LeftColumn.test.tsx src/components/frame/__tests__/columnDividers.test.tsx src/components/frame/__tests__/LeftNav.test.tsx src/components/frame/__tests__/NewConversationButton.test.tsx src/components/frame/__tests__/IssuesSection.test.tsx src/components/shared/ContextMenu.test.tsx src/__tests__/reactCompilerCoverage.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "All seven named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 (steps 1a to 1c) exactly: anchorRef/anchorSide on MenuSurface and PopoverSurface with three callers converted; new columnDividers.tsx with the pure clamp helper, ColumnDivider and useColumnDividers; LeftColumn.tsx keeps ProjectSwitcher outside the scrolling top block. Drags and keys start from the rendered height, not the saved number."
+        },
+        "items": [
+          {
+            "id": "top-divider.ac1",
+            "title": "Given a 275 px top block, dragging left-column-top-divider up 100 px renders max-height 175px and persists 175; dragging past the top stops at 40, and dragging past the natural height removes the key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-divider.ac2",
+            "title": "Given a saved 120, the column renders max-height 120px on mount; given garbage or 9999, the divider still renders and no drag target is lost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-divider.ac3",
+            "title": "Double-click removes the saved key and restores natural height; ArrowUp and ArrowDown move the divider 16 px from the rendered height and persist the result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-divider.ac4",
+            "title": "Collapsed, drawer and no-project states render no top divider and preserve the default layout even when a height is saved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-divider.ac5",
+            "title": "A MenuSurface or PopoverSurface with anchorRef applies left and top from the anchor rect for bottom-start, bottom-end and right; a surface without anchorRef preserves its current placement",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "split-divider",
+        "title": "Split divider between Conversations and Issues/Workspaces",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:17:57.829Z",
+        "metadata": {
+          "kind": "frontend",
+          "issueLabel": "pan-6600",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "acJustification": "Six criteria because the slice carries its own browser proof and docs; the Flywheel capped the plan at two items.",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/columnDividers.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/VirtualConversationRows.tsx",
+            "src/dashboard/frontend/src/lib/useVirtualList.ts",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumn.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/columnDividers.test.tsx",
+            "src/dashboard/frontend/tests/pan-6600-left-column-dividers.spec.ts",
+            "docs/screenshots/pan-6600/*.png",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/mission-control.mdx",
+            "changelog.d/pan-6600.md"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend/ && npx vitest run src/components/frame/__tests__/LeftColumn.test.tsx src/components/frame/__tests__/columnDividers.test.tsx src/lib/__tests__/useVirtualList.test.tsx src/__tests__/reactCompilerCoverage.test.ts",
+            "npm run build && cd src/dashboard/frontend/ && npx playwright test tests/pan-6600-left-column-dividers.spec.ts",
+            "npm run lint:changed",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All four named test files pass",
+            "The pan-6600 Playwright spec passes and writes PNGs under docs/screenshots/pan-6600/",
+            "lint:changed and lint:docs exit 0"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2: add the split key and clampSplit, the two panes with the convStyle rule, and the split divider in LeftColumn.tsx. Correct the two virtualizer comments. Add the Playwright spec on an isolated dashboard with its own browser context, the screenshots, and the three doc files."
+        },
+        "items": [
+          {
+            "id": "split-divider.ac1",
+            "title": "Dragging left-column-split-divider changes the Conversations share, stops at 15 and 85 percent, and persists; a saved 40 restores as 40, and saved 5 and 99 restore as 15 and 85",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "split-divider.ac2",
+            "title": "Double-click removes the saved key and restores the default split; ArrowUp and ArrowDown move it 5 points and persist the result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "split-divider.ac3",
+            "title": "Given the All projects deck, the collapsed rail or the drawer, when the column renders, then it omits the split divider and preserves the default layout; in the All projects deck the Conversations pane applies flex 1 1 0 and fills the lists area",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "split-divider.ac4",
+            "title": "In Chromium, dragging each divider produces changed measured pane heights, the More menu returns itself from elementFromPoint at its bottom edge with the top block shrunk, a 600 px tall window renders both dividers on screen, and the spec creates screenshots",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "split-divider.ac5",
+            "title": "In Chromium with 200 conversations the Conversations pane renders fewer than 60 rows, and scrolling that pane to its end renders the last conversation while the Issues header stays in view",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "split-divider.ac6",
+            "title": "Given a reader of features/mission-control.mdx, docs/DASHBOARD-ARCHITECTURE.md or changelog.d/pan-6600.md, the page shows that both dividers drag, that double-click resets them and, in the first two, that the arrow keys move them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "top-divider",
+        "to": "split-divider",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-15-PAN-6600-left-column-bring-back-dragging-the-conversation-list-taller-or-shorter.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
