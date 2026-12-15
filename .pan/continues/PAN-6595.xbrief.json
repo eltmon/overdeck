@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6595",
   "created": "2026-12-15T14:21:11.313Z",
-  "updated": "2026-12-15T14:56:31.970Z",
+  "updated": "2026-12-15T15:00:01.198Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,9 +80,22 @@
       "doneAt": "2026-12-15T14:43:53.266Z"
     },
     "host-turn-failure-wiring": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6595",
-      "claimedAt": "2026-12-15T14:56:31.970Z"
+      "claimedAt": "2026-12-15T14:56:31.970Z",
+      "doneAt": "2026-12-15T15:00:01.197Z"
+    },
+    "host-turn-failure-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:00:01.197Z"
+    },
+    "host-turn-failure-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:00:01.197Z"
+    },
+    "host-turn-failure-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:00:01.197Z"
     }
   }
 }
