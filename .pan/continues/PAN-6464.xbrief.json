@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6464",
   "created": "2026-12-15T14:21:02.580Z",
-  "updated": "2026-12-15T14:28:35.594Z",
+  "updated": "2026-12-15T14:28:42.114Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "journal-held.ac4": {
       "status": "completed",
       "doneAt": "2026-12-15T14:28:35.593Z"
+    },
+    "head-reads": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6464",
+      "claimedAt": "2026-12-15T14:28:42.114Z"
     }
   }
 }
