@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6508",
   "created": "2026-12-15T23:04:13.256Z",
-  "updated": "2026-12-15T23:12:26Z",
+  "updated": "2026-12-15T23:17:23.757Z",
   "gitState": {
     "branch": "feature/pan-6508",
     "sha": "12c7f0e0186",
@@ -167,5 +167,27 @@
       "timestamp": "2026-12-15T23:04:13.256Z"
     }
   ],
-  "agentModel": "claude-opus-5-5"
+  "agentModel": "claude-opus-5-5",
+  "items": {
+    "contract-jira": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:17:23.756Z"
+    },
+    "contract-jira.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:17:23.756Z"
+    },
+    "contract-jira.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:17:23.756Z"
+    },
+    "contract-jira.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:17:23.756Z"
+    },
+    "contract-jira.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:17:23.756Z"
+    }
+  }
 }
