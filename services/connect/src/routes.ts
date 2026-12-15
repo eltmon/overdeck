@@ -11,7 +11,7 @@ import { isWebSocketUpgrade, json, matchPattern, withSecurityHeaders } from './h
 import { inboxIntake } from './inbox-intake.ts';
 import { linearCallback, linearIdentify, linearInstall, linearWebhook } from './integrations/linear-routes.ts';
 import { SLACK_PATHS } from './integrations/slack-api.ts';
-import { slackCallback, slackInstall } from './integrations/slack-routes.ts';
+import { slackCallback, slackEvents, slackInstall } from './integrations/slack-routes.ts';
 import { parsePushConfig } from './push/config.ts';
 
 /** Per-request context handed to every handler. */
@@ -79,6 +79,7 @@ const ROUTES: Route[] = [
   // PAN-6141: the Slack app (integrations/slack-routes.ts).
   { method: 'GET', pattern: SLACK_PATHS.install, handler: slackInstall },
   { method: 'GET', pattern: SLACK_PATHS.callback, handler: slackCallback },
+  { method: 'POST', pattern: SLACK_PATHS.events, handler: slackEvents },
 ];
 
 function methodNotAllowed(allow: string[]): Response {

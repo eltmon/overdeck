@@ -2,6 +2,7 @@
  * PAN-6141 WI-8 to WI-10: the Slack routes through `handle()`, with a real IntegrationAccountStore
  * (node:sqlite) behind the stub DIRECTORY namespace, a stub INSTALLS namespace and a stub Slack API.
  */
+import { createHmac } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
@@ -134,6 +135,28 @@ function setup(options: {
     async get(path: string): Promise<{ status: number; location: string | null; text: string; headers: Headers }> {
       const res = await handle(new Request(`${BASE}${path}`), env, deps);
       return { status: res.status, location: res.headers.get('Location'), text: await res.text(), headers: res.headers };
+    },
+    /** POSTs `body` signed with `secret` at `timestampS` (Unix seconds); `over` replaces headers. */
+    async signed(
+      path: string,
+      body: string | Uint8Array,
+      opts: { secret?: string; timestampS?: number; signBody?: string | Uint8Array; headers?: Record<string, string | null>; contentType?: string } = {},
+    ): Promise<{ status: number; text: string; headers: Headers }> {
+      const timestamp = String(opts.timestampS ?? Math.floor(clock.now / 1000));
+      const signature = `v0=${createHmac('sha256', opts.secret ?? SECRETS.SLACK_SIGNING_SECRET)
+        .update(Buffer.concat([Buffer.from(`v0:${timestamp}:`), Buffer.from(opts.signBody ?? body)]))
+        .digest('hex')}`;
+      const headers = new Headers({
+        'Content-Type': opts.contentType ?? 'application/json',
+        'X-Slack-Request-Timestamp': timestamp,
+        'X-Slack-Signature': signature,
+      });
+      for (const [name, value] of Object.entries(opts.headers ?? {})) {
+        if (value === null) headers.delete(name);
+        else headers.set(name, value);
+      }
+      const res = await handle(new Request(`${BASE}${path}`, { method: 'POST', headers, body }), env, deps);
+      return { status: res.status, text: await res.text(), headers: res.headers };
     },
     async newState(provider: 'linear' | 'slack' = 'slack'): Promise<{ state: string; nonce: string }> {
       const { nonce } = await store.createState(provider, ENV_1);
@@ -311,5 +334,144 @@ describe('Slack install flow (PAN-6141 WI-8)', () => {
       for (const secret of [CODE, a.nonce, b.nonce, SECRETS.SLACK_CLIENT_SECRET, BOT_TOKEN]) expect(text).not.toContain(secret);
     }
     expect(logs.length).toBeGreaterThan(0);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// POST /i/slack/events (PAN-6141 WI-9)
+
+const TS = '1700000000.000100';
+const MESSAGE_TEXT = '<@UBOT> fix PAN-123 please';
+
+function mentionPayload(event: Record<string, unknown> = {}, top: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    type: 'event_callback',
+    team_id: 'T1',
+    api_app_id: 'A1',
+    event_id: 'Ev1',
+    event_time: 1_765_800_000,
+    ...top,
+    event: { type: 'app_mention', user: 'U1', channel: 'C1', ts: TS, text: MESSAGE_TEXT, ...event },
+  });
+}
+
+describe('POST /i/slack/events (PAN-6141 WI-9)', () => {
+  it('forwards a signed mention to the slack:<team> install DO with the raw body', async () => {
+    const t = setup({ limit: () => true });
+    const body = mentionPayload();
+    const res = await t.signed('/i/slack/events', body);
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.text)).toEqual({ ok: true });
+    expect(t.installCalls).toEqual([{ name: 'slack:T1', path: '/event', provider: 'slack', body: { body } }]);
+    expect(t.limitKeys).toEqual(['slack:T1']);
+  });
+
+  it('answers 401 to a changed byte, a missing signature, another secret or a timestamp 301 s away, and calls no Durable Object', async () => {
+    const t = setup();
+    const body = mentionPayload();
+    const nowS = Math.floor(NOW / 1000);
+    const attempts = [
+      await t.signed('/i/slack/events', body.replace('fix', 'fiX'), { signBody: body }),
+      await t.signed('/i/slack/events', body, { headers: { 'X-Slack-Signature': null } }),
+      await t.signed('/i/slack/events', body, { headers: { 'X-Slack-Request-Timestamp': null } }),
+      await t.signed('/i/slack/events', body, { headers: { 'X-Slack-Signature': `v1=${'0'.repeat(64)}` } }),
+      await t.signed('/i/slack/events', body, { secret: 'another-secret' }),
+      await t.signed('/i/slack/events', body, { timestampS: nowS - 301 }),
+      await t.signed('/i/slack/events', body, { timestampS: nowS + 301 }),
+    ];
+    expect(attempts.map((a) => a.status)).toEqual([401, 401, 401, 401, 401, 401, 401]);
+    expect(attempts.map((a) => JSON.parse(a.text)['error'])).toEqual(['bad_signature', 'bad_signature', 'bad_signature', 'bad_signature', 'bad_signature', 'stale', 'stale']);
+    expect(t.installCalls).toEqual([]);
+    expect((await t.signed('/i/slack/events', body, { timestampS: nowS - 299 })).status).toBe(200);
+  });
+
+  it('echoes a signed url_verification challenge and refuses an unsigned one', async () => {
+    const t = setup();
+    const body = JSON.stringify({ token: 'legacy', challenge: 'challenge-value', type: 'url_verification' });
+    const ok = await t.signed('/i/slack/events', body);
+    expect(ok.status).toBe(200);
+    expect(JSON.parse(ok.text)).toEqual({ challenge: 'challenge-value' });
+    const unsigned = await t.signed('/i/slack/events', body, { headers: { 'X-Slack-Signature': null } });
+    expect(unsigned.status).toBe(401);
+    expect(unsigned.text).not.toContain('challenge-value');
+    expect(t.installCalls).toEqual([]);
+  });
+
+  it('answers ignored to a channel message without a mention, with no Durable Object call and no limiter call', async () => {
+    const t = setup({ limit: () => true });
+    for (const body of [
+      mentionPayload({ type: 'message', channel_type: 'channel', text: 'lunch?' }),
+      mentionPayload({ bot_id: 'B1' }),
+      mentionPayload({ subtype: 'message_changed' }),
+      mentionPayload({ type: 'reaction_added' }),
+      JSON.stringify({ type: 'block_actions', team: { id: 'T1' }, user: { id: 'U1' }, channel: { id: 'C1' }, container: { message_ts: TS }, actions: [{ value: 'v', action_ts: TS }] }),
+      mentionPayload({ type: 'tokens_revoked', tokens: { oauth: ['U1'] } }),
+    ]) {
+      const res = await t.signed('/i/slack/events', body);
+      expect(res.status).toBe(200);
+      expect(JSON.parse(res.text)).toEqual({ ignored: true });
+    }
+    expect(t.installCalls).toEqual([]);
+    expect(t.limitKeys).toEqual([]);
+  });
+
+  it('answers 500 when the install DO fails or throws, so Slack retries', async () => {
+    for (const installAnswer of [() => jsonAnswer({ error: 'forward_failed' }, 500), () => Promise.reject(new Error('down'))]) {
+      const t = setup({ installAnswer });
+      expect((await t.signed('/i/slack/events', mentionPayload())).status).toBe(500);
+    }
+    const refused = setup({ installAnswer: () => jsonAnswer({ outcome: 'refused' }) });
+    expect((await refused.signed('/i/slack/events', mentionPayload())).status).toBe(200);
+  });
+
+  it('answers 429 with Retry-After when the limiter refuses, and counts thread replies apart from mentions', async () => {
+    const t = setup({ limit: (key) => key !== 'slack:T1' });
+    const refused = await t.signed('/i/slack/events', mentionPayload());
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get('Retry-After')).toBe('60');
+    const reply = await t.signed('/i/slack/events', mentionPayload({ type: 'message', channel_type: 'channel', thread_ts: '1699999999.000001' }));
+    expect(reply.status).toBe(200);
+    expect(t.limitKeys).toEqual(['slack:T1', 'slack-thread:T1']);
+    expect(t.installCalls).toHaveLength(1);
+  });
+
+  it('sends app_uninstalled and a bot tokens_revoked to /revoked with the event time in ms', async () => {
+    const t = setup({ limit: () => true });
+    const uninstalled = JSON.stringify({ type: 'event_callback', team_id: 'T1', event_time: 1_765_800_123, event: { type: 'app_uninstalled' } });
+    const revoked = JSON.stringify({ type: 'event_callback', team_id: 'T1', event_time: 1_765_800_124, event: { type: 'tokens_revoked', tokens: { bot: ['UBOT'] } } });
+    expect((await t.signed('/i/slack/events', uninstalled)).status).toBe(200);
+    expect((await t.signed('/i/slack/events', revoked)).status).toBe(200);
+    expect(t.installCalls).toEqual([
+      { name: 'slack:T1', path: '/revoked', provider: 'slack', body: { eventTimeMs: 1_765_800_123_000 } },
+      { name: 'slack:T1', path: '/revoked', provider: 'slack', body: { eventTimeMs: 1_765_800_124_000 } },
+    ]);
+    expect(t.limitKeys).toEqual([]);
+    const failing = setup({ installAnswer: () => jsonAnswer({ error: 'remove_failed' }, 500) });
+    expect((await failing.signed('/i/slack/events', uninstalled)).status).toBe(500);
+  });
+
+  it('answers 400 to signed bytes that are not a JSON object, 413 past 256 KiB and 503 without the secrets', async () => {
+    const t = setup();
+    expect((await t.signed('/i/slack/events', '{not json')).status).toBe(400);
+    expect((await t.signed('/i/slack/events', '[1]')).status).toBe(400);
+    expect((await t.signed('/i/slack/events', 'x'.repeat(262_145))).status).toBe(413);
+    expect((await setup({ slack: false }).signed('/i/slack/events', mentionPayload())).status).toBe(503);
+    expect(t.installCalls).toEqual([]);
+  });
+
+  it('logs no message text, user id, signature or secret', async () => {
+    const t = setup({ limit: () => true });
+    const body = mentionPayload();
+    const ok = await t.signed('/i/slack/events', body);
+    await t.signed('/i/slack/events', body, { secret: 'wrong' });
+    await t.signed('/i/slack/events', mentionPayload({ type: 'message', channel_type: 'channel', text: 'private chatter' }));
+    const signature = `v0=${createHmac('sha256', SECRETS.SLACK_SIGNING_SECRET).update(`v0:${Math.floor(NOW / 1000)}:${body}`).digest('hex')}`;
+    expect(ok.status).toBe(200);
+    expect(logs.length).toBeGreaterThan(0);
+    for (const line of logs) {
+      for (const secret of [MESSAGE_TEXT, 'fix PAN-123', 'private chatter', 'U1', signature.slice(3), SECRETS.SLACK_SIGNING_SECRET]) {
+        expect(line).not.toContain(secret);
+      }
+    }
   });
 });
