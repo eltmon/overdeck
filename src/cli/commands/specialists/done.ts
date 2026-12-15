@@ -63,6 +63,9 @@ interface DoneOptions {
 // their retry sleeps.
 export const FEEDBACK_DELIVERY_TIMEOUT_MS = 120_000;
 
+/** PAN-6464: an approval is held for CodeRabbit. `EX_TEMPFAIL`: try again. */
+export const VERDICT_HELD_EXIT_CODE = 75;
+
 class FeedbackDeliveryTimeoutError extends Error {
   constructor(readonly timeoutMs: number) {
     super(`feedback delivery timed out after ${timeoutMs}ms`);
@@ -426,6 +429,21 @@ export async function doneCommand(
         );
       }
       pinHead = live;
+    }
+    // PAN-6464: an approval waits, for a bounded time, for a CodeRabbit review already running on this head,
+    // so its findings reach the reviewer before the verdict and not the work agent after it.
+    const prRepo = facts?.url?.match(/github\.com\/([^/]+\/[^/]+)\/pull\/\d+/)?.[1];
+    if (
+      options.status === 'passed' && caller.kind === 'agent' && !strike && !resolved.polyrepo
+      && process.env.OVERDECK_VERDICT_REPLAY !== '1'
+      && facts?.forge === 'github' && prRepo && facts.number && facts.headSha
+    ) {
+      const { holdApprovalForCodeRabbit } = await import('../../../lib/cloister/coderabbit-verdict-hold.js');
+      const held = await holdApprovalForCodeRabbit({ workspacePath, runId, repo: prRepo, prNumber: facts.number, headSha: facts.headSha });
+      if (held.hold) {
+        console.error(chalk.yellow(held.message));
+        return exitCli(VERDICT_HELD_EXIT_CODE);
+      }
     }
     const verdict = options.status === 'passed' ? 'approve' : 'request-changes';
     let result: Awaited<ReturnType<typeof postReviewVerdict>>;

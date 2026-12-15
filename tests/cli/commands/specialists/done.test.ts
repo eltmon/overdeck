@@ -23,6 +23,7 @@ const {
   mockForgeApprovalAtHead,
   mockGetAgentState,
   mockEmitActivityEntry,
+  mockHoldApprovalForCodeRabbit,
 } = vi.hoisted(() => ({
   mockDiscoverArtifact: vi.fn(),
   mockCommentOnArtifact: vi.fn(),
@@ -36,6 +37,14 @@ const {
   mockForgeApprovalAtHead: vi.fn(),
   mockGetAgentState: vi.fn(),
   mockEmitActivityEntry: vi.fn(),
+  mockHoldApprovalForCodeRabbit: vi.fn(async () => ({ hold: false, reason: 'test' })),
+}));
+
+// PAN-6464: this suite records `passed` as an agent on a GitHub feature PR
+// (e.g. the `--run-id` tests below), which would otherwise reach the real
+// `gh` CLI through the verdict-hold door.
+vi.mock('../../../../src/lib/cloister/coderabbit-verdict-hold.js', () => ({
+  holdApprovalForCodeRabbit: mockHoldApprovalForCodeRabbit,
 }));
 
 // PAN-5614: one GitHub target at the workspace, independent of this host's projects.yaml.
@@ -277,6 +286,83 @@ describe('specialists done command', () => {
       verdict: 'failed',
       notes: 'synthesis crashed',
       prUrl: ARTIFACT_URL,
+    });
+  });
+
+  describe('PAN-6464: an approval waits for CodeRabbit', () => {
+    const HELD_FACTS = {
+      issueId: 'PAN-1059', forge: 'github', url: ARTIFACT_URL, number: 1059, open: true,
+      approved: false, changesRequested: false, headSha: 'abcdef1234567890',
+    };
+
+    it('(hold-at-door.ac1) prints the hold message, exits 75, posts no review and records no journal entry', async () => {
+      vi.stubEnv('OVERDECK_AGENT_ID', 'agent-pan-1059-review');
+      mockGetPrFacts.mockResolvedValue(HELD_FACTS);
+      mockHoldApprovalForCodeRabbit.mockResolvedValueOnce({
+        hold: true, kind: 'waiting', message: 'Verdict not recorded yet: hold on.',
+      });
+      const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+      const error = vi.spyOn(console, 'error');
+      const { doneCommand } = await import('../../../../src/cli/commands/specialists/done.js');
+
+      await doneCommand('review', 'pan-1059', { status: 'passed', notes: 'lgtm' });
+
+      expect(error.mock.calls.map((c) => String(c[0])).join('\n')).toContain('Verdict not recorded yet: hold on.');
+      expect(exit).toHaveBeenCalledWith(75);
+      expect(mockPostReviewVerdict).not.toHaveBeenCalled();
+      expect(mockAppendPipelineEntry).not.toHaveBeenCalled();
+    });
+
+    it('(hold-at-door.ac2) given no hold, posts the approval and records review.verdict as before', async () => {
+      vi.stubEnv('OVERDECK_AGENT_ID', 'agent-pan-1059-review');
+      mockGetPrFacts.mockResolvedValue(HELD_FACTS);
+      const { doneCommand } = await import('../../../../src/cli/commands/specialists/done.js');
+
+      await doneCommand('review', 'pan-1059', { status: 'passed', notes: 'lgtm', runId: 'agent-pan-1059-review-abcdef12' });
+
+      expect(mockHoldApprovalForCodeRabbit).toHaveBeenCalledWith({
+        workspacePath: '/project/workspaces/feature-pan-1059',
+        runId: 'agent-pan-1059-review-abcdef12',
+        repo: 'eltmon/overdeck',
+        prNumber: 1059,
+        headSha: 'abcdef1234567890',
+      });
+      expect(mockPostReviewVerdict).toHaveBeenCalled();
+      expect(mockAppendPipelineEntry).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ type: 'review.verdict' }));
+    });
+
+    it('(hold-at-door.ac3) skips the hold door for a blocked verdict', async () => {
+      vi.stubEnv('OVERDECK_AGENT_ID', 'agent-pan-1059-review');
+      mockGetPrFacts.mockResolvedValue({ ...HELD_FACTS, changesRequested: true });
+      const { doneCommand } = await import('../../../../src/cli/commands/specialists/done.js');
+
+      await doneCommand('review', 'pan-1059', { status: 'blocked', notes: 'blocker' });
+
+      expect(mockHoldApprovalForCodeRabbit).not.toHaveBeenCalled();
+      expect(mockPostReviewVerdict).toHaveBeenCalled();
+    });
+
+    it('(hold-at-door.ac3) skips the hold door for an operator verdict', async () => {
+      vi.stubEnv('OVERDECK_AGENT_ID', 'conv-20260916-2706');
+      mockGetPrFacts.mockResolvedValue(HELD_FACTS);
+      const { doneCommand } = await import('../../../../src/cli/commands/specialists/done.js');
+
+      await doneCommand('review', 'pan-1059', { status: 'passed', notes: 'operator approves' });
+
+      expect(mockHoldApprovalForCodeRabbit).not.toHaveBeenCalled();
+      expect(mockPostReviewVerdict).toHaveBeenCalled();
+    });
+
+    it('(hold-at-door.ac3) skips the hold door during a deferred-verdict replay', async () => {
+      vi.stubEnv('OVERDECK_AGENT_ID', 'agent-pan-1059-review');
+      vi.stubEnv('OVERDECK_VERDICT_REPLAY', '1');
+      mockGetPrFacts.mockResolvedValue(HELD_FACTS);
+      const { doneCommand } = await import('../../../../src/cli/commands/specialists/done.js');
+
+      await doneCommand('review', 'pan-1059', { status: 'passed', notes: 'replay' });
+
+      expect(mockHoldApprovalForCodeRabbit).not.toHaveBeenCalled();
+      expect(mockPostReviewVerdict).toHaveBeenCalled();
     });
   });
 
