@@ -45,9 +45,7 @@ export interface DeckNavigationState {
  * The steps `openInDeck` performs for `target` from `state` (PRD §6.2):
  * 1. A different project is selected first (no Home reset: the pane is chosen).
  * 2. Off the deck: show the deck, then write the target's route.
- * 3. On the deck: a conversation still writes its route (re-click resync); an
- *    issue or project does nothing more, because CommandDeck's selection
- *    URL-sync effect writes the cockpit URL.
+ * 3. Commit the final route for every target; selection effects never own user history.
  */
 export function deckNavigationActions(state: DeckNavigationState, target: DeckTarget): DeckNavAction[] {
   const actions: DeckNavAction[] = [];
@@ -60,8 +58,7 @@ export function deckNavigationActions(state: DeckNavigationState, target: DeckTa
     actions.push({ kind: 'conversation-route', routeKey: target.conversationRouteKey });
     return actions;
   }
-  if (onDeck) return actions;
-  actions.push({ kind: 'show-deck' });
+  if (!onDeck) actions.push({ kind: 'show-deck' });
   if ('issueId' in target) {
     actions.push({ kind: 'cockpit-route', projectKey: target.projectKey, issueId: target.issueId });
   } else {
