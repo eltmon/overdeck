@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6507",
   "created": "2026-12-15T14:16:47.223Z",
-  "updated": "2026-12-15T16:08:38.627Z",
+  "updated": "2026-12-15T16:20:52.012Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -27,6 +27,11 @@
       "reason": "feedback",
       "note": "[2026-12-15T16:08Z] ci-monitor → FAILED — seq 3",
       "timestamp": "2026-12-15T16:08:38.626Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "gpt-6-astra",
+      "timestamp": "2026-12-15T16:20:52.012Z"
     }
   ],
   "items": {
