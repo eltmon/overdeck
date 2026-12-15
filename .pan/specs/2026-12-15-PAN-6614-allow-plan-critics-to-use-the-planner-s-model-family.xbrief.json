@@ -1,0 +1,313 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T15:20:38.267Z",
+    "author": "overdeck/0.96.4",
+    "description": "Plan for PAN-6614: Allow plan critics to use the planner's model family",
+    "updated": "2026-12-15T15:26:49.284Z"
+  },
+  "plan": {
+    "id": "pan-6614",
+    "title": "Allow plan critics to use the planner's model family",
+    "status": "proposed",
+    "uid": "dc862d20-1a8c-45f2-bb48-4712d898713c",
+    "author": "agent:gpt-6-astra",
+    "sequence": 2,
+    "created": "2026-12-15T15:20:38.267Z",
+    "updated": "2026-12-15T15:26:49.284Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6614",
+        "label": "PAN-6614",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6606",
+        "label": "PAN-6606 awaits installed CLI policy fix",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6614.md",
+        "label": "Executable PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "planning",
+      "critic",
+      "model-resolution"
+    ],
+    "metadata": {
+      "sizeJustification": "This is one small policy removal with 13 concrete files, not independent features. The first-two-path-segments heuristic counts each root docs page, command reference, changelog fragment and generated contracts help as another subsystem. Those files must describe the same critic policy in the same release. The behavioral implementation is confined to two planning modules and their finalize caller; splitting its required help and tests into sibling issues would ship contradictory instructions.",
+      "postMergeHandoff": "Operator decision od-25a35620: PAN-6606 planning is complete but awaits this fix in the installed CLI. The implementation agent must request that the shipping owner notify planning-pan-6606 to rerun pan plan finalize after merge and verified installed-CLI availability. Never change model configuration or remove PAN-6606 labels. Do not hold pre-merge task completion waiting for this post-merge event.",
+      "canonicalFilename": "2026-12-15-PAN-6614-allow-plan-critics-to-use-the-planner-s-model-family.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Both critic resolution and post-launch validation reject a critic from the planner's model family. This blocks explicitly selected critics, including the complete PAN-6606 plan. The post-launch family check also fails to validate actual selected model identity.",
+      "Proposal": "Follow .pan/drafts/pan-6614.md. Replace the new-launch family guard with canonical selected-model equality plus exact resolved-harness equality. Then remove the resolver's family refusal and planner-only plumbing, retain explicit critic configuration and all critique gates, and align current help, generated composer help, docs and the distributed skill.",
+      "NonGoals": "- No critique bypass, label removal, model/harness settings change or hardcoded fallback.\n- No changes to independent reasoning, read-only permissions, critique parsing, digest format, round limits, response gates or promotion policy.\n- No new identity validation for reused workers or historical reports.\n- No model catalog, harness routing or authentication redesign.\n- No implementation of PAN-6606, production usage calls, dashboard restart or worker-driven deployment.\n- No browser redesign, full host test suite or historical PRD/changelog rewriting."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use canonical model identity rather than family or raw string equality in the new-launch guard.",
+        "rationale": "Deleting the family clause alone permits the wrong model on the right harness. resolveModelId preserves existing alias semantics, including gpt-5.5 to gpt-5.6-sol."
+      },
+      {
+        "summary": "Remove plannerModel and finalize's planner-state lookup instead of retaining unused family plumbing.",
+        "rationale": "The critic is explicitly selected and no longer depends on the planner. A missing parent model must not prevent critic-only configuration from resolving."
+      },
+      {
+        "summary": "Preserve provider-based harness resolution and pass its selected harness explicitly to the worker.",
+        "rationale": "The existing sub-role schema has no harness field. Adding a new setting or changing provider routing would expand this policy fix and change operator choices."
+      },
+      {
+        "summary": "Keep existing-worker reuse behavior unchanged and cover this policy through isolated mocked launches.",
+        "rationale": "The issue explicitly targets newly launched critics; live production launches and reuse redesign are unnecessary to prove the requested behavior."
+      },
+      {
+        "summary": "Include generated composer help and all four current policy documents.",
+        "rationale": "The active-source search found additional restrictions in CLI help, docs/CONFIGURATION.md and cli/pipeline-commands.mdx; generated option descriptions must remain synchronized."
+      },
+      {
+        "summary": "Request PAN-6606 notification after merge and installed-CLI availability, not during branch implementation.",
+        "rationale": "The operator explicitly requires the dependency to survive handoff. Branch tests do not prove the installed CLI can finalize that plan."
+      }
+    ],
+    "items": [
+      {
+        "id": "critic-launch",
+        "title": "Validate the selected critic at launch",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T15:20:38.267Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6614",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "critic-resolution"
+          ],
+          "files_scope": [
+            "src/lib/planning/plan-critic-dispatch.ts",
+            "src/lib/planning/__tests__/plan-critic-dispatch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/planning/__tests__/plan-critic-dispatch.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "plan-critic-dispatch.test.ts accepts selected same-family/identical-model and alias launches and rejects invalid launch state before waiting or writing",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1. In plan-critic-dispatch.ts replace familyOf with resolveModelId from ../model-capabilities.js. Preserve the current new-launch-only guard location and all worker arguments. Reject when !state?.model, launchedHarness differs from input.critic.harness, or resolveModelId(launchedModel) differs from resolveModelId(input.critic.model). Keep stop and actual/expected diagnostics. Update module/guard comments. Add injected-dependency acceptance cases for selected same-family, identical-model and canonical alias launches; add null state, missing/empty model, missing harness, wrong canonical model on the selected harness, and wrong configured harness with the selected model. Each negative case asserts stopped, no wait and no write. Retain temporary family fixture fields until critic-resolution removes their type. Preserve read-only spawn, digest, reuse, timeout and report tests; never launch a real model for unit coverage."
+        },
+        "items": [
+          {
+            "id": "critic-launch.ac1",
+            "title": "Given the selected model and harness, dispatch accepts same-family and identical-model critics and accepts the existing gpt-5.5/gpt-5.6-sol canonical alias pair.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "critic-launch.ac2",
+            "title": "Given null launch state, absent or empty model, absent harness, wrong canonical model including a same-family mismatch, or wrong configured harness, dispatch returns failed, stops the worker, and neither waits for nor writes a critique.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "critic-launch.ac3",
+            "title": "Dispatch preserves readOnly and gitGuardMode read-only, writes the digest on line 1, reuses live and finished critics, returns running without stopping on timeout, and stops blocked-report workers in the existing named tests.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "critic-resolution",
+        "title": "Remove planner-dependent critic resolution",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T15:20:38.267Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6614",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/planning/plan-critic-model.ts",
+            "src/lib/planning/__tests__/plan-critic-model.test.ts",
+            "src/cli/commands/plan-finalize.ts",
+            "tests/unit/cli/plan-finalize-critic.test.ts",
+            "src/lib/planning/__tests__/plan-critic-dispatch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/planning/__tests__/plan-critic-model.test.ts src/lib/planning/__tests__/plan-critic-dispatch.test.ts tests/unit/cli/plan-finalize-critic.test.ts src/lib/planning/__tests__/plan-critique.test.ts src/lib/planning/__tests__/plan-critique-io.test.ts",
+            "npx vitest run src/dashboard/server/routes/__tests__/complete-planning.test.ts -t 'plan critique gate'",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The five named critic/finalize/gate test files pass with same-family and identical-model acceptance",
+            "complete-planning.test.ts plan critique gate cases preserve missing/stale refusal, answered success and two-round cap",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2 after critic-launch. Remove familyOf, provider/telemetry imports, family/plannerFamily output fields, critic-same-family and plannerModel input. Keep the explicit critic ref check, derefWorkhorse and resolveHarness({ model: critic }); return only ok/model/harness on success. Missing configuration keeps critic-not-configured and names the setting without family advice or fallback. In runCritiqueStep call resolvePlanCritic({ config }); delete its planner-state/model lookup, getAgentState dependency and unused imports while retaining plannerId for parent identity. Update every affected fixture, including dispatch tests. Resolver tests exercise configured same-family, identical-model GPT/Claude, different-family, alias, workhorse and critic-only settings; preserve missing-config, undefined workhorse and harness-failure behavior. Add finalize table cases using the real resolver with an injected fake harness, mocked dispatch and two gate reads. Prove chosen critic dispatch without parent configuration, and prove same-model settings still refuse unanswered findings. Do not change critique evaluation, labels, promotion flags, JSON errors or exit codes. Run the named regression suites, then run one full typecheck on the complete branch before pan done."
+        },
+        "items": [
+          {
+            "id": "critic-resolution.ac1",
+            "title": "resolvePlanCritic returns the canonical explicitly configured model and resolved harness for same-family, identical-model GPT and Claude, different-family, workhorse, alias and critic-only configurations.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "critic-resolution.ac2",
+            "title": "An unset critic returns critic-not-configured naming roles.plan.sub.critic.model without a family requirement or fallback, never calls the harness resolver, and undefined workhorse or harness-resolution failures still reject.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "critic-resolution.ac3",
+            "title": "Required finalize spawns the selected critic and returns proceed true with required true without a planner-state lookup or parent model setting; active critic source and fixtures contain no familyOf, plannerFamily, critic-same-family or obsolete resolver plannerModel input.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "critic-resolution.ac4",
+            "title": "The named critic gate suites preserve missing/stale and unanswered refusals, answered success, forced and label-required critique, the two-round cap, exit 5 JSON refusals and server promotion gate results; the complete branch typecheck exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "critic-docs",
+        "title": "Publish the configured-model policy in help",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T15:20:38.267Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6614",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/index.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "docs/XBRIEF.md",
+            "docs/CONFIGURATION.md",
+            "cli/pipeline-commands.mdx",
+            "sync-sources/skills/pan-plan/SKILL.md",
+            "changelog.d/pan-6614.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:skills",
+            "npm run lint:slash-commands",
+            "npm run lint:changed",
+            "node dist/cli/index.js plan finalize --help"
+          ],
+          "expected_outputs": [
+            "Documentation, skill, slash-command drift and changed-file checks exit 0",
+            "Branch CLI --critic help requires an independent critique without a different-family restriction and matches the generated composer option"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3. Replace the --critic option's different-family description in src/cli/index.ts without growing the file. Update docs/XBRIEF.md, docs/CONFIGURATION.md, cli/pipeline-commands.mdx and the distributed pan-plan skill to allow any explicitly configured supported model including the planner model, while retaining explicit configuration, provider-based harness resolution, independent read-only review, automatic labels, digest, response checks, timeout, two-round cap and refusal codes. Remove familyOf exposition and the family-based no-default rationale. Add changelog.d/pan-6614.md with the PRD's Fixed fragment. Build via npm run lint:skills (its pre-step builds the CLI), regenerate with npm run generate:slash-commands, then run lint:slash-commands; do not hand-edit the generated composer manifest or use the installed CLI to regenerate it. Search active policy text for other prohibitions but leave historical drafts/changelogs and the independent-reasoning role prompt intact. In the final implementation handoff request notification to planning-pan-6606 after merge and verified installed-CLI availability, citing od-25a35620; do not notify it to retry against the old CLI or change its settings/labels. This item can run independently of the backend items."
+        },
+        "items": [
+          {
+            "id": "critic-docs.ac1",
+            "title": "Each of the four current policy documents displays permission to use any explicitly configured supported model, including the planner model, and preserves missing-config refusal, mandatory critique and resolved-harness policy.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "critic-docs.ac2",
+            "title": "Branch CLI help prints the same family-neutral --critic description that the regenerated composer manifest contains; each documentation, skill, manifest-drift and changed-file check exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "critic-docs.ac3",
+            "title": "changelog.d/pan-6614.md renders a Fixed entry linking issue 6614 and states that same-model or same-family selection preserves required critique and explicit configuration.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "critic-docs.ac4",
+            "title": "The final work handoff records decision od-25a35620 and requests that the shipping owner notify planning-pan-6606 to rerun pan plan finalize after the merged fix reaches the installed CLI, without changing model settings or issue labels.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "critic-launch",
+        "to": "critic-resolution",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
