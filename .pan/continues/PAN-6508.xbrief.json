@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6508",
   "created": "2026-12-15T23:04:13.256Z",
-  "updated": "2026-12-15T23:49:44.055Z",
+  "updated": "2026-12-15T23:49:59.953Z",
   "gitState": {
     "branch": "feature/pan-6508",
     "sha": "12c7f0e0186",
@@ -376,6 +376,11 @@
     "jira-comments.ac5": {
       "status": "completed",
       "doneAt": "2026-12-15T23:49:44.054Z"
+    },
+    "jira-start": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6508",
+      "claimedAt": "2026-12-15T23:49:59.952Z"
     }
   }
 }
