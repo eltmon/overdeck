@@ -181,7 +181,10 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     jev: { ...DEFAULT_CONFIG.jev },
     security: { semgrep: { ...DEFAULT_CONFIG.security.semgrep } },
     computerUse: { ...DEFAULT_CONFIG.computerUse },
-    integrations: { linear: { ...DEFAULT_CONFIG.integrations.linear } },
+    integrations: {
+      linear: { ...DEFAULT_CONFIG.integrations.linear },
+      github: { ...DEFAULT_CONFIG.integrations.github, repositories: [...DEFAULT_CONFIG.integrations.github.repositories] },
+    },
     harnesses: { ...DEFAULT_CONFIG.harnesses },
     enabledProviders: new Set(DEFAULT_CONFIG.enabledProviders),
     providerHarnesses: { ...DEFAULT_CONFIG.providerHarnesses },
