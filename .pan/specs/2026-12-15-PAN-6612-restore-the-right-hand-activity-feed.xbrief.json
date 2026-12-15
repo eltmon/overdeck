@@ -4,17 +4,17 @@
     "created": "2026-12-15T15:20:14.349Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6612: Restore the right-hand activity feed beside every desktop view",
-    "updated": "2026-12-15T15:22:50.817Z"
+    "updated": "2026-12-15T15:23:16.474Z"
   },
   "plan": {
     "id": "pan-6612",
     "title": "Restore the right-hand activity feed",
-    "status": "proposed",
+    "status": "running",
     "uid": "0573530a-8a1f-433b-b3cc-a06852fcc392",
     "author": "agent:gpt-6-astra",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-15T15:20:14.349Z",
-    "updated": "2026-12-15T15:22:50.817Z",
+    "updated": "2026-12-15T15:23:16.474Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6612",
@@ -290,5 +290,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
