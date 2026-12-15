@@ -110,3 +110,14 @@ persistence/permissions journey, two virtual-window detach cases, and the previe
 interaction case). Full project typecheck, frontend/server builds, regenerated
 hook checks, changed-file lint, and lint on the final test refinements passed.
 No full host suite was run; CI owns that check.
+
+CI follow-up on `f3b8663f`: reproduced the discovered-session startup test's
+`no such table: conversations` failure. Its hand-built two-table fixture did not
+represent a complete legacy Overdeck database. The fixture now creates the full
+schema, removes only `discovered_sessions.harness`, and closes/reopens through
+the production database door. It verifies the missing-column precondition,
+`claude-code` backfill, and preservation of the original scan timestamp. The
+required conversation-projection startup guard remains intact.
+The failing test and schema-topup suite passed all 25 tests after the shared
+CPU admission wait. Focused ESLint and diff checks also passed. This follow-up
+changes the fixture only; it does not weaken production schema validation.
