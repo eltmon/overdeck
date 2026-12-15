@@ -36,9 +36,17 @@
  * logged; log lines are `[linear-agent] <deliveryId> <outcome>` (NFR-3).
  */
 import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
-import type { MessageDeliveryOutcome } from '../../../lib/agents/messaging.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
+import {
+  ANSWER_MAX_CHARS,
+  answerFor,
+  deliverOnce,
+  DeliveryQueue,
+  type AnswerPathResult,
+  type DeliverOnceResult,
+  type MessageAgent,
+} from './delegation-agents.js';
 import type { IntegrationHandlerOutcome } from './integration-handlers.js';
 import type { LinearActivity } from './linear-agent-api.js';
 import {
@@ -51,8 +59,10 @@ import {
 } from './linear-command-run.js';
 import type { LinearSessionRecord, LinearSessionStore } from './linear-sessions.js';
 
-/** D-7: an answer to a question is cut to this many characters. */
-export const ANSWER_MAX_CHARS = 2000;
+/** PAN-6507 D-19: these moved to the provider-neutral module; re-exported under their Linear names. */
+export { ANSWER_MAX_CHARS, DeliveryQueue as LinearDeliveryQueue };
+export type { AnswerPathResult };
+
 /** D-7: collected answers and answered question ids kept in memory, at most. */
 export const REPLY_MEMORY_MAX = 100;
 /** D-8: a reply's text is cut to this many characters before it is wrapped. */
@@ -62,8 +72,6 @@ export const LINEAR_REPLY_CALLER = 'linear-reply';
 /** D-11: the mention comment and the issue context are cut to these lengths before they are wrapped. */
 export const MENTION_COMMENT_MAX_CHARS = 4000;
 export const MENTION_CONTEXT_MAX_CHARS = 20_000;
-/** D-8: the delivery error of a transport that cannot enforce a key; the follower retries once unkeyed. */
-const KEY_REFUSAL = 'cannot enforce a dedup key';
 
 export const answerSentThought = (id: string): string => `Sent your answer to the agent working on ${id}.`;
 export const partialAnswerThought = (k: number, n: number): string =>
@@ -109,12 +117,6 @@ export interface DoorAnswer {
   readonly body: unknown;
 }
 
-/** The answer path's result (`handlePostAgentAnswerQuestion`). */
-export interface AnswerPathResult {
-  readonly body: Record<string, unknown>;
-  readonly status?: number;
-}
-
 export interface LinearReplyDeps extends LinearRunDeps {
   readonly sessions: Pick<LinearSessionStore, 'get' | 'upsert' | 'runOf' | 'setPendingTurn'>;
   /** D-5: `agent-<id>` when the work agent runs, else `planning-<id>` when its pane is alive, else null. */
@@ -126,7 +128,7 @@ export interface LinearReplyDeps extends LinearRunDeps {
   /** The dashboard's answer path (`handlePostAgentAnswerQuestion`). */
   answerQuestion(agentId: string, body: { readonly answers: string[]; readonly toolUseId: string }): Promise<AnswerPathResult>;
   /** A normal message to an agent (`messageAgent`, the function `pan tell` calls). */
-  readonly messageAgent: (agentId: string, message: string, caller: string, opts: { readonly dedupKey?: string }) => Promise<MessageDeliveryOutcome>;
+  readonly messageAgent: MessageAgent;
   resolveProject(identifier: string): ResolvedLinearProject | null;
   trackerOf(identifier: string): string;
   /** Starts a project conversation (`handleConversationCreate`), decoded to its status and JSON body. */
@@ -141,27 +143,9 @@ export interface LinearReplyDeps extends LinearRunDeps {
   readonly replyState?: LinearReplyState;
 }
 
-/**
- * D-8: one promise chain per delivery target (an agent id or a conversation name), so two quick
- * replies reach the target in order. A link never rejects.
- */
-export class LinearDeliveryQueue {
-  private readonly chains = new Map<string, Promise<void>>();
-
-  run(target: string, work: () => Promise<void>): Promise<void> {
-    const previous = this.chains.get(target) ?? Promise.resolve();
-    const link = previous.then(work).catch(() => undefined);
-    this.chains.set(target, link);
-    void link.then(() => {
-      if (this.chains.get(target) === link) this.chains.delete(target);
-    });
-    return link;
-  }
-}
-
 /** D-7: what this process remembers between replies. Lost on a dashboard restart (documented). */
 export class LinearReplyState {
-  readonly deliveries = new LinearDeliveryQueue();
+  readonly deliveries = new DeliveryQueue();
   /** `<sessionId>:<toolId>` → the answers collected so far, in question order. */
   private readonly collected = new Map<string, string[]>();
   /** Question set ids this process answered from Linear. */
@@ -317,16 +301,6 @@ async function matchQuestion(
   return null;
 }
 
-/** D-7: an option label when the reply names one (case ignored), else the reply as free text. */
-function answerFor(set: PendingQuestion, index: number, text: string): string {
-  const answer = text.trim().slice(0, ANSWER_MAX_CHARS);
-  const options = set.questions[index]?.options ?? [];
-  const exact = options.find((option) => option.label === answer);
-  if (exact) return exact.label;
-  const folded = answer.toLowerCase();
-  return options.find((option) => option.label.toLowerCase() === folded)?.label ?? answer;
-}
-
 async function answerQuestion(
   run: ReplyRun,
   id: string,
@@ -388,33 +362,17 @@ function replyMessage(id: string, text: string): string {
   return `A person replied in the Linear session of ${id}. Their reply:\n\n${envelope}`;
 }
 
-type SteerResult = 'sent' | 'saved' | 'failed';
-
-/**
- * D-8, D-9: one message to the agent, keyed `linear:<event id>` so a redelivered command cannot land
- * twice. A transport that cannot enforce the key gets one unkeyed retry. Runs inside a follower.
- */
-async function steerAgent(run: ReplyRun, agentId: string, message: string): Promise<SteerResult> {
-  const dedupKey = `linear:${run.command.event.id}`;
-  let outcome: MessageDeliveryOutcome;
-  try {
-    try {
-      outcome = await run.deps.messageAgent(agentId, message, LINEAR_REPLY_CALLER, { dedupKey });
-    } catch (error) {
-      if (!(error instanceof Error) || !error.message.includes(KEY_REFUSAL)) throw error;
-      run.log('steer_unkeyed_retry');
-      outcome = await run.deps.messageAgent(agentId, message, LINEAR_REPLY_CALLER, {});
-    }
-  } catch {
-    return 'failed';
-  }
-  if (outcome.landedInSubagent) return 'failed';
-  if (outcome.delivered) return 'sent';
-  return outcome.queuedToMail ? 'saved' : 'failed';
+/** D-8, D-9: one message to the agent, keyed `linear:<event id>` so a redelivered command cannot land twice. */
+function steerAgent(run: ReplyRun, agentId: string, message: string): Promise<DeliverOnceResult> {
+  return deliverOnce(run.deps.messageAgent, agentId, message, {
+    caller: LINEAR_REPLY_CALLER,
+    dedupKey: `linear:${run.command.event.id}`,
+    onUnkeyedRetry: () => run.log('steer_unkeyed_retry'),
+  });
 }
 
 /** D-9: posts a steering message's result; `sent` is the activity for a delivered message. */
-async function postSteerResult(run: ReplyRun, id: string, result: SteerResult, sent: LinearActivity): Promise<void> {
+async function postSteerResult(run: ReplyRun, id: string, result: DeliverOnceResult, sent: LinearActivity): Promise<void> {
   run.log(`steer_${result}`);
   if (result === 'sent') await run.postBestEffort(sent);
   else if (result === 'saved') await run.postBestEffort({ type: 'response', body: savedForDashboardThought(id) });

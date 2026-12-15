@@ -2,7 +2,11 @@
  * PAN-5754 D-13 (WI-23): getCodexLauncherFields never gives an isolated role
  * danger-full-access, and keeps full access for the Flywheel (not isolated).
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { workerDir, workerFactsPath } from '../worker/ids.js';
 
 vi.mock('../../config-yaml.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -39,5 +43,47 @@ describe('getCodexLauncherFields isolation clamp (PAN-5754 D-13)', () => {
   it('gives a review agent no push sandbox', () => {
     getCodexLauncherFields('agent-pan-1-review', 'gpt-5.6', '/tmp/ws', 'review');
     expect(initCodexHomeMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ sandboxWorkspaceWrite: undefined }));
+  });
+});
+
+describe('Codex worker commit permissions (PAN-6595)', () => {
+  const id = 'agent-pan-1-worker-1';
+  let base: string;
+  let gitDir: string;
+  beforeEach(() => {
+    base = mkdtempSync(join(tmpdir(), 'worker-commit-'));
+    vi.stubEnv('OVERDECK_HOME', base);
+    mkdirSync(workerDir(id), { recursive: true });
+    gitDir = join(base, 'repo', '.git', 'worktrees', 'worker');
+    mkdirSync(gitDir, { recursive: true });
+    mkdirSync(join(base, 'worker'));
+    writeFileSync(join(base, 'worker', '.git'), `gitdir: ${gitDir}\n`);
+    writeFileSync(join(gitDir, 'commondir'), '../..\n');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  function launch(mode?: 'default' | 'read-only') {
+    getCodexLauncherFields(id, 'gpt-5.6', join(base, 'worker'), 'worker', undefined, {}, mode);
+    return initCodexHomeMock.mock.lastCall![1].sandboxWorkspaceWrite;
+  }
+
+  it('uses the launch mode before worker.json exists', () => {
+    expect(launch('read-only')).toBeUndefined();
+    expect(launch('default')).toMatchObject({ networkAccess: false, writableRoots: expect.arrayContaining([gitDir]) });
+  });
+
+  it('requires explicit writable facts on resume', () => {
+    expect(launch()).toBeUndefined();
+    for (const facts of ['{', '{}', '{"readOnly":true}']) {
+      writeFileSync(workerFactsPath(id), facts);
+      expect(launch()).toBeUndefined();
+    }
+    writeFileSync(workerFactsPath(id), '{"readOnly":false}');
+    expect(launch()).toMatchObject({ networkAccess: false, writableRoots: expect.arrayContaining([gitDir]) });
+    expect(launch('read-only')).toBeUndefined();
   });
 });

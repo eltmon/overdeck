@@ -36491,22 +36491,52 @@ function normalizeComputerUseConfig(raw, current) {
 }
 //#endregion
 //#region ../../src/lib/config-yaml/integrations.ts
-const DEFAULT_NORMALIZED_INTEGRATIONS = { linear: { delegation: false } };
-/** Fold one layer; a non-mapping block or a non-boolean `delegation` throws at load, like `computer_use`. */
-function normalizeIntegrationsConfig(raw, current) {
-	if (raw === null || raw === void 0) return current;
-	if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("config.yaml: integrations must be a mapping");
-	const linear = raw.linear;
-	if (linear === null || linear === void 0) return current;
-	if (typeof linear !== "object" || Array.isArray(linear)) throw new Error("config.yaml: integrations.linear must be a mapping");
-	if (linear.delegation === void 0) return current;
+const DEFAULT_NORMALIZED_INTEGRATIONS = {
+	linear: { delegation: false },
+	github: {
+		repositories: [],
+		assignee: null
+	}
+};
+const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
+/** The named provider block, or null when it is absent; anything but a mapping throws. */
+function blockOf(value, key) {
+	if (value === null || value === void 0) return null;
+	if (typeof value !== "object" || Array.isArray(value)) throw new Error(`config.yaml: ${key} must be a mapping`);
+	return value;
+}
+function linearOf(raw, current) {
+	const linear = blockOf(raw, "integrations.linear");
+	if (linear === null || linear.delegation === void 0) return current;
 	if (typeof linear.delegation !== "boolean") throw new Error(`config.yaml: integrations.linear.delegation must be true or false (got: ${String(linear.delegation)})`);
+	return { delegation: linear.delegation };
+}
+function githubOf(raw, current) {
+	const github = blockOf(raw, "integrations.github");
+	if (github === null) return current;
+	let { repositories, assignee } = current;
+	if (github.repositories !== void 0) {
+		const listed = github.repositories;
+		if (!Array.isArray(listed) || !listed.every((name) => typeof name === "string" && REPOSITORY.test(name))) throw new Error(`config.yaml: integrations.github.repositories must be a list of owner/repo names (got: ${JSON.stringify(listed)})`);
+		repositories = [...new Set(listed.map((name) => name.toLowerCase()))];
+	}
+	if (github.assignee !== void 0) {
+		if (github.assignee !== null && (typeof github.assignee !== "string" || !LOGIN.test(github.assignee))) throw new Error(`config.yaml: integrations.github.assignee must be a GitHub login or null (got: ${JSON.stringify(github.assignee)})`);
+		assignee = github.assignee;
+	}
 	return {
-		...current,
-		linear: {
-			...current.linear,
-			delegation: linear.delegation
-		}
+		repositories,
+		assignee
+	};
+}
+/** Fold one layer, each provider on its own; a block or value of the wrong shape throws at load, like `computer_use`. */
+function normalizeIntegrationsConfig(raw, current) {
+	const block = blockOf(raw, "integrations");
+	if (block === null) return current;
+	return {
+		linear: linearOf(block.linear, current.linear),
+		github: githubOf(block.github, current.github)
 	};
 }
 //#endregion
@@ -36690,7 +36720,13 @@ const DEFAULT_CONFIG = {
 	jev: { ...DEFAULT_NORMALIZED_JEV },
 	security: { semgrep: { ...DEFAULT_NORMALIZED_SECURITY.semgrep } },
 	computerUse: { ...DEFAULT_NORMALIZED_COMPUTER_USE },
-	integrations: { linear: { ...DEFAULT_NORMALIZED_INTEGRATIONS.linear } },
+	integrations: {
+		linear: { ...DEFAULT_NORMALIZED_INTEGRATIONS.linear },
+		github: {
+			...DEFAULT_NORMALIZED_INTEGRATIONS.github,
+			repositories: [...DEFAULT_NORMALIZED_INTEGRATIONS.github.repositories]
+		}
+	},
 	enabledProviders: new Set(["anthropic"]),
 	defaultConversationModel: "claude-sonnet-5-5",
 	statusReviewModel: "claude-sonnet-5-5",
@@ -37666,7 +37702,13 @@ function mergeConfigs(...configs) {
 		jev: { ...DEFAULT_CONFIG.jev },
 		security: { semgrep: { ...DEFAULT_CONFIG.security.semgrep } },
 		computerUse: { ...DEFAULT_CONFIG.computerUse },
-		integrations: { linear: { ...DEFAULT_CONFIG.integrations.linear } },
+		integrations: {
+			linear: { ...DEFAULT_CONFIG.integrations.linear },
+			github: {
+				...DEFAULT_CONFIG.integrations.github,
+				repositories: [...DEFAULT_CONFIG.integrations.github.repositories]
+			}
+		},
 		harnesses: { ...DEFAULT_CONFIG.harnesses },
 		enabledProviders: new Set(DEFAULT_CONFIG.enabledProviders),
 		providerHarnesses: { ...DEFAULT_CONFIG.providerHarnesses },

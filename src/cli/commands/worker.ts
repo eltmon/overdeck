@@ -517,8 +517,8 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--issue <id>', 'Issue the worker belongs to (required)')
     .option('--prompt <text>', 'The brief, inline')
     .option('--brief <file>', 'The brief, from a file')
-    .option('--model <model>', 'Model override (default: roles.worker.model)')
-    .option('--harness <harness>', 'Harness override (default: routed from the model)')
+    .option('--model <model>', 'Model override (default: roles.worker.model; required when --harness cannot run that model)')
+    .option('--harness <harness>', "Harness override (default: routed from the model); it must be able to run the worker's model")
     .option('--effort <level>', 'Reasoning effort: low | medium | high | xhigh | max (defaults to roles.worker.effort)')
     .option('--read-only', 'Run in the issue workspace with git writes blocked')
     .option('--cwd <path>', 'Working directory inside the issue workspace')
@@ -531,6 +531,7 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--needs <tags>', 'Comma-separated capability tags the machine must have (docker, gpu, ios-sim, …)')
     .option('--push-first', 'With --machine: push unpushed commits before starting on the other machine')
     .option('--ignore-unpushed', 'With --machine: start even though local commits are not pushed')
+    .addHelpText('after', '\nCodex workers: in the Workspace and Auto-review permission modes, a writable worker can commit when its directory is a linked git worktree (the default) or inside one. In a standalone repository those modes keep .git read-only, so the commit needs an approval or fails. Full access has no such limits. If a Codex turn ends with an error, the worker records a failed report (exit 4) and stops.')
     .action(async (options: WorkerRunOptions) => exitCli(await workerRunCommand(options, deps())));
 
   worker

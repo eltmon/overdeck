@@ -30,6 +30,8 @@ if (process.env.OVERDECK_DEV_WEBHOOKS !== '1') {
 const WEBHOOK_EVENTS = [
   'check_suite',
   'check_run',
+  'issues',
+  'issue_comment',
   'pull_request',
   'pull_request_review',
   'pull_request_review_thread',
@@ -60,6 +62,7 @@ async function main() {
     default_permissions: {
       metadata: 'read',
       checks: 'read',
+      issues: 'write',
       statuses: 'write',
       pull_requests: 'read',
     },

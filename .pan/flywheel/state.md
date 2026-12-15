@@ -1110,3 +1110,7 @@ A bookkeeping commit made while local main was behind, then `git pull --no-rebas
 ## 2026-12-15 — launch-remote.test.ts first failure (watch for recurrence)
 
 main cf87d7415 (run 49475565769, test-shard 4/4): `src/lib/lanes/__tests__/launch-remote.test.ts` "a local launch refuses with 500 when every name candidate is taken" failed, retry included. The throw came from the FIRST (remote, key r1) launchLane at line 290, not the expected second one. The test pins Math.random to 0.25, so a name already reserved by an earlier test or attempt makes the first launch fail too (and the retry cannot pass). It passes in isolation locally. If it recurs, file it: the test must reset the remote-lane reservation store between tests.
+
+## 2026-12-15 — a red main makes agents patch the shared failing test in their own branches
+
+main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, PAN-6527 and PAN-6612 each edited tests/pan-6600-left-column-dividers.spec.ts on their branches to get their PR CI green, so all four conflicted with main once PAN-6621 fixed it there. Lessons: (1) a flaky new spec on main is P0, fix or exclude it within minutes, not hours; (2) the release flow needs main quiet: auto-merge merged #6609 mid-release and cancelled the CI run the tag waited on (cancel-loop workaround used); (3) when Claude hit its weekly limit, the openai preset moved planning to GPT and the GPT critic then refused same-family plans (CRITIC_LABELS) until Claude returned.

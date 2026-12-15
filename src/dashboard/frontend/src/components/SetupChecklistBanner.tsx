@@ -12,8 +12,8 @@ import type { Tab } from './Header';
  * sees on PATH — exactly what spawned sessions will see. The banner appears
  * only while a REQUIRED tool is missing; the expanded checklist also lists
  * optional integrations (gh, tasks, Docker, Codex) with copyable install
- * commands. Overdeck never runs the installs itself — system packages need
- * sudo/user consent.
+ * commands. This banner runs no install: Home's "Get set up" card installs
+ * what needs no elevated rights (PAN-6557).
  *
  * Hidden on the Home tab (PAN-4282 D11) — Home shows the "Get set up" card
  * (GetSetUpCard) instead.

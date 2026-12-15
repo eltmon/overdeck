@@ -1072,11 +1072,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `quality-gate-admission.ts` `processIsAlive` uses `process.kill(pid, 0)`. A gate run inside a
   sandbox (own PID namespace) sees every outside holder as dead and clears live slots; its own
   pids are namespace-local. Records need the PID namespace before liveness can be trusted.
-- **Codex app-server threads ignore `codex.permissionMode`** (verified 2026-11-18, #5567) —
-  `codex/app-server-host.ts` `threadOptions` always passes `runtimeMode: 'default'`, which
-  `app-server-manager.ts` `mapRuntimeMode` turns into on-request approval and `workspace-write`;
-  the setting only reaches `config.toml` (`initCodexHome`), so Read-only and Full access apply
-  only on `codex.transport: tui`. `PAN_YOLO` never reaches Codex launches.
+- **Codex keeps `.git` read-only inside a writable root** (probed 2026-12-15, codex-cli 0.177.4) — under
+  `workspace-write`, `git commit` fails with `index.lock: Read-only file system` in a standalone repo
+  and in a linked worktree. Naming the git dirs in `sandbox_workspace_write.writable_roots` lifts it.
+  `codexBranchPushSandbox` (`agent-isolation/codex.ts`) does that for linked worktrees only: a
+  standalone `.git` would also expose `hooks/` and `config`, and Codex cannot deny a path inside a
+  writable root. Since PAN-5567 `codex/thread-permissions.ts` sends `codex.permissionMode` on every
+  app-server thread open. `PAN_YOLO` never reaches Codex launches.
 - **Claude Code 2.1.330 asks about project tool grants even in a trusted worktree** (PAN-4242 planning probe) —
   when `.claude/settings.json` in the cwd has `permissions.allow` rules, Claude Code shows its folder-trust
   dialog ("This folder pre-approves N tool permissions … ❯ No, continue without these permissions / Yes, I trust
