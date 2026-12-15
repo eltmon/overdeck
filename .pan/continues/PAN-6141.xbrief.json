@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6141",
   "created": "2026-12-15T23:04:03.872Z",
-  "updated": "2026-12-15T23:26:47.212Z",
+  "updated": "2026-12-15T23:32:11.696Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -119,9 +119,30 @@
       "doneAt": "2026-12-15T23:26:20.331Z"
     },
     "slack-install-core": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6141",
-      "claimedAt": "2026-12-15T23:26:47.211Z"
+      "claimedAt": "2026-12-15T23:26:47.211Z",
+      "doneAt": "2026-12-15T23:32:11.695Z"
+    },
+    "slack-install-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:32:11.695Z"
+    },
+    "slack-install-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:32:11.695Z"
+    },
+    "slack-install-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:32:11.695Z"
+    },
+    "slack-install-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:32:11.695Z"
+    },
+    "slack-install-core.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:32:11.695Z"
     }
   }
 }
