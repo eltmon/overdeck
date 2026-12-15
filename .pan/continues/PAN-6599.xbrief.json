@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6599",
   "created": "2026-12-15T14:16:56.766Z",
-  "updated": "2026-12-15T14:16:56.766Z",
+  "updated": "2026-12-15T14:24:16.275Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "owner-door-warns": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6599",
-      "claimedAt": "2026-12-15T14:16:56.766Z"
+      "claimedAt": "2026-12-15T14:16:56.766Z",
+      "doneAt": "2026-12-15T14:24:16.275Z"
+    },
+    "owner-door-warns.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:24:16.275Z"
+    },
+    "owner-door-warns.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:24:16.275Z"
+    },
+    "owner-door-warns.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:24:16.275Z"
+    },
+    "owner-door-warns.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:24:16.275Z"
     }
   }
 }
