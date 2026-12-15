@@ -11,6 +11,24 @@ This page starts at v0.60.0, the release that removed Overdeck's state layer. Ol
 
 {/* RELEASE STEP: do not edit this page for an unreleased change. Each PR adds its bullets to changelog.d/<issue>.md (format: changelog.d/README.md), and pan release stable folds them into a dated <Update> block here. See docs/RELEASING.md "Update the public changelog". If a new model needs a newer Claude Code, say so in its entry and confirm its minClaudeCodeVersion is set. */}
 
+<Update label="v0.96.5" description="2026-12-15">
+  #### New
+
+  - **Resize the conversation list.** Drag the divider above Conversations to shrink the navigation menu. Drag the divider below Conversations to make more room for Issues and Workspaces. Use the Up and Down arrow keys to move either divider, or double-click it to reset it. ([#6600](https://github.com/eltmon/overdeck/issues/6600))
+
+  #### Improved
+
+  - **The bundled `/okf` skill is now OKF v0.2:** it adds `/okf ingest`, `/okf query`, `/okf review`, `/okf migrate` and a scripted `/okf init`, and it still reads v0.1 bundles. `/okf validate` no longer takes `--strict`: house checks moved to `/okf lint`. Knowledge changes now follow the bundle's `write_mode`, which commits directly unless you set `branch` or `pr`. ([#6596](https://github.com/eltmon/overdeck/issues/6596))
+  - **A busy machine no longer refuses lanes or webhook triggers:** while the CPU is saturated, `pan lane start` launches and prints a warning instead of answering 429 `cpu-saturated`, on this machine and on linked machines, and a trigger delivery is accepted instead of answering 503. Rate limits are unchanged. `pan lane start --force` is still accepted; it matters only for a linked machine on an older Overdeck version. ([#6599](https://github.com/eltmon/overdeck/issues/6599))
+
+  #### Fixed
+
+  - **Close-out finds green main runs behind a merge commit:** `pan close` no longer refuses an issue whose merge is proven green on `main` when `main`'s tip is a merge commit, for example after a `git pull --no-rebase` push. The main-verification check now scans the newest later commits that contain the merge, including ones on a merge's second parent; such a commit counts only when its green CI run was a push to `main`. ([#6591](https://github.com/eltmon/overdeck/issues/6591))
+  - **Sources in OKF v0.2 pages:** the wiki tab and the standalone viewer show each source's path or title instead of `[object Object]`. ([#6596](https://github.com/eltmon/overdeck/issues/6596))
+
+  [Compare v0.96.4...v0.96.5](https://github.com/eltmon/overdeck/compare/v0.96.4...v0.96.5)
+</Update>
+
 <Update label="v0.96.4" description="2026-12-14">
   #### New
 
