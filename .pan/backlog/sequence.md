@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T02:51:41.497Z · model: claude-opus-5-5 · open: 829_
+_Last sequenced: 2026-12-15T04:09:29.000Z · model: claude-opus-5-5 · open: 830_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
+| 1 | PAN-6596 | S | medium | ok |  |  | Vendor okf v0.2.0 with the pinned script and fix Overdeck callers the new CLI breaks; gives PAN-4409 its v0.2 base. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -630,7 +631,7 @@ _Last sequenced: 2026-12-15T02:51:41.497Z · model: claude-opus-5-5 · open: 829
 | 580 | PAN-5141 | M | medium | ok |  |  | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
 | 582 | PAN-1839 | M | medium | ok |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
 | 583 | PAN-1776 | M | medium | ok |  |  | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
-| 587 | PAN-4409 | M | medium | ok |  |  | Overdeck integration on OKF v0.2.0 (injector trust tiers, new verbs); blocked on external eltmon/okf#9 |
+| 587 | PAN-4409 | M | medium | ok |  | PAN-6596 | Overdeck integration on OKF v0.2.0 (injector trust tiers, new verbs); okf v0.2.0 is out, so do it after PAN-6596 vendors it. |
 | 588 | PAN-4410 | M | medium | ok |  | PAN-4409 | Migrate eltmon/overdeck-knowledge to OKF v0.2 and refresh stale concepts; last link in the OKF chain |
 | 589 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
 | 590 | PAN-4878 | XS | low | ok |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
@@ -844,6 +845,10 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 ### PAN-6505 (rank 1)
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
+
+### PAN-6596 (rank 1)
+
+New in-pipeline issue with no prior rank, so it is pinned at rank 1 like the other new in-pipeline work; okf v0.2.0 is released and the work is a scripted re-vendor plus a caller check with clear acceptance. It overlaps PAN-4409 (Overdeck integration on v0.2.0), and PAN-4410 already covers the bundle migration its body defers.
 
 ### PAN-5566 (rank 7)
 
@@ -1153,10 +1158,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 
 New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
 
-### PAN-5972 (rank 19)
-
-PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1164,10 +1165,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T02:51:41.497Z",
+  "generatedAt": "2026-12-15T04:09:29.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 829,
+  "openCount": 830,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1195,6 +1196,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
+    },
+    {
+      "issue": "PAN-6596",
+      "rank": 1,
+      "size": "S",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Vendor okf v0.2.0 with the pinned script and fix Overdeck callers the new CLI breaks; gives PAN-4409 its v0.2 base.",
+      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1 like the other new in-pipeline work; okf v0.2.0 is released and the work is a scripted re-vendor plus a caller check with clear acceptance. It overlaps PAN-4409 (Overdeck integration on v0.2.0), and PAN-4410 already covers the bundle migration its body defers.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-5566",
@@ -9159,8 +9173,11 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "importance": "medium",
       "score": 44,
       "condition": "ok",
-      "dependsOn": [],
-      "why": "Overdeck integration on OKF v0.2.0 (injector trust tiers, new verbs); blocked on external eltmon/okf#9",
+      "dependsOn": [
+        "PAN-6596"
+      ],
+      "why": "Overdeck integration on OKF v0.2.0 (injector trust tiers, new verbs); okf v0.2.0 is out, so do it after PAN-6596 vendors it.",
+      "rationale": "The external blocker eltmon/okf#9 shipped in okf v0.2.0; rank is unchanged because the in-pipeline PAN-6596 vendors that release first and may cover part of this scope.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13044,6 +13061,13 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6596",
+      "to": "PAN-4409",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.85
     },
     {
       "from": "PAN-750",
