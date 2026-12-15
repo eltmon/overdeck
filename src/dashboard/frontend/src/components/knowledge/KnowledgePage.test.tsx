@@ -321,6 +321,7 @@ describe('KnowledgePage', () => {
     expect(await screen.findByText(knowledgeViewerPostureCopy(false))).toHaveTextContent(
       'View and search here; edit knowledge through /okf author',
     );
+    expect(knowledgeViewerPostureCopy(false)).not.toContain('PR-gated');
     expect(knowledgeViewerPostureCopy(true)).toContain('Browse, search, and edit');
   });
 });

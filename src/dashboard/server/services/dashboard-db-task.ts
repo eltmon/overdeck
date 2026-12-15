@@ -67,7 +67,8 @@ export type DashboardDbOperation =
   | 'upgradeConversationSearchIndex'
   | 'indexConversationFile'
   | 'pruneConversationSearchSessions'
-  | 'removeConversationSearchFile';
+  | 'removeConversationSearchFile'
+  | 'listDeliveryCostRows';
 
 type ProgressHandler = (progress: unknown) => void | Promise<void>;
 export type WorkerLane =
@@ -568,6 +569,10 @@ async function executeInline(
     case 'removeConversationSearchFile': {
       const { removeConversationSearchFileJob } = await import('../../../lib/conversation-search/chunk-search-jobs.js');
       return removeConversationSearchFileJob(payload as Parameters<typeof removeConversationSearchFileJob>[0]);
+    }
+    case 'listDeliveryCostRows': {
+      const { listDeliveryCostRowsJob } = await import('./delivery-cost-rows-job.js');
+      return listDeliveryCostRowsJob(payload as Parameters<typeof listDeliveryCostRowsJob>[0]);
     }
   }
 }

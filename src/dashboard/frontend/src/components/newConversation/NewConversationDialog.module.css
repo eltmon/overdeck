@@ -173,10 +173,18 @@
   display: block;
 }
 
+/* PAN-4918 D-7: a caption under the Harness field, in the field column. */
+.pairingNote {
+  grid-column: 2;
+}
+
 @media (max-width: 600px) {
   .grid {
     grid-template-columns: 1fr;
     gap: 4px;
+  }
+  .grid > .pairingNote {
+    grid-column: 1 / -1;
   }
   .grid > .label {
     margin-top: 8px;
@@ -348,6 +356,18 @@
   color: var(--destructive-foreground);
   background: color-mix(in srgb, var(--destructive) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--destructive) 32%, transparent);
+}
+
+/* PAN-4918 D-8: Create is off until the operator picks; amber because a human must act. */
+.blocked {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--warning-foreground);
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warning) 32%, transparent);
 }
 
 .summary {

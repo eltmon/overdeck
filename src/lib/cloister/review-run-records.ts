@@ -149,6 +149,43 @@ export function listReviewRunRecords(issueId: string): ReviewRunRecord[] {
   return rows.map(fromRow);
 }
 
+const ISSUE_BATCH = 200;
+
+/**
+ * PAN-6519: every dispatch and verdict row of `issueIds`, oldest first, read
+ * in one query per 200 issue ids (the delivery metrics read up to 500 issues).
+ */
+export function listReviewRunRecordsForIssues(issueIds: readonly string[]): ReviewRunRecord[] {
+  const ids = [...new Set(issueIds.map((id) => id.toUpperCase()))];
+  const records: ReviewRunRecord[] = [];
+  for (let start = 0; start < ids.length; start += ISSUE_BATCH) {
+    const batch = ids.slice(start, start + ISSUE_BATCH);
+    const rows = getOverdeckDatabase().prepare(`
+      SELECT id, issue_id, run_id, kind, mode, anchor, verdict, unproven, source, recorded_at
+      FROM review_run_records
+      WHERE issue_id IN (${batch.map(() => '?').join(', ')}) AND kind IN ('dispatched', 'verdict')
+      ORDER BY id ASC
+    `).all(...batch) as ReviewRunRecordRow[];
+    records.push(...rows.map(fromRow));
+  }
+  return records.sort((a, b) => a.id - b.id);
+}
+
+/**
+ * PAN-6519: per issue, the oldest and newest dispatch or verdict row recorded
+ * in `[startMs, endMs]`. Legacy-import rows carry the import time, not review
+ * activity, so they are left out.
+ */
+export function reviewActivityBetween(startMs: number, endMs: number): Array<{ issueId: string; firstAt: number; lastAt: number }> {
+  const rows = getOverdeckDatabase().prepare(`
+    SELECT issue_id AS issueId, MIN(recorded_at) AS firstAt, MAX(recorded_at) AS lastAt
+    FROM review_run_records
+    WHERE recorded_at >= ? AND recorded_at <= ? AND kind IN ('dispatched', 'verdict') AND source != 'legacy-import' AND issue_id != ''
+    GROUP BY issue_id
+  `).all(startMs, endMs) as Array<{ issueId: string; firstAt: number; lastAt: number }>;
+  return rows.map((row) => ({ issueId: String(row.issueId), firstAt: Number(row.firstAt), lastAt: Number(row.lastAt) }));
+}
+
 /** The newest `dispatched` row and its index in `records`, or null. */
 export function newestDispatch(records: readonly ReviewRunRecord[]): { record: ReviewRunRecord; index: number } | null {
   for (let index = records.length - 1; index >= 0; index -= 1) {

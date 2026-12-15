@@ -22,6 +22,9 @@ vi.mock('../factory-results', () => ({
     <div data-testid="mock-acceptance-panel">{`${props.issueId}:${props.variant}`}</div>
   ),
 }));
+vi.mock('../factory-metrics', () => ({
+  ReviewActivityTracker: (props: { issueId: string }) => <div data-testid="mock-review-activity-tracker">{props.issueId}</div>,
+}));
 vi.mock('../Stage/cockpit/HappenedFeed', () => ({ default: () => <div data-testid="mock-happened-feed" /> }));
 vi.mock('../CommandDeck/ZoneCOverviewTabs/ActivityTab', () => ({ ActivityTab: () => <div data-testid="mock-activity-tab" /> }));
 vi.mock('../CommandDeck/ZoneCOverviewTabs/DiscussionsTab', () => ({ DiscussionsTab: () => <div data-testid="mock-discussions-tab" /> }));
@@ -68,6 +71,11 @@ describe('IssueDetailTabBodies', () => {
     expect(within(body).getByTestId('mock-acceptance-panel').textContent).toBe('PAN-1:full');
     const tablist = screen.getByRole('tablist', { name: 'Change views' });
     expect(within(tablist).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Files', 'Checks', 'Artifacts', 'Acceptance']);
+  });
+
+  it('PAN-6519: Changes mounts the review activity tracker for its issue', () => {
+    render(<IssueChangesBody issueId="PAN-7" value="files" onSelect={vi.fn()} />);
+    expect(screen.getByTestId('mock-review-activity-tracker').textContent).toBe('PAN-7');
   });
 
   it('choosing Checks emits checks', () => {

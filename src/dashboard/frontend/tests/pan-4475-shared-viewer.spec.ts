@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-4475 — the Shared Sessions viewer, end to end: a host dashboard shares a seeded conversation
  * through the real share Worker (Miniflare on workerd), a second dashboard joins it at

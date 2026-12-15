@@ -7,7 +7,10 @@ vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), err
 vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test' })),
 }));
-vi.mock('../../shared/ModelPicker', () => ({
+vi.mock('../../shared/ModelPicker', async () => ({
+  // PAN-4918: the dialog's pairing rules read the real policy and provider lookups.
+  canUsePickerHarness: (await vi.importActual<typeof import('../../shared/ModelPicker')>('../../shared/ModelPicker')).canUsePickerHarness,
+  getProviderForPickerModel: (await vi.importActual<typeof import('../../shared/ModelPicker')>('../../shared/ModelPicker')).getProviderForPickerModel,
   useAvailableModels: () => ({ groups: [], harnessPolicy: {} }),
   pickerEffortLevels: () => undefined,
   HARNESS_OPTIONS: [{ id: 'claude-code', label: 'Claude Code', description: '' }],

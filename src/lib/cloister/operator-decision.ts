@@ -26,6 +26,7 @@ import {
   readPipelineJournal,
   type PipelineJournalEntry,
 } from './pipeline-journal.js';
+import { recordDeliveryFact } from './delivery-facts.js';
 
 export const OPERATOR_DECISION_TOOL_ID_PREFIX = 'operator-decision:';
 
@@ -149,6 +150,8 @@ export function answerOperatorDecision(
       via,
     },
   });
+  // PAN-6519: measurement history for Work → Analytics, keyed by question id; never throws.
+  recordDeliveryFact({ issueId: decision.issueId, kind: 'decision-answered', actor: null, at: Date.now(), questionId: decision.questionId });
 }
 
 export function withdrawOperatorDecision(workspacePath: string, decision: OperatorDecision): void {

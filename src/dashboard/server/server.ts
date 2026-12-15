@@ -113,6 +113,7 @@ import { machinesProjectsRouteLayer } from './routes/machines-projects.js'
 import { fleetAwarenessRouteLayer } from './routes/fleet-awareness.js'
 import { needsYouRouteLayer } from './routes/needs-you.js'
 import { factoryResultsRouteLayer } from './routes/factory-results.js'
+import { deliveryMetricsRouteLayer } from './routes/delivery-metrics.js'
 import { factorySignalsRouteLayer } from './routes/factory-signals.js'
 import { costsDigestRouteLayer } from './routes/costs-digest.js'
 import { displayCurrencyRouteLayer } from './routes/display-currency.js'
@@ -125,6 +126,7 @@ import { accountRouteLayer } from './routes/account.js'
 import { projectTeamRouteLayer } from './routes/project-team.js'
 import { teamMemberRouteLayer } from './routes/team-member.js'
 import { teamQueueRouteLayer } from './routes/team-queue.js'
+import { teamSocialRouteLayer } from './routes/team-social.js'
 import { directoryApprovalRouteLayer } from './routes/directory-approval.js'
 import { pushRouteLayer } from './routes/push.js'
 import { tailscaleRouteLayer } from './routes/tailscale.js'
@@ -653,6 +655,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   fleetAwarenessRouteLayer,
   needsYouRouteLayer,
   factoryResultsRouteLayer,
+  deliveryMetricsRouteLayer,
   factorySignalsRouteLayer,
   costsDigestRouteLayer,
   displayCurrencyRouteLayer,
@@ -665,6 +668,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   projectTeamRouteLayer,
   teamMemberRouteLayer,
   teamQueueRouteLayer,
+  teamSocialRouteLayer,
   directoryApprovalRouteLayer,
   pushRouteLayer,
   tailscaleRouteLayer,

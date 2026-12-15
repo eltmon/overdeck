@@ -1,12 +1,15 @@
 /**
  * Dedicated Metrics Page
  *
- * Full-page metrics view with detailed breakdowns
+ * Full-page metrics view with detailed breakdowns. In Work → Analytics it
+ * receives the shared project filter and search, which the delivery metrics
+ * panel uses (PAN-6519); the existing cards ignore them.
  */
 
 import { useQuery } from '@tanstack/react-query';
 import { DollarSign, TrendingUp, AlertTriangle, ArrowRightLeft } from 'lucide-react';
 import { Money } from './shared/Money';
+import { DeliveryMetricsPanel } from './DeliveryMetricsPanel';
 
 interface MetricsSummary {
   today: {
@@ -40,7 +43,7 @@ async function fetchCostMetrics(): Promise<CostMetrics> {
   return res.json();
 }
 
-export function MetricsPage() {
+export function MetricsPage({ project = null, query = '' }: { project?: string | null; query?: string } = {}) {
   const { data: summary } = useQuery({
     queryKey: ['metrics-summary'],
     queryFn: fetchMetricsSummary,
@@ -164,6 +167,8 @@ export function MetricsPage() {
           </div>
         </div>
       )}
+
+      <DeliveryMetricsPanel project={project} query={query} />
 
       {/* Placeholder for charts */}
       <div className="bg-card border border-border rounded-lg p-6">

@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * Code beside the chat, the editor bar, Create PR and stale tabs (PAN-5290,
  * WI-12; parent AC-C, NFR-6), in a real browser against a real server, plus

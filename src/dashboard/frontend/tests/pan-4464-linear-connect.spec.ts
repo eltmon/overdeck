@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * Linear MCP auth banner: expired link → Connect Linear → mocked success
  * (PAN-4464 WI-12).

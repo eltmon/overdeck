@@ -1044,8 +1044,8 @@ CSRF token and a refreshed `overdeck_device` cookie, never the root
 `overdeck_session` cookie, even from a loopback peer (D-21). A live member
 record turns `require_token_mint` on (`autoReasons` `team-member`, D-25).
 
-**The fence.** `team-member-fence.ts` lists the six HTTP member routes
-(`MEMBER_ROUTES`). The remote request gate refuses a member credential on
+**The fence.** `team-member-fence.ts` lists the HTTP member routes
+(`MEMBER_ROUTES`: six from PAN-630, three from PAN-6520, seven from PAN-6521). The remote request gate refuses a member credential on
 every other route with **403**
 `{ "error": "A teammate's access reaches only the shared-project routes", "code": "team-route-not-shared" }`,
 and passes it on a member route without a scope check;
@@ -1067,6 +1067,13 @@ calls `authorizeWorkspace` (`team-access.ts`):
 | `GET /api/team/projects/:projectKey/queue` (PAN-6520) | read | viewer |
 | `POST /api/team/projects/:projectKey/issues/:issueId/answer` (PAN-6520) | act | editor |
 | `POST /api/team/projects/:projectKey/issues/:issueId/owner` (PAN-6520) | act | editor |
+| `GET /api/team/inbox` (PAN-6521) | none (principal only) | any live member credential |
+| `POST /api/team/inbox/read` (PAN-6521) | none (principal only) | any live member credential |
+| `POST /api/team/preferences` (PAN-6521) | none (principal only) | any live member credential |
+| `GET /api/team/projects/:projectKey/issues/:issueId/notes` (PAN-6521) | read | viewer |
+| `POST /api/team/projects/:projectKey/issues/:issueId/notes` (PAN-6521) | act | editor |
+| `POST /api/team/projects/:projectKey/issues/:issueId/subscription` (PAN-6521) | read | viewer |
+| `POST /api/team/projects/:projectKey/presence` (PAN-6521) | read | viewer |
 | `/ws/terminal?session=<name>` upgrade | act | editor |
 
 A resource that maps to no project answers **403** `team-forbidden` with
@@ -1225,6 +1232,128 @@ text.
   effective owner) reloads the copy; no restart is needed. Until some read
   runs (a queue view, an answer), push routing keeps the last good copy.
 - A stale membership snapshot answers members **503** `team-unavailable`.
+
+### Team notes, notifications and presence (PAN-6521)
+
+People with access to a shared project write **notes** on its tasks (any
+issue, open or closed; key `<projectKey>/<ISSUE-ID>`), mention each other,
+follow, pin and snooze tasks, read a **Team inbox**, and opt in to **team
+presence**. Notes are for people: `services/factory-social.ts` and
+`routes/team-social.ts` import no route module, no agent door and no hook, and
+no prompt builder, hook or context layer reads the note store. A project that
+is not shared behaves exactly as before.
+
+**Principal keys.** Every stored reference to a person is `operator` (the host
+operator) or `member:<userId>` (the account-service user id, never the login or
+the token id), so a teammate paired again keeps the same key. Logins are
+display only, resolved at read time from the membership snapshot
+(`loginOf`), else the login stored with the note, else the user id; the
+operator's login is the host's GitHub login, else `host`.
+
+**Stores** (`src/lib/teams/team-social.ts`, primary process only, both mode
+`0600`, loaded on first use with no prime at start):
+
+- `${OVERDECK_HOME}/team-notes.jsonl`: append-only, one JSON note per line
+  (`{ v: 1, id, clientNoteId, projectKey, issueId, author, authorLogin, body,
+  mentions, createdAt }`). Appends run on one serialized chain; an append with
+  an `(author, clientNoteId)` already stored returns that note
+  (`duplicate: true`). A line that does not parse (torn by a crash) is skipped.
+  A process cache refreshes when the file's `(size, mtimeMs)` changes. Notes
+  are never edited or deleted.
+- `${OVERDECK_HOME}/team-social.json`: `{ v: 1, principals: { <key>: {
+  presenceOptIn, follows, pins, snoozes, notifications } } }`, written
+  temp-file-then-rename, every read-modify-write on one serialized chain. A
+  corrupt file is never replaced: every read throws an Error naming the path.
+
+**Social status.** The host operator is always `active`. A teammate is
+`inactive` with no live member credential for its user id, or when a fresh
+snapshot shows the project unlinked or its role `null`; `unknown` when a
+credential is live but the org's snapshot is stale; `active` otherwise (any
+role, `viewer` included). Mentionable principals are the signed-in host and
+every `active` teammate of the project's org.
+
+**Posting** (`postNote`). A refusal at steps 1–3 writes nothing:
+
+1. The issue must belong to the path's project (else **404**
+   `issue-not-in-project`) and the project must be shared (else **404**
+   `project-not-shared` for the operator; a member is refused earlier with
+   **403** `not-shared`).
+2. The route has checked the body: `clientNoteId` a UUID, `body` 1–4000
+   characters after trim (else **400**).
+3. The `team.note` intent line (`pending`, fresh `requestId`) is awaited;
+   failure answers **503** `audit-unavailable`.
+4. Mentions resolve: `MENTION_PATTERN` tokens matched case-insensitively
+   against mentionable logins, as principal keys, de-duplicated in first-seen
+   order. The note is appended (or the earlier one found). Failure: outcome
+   `failed`, **503** `social-unavailable`. An earlier note found under the
+   same `clientNoteId` on another task answers **409** `client-note-id-reused`
+   (outcome `denied`) and fans out nothing.
+5. Fan-out in one `updateTeamSocial` transaction, using the stored note's
+   task and mentions: recipients are mentions ∪ followers, minus the author.
+   An `inactive` recipient gets no notification and loses its follow, pin and
+   snooze of the task; an `active` or `unknown` one gets one notification
+   (`reason: 'mention'` or `'follow'`) unless it already has one for this
+   `noteId`. Each principal keeps the newest 200. Failure: outcome `failed`,
+   **503** `social-unavailable` with `noteId`; a retry with the same
+   `clientNoteId` adds only the missing notifications.
+6. The outcome line `allowed` (`reason: 'duplicate'` for a retry) with
+   `status` and `noteId`. The reply is **201** `{ note, notified, duplicate:
+   false }`, or **200** with `duplicate: true`.
+
+**Subscriptions** (`POST …/subscription`, `{ follow?, pin?, snoozeUntil? }`,
+at least one key). A snooze must end after now and at most 7 days plus a
+5-minute clock-skew grace ahead (else **400**); `null` ends it. A 21st pin
+answers **409** `pin-limit` ("You can pin up to 20 tasks. Unpin one
+first."). An expired snooze is ignored on read and removed on that
+principal's next write. Setting a value it already has writes nothing.
+Subscriptions, inbox reads, marks, preferences and heartbeats are not
+audited.
+
+**Inbox** (`GET /api/team/inbox?project=<key>`). Rows are built at read time:
+newest first, at most 100, snoozed tasks left out, `unread` counted over the
+same filter. The operator reads every row in full. A teammate reads a row only
+while its social status on the row's project is `active`; otherwise the row is
+exactly `{ id, reason, createdAt, readAt, hidden: true }`, and pins and
+snoozes on that project are left out. A preview is the body with whitespace
+collapsed, cut to 160 characters plus `…`. A principal with no stored state
+gets **200** with empty lists. `POST /api/team/inbox/read` takes `{ ids }`
+(1–200) or `{ all: true, projectKey? }` and answers the new unread count over
+the same filter.
+
+**Presence** (`services/team-presence.ts`, memory only). An entry is keyed by
+(principal key, project, issue id or `null`) and expires 60 s after its last
+heartbeat (`PRESENCE_TTL_MS`); clients send `here` every 20 s while the page
+is visible and `gone` on unmount; a restart forgets every entry. Presence is
+reciprocal (`POST /api/team/preferences { presenceOptIn }`, default off): a
+principal that has not opted in is never published and receives `peers: []`
+and `viewers: []`; turning it off deletes its entries at once. Each read drops
+entries whose principal is no longer opted in or no longer `active`. An entry
+exposes the principal, its login, its visible issue ids (never titles) and its
+last heartbeat.
+
+**Who may do what.** Post a note: `act` on the issue. Read a task's notes,
+change a subscription: `read` on the issue. Heartbeat: `read` on the project
+(a non-null `issueId` must belong to it). Inbox, mark read, preferences: a live
+principal only (`action: 'principal'`); a member's org snapshot must be fresh,
+else **503** `team-unavailable`. The operator passes every check but still
+needs the issue to belong to the project.
+
+**Audit.** `team.note` lines carry `noteId` (kept only when it matches
+`/^[0-9a-f-]{36}$/`), for members and for the host operator on shared
+projects. No line holds a note body, a mention list or a request body.
+
+**Fail closed.**
+
+- A peer dashboard process answers all seven routes with **503**
+  `team-primary-only` ("Team notes live on the primary dashboard. Open them
+  there.") and writes nothing.
+- A corrupt or unreadable `team-social.json` answers **503**
+  `social-unavailable` ("Team notes cannot be read (<path>). Move the file
+  aside to reset follows, pins, snoozes and notifications.") and writes
+  nothing. An unreadable or unwritable `team-notes.jsonl` answers the same
+  code naming the notes file.
+- No account-service change, no migration, no new event type, and no device
+  push: the Needs-you push service is unchanged.
 
 ## Phone credentials (PAN-4835)
 

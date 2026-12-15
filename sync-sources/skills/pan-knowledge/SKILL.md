@@ -40,8 +40,11 @@ pan knowledge open --native                  # Overdeck's own read-only viewer: 
 
 `pan knowledge <id>` spawns a dedicated knowledge agent that maintains the
 project's OKF bundle (`<project>-knowledge` by default). The agent reads
-`roles/knowledge.md` for its contract and is allowed only to open PRs against
-the knowledge repository — it never merges code, transitions the implementation
+`roles/knowledge.md` for its contract and writes only to the knowledge
+repository. Each write ends with `okf.py commit`, which follows the bundle's
+`write_mode`: `direct` (the default) commits on the current branch, `branch`
+commits on a new branch, and `pr` opens a PR. The agent never pushes a
+`direct` or `branch` commit, merges code, transitions the implementation
 issue, or runs `pan done`.
 
 The agent runs a sequence of `/okf` commands depending on the flags you pass:
@@ -51,15 +54,20 @@ The agent runs a sequence of `/okf` commands depending on the flags you pass:
 - `--retro`: run `/okf retro`, then `/okf sync`.
 - Both flags: study, retro, then sync scoped to the topic.
 
+`/okf sync` updates only pages that cite `repo:<path>@<sha>` code or a
+captured source. An OKF v0.1 bundle has neither, so use `--focus` there until
+the bundle is migrated with `code_repo` set.
+
 The command first tries to ensure `mnemos` is available on `PATH` (installing it
-on demand if necessary) and ingest the resolved bundle. If mnemos is unavailable,
-it resolves the installed `okf` skill and falls back to its bundled `scripts/` directory.
+on demand if necessary) and ingest the resolved bundle. The `/okf` skill searches
+with its own index and uses mnemos only when the bundle's `.okf/config.yml` sets
+`search.backend: mnemos`, so a failed mnemos install does not stop the agent.
 
 `pan knowledge open` resolves the current project's bundle through
 `projects.yaml` or `.okf.yml`, progressively installs the separately licensed
 `@inkeep/open-knowledge` program when needed, starts or reuses a verified viewer
 against a disposable snapshot, and opens the URL. Viewer edits never touch the
-canonical PR-gated bundle. Use `--no-install` to require a preinstalled `ok` binary and
+canonical bundle. Use `--no-install` to require a preinstalled `ok` binary and
 `--no-browser` to print the URL without launching a browser. `--native` needs no
 setup: it serves the bundle with Overdeck's own read-only wiki viewer until Ctrl-C
 (`--port <port>` sets its port), and `npx @overdeck/okf <path>` does the same

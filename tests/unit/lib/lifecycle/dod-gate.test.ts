@@ -31,6 +31,7 @@ import {
   readContainingDefaultBranchCommits,
   type DodStatusRowDeps,
 } from '../../../../src/lib/lifecycle/dod-gate.js';
+import { confirmMainPushProvenance, defaultMainProvenanceDeps } from '../../../../src/lib/lifecycle/dod-main-provenance.js';
 import { BRANCH_ABSENT_MERGE_ERROR, DOD_ROWS, type DodRowId, type DodRowResult } from '../../../../src/lib/lifecycle/dod.js';
 import { stepFailed, stepOk, stepSkipped } from '../../../../src/lib/lifecycle/types.js';
 
@@ -1042,7 +1043,7 @@ describe('Definition-of-Done main-verification row', () => {
     expect(row.observed).toContain('verified on main by later green CI run greenhead containing the merge');
   });
 
-  it('finds first-parent default-branch candidates when a batch merge arrives through a promote commit second parent', async () => {
+  it('finds descendant default-branch candidates when a batch merge arrives through a promote commit second parent', async () => {
     const repo = mkdtempSync(join(tmpdir(), 'pan-3628-dod-gate-'));
     const git = (args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf-8' }).trim();
     const commit = (message: string) => {
@@ -1104,6 +1105,134 @@ describe('Definition-of-Done main-verification row', () => {
       expect(row.observed).toContain(`verified on main by later green CI run ${promoteCommit} containing the merge`);
     } finally {
       rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * PAN-6591: a merge-commit tip (as from `git pull --no-rebase`) whose
+   * first parent is a bookkeeping commit and whose second parent is a green
+   * CI commit. Shared by the WI-1 candidate-list test and the WI-4
+   * end-to-end provenance tests.
+   */
+  function buildMergeTipFixture() {
+    const repo = mkdtempSync(join(tmpdir(), 'pan-6591-dod-gate-'));
+    const git = (args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf-8' }).trim();
+    let tick = 0;
+    const datedEnv = () => {
+      tick += 1;
+      const date = `2026-12-14T00:00:${String(tick).padStart(2, '0')}Z`;
+      return { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
+    };
+    const commit = (message: string) => {
+      git(['add', '-A']);
+      execFileSync('git', ['commit', '--quiet', '-m', message], { cwd: repo, env: datedEnv() });
+      return git(['rev-parse', 'HEAD']);
+    };
+
+    git(['init', '--quiet', '-b', 'main']);
+    git(['config', 'user.email', 'test@example.com']);
+    git(['config', 'user.name', 'Test']);
+    writeFileSync(join(repo, 'history.txt'), 'base\n', 'utf-8');
+    const base = commit('base');
+
+    writeFileSync(join(repo, 'history.txt'), 'merge\n', 'utf-8');
+    const mergeCommit = commit('merge commit (PAN-6591)');
+
+    writeFileSync(join(repo, 'history.txt'), 'cancelled\n', 'utf-8');
+    const cancelledCommit = commit('cancelled CI commit');
+
+    writeFileSync(join(repo, 'history.txt'), 'green\n', 'utf-8');
+    const greenCommit = commit('green CI commit');
+
+    git(['checkout', '--quiet', '-b', 'local', base]);
+    mkdirSync(join(repo, '.pan'), { recursive: true });
+    writeFileSync(join(repo, '.pan', 'order.md'), 'queue\n', 'utf-8');
+    const bookkeepingCommit = commit('chore(workspace): bookkeeping');
+
+    execFileSync('git', ['merge', '--quiet', '--no-ff', 'main', '-m', 'Merge branch main'], {
+      cwd: repo,
+      env: datedEnv(),
+    });
+    const mergeTip = git(['rev-parse', 'HEAD']);
+    git(['update-ref', 'refs/remotes/origin/main', mergeTip]);
+
+    return {
+      repo,
+      fixtureCtx: { ...ctx, projectPath: repo },
+      mergeCommit,
+      cancelledCommit,
+      greenCommit,
+      bookkeepingCommit,
+      mergeTip,
+    };
+  }
+
+  it('lists a merge-commit tip and its green second parent, never a first-parent commit that predates the merge (PAN-6591)', async () => {
+    const fixture = buildMergeTipFixture();
+    try {
+      expect(await readContainingDefaultBranchCommits(fixture.fixtureCtx, fixture.mergeCommit))
+        .toEqual([fixture.mergeTip, fixture.greenCommit, fixture.cancelledCommit]);
+      expect(await readContainingDefaultBranchCommits(fixture.fixtureCtx, fixture.mergeCommit))
+        .not.toContain(fixture.bookkeepingCommit);
+    } finally {
+      rmSync(fixture.repo, { recursive: true, force: true });
+    }
+  });
+
+  it('passes through a green second-parent commit with main-push provenance when the origin/main tip is a merge commit (PAN-6591)', async () => {
+    const fixture = buildMergeTipFixture();
+    try {
+      const probed: string[] = [];
+      const checkRuns = new Map([
+        [fixture.mergeCommit, runs(required, [])],
+        [fixture.cancelledCommit, runs(required, [])],
+        [fixture.greenCommit, runs(required)],
+        [fixture.mergeTip, runs([])],
+        [fixture.bookkeepingCommit, runs([])],
+      ]);
+      const row = await checkMainVerifyRow(fixture.fixtureCtx, fixture.mergeCommit, {
+        readCheckRuns: async (_ctx, sha) => {
+          probed.push(sha);
+          return checkRuns.get(sha) ?? runs([]);
+        },
+        readRequiredChecks: async () => required,
+        confirmMainProvenance: (c, m, sha) => confirmMainPushProvenance(c, m, sha, {
+          ...defaultMainProvenanceDeps,
+          countMainPushRuns: async (_c, s) => (s === fixture.greenCommit ? 1 : 0),
+        }),
+      });
+
+      expect(row).toMatchObject({ status: 'pass' });
+      expect(row.observed).toContain(`verified on main by later green CI run ${fixture.greenCommit} containing the merge`);
+      expect(probed).toEqual([fixture.mergeCommit, fixture.mergeTip, fixture.greenCommit]);
+    } finally {
+      rmSync(fixture.repo, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a green second-parent commit without main-push provenance (PAN-6591)', async () => {
+    const fixture = buildMergeTipFixture();
+    try {
+      const checkRuns = new Map([
+        [fixture.mergeCommit, runs(required, [])],
+        [fixture.cancelledCommit, runs(required, [])],
+        [fixture.greenCommit, runs(required)],
+        [fixture.mergeTip, runs([])],
+        [fixture.bookkeepingCommit, runs([])],
+      ]);
+      const row = await checkMainVerifyRow(fixture.fixtureCtx, fixture.mergeCommit, {
+        readCheckRuns: async (_ctx, sha) => checkRuns.get(sha) ?? runs([]),
+        readRequiredChecks: async () => required,
+        confirmMainProvenance: (c, m, sha) => confirmMainPushProvenance(c, m, sha, {
+          ...defaultMainProvenanceDeps,
+          countMainPushRuns: async () => 0,
+        }),
+      });
+
+      expect(row).toMatchObject({ status: 'miss' });
+      expect(row.observed).toContain('green candidate(s) skipped: not CI-tested as a push to main');
+    } finally {
+      rmSync(fixture.repo, { recursive: true, force: true });
     }
   });
 

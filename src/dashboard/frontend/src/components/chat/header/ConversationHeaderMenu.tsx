@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type RefObject } from 'react';
-import { Archive, Copy, Download, ExternalLink, FileDiff, FileText, GitBranchPlus, Hash, Info, LayoutGrid, Loader2, MessageSquareQuote, MonitorSmartphone, PackagePlus, Share2, Sparkles, Square, Star, Users, UsersRound, Wrench } from 'lucide-react';
+import { Archive, BarChart3, Copy, Download, ExternalLink, FileDiff, FileText, GitBranchPlus, Hash, Info, LayoutGrid, Loader2, MessageSquareQuote, MonitorSmartphone, PackagePlus, Share2, Sparkles, Square, Star, Users, UsersRound, Wrench } from 'lucide-react';
 import { getHarnessBehavior } from '@overdeck/contracts';
 import { toast } from 'sonner';
 import type { Conversation } from '../../CommandDeck/ConversationList';
@@ -24,6 +24,7 @@ import { resolveEffectiveProjectKey } from '../../CommandDeck/projectsData';
 import { workLink } from '../../../lib/work/workRoute';
 import { useAcceptanceProject } from '../../factory-results';
 import { useFeedbackEnabledProjects } from '../../feedback/feedbackApi';
+import { useSharedProjectKeys } from '../../team-social/teamSocialApi';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 type DeliveryMethod = 'auto' | 'channels' | 'tmux';
@@ -75,6 +76,30 @@ function OpenInWorkMenuItem({ conversation, onDone }: { conversation: Conversati
   );
 }
 
+/**
+ * PAN-6519 D-15: Work → Analytics delivery metrics for the conversation's project, with its issue.
+ * Shown whenever a project resolves: with Experimental features off, Analytics shows its
+ * unavailable panel with Open Settings.
+ */
+function DeliveryMetricsMenuItem({ conversation, onDone }: { conversation: Conversation; onDone: () => void }) {
+  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
+  const project = conversation.projectKey ?? resolveEffectiveProjectKey(conversation, registeredProjects ?? []) ?? null;
+  if (!project) return null;
+  return (
+    <MenuItemButton
+      data-testid="conversation-menu-delivery-metrics"
+      onClick={() => {
+        onDone();
+        window.history.pushState({ tab: 'metrics' }, '', workLink('analytics', { project, issue: conversation.issueId }));
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }}
+    >
+      <BarChart3 size={14} />
+      Delivery metrics
+    </MenuItemButton>
+  );
+}
+
 /** PAN-6515 D-12: the issue's acceptance results in Work, for an opted-in project. */
 function AcceptanceResultsMenuItem({ conversation, onDone }: { conversation: Conversation; onDone: () => void }) {
   const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
@@ -92,6 +117,28 @@ function AcceptanceResultsMenuItem({ conversation, onDone }: { conversation: Con
     >
       <FileText size={14} />
       Acceptance results
+    </MenuItemButton>
+  );
+}
+
+/** PAN-6521 D-14: opens the conversation's issue on Work's Team tab, shown only when its project is shared with a team. */
+function TeamNotesMenuItem({ conversation, onDone }: { conversation: Conversation; onDone: () => void }) {
+  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
+  const project = conversation.projectKey ?? resolveEffectiveProjectKey(conversation, registeredProjects ?? []) ?? null;
+  // Asks GET /api/team/me only for a conversation that has an issue and a project, like the Acceptance item.
+  const shared = useSharedProjectKeys(Boolean(conversation.issueId && project));
+  if (!conversation.issueId || !project || !shared.has(project)) return null;
+  return (
+    <MenuItemButton
+      data-testid="conversation-menu-team-notes"
+      onClick={() => {
+        onDone();
+        window.history.pushState({ tab: 'kanban' }, '', workLink('board', { project, issue: conversation.issueId, tab: 'team' }));
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }}
+    >
+      <UsersRound size={14} />
+      Team notes
     </MenuItemButton>
   );
 }
@@ -323,6 +370,8 @@ export function ConversationHeaderMenu({
           <>
             <OpenInWorkMenuItem conversation={conversation} onDone={onClose} />
             <AcceptanceResultsMenuItem conversation={conversation} onDone={onClose} />
+            <TeamNotesMenuItem conversation={conversation} onDone={onClose} />
+            <DeliveryMetricsMenuItem conversation={conversation} onDone={onClose} />
             <FeedbackMenuItem conversation={conversation} onDone={onClose} />
           </>
         )}

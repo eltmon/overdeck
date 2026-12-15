@@ -15,6 +15,7 @@
  *   const bounded = store.readFromBounded(seq); // capped gap replay (PAN-4559)
  */
 
+import { recordInterventionFact } from '../../lib/cloister/delivery-facts.js';
 import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
@@ -810,6 +811,8 @@ export async function initEventStore(): Promise<EventStore> {
 
     _store = store;
     setActivityEventStoreProvider(() => store);
+    // PAN-6519: every operator.intervention persisted here, from any producer, becomes a delivery fact.
+    store.subscribe(recordInterventionFact);
     return store;
   });
 

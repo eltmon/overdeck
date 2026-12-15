@@ -36,7 +36,8 @@ afterEach(() => {
 describe('agent harness skill sync', () => {
   it('ships OKF from the package-included sync source tree', () => {
     expect(existsSync(join(process.cwd(), 'sync-sources', 'skills', 'okf', 'SKILL.md'))).toBe(true);
-    expect(existsSync(join(process.cwd(), 'sync-sources', 'skills', 'okf', 'scripts', 'search.py'))).toBe(true);
+    expect(existsSync(join(process.cwd(), 'sync-sources', 'skills', 'okf', 'scripts', 'okf.py'))).toBe(true);
+    expect(existsSync(join(process.cwd(), 'sync-sources', 'skills', 'okf', 'scripts', 'okf', 'cli.py'))).toBe(true);
   });
 
   it('has a native discovery destination for every supported agent harness', () => {

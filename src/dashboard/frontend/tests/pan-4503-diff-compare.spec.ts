@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * Diff panel Compare view and ignore-whitespace toggle (PAN-4503).
  *

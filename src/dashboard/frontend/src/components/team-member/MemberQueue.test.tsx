@@ -155,7 +155,8 @@ describe('MemberQueue (PAN-6520)', () => {
     renderQueue();
     expect(await screen.findByText('Viewers can read the queue but not answer.')).toBeTruthy();
     expect(screen.getByText('Apply the migration now?')).toBeTruthy();
-    expect(screen.queryAllByRole('button')).toEqual([]);
+    // PAN-6521: a viewer reads team notes too, so the only buttons are the task rows' Notes disclosures.
+    expect(screen.queryAllByRole('button').map((button) => button.textContent)).toEqual(['Notes']);
   });
 
   // AC member-queue-ui.ac4

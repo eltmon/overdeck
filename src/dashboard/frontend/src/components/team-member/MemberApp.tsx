@@ -3,8 +3,10 @@
  * that path, with none of the operator boot requests.
  *
  * It first runs `ensureDashboardSession()`, which exchanges a `#pair=<code>` member pairing link for the member
- * cookie, then reads `GET /api/team/me` and, for each shared project, its shared queue (`MemberQueue`, PAN-6520):
- * open tasks, owners and the questions agents wait on, which an editor answers, claims or releases. No terminal.
+ * cookie, then reads `GET /api/team/me` and, for each shared project, its Team inbox (`TeamInboxPanel`, PAN-6521:
+ * notes that mention the teammate or concern tasks they follow, pins, and who else is here if they opted in) and its
+ * shared queue (`MemberQueue`, PAN-6520): open tasks, owners and the questions agents wait on, which an editor
+ * answers, claims or releases, and each task's team notes behind a Notes button. No terminal.
  *
  * States: loading; empty "No shared projects."; denied "This access was revoked. Ask the host for a new link." on a
  * 401 or 403 (or a refused pairing link); unavailable "The host cannot check team access right now." on a 503.
@@ -14,6 +16,7 @@ import { useQuery } from '@tanstack/react-query';
 // and main.tsx imports this module on every path.
 import { DashboardSessionUnauthorizedError } from '../../lib/dashboardSessionError';
 import { ensureDashboardSession } from '../../lib/wsTransport';
+import { TeamInboxPanel } from '../team-social/TeamInboxPanel';
 import { MemberQueue } from './MemberQueue';
 
 const MEMBER_PAGE_PATH = '/team';
@@ -82,6 +85,7 @@ export function MemberApp() {
               <h2 className="text-[13px] text-foreground">{project.name}</h2>
               <span className={MUTED}>{project.role}</span>
             </div>
+            <TeamInboxPanel projectKey={project.projectKey} audience="member" />
             <MemberQueue projectKey={project.projectKey} />
           </li>
         ))}

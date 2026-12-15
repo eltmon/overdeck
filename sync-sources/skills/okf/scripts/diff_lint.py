@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Compare OKF validation findings and fail only on newly introduced breakage."""
+"""Deprecated shim: compare validate.py findings between two directories. Removed in v0.3.
+
+Use `okf.py lint --base <ref>`, which compares against the merge base in git.
+"""
 
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import sys
 
 from validate import ERROR, Finding, validate_bundle
 
@@ -19,6 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--head", required=True, help="head bundle directory")
     args = parser.parse_args(argv)
 
+    print("note - diff_lint.py is deprecated; use okf.py lint --base <ref> (removed in v0.3)", file=sys.stderr)
     base = finding_map(Path(args.base).resolve())
     head = finding_map(Path(args.head).resolve())
     new_findings = [finding for key, finding in sorted(head.items()) if key not in base]

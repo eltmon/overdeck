@@ -14,6 +14,18 @@ export interface WikiPageLink {
 
 const NAV_BEGIN = '<!-- NAV:BEGIN -->'
 const NAV_END = '<!-- NAV:END -->'
+const PAGE_SUFFIX = /\.(md|mdx|markdown)$/i
+
+/** OKF concept ID of a wiki path: the path without its Markdown suffix ('capture/log.md' → 'capture/log'). */
+export function conceptIdOf(wikiPath: string): string {
+  return wikiPath.replace(PAGE_SUFFIX, '')
+}
+
+/** The wiki path of a concept ID: '.md' appended unless it already ends in a Markdown suffix; a leading '/' dropped. */
+export function conceptPagePath(conceptId: string): string {
+  const id = conceptId.replace(/^\/+/, '')
+  return PAGE_SUFFIX.test(id) ? id : `${id}.md`
+}
 
 /** base + wiki path → explorer path. */
 export function toExplorerPath(basePath: string, wikiPath: string): string {

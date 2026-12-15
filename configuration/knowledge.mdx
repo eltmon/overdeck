@@ -6,7 +6,7 @@ description: Configure OKF bundles and the progressive OpenKnowledge viewer
 
 # Project Knowledge
 
-Overdeck resolves each project's Open Knowledge Format (OKF) bundle, injects cited concepts into agent context, and provides a local visual viewer. Knowledge changes stay in the bundle's normal Git and pull-request workflow. The dashboard's Knowledge view at `/knowledge` is described in [Dashboard views](/features/dashboard-views).
+Overdeck resolves each project's Open Knowledge Format (OKF) bundle, injects cited concepts into agent context, and provides a local visual viewer. Knowledge changes are Git commits in the bundle. The bundle's `write_mode` decides whether a change is committed directly, on a branch, or as a pull request. The dashboard's Knowledge view at `/knowledge` is described in [Dashboard views](/features/dashboard-views).
 
 ## Configure the bundle
 
@@ -29,15 +29,13 @@ To change the skill: open a PR in eltmon/okf, tag a release, re-vendor with `scr
 
 ## Open the viewer
 
-Use either command from the project repository:
+Run this command from the project repository:
 
 ```bash
 pan knowledge open
-# Equivalent skill command:
-/okf open
 ```
 
-`pan knowledge open --native` opens the same bundle in Overdeck's own read-only viewer instead: no `@inkeep/open-knowledge` install and no Node.js 24. It runs in the foreground until Ctrl-C, and `--port <port>` sets its port. Use the OpenKnowledge viewer when you want its editor and graph.
+`pan knowledge open --native` opens the same bundle in Overdeck's own read-only viewer instead: no `@inkeep/open-knowledge` install and no Node.js 24. `/okf open` runs `pan knowledge open --native`. It runs in the foreground until Ctrl-C, and `--port <port>` sets its port. Use the OpenKnowledge viewer when you want its editor and graph.
 
 The first explicit open may install `@inkeep/open-knowledge` globally. Overdeck does not install it during `pan install`, dashboard startup, or any other unattended path. Repeated opens inspect OpenKnowledge's project lock and reuse the verified live URL instead of printing an unproven port.
 
@@ -95,6 +93,8 @@ npx @overdeck/okf <path>
 
 The command starts a small server, prints its address and opens it in your browser. You get the same view as the dashboard's wiki tab: the home page, the reading-path sidebar, the front matter header, **Previous** and **Next**, backlinks, search and diagrams. A link to another page opens it in place, the browser's Back, Forward and Reload work, and a link to any other file of the wiki opens that file in a new tab. Press Ctrl-C to stop it.
 
+A heading can carry a stable ID, `## Two layers {#two-layers}` (eltmon/okf#14); opening `http://127.0.0.1:4650/?c=capture/kafka-capture-log#two-layers` jumps to the concept and scrolls to that section (`/p/<path>.md#<id>` works too). An ID that no longer matches shows a notice naming it instead of silently doing nothing. In an OKF bundle, every heading with an ID has a **Copy link to section** button that copies the address `capture/kafka-capture-log#two-layers`, the format the okf skill uses to cite a section. The dashboard's wiki tab shows the same notice and copy button.
+
 `path` can be any of these; with no `path` the command uses the current folder:
 
 - a wiki folder: a folder with `index.md` and `log.md`, which every OKF bundle and Karpathy wiki has;
@@ -120,8 +120,8 @@ If the viewer permits framing, its workspace appears directly on the page. If a 
 <Warning>
   Overdeck starts both dashboard and CLI viewers against a disposable snapshot
   outside the canonical bundle. OpenKnowledge can accept edits inside that
-  projection, but those writes are discarded and cannot bypass the PR-gated
-  `/okf author` path. An OpenKnowledge round-trip test made this boundary necessary by
+  projection, but those writes are discarded and never reach the bundle; change it with
+  `/okf author`. An OpenKnowledge round-trip test made this boundary necessary by
   changing unrelated YAML formatting during an edit.
 </Warning>
 
@@ -130,12 +130,24 @@ To change knowledge, use the portable OKF workflow:
 ```bash
 /okf author "focused topic"
 /okf sync --topic "focused topic"
-/okf validate --strict
+/okf validate
+/okf lint
 ```
+
+`/okf validate` checks that the bundle conforms to OKF v0.2 and exits 2 when it does not. `/okf lint` reports advisory house checks such as broken links. Each write ends with one commit that follows `write_mode` in the bundle's `.okf/config.yml`: `direct` (the default) commits on the current branch and does not push, `branch` commits on a new branch, and `pr` opens a pull request.
+
+## Bundles created with OKF v0.1
+
+The bundled `/okf` skill uses OKF v0.2 and still reads v0.1 bundles: `/okf doctor`, `/okf validate`, `/okf extract` and the viewers work as before. Two things differ until you migrate the bundle:
+
+- `/okf sync` finds nothing to update, because it compares pages with `repo:<path>@<sha>` citations that v0.1 pages do not have. Use `/okf study "focused topic"` instead.
+- The first v0.2 write regenerates the root `index.md`, and the bundle's own v0.1 CI check then fails with `L_INDEX_STALE`. Run `/okf upgrade-bundle`, regenerate the index and commit the result to fix it.
+
+To migrate, first create `.okf/config.yml` in the bundle with `code_repo: ../<project>` (the path to the code repository, relative to the bundle root; see `references/trust.md`). This must come first: `/okf migrate` pins a cited path as `repo:<path>@<sha>` only when `code_repo` is set, and running it again afterward does not pin citations it already wrote as plain paths. Then run `/okf upgrade-bundle`, preview the page changes with `/okf migrate --dry-run`, run `/okf migrate`, and regenerate the index and commit the result.
 
 ## Knowledge maintenance agent
 
-`pan knowledge <issue-id>` starts an agent that maintains the project's bundle for that issue. With no options it runs `/okf sync`, then reports the knowledge PR status. The agent never runs `pan done` or merges a PR.
+`pan knowledge <issue-id>` starts an agent that maintains the project's bundle for that issue. With no options it runs `/okf sync`, then reports the commit, branch or pull request it made. The agent never pushes a direct commit, runs `pan done` or merges a PR.
 
 ```bash
 pan knowledge PAN-123
@@ -212,7 +224,7 @@ A Mermaid diagram is embedded as a `<!-- diagram: <id> -->` marker, a fenced `me
 
 An OKF bundle can hold the same assets folder and manifest: they are plain files inside the bundle, and `pan wiki lint` runs on an OKF bundle too.
 
-OKF bundles are a separate thing and stay under `/okf` — this skill does not replace it. After `/wiki compile`, the skill offers a bridge: `/okf convert wiki/` turns a compiled Karpathy wiki into an OKF bundle, keeping the reading path as a concept page and the "Start here" link above the OKF index markers.
+OKF bundles are a separate thing and stay under `/okf` — this skill does not replace it. After `/wiki compile`, the skill offers a bridge: `/okf convert <wiki root>`, where the wiki root is the folder that holds `index.md` and `log.md`, turns a compiled Karpathy wiki into an OKF bundle in place, keeping the reading path as a concept page and the "Start here" link above the OKF index markers.
 
 ## License boundary
 

@@ -51,6 +51,8 @@ export function watchConversation(
   let abortController: AbortController | null = null;
   let pollInterval: ReturnType<typeof setTimeout> | null = null;
   let reconcileTimer: ReturnType<typeof setTimeout> | null = null;
+  // PAN-6558: log the first missed-append reconcile per watcher, never one per tick.
+  let reconcileMissLogged = false;
 
   async function handleChange(): Promise<void> {
     if (stopped) return;
@@ -125,6 +127,7 @@ export function watchConversation(
   abortController = new AbortController();
 
   async function startWatch(): Promise<void> {
+    let failure: NodeJS.ErrnoException | null = null;
     try {
       const watcher = watch(sessionFile, { signal: abortController!.signal });
       for await (const _event of watcher) {
@@ -132,11 +135,14 @@ export function watchConversation(
       }
     } catch (err) {
       // Fall through to the polling fallback below.
+      failure = err as NodeJS.ErrnoException;
     }
     // The iterator can also end without throwing (watcher closed by the
     // runtime, inode replaced). Either way the subscription is still open, so
     // never leave it with no change source at all.
     if (!stopped) {
+      // PAN-6558: the only record of fs.watch giving up (an abort on stop is normal and silent).
+      console.warn(`[conv-watch] fs.watch ${failure ? `failed (${failure.code ?? failure.message})` : 'ended'} for ${sessionFile}; polling every 500 ms`);
       stopReconcile();
       startPolling();
     }
@@ -151,7 +157,14 @@ export function watchConversation(
       if (stopped) return;
       try {
         const info = await stat(sessionFile);
-        if (info.size !== byteOffset) await handleChange();
+        if (info.size !== byteOffset) {
+          // A running parse explains unread bytes; otherwise fs.watch missed the append.
+          if (!isParsing && !reconcileMissLogged) {
+            reconcileMissLogged = true;
+            console.warn(`[conv-watch] reconcile found ${info.size - byteOffset} unread bytes in ${sessionFile}; fs.watch missed them`);
+          }
+          await handleChange();
+        }
       } catch {
         // Missing or unreadable file — the next tick retries.
       }

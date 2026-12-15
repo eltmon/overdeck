@@ -1,0 +1,199 @@
+{
+  "version": "1",
+  "issueId": "PAN-6580",
+  "created": "2026-12-14T17:19:59.522Z",
+  "updated": "2026-12-14T17:58:21.533Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "headroom-reporter": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6580",
+      "claimedAt": "2026-12-14T17:19:59.521Z",
+      "doneAt": "2026-12-14T17:27:46.211Z"
+    },
+    "headroom-reporter.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:27:46.211Z"
+    },
+    "headroom-reporter.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:27:46.211Z"
+    },
+    "headroom-reporter.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:27:46.211Z"
+    },
+    "headroom-reporter.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:27:46.211Z"
+    },
+    "headroom-reporter.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:27:46.211Z"
+    },
+    "qga-fifo": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6580",
+      "claimedAt": "2026-12-14T17:27:52.552Z",
+      "doneAt": "2026-12-14T17:32:28.878Z"
+    },
+    "qga-fifo.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:32:28.878Z"
+    },
+    "qga-fifo.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:32:28.878Z"
+    },
+    "qga-fifo.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:32:28.878Z"
+    },
+    "qga-drive": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6580",
+      "claimedAt": "2026-12-14T17:32:35.152Z",
+      "doneAt": "2026-12-14T17:34:17.984Z"
+    },
+    "qga-drive.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:34:17.984Z"
+    },
+    "qga-drive.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:34:17.984Z"
+    },
+    "qga-drive.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:34:17.984Z"
+    },
+    "oauth-seed": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6580",
+      "claimedAt": "2026-12-14T17:34:23.810Z",
+      "doneAt": "2026-12-14T17:36:05.115Z"
+    },
+    "oauth-seed.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:36:05.115Z"
+    },
+    "oauth-seed.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:36:05.115Z"
+    },
+    "oauth-seed.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:36:05.115Z"
+    },
+    "eventually-helper": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6580",
+      "claimedAt": "2026-12-14T17:36:11.335Z",
+      "doneAt": "2026-12-14T17:38:40.871Z"
+    },
+    "eventually-helper.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:38:40.871Z"
+    },
+    "eventually-helper.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:38:40.871Z"
+    },
+    "eventually-helper.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:38:40.871Z"
+    },
+    "eventually-helper.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:38:40.871Z"
+    },
+    "wall-clock-ratchet": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6580",
+      "claimedAt": "2026-12-14T17:38:46.575Z",
+      "doneAt": "2026-12-14T17:46:53.210Z"
+    },
+    "wall-clock-ratchet.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:46:53.210Z"
+    },
+    "wall-clock-ratchet.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:46:53.210Z"
+    },
+    "wall-clock-ratchet.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:46:53.210Z"
+    },
+    "wall-clock-ratchet.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:46:53.210Z"
+    },
+    "wall-clock-ratchet.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:46:53.210Z"
+    },
+    "ratchet-audit-register": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6580",
+      "claimedAt": "2026-12-14T17:46:58.497Z",
+      "doneAt": "2026-12-14T17:50:14.965Z"
+    },
+    "ratchet-audit-register.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:50:14.965Z"
+    },
+    "ratchet-audit-register.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:50:14.965Z"
+    },
+    "ratchet-audit-register.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:50:14.965Z"
+    },
+    "testing-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6580",
+      "claimedAt": "2026-12-14T17:50:21.756Z",
+      "doneAt": "2026-12-14T17:53:54.662Z"
+    },
+    "testing-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:53:54.662Z"
+    },
+    "testing-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:53:54.662Z"
+    },
+    "testing-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:53:54.662Z"
+    },
+    "file-follow-ups": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6580",
+      "claimedAt": "2026-12-14T17:54:00.471Z",
+      "doneAt": "2026-12-14T17:58:21.533Z"
+    },
+    "file-follow-ups.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:58:21.533Z"
+    },
+    "file-follow-ups.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:58:21.533Z"
+    },
+    "file-follow-ups.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:58:21.533Z"
+    },
+    "file-follow-ups.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T17:58:21.533Z"
+    }
+  }
+}

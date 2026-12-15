@@ -50,7 +50,9 @@ reports one, and falls back to Overdeck's price table only when it does not.
 This matters most on a subscription plan, such as Claude Max or a ChatGPT plan: Overdeck does not
 know what your plan covers, so it has no way to subtract that from the total. Every figure on this
 page and in `pan cost` is what the same tokens would cost at list API prices, not what you
-actually pay, and there is no separate plan-cost view.
+actually pay. Work → Analytics [Delivery metrics](/features/dashboard-views#delivery-metrics) keeps
+the two apart: **Cash (API key)** for API-key accounts and **Plan (estimate)** for subscription plan
+accounts, each per verified outcome.
 
 A model with no row in the price table is recorded with a cost of `0` and its full token counts,
 so a price you set later, or one inferred from LiteLLM, can price it when you read it. This holds

@@ -44,6 +44,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay', scope: 'approve' },
   // PAN-6515 D-7: raw evaluator output reads like a transcript.
   { method: 'GET', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence', scope: 'read:conversations' },
+  // PAN-6519 D-12: delivery metrics carry cost totals.
+  { method: 'GET', path: '/api/projects/:projectKey/delivery-metrics', scope: 'read:costs' },
+  // PAN-6519 D-12: only a person adds human review minutes; agent tokens never carry `approve`.
+  { method: 'POST', path: '/api/projects/:projectKey/delivery-metrics/review-activity', scope: 'approve' },
   // PAN-6522 D-18: which projects have customer feedback on (keys and names only, from projects.yaml).
   { method: 'GET', path: '/api/projects/feedback-enabled', scope: 'read:state' },
   // PAN-6522 D-18: excerpts are private customer text and every pipeline agent token holds read:conversations, so reads need approve.
@@ -258,6 +262,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // …/agents/:agentId/message and …/agents/:agentId/stop have no row (admin); a member credential
   // carries no scopes and reaches them only through the team member fence, judged by authorizeWorkspace in the route.
   // PAN-6520 D-14: GET /api/team/projects/:projectKey/queue and POST …/issues/:issueId/answer and …/issues/:issueId/owner have no row (admin); members reach them through the same fence.
+  // PAN-6521: GET /api/team/inbox, POST /api/team/inbox/read and /api/team/preferences, GET|POST …/issues/:issueId/notes, POST …/issues/:issueId/subscription and POST /api/team/projects/:projectKey/presence have no row (admin); members reach them through the same fence.
   // PAN-4960: GET /api/account has no row (admin); POST /api/account/sign-in has no row (root credentials from this machine only); GET /oauth/account/callback is outside /api/.
   // PAN-4943 W-PR1: PR-link routes (PAN-3822), for the MCP link/watch tools.
   { method: 'GET', path: '/api/conversations/:name/pull-requests', scope: 'read:conversations' },

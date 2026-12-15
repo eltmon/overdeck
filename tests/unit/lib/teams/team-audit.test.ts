@@ -162,3 +162,33 @@ describe('team audit queue fields (PAN-6520 D-10)', () => {
     );
   });
 });
+
+describe('team audit note id (PAN-6521 D-15)', () => {
+  const NOTE_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+
+  // AC audit-note-id.ac1
+  it('stores the noteId of a team.note line', async () => {
+    await appendTeamAudit(entry({ action: 'team.note', method: 'POST', outcome: 'allowed', status: 200, reason: undefined, noteId: NOTE_ID }));
+    expect((await fileLines())[0]).toMatchObject({ action: 'team.note', noteId: NOTE_ID });
+  });
+
+  // AC audit-note-id.ac2
+  it('drops a noteId of another shape and an extra body property', async () => {
+    await appendTeamAudit(entry({ action: 'team.note', noteId: 'not-a-uuid' }));
+    await appendTeamAudit({ ...entry({ action: 'team.note', noteId: NOTE_ID }), body: 'the migration looks risky' } as TeamAuditEntry);
+    const raw = await readFile(teamAuditPath(), 'utf8');
+    expect(raw).not.toContain('the migration looks risky');
+    const lines = await fileLines();
+    expect(lines[0]).not.toHaveProperty('noteId');
+    expect(lines[1]).not.toHaveProperty('body');
+    expect(lines[1]!.noteId).toBe(NOTE_ID);
+  });
+
+  // AC audit-note-id.ac2
+  it('an entry without noteId keeps exactly the PAN-6520 line shape', async () => {
+    await appendTeamAudit(entry({ action: 'queue.owner', requestId: 'r1', issueId: 'PAN-1', decisionId: 'toolu_1', ownerRevision: 1, newOwner: 'operator' }));
+    expect(Object.keys((await fileLines())[0]!).sort()).toEqual(
+      ['v', 'seq', 'at', 'requestId', 'actor', 'action', 'method', 'path', 'projectKey', 'issueId', 'outcome', 'status', 'reason', 'decisionId', 'ownerRevision', 'newOwner'].sort(),
+    );
+  });
+});

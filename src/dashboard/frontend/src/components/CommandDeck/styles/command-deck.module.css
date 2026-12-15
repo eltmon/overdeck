@@ -2385,6 +2385,64 @@
   flex: 0 0 auto;
 }
 
+/* PAN-6564: line 1 of a flat row — the title, then the provider tag at the
+   right end. */
+.conversationTitleLine {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.conversationTitleLine .conversationName {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Harness glyph + model name (design brief decisions 7, 8 and 10): muted,
+   monochrome, right-aligned, never a control. */
+.conversationProviderTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+.conversationProviderTag svg {
+  flex-shrink: 0;
+}
+
+.conversationProviderModel {
+  font-family: var(--font-mono-ui);
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A row with the 18px project mark has a 166px title column at 264px, so the
+   label caps at 48px and the title keeps 96px (166 − 96 − 6 − 14 = 50;
+   CodeRabbit 4916532595). */
+.conversationProviderModelTight {
+  max-width: 48px;
+}
+
+/* Nested rows (PAN-6564): the branch chip shrinks, and the title keeps a
+   visible minimum, so the provider tag at the end always fits
+   (CodeRabbit 4916532581). */
+.projectConvItem .conversationBranchChip {
+  flex-shrink: 1;
+  min-width: 24px;
+}
+
+.projectConvItem .projectConvLabel {
+  min-width: 40px;
+}
+
 .conversationMetaLine {
   display: flex;
   align-items: center;
@@ -2403,14 +2461,52 @@
   font-family: var(--font-sans), system-ui, sans-serif;
 }
 
-.conversationMetaPart {
+/* PAN-6564: line 2 of a flat row is a grid of four fixed tracks —
+   ACTIVITY, DIFF, COST, TAIL. An empty slot keeps its width, so the columns
+   line up across rows. Values: docs/design/pan-6564-conversation-row.md. */
+.conversationMetaGrid {
+  display: grid;
+  grid-template-columns:
+    var(--conv-meta-activity, 50px)
+    var(--conv-meta-diff, 50px)
+    var(--conv-meta-cost, 44px)
+    minmax(0, 1fr);
+  column-gap: var(--conv-meta-gap, 4px);
+  align-items: center;
+  min-width: 0;
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.conversationMetaSlot {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+/* Numbers and times: tabular mono, so digits line up down the column. */
+.conversationMetaData {
+  font-family: var(--font-mono-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Money is right-aligned, so decimal points line up (brief decision 6). */
 .conversationMetaCost {
-  flex-shrink: 0;
+  text-align: right;
+}
+
+/* The chips, in a fixed order. A fade over the last 4px shows that a chip
+   was cut. The PR mark is compact (30px for #6564) so it fits whole in the
+   34px tail at the 264px default (operator decision, PAN-6564 review). */
+.conversationMetaTail {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, #000 calc(100% - 4px), transparent);
 }
 
 .conversationMetaSep {
@@ -2496,16 +2592,51 @@
   flex-shrink: 0;
 }
 
+/* PAN-6564: a fixed box for the status glyph, so the title column starts at
+   the same x whatever the glyph (design brief decision 9). Larger glyphs
+   (the 16px awaiting-input button) overflow it evenly into the row gaps. */
+.conversationStatusSlot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 12px;
+  overflow: visible;
+}
+
+.conversationStatusSlotNested {
+  width: 10px;
+}
+
+/* Idle: the session is alive and waiting. Neutral, never green (--success
+   means an outcome). */
+.conversationDotIdle {
+  fill: var(--state-waiting);
+  color: var(--state-waiting);
+}
+
+/* Ended, or a linked row whose machine is offline. */
+.conversationDotHollow {
+  fill: transparent;
+  color: var(--muted-foreground);
+}
+
+.conversationStatusError {
+  color: var(--state-stuck);
+  flex-shrink: 0;
+}
+
+/* Live is blue: a machine is working (Broadsheet colour law). */
 .conversationWorkingSpinner {
   flex-shrink: 0;
-  color: var(--success);
+  color: var(--state-live);
   animation: spin 1s linear infinite;
 }
 
 /* Tool-call waiting state in sidebar — pulse instead of spin */
 .conversationWorkingPulse {
   flex-shrink: 0;
-  color: var(--success);
+  color: var(--state-live);
   animation: pulse 1.5s ease-in-out infinite;
 }
 
@@ -5217,7 +5348,7 @@
 }
 
 .conversationStalledIcon {
-  color: var(--muted-foreground);
+  color: var(--state-stuck);
   flex-shrink: 0;
 }
 
@@ -5807,7 +5938,7 @@
 /* ─── Conversation permission-awaiting alert icon ────────────────────────── */
 
 .conversationPermissionAlert {
-  color: var(--warning);
+  color: var(--state-needs-you);
   animation: permissionAlertPulse 1.2s ease-in-out infinite;
 }
 

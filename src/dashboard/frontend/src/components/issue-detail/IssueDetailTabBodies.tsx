@@ -11,6 +11,7 @@ import { DrawerPlanPanel, DrawerActivityPanel } from '../drawer/DrawerSecondaryP
 import DrawerArtifactsPanel from '../drawer/DrawerArtifactsPanel';
 import { IssueChecksPanel } from '../issue-view/IssueChecksPanel';
 import { AcceptancePanel } from '../factory-results';
+import { ReviewActivityTracker } from '../factory-metrics';
 import { ISSUE_TAB_VIEWS, type IssueTabValue } from './issueTabs';
 
 function ViewSwitch({ entry, value, label, onSelect }: { entry: 'plan' | 'changes' | 'activity'; value: IssueTabValue; label: string; onSelect: (value: IssueTabValue) => void }) {
@@ -53,6 +54,7 @@ export function IssuePlanBody({ issueId, value, onSelect }: ViewBodyProps) {
 export function IssueChangesBody({ issueId, value, onSelect }: ViewBodyProps) {
   return (
     <div data-testid="issue-tab-changes">
+      <ReviewActivityTracker issueId={issueId} />
       <ViewSwitch entry="changes" value={value} label="Change views" onSelect={onSelect} />
       {value === 'checks' ? <IssueChecksPanel issueId={issueId} />
         : value === 'artifacts' ? (

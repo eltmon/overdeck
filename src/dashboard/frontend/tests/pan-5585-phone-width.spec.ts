@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-5585 — the phone-width conversation page, proved end to end on a real
  * WebKit iPhone viewport: the Agents rail opens as an overlay instead of

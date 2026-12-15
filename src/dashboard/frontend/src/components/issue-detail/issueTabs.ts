@@ -1,9 +1,9 @@
-export type IssueTabEntryId = 'session' | 'tasks' | 'plan' | 'changes' | 'activity' | 'decisions' | 'discussion' | 'skills' | 'overview';
+export type IssueTabEntryId = 'session' | 'tasks' | 'plan' | 'changes' | 'activity' | 'decisions' | 'discussion' | 'team' | 'skills' | 'overview';
 export type IssueTabView = 'conversation' | 'terminal' | 'map' | 'prd' | 'files' | 'checks' | 'artifacts' | 'acceptance' | 'feed' | 'history';
 /** Canonical tab values: what onSelectTab emits and what a new link carries. */
 export type IssueTabValue =
   | 'conversation' | 'terminal' | 'tasks' | 'plan' | 'prd' | 'files' | 'checks' | 'artifacts' | 'acceptance'
-  | 'activity' | 'history' | 'decisions' | 'discussion' | 'skills' | 'overview';
+  | 'activity' | 'history' | 'decisions' | 'discussion' | 'team' | 'skills' | 'overview';
 
 // PAN-5253: one tab set. Ids are stable; labels and order are not.
 // PAN-6327 D-8: Overview (formerly Details) comes first.
@@ -16,6 +16,8 @@ export const ISSUE_DETAIL_TABS = [
   { id: 'activity', label: 'Activity' },
   { id: 'decisions', label: 'Decisions' },
   { id: 'discussion', label: 'Discussion' },
+  // PAN-6521: team notes, shown only for a project shared with a team.
+  { id: 'team', label: 'Team' },
   { id: 'skills', label: 'Skills' },
 ] as const;
 
@@ -43,6 +45,9 @@ const TAB_TABLE: Record<string, ResolvedIssueTab> = {
   history: at('activity', 'history', 'history'),
   decisions: at('decisions', null, 'decisions'),
   discussion: at('discussion', null, 'discussion'),
+  // PAN-6521: /work/board?project=<key>&issue=<ID>&tab=team opens the Team tab (team notes).
+  team: at('team', null, 'team'),
+  notes: at('team', null, 'team'),
   skills: at('skills', null, 'skills'),
   overview: at('overview', null, 'overview'),
   costs: at('overview', null, 'overview'),

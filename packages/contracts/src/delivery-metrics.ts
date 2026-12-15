@@ -1,0 +1,86 @@
+/**
+ * Delivery metrics (PAN-6519): the wire shape of GET /api/projects/:projectKey/delivery-metrics.
+ *
+ * One DeliveryAttempt is one issue of one project with delivery activity inside the reporting
+ * window. The server (src/dashboard/server/services/delivery-attempts.ts) builds attempts from git
+ * merges, review_run_records, cost_events, release records and the append-only delivery_facts
+ * table; the dashboard folds them (deriveDeliveryMetrics in components/factory-metrics.tsx) for
+ * Work → Analytics. A null measure means unknown or unavailable, never zero.
+ *
+ * Runtime-dependency-free: types and two path helpers only.
+ */
+
+export type DeliveryOutcome =
+  | "verified"
+  | "merged-unverified"
+  /** Merged, with no verdict on record from before fact capture began: approval unknown. */
+  | "merged-review-unknown"
+  | "cancelled"
+  | "closed-merge-not-found"
+  | "abandoned"
+  | "in-flight"
+export const DELIVERY_WINDOW_DAYS = [7, 30, 90] as const
+export type DeliveryWindowDays = (typeof DELIVERY_WINDOW_DAYS)[number]
+
+/** Window spend split by account kind: API key (cash), plan account (estimate) or unknown. */
+export interface DeliveryCost {
+  cashUsd: number
+  planUsd: number
+  unknownUsd: number
+  unpricedEvents: number
+}
+
+export interface DeliveryAttempt {
+  /** Upper-case issue id. */
+  issueId: string
+  projectKey: string
+  /** Workflow pin id, 'unpinned' or 'unknown'. */
+  workflow: string
+  /** Null = not deployed or no release verification. */
+  environment: string | null
+  /** Tracker createdAt in ms; null = missing timestamp. */
+  requestedAt: number | null
+  /** Oldest activity in the window, ms. */
+  firstActivityAt: number
+  /** Newest activity anywhere, ms. */
+  lastActivityAt: number
+  mergedAt: number | null
+  outcome: DeliveryOutcome
+  firstVerdict: "APPROVED" | "CHANGES_REQUESTED" | null
+  /** Count of 'dispatched' review run rows. */
+  reviewRuns: number
+  /** Null = before capture start. */
+  interventions: number | null
+  /** Null = unknown effort. */
+  reviewMinutes: number | null
+  reopensAfterMerge: number | null
+  /** Null = no release verification. */
+  regressions: number | null
+  rollbacks: number | null
+  cost: DeliveryCost
+}
+
+/** A source the builder could not read; the fields it feeds are unknown for this response. */
+export type DeliverySourceName = "merges" | "tracker" | "release"
+
+export type DeliveryMetricsResponse =
+  | {
+      status: "ready"
+      projectKey: string
+      days: DeliveryWindowDays
+      startMs: number
+      endMs: number
+      nowMs: number
+      captureStartedAt: number | null
+      releaseVerification: boolean
+      truncated: boolean
+      /** Sources that could not be read: merges (git), tracker, release (release store). */
+      unavailableSources: DeliverySourceName[]
+      attempts: DeliveryAttempt[]
+    }
+  | { status: "unavailable"; projectKey: string; reason: "unsupported-layout" }
+
+export const deliveryMetricsPath = (projectKey: string) =>
+  `/api/projects/${encodeURIComponent(projectKey)}/delivery-metrics`
+export const reviewActivityPath = (projectKey: string) =>
+  `${deliveryMetricsPath(projectKey)}/review-activity`

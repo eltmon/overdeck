@@ -70,6 +70,8 @@ export interface PickerModel {
   costDisplay?: string;
   /** Raw cost in $/1M tokens — preserved so we can flag expensive models. */
   costPer1MTokens?: number;
+  /** The harness this row's model id requires, from the server catalog (PAN-4918 D-10). */
+  harness?: Harness;
 }
 
 export interface ModelGroup {
@@ -108,6 +110,26 @@ function providerLabel(provider: string): string {
   return PROVIDER_BRANDS[registryProvider as keyof typeof PROVIDER_BRANDS]?.label ?? provider;
 }
 
+/** Providers whose model ids only the OpenCode harness runs (PAN-4918 D-9). */
+const HARNESS_ONLY_PROVIDERS = new Set(['opencode', 'opencode-go']);
+
+/** PAN-4918 D-9: "<name> — <group label>" for providers only the OpenCode harness runs; else the name. */
+export function harnessOnlyRowLabel(name: string, provider: string, groupLabel: string): string {
+  return HARNESS_ONLY_PROVIDERS.has(provider) ? `${name} — ${groupLabel}` : name;
+}
+
+/** PAN-4918 D-6a: groups of harness-only providers move to the end; order otherwise kept. */
+export function orderHarnessOnlyGroupsLast<T extends { provider: string }>(groups: readonly T[]): T[] {
+  return [
+    ...groups.filter((group) => !HARNESS_ONLY_PROVIDERS.has(group.provider)),
+    ...groups.filter((group) => HARNESS_ONLY_PROVIDERS.has(group.provider)),
+  ];
+}
+
+function isPickerHarness(value: unknown): value is Harness {
+  return HARNESS_OPTIONS.some((option) => option.id === value);
+}
+
 type AvailableModelsState = {
   groups: ModelGroup[];
   compactionModel: string;
@@ -137,7 +159,7 @@ async function loadAvailableModelsState(): Promise<AvailableModelsState> {
       await ensureDefaultConversationModel();
       const [availRes, orRes, settingsRes, claudeAuthRes] = await Promise.allSettled([
         fetch('/api/settings/available-models').then((r) => r.json()) as Promise<
-          Record<string, Array<{ id: string; name: string; costPer1MTokens: number }>>
+          Record<string, Array<{ id: string; name: string; costPer1MTokens: number; harness?: string }>>
         >,
         fetch('/api/settings/openrouter/models').then((r) => r.json()) as Promise<{
           models: Array<{ id: string; name: string; promptCostPer1M: number | null }>;
@@ -165,7 +187,7 @@ async function loadAvailableModelsState(): Promise<AvailableModelsState> {
 
       const avail = availRes.status === 'fulfilled' ? availRes.value : {};
       const orData = orRes.status === 'fulfilled' ? orRes.value : { models: [], favorites: [] };
-      const newGroups: ModelGroup[] = [];
+      let newGroups: ModelGroup[] = [];
 
       for (const [prov, models] of Object.entries(avail)) {
         if (prov === 'openrouter') continue;
@@ -175,13 +197,15 @@ async function loadAvailableModelsState(): Promise<AvailableModelsState> {
           label: providerLabel(prov),
           models: models.map((m) => ({
             id: m.id,
-            label: m.name,
+            label: harnessOnlyRowLabel(m.name, prov, providerLabel(prov)),
             provider: prov,
+            ...(isPickerHarness(m.harness) ? { harness: m.harness } : {}),
             costDisplay: formatCost(m.costPer1MTokens, prov),
             costPer1MTokens: m.costPer1MTokens,
           })),
         });
       }
+      newGroups = orderHarnessOnlyGroupsLast(newGroups);
 
       const orFavorites = new Set(orData.favorites ?? []);
       const orFavoriteModels = (orData.models ?? []).filter((m) => orFavorites.has(m.id));
@@ -246,19 +270,26 @@ export function ModelSelect({
   groups,
   label,
   labelId,
+  selectedHarness,
 }: {
   value: string;
-  onChange: (id: string) => void;
+  /** Called with the picked id and its row; the row carries the harness its id requires (PAN-4918 D-10). */
+  onChange: (id: string, row?: PickerModel) => void;
   groups: ModelGroup[];
   label: string;
   /** When set, renders only the picker (no built-in label); the trigger is named by this id instead (PAN-4755 D11). */
   labelId?: string;
+  /** Which row shows as selected when several rows share the id (PAN-4918 D-10). */
+  selectedHarness?: Harness;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const buttonId = useId();
   const allModels = groups.flatMap((g) => g.models);
-  const selected = allModels.find((m) => m.id === value);
+  const sameId = allModels.filter((m) => m.id === value);
+  const selected = sameId.find((m) => selectedHarness !== undefined && m.harness === selectedHarness)
+    ?? sameId.find((m) => m.harness === undefined)
+    ?? sameId[0];
 
   useEffect(() => {
     if (!open) return;
@@ -304,10 +335,10 @@ export function ModelSelect({
                 const lvl = costWarningLevel(model.costPer1MTokens);
                 return (
                   <button
-                    key={model.id}
+                    key={`${model.id}:${model.harness ?? ''}`}
                     type="button"
-                    className={`${styles.pickerOption} ${model.id === value ? styles.pickerOptionActive : ''}`}
-                    onClick={() => { onChange(model.id); setOpen(false); }}
+                    className={`${styles.pickerOption} ${model === selected ? styles.pickerOptionActive : ''}`}
+                    onClick={() => { onChange(model.id, model); setOpen(false); }}
                   >
                     <span className={styles.pickerOptionLabel}>{model.label}</span>
                     {lvl && <CostWarningBadge level={lvl} compact costPer1MTokens={model.costPer1MTokens} />}

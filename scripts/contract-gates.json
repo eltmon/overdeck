@@ -91,6 +91,19 @@
       ],
       "command": "npx tsx scripts/generate-cli-help-stubs.ts --check",
       "hint": "Run npx tsx scripts/generate-cli-help-stubs.ts and commit src/cli/command-group-help-stubs.generated.ts."
+    },
+    {
+      "id": "playwright-ci-specs",
+      "description": "Every frontend Playwright spec either runs in CI or carries a valid // playwright-ci: exclude <reason> marker (PAN-6567)",
+      "paths": [
+        "src/dashboard/frontend/tests/**",
+        "src/dashboard/frontend/scripts/run-playwright-ci.mjs",
+        "src/dashboard/frontend/package.json",
+        "tests/unit/scripts/run-playwright-ci.test.ts"
+      ],
+      "command": "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts",
+      "hint": "Fix the malformed marker the test names. A spec CI must not run gets // playwright-ci: exclude <reason> as its first line; a spec CI should run carries no marker. Then commit."
     }
   ]
 }
+

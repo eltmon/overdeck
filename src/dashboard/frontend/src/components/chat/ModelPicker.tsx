@@ -18,7 +18,15 @@ import {
 } from './defaultConversationModel';
 import { useFloatingPickerPosition } from './useFloatingPickerPosition';
 import { CostWarningBadge, costWarningLevel } from '../shared/costWarning';
-import { HARNESS_OPTIONS, canUsePickerHarness, expandHarnessRows, formatCost, type HarnessPolicyDecisions } from '../shared/ModelPicker';
+import {
+  HARNESS_OPTIONS,
+  canUsePickerHarness,
+  expandHarnessRows,
+  formatCost,
+  harnessOnlyRowLabel,
+  orderHarnessOnlyGroupsLast,
+  type HarnessPolicyDecisions,
+} from '../shared/ModelPicker';
 import type { Harness } from '../shared/ModelPicker';
 import { HarnessLogo, ProviderIcon, ProviderDot } from '../shared/branding';
 import styles from '../CommandDeck/styles/command-deck.module.css';
@@ -338,7 +346,8 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
             const routeHarness = prov !== 'kimi' && m.baseName && m.name !== m.baseName && isHarness(m.harness) ? m.harness : undefined;
             return {
               id: m.id,
-              label: routeHarness ? m.name : m.baseName ?? m.name.replace(/ — Kimi Code CLI$/, ''),
+              // PAN-4918 D-9: OpenCode Zen/Go rows say so, since their names match Anthropic's.
+              label: harnessOnlyRowLabel(routeHarness ? m.name : m.baseName ?? m.name.replace(/ — Kimi Code CLI$/, ''), prov, PROVIDER_LABELS[prov] ?? prov),
               provider: prov,
               costDisplay: formatCost(m.costPer1MTokens, prov),
               costPer1MTokens: m.costPer1MTokens,
@@ -353,6 +362,8 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
             models: expandHarnessRows(mapped),
           });
         }
+        // PAN-4918 D-6a: the OpenCode groups go after every other provider group.
+        newGroups.splice(0, newGroups.length, ...orderHarnessOnlyGroupsLast(newGroups));
 
         const orFavorites = new Set(orData.favorites ?? []);
         const orFavoriteModels = (orData.models ?? []).filter((m) => orFavorites.has(m.id));

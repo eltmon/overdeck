@@ -26,6 +26,7 @@ import { readCodexConversationProviderError } from './codex-provider-error.js';
 import { readAcpConversationProviderError } from './acp-usage-limit.js';
 import { readConversationProviderError, type ConversationProviderError } from './conversation-provider-error.js';
 import { listPullRequestLinksForConversations } from './conversation-pull-requests.js';
+import { transcriptEndsOnUsageLimit } from './conversation-usage-limit.js';
 import { EMPTY_SCHEDULE_SUMMARY, listScheduleSummariesForConversations } from './conversation-schedules.js';
 import { EMPTY_CONVERSATION_TRIAGE, listConversationTriage } from './conversation-triage-store.js';
 import { loadVaultContinuityLookup, vaultContinuityFor, type ConversationContinuityInput } from './conversation-vault-continuity.js';
@@ -319,6 +320,11 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
             // JSONL parse failure — fall back to defaults
           }
         }
+      }
+      // PAN-4918 D-12: a turn that ended on a usage limit is not running, whatever the activity says.
+      if (isWorking && convSf && existsSync(convSf) && await transcriptEndsOnUsageLimit(row.harness, convSf)) {
+        isWorking = false;
+        currentTool = null;
       }
       const inputTarget = await readConversationInputTarget(row, sessionAlive, convSf);
       let pendingInputCount = 0;

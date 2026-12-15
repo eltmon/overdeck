@@ -11,6 +11,7 @@ import {
   renderNavBlock,
   replaceNavBlock,
   resolveWikiHref,
+  stripHeadingId,
   stripNavBlock,
 } from '../format.js';
 import type { WikiFrontMatter } from '../types.js';
@@ -53,6 +54,11 @@ describe('parseToc', () => {
     expect(partTwo.entries).toEqual([
       { number: 3, title: 'Findings', path: 'wiki/sub/c.md', description: 'what we found', line: 14 },
     ]);
+  });
+
+  it('parseToc strips a trailing {#id} (okf#14) from a part title', () => {
+    const toc = parseToc('## Basics {#basics}\n\n1. [A](a.md) — a\n', 'wiki/toc.md');
+    expect(toc.parts[0].title).toBe('Basics');
   });
 
   it('parseToc puts entries before any heading in an untitled part', () => {
@@ -321,6 +327,29 @@ describe('parseWikiFrontMatter', () => {
     expect(frontMatter.sources).toEqual([]);
     expect(body).toBe(text);
   });
+
+  it('parseWikiFrontMatter reads OKF v0.2 source objects', () => {
+    const text = [
+      '---',
+      'sources:',
+      '  - id: c1',
+      '    resource: "repo:src/a.ts@abc"',
+      '  - id: c2',
+      '    title: Spec',
+      '  - id: c3',
+      '  - docs/x.md',
+      '---',
+      'Body.',
+    ].join('\n');
+    const { frontMatter } = parseWikiFrontMatter(text);
+    expect(frontMatter.sources).toEqual(['repo:src/a.ts@abc', 'Spec', 'c3', 'docs/x.md']);
+  });
+
+  it('parseWikiFrontMatter drops a source object with no usable field', () => {
+    const text = ['---', 'sources:', '  - usage_count: 3', '---', 'Body.'].join('\n');
+    const { frontMatter } = parseWikiFrontMatter(text);
+    expect(frontMatter.sources).toEqual([]);
+  });
 });
 
 describe('pageTitle', () => {
@@ -331,5 +360,25 @@ describe('pageTitle', () => {
     const fmEmpty: WikiFrontMatter = { tags: [], sources: [] };
     expect(pageTitle(fmEmpty, '# Heading Text\n\nBody.', 'wiki/page.md')).toBe('Heading Text');
     expect(pageTitle(fmEmpty, 'No heading here.', 'wiki/my-page.md')).toBe('my-page');
+  });
+
+  it('pageTitle strips a trailing {#id} (okf#14) from a first-heading title', () => {
+    const fmEmpty: WikiFrontMatter = { tags: [], sources: [] };
+    expect(pageTitle(fmEmpty, '# Kafka log {#kafka}\n', 'a.md')).toBe('Kafka log');
+  });
+
+  it('pageTitle leaves a front matter title untouched', () => {
+    const fmWithTitle: WikiFrontMatter = { tags: [], sources: [], title: 'Kept {#kept}' };
+    expect(pageTitle(fmWithTitle, '# Heading\n', 'wiki/page.md')).toBe('Kept {#kept}');
+  });
+});
+
+describe('stripHeadingId', () => {
+  it('removes a trailing {#id}', () => {
+    expect(stripHeadingId('Two layers {#two-layers}')).toBe('Two layers');
+  });
+
+  it('leaves a title with no suffix unchanged', () => {
+    expect(stripHeadingId('Plain title')).toBe('Plain title');
   });
 });

@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-4473 — the share dialog and its lobby panel, opened from the conversation's ⋮ menu on an
  * isolated dashboard (its own temp `OVERDECK_HOME` and port, no Deacon), never the operator's live

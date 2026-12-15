@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-4560 render profiler — records which components commit, how often, and
  * their self render time while four scenarios run against a profiling build.

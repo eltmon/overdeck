@@ -11,6 +11,12 @@ const isVerification = process.env['OVERDECK_VERIFICATION'] === '1';
 const isFlakeLane = process.env['OVERDECK_FLAKE_LANE'] === '1';
 const retryEnabled = isCI || isVerification || isFlakeLane;
 const excludeQuarantined = (isCI || isVerification) && !isFlakeLane;
+// PAN-6580: CI shards publish per-test timing against each test's timeout and PSI
+// peaks (docs/TESTING.md, "Test timing headroom on CI"). Set reporters only then:
+// an explicit list turns off Vitest's automatic github-actions and agent reporters.
+const headroomReporters = isCI || process.env['OVERDECK_TEST_HEADROOM'] === '1'
+  ? { reporters: ['default', ...(process.env['GITHUB_ACTIONS'] === 'true' ? ['github-actions'] : []), './tests/reporters/timeout-headroom.ts'] }
+  : {};
 
 const quarantined = readQuarantineList(__dirname);
 const defaultInclude = includeBenchmarks
@@ -28,6 +34,7 @@ export default defineConfig({
   },
   test: {
     name: 'root',
+    ...headroomReporters,
     globals: true,
     environment: 'node',
     pool: 'forks',

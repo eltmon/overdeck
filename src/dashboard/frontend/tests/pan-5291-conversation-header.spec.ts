@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * The conversation header (PAN-5291, WI-11; AC-D1, NFR-4): the Changes and
  * Files buttons, the status line in words and the ⋯ menu, in a real browser

@@ -181,7 +181,7 @@ describe('ensureOpenKnowledge', () => {
       }),
       executeSetupPlan,
     })).rejects.toThrow(
-      "open-knowledge requires Node 24+; found v22.22.0. Install Node 24+ or run '/okf open --no-install' after installing manually.",
+      "open-knowledge requires Node 24+; found v22.22.0. Install Node 24+ or run 'pan knowledge open --no-install' after installing manually.",
     );
   });
 });

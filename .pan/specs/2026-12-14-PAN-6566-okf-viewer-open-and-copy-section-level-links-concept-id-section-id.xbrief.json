@@ -1,0 +1,625 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T15:13:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6566: okf viewer: open and copy section-level links (concept-id#section-id)",
+    "updated": "2026-12-14T15:23:06.382Z"
+  },
+  "plan": {
+    "id": "pan-6566",
+    "title": "okf viewer: open and copy section-level links (concept-id#section-id)",
+    "status": "running",
+    "uid": "b55548d3-2dc2-4359-b04e-9b924ba47696",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T15:13:25Z",
+    "updated": "2026-12-14T15:23:06.382Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6566",
+        "label": "PAN-6566",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/okf/issues/14",
+        "label": "eltmon/okf#14",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "okf",
+      "wiki-viewer",
+      "frontend",
+      "deep-links"
+    ],
+    "narratives": {
+      "Problem": "eltmon/okf#14 proposes stable section IDs ('## Heading {#id}') and the citeable address 'concept-id#section-id'. The bundle viewer (packages/okf, npx @overdeck/okf, and the shared WikiView in the dashboard wiki tab) renders '{#id}' literally, cannot open a concept ID, silently ignores a fragment that matches no heading, and has no way to copy a section's address.",
+      "Proposal": "Teach remarkHeadingSlugs to take a trailing {#id} as the heading's anchor (explicit IDs win over auto slugs) and stamp data-heading-id; derive the rendered anchors during render with remark-parse so WikiView can show a 'section not found' notice without effect state; rewrite /?c=<concept-id>#<section-id> to /p/<concept-id>.md#<section-id> in the standalone viewer's location store; add a 'Copy link to section' button, supplied through a SectionLinkProvider context that WikiView provides for OKF bundles, which copies '<concept-id>#<section-id>'; strip {#id} from index titles; document it in the okf README, knowledge.mdx and the changelog. Full detail: .pan/drafts/pan-6566.md.",
+      "NonGoals": "- No 'Referenced from' list or references/inbound.yaml parsing: eltmon/okf#14 has not defined that file (follow-up PAN-6568).\n- No extensionless /p/<concept-id> URLs and no CLI --section flag; /?c= is the only new entry point.\n- No copy button on headings without an explicit {#id}, in Karpathy wikis, or in code-pane and editor previews.\n- The copy action must not copy a http://127.0.0.1 URL; it copies the concept-id#section-id address.\n- No validation of duplicate section IDs (the okf skill's validate owns it).\n- No change to search-result snippets (src/lib/wiki/viewer/search.ts).\n- No change to the okf skill, publish.py, or the vendored sync-sources/skills/okf/ tree.\n- No change to chat-message Markdown rendering (no docLocation).\n- No setState inside a React effect and no new timers.\n- No fragment validation in the wiki lint (src/lib/wiki/lint.ts skips '#' links today and keeps doing so).\n- No not-found notice logic for pages over ChatMarkdown's LARGE_DOCUMENT_CHARS guard, which render as plain text without headings."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Implement okf#14's proposed '## Heading {#id}' syntax now with ID charset [A-Za-z0-9][A-Za-z0-9_.:-]*, kept in one regex constant per tree.",
+        "rationale": "okf#14 is open with no code; the issue body names this syntax, and isolating the regex makes a later upstream change a one-line edit."
+      },
+      {
+        "summary": "The 'Referenced from' list (references/inbound.yaml) is out of scope.",
+        "rationale": "The issue makes it conditional on okf#14 adding the file, and okf#14 has not defined its schema; inventing one would diverge from upstream."
+      },
+      {
+        "summary": "The only new entry point is /?c=<concept-id> (section from the URL hash or an encoded %23), rewritten in place to /p/<concept-id>.md#<section-id>.",
+        "rationale": "The issue's own example is ?c=…#…; the server already serves the viewer page for pathname '/', and the /p/ form keeps Back/Forward/Reload working unchanged."
+      },
+      {
+        "summary": "The copy action copies the section address text 'concept-id#section-id', not a localhost URL, and only in OKF bundles.",
+        "rationale": "The acceptance says the copy produces the same address format the skill documents; a localhost URL dies when the viewer stops; the address format is OKF's."
+      },
+      {
+        "summary": "An explicit ID replaces the heading's auto slug; auto slugs skip explicit IDs.",
+        "rationale": "Matches Pandoc/kramdown semantics and okf#14's intent that the ID is the anchor; reservation prevents an earlier auto slug from shadowing the explicit ID in querySelector."
+      },
+      {
+        "summary": "The not-found check parses the page with remark-parse during render; unified and remark-parse become direct frontend dependencies at the versions already in bun.lock.",
+        "rationale": "react-hooks/set-state-in-effect is an error with zero disables, so a DOM-check-then-setState effect is illegal; the shared parse keeps the check identical to the rendered anchors with no new download."
+      },
+      {
+        "summary": "The copy button and notice live in the shared WikiView, so the dashboard wiki tab gets them too.",
+        "rationale": "WikiView is the single shared wiki surface (PAN-6388/6403); forking behavior per host would add a prop for no user benefit."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The plan touches 25 files (the limit, not over it); the subsystem count exceeds 6 only because single top-level files (bun.lock, scripts/frontend-test-subset.txt, configuration/knowledge.mdx, changelog.d/pan-6566.md) each count as a subsystem. The code lives in two areas (the dashboard frontend wiki/markdown modules and src/lib/wiki), and the slices cannot ship as sibling issues because the copy action, the notice and the deep link all depend on the same heading-ID rule.",
+      "canonicalFilename": "2026-12-14-PAN-6566-okf-viewer-open-and-copy-section-level-links-concept-id-section-id.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "heading-ids",
+        "title": "Explicit {#id} section IDs in remarkHeadingSlugs and the sanitize schema",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T15:13:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6566",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/remarkHeadingSlugs.ts",
+            "src/dashboard/frontend/src/lib/markdownDocSanitize.ts",
+            "src/dashboard/frontend/src/lib/__tests__/remarkHeadingSlugs.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/markdownDocSanitize.test.ts",
+            "src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/remarkHeadingSlugs.test.ts src/lib/__tests__/markdownDocSanitize.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "remarkHeadingSlugs.test.ts and markdownDocSanitize.test.ts pass",
+            "lint:changed exits 0",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "section-anchors",
+            "missing-section-notice",
+            "copy-section-link"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add exported HEADING_ID_PATTERN = /\\s+\\{#([A-Za-z0-9][A-Za-z0-9_.:-]*)\\}\\s*$/ and exported assignHeadingAnchors(tree): string[] to src/dashboard/frontend/src/lib/remarkHeadingSlugs.ts. Pass 1 collects headings in document order and takes a trailing {#id} off each heading's LAST child only when it is a text node (remove the text node if it becomes empty); pass 2 stamps 'data-heading-slug' (and for explicit IDs also 'data-heading-id') in hProperties. Explicit ID: the anchor is the ID as-is. Auto slug: keep a `used` set seeded with every explicit ID and a per-base `seen` counter; occurrence = seen.get(base) ?? 0; candidate = occurrence === 0 ? base : `${base}-${occurrence}`; while used.has(candidate) increment occurrence and rebuild candidate; then add candidate to used and seen.set(base, occurrence + 1). Without explicit IDs this gives today's output for repeated headings (Intro x3 → intro, intro-1, intro-2) and also de-duplicates 'Intro', 'Intro 1', 'Intro' → intro, intro-1, intro-2. remarkHeadingSlugs() becomes a thin wrapper calling assignHeadingAnchors. Add 'dataHeadingId' next to 'dataHeadingSlug' in DOC_PREVIEW_SANITIZE_SCHEMA (markdownDocSanitize.ts line 27) and update its header comment. Add the tests the PRD lists for WI-1. Also in src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx (remarkPlugins useMemo, grep `...(docLocation ? [remarkHeadingSlugs] : [])`) move the remarkHeadingSlugs entry to directly after remarkGfm, so the ID is taken before remarkConversationReferences or remarkBareFileTextLinks can rewrite heading text; this keeps the render identical to sectionAnchors(), which runs only remark-parse + remark-gfm."
+        },
+        "items": [
+          {
+            "id": "heading-ids.ac1",
+            "title": "Given a heading text node 'Two layers {#two-layers}', when remarkHeadingSlugs runs, then hProperties holds data-heading-slug 'two-layers' and data-heading-id 'two-layers' and the text node value becomes 'Two layers' (remarkHeadingSlugs.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "heading-ids.ac2",
+            "title": "Given '## Setup' followed by '## Install {#setup}', when remarkHeadingSlugs runs, then the slugs are 'setup-1' and 'setup' in document order, so the explicit ID wins.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "heading-ids.ac3",
+            "title": "Given a heading whose last child is inline code containing '{#x}', when remarkHeadingSlugs runs, then the inline code value is unchanged and no data-heading-id is set.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "heading-ids.ac4",
+            "title": "Given an h2 hast element with dataHeadingId and dataHeadingSlug, when sanitizeWithSchema runs with DOC_PREVIEW_SANITIZE_SCHEMA, then both properties are preserved (markdownDocSanitize.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "heading-ids.ac5",
+            "title": "Given ChatMarkdown.tsx, when its remarkPlugins list is built with a docLocation, then remarkHeadingSlugs comes directly after remarkGfm and before remarkConversationReferences (visible in the diff; remarkHeadingSlugs.test.ts and existing ChatMarkdown tests still pass).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "section-anchors",
+        "title": "sectionAnchors(): anchors a Markdown body renders, via remark-parse",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T15:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6566",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/markdownSectionAnchors.ts",
+            "src/dashboard/frontend/src/lib/__tests__/markdownSectionAnchors.test.ts",
+            "src/dashboard/frontend/package.json",
+            "bun.lock",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/markdownSectionAnchors.test.ts",
+            "node scripts/run-frontend-test-subset.mjs --dry-run",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "markdownSectionAnchors.test.ts passes",
+            "the dry-run list includes src/lib/__tests__/markdownSectionAnchors.test.ts",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add \"remark-parse\": \"^11.0.0\" and \"unified\": \"^11.0.5\" to src/dashboard/frontend/package.json dependencies (sorted) and run bun install at the repo root; bun.lock must still resolve remark-parse@11.0.0 and unified@11.0.5 only (stop and report otherwise). Create src/dashboard/frontend/src/lib/markdownSectionAnchors.ts exporting sectionAnchors(markdown): ReadonlySet<string> (unified().use(remarkParse).use(remarkGfm).parse(markdown), then assignHeadingAnchors) and hasSection(anchors, fragment) = anchors.has(fragment) || anchors.has(headingSlug(fragment)). Add the new test file and list it in scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "section-anchors.ac1",
+            "title": "Given markdown '## Intro\\n\\n## Intro\\n\\n## Two layers {#two-layers}', when sectionAnchors runs, then it returns a set containing exactly 'intro', 'intro-1' and 'two-layers'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-anchors.ac2",
+            "title": "Given a '## Not a heading' line inside a fenced code block, when sectionAnchors runs, then the returned set does not contain 'not-a-heading'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-anchors.ac3",
+            "title": "Given anchors {'two-layers'}, hasSection returns true for 'Two-Layers' and false for 'gone'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-anchors.ac4",
+            "title": "Given the branch, when bun.lock is inspected, then the frontend workspace lists remark-parse and unified and the resolved versions remain remark-parse@11.0.0 and unified@11.0.5.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "missing-section-notice",
+        "title": "Section-not-found notice in WikiView",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T15:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6566",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/WikiView.tsx",
+            "src/dashboard/frontend/src/components/wiki/__tests__/WikiView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/WikiView.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "WikiView.test.tsx passes",
+            "lint:changed exits 0 (no react-hooks/set-state-in-effect error)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In WikiView.tsx compute displayed = text !== undefined && index.toc ? stripNavFooter(text) : text once (after the indexQuery early returns) and pass it to MarkdownTab. Derive missingSection during render: fragment set, displayed defined, page not pending and not errored, and !hasSection(sectionAnchors(splitFrontMatter(displayed).content), fragment). Render <p role=\"status\" data-testid=\"wiki-section-missing\"> 'Section #<fragment> was not found on this page. It may have been renamed or removed.' between WikiPageHeader and the body. In the existing scroll effect, when fragment is set and findHeadingBySlug returns null, set body.scrollTop = 0. Never setState in an effect. Tests: happy-dom may lack scrollIntoView; install a stub the way CodePane.preview-navigation.test.tsx (lines 73-93) does (assign Element.prototype.scrollIntoView = function () {} in beforeEach, restore after) and then vi.spyOn it."
+        },
+        "items": [
+          {
+            "id": "missing-section-notice.ac1",
+            "title": "Given WikiView on wiki/b.md with fragment 'nope', when the page loads, then an element with data-testid wiki-section-missing renders and its text contains '#nope'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "missing-section-notice.ac2",
+            "title": "Given WikiView on wiki/b.md ('## Usage') with fragment 'usage', when the page loads, then no wiki-section-missing element renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "missing-section-notice.ac3",
+            "title": "Given a page containing '## Usage {#use}' opened with fragment 'use', when it loads, then no notice renders and Element.prototype.scrollIntoView is called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "missing-section-notice.ac4",
+            "title": "Given a source whose readPage never resolves and fragment 'nope', when WikiView renders, then no wiki-section-missing element renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "concept-address-url",
+        "title": "Accept /?c=<concept-id>#<section-id> in the standalone viewer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T15:13:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6566",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/wikiModel.ts",
+            "src/dashboard/frontend/src/components/wiki/standalone/viewerLocation.ts",
+            "src/dashboard/frontend/src/components/wiki/__tests__/wikiModel.test.ts",
+            "src/dashboard/frontend/src/components/wiki/standalone/__tests__/viewerLocation.test.ts",
+            "src/dashboard/frontend/src/components/wiki/standalone/__tests__/StandaloneWikiApp.test.tsx",
+            "src/lib/wiki/viewer/__tests__/server.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/wikiModel.test.ts src/components/wiki/standalone/__tests__/viewerLocation.test.ts src/components/wiki/standalone/__tests__/StandaloneWikiApp.test.tsx",
+            "npx vitest run src/lib/wiki/viewer/__tests__/server.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "wikiModel, viewerLocation and StandaloneWikiApp tests pass",
+            "server.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add conceptIdOf(wikiPath) (strip /\\.(md|mdx|markdown)$/i) and conceptPagePath(conceptId) (drop leading '/', append '.md' unless it already has a Markdown suffix) to wikiModel.ts. Add exported conceptAddressUrl(pathname, search, hash): string | null to viewerLocation.ts: only for pathname '/', reads ?c=, splits the value at its first '#', prefers the URL hash for the section, returns viewerUrlFor(conceptPagePath(concept), section) or null for an empty concept. In start(), before reading historyNumber('idx'), call it with window.location and, when non-null, history.replaceState(history.state, '', canonical). Update the file header comment to document /?c=. Tests per PRD WI-4: StandaloneWikiApp uses an auto-slug heading '## Usage' so this item does not depend on heading-ids; server.test.ts adds '/?c=wiki/a' to the existing viewer-page path loop (line 177). StandaloneWikiApp.test.tsx: stub scrollIntoView the same way as CodePane.preview-navigation.test.tsx before spying."
+        },
+        "items": [
+          {
+            "id": "concept-address-url.ac1",
+            "title": "Given conceptAddressUrl, when called with ('/', '?c=capture/log', '#two-layers') or ('/', '?c=capture/log%23two-layers', ''), then it returns '/p/capture/log.md#two-layers'; when called with search '?c=' or pathname '/p/x.md', then it returns null (viewerLocation.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "concept-address-url.ac2",
+            "title": "Given the URL /?c=wiki/b#use before the store starts, when getViewerLocation() runs, then it returns path 'wiki/b.md', fragment 'use', canBack false, and window.location.pathname equals '/p/wiki/b.md' (no new history entry).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "concept-address-url.ac3",
+            "title": "Given StandaloneWikiApp rendered at /?c=<concept>#usage, when the page loads, then the concept's page renders and scrollIntoView is called on the heading with data-heading-slug 'usage'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "concept-address-url.ac4",
+            "title": "Given the viewer server, when GET /?c=wiki/a is requested, then it responds 200 with the viewer index.html body (server.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "concept-address-url.ac5",
+            "title": "Given wikiModel, conceptIdOf('capture/log.md') returns 'capture/log' and conceptPagePath('/a.md') returns 'a.md' (wikiModel.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "copy-section-link",
+        "title": "Copy link to section button on OKF headings with an explicit ID",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T15:13:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6566",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/MarkdownDocHeading.tsx",
+            "src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx",
+            "src/dashboard/frontend/src/components/wiki/WikiView.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MarkdownDocHeading.test.tsx",
+            "src/dashboard/frontend/src/components/wiki/__tests__/WikiView.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/MarkdownDocHeading.test.tsx src/components/wiki/__tests__/WikiView.test.tsx",
+            "npm run lint:changed",
+            "npm run build && node packages/okf/bin/overdeck-okf.mjs .tmp/pan-6566-uat-bundle --no-open --port 4651"
+          ],
+          "expected_outputs": [
+            "MarkdownDocHeading.test.tsx and WikiView.test.tsx pass",
+            "lint:changed exits 0",
+            "the bin prints 'Wiki viewer: http://127.0.0.1:4651/' and serves the fixture bundle for the Playwright UAT"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. New src/dashboard/frontend/src/components/chat/MarkdownDocHeading.tsx exporting SectionLinkHost { addressFor(id): string }, SectionLinkProvider (context Provider, default null) and headingRenderer(level). The renderer returns the plain <hN {...props}> unless a SectionLinkProvider is above it AND props['data-heading-id'] is a string; then it appends a CopySectionButton (aria-label 'Copy link to section <id>', lucide Link2 icon, class 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100' so it shows on hover, on keyboard focus, and always on touch devices). Click: navigator.clipboard?.writeText(address) → status 'copied' shows 'Copied'; missing clipboard or rejection → status 'failed' shows 'Copy this address: <code class=select-all>address</code>'. onBlur/onMouseLeave reset to idle. No timers, state set only in handlers. In ChatMarkdown.tsx create module-scope DOC_HEADINGS = { h1: headingRenderer(1) … h6 } and spread it into the docLocation-only components block (lines 511-516). In WikiView.tsx wrap the page body in <SectionLinkProvider value={kind === 'okf' ? { addressFor: (id) => `${conceptIdOf(currentPath)}#${id}` } : null}>. List the new test file in scripts/frontend-test-subset.txt (sorted). Then run the UAT: create a gitignored fixture bundle at .tmp/pan-6566-uat-bundle/ with index.md (must contain the line '<!-- OKF:INDEX:BEGIN -->' and '<!-- OKF:INDEX:END -->' so the viewer reports kind 'okf'), log.md, and capture/kafka-capture-log.md containing '# Kafka capture log', a long paragraph, then '## Two layers {#two-layers}'. Run `npm run build` (builds dist/okf-viewer and packages/okf/dist + web-dist), then `node packages/okf/bin/overdeck-okf.mjs .tmp/pan-6566-uat-bundle --no-open --port 4651` in the background. With an isolated Playwright browser context (its own profile; never another agent's session) open http://127.0.0.1:4651/?c=capture/kafka-capture-log#two-layers, http://127.0.0.1:4651/?c=capture/kafka-capture-log#missing, and click Copy link to section (grant clipboard-write permission to the context). Stop the server afterwards."
+        },
+        "items": [
+          {
+            "id": "copy-section-link.ac1",
+            "title": "Given a SectionLinkProvider whose addressFor returns 'wiki/b#use' and a heading with data-heading-id 'use', when the 'Copy link to section use' button is clicked with a resolving navigator.clipboard.writeText stub, then writeText receives 'wiki/b#use' and the text 'Copied' renders (MarkdownDocHeading.test.tsx).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "copy-section-link.ac2",
+            "title": "Given a writeText stub that rejects, when the button is clicked, then 'Copy this address:' and 'wiki/b#use' render as text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "copy-section-link.ac3",
+            "title": "Given an okf WikiView page wiki/b.md containing '## Usage {#use}', when it renders, then the heading text is 'Usage' with no braces and a 'Copy link to section use' button renders; the same page with kind 'karpathy', or a heading with no {#id}, renders no such button (WikiView.test.tsx).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "copy-section-link.ac4",
+            "title": "Given the fixture OKF bundle at .tmp/pan-6566-uat-bundle served by `node packages/okf/bin/overdeck-okf.mjs --no-open --port 4651` after `npm run build`, and an isolated Playwright browser context, when /?c=capture/kafka-capture-log#two-layers opens then the 'Two layers' heading is in the viewport and the URL path is /p/capture/kafka-capture-log.md; when /?c=capture/kafka-capture-log#missing opens then a notice naming '#missing' is visible; when Copy link to section is clicked then the visible text 'Copied' appears.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "index-title-strip",
+        "title": "Strip {#id} from page titles and reading-path part titles in the wiki index",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T15:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6566",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/format.ts",
+            "src/lib/wiki/__tests__/format.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/__tests__/format.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "format.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In src/lib/wiki/format.ts add TRAILING_HEADING_ID_RE = /\\s+\\{#[A-Za-z0-9][A-Za-z0-9_.:-]*\\}\\s*$/ (comment: same rule as HEADING_ID_PATTERN in the frontend lib/remarkHeadingSlugs.ts) and exported stripHeadingId(text). Apply it in pageTitle's first-heading branch (line 346) and to the reading-path part title (line 40). Front matter titles are not touched."
+        },
+        "items": [
+          {
+            "id": "index-title-strip.ac1",
+            "title": "pageTitle({ tags: [], sources: [] }, '# Kafka log {#kafka}\\n', 'a.md') returns 'Kafka log' (format.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "index-title-strip.ac2",
+            "title": "Given a reading-path file with '## Basics {#basics}', when it is parsed, then the part title is 'Basics'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "index-title-strip.ac3",
+            "title": "Given a heading '# Plain title', when pageTitle runs, then it returns 'Plain title' unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-section-links",
+        "title": "Document section links in the okf README, knowledge.mdx and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T15:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6566",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/okf/README.md",
+            "configuration/knowledge.mdx",
+            "changelog.d/pan-6566.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '?c=' packages/okf/README.md configuration/knowledge.mdx",
+            "grep -n 'Copy link to section' packages/okf/README.md configuration/knowledge.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both greps print a line from each file"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. packages/okf/README.md: new '## Links to a section' section after 'What a wiki folder needs' stating the {#id} heading syntax, the /?c=capture/kafka-capture-log#two-layers example (and that /p/<path>.md#<id> also works), the notice for a missing ID, and the OKF-only Copy link to section button that copies capture/kafka-capture-log#two-layers (the okf skill's section address, eltmon/okf#14). configuration/knowledge.mdx 'Read a bundle without Overdeck': a paragraph with the same facts plus that the dashboard wiki tab shows the same button and notice. changelog.d/pan-6566.md: '#### New' with one bullet ending ([#6566](https://github.com/eltmon/overdeck/issues/6566))."
+        },
+        "items": [
+          {
+            "id": "docs-section-links.ac1",
+            "title": "packages/okf/README.md contains a '## Links to a section' heading, the URL example with '?c=capture/kafka-capture-log#two-layers', and the phrase 'Copy link to section'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-section-links.ac2",
+            "title": "configuration/knowledge.mdx 'Read a bundle without Overdeck' section contains the '?c=' example and states that a missing section ID shows a notice naming it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-section-links.ac3",
+            "title": "changelog.d/pan-6566.md has exactly one '#### New' heading and one bullet linking issue #6566, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "heading-ids",
+        "to": "section-anchors",
+        "type": "blocks"
+      },
+      {
+        "from": "section-anchors",
+        "to": "missing-section-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "heading-ids",
+        "to": "copy-section-link",
+        "type": "blocks"
+      },
+      {
+        "from": "missing-section-notice",
+        "to": "copy-section-link",
+        "type": "blocks"
+      },
+      {
+        "from": "concept-address-url",
+        "to": "copy-section-link",
+        "type": "blocks"
+      },
+      {
+        "from": "section-anchors",
+        "to": "copy-section-link",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

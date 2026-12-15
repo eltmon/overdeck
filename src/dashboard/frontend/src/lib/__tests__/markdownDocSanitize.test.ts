@@ -42,6 +42,16 @@ describe('DOC_PREVIEW_SANITIZE_SCHEMA', () => {
     expect(h2.properties.className).toEqual(['sr-only'])
   })
 
+  it('keeps data-heading-id alongside data-heading-slug', () => {
+    const input = tree([
+      element('h2', { dataHeadingId: 'two-layers', dataHeadingSlug: 'two-layers' }, [text('Two layers')]),
+    ])
+    const output = sanitizeWithSchema(input)
+    const [h2] = output.children as Element[]
+    expect(h2.properties.dataHeadingId).toBe('two-layers')
+    expect(h2.properties.dataHeadingSlug).toBe('two-layers')
+  })
+
   it('keeps a file:line href', () => {
     const input = tree([element('a', { href: 'src/a.ts:12' }, [text('At')])])
     const output = sanitizeWithSchema(input)

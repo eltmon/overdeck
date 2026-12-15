@@ -47,6 +47,7 @@ export function getFriendlyModelName(fullModel: string | undefined | null): stri
 
   // OpenAI models ([372k] long-context variants before their base ids)
   if (backingModel.includes('gpt-6-astra-law')) return 'GPT-6 Astra for Law';
+  if (backingModel.includes('gpt-6-astra')) return 'GPT-6 Astra';
   if (backingModel.includes('gpt-6-rosalind')) return 'GPT-6 Rosalind';
   if (backingModel.includes('gpt-6.3-astra')) return 'GPT-6.3 Astra';
   if (backingModel.includes('gpt-6.2-astra')) return 'GPT-6.2 Astra';
@@ -86,6 +87,10 @@ export function getFriendlyModelName(fullModel: string | undefined | null): stri
   if (backingModel.includes('gemini-4-hydrogen')) return 'Gemini 4 Hydrogen';
   if (backingModel.includes('gemini-4')) return 'Gemini 4';
   if (backingModel.includes('gemini-3.1-pro-preview') || backingModel.includes('gemini-3.1-pro')) return 'Gemini 3.1 Pro';
+  if (backingModel.includes('gemini-3.5-flash-lite')) return 'Gemini 3.5 Flash Lite';
+  if (backingModel.includes('gemini-3.5-flash')) return 'Gemini 3.5 Flash';
+  if (backingModel.includes('gemini-3.5-pro')) return 'Gemini 3.5 Pro';
+  if (backingModel.includes('gemini-3.5')) return 'Gemini 3.5';
   if (backingModel.includes('gemini-3-flash')) return 'Gemini 3 Flash';
   if (backingModel.includes('gemini-3')) return 'Gemini 3';
   if (backingModel.includes('gemini-2.5')) return 'Gemini 2.5';

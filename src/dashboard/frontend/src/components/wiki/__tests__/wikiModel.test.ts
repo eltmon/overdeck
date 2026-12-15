@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   backlinksOf,
   breadcrumbOf,
+  conceptIdOf,
+  conceptPagePath,
   isRawSource,
   pagesByFolder,
   previousNext,
@@ -179,5 +181,21 @@ describe('isRawSource', () => {
     expect(isRawSource('raw')).toBe(true)
     expect(isRawSource('rawish.md')).toBe(false)
     expect(isRawSource('wiki/raw/a.md')).toBe(false)
+  })
+})
+
+describe('conceptIdOf', () => {
+  it('drops the Markdown suffix', () => {
+    expect(conceptIdOf('capture/log.md')).toBe('capture/log')
+  })
+})
+
+describe('conceptPagePath', () => {
+  it('appends .md when there is no Markdown suffix', () => {
+    expect(conceptPagePath('capture/log')).toBe('capture/log.md')
+  })
+
+  it('drops a leading slash', () => {
+    expect(conceptPagePath('/a.md')).toBe('a.md')
   })
 })

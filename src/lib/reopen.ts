@@ -9,6 +9,8 @@
  * the tracker and the PR, and reopening the tracker issue (plus closing the old
  * PR) is what changes them. What is left here is the state Overdeck does own:
  * the issue-closed cache and the scope xBRIEF's continue-file breadcrumb.
+ * PAN-6519: it also records a `reopened` delivery fact (`cloister/delivery-facts.ts`)
+ * for the seven-day reopen count in Work → Analytics.
  *
  * All filesystem I/O uses fs/promises so this is safe on the dashboard event loop.
  */
@@ -16,6 +18,7 @@
 import { appendContinueSessionEntryForIssue } from './xbrief/lifecycle-io.js';
 import { resolveProjectFromIssueSync } from './projects.js';
 import { clearIssueClosedCache } from './cloister/issue-closed.js';
+import { recordDeliveryFact } from './cloister/delivery-facts.js';
 
 export interface ReopenResult {
   /** True when a `reason: 'resume'` entry was appended to the continue file. */
@@ -41,6 +44,8 @@ export async function reopenWorkspaceState(
   };
 
   clearIssueClosedCache(issueId);
+  // PAN-6519: measurement history for Work → Analytics; never throws.
+  recordDeliveryFact({ issueId, kind: 'reopened', actor: null, at: Date.now() });
 
   const resolved = resolveProjectFromIssueSync(issueId);
   if (resolved) {

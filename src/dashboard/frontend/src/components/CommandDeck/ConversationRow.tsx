@@ -1,13 +1,11 @@
-import { Fragment, useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useDashboardStore } from '../../lib/store';
-import { Columns2, Circle, Archive, Copy, Check, X, Pencil, Sparkles, Star, Loader2, Terminal, FileCode, Search, Globe, Wrench, Zap, GitBranch, GitBranchPlus, GitFork, AlertCircle, Info, Scissors, TriangleAlert, FileText, FileX, ExternalLink, Share2, MoreVertical, FolderInput, MonitorSmartphone, CheckSquare, Square, CalendarClock } from 'lucide-react';
-import { toolNameToPhase, getPhaseLabel, isSpinnerPhase } from '../../lib/workingPhase';
+import { Columns2, Archive, Copy, Check, X, Pencil, Sparkles, Star, Loader2, GitBranch, GitBranchPlus, GitFork, AlertCircle, Info, TriangleAlert, FileText, FileX, ExternalLink, Share2, MoreVertical, FolderInput, MonitorSmartphone, CheckSquare, Square, CalendarClock } from 'lucide-react';
 import { useConfirm } from '../DialogProvider';
 import { continueTargetOf, openContinueOnDevice } from '../chat/continueOnDevice/continueOnDeviceStore';
 import { VaultRowSyncMenuItem } from './VaultRowSyncMenuItem';
 import { useNow } from '../../hooks/useNow';
-import { AwaitingInputIndicator } from '../AwaitingInputIndicator';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import type { Conversation } from './ConversationList';
 import type { ConversationMutations } from './useConversationMutations';
@@ -18,17 +16,21 @@ import { currentPlatform } from '../../lib/shortcuts/keys';
 import { CONVERSATION_DRAG_TYPE, useConversationDragStore } from '../Stage/conversationDragStore';
 import { fallbackBadgeTone } from './fallbackBadge';
 import { isScrollInsideMenu, MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
-import { isOfflineLinked, LinkedMachineChip, LinkedOfflineMeta, LinkedRowMenuItems } from './LinkedConversationRow';
+import { chipMachineLabel, isOfflineLinked, LinkedMachineChip, LinkedOfflineMeta, LinkedRowMenuItems } from './LinkedConversationRow';
+import { isLinkedConversation } from '../../lib/linkedConversation';
 import { PullRequestMenuItems } from './PullRequestMenuItems';
 import { ScheduleMenuItem } from '../chat/ConversationScheduleDialog';
 import { TriageMenuItems } from './TriageMenuItems';
 import { formatLocalWhen, formatSnoozeWake, isSnoozed } from './conversation-triage';
 import { PullRequestBadge } from '../primitives/PullRequestBadge';
-import { conversationMetaParts } from './conversationMeta';
+import { conversationMetaSlots } from './conversationMeta';
+import { ConversationMetaLine } from './ConversationMetaLine';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 import styles from './styles/command-deck.module.css';
 import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
-import { UsageLimitMark } from '../plan-usage/UsageLimitMark';
+import { ConversationStatusSlot } from './ConversationStatusSlot';
+import { ConversationProviderTag } from './ConversationProviderTag';
+import { resolveConversationStatus } from './conversationStatus';
 
 function formatStalledTime(timestamp: string): string {
   return new Date(timestamp).toLocaleTimeString([], {
@@ -38,45 +40,8 @@ function formatStalledTime(timestamp: string): string {
   });
 }
 
-// ─── WorkingSpinner ───────────────────────────────────────────────────────────
-
-const PHASE_ICONS = {
-  init:       Zap,
-  thinking:   Loader2,
-  bash:       Terminal,
-  file:       FileCode,
-  search:     Search,
-  web:        Globe,
-  agent:      Loader2,
-  tool:       Wrench,
-  processing: Loader2,
-} as const;
-
-export function WorkingSpinner({
-  size,
-  currentTool,
-  'aria-label': ariaLabel,
-}: {
-  size: number;
-  currentTool: string | null;
-  'aria-label'?: string;
-}) {
-  const phase = currentTool ? toolNameToPhase(currentTool) : 'thinking';
-  const Icon = PHASE_ICONS[phase];
-  const label = getPhaseLabel(phase);
-  const iconClass = isSpinnerPhase(phase)
-    ? styles.conversationWorkingSpinner
-    : styles.conversationWorkingPulse;
-  return (
-    <span title={label} style={{ display: 'contents' }}>
-      <Icon
-        size={size}
-        className={iconClass}
-        aria-label={ariaLabel ?? label}
-      />
-    </span>
-  );
-}
+// WorkingSpinner moved to ConversationStatusSlot.tsx (PAN-6564); re-exported for existing importers.
+export { WorkingSpinner } from './ConversationStatusSlot';
 
 // ─── ConversationRow ─────────────────────────────────────────────────────────
 
@@ -202,7 +167,6 @@ export function ConversationRow({
   const now = useNow(60_000);
   const { display } = useMoneyFormat();
   const limitEntry = useHeldSession(conv.tmuxSession); // PAN-6057: published by the hold poll; no request per row
-  const meta = conversationMetaParts({ ...conv, usageLimited: limitEntry !== null }, now, display);
 
   const openMenu = useCallback((e: React.MouseEvent | React.KeyboardEvent) => {
     e.stopPropagation();
@@ -268,8 +232,6 @@ export function ConversationRow({
     </span>
   ) : null;
   const iconSize = isNested ? 10 : 11;
-  const dotSize = isNested ? 6 : 7;
-  const spinnerSize = isNested ? 10 : 12;
   const stalledLabel = conv.stalledSince
     ? `waiting on agent — no activity since ${formatStalledTime(conv.stalledSince)}`
     : null;
@@ -332,9 +294,13 @@ export function ConversationRow({
 
   const handleArchiveClick = useCallback(async () => {
     if (mutations.isArchivePending(conv.name)) return;
+    // PAN-4918 D-13: a linked row is archived on the machine that runs it; favorited rows are never linked.
+    const machine = isLinkedConversation(conv) ? chipMachineLabel(conv.machineLabel ?? 'another machine') : null;
     const ok = await confirm({
-      title: conv.isFavorited ? 'Archive favorited conversation' : 'Archive conversation',
-      message: conv.isFavorited
+      title: machine ? `Archive conversation on ${machine}` : conv.isFavorited ? 'Archive favorited conversation' : 'Archive conversation',
+      message: machine
+        ? `Archive "${conv.title ?? conv.name}" on ${machine}? This ends the session on ${machine} and moves it to that machine's archive.`
+        : conv.isFavorited
         ? `"${conv.title ?? conv.name}" is favorited.\n\nArchiving will remove the favorite, end the session, and move it to the archive.`
         : `Archive "${conv.title ?? conv.name}"? This ends the session and moves it to the archive.`,
       confirmLabel: 'Archive',
@@ -342,9 +308,17 @@ export function ConversationRow({
       variant: 'destructive',
     });
     if (ok) mutations.archive(conv.name);
-  }, [conv.isFavorited, conv.title, conv.name, confirm, mutations]);
+  }, [conv, confirm, mutations]);
 
   const offlineLinked = isOfflineLinked(conv); // PAN-4650: muted title, hollow dot, offline metadata
+  const status = resolveConversationStatus({
+    ...conv,
+    isAwaitingPermission,
+    isCompacting,
+    usageLimited: limitEntry !== null,
+    offlineLinked,
+  });
+  const metaSlots = conversationMetaSlots(conv, status, now, display);
   const itemClass = (offlineLinked ? `${styles.linkedRowOffline} ` : '') + (isNested
     ? `${styles.projectConvItem} ${isSelected ? styles.projectConvItemSelected : ''} ${leavingKind ? styles.conversationRowLeaving : ''}`
     : `${styles.conversationItem} ${isSelected || isMultiSelected ? styles.conversationItemSelected : ''} ${leavingKind ? styles.conversationRowLeaving : ''} ${conv.isFavorited ? styles.conversationItemFavorited : ''} ${menuOpen ? styles.conversationItemMenuOpen : ''}`);
@@ -384,6 +358,9 @@ export function ConversationRow({
     <PullRequestBadge
       link={conv.pullRequest}
       extraCount={Math.max(0, (conv.pullRequestCount ?? 1) - 1)}
+      // PAN-6564: the flat row's meta tail is 34px at the default width, so it
+      // takes the compact mark; nested rows keep the full badge.
+      compact={!isNested}
     />
   ) : null;
   const scheduleCount = conv.scheduleCount ?? 0;
@@ -416,7 +393,7 @@ export function ConversationRow({
       {conv.forkStatus && conv.forkStatus !== 'failed' && (
         <span className={styles.conversationForkStatus} title={`Fork: ${conv.forkStatus}`}>
           <Loader2 size={10} className={styles.conversationWorkingSpinner} />
-          <span>{conv.forkStatus === 'summarizing' ? 'Summarizing...' : conv.forkStatus === 'spawning' ? 'Spawning...' : 'Injecting...'}</span>
+          <span>{conv.forkStatus === 'summarizing' ? 'Summarizing...' : conv.forkStatus === 'spawning' ? 'Spawning...' : conv.forkStatus === 'handoff' ? 'Handing off...' : 'Injecting...'}</span>
         </span>
       )}
       {conv.forkStatus === 'failed' && (
@@ -540,76 +517,15 @@ export function ConversationRow({
         </span>
       )}
 
-      {/* Status indicator */}
-      {conv.forkStatus && conv.forkStatus !== 'failed' ? (
-        <Loader2
-          size={spinnerSize}
-          className={styles.conversationWorkingSpinner}
-          style={{ color: 'var(--warning)' }}
-          aria-label={`Forking ${conv.name}`}
-        />
-      ) : isCompacting ? (
-        <span title="Compacting conversation history" style={{ display: 'contents' }}>
-          <Scissors
-            size={spinnerSize}
-            className={styles.conversationWorkingPulse}
-            style={{ color: 'var(--success)' }}
-            aria-label={`Compacting ${conv.name}`}
-          />
-        </span>
-      ) : isAwaitingPermission ? (
-        <span title="Waiting for your permission" style={{ display: 'contents' }}>
-          <TriangleAlert
-            size={spinnerSize}
-            className={styles.conversationPermissionAlert}
-            aria-label={`Waiting for permission in ${conv.name}`}
-          />
-        </span>
-      ) : limitEntry ? (
-        <UsageLimitMark entry={limitEntry} size={spinnerSize} />
-      ) : (conv.pendingInputCount ?? 0) > 0 ? (
-        // PAN-1520 — conv has an open AskUserQuestion/plan-mode/etc. Pulses so
-        // the row is spottable from a distance, and clicking it re-opens the
-        // dialog: dismissing (or losing) the modal must never strand the
-        // question with no way back to it.
-        <AwaitingInputIndicator
-          kinds={conv.pendingInputKinds}
-          size={spinnerSize}
-          onClick={() => {
-            // D13: an agent-request kind has no reopenable dialog payload —
-            // requestAskUserQuestionReopen would be a dead click — so open
-            // the conversation instead, where the pinned card answers it.
-            const kinds = conv.pendingInputKinds ?? [];
-            // PAN-5681: a pane choice menu (the usage-limit menu included) is
-            // answered from the card in the conversation, so it opens that too.
-            const hasDialog = kinds.includes('askUserQuestion') || kinds.includes('exitPlanMode') || kinds.includes('enterPlanMode');
-            const answeredInConversation = ['secretRequest', 'machineLink', 'paneChoice', 'usageLimit'].some((k) => kinds.includes(k));
-            if (answeredInConversation && !hasDialog) onSelect(conv.name);
-            else requestAskUserQuestionReopen(conv.name);
-          }}
-        />
-      ) : conv.stalledSince ? (
-        <AlertCircle
-          size={spinnerSize}
-          className={styles.conversationStalledIcon}
-          aria-hidden="true"
-        />
-      ) : conv.isWorking ? (
-        <WorkingSpinner
-          size={spinnerSize}
-          currentTool={conv.currentTool ?? null}
-          aria-label={`Agent working in ${conv.name}`}
-        />
-      ) : (
-        <Circle
-          size={dotSize}
-          className={styles.conversationDot}
-          style={{
-            fill: offlineLinked ? 'transparent' : conv.sessionAlive ? 'var(--success)' : 'var(--muted-foreground)',
-            color: conv.sessionAlive ? 'var(--success)' : 'var(--muted-foreground)',
-          }}
-        />
-      )}
+      {/* Status indicator (PAN-6564): one resolver, one slot. */}
+      <ConversationStatusSlot
+        conv={conv}
+        status={status}
+        limitEntry={limitEntry}
+        variant={isNested ? 'nested' : 'flat'}
+        onReopenInput={requestAskUserQuestionReopen}
+        onSelect={onSelect}
+      />
 
       {markProjectKey && (
         <ProjectMark size="sm" name={markName ?? markProjectKey} projectKey={markProjectKey} muted={markProjectKey === NO_PROJECT_KEY} />
@@ -659,54 +575,41 @@ export function ConversationRow({
           {pullRequestBadge}
           {scheduleBadge}
           {forkBadges}
+          <ConversationProviderTag harness={conv.harness} model={conv.model} variant="nested" />
         </>
       ) : (
-        // Flat list rows: title on line 1, then the meta line in words
-        // (PAN-5293 F-D15): state · changes · harness · cost, then the chips.
+        // Flat list rows: title and provider tag on line 1, then the meta
+        // grid (PAN-6564): activity, changes, cost, then the chips.
         <span className={styles.conversationMain}>
-          <span className={`${styles.conversationName} ${mutations.isRetitlePending(conv.name) ? styles.titleRegenerating : ''}`}>{conv.title ?? conv.name}</span>
-          <span className={styles.conversationMetaLine} title={leavingLabel ? undefined : meta.title} data-testid="conversation-meta-line">
-            {leavingLabel ?? (
-              <>
-                {meta.parts.map((part, index) => (
-                  <Fragment key={part.key}>
-                    {index > 0 && part.key !== 'deletions' && <span className={styles.conversationMetaSep} aria-hidden>·</span>}
-                    <span
-                      title={part.title}
-                      data-meta-part={part.key}
-                      className={[
-                        styles.conversationMetaPart,
-                        part.key === 'cost' ? styles.conversationMetaCost : '',
-                        part.tone === 'additions' ? 'font-mono text-success-foreground'
-                          : part.tone === 'deletions' ? 'font-mono text-destructive-foreground'
-                          : part.tone === 'muted' ? 'text-muted-foreground' : '',
-                      ].filter(Boolean).join(' ')}
-                    >
-                      {part.text}
-                    </span>
-                  </Fragment>
-                ))}
+          <span className={styles.conversationTitleLine}>
+            <span className={`${styles.conversationName} ${mutations.isRetitlePending(conv.name) ? styles.titleRegenerating : ''}`}>{conv.title ?? conv.name}</span>
+            <ConversationProviderTag harness={conv.harness} model={conv.model} tight={Boolean(markProjectKey)} />
+          </span>
+          {leavingLabel ? (
+            <span className={styles.conversationMetaLine} data-testid="conversation-meta-line">{leavingLabel}</span>
+          ) : (
+            // PAN-6564: four fixed slots; the tail holds the chips in a fixed order.
+            <ConversationMetaLine
+              slots={metaSlots}
+              tail={<>
+                {pullRequestBadge}
                 {verdictBadge}
                 {ownerBadge}
-                {pullRequestBadge}
                 {scheduleBadge}
                 {offlineLinked && <LinkedOfflineMeta conv={conv} />}
                 {forkBadges}
                 {isSnoozed(conv, now.getTime()) && conv.snoozedUntil && (
-                  <>
-                    <span className={styles.conversationMetaSep} aria-hidden>·</span>
-                    <span className={styles.conversationSnoozeLabel}>{formatSnoozeWake(conv.snoozedUntil, now)}</span>
-                  </>
+                  <span className={styles.conversationSnoozeLabel}>{formatSnoozeWake(conv.snoozedUntil, now)}</span>
                 )}
-              </>
-            )}
-          </span>
+              </>}
+            />
+          )}
         </span>
       )}
 
       {paneSlot !== undefined && (
         <span
-          className="shrink-0 rounded border border-border px-1 font-mono text-[10px] leading-4 text-muted-foreground"
+          className="shrink-0 rounded border border-border px-1 font-mono-ui text-[10px] leading-4 text-muted-foreground"
           title={`Shown in pane ${paneSlot}`}
           data-testid="conversation-pane-slot"
         >
@@ -812,7 +715,7 @@ export function ConversationRow({
             </MenuItemButton>
           )}
           {(onOpenBeside || onOpenInProject) && <MenuSeparator />}
-          {conv.origin === 'linked' ? <LinkedRowMenuItems conv={conv} onCopyLink={handleCopyLink} onClose={() => setMenuOpen(false)} /> : <>
+          {conv.origin === 'linked' ? <LinkedRowMenuItems conv={conv} onCopyLink={handleCopyLink} onClose={() => setMenuOpen(false)} onArchive={() => { setMenuOpen(false); void handleArchiveClick(); }} archivePending={archivePending} /> : <>
           <MenuItemButton
             onClick={() => { beginRename(); setMenuOpen(false); }}
           >

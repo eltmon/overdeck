@@ -32,7 +32,11 @@ function stub(testId: string, rowAttr: 'data-issue-id' | 'data-issue') {
 vi.mock('../../components/KanbanBoard', () => ({ KanbanBoard: stub('board-stub', 'data-issue-id') }));
 vi.mock('../../components/Pipeline/PipelineView', () => ({ PipelineView: stub('list-stub', 'data-issue-id') }));
 vi.mock('../../components/loop/LoopPage', () => ({ LoopPage: stub('loop-stub', 'data-issue') }));
-vi.mock('../../components/MetricsPage', () => ({ MetricsPage: () => <div data-testid="metrics-stub" /> }));
+vi.mock('../../components/MetricsPage', () => ({
+  MetricsPage: ({ project, query }: { project?: string | null; query?: string }) => (
+    <div data-testid="metrics-stub" data-project={project ?? ''} data-query={query ?? ''} />
+  ),
+}));
 vi.mock('../../components/MetricsSummaryRow', () => ({ MetricsSummaryRow: () => null }));
 vi.mock('../../components/BootstrapGate', () => ({ BootstrapGate: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock('../../components/CommandDeck/UnknownProjectState', () => ({
@@ -290,5 +294,12 @@ describe('WorkView (PAN-6510)', () => {
     expect(await screen.findByTestId('board-stub')).toBeInTheDocument();
     fireEvent.keyDown(screen.getByTestId('work-tab-board'), { key: 'End' });
     expect(await screen.findByTestId('metrics-stub')).toBeInTheDocument();
+  });
+
+  it('PAN-6519: Analytics passes the URL project and search to MetricsPage', async () => {
+    renderHost('/work/analytics?project=overdeck&q=pan-12');
+    const metrics = await screen.findByTestId('metrics-stub');
+    expect(metrics).toHaveAttribute('data-project', 'overdeck');
+    expect(metrics).toHaveAttribute('data-query', 'pan-12');
   });
 });

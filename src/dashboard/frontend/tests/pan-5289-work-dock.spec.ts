@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * The work dock (PAN-5289, WI-24; NFR-5, parent AC-B): Files, Changes,
  * Search and Go to file beside the chat, in a real browser against a real

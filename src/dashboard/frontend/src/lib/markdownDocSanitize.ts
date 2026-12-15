@@ -3,8 +3,9 @@
  *
  * A document preview renders the file's raw HTML (a centred README logo,
  * <details>, <kbd>) through rehype-raw, then this schema. It is GitHub's
- * defaultSchema plus three changes: headings keep the data-heading-slug that
- * remarkHeadingSlugs stamps (PAN-5337 #heading scrolling); href protocols are
+ * defaultSchema plus three changes: headings keep the data-heading-slug and
+ * data-heading-id that remarkHeadingSlugs stamps (PAN-5337 #heading
+ * scrolling, PAN-6566 okf#14 explicit section ids); href protocols are
  * not filtered here, because `src/a.ts:12` would read as a protocol and lose
  * its href — javascript:/data:/vbscript: hrefs are still blocked by
  * react-markdown's urlTransform and the `a` component; and elements whose
@@ -24,7 +25,7 @@ export const DOC_PREVIEW_SANITIZE_SCHEMA: SanitizeSchema = {
   attributes: {
     ...defaultSchema.attributes,
     ...Object.fromEntries(
-      HEADING_TAGS.map((tag) => [tag, [...(defaultSchema.attributes?.[tag] ?? []), 'dataHeadingSlug']]),
+      HEADING_TAGS.map((tag) => [tag, [...(defaultSchema.attributes?.[tag] ?? []), 'dataHeadingSlug', 'dataHeadingId']]),
     ),
   },
   protocols: { ...defaultSchema.protocols, href: undefined },

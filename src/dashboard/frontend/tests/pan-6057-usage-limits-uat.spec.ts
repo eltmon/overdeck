@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-6057 WI-36: UAT screenshots of the usage-limit surfaces.
  *

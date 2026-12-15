@@ -91,7 +91,7 @@ export function buildKnowledgePrompt(issueId: string, options: KnowledgeOptions 
     '',
     ...commands.map((command, index) => `${index + 1}. Run \`${command}\`.`),
     '',
-    'After the commands finish, report the knowledge PR status or explain why no PR was opened.',
+    'After the commands finish, report the line `okf.py commit` printed (commit, branch or PR), or explain why nothing was committed.',
     'Do not run `pan done`, transition pipeline state, or merge any PR yourself.',
   ].join('\n');
 }

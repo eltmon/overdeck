@@ -25,6 +25,10 @@
  * Origin/Referer (the dashboard's own fetches). A loopback browser request
  * passes the remote gate without a credential; this is what stops another
  * web page from writing to a linked conversation.
+ *
+ * After the owner answers 2xx to `POST …/archive`, the proxy drops that row
+ * from this machine's linked cache, so the list stops showing it at once
+ * instead of after the owner's next heartbeat (PAN-4918 D-14, D-15).
  */
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
@@ -39,6 +43,7 @@ import {
   type LinkForwardResponse,
 } from '../../lib/anywhere/link-client.js';
 import { getLink, type MachineLink } from '../../lib/anywhere/link-store.js';
+import { deleteLinkedConversation } from '../../lib/overdeck/linked-conversations.js';
 import type { LinkActor } from '../../lib/anywhere/link-actor.js';
 import { isOperatorConversation } from '../../lib/terminal-backends/prompt-guard.js';
 import { type ChannelMarker, channelOfRequest } from './channel-peer.js';
@@ -158,9 +163,16 @@ export function tokenLinkActor(credential: Extract<DashboardCredential, { kind: 
 export interface LinkedProxyDeps {
   getLink: (idOrEnvOrLabel: string) => Promise<MachineLink | null>;
   forward: (environmentId: string, init: LinkForwardInit) => Promise<LinkForwardResponse>;
+  /** Drops one row from the linked cache after its owner archived it (PAN-4918 D-14). */
+  dropLinkedRow: (environmentId: string, ownerName: string) => void;
 }
 
-const defaultDeps: LinkedProxyDeps = { getLink, forward: linkForward };
+const defaultDeps: LinkedProxyDeps = { getLink, forward: linkForward, dropLinkedRow: deleteLinkedConversation };
+
+/** PAN-4918 D-15: only a successful archive changes the linked cache. */
+function isSuccessfulArchive(method: string, rest: string, status: number): boolean {
+  return method.toUpperCase() === 'POST' && rest === '/archive' && status >= 200 && status < 300;
+}
 
 function header(request: HttpServerRequest.HttpServerRequest, name: string): string | undefined {
   const value = (request.headers as Record<string, string | string[] | undefined>)[name];
@@ -204,6 +216,14 @@ export async function forwardLinkedConversationRequest(
       actor,
       ...(tokenCeiling ? { ceiling: tokenCeiling } : {}),
     });
+    if (isSuccessfulArchive(input.method, input.target.rest, response.status)) {
+      try {
+        deps.dropLinkedRow(link.environmentId, input.target.ownerName);
+      } catch (error) {
+        // The owner archived it; the next list refetch drops the row anyway.
+        console.warn(`[linked-conversation-proxy] could not drop the archived row ${input.target.ownerName}:`, (error as Error).message);
+      }
+    }
     const contentType = response.headers['content-type'];
     return HttpServerResponse.uint8Array(new Uint8Array(response.body), {
       status: response.status,

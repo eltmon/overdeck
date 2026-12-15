@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-4259: an Agents Directory row for a native agent shows its launch
  * effort and source (`<level> (<source>)`), the same label the row and

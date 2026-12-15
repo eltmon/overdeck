@@ -1,11 +1,13 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   HarnessSelect,
   ModelSelect,
   PI_TOS_BLOCK_REASON,
+  invalidateAvailableModelsCache,
+  useAvailableModels,
   type HarnessPolicyDecisions,
   type ModelGroup,
 } from './ModelPicker';
@@ -161,5 +163,80 @@ describe('shared ModelPicker labelId (PAN-4755 D11)', () => {
     render(<ModelSelect value="claude-sonnet-4-6" onChange={vi.fn()} groups={groups} label="Model" />);
     expect(screen.getByText('Model')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Claude Sonnet 4\.6/i })).not.toHaveAttribute('aria-labelledby');
+  });
+});
+
+describe('shared model list: OpenCode rows (PAN-4918 D-6a, D-9, D-10)', () => {
+  const available = {
+    opencode: [{ id: 'opencode/claude-sonnet-5', name: 'Claude Sonnet 5', costPer1MTokens: 3, harness: 'opencode' }],
+    anthropic: [{ id: 'claude-sonnet-5', name: 'Claude Sonnet 5', costPer1MTokens: 3 }],
+    openai: [{ id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', costPer1MTokens: 2 }],
+    'opencode-go': [{ id: 'opencode-go/kimi-k3', name: 'Kimi K3', costPer1MTokens: 1, harness: 'opencode' }],
+  };
+
+  function stubFetch() {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const body = url.startsWith('/api/settings/available-models') ? available
+        : url.startsWith('/api/settings/openrouter/models') ? { models: [], favorites: [] }
+          : url.startsWith('/api/settings/harness-policy') ? { decisions: {} }
+            : url.startsWith('/api/settings/claude-auth') ? { loggedIn: true }
+              : { models: {}, conversations: {} };
+      return { json: async () => body } as Response;
+    }));
+  }
+
+  function LoadedSelect({ onChange }: { onChange: (id: string, row?: unknown) => void }) {
+    const { groups } = useAvailableModels();
+    return <ModelSelect value="claude-sonnet-5" onChange={onChange} groups={groups} label="Model" />;
+  }
+
+  afterEach(() => {
+    invalidateAvailableModelsCache();
+    vi.unstubAllGlobals();
+  });
+
+  async function openLoadedList(onChange = vi.fn()) {
+    stubFetch();
+    invalidateAvailableModelsCache();
+    const user = userEvent.setup();
+    render(<LoadedSelect onChange={onChange} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Claude Sonnet 5/ })).toBeInTheDocument());
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy')));
+    await user.click(screen.getByRole('button', { name: /Claude Sonnet 5/ }));
+    return user;
+  }
+
+  it('(a) renders the provider groups before the OpenCode Zen and Go groups', async () => {
+    await openLoadedList();
+    const headers = ['Anthropic', 'OpenAI', 'OpenCode Zen', 'OpenCode Go'].map((label) => screen.getByText(label, { selector: 'span' }));
+    for (let i = 1; i < headers.length; i += 1) {
+      expect(headers[i - 1].compareDocumentPosition(headers[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('(b) suffixes OpenCode rows with their group label', async () => {
+    await openLoadedList();
+    expect(screen.getByText('Claude Sonnet 5 — OpenCode Zen')).toBeInTheDocument();
+    expect(screen.getByText('Kimi K3 — OpenCode Go')).toBeInTheDocument();
+  });
+
+  it('(c) passes the picked row, with its harness, to onChange', async () => {
+    const onChange = vi.fn();
+    const user = await openLoadedList(onChange);
+    await user.click(screen.getByText('Claude Sonnet 5 — OpenCode Zen'));
+    expect(onChange).toHaveBeenCalledWith('opencode/claude-sonnet-5', expect.objectContaining({ harness: 'opencode' }));
+  });
+
+  it('(d) shows the row of the selected harness when two rows share an id', () => {
+    const shared: ModelGroup[] = [{
+      provider: 'google',
+      label: 'Google',
+      models: [
+        { id: 'gemini-4-neon', label: 'Gemini 4 Neon', provider: 'google' },
+        { id: 'gemini-4-neon', label: 'Gemini 4 Neon — Antigravity', provider: 'google', harness: 'antigravity' },
+      ],
+    }];
+    render(<ModelSelect value="gemini-4-neon" onChange={vi.fn()} groups={shared} label="Model" selectedHarness="antigravity" />);
+    expect(screen.getByRole('button', { name: /Gemini 4 Neon — Antigravity/ })).toBeInTheDocument();
   });
 });

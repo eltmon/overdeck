@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-4280 (WI-14, FR-1/FR-4/FR-5/FR-6) — browser coverage for "type and go":
  * a fresh profile stays in Simple mode across reloads, typing anywhere on the

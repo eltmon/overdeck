@@ -35,7 +35,7 @@ async function bodyOf(response: ReturnType<typeof rejectUnauthorizedDashboardReq
 }
 
 describe('teamMemberFence (PAN-630)', () => {
-  it('lists exactly the nine member routes', () => {
+  it('lists exactly the sixteen member routes', () => {
     expect(MEMBER_ROUTES.map((route) => `${route.method} ${route.pattern} ${route.action}`)).toEqual([
       'GET /api/team/me principal',
       'GET /api/team/projects/:projectKey/work read',
@@ -46,6 +46,13 @@ describe('teamMemberFence (PAN-630)', () => {
       'GET /api/team/projects/:projectKey/queue read',
       'POST /api/team/projects/:projectKey/issues/:issueId/answer act',
       'POST /api/team/projects/:projectKey/issues/:issueId/owner act',
+      'GET /api/team/inbox principal',
+      'POST /api/team/inbox/read principal',
+      'POST /api/team/preferences principal',
+      'GET /api/team/projects/:projectKey/issues/:issueId/notes read',
+      'POST /api/team/projects/:projectKey/issues/:issueId/notes act',
+      'POST /api/team/projects/:projectKey/issues/:issueId/subscription read',
+      'POST /api/team/projects/:projectKey/presence read',
     ]);
   });
 
@@ -56,6 +63,18 @@ describe('teamMemberFence (PAN-630)', () => {
     expect(teamMemberFence(MEMBER, 'POST', '/api/team/projects/alpha/issues/PAN-1/owner')).toBe(false);
     expect(teamMemberFence(MEMBER, 'GET', '/api/agents/x/pending-questions')).toBe(true);
     expect(teamMemberFence(MEMBER, 'POST', '/api/agents/x/answer-question')).toBe(true);
+  });
+
+  // AC social-routes.ac1
+  it('passes a member on the seven team-social routes (PAN-6521) and still refuses agent routes', () => {
+    expect(teamMemberFence(MEMBER, 'GET', '/api/team/inbox')).toBe(false);
+    expect(teamMemberFence(MEMBER, 'POST', '/api/team/inbox/read')).toBe(false);
+    expect(teamMemberFence(MEMBER, 'POST', '/api/team/preferences')).toBe(false);
+    expect(teamMemberFence(MEMBER, 'GET', '/api/team/projects/alpha/issues/PAN-1/notes')).toBe(false);
+    expect(teamMemberFence(MEMBER, 'POST', '/api/team/projects/alpha/issues/PAN-1/notes')).toBe(false);
+    expect(teamMemberFence(MEMBER, 'POST', '/api/team/projects/alpha/issues/PAN-1/subscription')).toBe(false);
+    expect(teamMemberFence(MEMBER, 'POST', '/api/team/projects/alpha/presence')).toBe(false);
+    expect(teamMemberFence(MEMBER, 'GET', '/api/agents/x/pending-questions')).toBe(true);
   });
 
   it('passes a member on a member route and refuses it on any other method, path, case or extra segment', () => {

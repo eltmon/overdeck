@@ -440,6 +440,8 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/projects/:projectKey/acceptance",
   "/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence",
   "/api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay",
+  "/api/projects/:projectKey/delivery-metrics",
+  "/api/projects/:projectKey/delivery-metrics/review-activity",
   "/api/projects/:projectKey/feedback",
   "/api/projects/:projectKey/feedback/import",
   "/api/projects/:projectKey/feedback/manual",

@@ -9,6 +9,7 @@ import {
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../../helpers/overdeck-test-db.js';
 import {
   cachedListHash,
+  deleteLinkedConversation,
   deleteLinkedConversationsFor,
   getLinkedConversation,
   listLinkedConversations,
@@ -142,5 +143,26 @@ describe('linked conversation names', () => {
     expect(parseLinkedConversationName('@/conv-x')).toBeNull();
     expect(parseLinkedConversationName('@desk/')).toBeNull();
     expect(parseLinkedConversationName('@desk/conv-x/extra')).toBeNull();
+  });
+});
+
+describe('deleteLinkedConversation (PAN-4918 D-14)', () => {
+  it('drops one of two rows and keeps the other and the list hash', () => {
+    replaceLinkedConversations('env-b', [row('desk'), row('other')], 'hash-1');
+    deleteLinkedConversation('env-b', 'desk');
+    expect(namesFor('env-b')).toEqual(['other']);
+    expect(cachedListHash('env-b')).toBe('hash-1');
+  });
+
+  it('keeps the previous hash when the last row goes, so the deletion triggers no refetch', () => {
+    replaceLinkedConversations('env-b', [row('desk')], 'hash-2');
+    deleteLinkedConversation('env-b', 'desk');
+    expect(namesFor('env-b')).toEqual([]);
+    expect(cachedListHash('env-b')).toBe('hash-2');
+  });
+
+  it('does nothing for an environment with nothing cached', () => {
+    deleteLinkedConversation('env-none', 'desk');
+    expect(cachedListHash('env-none')).toBeNull();
   });
 });

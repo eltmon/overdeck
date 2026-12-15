@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * Markdown preview links (PAN-5337): a relative link in a code pane's or an
  * editor pane's Preview opens the linked file through the explorer instead

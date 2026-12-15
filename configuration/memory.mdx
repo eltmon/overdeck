@@ -234,7 +234,7 @@ exits 1.
 | | Curated facts (this page) | Observation memory | OKF knowledge |
 | --- | --- | --- | --- |
 | What | Short, durable, human-reviewable truths | Automatically extracted session logs | Long-form concepts and architecture |
-| Who writes | You, or an agent via `pan memory add` | The memory pipeline, automatically | A human (or agent) through `/okf author`, PR-gated |
+| Who writes | You, or an agent via `pan memory add` | The memory pipeline, automatically | A human (or agent) through `/okf author`, committed by the bundle's `write_mode` |
 | Where | `<planHome>/.overdeck/memory/` (repo), `~/.overdeck/context/memory/` (operator, synced when set up), `~/.overdeck/context/machine-memory/` (this machine) | `~/.overdeck/memory/{projectId}/{workspaceId}/` | A separate knowledge-bundle repository |
 | How injected | A rendered index every launch, plus up to 6 ranked facts per prompt-time turn (not `always` facts) | Prompt-time retrieval and rollups | Prompt-time concept index, when configured |
 

@@ -372,6 +372,80 @@ Recovery:
 - **A second dashboard on the same machine** (a peer) answers shared-project questions with
   `503` `team-primary-only`. Answer them from the primary dashboard.
 
+#### Notes, mentions and presence
+
+On a shared project, people talk about a task in **team notes**. A note is short plain text on
+one task. You mention someone with `@login`, follow a task to hear about later notes, pin a task
+for later and snooze a task's notifications for a while. Notes are for people: no agent ever reads
+a note, and a note never starts, messages or stops an agent.
+
+You find notes in three places:
+
+- In Work, the issue drawer has a **Team** tab after **Discussion**, for an issue whose project is
+  shared. The link `/work/board?project=<key>&issue=<ID>&tab=team` opens it.
+- In the Team dialog, the **Team inbox** follows **Shared queue**. The conversation ⋯ menu has a
+  **Team notes** item that opens the Team tab of the conversation's issue.
+- On `/team`, each project has a Team inbox above its queue, and each task has a **Notes** button.
+
+Example, with the teammates `octo-teammate` and `octo-second` and you as the host `octo-host`:
+
+1. `octo-teammate` opens **Notes** on `PAN-12` on `/team`, writes "@octo-host the migration looks
+   risky, can you check the rollback?" and presses **Post** (or Ctrl+Enter).
+2. Your Team inbox shows one unread notification for `PAN-12`: "@octo-teammate mentioned you"
+   with the first line of the note.
+3. You click the row. Work opens with the `PAN-12` drawer on its **Team** tab, where the full note
+   sits above the composer.
+4. You press **Follow**, so every later note on `PAN-12` notifies you. You press **Pin**, so
+   `PAN-12` stays at the top of your inbox under **Pinned**. You choose **Snooze** → **1 hour**, so
+   `PAN-12`'s notifications stay out of your inbox and unread count for an hour.
+5. You and `octo-teammate` both tick **Show me to my team** in the inbox. Your **Online now** list
+   shows "@octo-teammate · viewing PAN-12", and the Team tab shows "Here now: @octo-teammate".
+6. `octo-second` has **Viewer** access. Their Team tab shows the notes and
+   "Viewers can read notes but not write them." instead of the composer.
+
+The composer always says "Notes are for people. Agents never read them." A mention that names
+nobody with access stays plain text and notifies nobody. Each note notifies each person once,
+even when they are both mentioned and following.
+
+Limits:
+
+- No device, email or phone notifications: the inbox refreshes every 15 seconds and a task's
+  notes every 10 seconds.
+- You count as here only while a Team panel is open (the drawer Team tab, the Team dialog inbox
+  or `/team`). Presence ends 60 seconds after the tab closes or the network drops.
+- Presence shows only issue ids, and only to people who also turned on **Show me to my team**.
+  If you have not turned it on, you see nobody either.
+- Notes cannot be edited or deleted. There is no `@` autocomplete.
+- A note holds at most 4000 characters. You can pin at most 20 tasks ("You can pin up to 20
+  tasks. Unpin one first.", code `pin-limit`). A snooze lasts at most 7 days.
+- A viewer reads notes, follows, pins and snoozes, but cannot post.
+
+A project you never shared shows nothing new: no Team tab, no Team notes menu item and no Team
+inbox. A direct Team-tab link on it says "This project is not shared with a team." (the API
+answers `404` `project-not-shared`).
+
+Privacy:
+
+- Notes never reach agents: no prompt, hook or context layer reads them.
+- When a teammate loses access, they drop out of presence at once, their follows, pins and
+  snoozes on a task are removed at the next note there, and every notification they still have
+  reads "A note in a project you can no longer read." with no project, issue, author or text.
+- The Access log records each note post (`team.note`) with its note id, never its text.
+
+Recovery:
+
+- **A corrupt `~/.overdeck/team-social.json`** (follows, pins, snoozes, notifications and the
+  presence setting). Every notes and inbox request answers `503` `social-unavailable` naming the
+  file, and nothing is written. Move the file aside to reset follows, pins, snoozes and
+  notifications; the notes themselves stay.
+- **A torn last line in `~/.overdeck/team-notes.jsonl`** (after a crash). That one line is
+  skipped; every other note still shows.
+- **A post that failed partway** answers `503` `social-unavailable`. Press **Post** again: the same
+  draft is sent with the same id, so the note is stored once and only the missing notifications
+  are added.
+- **A second dashboard on the same machine** (a peer) answers every notes, inbox and presence
+  request with `503` `team-primary-only`. Use the primary dashboard.
+
 ### Team limits
 
 - An invitee must have signed in to overdeck.ai at least once, so that their GitHub login

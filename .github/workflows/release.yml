@@ -316,6 +316,8 @@ jobs:
     # publishes nothing to npm instead of shipping the packages with no release.
     needs: [classify, pack, bare-host-macos, desktop]
     runs-on: ubuntu-latest
+    # PAN-6593: above the 75-minute visibility window plus ~8 min of builds and the publishes.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -377,24 +379,26 @@ jobs:
       # PAN-5176: publish the tarball the pack job built, tested and smoked, not a
       # fresh pack of this checkout.
       # PAN-5595: scripts/npm-publish-retry-safe.sh handles the retry-safe
-      # visibility check, staged-version (E409) detection, and the post-publish
-      # visibility poll — see docs/RELEASING.md for the staged-version recovery.
+      # visibility check and staged-version (E409) detection. PAN-6593: each
+      # step below only publishes (--mode publish); the final step polls all
+      # four packages together — see docs/RELEASING.md for the staged-version
+      # recovery.
       - name: Publish CLI to npm
         env:
           NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
         run: |
           TGZ=$(ls "$RUNNER_TEMP"/release/*.tgz)
-          bash scripts/npm-publish-retry-safe.sh --tag "$NPM_TAG" "$TGZ"
+          bash scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state" --tag "$NPM_TAG" "$TGZ"
 
       - name: Publish contracts to npm
         env:
           NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
-        run: bash scripts/npm-publish-retry-safe.sh --tag "$NPM_TAG" packages/contracts
+        run: bash scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state" --tag "$NPM_TAG" packages/contracts
 
       - name: Publish desktop to npm
         env:
           NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
-        run: bash scripts/npm-publish-retry-safe.sh --tag "$NPM_TAG" apps/desktop
+        run: bash scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state" --tag "$NPM_TAG" apps/desktop
 
       # PAN-6403: @overdeck/okf publishes last. Trusted Publishing works only for
       # a package that already exists on npm, so until its one-time bootstrap
@@ -403,7 +407,15 @@ jobs:
       - name: Publish okf viewer to npm
         env:
           NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
-        run: bash scripts/npm-publish-retry-safe.sh --tag "$NPM_TAG" --skip-unpublished packages/okf
+        run: bash scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state" --tag "$NPM_TAG" --skip-unpublished packages/okf
+
+      # PAN-6593: one wait for all four packages, after every publish, so npm's
+      # automated reviews (about 55 minutes for v0.96.4) overlap instead of
+      # adding up. Packages the publish steps skipped as unpublished are skipped.
+      - name: Wait for npm to make the packages installable
+        run: |
+          TGZ=$(ls "$RUNNER_TEMP"/release/*.tgz)
+          bash scripts/npm-publish-retry-safe.sh --mode wait --state-dir "$RUNNER_TEMP/npm-publish-state" "$TGZ" packages/contracts apps/desktop packages/okf
 
       # The deprecate step is dropped intentionally: it required a long-lived
       # NPM_TOKEN and OIDC trusted publishing only covers publish, not metadata
