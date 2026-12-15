@@ -6,7 +6,8 @@
  * answers `turn_unavailable`, and /healthz reports `turn: false`. Missing push secrets are not a
  * 503 either: that platform's pushes answer `delivery_failed` (push/config.ts, PAN-4830).
  * Missing Linear secrets (PAN-6140) are not a 503: the Linear routes answer `integration_not_configured`
- * and /healthz reports `linear: false`.
+ * and /healthz reports `linear: false`. Missing Slack secrets (PAN-6141) are not a 503 either: the Slack
+ * routes answer `slack_not_configured` and /healthz reports `slack: false`.
  */
 import type { ConnectPlan } from '../../../packages/contracts/src/connect.ts';
 import type { AccountBinding } from './account-types.ts';
@@ -41,6 +42,10 @@ export interface Env {
   LINEAR_CLIENT_ID?: string;
   LINEAR_CLIENT_SECRET?: string;
   LINEAR_WEBHOOK_SECRET?: string;
+  /** Worker secrets for the Slack app (PAN-6141): OAuth client id and secret, and the request signing secret. */
+  SLACK_CLIENT_ID?: string;
+  SLACK_CLIENT_SECRET?: string;
+  SLACK_SIGNING_SECRET?: string;
   /** Worker secret (PAN-6140): `<id>:<base64 32-byte key>` entries, comma-separated, newest first (token-crypto.ts). */
   INTEGRATION_TOKEN_KEYS?: string;
 }
@@ -104,6 +109,27 @@ export function parseLinearConfig(env: Env): LinearConfig | null {
   };
 }
 
+export interface SlackConfig {
+  clientId: string;
+  clientSecret: string;
+  signingSecret: string;
+  /** Unparsed; integrations/token-crypto.ts parses the key set. */
+  tokenKeysRaw: string;
+}
+
+/** PAN-6141: the Slack app secrets, or null unless all three and INTEGRATION_TOKEN_KEYS are set. */
+export function parseSlackConfig(env: Env): SlackConfig | null {
+  if (!present(env.SLACK_CLIENT_ID) || !present(env.SLACK_CLIENT_SECRET) || !present(env.SLACK_SIGNING_SECRET) || !present(env.INTEGRATION_TOKEN_KEYS)) {
+    return null;
+  }
+  return {
+    clientId: env.SLACK_CLIENT_ID.trim(),
+    clientSecret: env.SLACK_CLIENT_SECRET.trim(),
+    signingSecret: env.SLACK_SIGNING_SECRET.trim(),
+    tokenKeysRaw: env.INTEGRATION_TOKEN_KEYS.trim(),
+  };
+}
+
 export function parseConfig(env: Env): ConfigResult {
   if (!present(env.PUBLIC_BASE_URL)) return { ok: false, missing: ['PUBLIC_BASE_URL'] };
   return {
@@ -145,6 +171,11 @@ export const INSTALL_PATHS = {
 
 /** The calling account DO's id (hex), sent on every account DO → install DO request. */
 export const HDR_ACCOUNT_DO = 'X-Connect-Account-Do';
+/**
+ * PAN-6141: which provider's host an IntegrationInstall request is for (`slack`); absent means
+ * Linear, so every request from before Slack keeps reaching the Linear host.
+ */
+export const HDR_PROVIDER = 'X-Connect-Provider';
 
 /** SHA-256 hex of the inbox secret from the URL; the secret itself never reaches the Durable Object. */
 export const HDR_INBOX_SECRET_HASH = 'X-Connect-Inbox-Secret-Hash';

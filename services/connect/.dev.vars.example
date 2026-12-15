@@ -14,3 +14,8 @@ LINEAR_CLIENT_ID=
 LINEAR_CLIENT_SECRET=
 LINEAR_WEBHOOK_SECRET=
 INTEGRATION_TOKEN_KEYS=
+# Leave the Slack values empty to run without the Slack app (/healthz then reports "slack":false; PAN-6141).
+# The Slack app also needs INTEGRATION_TOKEN_KEYS above.
+SLACK_CLIENT_ID=
+SLACK_CLIENT_SECRET=
+SLACK_SIGNING_SECRET=
