@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6557",
   "created": "2026-12-15T14:15:56.745Z",
-  "updated": "2026-12-15T14:25:31.778Z",
+  "updated": "2026-12-15T14:29:27.925Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,9 +100,22 @@
       "doneAt": "2026-12-15T14:25:30.443Z"
     },
     "boot-install": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6557",
-      "claimedAt": "2026-12-15T14:25:31.778Z"
+      "claimedAt": "2026-12-15T14:25:31.778Z",
+      "doneAt": "2026-12-15T14:29:27.925Z"
+    },
+    "boot-install.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:29:27.925Z"
+    },
+    "boot-install.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:29:27.925Z"
+    },
+    "boot-install.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:29:27.925Z"
     }
   }
 }
