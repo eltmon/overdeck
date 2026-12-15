@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T17:04:40.697149Z · model: claude-opus-5-5 · open: 842_
+_Last sequenced: 2026-12-15T17:35:10.702298Z · model: claude-opus-5-5 · open: 844_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,6 +9,7 @@ _Last sequenced: 2026-12-15T17:04:40.697149Z · model: claude-opus-5-5 · open: 
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6599 | S | medium | ok |  |  | Lane launches and trigger deliveries still refuse on CPU pressure; warn instead. Operator approved 2026-12-15. |
 | 1 | PAN-6600 | M | medium | ok |  |  | Restore the draggable split in the left column so Conversations can grow and Issues stay reachable. Operator request. |
+| 1 | PAN-6606 | M | critical | ok |  |  | Statusline fetches the usage endpoint per render with no lock or backoff, keeping the account 429ed; render from stdin rate_limits. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -125,6 +126,7 @@ _Last sequenced: 2026-12-15T17:04:40.697149Z · model: claude-opus-5-5 · open: 
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 26 | PAN-6340 | S | medium | ok |  |  | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
 | 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
+| 27 | PAN-6623 | S | medium | ok |  | PAN-6621 | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
@@ -866,6 +868,10 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; a small, pr
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; it restores a control the operator lost in PAN-5293.
 
+### PAN-6606 (rank 1)
+
+New and in pipeline (planning), so pinned at rank 1: the statusline flood keeps the whole account rate-limited, every agent's usage view fails, and the interim marker vanishes on a dashboard restart.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1166,10 +1172,6 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
 
 New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
 
-### PAN-4544 (rank 19)
-
-Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1177,10 +1179,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T17:04:40.697149Z",
+  "generatedAt": "2026-12-15T17:35:10.702298Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 842,
+  "openCount": 844,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1232,6 +1234,19 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Restore the draggable split in the left column so Conversations can grow and Issues stay reachable. Operator request.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it restores a control the operator lost in PAN-5293.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6606",
+      "rank": 1,
+      "size": "M",
+      "importance": "critical",
+      "score": 86,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Statusline fetches the usage endpoint per render with no lock or backoff, keeping the account 429ed; render from stdin rate_limits.",
+      "rationale": "New and in pipeline (planning), so pinned at rank 1: the statusline flood keeps the whole account rate-limited, every agent's usage view fails, and the interim marker vanishes on a dashboard restart.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2740,6 +2755,21 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one.",
       "rationale": "New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate vault syncs after a restart. Small fix with a ready regression test, but no label and limited blast radius, so medium.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6623",
+      "rank": 27,
+      "size": "S",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6621"
+      ],
+      "why": "PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker.",
+      "rationale": "New: restores e2e coverage that PAN-6621 temporarily dropped to unblock release 0.96.5; ranked with other CI-test repairs, after PAN-6621 lands.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13349,6 +13379,13 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 1
     },
     {
+      "from": "PAN-6600",
+      "to": "PAN-6623",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-6601",
       "to": "PAN-6602",
       "type": "unblocks",
@@ -13417,6 +13454,13 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.8
+    },
+    {
+      "from": "PAN-6621",
+      "to": "PAN-6623",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.85
     },
     {
       "from": "PAN-750",
