@@ -84,6 +84,9 @@ export const PARENT_REVIEW_TIMEOUT_MS = 45 * 60 * 1000;
 const reviewSynthesisPath = (reviewDir: string): string => join(reviewDir, 'synthesis.md');
 const selfReviewReportPath = (reviewDir: string): string => join(reviewDir, 'review.md');
 
+// PAN-6464: both prompts must distinguish a held verdict from the signal to stop.
+const VERDICT_HELD_PROMPT_LINE = 'If it answers `Verdict not recorded yet` (exit code 75), nothing was recorded: do what it says and run it again before you stop.';
+
 export function buildReviewRolePrompt(opts: {
   issueId: string;
   workspace: string;
@@ -159,6 +162,7 @@ export function buildReviewRolePrompt(opts: {
     'After writing the synthesis report, signal the verdict with Overdeck CLI:',
     `  pan admin specialists done review ${opts.issueId} --status passed --notes "<one-line summary>" --run-id "${opts.runId}"`,
     `  pan admin specialists done review ${opts.issueId} --status blocked --notes "<one-line top blocker>" --run-id "${opts.runId}"`,
+    VERDICT_HELD_PROMPT_LINE,
     '',
     `Your final chat message is exactly this shape: first line \`✓ Review verdict: APPROVED for ${opts.issueId}.\` or \`✗ Review verdict: CHANGES REQUESTED for ${opts.issueId}.\`, then one or two sentences saying why, then the report path.`,
     '',
@@ -166,7 +170,7 @@ export function buildReviewRolePrompt(opts: {
     // the pipeline (KEEP_SPECIALIST_SESSIONS_ALIVE) so it can be reused for the next
     // review cycle without a cold re-spawn. Exiting before the signal command is
     // what stranded reviews mid-convoy.
-    'After running the signal command above, STOP and wait — do not exit, do not run',
+    'After the verdict is recorded, STOP and wait — do not exit, do not run',
     'any further commands. The session stays open for the next review cycle.',
     '',
     'Reactive Cloister dispatches the test role after review passes. Never queue tests yourself and never edit code.',
@@ -178,7 +182,8 @@ export function buildReviewRolePrompt(opts: {
 }
 
 // Quick review receives no convoy workflow; the shared role supplies all four checklists.
-function buildSelfReviewPrompt(opts: {
+/** @internal exported for tests */
+export function buildSelfReviewPrompt(opts: {
   issueId: string;
   workspace: string;
   branch: string;
@@ -233,6 +238,7 @@ function buildSelfReviewPrompt(opts: {
     'Then signal the verdict with the Overdeck CLI (exactly one):',
     `  pan admin specialists done review ${opts.issueId} --status passed --notes "<one-line summary>" --run-id "${opts.runId}"`,
     `  pan admin specialists done review ${opts.issueId} --status blocked --notes "<one-line top blocker>" --run-id "${opts.runId}"`,
+    VERDICT_HELD_PROMPT_LINE,
     '',
     `Your final chat message is exactly this shape: first line \`✓ Review verdict: APPROVED for ${opts.issueId}.\` or \`✗ Review verdict: CHANGES REQUESTED for ${opts.issueId}.\`, then one or two sentences saying why, then the report path.`,
     '',
@@ -240,7 +246,7 @@ function buildSelfReviewPrompt(opts: {
     // the pipeline (KEEP_SPECIALIST_SESSIONS_ALIVE) so it can be reused for the next
     // review cycle without a cold re-spawn. Exiting before the signal command is
     // what stranded reviews mid-convoy.
-    'After running the signal command above, STOP and wait — do not exit, do not run',
+    'After the verdict is recorded, STOP and wait — do not exit, do not run',
     'any further commands. The session stays open for the next review cycle.',
     '',
     'Reactive Cloister dispatches the test role after review passes. Never queue tests yourself and never edit code.',
