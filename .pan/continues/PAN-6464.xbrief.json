@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6464",
   "created": "2026-12-15T14:21:02.580Z",
-  "updated": "2026-12-15T15:16:08.702Z",
+  "updated": "2026-12-15T15:16:10.292Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -184,6 +184,11 @@
     "release-on-rejection.ac3": {
       "status": "completed",
       "doneAt": "2026-12-15T15:16:08.701Z"
+    },
+    "reviewer-instructions": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6464",
+      "claimedAt": "2026-12-15T15:16:10.292Z"
     }
   }
 }
