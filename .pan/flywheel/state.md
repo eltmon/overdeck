@@ -1106,3 +1106,7 @@ Order lives in `.pan/drafts/pan-6387-6390-strategy.md`. Start each only after it
 ## 2026-12-14 — never pull --no-rebase onto main before pushing bookkeeping
 
 A bookkeeping commit made while local main was behind, then `git pull --no-rebase`, created merge commit bab7f78 on main. That pushed the real merges off the first-parent chain, and close-out main-verify (rev-list --first-parent) then saw no green later run for PAN-6564/6521/6566. Fix filed as PAN-6591. Practice: `git pull --ff-only` BEFORE committing bookkeeping on main, so main stays linear.
+
+## 2026-12-15 — launch-remote.test.ts first failure (watch for recurrence)
+
+main cf87d7415 (run 49475565769, test-shard 4/4): `src/lib/lanes/__tests__/launch-remote.test.ts` "a local launch refuses with 500 when every name candidate is taken" failed, retry included. The throw came from the FIRST (remote, key r1) launchLane at line 290, not the expected second one. The test pins Math.random to 0.25, so a name already reserved by an earlier test or attempt makes the first launch fail too (and the retry cannot pass). It passes in isolation locally. If it recurs, file it: the test must reset the remote-lane reservation store between tests.
