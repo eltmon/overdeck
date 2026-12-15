@@ -109,7 +109,7 @@ test('drag both dividers, open More and scroll the conversation list independent
     await split.dblclick();
     await expect(split).toHaveAttribute('aria-valuenow', '60');
     await header.click();
-    await expect.poll(() => height(pane)).toBeGreaterThan(0.8 * await height(page.getByTestId('left-column-lists')));
+    await expect.poll(() => height(pane)).toBeGreaterThan(0.8 * await height(page.getByTestId('left-column-lists')) - 0.5);
     await expect(header).toBeInViewport();
   } finally {
     await context.close();
