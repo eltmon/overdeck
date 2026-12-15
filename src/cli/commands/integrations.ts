@@ -124,7 +124,13 @@ function requestLines(view: IntegrationsView): string[] {
     'Recent requests:',
     ...recent.map((request) => {
       const subject = request.subject ? ` ${request.subject.ref}` : '';
-      const outcome = request.disposition === 'dashboard' ? 'recorded; delegation is off, so nothing ran' : 'recorded; no handler ran it';
+      // PAN-6508 D-7: a recorded Jira request was not allowed or not supported.
+      const outcome =
+        request.provider === 'jira'
+          ? 'recorded; nothing ran. Open the issue in the dashboard'
+          : request.disposition === 'dashboard'
+            ? 'recorded; delegation is off, so nothing ran'
+            : 'recorded; no handler ran it';
       return `  ${clockTime(request.at)} ${request.action}${subject} by ${names.get(request.actorId) ?? request.actorId}: ${outcome}`;
     }),
   ];
