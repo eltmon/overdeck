@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6557",
   "created": "2026-12-15T14:15:56.745Z",
-  "updated": "2026-12-15T14:25:02.112Z",
+  "updated": "2026-12-15T14:25:30.443Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,9 +86,18 @@
       "doneAt": "2026-12-15T14:25:00.814Z"
     },
     "shared-installer": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6557",
-      "claimedAt": "2026-12-15T14:25:02.112Z"
+      "claimedAt": "2026-12-15T14:25:02.112Z",
+      "doneAt": "2026-12-15T14:25:30.443Z"
+    },
+    "shared-installer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:25:30.443Z"
+    },
+    "shared-installer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:25:30.443Z"
     }
   }
 }
