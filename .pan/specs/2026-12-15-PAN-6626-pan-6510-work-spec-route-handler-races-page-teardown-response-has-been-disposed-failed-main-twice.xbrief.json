@@ -1,0 +1,777 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T20:34:01Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6626: pan-6510-work.spec route handler races page teardown ('Response has been disposed'); failed main twice",
+    "updated": "2026-12-15T20:46:06.046Z"
+  },
+  "plan": {
+    "id": "pan-6626",
+    "title": "pan-6510-work.spec route handler races page teardown ('Response has been disposed'); failed main twice",
+    "status": "proposed",
+    "uid": "305c5573-f189-48d9-af98-3e940b5515f8",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-15T20:34:01Z",
+    "updated": "2026-12-15T20:46:06.046Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6626",
+        "label": "PAN-6626",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "playwright",
+      "flaky-test",
+      "frontend-tests",
+      "eslint"
+    ],
+    "narratives": {
+      "Problem": "Frontend Playwright specs proxy the real server inside page.route handlers with route.fetch() + response.json(). When a test closes its context (or the fixture closes the page) while such a handler is in flight, Playwright disposes the request context and the handler throws 'Request context disposed.' or 'Response has been disposed', which fails the test. pan-6510-work.spec.ts failed main twice this way (3c309d65b, cfeced00b); 21 call sites in 18 specs share the pattern, and only two unroute with ignoreErrors.",
+      "Proposal": "Add src/dashboard/frontend/tests/fixtures/route-teardown.ts (isRouteTeardownError, fetchForRoute, closeContextQuietly) with a deterministic red-first regression spec; migrate every route.fetch() site to fetchForRoute and every hand-made context close to closeContextQuietly (page-fixture specs unroute with ignoreErrors in afterEach); ban raw route.fetch( in tests/**/*.spec.ts with an ESLint no-restricted-syntax rule; document the rule in docs/TESTING.md and the codebase conventions map. PRD: .pan/drafts/PAN-6626.md.",
+      "NonGoals": "- No product code changes under src/dashboard/frontend/src or src/dashboard/server\n- No static /api/settings fixture replacing the real-settings proxy (PRD D-3)\n- No Playwright config change: retries stay 0, no global teardown hooks\n- No change to which specs CI runs or excludes (no playwright-ci marker edits)\n- No change to handlers that only fulfill, fall back or abort without route.fetch()\n- No changelog.d entry (test-only change)\n- No removal of pan-5236 try/catch route.abort() outage handling (PRD D-4)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Do not adopt the issue fix 2 (fulfill /api/settings from a fixture without route.fetch()).",
+        "rationale": "The issue scopes fix 2 to \"where it is enough\". Every settings proxy rewrites one or two flags on the real response; a hand-written settings fixture drifts from the server contract, and a per-test page.request snapshot changes 12 specs and needs auth verification. The two guards from fix 1 close the race at its source."
+      },
+      {
+        "summary": "Define \"no unguarded route.fetch() handler\" as: route.fetch( appears in no *.spec.ts, enforced by ESLint.",
+        "rationale": "A grep cannot tell a guarded call from an unguarded one; routing every call through one helper module makes the acceptance check mechanical and stops the class from coming back."
+      },
+      {
+        "summary": "Add a deterministic regression spec in addition to the issue --repeat-each=30 acceptance.",
+        "rationale": "The race hit main twice in two days, so 30 local passes are likely even before the fix; a promise-handshake reproduction is red without the guard and green with it."
+      },
+      {
+        "summary": "CI-excluded specs are verified with `npx playwright test --list` plus grep and ESLint, not a full run.",
+        "rationale": "They need local setup CI does not have (seeded repos, dist, transcripts); --list compiles the spec, which is the check the edit needs, since frontend tests are outside every tsconfig."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-15-PAN-6626-pan-6510-work-spec-route-handler-races-page-teardown-response-has-been-disposed-failed-main-twice.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "route-teardown-helper",
+        "title": "Add the route-teardown helper module and its deterministic regression spec",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T20:34:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6626",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "work-spec",
+            "work-area-specs",
+            "overview-specs",
+            "composer-specs",
+            "csp-spec",
+            "page-fixture-specs",
+            "partial-guard-specs",
+            "eslint-ban"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/route-teardown.ts",
+            "src/dashboard/frontend/tests/route-teardown.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/route-teardown.spec.ts --repeat-each=10",
+            "npx eslint --no-inline-config src/dashboard/frontend/tests/fixtures/route-teardown.ts src/dashboard/frontend/tests/route-teardown.spec.ts"
+          ],
+          "expected_outputs": [
+            "route-teardown.spec.ts: 40 passed, 0 failed",
+            "eslint exits 0 with no output"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/tests/fixtures/route-teardown.ts with the exact content in PRD WI-1 (isRouteTeardownError, fetchForRoute, closeContextQuietly). Create src/dashboard/frontend/tests/route-teardown.spec.ts with the four tests described in PRD WI-1: a node:http server on port 0 serving /, /held and /broken, promise handshakes via Promise.withResolvers, no isolated dashboard. Do the red-first checkpoint: test 1 must fail with a raw route.fetch()+json() and test 3 must fail with a plain context.close() before the helpers are used; record the observed Playwright message in the commit message. If the raw version is not red, follow the PRD checkpoint (pan ask) and never weaken the assertions."
+        },
+        "items": [
+          {
+            "id": "route-teardown-helper.ac1",
+            "title": "Given the context closes after route.fetch() resolves and before the body read, fetchForRoute returns null and the handler records no error (route-teardown.spec.ts test 1 passes 10/10 with --repeat-each=10)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-teardown-helper.ac2",
+            "title": "When test 1 runs with a raw route.fetch() + response.json() in place of fetchForRoute it fails with \"Response has been disposed\" or \"Request context disposed\", and when test 3 runs with a plain context.close() it fails on test 3 itself with \"Response has been disposed\"; the commit message records both observed texts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-teardown-helper.ac3",
+            "title": "Given the same close-between-fetch-and-read sequence, a raw body read throws an Error for which isRouteTeardownError returns true (test 2 passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-teardown-helper.ac4",
+            "title": "When a raw, uncaught page.route handler is still in flight, closeContextQuietly(context) closes the context and the test passes with no handler error reported (test 3 passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-teardown-helper.ac5",
+            "title": "Given an upstream that destroys the socket, fetchForRoute throws an Error for which isRouteTeardownError returns false (test 4 passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-spec",
+        "title": "Guard pan-6510-work.spec.ts settings proxy and context closes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T20:34:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6626",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6510-work.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6510-work.spec.ts --repeat-each=30"
+          ],
+          "expected_outputs": [
+            "pan-6510-work.spec.ts: 120 passed, 0 failed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-2 to src/dashboard/frontend/tests/pan-6510-work.spec.ts: import closeContextQuietly and fetchForRoute from ./fixtures/route-teardown.js, rewrite the /api/settings proxy at lines 63-67 to the exact after-snippet (return without fulfilling on null), and replace all four `await context.close();` calls (lines 112, 145, 161, 177) with `await closeContextQuietly(context);`."
+        },
+        "items": [
+          {
+            "id": "work-spec.ac1",
+            "title": "After npm run build, `npx playwright test tests/pan-6510-work.spec.ts --repeat-each=30` passes 120/120",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-spec.ac2",
+            "title": "pan-6510-work.spec.ts contains no `route.fetch(` and no `context.close()` call (grep prints nothing)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-spec.ac3",
+            "title": "When fetchForRoute returns null, the settings handler returns without calling route.fulfill (the `if (!fetched) return;` line precedes the fulfill)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-area-specs",
+        "title": "Guard the Work-area CI specs pan-6511, pan-6515, pan-6519 and pan-6522",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T20:34:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6626",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6511-board-answers.spec.ts",
+            "src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts",
+            "src/dashboard/frontend/tests/pan-6519-delivery-metrics.spec.ts",
+            "src/dashboard/frontend/tests/pan-6522-feedback.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6511-board-answers.spec.ts tests/pan-6515-acceptance.spec.ts tests/pan-6519-delivery-metrics.spec.ts tests/pan-6522-feedback.spec.ts --repeat-each=3"
+          ],
+          "expected_outputs": [
+            "all four specs pass with 0 failed across 3 repeats"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-3 to the four specs: import closeContextQuietly and fetchForRoute from ./fixtures/route-teardown.js, rewrite each /api/settings proxy (pan-6511 has two, at lines 88 and 191) to the fetchForRoute shape keeping each file own fulfill payload, and replace every `await context.close();` at the PRD-listed lines with `await closeContextQuietly(context);`."
+        },
+        "items": [
+          {
+            "id": "work-area-specs.ac1",
+            "title": "After npm run build, each of the four specs passes with --repeat-each=3 and 0 failed tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-area-specs.ac2",
+            "title": "None of the four files contains `route.fetch(` or `context.close()` (grep prints nothing)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-area-specs.ac3",
+            "title": "Each settings handler returns without fulfilling when fetchForRoute returns null, and otherwise fulfills with the same experimental flag override as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "overview-specs",
+        "title": "Guard the overview CI specs pan-4523, pan-5131 and pan-5844",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T20:34:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6626",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-4523-river-bands.spec.ts",
+            "src/dashboard/frontend/tests/pan-5131-god-view-honesty.spec.ts",
+            "src/dashboard/frontend/tests/pan-5844-resources-page.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-4523-river-bands.spec.ts tests/pan-5131-god-view-honesty.spec.ts tests/pan-5844-resources-page.spec.ts --repeat-each=3"
+          ],
+          "expected_outputs": [
+            "all three specs pass with 0 failed across 3 repeats"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-4 to the three specs: import the helpers, rewrite each /api/settings proxy to the fetchForRoute shape (pan-5844 keeps its ui.theme override), replace every `await context.close();` with `await closeContextQuietly(context);`, and leave the pan-5844 page.request.get diagnostic at line 211 unchanged."
+        },
+        "items": [
+          {
+            "id": "overview-specs.ac1",
+            "title": "After npm run build, each of the three specs passes with --repeat-each=3 and 0 failed tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overview-specs.ac2",
+            "title": "None of the three files contains `route.fetch(` or `context.close()` (grep prints nothing)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overview-specs.ac3",
+            "title": "pan-5844-resources-page.spec.ts still applies both the experimentalFeatures and the ui.theme override to the fetched settings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "composer-specs",
+        "title": "Guard the composer and top-bar CI specs pan-6011, pan-6168 and pan-6223",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T20:34:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6626",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6011-resume-topbar.spec.ts",
+            "src/dashboard/frontend/tests/pan-6168-home-composer-row.spec.ts",
+            "src/dashboard/frontend/tests/pan-6223-composer-readout.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6011-resume-topbar.spec.ts tests/pan-6168-home-composer-row.spec.ts tests/pan-6223-composer-readout.spec.ts --repeat-each=3"
+          ],
+          "expected_outputs": [
+            "all three specs pass with 0 failed across 3 repeats"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-5 to the three specs: import the helpers, rewrite each /api/settings proxy to the fetchForRoute shape keeping each file own override, and replace every `await context.close();` (including those inside finally blocks in pan-6168) with `await closeContextQuietly(context);`."
+        },
+        "items": [
+          {
+            "id": "composer-specs.ac1",
+            "title": "After npm run build, each of the three specs passes with --repeat-each=3 and 0 failed tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-specs.ac2",
+            "title": "None of the three files contains `route.fetch(` or `context.close()` (grep prints nothing)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-specs.ac3",
+            "title": "pan-6168-home-composer-row.spec.ts still closes its context inside each existing finally block, now via closeContextQuietly",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "csp-spec",
+        "title": "Guard the pan-5759 CSP spec catch-all document handler and settings proxy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T20:34:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6626",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5759-desktop-csp.spec.ts --repeat-each=3"
+          ],
+          "expected_outputs": [
+            "pan-5759-desktop-csp.spec.ts passes with 0 failed across 3 repeats"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-6 to src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts: rewrite the context.route catch-all document handler (lines 92-94) to read the body with fetchForRoute(route, (response) => response.text()) and return on null, rewrite the /autopreso settings proxy at lines 219-221 to the fetchForRoute shape, and change `close: () => context.close()` at line 127 to `close: () => closeContextQuietly(context)`."
+        },
+        "items": [
+          {
+            "id": "csp-spec.ac1",
+            "title": "After npm run build, pan-5759-desktop-csp.spec.ts passes with --repeat-each=3 and 0 failures, including the policy-blocking tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "csp-spec.ac2",
+            "title": "The file contains no `route.fetch(` and its openWithPolicy close function calls closeContextQuietly(context)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "csp-spec.ac3",
+            "title": "When an HTML document arrives without a content-security-policy header, the catch-all handler still applies the injected policy (the existing ETag and policy assertions keep passing)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-fixture-specs",
+        "title": "Guard the excluded page-fixture specs talk-it-through, pan-5295 and pan-5585",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T20:34:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6626",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/talk-it-through.spec.ts",
+            "src/dashboard/frontend/tests/pan-5295-conversation-turn.spec.ts",
+            "src/dashboard/frontend/tests/pan-5585-phone-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test --list tests/talk-it-through.spec.ts tests/pan-5295-conversation-turn.spec.ts tests/pan-5585-phone-width.spec.ts"
+          ],
+          "expected_outputs": [
+            "playwright --list exits 0 and lists the tests of all three specs"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-7: in talk-it-through, pan-5295 and pan-5585 replace the raw route.fetch() proxy with fetchForRoute (pan-5295 and pan-5585 keep their json().catch(() => null) read inside the read callback), return on null, and add `await page.unrouteAll({ behavior: 'ignoreErrors' })` to a top-level async afterEach (prepend it to the existing pan-5295 afterEach, add a new afterEach to the other two). These specs are CI-excluded; verify with playwright --list per PRD D-7."
+        },
+        "items": [
+          {
+            "id": "page-fixture-specs.ac1",
+            "title": "`npx playwright test --list` exits 0 for all three specs and prints their tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-fixture-specs.ac2",
+            "title": "None of the three files contains `route.fetch(` (grep prints nothing)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-fixture-specs.ac3",
+            "title": "Each of the three files contains a test.afterEach that calls page.unrouteAll with behavior ignoreErrors, and pan-5295 still asserts pageErrors equals [] after it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "partial-guard-specs",
+        "title": "Guard the excluded specs pan-5236, pan-5290 and pan-5294 that already guard in part",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T20:34:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6626",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5236-new-build-banner.spec.ts",
+            "src/dashboard/frontend/tests/pan-5290-editor-bar.spec.ts",
+            "src/dashboard/frontend/tests/pan-5294-project-home.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test --list tests/pan-5236-new-build-banner.spec.ts tests/pan-5290-editor-bar.spec.ts tests/pan-5294-project-home.spec.ts"
+          ],
+          "expected_outputs": [
+            "playwright --list exits 0 and lists the tests of all three specs"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-8: in pan-5236 keep the try/catch route.abort() for a real outage (PRD D-4) but read through fetchForRoute and return on null, replace its five context.close() calls with closeContextQuietly and update the installDriftRoute JSDoc; in pan-5290 rewrite both edit-workspace proxies at lines 238-247 to fetchForRoute and keep the unrouteAll at line 282; in pan-5294 rewrite the conversations proxy at lines 101-106 and keep the afterEach unrouteAll."
+        },
+        "items": [
+          {
+            "id": "partial-guard-specs.ac1",
+            "title": "`npx playwright test --list` exits 0 for all three specs and prints their tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "partial-guard-specs.ac2",
+            "title": "None of the three files contains `route.fetch(`, and pan-5236 contains no `context.close()` (grep prints nothing)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "partial-guard-specs.ac3",
+            "title": "pan-5236 installDriftRoute still calls route.abort() in its catch block when the server is unreachable, and returns without fulfilling when fetchForRoute returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "eslint-ban",
+        "title": "Reject any member .fetch() call in frontend Playwright specs with an ESLint rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T20:34:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6626",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".eslintrc.cjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx eslint --no-inline-config src/dashboard/frontend/tests",
+            "grep -rn '\\.fetch(' src/dashboard/frontend/tests --include=*.spec.ts | grep -v route-teardown.spec.ts || echo none",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "eslint exits 0 on src/dashboard/frontend/tests",
+            "grep prints none",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-9: add the PAN-6626 override to .eslintrc.cjs right after the PAN-5929 font override, with files src/dashboard/frontend/tests/**/*.spec.ts and a no-restricted-syntax array that re-spreads MONEY_FORMAT_SELECTORS and adds the selector CallExpression[callee.type='MemberExpression'][callee.property.name='fetch'] with the exact message naming fetchForRoute and closeContextQuietly; set excludedFiles to src/dashboard/frontend/tests/route-teardown.spec.ts only."
+        },
+        "items": [
+          {
+            "id": "eslint-ban.ac1",
+            "title": "`npx eslint --no-inline-config src/dashboard/frontend/tests` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eslint-ban.ac2",
+            "title": "Given stdin `export async function f(route: { fetch(): Promise<void> }) { await route.fetch(); }` with --stdin-filename src/dashboard/frontend/tests/probe.spec.ts, eslint exits 1 and prints a message containing fetchForRoute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eslint-ban.ac3",
+            "title": "The new override still applies MONEY_FORMAT_SELECTORS to spec files: a stdin probe containing the template literal `` `$${x}` `` in a tests/probe.spec.ts file exits 1 with the PAN-6010 money message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eslint-ban.ac4",
+            "title": "Given stdin `export async function f(route: { fetch(): Promise<void> }) { const raw = route; await raw.fetch(); }` with --stdin-filename src/dashboard/frontend/tests/probe.spec.ts, eslint exits 1 (an alias does not bypass the rule), and grep for `.fetch(` in specs other than route-teardown.spec.ts prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the route-teardown helper rule in TESTING.md and the codebase conventions map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T20:34:01Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6626",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md",
+            ".overdeck/context/codebase/conventions.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c fetchForRoute docs/TESTING.md .overdeck/context/codebase/conventions.md",
+            "wc -l .overdeck/context/codebase/conventions.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep counts at least 1 for each file",
+            "conventions.md has 150 lines or fewer"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-10: add the exact route-teardown bullet to docs/TESTING.md right after the isolated-dashboard fixture bullet (line 453), and add the one-line clause to the Playwright CI bullet in .overdeck/context/codebase/conventions.md (lines 106-109), keeping that file at 150 lines or fewer and leaving its last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/TESTING.md contains a bullet that names fetchForRoute, closeContextQuietly, `page.unrouteAll({ behavior: 'ignoreErrors' })` and the ESLint rejection of any .fetch( method call in tests/**/*.spec.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": ".overdeck/context/codebase/conventions.md contains fetchForRoute and route-teardown.ts, and `wc -l` returns 150 or less",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "`npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "route-teardown-helper",
+        "to": "work-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "route-teardown-helper",
+        "to": "work-area-specs",
+        "type": "blocks"
+      },
+      {
+        "from": "route-teardown-helper",
+        "to": "overview-specs",
+        "type": "blocks"
+      },
+      {
+        "from": "route-teardown-helper",
+        "to": "composer-specs",
+        "type": "blocks"
+      },
+      {
+        "from": "route-teardown-helper",
+        "to": "csp-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "route-teardown-helper",
+        "to": "page-fixture-specs",
+        "type": "blocks"
+      },
+      {
+        "from": "route-teardown-helper",
+        "to": "partial-guard-specs",
+        "type": "blocks"
+      },
+      {
+        "from": "work-spec",
+        "to": "eslint-ban",
+        "type": "blocks"
+      },
+      {
+        "from": "work-area-specs",
+        "to": "eslint-ban",
+        "type": "blocks"
+      },
+      {
+        "from": "overview-specs",
+        "to": "eslint-ban",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-specs",
+        "to": "eslint-ban",
+        "type": "blocks"
+      },
+      {
+        "from": "csp-spec",
+        "to": "eslint-ban",
+        "type": "blocks"
+      },
+      {
+        "from": "page-fixture-specs",
+        "to": "eslint-ban",
+        "type": "blocks"
+      },
+      {
+        "from": "partial-guard-specs",
+        "to": "eslint-ban",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
