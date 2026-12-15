@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6464",
   "created": "2026-12-15T14:21:02.580Z",
-  "updated": "2026-12-15T15:08:41.913Z",
+  "updated": "2026-12-15T15:08:43.252Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "followup-held.ac3": {
       "status": "completed",
       "doneAt": "2026-12-15T15:08:41.912Z"
+    },
+    "held-release": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6464",
+      "claimedAt": "2026-12-15T15:08:43.252Z"
     }
   }
 }
