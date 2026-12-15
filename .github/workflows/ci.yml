@@ -516,13 +516,18 @@ jobs:
           VITEST_INCLUDE_SLOW=1 npx vitest run tests/integration/anywhere/two-machine-ac1.slow.test.ts
 
       - name: Install Playwright browsers
+        working-directory: src/dashboard/frontend
         run: |
-          cd src/dashboard/frontend
-          for i in 1 2; do timeout 300 npx playwright install --with-deps chromium && exit 0; echo "playwright --with-deps attempt $i failed or timed out"; sleep 20; done
-          # PAN-5156: an Ubuntu mirror outage (failing or hanging apt) must not fail CI. The runner image ships
-          # Chrome and its libraries, so the browser alone is enough.
-          echo "::warning::apt dependencies unavailable; installing Chromium without --with-deps"
+          # The runner normally has Chrome's libraries. Slow apt mirrors can exhaust
+          # the 30-minute job budget before Playwright finishes (PAN-6527).
           npx playwright install chromium
+          check_chromium() {
+            node --input-type=module -e "import { chromium } from '@playwright/test'; const browser = await chromium.launch(); await browser.close();"
+          }
+          if ! check_chromium; then
+            timeout 300 npx playwright install-deps chromium
+            check_chromium
+          fi
 
       - name: Start dashboard server
         run: |

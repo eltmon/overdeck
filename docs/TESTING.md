@@ -471,6 +471,10 @@ await page.getByTestId('sync-with-main-btn').click();
 
 ### Frontend Playwright specs in CI (PAN-6567)
 
+The `test-e2e` job installs Chromium and checks that it launches headless.
+It installs system dependencies only if that check fails, then checks again.
+This keeps slow Ubuntu mirrors out of the usual browser setup.
+
 CI runs `npm run test:playwright` in `src/dashboard/frontend`, which now runs
 `scripts/run-playwright-ci.mjs`. The runner selects every `tests/**/*.spec.ts`
 file under the frontend's `tests/` directory — a spec is a CI spec by

@@ -857,6 +857,8 @@ export function setConversationClaudeSessionId(name: string, claudeSessionId: st
   const id = getConversationUuidByName(name);
   if (!id) return;
   const harness = getConversationByName(name)?.harness ?? 'claude-code';
+  // Reserve the writer before reading the locator. A concurrent dashboard commit
+  // would otherwise leave a stale WAL snapshot that SQLite cannot upgrade.
   const changed = db.transaction(() => {
     const current = db.prepare(`
       SELECT locator, created_at FROM conversation_files WHERE conversation_id = ?
@@ -872,7 +874,7 @@ export function setConversationClaudeSessionId(name: string, claudeSessionId: st
         .run(id, harness, claudeSessionId, now);
     }
     return true;
-  })();
+  }, 'immediate')();
   if (changed) notifyConversationSessionChanged(name, claudeSessionId);
 }
 
