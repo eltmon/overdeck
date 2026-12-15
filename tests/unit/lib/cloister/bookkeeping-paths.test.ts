@@ -36,6 +36,15 @@ describe('BOOKKEEPING_PATH_GLOBS', () => {
   });
 });
 
+describe('ci.yml concurrency (PAN-6630)', () => {
+  it('cancels in-progress runs for PRs and uat/** batches, but never for main', () => {
+    const workflow = parse(readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8')) as {
+      concurrency: { group: string; 'cancel-in-progress': string };
+    };
+    expect(workflow.concurrency['cancel-in-progress']).toBe("${{ github.ref != 'refs/heads/main' }}");
+  });
+});
+
 describe('isBookkeepingPath', () => {
   it.each([
     ['.pan/backlog/sequence.md', true],

@@ -506,14 +506,22 @@ still gets at least one check.
 
 `ci.yml` also carries a workflow-level `concurrency` group
 (`ci-${{ github.event.pull_request.number || github.ref }}`,
-`cancel-in-progress: true`): a newer push's run cancels whatever run was still
-in flight for the same ref or PR, so a burst of merges leaves only the last
-push's run to finish.
+`cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}`): a newer push's
+run cancels whatever PR or `uat/**` batch run was still in flight for the
+same ref, so a burst of PR updates leaves only the last push's run to
+finish. `main` is excluded (PAN-6630): auto-merge can land a PR every
+10-15 minutes while a full run takes ~35 minutes, so cancelling main's
+in-flight run on every push left main's newest commits with no verdict for
+hours, stalling the deploy rule, releases, and every chain that reads main's
+CI. Every push to `main` that starts a `CI` run now runs it to completion.
 
 Both changes mean a commit — including the newest one — commonly has no CI
-run, or a `cancelled` one, and that is expected, not a signal the forge is
-unreachable. Readers of main's CI now treat the newest commit without a
-decisive run as "keep looking," not "unknown":
+run at all (the bookkeeping path-filter skip), and that is expected, not a
+signal the forge is unreachable. A `cancelled` run on `main` itself would now
+mean something broke the run (a runner failure, a manual cancel), not routine
+churn. Readers of main's CI still treat the newest commit without a decisive
+run as "keep looking," not "unknown," since a push can still produce no run
+at all:
 
 - **The default-branch test verdict**
   (`cloister/ci-default-branch-tests.ts`) scans up to 100 commits, skipping a

@@ -16,9 +16,15 @@ on:
 # PAN-4618: cancel a superseded run's workflow instead of letting it keep a
 # runner until completion. A quick follow-up push (or PR update) replaces the
 # in-flight run for the same ref/PR rather than queuing behind it.
+#
+# PAN-6630: `main` is excluded. Auto-merge can land a PR every 10-15 minutes
+# while a full CI run takes ~35 minutes, so cancelling main's in-flight run on
+# every push left main's newest commits with no verdict for hours — stalling
+# the deploy rule, releases, and every deploy-and-close chain that reads
+# main's CI. PR and uat/** batch runs keep cancel-in-progress.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # PAN-1659: skip the heavy docs-index build in CI. The docs-RAG index is a
 # repo-wide, publish-time artifact (built by prepublishOnly / build-for-publish.mjs
