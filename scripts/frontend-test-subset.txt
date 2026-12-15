@@ -153,6 +153,7 @@ src/components/diff/__tests__/markdownPreviewSource.test.ts
 src/components/feedback/__tests__/AddFeedbackPanel.test.tsx
 src/components/feedback/__tests__/FeedbackView.test.tsx
 src/components/flywheel/__tests__/FlywheelOrderBookCard.test.tsx
+src/components/frame/__tests__/columnDividers.test.tsx
 src/components/frame/__tests__/ConversationsSection.test.tsx
 src/components/frame/__tests__/IssuesSection.test.tsx
 src/components/frame/__tests__/LeftColumn.test.tsx
