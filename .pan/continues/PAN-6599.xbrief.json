@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6599",
   "created": "2026-12-15T14:16:56.766Z",
-  "updated": "2026-12-15T14:35:40.139Z",
+  "updated": "2026-12-15T14:35:44.060Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "lane-force-legacy.ac4": {
       "status": "completed",
       "doneAt": "2026-12-15T14:35:40.139Z"
+    },
+    "trigger-no-cpu-hold": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6599",
+      "claimedAt": "2026-12-15T14:35:44.060Z"
     }
   }
 }
