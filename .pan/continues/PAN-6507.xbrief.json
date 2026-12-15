@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6507",
   "created": "2026-12-15T14:16:47.223Z",
-  "updated": "2026-12-15T15:08:31.280Z",
+  "updated": "2026-12-15T15:08:32.742Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -200,6 +200,11 @@
     "issue-mirror.ac5": {
       "status": "completed",
       "doneAt": "2026-12-15T15:08:31.280Z"
+    },
+    "webhook-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T15:08:32.742Z"
     }
   }
 }
