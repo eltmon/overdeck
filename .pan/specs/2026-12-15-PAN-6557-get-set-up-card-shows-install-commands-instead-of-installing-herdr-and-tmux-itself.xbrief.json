@@ -1,0 +1,902 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T14:14:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6557: Get set up card shows install commands instead of installing Herdr and tmux itself",
+    "updated": "2026-12-15T14:14:09.235Z"
+  },
+  "plan": {
+    "id": "pan-6557",
+    "title": "Get set up card shows install commands instead of installing Herdr and tmux itself",
+    "status": "proposed",
+    "uid": "1a5be248-9e01-4a47-b4d9-3695a7e10879",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-15T14:14:00Z",
+    "updated": "2026-12-15T14:14:09.235Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6557",
+        "label": "PAN-6557",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6557.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "setup",
+      "install",
+      "herdr",
+      "tmux",
+      "home",
+      "macos"
+    ],
+    "metadata": {
+      "sizeJustification": "One user-visible behavior: a Set up button that installs. The job, its route, the hook and the card rows are useless apart, and the strip change is needed because the automatic Herdr install hides the card before tmux can be installed. The lint counts each test and each doc file, and every top-level doc as its own subsystem; the production change itself is about 18 files, most of them a few lines.",
+      "canonicalFilename": "2026-12-15-PAN-6557-get-set-up-card-shows-install-commands-instead-of-installing-herdr-and-tmux-itself.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The Home Get set up card shows pan install and brew install tmux and asks the operator to run them in a terminal. Nothing installs a missing Herdr by itself once a sync manifest exists: pan up never installs it, and the automatic sync skips when its inputs are unchanged.",
+      "Proposal": "Add single-flight install jobs on the server for Herdr, tmux, gh and socat, with a status route the card polls. Start the Herdr job at dashboard start when the binary is missing. Card rows start a job, or show a command with the reason Overdeck cannot do that step. Fix the PATH and environment gaps that would make an installed tool unusable.",
+      "NonGoals": "- Installing Homebrew, Docker, bubblewrap or a coding agent\n- Running sudo or asking for a password in the dashboard\n- Changing the commands SetupChecklistBanner shows on other tabs\n- Changing pan install, pan sync or POST /api/prereqs/install\n- Updating tools that are already installed (except that the Herdr pass may update a stopped default-home Herdr, exactly as `pan install` does)\n- Restarting a running Herdr server\n- Starting a stopped Herdr server at dashboard start when its binary is already installed"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The GitHub CLI and socat are install targets, besides Herdr and tmux",
+        "rationale": "The issue states a general rule: Set up installs a row that needs no elevated rights. gh uses the same Homebrew path as tmux. The issue lists socat among the sudo rows, but PAN-6073 already installs it in user space, so no true reason for a command exists."
+      },
+      {
+        "summary": "Coding-agent rows keep their commands and gain a reason",
+        "rationale": "The operator chooses the vendor and account (PAN-6202), and pan install does not install one either."
+      },
+      {
+        "summary": "Homebrew is the only package manager the dashboard runs",
+        "rationale": "It is the one supported manager that needs no sudo. Linux without Homebrew keeps the command and a reason."
+      },
+      {
+        "summary": "The automatic Herdr install runs at dashboard start, not on the first Home load",
+        "rationale": "The issue allows either. A start hook also covers operators who open another page first, and a GET request keeps no side effects."
+      },
+      {
+        "summary": "The automatic install is limited to the default home, non-root, non-peer, non-CI processes, once per process",
+        "rationale": "Test dashboards, workspace containers and Playwright fixtures must not install binaries on the host. The button stays available after a failure."
+      },
+      {
+        "summary": "Install state is in memory with its own route, separate from /api/prerequisites and POST /api/prereqs/install",
+        "rationale": "Polling the report would re-run uncached checks, and the existing install route blocks the request and runs sudo on Linux."
+      },
+      {
+        "summary": "The strip names a missing tmux, and the card stays after an install ran in the visit",
+        "rationale": "Once Herdr installs itself the card would disappear before the operator could reach the tmux row, which would miss the acceptance criterion."
+      },
+      {
+        "summary": "At dashboard start only a missing Herdr binary is handled; an installed Herdr whose server is stopped needs Set up or pan up",
+        "rationale": "The issue names the missing install. pan up already starts a stopped server, and Set up now fixes it in one click."
+      },
+      {
+        "summary": "SetupChecklistBanner on other tabs keeps its commands",
+        "rationale": "The issue covers the Home card. The automatic install removes the most common reason that banner appears."
+      },
+      {
+        "summary": "Live macOS verification is a post-deploy checkpoint, not a merge gate",
+        "rationale": "No Mac is available to the pipeline. Platform-injected tests cover the logic, and a failed install falls back to the command."
+      }
+    ],
+    "items": [
+      {
+        "id": "piped-run",
+        "title": "Extract the piped command runner from the browser engine installer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6557",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/piped-run.ts",
+            "src/lib/__tests__/piped-run.test.ts",
+            "src/lib/browser/engine-installer.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/piped-run.test.ts src/lib/browser/__tests__/engine-installer.test.ts"
+          ],
+          "expected_outputs": [
+            "piped-run.test.ts and engine-installer.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W1. Create src/lib/piped-run.ts with runPiped(command, args, { onLine, timeoutMs, timeoutLine, env?, spawn? }) and move setupOutputTracker (with ANSI_COLOUR) there. engine-installer.ts re-exports setupOutputTracker and its pipedSetupRun keeps its signature and calls runPiped with TIMEOUT_LINE. Pass env to spawn only when it is given. Do not edit engine-installer.test.ts."
+        },
+        "items": [
+          {
+            "id": "piped-run.ac1",
+            "title": "Given a child that never exits, when fake timers advance past timeoutMs, then runPiped kills it with SIGKILL, emits timeoutLine through onLine and resolves 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "piped-run.ac2",
+            "title": "Given an env option, when runPiped starts the child, then spawn receives that env; given no env option, then the spawn options contain no env key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "piped-run.ac3",
+            "title": "The unedited src/lib/browser/__tests__/engine-installer.test.ts suite passes against the extracted runner",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setup-installer",
+        "title": "Create the setup install jobs for Herdr, tmux, gh and socat",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:14:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6557",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/setup-installer.ts",
+            "src/lib/__tests__/setup-installer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/setup-installer.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "setup-installer.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "shared-installer",
+            "boot-install",
+            "install-routes",
+            "installs-hook",
+            "card-rows"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W2 exactly: the exported types, createSetupInstaller(deps) with report() and start(target, trigger), the block rules table, the job rules (single job per target, detail from setupOutputTracker cut to 200 characters, onSettled after the final state, one shared queue for tmux and gh), defaultSetupInstallRunners() and herdrAutoInstallAllowed(). Herdr runs ensureHerdr({ mode: install }) and succeeds only when report.server.running. brew runs through runPiped with a 15-minute timeout, NONINTERACTIVE=1 and HOMEBREW_NO_ENV_HINTS=1. Never call sudo. Tests inject run for job rules and vi.mock ensureHerdr, runPiped, findExecutableOnPath and ensureSocatInstalled for the runners; no real install runs."
+        },
+        "items": [
+          {
+            "id": "setup-installer.ac1",
+            "title": "Given a running job for a target, when start is called again for it, then it returns the same running job and the runner is called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-installer.ac2",
+            "title": "Given linux without brew, report() returns block needs-admin for tmux and gh and null for herdr and socat; given darwin without brew or with uid 0, it returns needs-homebrew for tmux and gh; given win32, it returns unsupported-platform for all four; start on a blocked target spawns nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-installer.ac3",
+            "title": "Given tmux and gh are started together, then the second runner starts only after the first settles, and until then its job detail shows \"Waiting for another Homebrew install to finish\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-installer.ac4",
+            "title": "Given ensureHerdr returns server.running false with a reason, or a skipped report, then the herdr job fails with that text as its message; given brew exits 0 but tmux is not on PATH, then the tmux job fails and names the PATH; onSettled runs after each final state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-installer.ac5",
+            "title": "herdrAutoInstallAllowed returns true only for session \"overdeck\" with a non-zero uid and no CI, VITEST or OVERDECK_DISABLE_DEACON in env, and returns false when any one of these conditions fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "homebrew-path",
+        "title": "Append Homebrew's directories to the dashboard's PATH on macOS",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6557",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/homebrew-path.ts",
+            "src/lib/__tests__/homebrew-path.test.ts",
+            "src/dashboard/server/path-env.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/homebrew-path.test.ts src/lib/__tests__/git-repo-exec-guard.test.ts"
+          ],
+          "expected_outputs": [
+            "homebrew-path.test.ts and git-repo-exec-guard.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W3. Create withHomebrewDirs(pathValue, platform) in src/lib/homebrew-path.ts. On darwin it appends /opt/homebrew/bin and then /usr/local/bin, each only when missing, without checking that they exist. Call it at the end of src/dashboard/server/path-env.ts on process.env.PATH."
+        },
+        "items": [
+          {
+            "id": "homebrew-path.ac1",
+            "title": "Given platform darwin and PATH \"/usr/bin:/bin\", withHomebrewDirs returns \"/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "homebrew-path.ac2",
+            "title": "Given platform darwin and a PATH that already contains /opt/homebrew/bin, then it preserves that entry in place and adds no duplicate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "homebrew-path.ac3",
+            "title": "Given platform linux, withHomebrewDirs returns the PATH unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "herdr-server-env",
+        "title": "Give a detached Herdr server an environment without dashboard-only variables",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6557",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/herdr-setup/service.ts",
+            "tests/unit/lib/herdr-setup/service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/herdr-setup/service.test.ts"
+          ],
+          "expected_outputs": [
+            "service.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W4. Add herdrServerEnv(base) to src/lib/herdr-setup/service.ts: a copy of base without the git guard entries (withoutGitRepoExecGuard) and without ELECTRON_RUN_AS_NODE, OVERDECK_MODE, OVERDECK_AUTH_TOKEN and the two OVERDECK_DESKTOP_BROWSER_*_FD variables. defaultSpawnDetached passes it as env. Do not use buildPaneServerEnv, because it also removes provider API keys."
+        },
+        "items": [
+          {
+            "id": "herdr-server-env.ac1",
+            "title": "Given an environment with the git guard applied, herdrServerEnv returns one without GIT_CONFIG entries for core.hooksPath and core.fsmonitor, and the input object is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "herdr-server-env.ac2",
+            "title": "Given ELECTRON_RUN_AS_NODE, OVERDECK_MODE and OVERDECK_AUTH_TOKEN in the environment, when defaultSpawnDetached starts the server, then the env passed to spawn contains none of them and preserves PATH and ANTHROPIC_API_KEY",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared-installer",
+        "title": "Share one installer per server and clear stale check caches when a job ends",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6557",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/setup-installs.ts",
+            "src/dashboard/server/routes/misc/prerequisites-report.ts",
+            "src/lib/first-run-checks.ts",
+            "tests/unit/dashboard/setup-installs.test.ts",
+            "tests/unit/dashboard/prerequisites-report.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/setup-installs.test.ts tests/unit/dashboard/prerequisites-report.test.ts"
+          ],
+          "expected_outputs": [
+            "setup-installs.test.ts and prerequisites-report.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W5 steps 1 and 2. Add sharedSetupInstaller() in services/setup-installs.ts with the real host dependencies; its onSettled calls refreshHostTools, resetFirstRunCheckMemo and the new invalidatePrerequisiteCatalog in prerequisites-report.ts. Change the resetFirstRunCheckMemo comment, which says tests only."
+        },
+        "items": [
+          {
+            "id": "shared-installer.ac1",
+            "title": "Given a cached catalog, when invalidatePrerequisiteCatalog is called, then the next buildPrerequisitesReport({ refresh: false }) runs the catalog check again and returns its new result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-installer.ac2",
+            "title": "When a job of the shared installer settles, then refreshHostTools, resetFirstRunCheckMemo and invalidatePrerequisiteCatalog each run once; sharedSetupInstaller() returns the same instance on every call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "boot-install",
+        "title": "Install Herdr when the dashboard starts without it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6557",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/terminal-backend-boot.ts",
+            "src/dashboard/server/main.ts",
+            "src/cli/up-sidecars.ts",
+            "tests/unit/dashboard/terminal-backend-boot.test.ts",
+            "tests/unit/cli/up-sidecars.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/terminal-backend-boot.test.ts tests/unit/cli/up-sidecars.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "terminal-backend-boot.test.ts and up-sidecars.test.ts pass",
+            "lint:changed exits 0, with main.ts under 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W5 steps 3 to 5. Move the backend boot-log block out of main.ts into startTerminalBackendBoot() with the same log lines. After logging, start the herdr job with trigger boot when the binary is missing and herdrAutoInstallAllowed is true. main.ts is at the 1000-line ceiling, so it must shrink. pan up prints that the dashboard installs Herdr when that will happen."
+        },
+        "items": [
+          {
+            "id": "boot-install.ac1",
+            "title": "Given the Herdr backend, no herdr binary, session \"overdeck\" and an allowed environment, when startTerminalBackendBoot runs, then it logs the existing UNAVAILABLE line and starts the herdr job exactly once with trigger boot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-install.ac2",
+            "title": "Given the binary exists, or the tmux backend, or a non-default session, or a peer dashboard, or uid 0, when startTerminalBackendBoot runs, then no job starts; given the probe throws, then it logs a warning and resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-install.ac3",
+            "title": "Given a missing herdr binary that the dashboard will install, ensureHerdrBeforeDashboard prints \"Herdr is not installed yet; the dashboard installs it when it starts.\" and does not print the pan install hint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-routes",
+        "title": "Add the install status and start routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6557",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/prereqs.ts",
+            "src/dashboard/server/routes/__tests__/prereqs-installs.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/prereqs-installs.test.ts src/dashboard/server/routes/__tests__/prereqs-install.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts"
+          ],
+          "expected_outputs": [
+            "prereqs-installs.test.ts and prereqs-install.test.ts pass",
+            "the three route-list contract tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W6. In routes/prereqs.ts add GET /api/prereqs/installs and POST /api/prereqs/installs/:target over sharedSetupInstaller(), with rejectUnsafeDashboardMutationRequest first on the POST and a _setSetupInstallerForTests seam. Add both rows to the no-loss matrix. Add no ROUTE_SCOPES row: unlisted routes need admin. Leave POST /api/prereqs/install unchanged."
+        },
+        "items": [
+          {
+            "id": "install-routes.ac1",
+            "title": "When GET /api/prereqs/installs is requested, then it returns 200 with a targets object for herdr, tmux, gh and socat, and the /api/prereqs/:feature route does not answer it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-routes.ac2",
+            "title": "Given an authorized POST for an installable target, then it returns 202 with a running job; a second POST returns 202 with the same job and starts nothing new",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-routes.ac3",
+            "title": "Given an unauthenticated POST, then it returns 401 and starts no job; an unknown target returns 400; a blocked target returns 409 with error not_installable and its block code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "installs-hook",
+        "title": "Add the client hook that starts installs and polls them",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6557",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/useSetupInstalls.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/useSetupInstalls.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/useSetupInstalls.test.tsx"
+          ],
+          "expected_outputs": [
+            "useSetupInstalls.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W7. Create useSetupInstalls() returning { targets, ranThisVisit, requestErrors, install }. Query key setup-installs, polled every 2000 ms only while a job runs. The queryFn compares with the previous cached value: a target that stopped running invalidates the prerequisites query once, and ranThisVisit stays true after any running job. A response without a targets object throws, so targets is null; the query sets retry: false. install(target) posts with dashboardMutationJsonHeaders. Use promise chains, not try/finally. List the test in scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "installs-hook.ac1",
+            "title": "Given a running job, when fake timers advance 2 s, then the hook requests /api/prereqs/installs again; given no running job, then no further request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "installs-hook.ac2",
+            "title": "Given a target that was running and is now succeeded or failed, when the poll returns, then the prerequisites query is refetched exactly once, also with two mounted users of the hook, and ranThisVisit stays true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "installs-hook.ac3",
+            "title": "Given a response without a targets object, then targets resolves to null and no polling starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "installs-hook.ac4",
+            "title": "When install(\"tmux\") gets a 409 or a network error, then requestErrors.tmux contains a message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "card-rows",
+        "title": "Make card rows install their tool, or explain why they show a command",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6557",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/GetSetUpCard.tsx",
+            "src/dashboard/frontend/src/components/home/SetUpRow.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/GetSetUpCard.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "src/dashboard/frontend/src/components/SetupChecklistBanner.tsx",
+            "src/lib/system-prerequisites.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/GetSetUpCard.test.tsx src/components/SetupChecklistBanner.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "GetSetUpCard.test.tsx and SetupChecklistBanner.test.tsx pass",
+            "the React Compiler coverage check exits 0 with no baseline growth"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W8: both row tables and the string table exactly. Row gains install and reason; the row JSX moves to SetUpRow.tsx. An installable row starts its job on Set up and shows no command; running shows a spinner, Installing and the detail line; failed shows the message, Try again and the command; a blocked row expands its commands and the reason for its block, with the Homebrew install command first for needs-homebrew. Correct the three file headers that say Overdeck never runs installs. Existing card tests keep passing."
+        },
+        "items": [
+          {
+            "id": "card-rows.ac1",
+            "title": "Given platform darwin with herdr and tmux missing and block null, when Set up is clicked on each row, then the card sends POST /api/prereqs/installs/herdr and /tmux, and shows neither \"pan install\" nor \"brew install tmux\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-rows.ac2",
+            "title": "Given a running tmux job with a detail line, then the row shows the installing spinner, \"Installing…\" and that line, and has no button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-rows.ac3",
+            "title": "Given a failed job, then the row shows its message, a Try again button that posts the install again, and the copyable command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-rows.ac4",
+            "title": "Given Linux without Homebrew, when the tmux row is expanded, then it shows the command and the administrator-password reason; given macOS without Homebrew, then it shows the Homebrew install command before \"brew install tmux\" and the Homebrew reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-rows.ac5",
+            "title": "When any of the sign-in, GitHub login, coding-agent, bubblewrap or Docker rows is expanded, then it shows its commands together with the reason sentence from the PRD W8 table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "strip-visibility",
+        "title": "Name a missing tmux in the strip and keep the card after an install",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6557",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/SetupStrip.tsx",
+            "src/dashboard/frontend/src/components/home/GetSetUpCard.tsx",
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/SetupStrip.test.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/GetSetUpCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/SetupStrip.test.tsx src/components/home/__tests__/GetSetUpCard.test.tsx src/pages/HomePage.test.tsx src/components/simple/simple-pages.test.tsx"
+          ],
+          "expected_outputs": [
+            "SetupStrip, GetSetUpCard, HomePage and simple-pages tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W9. useGetSetUpReport returns terminalsMissing and includes ranThisVisit in showCard. SetupStrip shows the terminalsMissing text with a Set up button that swaps in the card, the same way dockerMissing does. Simple text: The terminal helper is not installed. Advanced text: tmux is not installed."
+        },
+        "items": [
+          {
+            "id": "strip-visibility.ac1",
+            "title": "Given every required check passes and tmux is not found, then the strip shows \"tmux is not installed\" in Advanced and \"The terminal helper is not installed\" in Simple, and its Set up button opens the card",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "strip-visibility.ac2",
+            "title": "Given an install ran during this visit and every required check now passes, then showCard resolves to true and the finished rows stay visible; given no install ran, then showCard resolves to false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-spec",
+        "title": "Cover the one-click macOS setup in a Playwright spec",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6557",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6557-setup-installs.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6557-setup-installs.spec.ts",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "expected_outputs": [
+            "pan-6557-setup-installs.spec.ts passes",
+            "run-playwright-ci.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W10. Model the spec on pan-6202-setup-coding-agent.spec.ts: its own isolated dashboard and browser context, never the live dashboard or a shared browser session. Route /api/prerequisites and /api/prereqs/installs to darwin fixtures that move from idle through running to succeeded after the POST. The installs route must match with the regular expression in PRD W10, because a single-star glob does not cover /installs/herdr and the real route would then run a real install on the host."
+        },
+        "items": [
+          {
+            "id": "browser-spec.ac1",
+            "title": "Given a macOS report with Herdr and tmux missing, when Set up is clicked on both rows, then the card shows \"Agents can start\" and \"Plain terminals are ready\" without a reload, and shows no command for either row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac2",
+            "title": "The fixture receives POST /api/prereqs/installs/herdr and POST /api/prereqs/installs/tmux, and the spec fails when any /api/prereqs/installs request is not answered by the fixture",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac3",
+            "title": "Given a Docker row on that report, when it is expanded, then it shows the Docker command and the Docker Desktop reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document that the dashboard installs Herdr and the card installs tools",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6557",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "CLAUDE.md",
+            "docs/TERMINAL-BACKENDS.md",
+            "quickstart.mdx",
+            "features/dashboard-views.mdx",
+            "configuration/terminal-backend.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/MANAGED-SOCAT.md",
+            "changelog.d/pan-6557.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W11. Rewrite the passages it names in quickstart.mdx, features/dashboard-views.mdx, configuration/terminal-backend.mdx, docs/DASHBOARD-ARCHITECTURE.md, docs/MANAGED-SOCAT.md, docs/TERMINAL-BACKENDS.md and the Terminal backend bullet of CLAUDE.md, and add changelog.d/pan-6557.md with one Improved entry in the changelog.d/README.md format."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "When a reader searches quickstart.mdx and features/dashboard-views.mdx, then neither contains \"the card itself runs nothing\", and both say that Set up installs Herdr, and tmux through Homebrew, and that rows showing a command give the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/terminal-backend.mdx contains the conditions under which the dashboard installs Herdr at start: binary missing, Herdr backend, default home, not root, not a peer dashboard, not CI",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains GET /api/prereqs/installs and POST /api/prereqs/installs/:target with the job states and the three caches cleared when a job ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "piped-run",
+        "to": "setup-installer",
+        "type": "blocks"
+      },
+      {
+        "from": "setup-installer",
+        "to": "shared-installer",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-installer",
+        "to": "boot-install",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-installer",
+        "to": "install-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "installs-hook",
+        "to": "card-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "card-rows",
+        "to": "strip-visibility",
+        "type": "blocks"
+      },
+      {
+        "from": "strip-visibility",
+        "to": "browser-spec",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
