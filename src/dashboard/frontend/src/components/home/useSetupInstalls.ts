@@ -1,0 +1,100 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
+
+/**
+ * useSetupInstalls (PAN-6557) — starts the install jobs behind Get set up and polls them.
+ *
+ * The server runs the jobs (`src/lib/setup-installer.ts`), so a job another tab or the dashboard's
+ * own start began shows here too. The types mirror that file.
+ */
+
+export type SetupInstallTarget = 'herdr' | 'tmux' | 'gh' | 'socat';
+export type SetupInstallBlock = 'needs-homebrew' | 'needs-admin' | 'unsupported-platform';
+export type SetupInstallJob =
+  | { state: 'idle' }
+  | { state: 'running'; trigger: 'button' | 'boot'; startedAt: string; detail: string | null }
+  | { state: 'succeeded'; trigger: 'button' | 'boot'; startedAt: string; finishedAt: string }
+  | { state: 'failed'; trigger: 'button' | 'boot'; startedAt: string; finishedAt: string; message: string };
+export interface SetupInstallStatus {
+  block: SetupInstallBlock | null;
+  job: SetupInstallJob;
+}
+export type SetupInstallTargets = Record<SetupInstallTarget, SetupInstallStatus>;
+
+interface SetupInstallsData {
+  targets: SetupInstallTargets;
+  /** A job was seen running; it stays true, so Home keeps the card with its finished rows. */
+  ranThisVisit: boolean;
+}
+
+export interface SetupInstalls {
+  /** Null until the server answered, and when it cannot (an older server). */
+  targets: SetupInstallTargets | null;
+  ranThisVisit: boolean;
+  /** Why the last request to start a target's install was refused or failed. */
+  requestErrors: Partial<Record<SetupInstallTarget, string>>;
+  install: (target: SetupInstallTarget) => void;
+}
+
+const QUERY_KEY = ['setup-installs'];
+const POLL_MS = 2000;
+
+const runningTargets = (targets: SetupInstallTargets) =>
+  (Object.keys(targets) as SetupInstallTarget[]).filter((target) => targets[target].job.state === 'running');
+
+/**
+ * Reads the jobs. A target that was running in the cached value and is not any more has new check
+ * results, so the report is refetched here: once, however many components use the hook.
+ */
+async function fetchInstalls(queryClient: QueryClient): Promise<SetupInstallsData> {
+  const res = await fetch('/api/prereqs/installs');
+  if (!res.ok) throw new Error('Failed to read the install status');
+  const { targets } = (await res.json()) as { targets?: SetupInstallTargets };
+  if (!targets) throw new Error('The install status has no targets');
+  const previous = queryClient.getQueryData<SetupInstallsData>(QUERY_KEY);
+  const running = runningTargets(targets);
+  if (previous && runningTargets(previous.targets).some((target) => !running.includes(target))) {
+    void queryClient.invalidateQueries({ queryKey: ['prerequisites'] });
+  }
+  return { targets, ranThisVisit: running.length > 0 || previous?.ranThisVisit === true };
+}
+
+async function requestInstall(target: SetupInstallTarget): Promise<SetupInstallStatus> {
+  const headers = await dashboardMutationJsonHeaders();
+  const res = await fetch(`/api/prereqs/installs/${target}`, { method: 'POST', headers });
+  if (!res.ok) throw new Error(`Overdeck could not start it (HTTP ${res.status}).`);
+  return res.json();
+}
+
+export function useSetupInstalls(): SetupInstalls {
+  const queryClient = useQueryClient();
+  const [requestErrors, setRequestErrors] = useState<SetupInstalls['requestErrors']>({});
+  const { data } = useQuery({
+    queryKey: QUERY_KEY,
+    queryFn: () => fetchInstalls(queryClient),
+    refetchInterval: (query) =>
+      query.state.data && runningTargets(query.state.data.targets).length > 0 ? POLL_MS : false,
+    retry: false,
+  });
+
+  const install = (target: SetupInstallTarget) => {
+    setRequestErrors((errors) => ({ ...errors, [target]: undefined }));
+    void requestInstall(target)
+      .then(
+        (status) => {
+          // Cache the running job now: one that ends before the next read would otherwise never be
+          // seen running, and the report would not be refetched.
+          queryClient.setQueryData<SetupInstallsData>(QUERY_KEY, (previous) =>
+            previous && { targets: { ...previous.targets, [target]: status }, ranThisVisit: true });
+        },
+        (error: unknown) => {
+          const message = error instanceof Error && error.message ? error.message : 'Overdeck could not start it.';
+          setRequestErrors((errors) => ({ ...errors, [target]: message }));
+        },
+      )
+      .then(() => queryClient.invalidateQueries({ queryKey: QUERY_KEY }));
+  };
+
+  return { targets: data?.targets ?? null, ranThisVisit: data?.ranThisVisit ?? false, requestErrors, install };
+}
