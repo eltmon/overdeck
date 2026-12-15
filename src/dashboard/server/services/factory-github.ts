@@ -59,6 +59,7 @@ import {
   runningAgentOf,
   DeliveryQueue,
   InflightStarts,
+  type InflightStart,
   launchIssueCommand,
   workAgentAction,
   type LaunchedCommand,
@@ -515,14 +516,15 @@ async function start(request: Request, mapping: Mapped, command: Start): Promise
     await note(request, mapping, 'issue_closed');
     return { kind: 'failed', outcome: 'issue_closed' };
   }
-  const action = inflight.has(issueId) ? 'running' : await deps.workAgentAction(issueId);
+  const pending = inflight.get(issueId);
+  const action = pending ? 'running' : await deps.workAgentAction(issueId);
   if (action === 'blocked') {
     await note(request, mapping, 'agent_blocked');
     return { kind: 'failed', outcome: 'agent_blocked' };
   }
   if (action === 'running') {
     const runId = await openRun(request, mapping, 'already_running');
-    if (command.text) queueReply(request, issueId, runId, command.text, command.event.id);
+    if (command.text) queueReply(request, issueId, runId, command.text, command.event.id, pending);
     return { kind: 'done', outcome: 'attached' };
   }
 
@@ -536,17 +538,12 @@ async function start(request: Request, mapping: Mapped, command: Start): Promise
     return { kind: 'failed', outcome: 'launch_failed' };
   }
   const entry = inflight.track(issueId, launched.completion);
-  deps.runtime.follow(
-    launched.completion.then(
-      () => {
-        if (resume && command.text && !entry.stopping) queueReply(request, issueId, runId, command.text, command.event.id);
-      },
-      async () => {
-        // A stop that waits for this command sets the run's final state itself.
-        if (!entry.stopping) await startFailed(request, runId);
-      },
-    ),
-  );
+  // Reserve the first position now. The planner's comment page can omit the trigger.
+  if (command.text) queueReply(request, issueId, runId, command.text, command.event.id, entry);
+  deps.runtime.follow(launched.completion.catch(async () => {
+    // A stop that waits for this command sets the run's final state itself.
+    if (!entry.stopping) await startFailed(request, runId);
+  }));
   return { kind: 'done', outcome: resume ? 'resumed' : 'started' };
 }
 
@@ -592,9 +589,16 @@ export function githubAnswerable(set: PendingQuestion): boolean {
   return set.questions.length === 1 && !isOperatorDecisionToolId(set.toolId) && !isDeftToolId(set.toolId);
 }
 
-function queueReply(request: Request, issueId: string, runId: string, text: string, eventId: string): void {
+function queueReply(
+  request: Request, issueId: string, runId: string, text: string, eventId: string, launch: InflightStart | undefined,
+): void {
   const { deps, key, store } = request;
   deps.runtime.follow(deps.runtime.deliveries.run(issueId, async () => {
+    // Only the delivery waits. A rejected launch cancels each dependent queue entry.
+    if (launch) {
+      await launch.completion;
+      if (launch.stopping) return;
+    }
     const run = await store.get(key);
     if (run?.runId !== runId || run.state !== 'started' || deps.runtime.stopping.has(key)) return;
     const outcome = await reply(request, issueId, run.question, text, eventId).catch(() => 'message_failed' as const);

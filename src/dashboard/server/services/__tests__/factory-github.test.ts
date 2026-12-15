@@ -398,14 +398,80 @@ describe('GitHub replies and stop', () => {
     },
   );
 
+  it.each(['start', 'resume'] as const)('delivers overlapping mentions once in order only after %s succeeds', async (action) => {
+    world.agentAction = action;
+    let ready = false;
+    const deps = { ...world.deps(), runningAgent: vi.fn(async () => ready ? 'agent-web-42' : null) };
+    const first = delivery(mention('@overdeck-agent first request'));
+    const firstId = commentId;
+    const second = delivery(mention('@overdeck-agent second request'));
+    const secondId = commentId;
+    await expect(delegateGitHub(first, deps)).resolves.toMatchObject({ outcome: action === 'start' ? 'started' : 'resumed' });
+    await expect(delegateGitHub(second, deps)).resolves.toMatchObject({ outcome: 'attached' });
+    await expect(delegateGitHub(second, deps)).resolves.toEqual({ kind: 'duplicate' });
+    expect(world.launches).toHaveLength(1);
+    expect(deps.runningAgent).not.toHaveBeenCalled();
+    expect(world.message).not.toHaveBeenCalled();
+
+    ready = true;
+    await world.launches[0]!.exit(0);
+    expect(world.message).toHaveBeenCalledTimes(2);
+    expect(world.message).toHaveBeenNthCalledWith(1, 'agent-web-42', expect.stringContaining('\nfirst request\n'),
+      'github-reply', { dedupKey: 'github:comment:' + firstId });
+    expect(world.message).toHaveBeenNthCalledWith(2, 'agent-web-42', expect.stringContaining('\nsecond request\n'),
+      'github-reply', { dedupKey: 'github:comment:' + secondId });
+  });
+
+  it.each(['start', 'resume'] as const)('drops all queued mentions when %s fails', async (action) => {
+    world.agentAction = action;
+    await world.deliver(mention());
+    await world.deliver(mention('@overdeck-agent second request'));
+    await world.launches[0]!.exit(1);
+    expect(world.message).not.toHaveBeenCalled();
+    expect(await world.record()).toMatchObject({ state: 'failed', note: 'start_failed' });
+  });
+
+  it.each(['second page', 'read error'])('delivers the trigger even when planner context omits it (%s)', async (scenario) => {
+    const text = 'implement SQLite only, do not add Redis';
+    const trigger = { id: 51, body: '@overdeck-agent ' + text, user: ALICE, created_at: '2026-12-15T12:00:00Z' };
+    const comments = [...Array(50).fill({ body: 'Earlier discussion' }), trigger];
+    const readComments = async () => {
+      if (scenario === 'read error') throw new Error('comment context unavailable');
+      return comments.slice(0, 50);
+    };
+    // Simulate the planner's first page and its empty-context fallback during launch.
+    const deps = world.deps();
+    const context: string[] = [];
+    const launch: GitHubDelegationDeps['launch'] = async (args, input) => {
+      const page = await readComments().catch(() => []);
+      context.push(...page.map((comment) => comment.body));
+      return deps.launch(args, input);
+    };
+    const request = delivery(issueBody('created', { comment: trigger }));
+    const planner = { ...deps, launch, runningAgent: async () => 'planning-web-42' };
+    await delegateGitHub(request, planner);
+    expect(world.commands()).toEqual([['start', 'WEB-42', '--plan', 'auto']]);
+    expect(context).toHaveLength(scenario === 'read error' ? 0 : 50);
+    expect(context).not.toContain(trigger.body);
+    expect(world.message).not.toHaveBeenCalled();
+    await world.launches[0]!.exit(0);
+    await expect(delegateGitHub(request, planner)).resolves.toEqual({ kind: 'duplicate' });
+    expect(world.message).toHaveBeenCalledExactlyOnceWith('planning-web-42',
+      expect.stringMatching(/OVERDECK_TRACKER_TEXT.*source=github kind=comment.*\nimplement SQLite only, do not add Redis\n<<<END_OVERDECK_TRACKER_TEXT/),
+      'github-reply', { dedupKey: 'github:comment:51' });
+    expect(JSON.stringify([await world.record(), await world.ledger.snapshot(), world.lines])).not.toContain(text);
+  });
+
   it.each([0, 1])('waits for start to exit before killing the run (kill exit %i)', async (code) => {
-    await world.deliver(assignment());
+    await world.deliver(mention());
+    await world.deliver(mention('@overdeck-agent second request'));
     await world.deliver(mention('@overdeck-agent Stop!'));
     expect(world.launches).toHaveLength(1);
     const nextLaunch = new Promise<readonly string[]>((resolve) => { world.onLaunch = resolve; });
     await world.launches[0]!.exit(0, false);
     expect(await nextLaunch).toEqual(['kill', 'WEB-42']);
     await world.launches[1]!.exit(code);
+    expect(world.message).not.toHaveBeenCalled();
     expect(await world.record()).toMatchObject(code ? { state: 'started', note: 'stop_failed' } : { state: 'stopped', note: 'stopped' });
   });
 

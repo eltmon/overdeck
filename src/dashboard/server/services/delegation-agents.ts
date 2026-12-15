@@ -95,7 +95,7 @@ export async function launchIssueCommand(
   });
 }
 
-export interface InflightStart {
+export interface InflightStart extends LaunchedCommand {
   /** Settles, never rejects, when the start or resume command exits. */
   readonly settled: Promise<void>;
   /** Set when a stop from the provider waits for this command; the stop then sends the one result. */
@@ -116,6 +116,7 @@ export class InflightStarts {
 
   track(issueId: string, completion: Promise<void>): InflightStart {
     const entry: InflightStart = {
+      completion,
       settled: completion.then(
         () => undefined,
         () => undefined,
@@ -129,9 +130,9 @@ export class InflightStarts {
     return entry;
   }
 
-  /** True while a start or resume this process launched for the issue has not exited. */
-  has(issueId: string): boolean {
-    return this.byIssue.has(issueId);
+  /** Capture the launch that a new message must wait for, even if it exits during the record write. */
+  get(issueId: string): InflightStart | undefined {
+    return this.byIssue.get(issueId);
   }
 
   /** Marks the issue's in-flight start as stopping and returns its settlement; null when none is running. */
