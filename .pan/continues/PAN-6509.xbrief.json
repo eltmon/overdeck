@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6509",
   "created": "2026-12-15T14:23:25.698Z",
-  "updated": "2026-12-15T23:20:55.825Z",
+  "updated": "2026-12-15T23:20:57.276Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,6 +84,11 @@
     "contract-rally.ac4": {
       "status": "completed",
       "doneAt": "2026-12-15T23:20:55.825Z"
+    },
+    "config-rally": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6509",
+      "claimedAt": "2026-12-15T23:20:57.276Z"
     }
   },
   "agentModel": "claude-opus-5-5"
