@@ -55,7 +55,10 @@ async function fetchInstalls(queryClient: QueryClient): Promise<SetupInstallsDat
   const previous = queryClient.getQueryData<SetupInstallsData>(QUERY_KEY);
   const running = runningTargets(targets);
   if (previous && runningTargets(previous.targets).some((target) => !running.includes(target))) {
-    void queryClient.invalidateQueries({ queryKey: ['prerequisites'] });
+    // Invalidation alone reuses an unfinished first fetch, which may predate the install.
+    const report = { queryKey: ['prerequisites'], exact: true };
+    await queryClient.cancelQueries(report);
+    void queryClient.invalidateQueries(report);
   }
   return { targets, ranThisVisit: running.length > 0 || previous?.ranThisVisit === true };
 }

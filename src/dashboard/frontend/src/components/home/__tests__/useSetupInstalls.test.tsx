@@ -21,6 +21,7 @@ function targets(jobs: Partial<Record<keyof SetupInstallTargets, SetupInstallJob
 
 /** What each API answers; a test changes it between polls. */
 let installs: unknown;
+let report: unknown;
 let post: () => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -32,8 +33,7 @@ const reportReads = () => calls('/api/prerequisites');
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 /** Mounts the hook `users` times beside one reader of the prerequisites report. */
-function mount(users = 1) {
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000 } } });
+function mount(users = 1, client = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000 } } })) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
@@ -45,10 +45,11 @@ function mount(users = 1) {
 beforeEach(() => {
   vi.useFakeTimers();
   installs = { targets: targets() };
+  report = { checks: [] };
   post = async () => answer({ block: null, job: RUNNING }, 202);
   fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST') return post();
-    return answer(url === '/api/prereqs/installs' ? installs : { checks: [] });
+    return answer(url === '/api/prereqs/installs' ? installs : report);
   });
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -98,6 +99,27 @@ describe('useSetupInstalls (PAN-6557)', () => {
     await advance(60_000);
     expect(reportReads()).toBe(2);
     expect(hook.current.ranThisVisit).toBe(true);
+  });
+
+  it('replaces a pending first report once for two users when the boot install ends', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 300_000 } } });
+    let releaseFirst!: (value: unknown) => void;
+    report = new Promise((resolve) => { releaseFirst = resolve; });
+    installs = { targets: targets({ herdr: { ...RUNNING, trigger: 'boot' } }) };
+    const hook = mount(2, client);
+    await advance(0);
+    expect(reportReads()).toBe(1);
+    expect(client.getQueryData(['prerequisites'])).toBeUndefined();
+
+    report = { checks: [{ id: 'herdr', found: true }] };
+    installs = { targets: targets({ herdr: { ...SUCCEEDED, trigger: 'boot' } }) };
+    await advance(2001);
+    expect(hook.current.targets?.herdr.job.state).toBe('succeeded');
+    expect(client.getQueryData(['prerequisites'])).toEqual(report);
+    releaseFirst({ checks: [{ id: 'herdr', found: false }] });
+    await advance(60_000);
+    expect(reportReads()).toBe(2);
+    expect(client.getQueryData(['prerequisites'])).toEqual(report);
   });
 
   it('answers null targets and does not poll when the response has no targets', async () => {
