@@ -156,7 +156,9 @@ describe('role definitions', () => {
     expect(body).toContain('/okf study');
     expect(body).toContain('/okf retro');
     expect(body).toContain('/okf sync');
-    expect(body).toContain('Open PRs to the knowledge repository only');
+    expect(body).toContain('Write to the knowledge repository only');
+    expect(body).toContain('Never run `okf.py verify`');
+    expect(body).toContain('write_mode');
     expect(body).toContain('Never run `pan done`');
     expect(body).toContain('Never merge code or knowledge PRs yourself');
     expect(body).toContain('Cite concept IDs');
