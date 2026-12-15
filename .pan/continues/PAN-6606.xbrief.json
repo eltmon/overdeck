@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6606",
   "created": "2026-12-15T17:02:45.462Z",
-  "updated": "2026-12-15T18:48:47.935Z",
+  "updated": "2026-12-15T18:49:10.586Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "manual-backoff.ac4": {
       "status": "completed",
       "doneAt": "2026-12-15T18:48:47.935Z"
+    },
+    "pool-cooldown": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6606",
+      "claimedAt": "2026-12-15T18:49:10.586Z"
     }
   }
 }
