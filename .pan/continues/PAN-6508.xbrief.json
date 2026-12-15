@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6508",
   "created": "2026-12-15T23:04:13.256Z",
-  "updated": "2026-12-15T23:21:28.569Z",
+  "updated": "2026-12-15T23:26:37.069Z",
   "gitState": {
     "branch": "feature/pan-6508",
     "sha": "12c7f0e0186",
@@ -216,9 +216,30 @@
       "doneAt": "2026-12-15T23:21:18.550Z"
     },
     "trigger-target": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6508",
-      "claimedAt": "2026-12-15T23:21:28.569Z"
+      "claimedAt": "2026-12-15T23:21:28.569Z",
+      "doneAt": "2026-12-15T23:26:37.068Z"
+    },
+    "trigger-target.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:26:37.068Z"
+    },
+    "trigger-target.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:26:37.068Z"
+    },
+    "trigger-target.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:26:37.068Z"
+    },
+    "trigger-target.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:26:37.068Z"
+    },
+    "trigger-target.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:26:37.068Z"
     }
   }
 }
