@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T16:05:06.962Z · model: gpt-6 · open: 843_
+_Last sequenced: 2026-12-15T17:35:10.702298Z · model: claude-opus-5-5 · open: 844_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,13 +9,14 @@ _Last sequenced: 2026-12-15T16:05:06.962Z · model: gpt-6 · open: 843_
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6599 | S | medium | ok |  |  | Lane launches and trigger deliveries still refuse on CPU pressure; warn instead. Operator approved 2026-12-15. |
 | 1 | PAN-6600 | M | medium | ok |  |  | Restore the draggable split in the left column so Conversations can grow and Issues stay reachable. Operator request. |
+| 1 | PAN-6606 | M | critical | ok |  |  | Statusline fetches the usage endpoint per render with no lock or backoff, keeping the account 429ed; render from stdin rate_limits. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 9 | PAN-6497 | S | high | ok |  |  | Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669. |
 | 9 | PAN-6527 | S | critical | ok |  |  | Review request right after a push reads a stale GitHub head; stalled PAN-6512, PAN-6513 and PAN-630 (already-passed, tests-requeued). |
-| 9 | PAN-6614 | S | critical | ok |  |  | Same-family critic refusal blocks PAN-6606 planning; allow the configured critic while keeping required critique and launch checks. |
+| 9 | PAN-6621 | XS | critical | ok |  |  | Divider height assertion fails main CI by 0.04 px and delayed the release; add clamp-aware tolerance without changing product behavior. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -56,7 +57,6 @@ _Last sequenced: 2026-12-15T16:05:06.962Z · model: gpt-6 · open: 843_
 | 15 | PAN-6129 | M | high | ok |  |  | Resumed agents reuse launch-time isolation policy; post-reboot reviewers still recreate .git/config.lock; security fixes miss them. |
 | 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
 | 15 | PAN-6464 | M | high | ok |  |  | Advisory CodeRabbit feedback lands after approval, so every PR re-pushes and pays a second verify, review and CI cycle. |
-| 15 | PAN-6606 | M | high | ok |  | PAN-6614 | Every Claude statusline retries a stale usage cache without backoff, sustaining account-wide 429s; use stdin and fix server backoff. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
 | 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
@@ -126,6 +126,7 @@ _Last sequenced: 2026-12-15T16:05:06.962Z · model: gpt-6 · open: 843_
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 26 | PAN-6340 | S | medium | ok |  |  | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
 | 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
+| 27 | PAN-6623 | S | medium | ok |  | PAN-6621 | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
@@ -867,6 +868,10 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; a small, pr
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; it restores a control the operator lost in PAN-5293.
 
+### PAN-6606 (rank 1)
+
+New and in pipeline (planning), so pinned at rank 1: the statusline flood keeps the whole account rate-limited, every agent's usage view fails, and the interim marker vanishes on a dashboard restart.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -891,9 +896,9 @@ New CI flake that turns green PR test shards red, which bounces PRs back as veri
 
 Raised from rank 11 to 9: a third occurrence on PAN-630 (PR #6540) on 2026-12-14 shows the stale-head read also hits the tests-requeued branch of requestReviewGuarded, not only already-passed, so every fix pushed right after an approval can strand an in-flight campaign issue until the Flywheel re-requests about 12 minutes later. The fix stays small (compare against the pushed branch tip), so it ranks with the other critical pipeline-stall fixes.
 
-### PAN-6614 (rank 9)
+### PAN-6621 (rank 9)
 
-New at rank 9 because the critic-family restriction blocks the active statusline fix and other planning that uses an explicitly configured same-family critic.
+New at rank 9 because a sub-pixel assertion failure on main delayed the release, making this small substrate repair a shipping blocker with no outstanding prerequisite.
 
 ### PAN-3522 (rank 10)
 
@@ -1055,10 +1060,6 @@ New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flyw
 
 New substrate-improvement issue with measured evidence (three PRs on 2026-12-12 each lost 20-30 minutes to a second verify, review and CI round). Merging the CodeRabbit feedback into the review round removes a whole pipeline cycle per PR, so it sits in the same band as PAN-6114, which also cuts wasted CI restarts. It carries needs-handoff (TENET-10), so it goes through a supervised pan handoff, not autonomous pickup; the choice between the two designs is a planning decision, not missing scope.
 
-### PAN-6606 (rank 15)
-
-New issue enters at rank 15 with high importance because 36 sessions sustain usage-endpoint throttling and the temporary mitigation disappears on restart.
-
 ### PAN-4511 (rank 16)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
@@ -1178,10 +1179,10 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T16:05:06.962Z",
-  "model": "gpt-6",
+  "generatedAt": "2026-12-15T17:35:10.702298Z",
+  "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 843,
+  "openCount": 844,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1233,6 +1234,19 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "dependsOn": [],
       "why": "Restore the draggable split in the left column so Conversations can grow and Issues stay reachable. Operator request.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it restores a control the operator lost in PAN-5293.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6606",
+      "rank": 1,
+      "size": "M",
+      "importance": "critical",
+      "score": 86,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Statusline fetches the usage endpoint per render with no lock or backoff, keeping the account 429ed; render from stdin rate_limits.",
+      "rationale": "New and in pipeline (planning), so pinned at rank 1: the statusline flood keeps the whole account rate-limited, every agent's usage view fails, and the interim marker vanishes on a dashboard restart.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1315,15 +1329,15 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "planning": "auto"
     },
     {
-      "issue": "PAN-6614",
+      "issue": "PAN-6621",
       "rank": 9,
-      "size": "S",
+      "size": "XS",
       "importance": "critical",
-      "score": 85,
+      "score": 84,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Same-family critic refusal blocks PAN-6606 planning; allow the configured critic while keeping required critique and launch checks.",
-      "rationale": "New at rank 9 because the critic-family restriction blocks the active statusline fix and other planning that uses an explicitly configured same-family critic.",
+      "why": "Divider height assertion fails main CI by 0.04 px and delayed the release; add clamp-aware tolerance without changing product behavior.",
+      "rationale": "New at rank 9 because a sub-pixel assertion failure on main delayed the release, making this small substrate repair a shipping blocker with no outstanding prerequisite.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1844,21 +1858,6 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "dependsOn": [],
       "why": "Advisory CodeRabbit feedback lands after approval, so every PR re-pushes and pays a second verify, review and CI cycle.",
       "rationale": "New substrate-improvement issue with measured evidence (three PRs on 2026-12-12 each lost 20-30 minutes to a second verify, review and CI round). Merging the CodeRabbit feedback into the review round removes a whole pipeline cycle per PR, so it sits in the same band as PAN-6114, which also cuts wasted CI restarts. It carries needs-handoff (TENET-10), so it goes through a supervised pan handoff, not autonomous pickup; the choice between the two designs is a planning decision, not missing scope.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6606",
-      "rank": 15,
-      "size": "M",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6614"
-      ],
-      "why": "Every Claude statusline retries a stale usage cache without backoff, sustaining account-wide 429s; use stdin and fix server backoff.",
-      "rationale": "New issue enters at rank 15 with high importance because 36 sessions sustain usage-endpoint throttling and the temporary mitigation disappears on restart.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2756,6 +2755,21 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "dependsOn": [],
       "why": "vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one.",
       "rationale": "New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate vault syncs after a restart. Small fix with a ready regression test, but no label and limited blast radius, so medium.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6623",
+      "rank": 27,
+      "size": "S",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6621"
+      ],
+      "why": "PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker.",
+      "rationale": "New: restores e2e coverage that PAN-6621 temporarily dropped to unblock release 0.96.5; ranked with other CI-test repairs, after PAN-6621 lands.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13358,6 +13372,20 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "confidence": 0.6
     },
     {
+      "from": "PAN-6600",
+      "to": "PAN-6621",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6600",
+      "to": "PAN-6623",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-6601",
       "to": "PAN-6602",
       "type": "unblocks",
@@ -13414,13 +13442,6 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "confidence": 1
     },
     {
-      "from": "PAN-6606",
-      "to": "PAN-6102",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.65
-    },
-    {
       "from": "PAN-6610",
       "to": "PAN-3016",
       "type": "informs",
@@ -13428,18 +13449,18 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
       "confidence": 0.75
     },
     {
-      "from": "PAN-6614",
-      "to": "PAN-6606",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6619",
       "to": "PAN-6523",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.8
+    },
+    {
+      "from": "PAN-6621",
+      "to": "PAN-6623",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.85
     },
     {
       "from": "PAN-750",
