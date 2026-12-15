@@ -5,7 +5,9 @@
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { ColumnDivider, clampTopHeight, TOP_MIN_HEIGHT, type ColumnDividerHandlers } from '../columnDividers';
+import {
+  ColumnDivider, clampSplit, clampTopHeight, SPLIT_MAX, SPLIT_MIN, TOP_MIN_HEIGHT, type ColumnDividerHandlers,
+} from '../columnDividers';
 
 describe('clampTopHeight', () => {
   it('treats non-finite or non-positive values as natural height', () => {
@@ -26,6 +28,24 @@ describe('clampTopHeight', () => {
   it('floors below the minimum and rounds an in-range value', () => {
     expect(clampTopHeight(25, 275)).toBe(TOP_MIN_HEIGHT);
     expect(clampTopHeight(175.4, 275)).toBe(175);
+  });
+});
+
+describe('clampSplit', () => {
+  it('treats non-finite or non-positive values as no saved split', () => {
+    expect(clampSplit(NaN)).toBeNull();
+    expect(clampSplit(0)).toBeNull();
+    expect(clampSplit(-10)).toBeNull();
+  });
+
+  it('clamps to the 15–85 range', () => {
+    expect(clampSplit(5)).toBe(SPLIT_MIN);
+    expect(clampSplit(99)).toBe(SPLIT_MAX);
+  });
+
+  it('rounds and passes through an in-range value', () => {
+    expect(clampSplit(40)).toBe(40);
+    expect(clampSplit(40.4)).toBe(40);
   });
 });
 

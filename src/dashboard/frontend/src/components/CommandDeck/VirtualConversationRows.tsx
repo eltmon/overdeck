@@ -3,8 +3,10 @@
  * headers, conversation rows) rendered through useVirtualList.
  *
  * The list grows with its content and scrolls inside an ancestor it shares
- * with other sections (the left column also holds Issues and Workspaces), so
- * it virtualizes against that ancestor and measures offsets from its own top.
+ * with the Conversations pane's own header and scope controls (PAN-6600
+ * gave Conversations its own scroller, separate from Issues and
+ * Workspaces), so it virtualizes against that ancestor and measures offsets
+ * from its own top.
  */
 import { useRef, type ReactNode } from 'react';
 import { findScrollParent, useVirtualList } from '../../lib/useVirtualList';

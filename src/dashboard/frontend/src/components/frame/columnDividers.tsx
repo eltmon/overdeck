@@ -1,8 +1,9 @@
 /**
- * columnDividers — the left column's resizable boundaries (PAN-6600 WI-1):
- * the top divider between the nav block and the lists area. `ColumnDivider`
- * is the shared drag/keyboard primitive; `useColumnDividers` owns the top
- * divider's state, refs and storage. The split divider (WI-2) extends both.
+ * columnDividers — the left column's resizable boundaries (PAN-6600): the top
+ * divider between the nav block and the lists area (WI-1), and the split
+ * divider between the Conversations pane and the lower pane (Issues,
+ * Workspaces; WI-2). `ColumnDivider` is the shared drag/keyboard primitive;
+ * `useColumnDividers` owns both dividers' state, refs and storage.
  */
 
 import {
@@ -37,6 +38,36 @@ function persistTopHeight(value: number | null) {
   try {
     if (value === null) localStorage.removeItem(LEFT_COLUMN_TOP_HEIGHT_KEY);
     else localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, String(value));
+  } catch {
+    // storage unavailable
+  }
+}
+
+export const LEFT_COLUMN_LISTS_SPLIT_KEY = 'overdeck.ui.leftColumnListsSplit';
+export const SPLIT_MIN = 15;
+export const SPLIT_MAX = 85;
+const SPLIT_STEP = 5;
+
+/** null means no saved split: the default cap rule applies. */
+export function clampSplit(pct: number): number | null {
+  if (!Number.isFinite(pct) || pct <= 0) return null;
+  return Math.max(SPLIT_MIN, Math.min(SPLIT_MAX, Math.round(pct)));
+}
+
+function readSplit(): number | null {
+  try {
+    const raw = localStorage.getItem(LEFT_COLUMN_LISTS_SPLIT_KEY);
+    if (raw === null) return null;
+    return clampSplit(Number(raw));
+  } catch {
+    return null;
+  }
+}
+
+function persistSplit(value: number | null) {
+  try {
+    if (value === null) localStorage.removeItem(LEFT_COLUMN_LISTS_SPLIT_KEY);
+    else localStorage.setItem(LEFT_COLUMN_LISTS_SPLIT_KEY, String(value));
   } catch {
     // storage unavailable
   }
@@ -147,6 +178,11 @@ interface TopMetrics {
   natural: number;
 }
 
+interface SplitMetrics {
+  convHeight: number;
+  listsHeight: number;
+}
+
 export interface UseColumnDividersResult {
   topRef: RefObject<HTMLDivElement | null>;
   topContentRef: RefObject<HTMLDivElement | null>;
@@ -155,6 +191,16 @@ export interface UseColumnDividersResult {
   topValueNow: number | undefined;
   topValueMin: number;
   topValueMax: number | undefined;
+  listsRef: RefObject<HTMLDivElement | null>;
+  convRef: RefObject<HTMLDivElement | null>;
+  lowerContentRef: RefObject<HTMLDivElement | null>;
+  split: number | null;
+  splitDivider: ColumnDividerHandlers;
+  splitValueNow: number | undefined;
+  splitValueMin: number;
+  splitValueMax: number;
+  /** The lower pane's natural (unclamped) height, for the default split cap. null until measured. */
+  lowerNatural: number | null;
 }
 
 export function useColumnDividers(): UseColumnDividersResult {
@@ -205,6 +251,70 @@ export function useColumnDividers(): UseColumnDividersResult {
     },
   };
 
+  const listsRef = useRef<HTMLDivElement | null>(null);
+  const convRef = useRef<HTMLDivElement | null>(null);
+  const lowerContentRef = useRef<HTMLDivElement | null>(null);
+  const [split, setSplit] = useState<number | null>(readSplit);
+  const splitRef = useRef(split);
+  useEffect(() => {
+    splitRef.current = split;
+  }, [split]);
+  const [splitMetrics, setSplitMetrics] = useState<SplitMetrics | null>(null);
+  const [lowerNatural, setLowerNatural] = useState<number | null>(null);
+
+  useEffect(() => {
+    const lists = listsRef.current;
+    const conv = convRef.current;
+    if (!lists || !conv || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      setSplitMetrics({
+        convHeight: conv.getBoundingClientRect().height,
+        listsHeight: lists.getBoundingClientRect().height,
+      });
+    });
+    observer.observe(lists);
+    observer.observe(conv);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const content = lowerContentRef.current;
+    if (!content || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      setLowerNatural(Math.ceil(content.getBoundingClientRect().height));
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
+
+  const renderedSplitPercent = () => {
+    const total = listsRef.current?.getBoundingClientRect().height ?? 0;
+    const conv = convRef.current?.getBoundingClientRect().height ?? 0;
+    return total > 0 ? (conv / total) * 100 : 0;
+  };
+
+  const splitDivider: ColumnDividerHandlers = {
+    onDragStart: renderedSplitPercent,
+    onDragPreview: (startValue, deltaY) => {
+      const total = listsRef.current?.getBoundingClientRect().height ?? 0;
+      const deltaPercent = total > 0 ? (deltaY / total) * 100 : 0;
+      setSplit(clampSplit(startValue + deltaPercent));
+    },
+    onDragEnd: (moved) => {
+      if (!moved) return;
+      persistSplit(splitRef.current);
+    },
+    onReset: () => {
+      setSplit(null);
+      persistSplit(null);
+    },
+    onStep: (direction) => {
+      const next = clampSplit(renderedSplitPercent() + direction * SPLIT_STEP);
+      setSplit(next);
+      persistSplit(next);
+    },
+  };
+
   return {
     topRef,
     topContentRef,
@@ -213,5 +323,16 @@ export function useColumnDividers(): UseColumnDividersResult {
     topValueNow: topMetrics?.rendered,
     topValueMin: TOP_MIN_HEIGHT,
     topValueMax: topMetrics?.natural,
+    listsRef,
+    convRef,
+    lowerContentRef,
+    split,
+    splitDivider,
+    splitValueNow: splitMetrics && splitMetrics.listsHeight > 0
+      ? Math.round((splitMetrics.convHeight / splitMetrics.listsHeight) * 100)
+      : undefined,
+    splitValueMin: SPLIT_MIN,
+    splitValueMax: SPLIT_MAX,
+    lowerNatural,
   };
 }

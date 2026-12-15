@@ -4,17 +4,17 @@
     "created": "2026-12-15T14:17:57.829Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6600: Left column: bring back dragging the conversation list taller or shorter",
-    "updated": "2026-12-15T14:18:03.307Z"
+    "updated": "2026-12-15T14:18:26.707Z"
   },
   "plan": {
     "id": "pan-6600",
     "title": "Left column: bring back dragging the conversation list taller or shorter",
-    "status": "proposed",
+    "status": "running",
     "uid": "af5ecfc6-d4ad-4b08-af38-5f6bf36fd8d3",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-15T14:17:57.829Z",
-    "updated": "2026-12-15T14:18:03.307Z",
+    "updated": "2026-12-15T14:18:26.707Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6600",
@@ -270,5 +270,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
