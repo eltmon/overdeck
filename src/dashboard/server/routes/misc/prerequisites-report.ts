@@ -111,6 +111,13 @@ function readCatalogReport(deps: PrerequisitesReportDeps, force: boolean): Promi
   return entry.promise;
 }
 
+/** PAN-6557: drop the cached catalog, so the next report sees a tool an install just added. */
+export function invalidatePrerequisiteCatalog(
+  check: PrerequisitesReportDeps['checkPrerequisites'] = defaultDeps.checkPrerequisites,
+): void {
+  catalogCache.delete(check);
+}
+
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
