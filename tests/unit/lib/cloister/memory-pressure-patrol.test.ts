@@ -382,7 +382,7 @@ describe('memory-pressure-patrol', () => {
       }));
 
       expect(emitted[0].message).not.toContain('admits nothing');
-      expect(emitted[0].message).toContain('Conversations, operator pan start, and dashboard Start are never blocked');
+      expect(emitted[0].message).toContain('Lane launches, conversations, operator pan start, and dashboard Start are never refused for CPU pressure');
     });
 
     describe('CPU pressure (PAN-4311)', () => {
@@ -423,6 +423,8 @@ describe('memory-pressure-patrol', () => {
         expect(emitted[0].message).toContain('CPU pressure (PSI some avg60) reached 55.0%');
         expect(emitted[0].message).toContain('falls below the 25% (PSI some avg60) recovery threshold');
         expect(emitted[0].message).not.toContain('before trigger details were available');
+        expect(emitted[0].message).toContain('adds a warning to a new lane launch');
+        expect(emitted[0].message).not.toContain('refuses new lane launches');
       });
 
       it('emits a fresh entry when a memory hold becomes a CPU hold', async () => {

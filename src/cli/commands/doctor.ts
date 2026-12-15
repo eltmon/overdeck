@@ -40,6 +40,7 @@ import { checkHerdr } from './doctor-herdr.js';
 import { checkPrimeAgent } from './doctor-prime-agent.js';
 import { checkCodingAgentRows, checkCoreCommands } from './doctor-first-run.js';
 import { checkGitHubIdentityRows } from './doctor-github-identity.js';
+import { checkGitHubDelegationRows } from './doctor-github-delegation.js';
 import { checkBranchProtectionRows } from './doctor-branch-protection.js';
 import { hostTerminalBackendName } from '../../lib/terminal-backends/select.js';
 import { checkTierFitnessConfig } from './doctor-tier-fitness.js';
@@ -729,6 +730,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   checks.push(...await checkCodingAgentRows({ has: checkCommand })); // PAN-6202: coding agent, logins (PAN-4282 FR-24), Claude Code (PAN-4359)
   // PAN-5153: who acts on each GitHub owner; never crashes doctor.
   checks.push(...await checkGitHubIdentityRows());
+  checks.push(...await checkGitHubDelegationRows());
   checks.push(...await checkBranchProtectionRows()); // PAN-5698: read-only; warns on an unprotected default branch
 
   // pi (PAN-5212, the default for non-Anthropic, non-OpenAI providers) and

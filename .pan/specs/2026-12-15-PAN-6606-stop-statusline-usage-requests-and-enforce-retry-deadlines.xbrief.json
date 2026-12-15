@@ -1,0 +1,472 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T15:02:52Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6606: local-only statusline usage and enforced retry deadlines",
+    "updated": "2026-12-15T17:01:05.449Z"
+  },
+  "plan": {
+    "id": "pan-6606",
+    "title": "Stop statusline usage requests and enforce retry deadlines",
+    "status": "proposed",
+    "uid": "1c81a541-d6b0-4079-a54e-f5718ef4f3df",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 3,
+    "created": "2026-12-15T15:02:52Z",
+    "updated": "2026-12-15T17:01:05.449Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6606",
+        "label": "PAN-6606",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6606.md",
+        "label": "Executable PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "statusline",
+      "plan-usage",
+      "rate-limits"
+    ],
+    "metadata": {
+      "sizeJustification": "This is one bounded usage-request amplification incident, not eight independent feature subsystems. The thirteen concrete files cover four corrections explicitly required by issue 6606: removing the per-render request source, enforcing scheduler deadlines, preventing manual bypass, and throttling individual pooled accounts. Existing shell, library and server test layouts plus the mandatory user/developer docs and changelog inflate the directory-derived subsystem count to eight. Splitting the issue would leave known request paths active and make its single no-storm/backoff acceptance incomplete. The plan has only five focused items, no public schema or API changes, one shared file (plan-usage-service.ts) ordered by the single edge, and one actual dependency; its largest source change remains within the existing 416-line pool module.",
+      "canonicalFilename": "2026-12-15-PAN-6606-stop-statusline-usage-requests-and-enforce-retry-deadlines.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Every Claude Code statusline render can call the usage endpoint when the dashboard's successful cache ages out. Failed fetches leave the fallback cache stale, multiplying requests by active sessions and renders. Native and pool scheduler units also bypass failure backoff on manual refresh, and pooled account 429s have no independent cooldown.",
+      "Proposal": "Lower the executable PRD at .pan/drafts/pan-6606.md into five independently verifiable changes: remove statusline HTTP and render stdin before local cache; retain full non-authentication retry floors while preserving new-key recovery; apply manual backoff to every unit; guard each shared pool account read with a process-local cooldown and single-flight; document the behavior. Verify entirely with Bash fixtures and mocked fake-timer tests, never live usage requests.",
+      "NonGoals": "- No implementation during planning, production marker edits, real credential inspection, endpoint stress tests or dashboard restarts.\n- No redesign of account routing, exhausted allowances, refresh intervals, UI, CLI commands or public schemas.\n- No cross-process retry lock or persistence across process restarts.\n- No deletion of old fallback/TTL files or removal of the compatibility TTL writer.\n- No whole-pool failure because one account is rate-limited.\n- No routed-session fallback identity redesign beyond avoiding mixed-source rows.\n- No general retry framework, provider/SDK migration, new network client, spend-limit statusline feature or unrelated macOS date-parser rewrite."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Remove shell usage HTTP instead of adding locks or backoff.",
+        "rationale": "Stdin and the dashboard cache already provide local readings. Eliminating the request path prevents render-driven amplification at every session count."
+      },
+      {
+        "summary": "Select stdin as a whole source when any valid five-hour or seven-day percentage exists.",
+        "rationale": "Claude Code independently omits windows, including expired ones; filling missing windows from cache could mix accounts or resurrect obsolete readings. Zero is valid."
+      },
+      {
+        "summary": "Read cache at any age and show one stale label only above 900 seconds.",
+        "rationale": "This preserves last-known display without network work and implements the issue's explicit fifteen-minute threshold. Leave the old TTL writer for compatibility."
+      },
+      {
+        "summary": "Put the full backoff on retryNotBefore only for HTTP 429 failures, via a throttled flag on UnitOutcome.",
+        "rationale": "The issue asks for the floor on a 429. A floor on every non-auth failure would delay plan-usage-setup.ts readNow (markPlanUsageDue after a saved key, source edit or access change) by up to 15 minutes after a timeout, 5xx or 404. The throttled floor uses max(backoff, Retry-After), never wait, so authentication parking stays recoverable by a new key."
+      },
+      {
+        "summary": "Throttle pool accounts at the shared readUsage door, scoped by target, provider, name and authIndex.",
+        "rationale": "All readPool callers then respect cooldowns without blocking healthy accounts or conflating accounts on different hubs. In-memory maps and per-account single-flight are sufficient; no new persistence is needed."
+      },
+      {
+        "summary": "Use local-only behavioral evidence rather than reproducing the incident against a live account.",
+        "rationale": "The planning probe reproduced three attempted requests using a failing curl stub. Thirty Bash children and fake-timer service tests prove the acceptance condition without adding traffic to the affected endpoint."
+      },
+      {
+        "summary": "Drop the refreshPoolNow unit-floor assertion from manual-backoff.",
+        "rationale": "pollPool's failure path carries no HTTP status, so a pool unit is never throttled; refreshPoolNow is an operator account switch that should read at once. Per-account pool 429s are held inside readPool by pool-cooldown, which covers every readPool caller including refreshPoolNow."
+      }
+    ],
+    "items": [
+      {
+        "id": "statusline-local",
+        "title": "Render statusline usage from local data only",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T15:02:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6606",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/statusline.sh",
+            "tests/unit/lib/statusline-script.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n sync-sources/hooks/statusline.sh",
+            "npx vitest run tests/unit/lib/statusline-script.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Bash syntax check exits 0",
+            "statusline-script.test.ts verifies rendered percentages, stale boundaries and zero curl calls across thirty concurrent children",
+            "Changed-file lint exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Execute PRD WI-1. Delete fetch_usage and all statusline-fetch/TTL-driven request branches, not merely their current call site. Under ACCESS_OFF suppression, sanitize stdin used_percentage values using jq @sh and num_or; any valid five_hour/seven_day percentage selects only stdin windows, including zero. Otherwise parse the existing server-cache formats at any age. Mark rendered cached data (stale) once only when its mtime age exceeds 900 seconds, ignoring claude-native.ttl. Make time_remaining accept bounded 1–12 digit epoch seconds in base 10 as well as its existing quoted ISO conversion, omitting invalid resets. Preserve direct-login-only 15-second live drops and unrelated output/context writes. Replace the old fetch expectations with actual Bash subprocess tests using private HOME, fixture credentials, the existing curl recorder and a deterministic local date stub for boundary assertions. Keep malformed/numeric-injection/access-off coverage. No real credential or endpoint access is allowed. The PRD gives source anchors and the full named test matrix."
+        },
+        "items": [
+          {
+            "id": "statusline-local.ac1",
+            "title": "Given stdin percentages 61 and 53 and an old cache of 40 and 20, the script renders 5h 61% and 7d 53% with an epoch-second countdown and creates no curl log or fallback cache.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "statusline-local.ac2",
+            "title": "Given a valid zero or a seven-day-only stdin window, the script renders zero and omits the absent sibling; a routed session renders stdin without writing a native live drop.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "statusline-local.ac3",
+            "title": "Given no usable stdin windows, the script renders either supported cache format at any age, shows no stale label at 900 seconds and exactly one at 901 seconds, and preserves ISO reset rendering; absent or malformed cache data produces no fabricated usage.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "statusline-local.ac4",
+            "title": "Given thirty concurrent Bash renders with an old server cache, no fallback file and available fixture credentials, all children exit 0 and render usage with zero curl calls; missing caches and a pre-existing fallback file also produce zero calls and leave that obsolete file unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "statusline-local.ac5",
+            "title": "Given ACCESS_OFF and valid stdin plus cache, the script emits no 5h or 7d display and writes no live drop; numeric/reset injection fixtures create no marker, and existing model, context, cost and direct-login drop behavior is preserved.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "retry-floor",
+        "title": "Hold a throttled unit for its full backoff",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T15:02:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6606",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/plan-usage-records.ts",
+            "src/dashboard/server/services/plan-usage-service.ts",
+            "src/dashboard/server/services/plan-usage-collectors.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-records.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-records.test.ts src/dashboard/server/services/__tests__/plan-usage-collectors.test.ts src/dashboard/server/services/__tests__/plan-usage-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Scheduling tests assert both retryNotBefore and nextDueAt against fake time for throttled, non-throttled and auth-parked outcomes",
+            "Existing collector new-key recovery test and the service Retry-After test remain green",
+            "Changed-file lint exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Execute PRD WI-2. In plan-usage-records.ts add an optional throttled?: boolean to the failure arm of UnitOutcome (the provider answered HTTP 429) and update the UnitState.retryNotBefore comment. In nextAttempt keep failures, authRejections, backoff, retryAfterMs, wait and the success arm unchanged; on failure compute hardWait = outcome.throttled ? Math.max(backoff, retryAfterMs) : retryAfterMs and return retryNotBefore: nowMs + hardWait. Never use wait for the hard floor: wait becomes the six-hour park after three 401/403s, and a collector unit can mix a 401 account with a 429 account. Set the flag at the three producers only: plan-usage-service.ts applyResponse (throttled: response.status === 429, no added lines; the file is at 975 of 1000), plan-usage-collectors.ts outcomeOf (failed.some(account => account.httpStatus === 429)) and failUnit (httpStatus === 429). Non-429 failures keep today's Retry-After-only hard deadline, so plan-usage-setup.ts readNow (markPlanUsageDue after a saved key, source edit or access change) still reads at once. Convert the nextAttempt scheduling tests to fake time and assert both deadlines."
+        },
+        "items": [
+          {
+            "id": "retry-floor.ac1",
+            "title": "Given consecutive throttled failures (throttled: true) with Retry-After absent or 10 seconds, nextAttempt returns nextDueAt and retryNotBefore both 30, 60, 120, 240, 480, 900 and 900 seconds after each attempt.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retry-floor.ac2",
+            "title": "Given a throttled failure with Retry-After of 1800 seconds, nextAttempt returns 1800 seconds for both deadlines instead of capping at fifteen minutes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retry-floor.ac3",
+            "title": "Given a non-throttled failure without Retry-After, nextAttempt returns retryNotBefore equal to the attempt time and nextDueAt 30 seconds later, so markPlanUsageDue can still read at once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retry-floor.ac4",
+            "title": "Given three authentication rejections where the third is also throttled, nextAttempt returns a six-hour nextDueAt and a retryNotBefore no more than 900 seconds later, and the existing collector test 'parks a unit after three 401s, ignores manual refresh, and reads again when its key changes' passes unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retry-floor.ac5",
+            "title": "Given success after failure, nextAttempt resets failures and authRejections, returns the normal refresh schedule and preserves the previously stored retryNotBefore deadline.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "manual-backoff",
+        "title": "Enforce backoff on every refresh unit",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T15:02:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6606",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/plan-usage-service.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-backoff.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-backoff.test.ts src/dashboard/server/services/__tests__/plan-usage-service.test.ts src/dashboard/server/services/__tests__/plan-usage-collectors.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Focused service tests prove refresh call counts beyond the sixty-second manual floor",
+            "Existing service and collector regressions remain green",
+            "Changed-file lint exits 0 without growing the service beyond 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Execute PRD WI-3 after retry-floor. Remove only id.includes(':') from refreshPlanUsage's failure guard, leaving state.failures > 0 && nowMs < state.nextDueAt. Update the nearby all-unit comment and JSDoc while preserving the 60-second minimum, hard deadline, in-flight coordination and successful refresh behavior. Add the focused plan-usage-backoff.test.ts instead of expanding the existing 913-line service test. Inject every dependency and use fake timers. Force failed attempts at 0, 30 and 90 seconds and refresh at 151 seconds, before the 210-second next attempt; this proves more than the sixty-second manual floor. Parameterize Claude 429 without/with short Retry-After, Codex non-auth failure and a rejecting pool read. Also prove that after a native Claude 429 without Retry-After, markPlanUsageDue followed by refreshPlanUsage({ manual: false }) makes no fetchClaude call before the throttled floor and one call at it, while after a Codex HTTP 500 the same sequence reads at once; successful units still refresh at 61 seconds. Do not assert a refreshPoolNow unit floor: a thrown pool read is never throttled at unit level, and per-account pool 429s are held inside readPool by pool-cooldown. Assert no spurious fetching state for skipped failed units, and no overlapping upstream call for pending refreshes. Reset service state in teardown; no network or browser is needed."
+        },
+        "items": [
+          {
+            "id": "manual-backoff.ac1",
+            "title": "Given failed Claude, Codex or pool attempts at 0, 30 and 90 seconds, manual refresh at 151 seconds sends no new upstream call and returns the failed snapshot without a spurious fetching state; the 210-second deadline permits one retry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manual-backoff.ac2",
+            "title": "Given a successful unit, manual refresh at 61 seconds produces one early read, while a refresh within sixty seconds produces no upstream call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manual-backoff.ac3",
+            "title": "Given a native Claude 429 without Retry-After, markPlanUsageDue plus a nonmanual refresh makes no fetchClaude call before the 30-second throttled floor and exactly one at it; given a Codex HTTP 500, the same sequence calls fetchCodex at once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manual-backoff.ac4",
+            "title": "Given multiple refreshes while a unit request is pending, the service produces no overlapping upstream request and preserves existing collector rejected-key recovery and backoff tests.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pool-cooldown",
+        "title": "Throttle rate-limited pool accounts and listings independently",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T15:02:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6606",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cliproxy-pool.ts",
+            "tests/lib/cliproxy-pool.test.ts",
+            "tests/lib/cliproxy-pool-backoff.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/cliproxy-pool-backoff.test.ts tests/lib/cliproxy-pool.test.ts tests/lib/cliproxy-routing.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Mocked pool tests prove per-account and per-target listing deadlines, header parsing, target isolation and per-caller request isolation",
+            "Existing pool and routing tests remain green",
+            "Changed-file lint exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "acJustification": "The sixth criterion covers the listing cooldown added in answer to plan critique round 1. It is the same deadline rule applied at the second shared door (listAccounts) of the same 416-line module, tested in the same new test file. Splitting it into its own item would put two items on cliproxy-pool.ts and its tests, forcing a serializing edge for no reviewability gain."
+        },
+        "narrative": {
+          "Action": "Execute PRD WI-4 (steps 1-6, including 5a) without changing PoolAccount, PoolAccountList, readPool or listPoolAccounts public shapes. Keep two private maps in cliproxy-pool.ts: account throttles keyed by a collision-safe tuple of normalized management base URL, provider, name and authIndex, and listing throttles keyed by normalized management base URL. Do not add a pending-promise or in-flight map: concurrent readPool calls must never share a request, because each call carries its own management key, abort signal and redirect policy. Split readUsage into a guarded wrapper and readUsageOnce; during an account cooldown the wrapper returns current listing metadata with usageRead true, no fresh usage/windows and the fixed 429 error, and sends no api-call; otherwise it calls readUsageOnce with the caller's own key and target. Record actual management HTTP 429 or upstream envelope.status_code 429 at completion using 30-second doubling capped at 900 seconds, never shorter than parsed Retry-After. For upstream errors read envelope.header case-insensitively with array/scalar support; for management errors use Response headers. Guard listAccounts the same way per target: during a listing cooldown call onRefused(429) and return null with no request; on a listing 429 record the deadline from the response's Retry-After; reset the target's count on any other response. Reuse parseRetryAfter and reject non-finite/negative values. Clear an account's series on a non-429 result. After a successful listing prune only removed/disabled identities at that target; preserve still-listed skipped duplicates and never clear account state on a failed listing. Preserve enabled/provider/skipUsage gates, four-reader concurrency, hub redirects/abort and error redaction. Add resetPoolUsageBackoffForTests (clears both maps) and use it in both pool test files. Keep the normal pool polling schedule; a cooldown is a minimum deadline, not a new poll timer. Do not return stale successful data as fresh or fail the whole pool."
+        },
+        "items": [
+          {
+            "id": "pool-cooldown.ac1",
+            "title": "Given one account returns 429 and another succeeds, repeated readPool calls preserve the first account's error without an api-call until its deadline and still read the second; fake time verifies 30/60/120/240/480/900/900-second floors and five-minute polls are skipped when inside a longer floor.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pool-cooldown.ac2",
+            "title": "Given provider-envelope or management HTTP Retry-After, the reader respects numeric and HTTP-date values, case-insensitive array/scalar headers and a 1800-second delay; absent, invalid or shorter headers preserve the exponential floor.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pool-cooldown.ac3",
+            "title": "Given cooldown then recovery, the reader returns the fixed 429 error with null usage during cooldown and resets the next 429 to thirty seconds after success, without exposing tokens, keys, raw headers or upstream bodies or treating stale usage as a fresh reading.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pool-cooldown.ac4",
+            "title": "Given matching account names on distinct hubs, cooldowns remain isolated; equivalent default and explicit local targets share the floor, removed or disabled accounts are pruned, failed listings preserve state and skipped native duplicates send no usage request without clearing their cooldown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pool-cooldown.ac5",
+            "title": "Given two concurrent readPool calls for the same account with different management keys, one of them an explicit-baseUrl call with an abort signal, each sends its own api-call with its own Authorization header, the explicit-target request uses redirect 'error', aborting one call leaves the other's result intact, and existing disabled/provider gates, timeout, redirect, abort and routing tests remain green.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pool-cooldown.ac6",
+            "title": "Given the local GET auth-files answers 429 without Retry-After, readPool and listPoolAccounts send no further auth-files request before 30,000 ms and return managementAvailable false, send one request at 30,000 ms, hold for 1800 seconds after a Retry-After of 1800, are not held by another target's listing 429, and restart at 30 seconds after a successful listing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "usage-docs",
+        "title": "Document local statusline data and retry limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T15:02:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6606",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/usage.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6606.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Documentation lint exits 0",
+            "Targeted documentation diff states stdin-first local-only rendering, stale age and enforced retry behavior",
+            "A valid Fixed changelog fragment links issue 6606"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Execute PRD WI-5. Replace features/usage.mdx's obsolete shell-fetch description with stdin-first whole-source selection, server-cache fallback at any age, one stale label after fifteen minutes, zero shell network requests, access-off suppression and direct-login-only drops. Name ~/.claude/statusline-command.sh and its existing canonical sync path. State manual refresh respects backoff for every reader, that after a rate limit (HTTP 429) nothing reads that reader again before its backoff ends (not even a refresh or a saved key) while other failures can be retried at once by saving a key or changing access, pool cooldowns are per account and a longer Retry-After wins, while new rejected credentials can still wake authentication-parked readers. Amend only the Plan usage section of docs/DASHBOARD-ARCHITECTURE.md, including success-only cache writes, the compatibility TTL writer, process-local cooldown scope and no persistence claim. Add changelog.d/pan-6606.md with a Fixed bullet and issue link; do not edit changelog.mdx or add unrelated CLAUDE/rule changes. The contract is specified in the PRD, so this item can execute independently without consuming implementation output."
+        },
+        "items": [
+          {
+            "id": "usage-docs.ac1",
+            "title": "The usage page contains the stdin-first, cache-at-any-age, fifteen-minute stale and zero-network statusline contract, and the architecture Plan usage section preserves that contract, names the installed script and explains the consent/live-drop distinction without claiming a stale-cache fetch remains.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-docs.ac2",
+            "title": "The usage documentation describes manual backoff for all readers, the rule that a rate-limited reader is not read again before its backoff ends even after a saved key, separate process-local pool-account cooldowns and the rejected-key recovery exception, and changelog.d/pan-6606.md contains a Fixed section explaining the user-visible correction with the issue link.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "retry-floor",
+        "to": "manual-backoff",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}

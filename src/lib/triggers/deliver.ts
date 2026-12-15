@@ -12,17 +12,16 @@
  *    `{ duplicate: true }` and does nothing; one still being handled answers
  *    503 (signed-delivery-replay.ts, PAN-5701).
  * 3. Rate limit: 6 starts (project) or 60 messages (conversation) per rolling
- *    hour, in memory, reset on restart. Only events that reach step 6 count.
- * 4. CPU hold: `saturated` → 503. Nothing is queued; the sender retries.
- * 5. Envelope (envelope.ts).
- * 6. Conversation target: refuse while the conversation has pending input, so a
+ *    hour, in memory, reset on restart. Every event under the limit counts.
+ * 4. Envelope (envelope.ts).
+ * 5. Conversation target: refuse while the conversation has pending input, so a
  *    trigger can never answer a question or approve a permission; then the
  *    message door. Project target: the create door, passing model, harness and
  *    effort only when the record sets them.
  *
- * Steps 3 and 4 are atomic per process: the rate-limit slot is reserved in
- * the same synchronous block as the check, before any await, and released
- * when the CPU hold refuses, so concurrent events cannot overrun the limit.
+ * Step 3 is atomic per process: the rate-limit slot is reserved in the same
+ * synchronous block as the check, before any await, so concurrent events
+ * cannot overrun the limit. CPU pressure never refuses a delivery (PAN-6599).
  *
  * `findTriggerByUrl` is step 1 on its own, so the route can refuse an unknown
  * URL before it reads a single body byte.
@@ -55,7 +54,6 @@ export interface TriggerEventInput {
 export interface TriggerDeliveryDeps {
   readTriggers(): Promise<TriggerRecord[]>;
   now(): number;
-  cpuPressure(): Promise<{ saturated: boolean }>;
   /** null = conversation not found. */
   pendingInputKinds(conversationName: string): Promise<string[] | null>;
   sendMessage(conversationName: string, message: string): Promise<{ status: number; body: unknown }>;
@@ -158,7 +156,7 @@ export interface InboxDeliveryInput {
 }
 
 /**
- * Steps 2-6 for an event from the directory inbox. Step 1 does not apply: the inbox secret in
+ * Steps 2-5 for an event from the directory inbox. Step 1 does not apply: the inbox secret in
  * the inbox URL already authorised the sender. A Stripe signature's 300 s tolerance is measured
  * against `receivedAt`, because the event may have waited up to 24 hours.
  */
@@ -209,7 +207,7 @@ async function runAfterSecret(
   return result;
 }
 
-/** Steps 3-6, after the signature (if any) verified. */
+/** Steps 3-5, after the signature (if any) verified. */
 async function deliverVerified(
   record: TriggerRecord,
   input: Pick<TriggerEventInput, 'headers' | 'rawBody'>,
@@ -225,16 +223,7 @@ async function deliverVerified(
   if (recent.length >= limit) return { status: 429, body: { error: 'rate limit' }, retryAfterSeconds: RATE_LIMIT_RETRY_AFTER_SECONDS };
   recent.push(now);
 
-  // Step 4: CPU hold. A refusal here does not count, so release the slot.
-  if ((await deps.cpuPressure()).saturated) {
-    // Another event may have replaced this trigger's array meanwhile; release from the current one.
-    const current = acceptedDeliveries.get(record.id) ?? [];
-    const index = current.indexOf(now);
-    if (index !== -1) current.splice(index, 1);
-    return held('host is CPU-saturated');
-  }
-
-  // Step 5: envelope.
+  // Step 4: envelope.
   const message = buildTriggerEnvelope({
     trigger: { id: record.id, name: record.name, template: record.template },
     source,
@@ -242,7 +231,7 @@ async function deliverVerified(
     rawBody: input.rawBody,
   });
 
-  // Step 6: deliver. Reaching here keeps the reserved rate-limit slot.
+  // Step 5: deliver. Reaching here keeps the reserved rate-limit slot.
   const target = record.target;
   if (target.kind === 'conversation') {
     const pending = await deps.pendingInputKinds(target.conversation);

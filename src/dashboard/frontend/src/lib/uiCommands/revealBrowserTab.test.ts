@@ -63,6 +63,7 @@ describe('revealBrowserTab', () => {
     const { action } = (toast as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![1] as { action: { onClick: () => void } }
     action.onClick()
     expect(navigation.openInDeck).toHaveBeenCalledWith({ projectKey: 'other' })
+    expect(panesOf('other').find(p => p.paneId === activeOf('other'))?.paneType).toBe('browser')
   })
 
   it('does nothing without a deck', () => {

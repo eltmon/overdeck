@@ -20,7 +20,6 @@
 
 import { Effect, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
-import { assessCpuPressure } from '../../../lib/cloister/cpu-pressure.js';
 import { handleConversationMessage } from '../../../lib/overdeck/conversation-message.js';
 import { generateAiTitle, getConversationRead } from '../../../lib/overdeck/conversation-reads.js';
 import { handleConversationCreate } from '../../../lib/overdeck/conversation-runtime.js';
@@ -70,7 +69,6 @@ export const triggerDeliveryDependencies: TriggerDeliveryDeps = {
   readTriggers: listTriggers,
   replayGuard: sharedSignedReplayGuard('triggers'),
   now: () => Date.now(),
-  cpuPressure: assessCpuPressure,
   pendingInputKinds: async (conversationName) => {
     const read = await getConversationRead(conversationName, conversationReadDependencies);
     if (read.status === 404) return null;

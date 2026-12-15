@@ -61,6 +61,37 @@ Agents with the `overdeck` MCP server can use its `delegate_task`,
 `start_worker`, `worker_report` and `list_workers` tools instead; see
 [MCP](/configuration/mcp#tools).
 
+### Choosing a model
+
+By default, Overdeck picks a model from `roles.worker.model` and routes it
+to a harness. If you specify `--harness`, the harness must support the
+model's provider. As `pan worker run --help` says, `--model` is “required
+when --harness cannot run that model”.
+
+With a weighted list, Overdeck keeps the normal pick if it fits. Otherwise
+it picks from the compatible entries using their weights. Here,
+`--harness codex` without `--model` always selects `gpt-6-sol`.
+
+```yaml
+roles:
+  worker:
+    model:
+      - model: claude-opus-5-5
+        weight: 70
+      - model: gpt-6-sol
+        weight: 30
+```
+
+If the only configured model is `claude-opus-5-5`, the command exits 1
+before creating a worker or worktree. It prints this reason.
+
+```text
+--harness codex needs --model: roles.worker.model claude-opus-5-5 is an Anthropic model that Codex cannot run.
+```
+
+Pass a compatible model with `--model`. Overdeck also rejects an explicit
+model if the harness cannot serve its provider.
+
 ## Workers on another machine
 
 `--machine <label|environment-id>` starts the worker on a linked machine, and
@@ -91,6 +122,11 @@ stderr.
 | `2` | The worker exited, or sat idle for 10 minutes, without a report. Its last assistant message is printed under a `[no report` header line. When the dashboard cannot be reached, that line names the transcript path instead. |
 | `3` | Timeout. The worker is still running; the hint names the exact `pan worker wait` to run next. |
 | `1` | Usage or spawn error. |
+
+If a Codex app-server worker's own turn fails before it reports, the worker
+records a `failed` report with the Codex error and stops. Both `run` and
+`wait` exit 4 when they return that report. Use `pan tell <worker-id> "<message>"`
+to resume the same thread. To change models, start a new worker with `--model`.
 
 A report's status line names its sequence number and the next wait, for
 example `worker agent-pan-123-worker-1 report 2: done; next: pan worker wait agent-pan-123-worker-1 --after 2`.
@@ -125,6 +161,14 @@ written in the turn that just ended is **done**.
 | none | Its own git worktree at `<workspace>/.swarm/worker-<n>/`, on branch `<feature-branch>-worker-<n>`. |
 | `--read-only` | The issue workspace, behind a git guard in read-only mode. |
 | `--cwd <path>` | That directory. It must be inside the issue workspace, symlinks resolved; anything else is refused. A read-write worker whose `--cwd` resolves (symlinks followed) to a project's primary checkout is refused with `--cwd <path> is the primary checkout of <project>; use a worktree`. `--read-only` workers are not checked. |
+
+In **Workspace** and **Auto-review**, a writable Codex worker can commit
+without approval in a linked Git worktree (the default) or a subdirectory
+of one. A standalone repository keeps `.git` read-only, even inside a
+worktree, so a commit needs approval or fails. Workers get no network
+access from this permission. A `--read-only` worker gets no extra Git write
+access. With isolation off, **Full access** removes these sandbox limits
+even for `--read-only` workers. The Git guard below still applies.
 
 Every worker that is not read-only also runs behind the default `git` shim.
 In its own worktree the shim refuses `git commit`, `push`, `merge` and

@@ -2,9 +2,9 @@
  * PAN-6033 (FR-9, D-4) — the quiet strip: Get set up shrunk to one line at the
  * bottom of Home once every required check passes. It replaces the card's
  * Hide button. Free memory shows here in Simple (Advanced shows it in the
- * status line). A missing Docker, and a default model whose coding agent is
- * not ready (PAN-6202 FR-8), are named with a Set up button that swaps the
- * strip for the full card in place.
+ * status line). A missing tmux (PAN-6557), a missing Docker, and a default
+ * model whose coding agent is not ready (PAN-6202 FR-8) are named with a
+ * Set up button that swaps the strip for the full card in place.
  */
 import { useState } from 'react';
 import { Check, RefreshCw } from 'lucide-react';
@@ -23,6 +23,7 @@ const ADVANCED_STRIP_STRINGS = {
   recheck: 'Re-check',
   setUpAnywhere: 'Set up Anywhere',
   dockerMissing: 'Docker is not installed',
+  terminalsMissing: 'tmux is not installed',
   defaultAgentMissing: 'Default model needs {name}',
   setUp: 'Set up',
   memoryPrefix: 'Free memory: ',
@@ -31,7 +32,7 @@ const ADVANCED_STRIP_STRINGS = {
 export function SetupStrip({ showMemory, onOpenSettings }: { showMemory: boolean; onOpenSettings?: () => void }) {
   const mode = useUiMode((state) => state.mode);
   const strings = mode === 'simple' ? SIMPLE_STRINGS.setup : ADVANCED_STRIP_STRINGS;
-  const { report, valid, dockerMissing, defaultAgentNotReady, recheck, isRefreshing } = useGetSetUpReport();
+  const { report, valid, dockerMissing, terminalsMissing, defaultAgentNotReady, recheck, isRefreshing } = useGetSetUpReport();
   const anywhereNeedsSetUp = useAnywhereNeedsSetUp();
   const [showCard, setShowCard] = useState(false);
 
@@ -57,6 +58,12 @@ export function SetupStrip({ showMemory, onOpenSettings }: { showMemory: boolean
       </span>
       {showMemory && report.memory && (
         <span>{strings.memoryPrefix}{report.memory.availableGb} GB</span>
+      )}
+      {terminalsMissing && (
+        <span className="inline-flex items-center gap-2">
+          {strings.terminalsMissing}
+          <button type="button" onClick={() => setShowCard(true)} className={linkClass}>{strings.setUp}</button>
+        </span>
       )}
       {dockerMissing && (
         <span className="inline-flex items-center gap-2">

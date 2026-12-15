@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HomeComposer } from '../HomeComposer';
@@ -7,6 +8,7 @@ import { applyDefaultConversationModel } from '../../chat/defaultConversationMod
 import { takePendingTerminal } from '../pendingTerminal';
 import { seedDiscussPrompt } from '../homeComposerIntents';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
+import { installShortcutListener, resetShortcutsForTests, useShortcut } from '../../../lib/shortcuts/registry';
 
 // PAN-6032 (D-10): the prompt editor is stubbed with a <textarea>, as in
 // ComposerFooter.test.tsx; the stub records its props and keyboard callbacks.
@@ -111,6 +113,21 @@ function renderWithProviders(ui: React.ReactElement) {
   return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
 }
 
+function HomeWithActivityShortcut({ mode, guards }: {
+  mode: 'advanced' | 'simple';
+  guards: { paletteOpen: boolean; searchOpen: boolean };
+}) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => installShortcutListener(), []);
+  useShortcut({
+    id: 'frame.activity-feed', keys: { mac: ']', other: ']' }, scope: 'not-editing',
+    label: 'Toggle activity feed', group: 'General',
+    when: () => !guards.paletteOpen && !guards.searchOpen,
+    run: () => setOpen((wasOpen) => !wasOpen),
+  });
+  return <><output data-testid="activity-open">{String(open)}</output><HomeComposer mode={mode} /></>;
+}
+
 const assignMock = vi.fn();
 
 beforeEach(() => {
@@ -140,10 +157,40 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resetShortcutsForTests();
   vi.unstubAllGlobals();
 });
 
 describe('HomeComposer', () => {
+  it.each(['advanced', 'simple'] as const)('leaves the activity shortcut to the registry on %s Home', async (mode) => {
+    const guards = { paletteOpen: false, searchOpen: false };
+    renderWithProviders(<HomeWithActivityShortcut mode={mode} guards={guards} />);
+    await act(async () => { await Promise.resolve(); });
+    const pressBodyShortcut = () => fireEvent.keyDown(document.body, { key: ']', code: 'BracketRight' });
+    editorState.update.mockClear();
+
+    pressBodyShortcut();
+    expect(screen.getByTestId('activity-open')).toHaveTextContent('true');
+    expect(editorState.update).not.toHaveBeenCalled();
+    expect(editorState.text).toBe('');
+
+    guards.paletteOpen = true;
+    pressBodyShortcut();
+    expect(screen.getByTestId('activity-open')).toHaveTextContent('true');
+    guards.paletteOpen = false;
+    guards.searchOpen = true;
+    pressBodyShortcut();
+    expect(screen.getByTestId('activity-open')).toHaveTextContent('true');
+    guards.searchOpen = false;
+
+    const editor = screen.getByTestId('home-composer-input');
+    editor.focus();
+    fireEvent.keyDown(editor, { key: ']', code: 'BracketRight' });
+    expect(screen.getByTestId('activity-open')).toHaveTextContent('true');
+    fireEvent.change(editor, { target: { value: ']' } });
+    expect(editorState.text).toBe(']');
+  });
+
   it('Enter posts the raw message with no projectKey when no projects exist', async () => {
     renderWithProviders(<HomeComposer mode="advanced" />);
     typeText('hello there');

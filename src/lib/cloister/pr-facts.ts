@@ -730,7 +730,7 @@ function reviewNeedsIdentity(review: GitHubReviewRecord): boolean {
     && !TRUSTED_ASSOCIATIONS.has(normalize(review.authorAssociation));
 }
 
-async function defaultReadGitHubReviews(
+export async function defaultReadGitHubReviews(
   repo: string,
   number: number,
   readAuthorKinds: ReadAuthorKinds = defaultReadAuthorKinds,

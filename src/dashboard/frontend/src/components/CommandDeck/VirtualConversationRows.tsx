@@ -2,21 +2,27 @@
  * PAN-6446: ConversationList's flat rows (section headers, project-group
  * headers, conversation rows) rendered through useVirtualList.
  *
- * The list grows with its content and scrolls inside an ancestor it shares
- * with other sections (the left column also holds Issues and Workspaces), so
- * it virtualizes against that ancestor and measures offsets from its own top.
+ * Conversations scrolls independently of Issues and Workspaces. Measure
+ * offsets from the list's top because its header and controls share the pane.
  */
-import { useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { findScrollParent, useVirtualList } from '../../lib/useVirtualList';
 
 export interface ConversationFlatRow {
   key: string;
   node: ReactNode;
   estimate: number;
+  conversationName?: string;
 }
 
-export function VirtualConversationRows({ rows, className }: { rows: ConversationFlatRow[]; className: string }) {
+export function VirtualConversationRows({ rows, className, pendingFocus, onFocusHandled }: {
+  rows: ConversationFlatRow[];
+  className: string;
+  pendingFocus: string | null;
+  onFocusHandled: () => void;
+}) {
   const listRef = useRef<HTMLDivElement>(null);
+  const scrolledTo = useRef<string | null>(null);
   const list = useVirtualList({
     count: rows.length,
     getScrollElement: () => findScrollParent(listRef.current),
@@ -24,6 +30,30 @@ export function VirtualConversationRows({ rows, className }: { rows: Conversatio
     getItemKey: (index) => rows[index]!.key,
     estimateSize: (index) => rows[index]!.estimate,
     overscan: 8,
+  });
+  // A detach can move the target beyond overscan. Scroll the refreshed flat
+  // index first, then complete the request when that row has mounted.
+  useLayoutEffect(() => {
+    if (!pendingFocus) { scrolledTo.current = null; return; }
+    const active = document.activeElement;
+    if (active && active !== document.body
+      && active.closest('[data-conversation-name]')?.getAttribute('data-conversation-name') !== pendingFocus) {
+      onFocusHandled(); return;
+    }
+    const index = rows.findIndex(row => row.conversationName === pendingFocus);
+    if (index < 0) { onFocusHandled(); return; }
+    const request = `${pendingFocus}:${index}`;
+    if (scrolledTo.current !== request) {
+      scrolledTo.current = request;
+      list.scrollToIndex(index, { align: 'auto' });
+    }
+    const target = listRef.current?.querySelector<HTMLButtonElement>(
+      `[data-conversation-name="${CSS.escape(pendingFocus)}"]`,
+    );
+    if (target) {
+      target.focus({ preventScroll: true });
+      onFocusHandled();
+    }
   });
   return (
     <div ref={listRef} className={className} data-component="conversation-list-rows">

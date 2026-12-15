@@ -131,6 +131,7 @@ async function newPage(browser: Browser, width: Width, theme: Theme): Promise<{ 
   const page = await context.newPage();
   await page.addInitScript((scheme) => {
     localStorage.setItem('overdeck.ui.theme', scheme);
+    localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
   }, theme);
   await page.route('**/api/dashboard/session', (route) => route.fulfill({ json: { csrfToken: 'pan-6520-csrf' } }));
   await page.route(/\/api\/team\/inbox(\?.*)?$/, (route) => route.fulfill({ json: EMPTY_INBOX }));

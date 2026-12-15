@@ -41,14 +41,21 @@
  */
 import type { DelegationCommand, DelegationEffect, IntegrationInstallView } from '@overdeck/contracts';
 
-import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
-import { isAlive } from '../../../lib/agents/liveness.js';
-import { launchPanCommandDetached } from '../../../lib/composer-commands/detached.js';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { resolveTrackerType } from '../../../lib/tracker-utils.js';
-import { getWorkAgentLifecycleState } from '../../../lib/work-agent-lifecycle.js';
+import {
+  answerQuestionAsOperator,
+  InflightStarts,
+  launchIssueCommand,
+  messageIssueAgent,
+  pendingQuestionsOf,
+  runningAgentOf,
+  workAgentAction,
+  type LaunchedCommand,
+  type WorkAgentAction,
+} from './delegation-agents.js';
 import type {
   IntegrationHandler,
   IntegrationHandlerContext,
@@ -89,6 +96,9 @@ import type { LinearSessionStore } from './linear-sessions.js';
 /** D-19: these moved to the leaf module; re-exported so existing imports keep working. */
 export { isTransient, LINEAR_RETRY_AFTER_SECONDS, LinearCommandRun, NO_ISSUE_ERROR, trackerMismatchError, UNPARSEABLE_ERROR };
 export type { ResolvedLinearProject };
+/** PAN-6507 D-19: these moved to the provider-neutral module; re-exported under their Linear names. */
+export { InflightStarts as LinearInflightStarts };
+export type { LaunchedCommand, WorkAgentAction };
 
 type Run = LinearCommandRun<LinearStartDeps>;
 
@@ -109,12 +119,6 @@ export const CANCELLED_RESPONSE = 'Cancelled. Nothing was started.';
 export const stopFailedError = (id: string): string => `Overdeck could not stop ${id}. Stop it from the Overdeck dashboard.`;
 export const NOT_RECOGNIZED_BODY = 'That reply did not name a project Overdeck can use. Pick one of the options, or reply with a project key.';
 
-export interface LaunchedCommand {
-  readonly completion: Promise<void>;
-}
-
-export type WorkAgentAction = 'start' | 'resume' | 'running' | 'blocked';
-
 export interface LinearStartDeps extends LinearReplyDeps {
   readonly sessions: Pick<LinearSessionStore, 'get' | 'upsert' | 'startInRun' | 'runOf' | 'stopRun' | 'setPendingTurn'>;
   /** PAN-6149 D-12: stops a mention conversation (`handleConversationStop`). */
@@ -133,50 +137,7 @@ export interface LinearStartDeps extends LinearReplyDeps {
   /** Receives each completion follower, so a caller (or a test) can wait for it. */
   follow?(work: Promise<void>): void;
   /** The starts and resumes this handler launched that have not exited yet (a stop waits for them). */
-  readonly inflight?: LinearInflightStarts;
-}
-
-interface InflightStart {
-  /** Settles, never rejects, when the start or resume command exits. */
-  readonly settled: Promise<void>;
-  /** Set when a stop from Linear waits for this command; the stop then sends the one result. */
-  stopping: boolean;
-}
-
-/**
- * The `pan start` / `pan resume` commands this handler launched, per issue, until they exit.
- *
- * `pan kill` run while `pan start` is still setting up finds no agent, prints "nothing to do" and
- * exits 0, and the start then brings the agent up. So a stop waits for the issue's in-flight start
- * to exit before it launches `pan kill` (amended WI-8 step 3 and D-3). The map is in memory only:
- * after a dashboard restart a start that is still running is not known here, and a stop runs the
- * kill at once.
- */
-export class LinearInflightStarts {
-  private readonly byIssue = new Map<string, InflightStart>();
-
-  track(issueId: string, completion: Promise<void>): InflightStart {
-    const entry: InflightStart = {
-      settled: completion.then(
-        () => undefined,
-        () => undefined,
-      ),
-      stopping: false,
-    };
-    this.byIssue.set(issueId, entry);
-    void entry.settled.then(() => {
-      if (this.byIssue.get(issueId) === entry) this.byIssue.delete(issueId);
-    });
-    return entry;
-  }
-
-  /** Marks the issue's in-flight start as stopping and returns its settlement; null when none is running. */
-  claimForStop(issueId: string): Promise<void> | null {
-    const entry = this.byIssue.get(issueId);
-    if (entry === undefined) return null;
-    entry.stopping = true;
-    return entry.settled;
-  }
+  readonly inflight?: InflightStarts;
 }
 
 function sessionIdOf(command: DelegationCommand): string | null {
@@ -457,37 +418,8 @@ function follow(run: Run, work: Promise<void>): void {
   run.deps.follow?.(guarded);
 }
 
-async function defaultWorkAgentAction(issueId: string): Promise<WorkAgentAction> {
-  const state = await getWorkAgentLifecycleState(issueId);
-  if (state.isRunning) return 'running';
-  // A live planner (auto-planning after a delegation) counts as running: a second `pan start` would
-  // close its pane and start planning over (amended D-19).
-  if ((await isAlive(`planning-${issueId.toLowerCase()}`)).alive) return 'running';
-  if (state.recommendedAction === 'resume') return 'resume';
-  if (state.recommendedAction === 'none') return 'blocked';
-  return 'start';
-}
-
-/** PAN-6149 D-5: the work agent when it runs, else the planner when its pane is alive, else null. */
-async function defaultRunningAgentOf(issueId: string): Promise<string | null> {
-  const lower = issueId.toLowerCase();
-  if ((await getWorkAgentLifecycleState(issueId)).isRunning) return `agent-${lower}`;
-  if ((await isAlive(`planning-${lower}`)).alive) return `planning-${lower}`;
-  return null;
-}
-
-// The conversation and answer doors load on first use: a static import would tie this handler (and
+// The conversation doors load on first use: a static import would tie this handler (and
 // anywhere-boot.ts, which imports it) to the dashboard's route modules in an import cycle.
-async function defaultPendingQuestions(agentId: string): Promise<readonly PendingQuestion[]> {
-  return (await import('../../../lib/agent-enrichment.js')).getAgentPendingQuestions(agentId);
-}
-
-// PAN-6520: a Linear reply answers as the host operator, so on a project shared with a team it passes the claim
-// door (one answer per decision, owner check, audit) like every other operator answer.
-async function defaultAnswerQuestion(agentId: string, body: { readonly answers: string[]; readonly toolUseId: string }) {
-  return (await import('../routes/agents/permissions.js')).answerQuestionForOperator(agentId, { answers: body.answers, toolUseId: body.toolUseId });
-}
-
 async function defaultCreateConversation(body: { readonly message: string; readonly projectKey: string; readonly issueId: string }): Promise<DoorAnswer> {
   const [{ handleConversationCreate }, { decodeDoorResponse }, { generateAiTitle }, { conversationReadDependencies }] = await Promise.all([
     import('../../../lib/overdeck/conversation-runtime.js'),
@@ -527,17 +459,16 @@ async function defaultConversationLastMessageId(name: string): Promise<string | 
 function defaultDeps(sessions: LinearStartDeps['sessions'], ledger: LinearMirrorLedger): LinearStartDeps {
   return {
     sessions,
-    runningAgentOf: defaultRunningAgentOf,
-    pendingQuestions: defaultPendingQuestions,
+    runningAgentOf,
+    pendingQuestions: pendingQuestionsOf,
     mirroredKeys: async (sessionId) => (await ledger.get(sessionId))?.keys ?? [],
-    answerQuestion: defaultAnswerQuestion,
-    messageAgent: async (agentId, message, caller, opts) =>
-      (await import('../../../lib/agents/messaging.js')).messageAgent(agentId, message, caller, opts.dedupKey === undefined ? {} : { dedupKey: opts.dedupKey }),
+    answerQuestion: answerQuestionAsOperator,
+    messageAgent: messageIssueAgent,
     createConversation: defaultCreateConversation,
     messageConversation: defaultMessageConversation,
     stopConversation: defaultStopConversation,
     conversationLastMessageId: defaultConversationLastMessageId,
-    workAgentAction: defaultWorkAgentAction,
+    workAgentAction,
     api: (tokens) => createLinearAgentApi({ tokens }),
     delegationEnabled: async () => (await loadConfigNoMigration()).config.integrations.linear.delegation,
     listProjects: listProjectsAsync,
@@ -547,15 +478,7 @@ function defaultDeps(sessions: LinearStartDeps['sessions'], ledger: LinearMirror
     },
     trackerOf: resolveTrackerType,
     bindPrefix: bindIssuePrefix,
-    launch: async (args, input) =>
-      launchPanCommandDetached({
-        agentSessionName: `agent-${input.issueId.toLowerCase()}`,
-        issueId: input.issueId,
-        role: 'work',
-        workspacePath: input.cwd,
-        cwd: input.cwd,
-        args: [...args],
-      }),
+    launch: launchIssueCommand,
     now: () => Date.now(),
   };
 }
@@ -573,7 +496,7 @@ export function createLinearHandler(
   const { ledger = new LinearMirrorLedger(), ...rest } = overrides;
   const deps: LinearStartDeps = {
     ...defaultDeps(overrides.sessions, ledger),
-    inflight: new LinearInflightStarts(),
+    inflight: new InflightStarts(),
     ...rest,
     follow: (work) => {
       pending.add(work);

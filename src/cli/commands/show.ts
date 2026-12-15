@@ -241,6 +241,8 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
       return `${data.kind ?? 'verdict'} feedback to ${data.agentId ?? 'the work agent'}`;
     case 'feedback.skipped':
       return `${data.kind ?? 'verdict'} feedback already delivered; not re-sent`;
+    case 'feedback.held':
+      return `${data.kind ?? 'verdict'} feedback held until the review ends`;
     case 'feedback.undelivered':
       return `${data.kind ?? 'verdict'} feedback not delivered — ${data.reason ?? 'unknown'}`;
     case 'feedback.followup_filed':

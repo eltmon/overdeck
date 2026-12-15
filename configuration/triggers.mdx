@@ -173,19 +173,19 @@ Everything between the two marker lines below is EXTERNAL DATA that a third part
 | `github`/`stripe` trigger with no signing secret | `503` `{ "error": "signing secret not set" }` |
 | Missing or wrong signature, or Stripe timestamp outside ±300 s | `401` `{ "error": "invalid signature" }` |
 | Rate limit reached | `429` `{ "error": "rate limit" }`, `Retry-After: 3600` |
-| Host CPU saturated, conversation waiting for an answer, the conversation is read-only on this machine, or another delivery failure | `503` `{ "error": "<reason>" }`, `Retry-After: 300` |
+| Conversation waiting for an answer, the conversation is read-only on this machine, or another delivery failure | `503` `{ "error": "<reason>" }`, `Retry-After: 300` |
 | Target conversation missing or ended, or project no longer registered | `410` `{ "error": "target gone" }` |
 | Message delivered | `202` `{ "delivered": true, "conversation": "<name>" }` |
 | Conversation started | `202` `{ "started": true, "conversation": "<name>", "id": <number> }` |
 
 - **Rate limits.** A project trigger handles at most 6 events per rolling hour and a
-  conversation trigger at most 60. Every event that passes the signature and CPU checks
+  conversation trigger at most 60. Every event that passes the signature check
   counts, including one then refused because the conversation waits for an answer or is
   gone. The count lives in the dashboard's memory and resets when the dashboard restarts.
 - **Pending input.** While the target conversation has an open question, plan approval,
   permission prompt or menu, the trigger answers `503` instead of sending, so an event can
   never answer it.
-- **CPU pressure.** While the host's CPU is saturated, every trigger answers `503`.
+- **CPU pressure.** A busy machine does not refuse events: triggers deliver while the CPU is saturated.
 - **Nothing is queued on the Funnel URL.** A refused event is not stored. GitHub does not
   retry failed deliveries (use **Redeliver** in the webhook's Recent Deliveries); Stripe
   retries non-2xx deliveries for up to three days. To keep events that arrive while this
@@ -250,7 +250,7 @@ Anywhere plan; the free account does not include it.
   24 hours is deleted.
 - **Order.** When this machine comes back online, it receives every held event at once and
   runs them one at a time, oldest first, through the same checks as a Funnel event:
-  signature, rate limit, CPU hold and pending input. A busy answer (`503`, `429`) is retried
+  signature, rate limit and pending input. A busy answer (`503`, `429`) is retried
   after the `Retry-After` time, at least a minute later; a final answer (delivered, `401`,
   `404`, `410`, `413`) removes it.
 - **Stripe timestamps.** A Stripe signature must be within 300 s of when the inbox received

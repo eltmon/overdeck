@@ -16,6 +16,7 @@ import {
   DELEGATION_PROVIDERS,
   EMPTY_DELEGATION_LEDGER,
   type DelegationInstall,
+  githubOwnWords,
 } from "../factory-bridge"
 
 const BASE_INSTALL: DelegationInstall = { provider: "linear", installationId: "org-1" }
@@ -96,8 +97,8 @@ describe("factory-bridge contract", () => {
     expect(DELEGATION_DEDUPE_MS).toBe(2 * INTEGRATION_HOLD_MS)
   })
 
-  it("lists linear and slack as delegation providers", () => {
-    expect(DELEGATION_PROVIDERS).toEqual(["linear", "slack"])
+  it("lists linear, slack and github as delegation providers", () => {
+    expect(DELEGATION_PROVIDERS).toEqual(["linear", "slack", "github"])
   })
 
   it("treats capabilities as unavailable unless explicitly true", () => {
@@ -200,6 +201,19 @@ describe("decodeDelegation", () => {
 
     const empty = decodeDelegation(linearEnvelope(linearPromptedBody({})), BASE_INSTALL)
     expect(empty.ok && empty.command).toMatchObject({ action: "steer", text: "" })
+  })
+
+  it("prompted select pick decodes as the observed Linear payload", () => {
+    // PAN-6150 IC-3, observed live 2026-12-14: picking a `select` option sends an ordinary prompt
+    // whose content.body is the option's value (not its label), with no signal or signalMetadata.
+    // Elicitation options [{ value: "llc", label: "Linear live check (llc)" }]; the pick arrived as:
+    const pick = decodeDelegation(
+      linearEnvelope(
+        linearPromptedBody({ signal: null, signalMetadata: null, content: { type: "prompt", body: "llc" } }),
+      ),
+      BASE_INSTALL,
+    )
+    expect(pick.ok && pick.command).toMatchObject({ action: "steer", text: "llc" })
   })
 
   it("rejects an unknown envelope version", () => {
@@ -492,5 +506,204 @@ describe("delegation ledger", () => {
     const steer = decoded(slackEnvelope(slackBody({ thread_ts: "1699999999.000001" })), SLACK_INSTALL)
     const { ledger } = applyDelegation(EMPTY_DELEGATION_LEDGER, steer, T0)
     expect(JSON.stringify(ledger)).not.toContain("please fix")
+  })
+})
+
+const GITHUB_INSTALL: DelegationInstall = {
+  provider: "github",
+  installationId: "9001",
+  capabilities: { start: true, stop: true, steer: true },
+  github: { mention: "overdeck-agent", assignee: "acme-overdeck" },
+}
+const GITHUB_ISSUE_URL = "https://github.com/acme/web/issues/42"
+const ALICE = { id: 501, login: "alice", type: "User" }
+
+function githubBody(action: string, top: Record<string, unknown> = {}, issue: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    action,
+    installation: { id: 9001 },
+    repository: { full_name: "Acme/web" },
+    sender: ALICE,
+    issue: {
+      id: 7001,
+      number: 42,
+      html_url: GITHUB_ISSUE_URL,
+      updated_at: "2026-12-15T10:00:00Z",
+      user: ALICE,
+      body: "The store loses data.",
+      ...issue,
+    },
+    ...top,
+  }
+}
+
+function githubComment(text: string, comment: Record<string, unknown> = {}, top: Record<string, unknown> = {}): Record<string, unknown> {
+  return githubBody("created", { comment: { id: 8001, user: ALICE, body: text, ...comment }, ...top })
+}
+
+function decodeGithub(body: unknown, install: DelegationInstall = GITHUB_INSTALL): DelegationDecodeResult {
+  return decodeDelegation(
+    { v: 2, eventId: DELIVERY_ID, provider: "github", installationId: "9001", receivedAt: 1_700_000_000_000, actorId: "501", body: JSON.stringify(body) },
+    install,
+  )
+}
+
+describe("github delegations (PAN-6507)", () => {
+  const GITHUB_COMMAND = {
+    v: 1,
+    provider: "github",
+    installationId: "9001",
+    actorId: "501",
+    project: null,
+    subject: { tracker: "github", ref: "Acme/web#42", url: GITHUB_ISSUE_URL },
+    sessionId: "acme/web#42",
+    replyTo: { kind: "github-issue", repository: "Acme/web", number: 42 },
+  }
+  const event = (id: string) => ({ id, deliveryId: DELIVERY_ID, receivedAt: 1_700_000_000_000 })
+
+  it("decodes a comment that mentions the App into a start with the text around the mention", () => {
+    expect(decodeGithub(githubComment("@overdeck-agent please do this"))).toEqual({
+      ok: true,
+      disposition: "run",
+      command: { ...GITHUB_COMMAND, action: "start", event: event("comment:8001"), text: "please do this" },
+    })
+  })
+
+  it("decodes a new issue that mentions the App into a start with its text", () => {
+    expect(decodeGithub(githubBody("opened", {}, { body: "Fix the store.\r\n\r\n@Overdeck-Agent[bot] go" }))).toEqual({
+      ok: true,
+      disposition: "run",
+      command: { ...GITHUB_COMMAND, action: "start", event: event("opened:7001"), text: "Fix the store.\n\n go" },
+    })
+    expect(decodeGithub(githubBody("opened"))).toMatchObject({ ok: false, code: "unrecognized_event" })
+  })
+
+  it("decodes an assignment to the configured login, case ignored, into a start without text", () => {
+    expect(decodeGithub(githubBody("assigned", { assignee: { login: "Acme-Overdeck" } }))).toEqual({
+      ok: true,
+      disposition: "run",
+      command: { ...GITHUB_COMMAND, action: "start", event: event("assigned:7001:2026-12-15T10:00:00Z") },
+    })
+  })
+
+  it("ignores an assignment to another login, or when no login is configured", () => {
+    const other = githubBody("assigned", { assignee: { login: "bob" } })
+    expect(decodeGithub(other)).toMatchObject({ ok: false, code: "unrecognized_event" })
+    const configured = githubBody("assigned", { assignee: { login: "acme-overdeck" } })
+    const install = { ...GITHUB_INSTALL, github: { mention: "overdeck-agent", assignee: null } }
+    expect(decodeGithub(configured, install)).toMatchObject({ ok: false, code: "unrecognized_event" })
+  })
+
+  it("sets no text when the comment is only the mention", () => {
+    const result = decodeGithub(githubComment("@overdeck-agent"))
+    if (!result.ok) throw new Error("must decode")
+    expect(result.command.action).toBe("start")
+    expect("text" in result.command).toBe(false)
+  })
+
+  it.each([
+    "@overdeck-agent-2 go",
+    "@overdeck-agents go",
+    "x@overdeck-agent go",
+    "acme/@overdeck-agent go",
+    "`@overdeck-agent` go",
+    "`` a ` @overdeck-agent `` go",
+    "`spans\n@overdeck-agent lines` go",
+    "> @overdeck-agent go",
+    "- > @overdeck-agent go",
+    "> quoted\n@overdeck-agent lazy line",
+    "```\n@overdeck-agent go",
+    "```\n@overdeck-agent go\n```",
+    "~~~\n```\n@overdeck-agent go\n~~~",
+    "````\n```\n@overdeck-agent go\n````",
+    "> quoted\n```\ncode\n\n@overdeck-agent go\n```",
+    "<!-- @overdeck-agent go -->",
+    "<!--\n```\n-->\n```\n@overdeck-agent go\n```",
+    "see <!-- note\n\n@overdeck-agent go",
+    "please do this",
+  ])("does not read a mention in %j", (text) => {
+    expect(decodeGithub(githubComment(text))).toMatchObject({ ok: false, code: "unrecognized_event" })
+  })
+
+  it.each([
+    ["> quoted\n\n@overdeck-agent use this", "use this"],
+    ["```\ncode\n```\n@overdeck-agent use this", "```\ncode\n```\n\n use this"],
+    ["@overdeck-agent rename `a` to `b`", "rename `a` to `b`"],
+    ["@overdeck-agent run\n~~~\n> x\n~~~\n> quoted\n\nthen stop", "run\n\n~~~\n> x\n~~~\n\nthen stop"],
+    ["<!-- note -->\n@overdeck-agent use this", "use this"],
+    ["an odd ` tick, @overdeck-agent use this", "an odd ` tick,  use this"],
+    ["(@overdeck-agent) use this", "() use this"],
+  ])("reads the mention outside quotes and code, and keeps the code, in %j", (text, expected) => {
+    expect(decodeGithub(githubComment(text))).toMatchObject({ ok: true, command: { action: "start", text: expected } })
+  })
+
+  it("stops only on the exact word", () => {
+    for (const text of ["@overdeck-agent stop", "@overdeck-agent Stop.", "STOP! @overdeck-agent", "@overdeck-agent\r\nstop\r\n\r\n> quoted"]) {
+      expect(decodeGithub(githubComment(text))).toMatchObject({ ok: true, command: { action: "stop", event: { id: "comment:8001" } } })
+    }
+    expect(decodeGithub(githubComment("@overdeck-agent stop using Redis"))).toMatchObject({
+      ok: true,
+      command: { action: "start", text: "stop using Redis" },
+    })
+    expect(decodeGithub(githubComment("@overdeck-agent stop `npm run dev`"))).toMatchObject({
+      ok: true,
+      command: { action: "start", text: "stop `npm run dev`" },
+    })
+  })
+
+  it("ignores edits, pull request comments, bots and Overdeck's own comments", () => {
+    const text = "@overdeck-agent go"
+    for (const body of [
+      githubComment(text, {}, { action: "edited" }),
+      githubBody("edited", {}, { body: text }),
+      { ...githubComment(text), issue: { ...(githubBody("created")["issue"] as object), pull_request: { url: "x" } } },
+      githubComment(text, {}, { sender: { ...ALICE, type: "Bot" } }),
+      githubComment(`<!-- overdeck:status:1 -->\n\n${text}`),
+      githubComment(`🤖 **Agent completed work:** done\n\n${text}`),
+    ]) {
+      expect(decodeGithub(body)).toMatchObject({ ok: false, code: "unrecognized_event" })
+    }
+  })
+
+  it("rejects a body with missing ids, and any body when the install names no App", () => {
+    for (const body of [
+      githubComment("@overdeck-agent go", { id: undefined }),
+      githubComment("@overdeck-agent go", { user: {} }),
+      githubComment("@overdeck-agent go", {}, { installation: undefined }),
+      githubBody("opened", {}, { body: "@overdeck-agent go", number: "42" }),
+    ]) {
+      expect(decodeGithub(body)).toMatchObject({ ok: false, code: "unrecognized_event" })
+    }
+    const { github: _github, ...install } = GITHUB_INSTALL
+    expect(decodeGithub(githubComment("@overdeck-agent go"), install)).toMatchObject({ ok: false, code: "unrecognized_event" })
+  })
+
+  it("rejects a sender that did not write the comment, and another installation", () => {
+    const spoofed = githubComment("@overdeck-agent go", { user: { ...ALICE, id: 502 } })
+    expect(decodeGithub(spoofed)).toMatchObject({ ok: false, code: "spoofed_actor" })
+    const elsewhere = githubComment("@overdeck-agent go", {}, { installation: { id: 9002 } })
+    expect(decodeGithub(elsewhere)).toMatchObject({ ok: false, code: "cross_install" })
+  })
+
+  it("round-trips a GitHub command and rejects a reply address without a positive issue number", () => {
+    const result = decodeGithub(githubComment("@overdeck-agent please do this"))
+    if (!result.ok) throw new Error("must decode")
+    expect(delegationKey(result.command)).toBe("github:9001:comment:8001")
+    expect(parseDelegationCommand(encodeDelegationCommand(result.command))).toEqual({ ok: true, command: result.command })
+    for (const number of [0, -1, 1.5, "42", undefined]) {
+      const broken = JSON.stringify({ ...result.command, replyTo: { kind: "github-issue", repository: "acme/web", number } })
+      expect(parseDelegationCommand(broken)).toEqual({ ok: false, code: "malformed" })
+    }
+  })
+
+  it("keeps own words in order and reads a body of the maximum size in linear time", () => {
+    expect(githubOwnWords("one `code` two\n\n> quote\nlazy\n\nthree")).toBe("one   two\n\nthree")
+    // A quadratic scan of any of these bodies takes far longer than the default test timeout.
+    for (const unit of ["`", "` `` ", "<!-- ", "> ", "- ", "\\`", " ", "```\n"]) {
+      const body = unit.repeat(Math.floor(DELEGATION_BODY_MAX_CHARS / unit.length))
+      expect(githubOwnWords(body).length).toBeLessThanOrEqual(body.length)
+    }
+    const almostFence = `${"`".repeat(DELEGATION_BODY_MAX_CHARS - 2)}x\``
+    expect(githubOwnWords(almostFence)).toBe(almostFence)
   })
 })

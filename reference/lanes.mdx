@@ -131,8 +131,8 @@ The work is split between the two machines:
   `stop` and `reap` work from here.
 - **The other machine (the owner)** creates the lane's directory under its own lanes
   root, in its own project for the same repository, writes the brief, and starts the
-  conversation. It runs its own CPU check (`--force` overrides it) and checks the
-  harness. `pan lane report` inside the lane works as it does here.
+  conversation. It checks the harness and adds a warning to the launch when its CPU
+  is saturated. `pan lane report` inside the lane works as it does here.
 
 What to know:
 
@@ -185,8 +185,12 @@ lane or a root. So a handed-off orchestrator keeps its standing.
   (not ended, created under 3 minutes ago) counts as live.
 - `--effort` accepts `low`, `medium` or `high` (an `opencode` lane also takes
   opencode's own effort names).
-- While the host is CPU-saturated a launch is refused with 429 `cpu-saturated`;
-  `--force` launches anyway.
+- A busy machine never refuses a lane: while the CPU of the machine that runs it
+  is saturated, the launch prints a `CPU is saturated (…)` warning and continues.
+  `--machine auto` still skips saturated machines and answers `No machine fits: …`
+  when it skips every machine; name a machine, or leave `--machine` out, to launch
+  anyway. `--force` matters only for a linked machine on an older Overdeck version,
+  which still refuses with 429 `cpu-saturated` without it.
 - With no `--model`, the door uses the role's model from the project's
   `gauntlet` config; with none there, the launch is refused. There is no
   hardcoded model fallback.
@@ -293,7 +297,7 @@ A lane launch is admitted against the same 10 GiB safety floor as a workspace
 start (PAN-4961), at the project's lanes root: below the floor, `start`
 refuses with HTTP 507, `code: disk-low`, and refusal text that starts with
 `Disk low` and names free, reserved and needed GiB. `--force` does
-not bypass it; it still bypasses only the CPU check. A lane that creates a
+not bypass it. A lane that creates a
 new worktree (a builder, critic, verifier or orchestrator without `--reuse`)
 reserves the project's workspace-start estimate with a 2 GiB minimum; `--reuse`
 and `play` lanes reserve 0 bytes but are still checked. A launched lane's

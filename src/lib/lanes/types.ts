@@ -33,7 +33,7 @@ export interface LaneLaunchRequest {
   at?: string;
   reuse?: boolean;
   replace?: boolean;
-  /** PAN-4311: launch even while CPU pressure is saturated. */
+  /** PAN-6599: no effect on this version; sent on so an owner on an older version launches while CPU-saturated. */
   force?: boolean;
   /** PAN-4638 FR-1: a linked machine's label or environment id, or `auto`; the route resolves it. */
   machine?: string;
@@ -107,6 +107,7 @@ export interface OwnerLaneSpec {
   /** `--reuse`: continue in this directory on the owner. */
   reuseCwd: string | null;
   answering: LaneAnswering | null;
+  /** PAN-6599: no effect on this version; sent on so an owner on an older version launches while CPU-saturated. */
   force: boolean;
 }
 
