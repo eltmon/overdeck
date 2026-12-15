@@ -25,6 +25,7 @@ import { useIssueCosts } from '../frame/deck/useIssueCosts';
 import { fetchConversations, useProjectScope } from '../frame/deck/useProjectScope';
 import { openIssueTabIn, useIssueSessionActions } from '../frame/deck/useIssueSessionActions';
 import { useCreateConversation } from '../frame/deck/useCreateConversation';
+import { withDeckHistoryMode } from '../../lib/deckHistory';
 import { conversationRouteKey } from '../../lib/linkedConversation';
 
 interface CommandDeckProps {
@@ -97,7 +98,7 @@ export function CommandDeck({
     queryFn: fetchRegisteredProjects,
     staleTime: 60000,
   });
-  useDefaultDeckSelection({ selectedProject, registeredProjects, onSelectProject, convId, loaded: registeredProjectsFetched && !registeredProjectsError });
+  useDefaultDeckSelection({ selectedProject, registeredProjects, onSelectProject: (key) => withDeckHistoryMode('replace', () => onSelectProject?.(key)), convId, loaded: registeredProjectsFetched && !registeredProjectsError });
 
   useEffect(() => {
     // A pending conversation deep-link (convId) must win over auto-select:
@@ -106,7 +107,7 @@ export function CommandDeck({
     if (selectedProject || !onSelectProject || convId) return;
     const projectsWithFeatures = projectsWithSessions.filter((project) => project.features.length > 0);
     if (projectsWithFeatures.length === 1) {
-      onSelectProject(projectsWithFeatures[0]!.name);
+      withDeckHistoryMode('replace', () => onSelectProject(projectsWithFeatures[0]!.name));
     }
   }, [convId, onSelectProject, projectsWithSessions, selectedProject]);
 
@@ -150,13 +151,15 @@ export function CommandDeck({
   // On mount or when convId changes (popstate), apply the deep-link: switch to
   // the conversation's project and open it as an agent tab in that deck.
   useEffect(() => {
-    if (!convId || !registeredProjectsFetched || registeredProjectsError) return;
+    if (!convId) { appliedConvId.current = null; return; }
+    if (!registeredProjectsFetched || registeredProjectsError) return;
     // The view mode is part of the deep link: switching ?view=terminal on an
     // already-open conversation must re-apply, not be skipped as "unchanged".
     const deepLinkKey = `${convId}::${conversationViewMode ?? 'conversation'}`;
     if (deepLinkKey === appliedConvId.current) return;
     const conv = conversations.find((c) => String(c.id) === convId || c.name === convId);
     if (!conv) return;
+    withDeckHistoryMode('restore', () => {
     setSelectedConversation(conv.name);
     setSelectedFeature(null);
     const projectName = resolveConversationProjectName(conv) ?? NO_PROJECT_KEY;
@@ -182,6 +185,7 @@ export function CommandDeck({
     }
     if (target) onPendingConversationTargetConsumed?.();
     appliedConvId.current = deepLinkKey;
+    });
   }, [convId, conversations, registeredProjectsFetched, registeredProjectsError, resolveConversationProjectName, onSelectProject, openConversationTabIn, pendingConversationTarget, onPendingConversationTargetConsumed, conversationViewMode, selectedProject]);
 
   // Auto-select first conversation on initial load if no deep-link and no feature selected.
@@ -219,7 +223,7 @@ export function CommandDeck({
   // PAN-2005: apply the cockpit deep-link (/command-deck/<proj>/<issue>) on mount
   // and popstate — select the project and open (or focus) the issue's cockpit tab.
   useEffect(() => {
-    if (!cockpitIssue) return;
+    if (!cockpitIssue) { appliedCockpit.current = null; return; }
     // Wait until deck keys are loaded so the project segment normalizes correctly
     // on the FIRST apply (else we'd lock onto the raw repo key and never re-resolve).
     if (registeredProjects.length === 0) return;
@@ -236,10 +240,12 @@ export function CommandDeck({
       (p) => p.key === seg || p.name === seg || p.key === tail || p.name === tail,
     );
     const deckKey = rp ? (rp.name ?? rp.key) : seg;
+    withDeckHistoryMode('restore', () => {
     setSelectedFeature(cockpitIssue.issue);
     setSelectedConversation(null);
-    onSelectProject?.(deckKey);
+    onSelectProject?.(deckKey, { updateUrl: false });
     openIssueTabIn(deckKey, cockpitIssue.issue, cockpitIssue.issue);
+    });
   }, [cockpitIssue, onSelectProject, registeredProjects]);
 
   // PAN-2005: sync the URL when the selected issue changes (tree click, etc.).

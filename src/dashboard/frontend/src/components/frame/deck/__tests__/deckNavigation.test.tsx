@@ -38,9 +38,9 @@ describe('deckNavigationActions (PAN-5293 §6.2)', () => {
     ]);
   });
 
-  it('on the deck with the same project, an issue or a project does nothing', () => {
-    expect(deckNavigationActions(onDeck, { projectKey: 'alpha', issueId: 'PAN-1' })).toEqual([]);
-    expect(deckNavigationActions(onDeck, { projectKey: 'alpha' })).toEqual([]);
+  it('on the deck, issues and projects still commit their final route', () => {
+    expect(deckNavigationActions(onDeck, { projectKey: 'alpha', issueId: 'PAN-1' })).toEqual([{ kind: 'cockpit-route', projectKey: 'alpha', issueId: 'PAN-1' }]);
+    expect(deckNavigationActions(onDeck, { projectKey: 'alpha' })).toEqual([{ kind: 'project-route', projectKey: 'alpha' }]);
   });
 
   it('a different project is selected first', () => {
